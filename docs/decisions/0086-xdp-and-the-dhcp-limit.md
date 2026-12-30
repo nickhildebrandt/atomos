@@ -193,6 +193,20 @@ atomos-coordination `research/atomos-as-a-switch.md` §3, §7,
 > clients ask again, as a client does whose message was lost (RFC 2131
 > section 4.1).
 
+> **Amended 2026-12-30** (block dhcpserver; roadmap M21.41, decision
+> [0292](0292-atomos-s-own-dhcpv4-server-in-place-of-kea.md)): **Kea's
+> server is the known gap of this record's rule, and the gap ends with
+> M21.41.** No process that parses what a client sent holds a capability
+> (*Placement and privileges*); each network's Kea parses every client's
+> DHCP while it holds a packet socket (`CAP_NET_RAW`) that can send any
+> frame on any interface: a gap the rule knows of and no standing
+> exception grants (the owner's answer 11.4 (b), 2026-12-22). atomos's own
+> server is to replace it on every single router, its engine holding the
+> served link's sockets alone and no capability; its state machine is
+> built (M21.41's first block), its engine and the switch are not yet.
+> Until the switch the gap stays open, and the router pair's Kea is
+> 48-dhcppair's to end.
+
 ## Context
 
 CONTRIBUTING §12 says everything has a rate limit, and that one client

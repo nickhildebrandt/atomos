@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The seeds of the fuzz targets `read_dns_message` and `read_dns_name`,
-//! each written by the crate's own writer or, where compressed, assembled
-//! byte by byte, and held to what is written now; `ATOMOS_BLESS=1 cargo
-//! test -p atomos-dns --test seeds` writes them again. Each is read as what
-//! it is, so that a run starts deep in the reader: a response compressed as
-//! RFC 1035 section 4.1.4 compresses, a response of every type, a signed
-//! update; a name through pointers, the longest name, a name's text, and a
-//! pointer to itself.
+//! The seeds of the fuzz targets `read_dns_message`, `read_dns_name` and
+//! `read_svc_params`, each written by the crate's own writer or, where
+//! compressed, assembled byte by byte, and held to what is written now;
+//! `ATOMOS_BLESS=1 cargo test -p atomos-dns --test seeds` writes them
+//! again. Each is read as what it is, so that a run starts deep in the
+//! reader: a response compressed as RFC 1035 section 4.1.4 compresses, a
+//! response of every type, a signed update; a name through pointers, the
+//! longest name, a name's text, and a pointer to itself; RFC 9460's
+//! parameters of three keys bound by `mandatory`, a DNS over HTTPS
+//! server's, and a key of no name.
 
 mod common;
 
@@ -18,6 +20,7 @@ use atomos_dns::message::{
     self, CLASS_IN, Data, Flag, Flags, Message, OPCODE_UPDATE, Question, Record, TYPE_A, TYPE_SOA,
 };
 use atomos_dns::name::{self, Name};
+use atomos_dns::svcb::{self, Param, Params};
 use atomos_dns::tsig::{self, Signature, hmac_sha256};
 use atomos_dns::{Error, Fault};
 use atomos_testkit::golden;
@@ -174,4 +177,47 @@ fn the_name_reader_s_seeds_are_written_as_they_are_read() {
         Ok(2)
     );
     assert_eq!(read(3), Err(Error::new(2, Fault::PointerNotBackward)));
+}
+
+#[test]
+fn the_service_parameters_reader_s_seeds_are_written_as_they_are_read() {
+    let made = |params: Vec<Param>| {
+        Params::new(params)
+            .expect("parameters that agree")
+            .wire()
+            .to_vec()
+    };
+    let seeds = [
+        (
+            "rfc9460-mandatory.bin",
+            made(vec![
+                Param::Mandatory(vec![svcb::ALPN, svcb::IPV4_HINT]),
+                Param::Alpn(vec![b"h2".to_vec(), b"h3-19".to_vec()]),
+                Param::Ipv4Hint(vec![Ipv4Addr::new(192, 0, 2, 1)]),
+            ]),
+        ),
+        (
+            "doh.bin",
+            made(vec![
+                Param::Alpn(vec![b"h2".to_vec(), b"h3".to_vec()]),
+                Param::Port(443),
+                Param::DohPath("/dns-query{?dns}".to_owned()),
+            ]),
+        ),
+        (
+            "unknown-key.bin",
+            made(vec![Param::Other {
+                key: 667,
+                value: b"hello\xd2qoo".to_vec(),
+            }]),
+        ),
+    ];
+    let directory = corpus("read_svc_params");
+    for (file, bytes) in &seeds {
+        golden::held(directory.join(file), bytes);
+    }
+    let read = |index: usize| svcb::read(&seeds[index].1).expect("a seed is parameters");
+    assert_eq!(read(0).iter().count(), 3);
+    assert_eq!(read(1).get(svcb::PORT), Some(&Param::Port(443)));
+    assert_eq!(read(2).iter().map(Param::key).collect::<Vec<_>>(), [667]);
 }
