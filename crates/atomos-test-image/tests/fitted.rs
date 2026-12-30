@@ -28,8 +28,8 @@ use atomos_keyring::periods::Periods;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
-    ALWAYS, Aired, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_PROGRAM, TestFitting,
-    simulated_radio,
+    ALWAYS, Aired, ExclusiveModule, Fitting, Fixture, Laid, SETUP_CREDENTIAL, SETUP_PROGRAM,
+    TestFitting, simulated_radio,
 };
 use atomos_test_image::layer::Entry;
 
@@ -94,6 +94,7 @@ fn every_fitting() -> TestFitting<'static> {
             content: b"sensor,celsius\n",
         }],
         breaking: true,
+        exclusive_module: ExclusiveModule::Selinux,
         short_periods: true,
         vault: Some("atomos vault\nthe shadow\n"),
         signers: Some(SIGNERS),
@@ -661,6 +662,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                 EVERY_WORLD,
                 vec![
                     Fitting::Breaking,
+                    Fitting::SelinuxFirst,
                     Fitting::Devices,
                     Fitting::ShortPeriods,
                     Fitting::UpdatesSaid,
@@ -819,6 +821,57 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
             .any(|window| window == b"TRAILER!!!"),
         "the archive is closed"
     );
+}
+
+/// Verifies: REQ-TESTIMAGE-15. Technique: decision-table -- the image as it
+/// ships, its test image as every test image is, and one that asks for
+/// `SELinux` first, of a hardware image and a virtual machine's. Oracle:
+/// specification -- the word `lsm=` only on the line of the test image
+/// that asks, after the image's own words and before the harness's, in
+/// `.cmdline`, in atomos Setup's and where `atomos-init` reads it alike
+/// ([`holds_the_sections`], [`holds_the_layer`]); the image that ships
+/// names no order of its own -- an absence that is the requirement
+/// itself, held on the built artefact (CONTRIBUTING rule 17).
+#[test]
+fn selinux_starts_first_only_on_a_test_image_that_asks_for_it() {
+    let image = bootable(CAPABLE);
+    let ordered = |line: &str| -> Vec<String> {
+        line.split(' ')
+            .filter(|word| word.starts_with("lsm="))
+            .map(str::to_owned)
+            .collect()
+    };
+    for virtual_machine in [false, true] {
+        let shipped =
+            uki_of(&image, b"the root", virtual_machine, "the world\n").expect("an image");
+        let own = std::str::from_utf8(carried(&shipped, Section::Cmdline).expect("a line"))
+            .expect("text");
+        assert_eq!(ordered(own), Vec::<String>::new(), "{own}");
+        for (exclusive_module, asked, said) in [
+            (ExclusiveModule::AsShipped, Vec::new(), Vec::new()),
+            (
+                ExclusiveModule::Selinux,
+                vec![Fitting::SelinuxFirst],
+                vec![atomos_image_names::SELINUX_FIRST.to_owned()],
+            ),
+        ] {
+            let case = format!("a virtual machine: {virtual_machine}, {exclusive_module:?}");
+            let fitting = TestFitting {
+                exclusive_module,
+                ..TestFitting::alone(b"a daemon")
+            };
+            let tested = atomos_test_image::tested(&shipped, &fitting).expect("a test image");
+            let line = line_of(&shipped, &asked);
+            assert_eq!(ordered(&line), said, "{case}");
+            holds_the_sections(&shipped, &tested, &line, &case);
+            holds_the_layer(
+                (&shipped, &tested),
+                &fitting,
+                (&line, &asked),
+                (case.as_str(), specified_alone(virtual_machine).as_slice()),
+            );
+        }
+    }
 }
 
 /// Verifies: REQ-TESTIMAGE-1. Technique: partition. Oracle: specification.

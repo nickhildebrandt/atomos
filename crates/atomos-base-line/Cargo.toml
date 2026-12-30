@@ -35,6 +35,9 @@ atomos-zfs-model = { workspace = true }
 atomos-elf = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The word a test image starts SELinux in AppArmor's place by, held to the
+# line kernel's order of security modules (roadmap M24.103).
+atomos-image-names = { workspace = true }
 # Meson's record of the options a build took, intro-buildoptions.json, and
 # kernel-hardening-checker's report, read by the workspace's JSON reader.
 atomos-json = { workspace = true }

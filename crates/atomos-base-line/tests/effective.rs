@@ -1032,10 +1032,18 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
 /// and what the owner decided of the kernel is what it took. Technique:
 /// golden: the `.config` the recipe's plan left on a build VM (2026-12-26,
 /// the fifth evidence build, by the official Clang 23.1.8 with the line's
-/// `KCFLAGS` and a test's module certificate), held as the plan's hold step
+/// `KCFLAGS` and a test's module certificate; made again 2026-12-30 with
+/// `SELinux` built, by the same compiler and the plan's switches, its kernel
+/// built whole, roadmap M24.103), held as the plan's hold step
 /// holds it. Oracle: Kconfig's own record of what it took, and the owner's
 /// decisions read as its values: the LSM order and `AppArmor` (decision
-/// 0300), lockdown forced to integrity, no 32-bit (D-20261223-0229-3),
+/// 0300), `SELinux` built beside it with no switch of its own at run time --
+/// no permissive mode, no `selinux=` -- and no statistics of its cache
+/// (D-20261229-2247; the selinuxhardening study, §2, its breaker B2.3:
+/// `SELINUX_DEVELOP` and `SELINUX_BOOTPARAM` said unset here, and a
+/// configuration that sets either refused by the hold in
+/// `a_kernel_that_keeps_a_switch_of_selinux_s_at_run_time_is_refused`),
+/// lockdown forced to integrity, no 32-bit (D-20261223-0229-3),
 /// people's media as modules (D-20261223-0640-5, NTFS by ntfs3 alone:
 /// D-20261223-0417-2), the development environments' namespaces
 /// (D-20261223-0652), the module certificate trusted (M24.11, M24.14), the
@@ -1053,6 +1061,7 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
     for (symbol, taken) in [
         ("LSM", "CONFIG_LSM=\"landlock,lockdown,yama,apparmor,bpf\""),
         ("SECURITY_APPARMOR", "CONFIG_SECURITY_APPARMOR=y"),
+        ("SECURITY_SELINUX", "CONFIG_SECURITY_SELINUX=y"),
         ("SECURITY_LANDLOCK", "CONFIG_SECURITY_LANDLOCK=y"),
         (
             "LOCK_DOWN_KERNEL_FORCE_INTEGRITY",
@@ -1101,7 +1110,9 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
         "PROC_KCORE",
         "IO_URING",
         "FIREWIRE",
-        "SECURITY_SELINUX",
+        "SECURITY_SELINUX_DEVELOP",
+        "SECURITY_SELINUX_BOOTPARAM",
+        "SECURITY_SELINUX_AVC_STATS",
         "CHECKPOINT_RESTORE",
         "MSEAL_SYSTEM_MAPPINGS",
         "USB_NET2280",
@@ -1109,6 +1120,82 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
     ] {
         assert_eq!(line(symbol), None, "{symbol}");
     }
+}
+
+/// Verifies: M24.103 (the selinuxhardening study, §2, breaker B2.3;
+/// D-20261229-2247): `SELinux`'s switches at run time stay out of the line's
+/// kernel -- a kernel whose configuration keeps its permissive mode
+/// (`SECURITY_SELINUX_DEVELOP`) or its `selinux=` (`_BOOTPARAM`) is refused
+/// by the plan's hold before it is built, naming the switch. Technique:
+/// breaker, the golden with either set as Kconfig writes it. Oracle: the
+/// recipe's switches, which ask both unset.
+#[test]
+fn a_kernel_that_keeps_a_switch_of_selinux_s_at_run_time_is_refused() {
+    let golden = record("linux-7.3.10.config");
+    for (symbol, said) in [
+        (
+            "SECURITY_SELINUX_DEVELOP",
+            "# CONFIG_SECURITY_SELINUX_DEVELOP is not set: requested # \
+             CONFIG_SECURITY_SELINUX_DEVELOP is not set, effective \
+             CONFIG_SECURITY_SELINUX_DEVELOP=y",
+        ),
+        (
+            "SECURITY_SELINUX_BOOTPARAM",
+            "# CONFIG_SECURITY_SELINUX_BOOTPARAM is not set: requested # \
+             CONFIG_SECURITY_SELINUX_BOOTPARAM is not set, effective \
+             CONFIG_SECURITY_SELINUX_BOOTPARAM=y",
+        ),
+    ] {
+        let unset = format!("# CONFIG_{symbol} is not set\n");
+        assert_eq!(golden.matches(unset.as_str()).count(), 1, "{symbol}");
+        let kept = golden.replace(unset.as_str(), &format!("CONFIG_{symbol}=y\n"));
+        assert_eq!(
+            differences(line_held(&line_build("linux"), &kept)),
+            [said],
+            "{symbol}"
+        );
+    }
+}
+
+/// Verifies: M24.103 (brief selinuxkernel, item 2): the line a test image
+/// starts `SELinux` first by is the line kernel's order of security modules
+/// with `selinux` in `apparmor`'s place, every other member kept and in its
+/// place, so that what the `SELinux` blocks' guests boot differs from what
+/// ships in the exclusive module alone. Technique: one representative.
+/// Oracle: the order the line's kernel took, as the golden keeps it.
+#[test]
+fn a_test_image_starts_selinux_in_the_place_of_apparmor_in_the_line_s_order() {
+    let effective = line_held(&line_build("linux"), &record("linux-7.3.10.config"))
+        .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused)));
+    let order = effective
+        .entries
+        .get("LSM")
+        .and_then(|line| line.strip_prefix("CONFIG_LSM=\""))
+        .and_then(|value| value.strip_suffix('"'))
+        .expect("the order the kernel took");
+    let modules: Vec<&str> = order.split(',').collect();
+    assert_eq!(
+        modules
+            .iter()
+            .filter(|module| **module == "apparmor")
+            .count(),
+        1,
+        "{order}"
+    );
+    let selinux_first: Vec<&str> = modules
+        .into_iter()
+        .map(|module| {
+            if module == "apparmor" {
+                "selinux"
+            } else {
+                module
+            }
+        })
+        .collect();
+    assert_eq!(
+        atomos_image_names::SELINUX_FIRST,
+        format!("lsm={}", selinux_first.join(","))
+    );
 }
 
 /// Requirement: k3s's program was built with every switch its recipe asks

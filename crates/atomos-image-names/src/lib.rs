@@ -85,6 +85,19 @@ pub const BREAK: &str = "atomos.break";
 /// Linux binds one serial port, the first named.
 pub const HARNESS_CONSOLE: &str = "console=ttyS1";
 
+/// The kernel parameter that starts `SELinux` in `AppArmor`'s place on a test
+/// image that asks for it, a development switch of the `SELinux` blocks'
+/// guests (D-20261229-2247, roadmap M24.103): the line kernel's order of
+/// security modules (its recipe's `LSM`) with `selinux` where `apparmor`
+/// stands. Both are exclusive modules, of which the kernel starts the first
+/// named, so the one this word names is the one started, and `AppArmor`,
+/// left out, is not. The kernel reads the word before any policy exists. An
+/// image that ships names no `lsm=`: its kernel starts the order it was
+/// built with, `AppArmor` first, until `SELinux` enforces on every image and
+/// takes `AppArmor`'s place in the order itself (brief selinuxenforce), which
+/// ends this word.
+pub const SELINUX_FIRST: &str = "lsm=landlock,lockdown,yama,selinux,bpf";
+
 /// The device of the line [`HARNESS_CONSOLE`] names, which a test image
 /// has journald forward the journal to by name (`TTYPath=`,
 /// journald.conf(5)), where `/dev/console` is the machine's screen.
