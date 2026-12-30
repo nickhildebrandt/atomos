@@ -103,10 +103,6 @@ pub struct Asked {
     /// `--part <index>/<count>`: the effect stage, named alone, run as one
     /// part of it ([`crate::partition`]).
     pub part: Option<Part>,
-    /// `--take-over`: a lane's repeat on the very same tree takes over the
-    /// jobs an earlier run of it passed ([`crate::takeover`]); a landing's
-    /// gate never asks it.
-    pub take_over: bool,
 }
 
 /// What the coverage job of [`gaps_written`]'s plan is handed by the driver
@@ -1569,7 +1565,6 @@ mod tests {
             stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
             part: None,
-            take_over: false,
         };
         let planned = plan(&asked, &machine(8, 16), Inputs::default());
         assert_eq!(
