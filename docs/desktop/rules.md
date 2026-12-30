@@ -303,8 +303,10 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
 
   The model depends on no GTK, no GLib and no GIO, and of this project
   only on leaves -- crates that depend on nothing of the desktop's and on
-  no GTK, GLib or GIO beneath them. The list is the direction table,
-  `ci/dependency-direction.tsv`, every edge with its reason, and
+  no GTK, GLib or GIO beneath them. The list is each model's row of
+  `ci/dependency-direction.tsv`, what it links with its reason, which
+  review holds to the manifests -- the `deps` stage holds the direction
+  between the domains (C-CRATES-8), not a model's leaves -- and
   CONTRIBUTING §5 explains it: `atomos-gettext` and `atomos-matching` for
   every model -- the latter the one way every list and search of the
   desktop matches what is typed (decision 0205) -- and for a model whose
@@ -346,8 +348,11 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   `atomos-syscall` and `atomos-syscall-process` for it; the program
   reaches the helper only through its model, and its window tests run the
   helper as their own binary linked under its name.
-  The direction table, `ci/dependency-direction.tsv`, says it,
-  CONTRIBUTING §5 explains it, and the `deps` stage holds it.
+  Each crate's row of `ci/dependency-direction.tsv` says what it links
+  and why, CONTRIBUTING §5 explains it, and the `deps` stage holds the
+  direction between the domains and the edges a decision refuses beside
+  the domain table, the Archive Manager's engine to the readers of an
+  archive among them (C-CRATES-8, `REFUSED_EDGES`).
   - *For apps on the library (decision 0393):* the model crate is the
     same, and stays whole (R4.1). Where the program depends on
     `atomos-desktop-kit`, it depends instead on each crate of the library
