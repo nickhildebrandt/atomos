@@ -1,47 +1,57 @@
-== /etc/group  file, 0644, 0:0
-root:x:0:
-adm:x:4:
-sudo:x:27:
-audio:x:29:
-shadow:x:42:
-video:x:44:
-kvm:x:993:
-nogroup:x:65534:
-atomos-time:x:823:
-atomos-time-steer:x:469:
-atomos-ingress:x:487:
-releases:x:310:
-== /etc/gshadow  file, 0640, 0:42
-root:*::
-adm:*::
-sudo:*::
-audio:*::
-shadow:*::
-video:*::
-kvm:*::
-nogroup:*::
-atomos-time:!::
-atomos-time-steer:!::
-atomos-ingress:!::
-releases:!::
-== /etc/passwd  file, 0644, 0:0
-root:x:0:0:root:/root:/bin/bash
-daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
-_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
-nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
-atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
-atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
-atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
-releases:x:310:310:releases:/nonexistent:/usr/sbin/nologin
-== /etc/shadow  file, 0640, 0:42
-root:*:20714:0:99999:7:::
-daemon:*:20714:0:99999:7:::
-_apt:*:20714:0:99999:7:::
-nobody:*:20714:0:99999:7:::
-atomos-time:!:::::::
-atomos-time-steer:!:::::::
-atomos-ingress:!:::::::
-releases:!:::::::
+== /etc/apparmor.d/releases  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the releases service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the releases service, named as its unit is.
+abi <abi/4.0>,
+
+profile "releases" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/sbin/nginx mr,
+  # StateDirectory=releases
+  /var/lib/releases/ rwkl,
+  /var/lib/releases/** rwkl,
+  # RuntimeDirectory=releases
+  /run/releases/ rwkl,
+  /run/releases/** rwkl,
+  # ReadOnlyPaths=/srv/work/releases
+  /srv/work/releases r,
+  /srv/work/releases/ r,
+  /srv/work/releases/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=net_bind_service
+  capability net_bind_service,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+  network unix dgram,
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="releases",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/systemd/system/multi-user.target.wants/releases.service  link to ../releases.service, 0777, 0:0
 == /etc/systemd/system/releases.service  file, 0644, 0:0
 # Written by atomos: the releases service.
@@ -53,7 +63,6 @@ RequiresMountsFor=/var/lib/releases /srv/work/releases
 [Service]
 Type=exec
 Slice=workload.slice
-CPUWeight=100
 OOMScoreAdjust=500
 ExecStart=/usr/sbin/nginx -e stderr -c /etc/releases/nginx.conf -g "daemon off;"
 Restart=on-failure

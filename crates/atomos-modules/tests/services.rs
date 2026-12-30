@@ -544,6 +544,55 @@ fn the_groups_atomos_makes_for_devices_are_made_and_given_their_files() {
     assert!(unit.contains("SupplementaryGroups=audio\n"), "{unit}");
 }
 
+/// Roadmap M3.207, requirement Q-193: each service's account is declared,
+/// and the groups atomos gives devices exactly where a service is granted
+/// a word that needs one -- the condition the step that writes their rules
+/// is planned on. Technique: partition -- the sensors' words, and none;
+/// oracle: the vocabulary's own groups.
+#[test]
+fn each_service_s_account_and_the_groups_its_words_need_are_declared() {
+    use atomos_config::schema::devices::{Device, own_groups};
+    let declared = |case: common::Case<'static>| {
+        let config = common::assembled_case(case);
+        let resources = common::accounts::declared(
+            &atomos_composition::identifiers::Kept::default(),
+            move |out| atomos_modulekit::module::Legacy::declare(&Services, &config, out),
+        )
+        .unwrap_or_else(|why| panic!("{why}"));
+        let (mut accounts, mut groups) = (Vec::new(), Vec::new());
+        for resource in resources {
+            match resource {
+                atomos_composition::Resource::Account(account) => {
+                    accounts.push(account.name.text().to_owned());
+                }
+                atomos_composition::Resource::Group(group) => {
+                    groups.push(group.name.text().to_owned());
+                }
+                _ => {}
+            }
+        }
+        (accounts, groups)
+    };
+    let mut own: Vec<String> = own_groups([
+        Device::Gpio,
+        Device::Microphone,
+        Device::Camera,
+        Device::Kvm,
+    ])
+    .into_iter()
+    .map(|(group, _)| group.to_owned())
+    .collect();
+    own.sort();
+    assert_eq!(
+        declared(SENSORS),
+        (vec!["sensors".to_owned(), "store".to_owned()], own)
+    );
+    assert_eq!(
+        declared(UNPRIVILEGED),
+        (vec!["echo".to_owned()], Vec::<String>::new())
+    );
+}
+
 /// Debian's own rule for every sound card's file, systemd's
 /// `rules.d/50-udev-default.rules`: the group `audio`, before atomos's
 /// rules file (`70-`) gives some of them another.
@@ -1299,11 +1348,21 @@ fn every_grant() -> Vec<(String, Vec<&'static str>)> {
 }
 
 /// The tunnel built with `fields`, by the module alone, on the stand-in
-/// with the groups the distribution's packages make -- every device word's
-/// files' group among them.
+/// with the groups the distribution's packages make and those the module
+/// declares for its devices, as the accounts' composer makes them (roadmap
+/// M3.207) -- every device word's files' group among them.
 fn granted_tunnel(fields: &str) -> Rootfs {
-    module_built_on(&tunnel(fields), common::with_the_packages_groups())
-        .unwrap_or_else(|why| panic!("{why}\n{fields}"))
+    let source = tunnel(fields);
+    let config = common::assembled_case((common::RELEASE_PAGE.0, source.as_str()));
+    let declared = common::accounts::declared(
+        &atomos_composition::identifiers::Kept::default(),
+        move |out| atomos_modulekit::module::Legacy::declare(&Services, &config, out),
+    )
+    .unwrap_or_else(|why| panic!("{why}\n{fields}"));
+    let mut image = common::with_the_packages_groups();
+    common::accounts::composed(&mut image, &declared)
+        .unwrap_or_else(|why| panic!("{why}\n{fields}"));
+    module_built_on(&source, image).unwrap_or_else(|why| panic!("{why}\n{fields}"))
 }
 
 /// The checks of systemd's the tunnel's unit `granted` leaves more open

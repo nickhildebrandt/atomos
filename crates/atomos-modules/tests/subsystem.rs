@@ -159,7 +159,7 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
         .partition(|(_, inputs, _)| inputs.contains_key("backend"));
     let backend = <[_; 1]>::try_from(backend).ok().map(|[backend]| backend);
     let mut named = BTreeMap::new();
-    let (loading, mut rest): (Vec<_>, Vec<_>) = rest
+    let (loading, rest): (Vec<_>, Vec<_>) = rest
         .into_iter()
         .partition(|(summary, _, _)| summary.starts_with(LOADING));
     for (_, inputs, _) in loading {
@@ -170,6 +170,16 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
             .collect();
         profiles.sort();
         named.insert("loader", profiles.join(" "));
+    }
+    // The accounts the networks module declares -- the atomos Network
+    // Manager's where its service runs, the resolver's front's where the
+    // gateway serves it -- which the accounts' owner makes (roadmap M3.207):
+    // the step that realises them, by its summary.
+    let (declared, mut rest): (Vec<_>, Vec<_>) = rest
+        .into_iter()
+        .partition(|(summary, _, _)| summary.starts_with("networks: Realise "));
+    for (summary, _, _) in declared {
+        named.insert("account", summary);
     }
     for (summary, inputs, installs) in &mut rest {
         if summary.starts_with("hardening: ") {
@@ -196,6 +206,14 @@ fn backend_apart(steps: Vec<Planned>) -> (Option<Planned>, Named, Vec<Planned>) 
 /// The summary of the hardening module's step that lays the one loader of
 /// the enforced profiles.
 const LOADING: &str = "hardening: Load the enforced AppArmor profiles";
+
+/// The summary of the step that realises the accounts the networks module
+/// declares, `count` of them: the atomos Network Manager's, where it owns
+/// the links, and the resolver's front's, where the gateway serves DNS over
+/// TLS (roadmap M3.207).
+fn realise_step(count: usize) -> String {
+    format!("networks: Realise the {count} resource(s) networks declares")
+}
 
 /// The profile of the resolver's front of DNS over TLS
 /// (`atomos_modules::unbound::FRONT_UNIT`), enforced wherever the gateway
@@ -259,10 +277,12 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
     // back until its ruleset is loaded (O3) and the memory module keeps
     // (the review's finding 1), the profiles the one loader loads: the
     // atomos Network Manager's, enforced (roadmap M4.9), beside the status
-    // agent's, which every machine runs enforced (decision 0302), and the
+    // agent's, which every machine runs enforced (decision 0302), the
     // keyring's answer of the networks' secrets to it (decision 0032 as
-    // amended 2026-12-31). Oracle: the relation itself, and the decision's
-    // words for what differs.
+    // amended 2026-12-31), and the accounts the networks module declares:
+    // the atomos Network Manager's under the preview alone, beside the
+    // resolver's front's on both (roadmap M3.207). Oracle: the relation
+    // itself, and the decision's words for what differs.
     let (networkmanager, named, mut others) =
         backend_apart(planned_steps(&bound_for(Subsystem::NetworkManager)));
     let (preview, previewed_named, mut previewed) =
@@ -285,11 +305,13 @@ fn the_subsystem_changes_the_backend_s_step_and_what_the_firewall_holds_back_and
         (named, previewed_named),
         (
             BTreeMap::from([
+                ("account", realise_step(1)),
                 ("firewall", "NetworkManager.service".to_owned()),
                 ("hardening", APPARMOR.to_owned()),
                 ("loader", format!("atomos-node-status {FRONT}")),
             ]),
             BTreeMap::from([
+                ("account", realise_step(2)),
                 ("firewall", NETWORK_MANAGER_UNIT.to_owned()),
                 ("hardening", APPARMOR.to_owned()),
                 ("keyring", "answered".to_owned()),
@@ -419,6 +441,19 @@ fn every_configuration_planned_under_the_preview_differs_only_where_the_subsyste
                 ("memory", NETWORK_MANAGER_UNIT.to_owned()),
             ]),
         );
+        // The accounts the networks module declares: the resolver's front's
+        // on both sides, where the gateway serves it, and the atomos Network
+        // Manager's beside it under the preview, where it owns links.
+        let front = loaded
+            .as_deref()
+            .is_some_and(|loaded| loaded.split_whitespace().any(|profile| profile == FRONT));
+        if front {
+            wanted.0.insert("account", realise_step(1));
+        }
+        let accounts = usize::from(front) + usize::from(!config.networks.is_empty());
+        if accounts > 0 {
+            wanted.1.insert("account", realise_step(accounts));
+        }
         if let Some(loaded) = loaded {
             wanted.0.insert("loader", loaded);
         }

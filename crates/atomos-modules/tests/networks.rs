@@ -591,6 +591,10 @@ fn every_served_network_is_a_step_of_its_own() {
     assert_eq!(
         summaries,
         [
+            // The accounts the module declares, realised as the plan's first
+            // step of the module's: the resolver's front's, where the machine
+            // serves its networks' DNS (roadmap M3.207).
+            "Realise the 1 resource(s) networks declares",
             // The backend first, because there is nothing to serve a network on
             // until something owns the interfaces -- and once for the machine.
             "Install NetworkManager to manage the interfaces",
