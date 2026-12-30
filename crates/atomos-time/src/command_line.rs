@@ -7,9 +7,9 @@
 //! answered as every program of atomos answers them and any other word is
 //! refused in GNU's words with the usage status.
 //!
-//! - `synchronise`, `steer`, `serve [RECORD]`: the time service's units'
+//! - `synchronise`, `steer`, `serve [INTERFACE]`: the time service's units'
 //!   processes;
-//! - `wait SECONDS`, `status`, `check [FILE]`: what a unit that judges by
+//! - `wait [SECONDS]`, `status`, `check [FILE]`: what a unit that judges by
 //!   the clock, a claim and the build's tests ask;
 //! - `trusted`: the time trusted, for what destroys by the clock -- the
 //!   backup's thinning -- or why none is ([`crate::trust`]);
@@ -46,11 +46,12 @@ pub static COMMAND_LINE: Program = Program {
     exits: &EXITS,
 };
 
-/// 3: `wait`'s seconds were up and the kernel did not say the clock is
-/// synchronised ([`NOT_YET`]).
+/// 3: `wait`'s seconds were up and the time service did not say the clock
+/// is synchronised ([`NOT_YET`]).
 static NOT_SYNCHRONISED: Exit = Exit {
     status: NOT_YET,
-    meaning: "not yet: the seconds were up before the kernel said the clock is synchronised",
+    meaning: "not yet: the seconds were up before the time service said the clock is \
+              synchronised",
 };
 
 /// 4: the retention held archived files its days would remove by their
@@ -128,14 +129,17 @@ pub static STEER: Command = Command {
     ..Command::named("steer", "Set the clock as the synchronising process asks")
 };
 
-/// `wait SECONDS`.
+/// `wait [SECONDS]`.
 pub static WAIT: Command = Command {
-    description: "Ends once the kernel says the clock is synchronised, or with status 3 once \
-                  the seconds are up; at once, asking once, where they are 0.",
+    description: "Ends once the time service says over its interface that the clock is \
+                  synchronised, or with status 3 once the seconds are up; at once, asking \
+                  once, where they are 0. With no seconds it waits until the clock is, or \
+                  until the service says nothing can set it: the wait the target of the clock \
+                  synchronised is reached by.",
     operands: &[Operand::new(
         Argument::new("SECONDS", Kind::Number),
-        Arity::One,
-        "how long to wait for the clock, in seconds",
+        Arity::Optional,
+        "how long to wait for the clock, in seconds; with none, until it is synchronised",
     )],
     exits: &[&SUCCESS, &FAILURE, &USAGE, &NOT_SYNCHRONISED],
     ..Command::named("wait", "Wait for the clock to be synchronised")
@@ -143,7 +147,8 @@ pub static WAIT: Command = Command {
 
 /// `status`.
 pub static STATUS: Command = Command {
-    description: "Prints the record the synchronising process keeps, whole, on standard output.",
+    description: "Prints what the time service says of the clock over its interface, on \
+                  standard output.",
     exits: &ENDS,
     ..Command::named("status", "Print what the service knows of the clock")
 };
@@ -201,14 +206,15 @@ pub static CHECK: Command = Command {
     ..Command::named("check", "Check a configuration of the service")
 };
 
-/// `serve [RECORD]`.
+/// `serve [INTERFACE]`.
 pub static SERVE: Command = Command {
     description: "Answers NTS and plain NTP on the sockets systemd hands it, with the time the \
-                  record says, its certificate and key systemd's credentials.",
+                  time service says over its interface, its certificate and key systemd's \
+                  credentials.",
     operands: &[Operand::new(
-        Argument::new("RECORD", Kind::Path),
+        Argument::new("INTERFACE", Kind::Path),
         Arity::Optional,
-        "the status record served from, the synchronising process's where none is named",
+        "the time service's interface asked, the synchronising process's where none is named",
     )],
     exits: &ENDS,
     ..Command::named("serve", "Serve the clock over NTS and NTP")
@@ -289,8 +295,8 @@ pub enum Role {
     Synchronise,
     /// `steer`.
     Steer,
-    /// `wait SECONDS`: how long.
-    Wait(Duration),
+    /// `wait [SECONDS]`: how long, or until the clock is synchronised.
+    Wait(Option<Duration>),
     /// `status`.
     Status,
     /// `trusted`.
@@ -302,7 +308,7 @@ pub enum Role {
     },
     /// `check [FILE]`: the configuration named, if one is.
     Check(Option<PathBuf>),
-    /// `serve [RECORD]`: the record named, if one is.
+    /// `serve [INTERFACE]`: the interface named, if one is.
     Serve(Option<PathBuf>),
     /// `retain-journal ...`: what it is told.
     RetainJournal(Retained),
@@ -325,8 +331,8 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
     } else if std::ptr::eq(command, &raw const STEER) {
         Some(Role::Steer)
     } else if std::ptr::eq(command, &raw const WAIT) {
-        let seconds = invocation.operand::<u64>(0).ok()?.into_iter().next()?;
-        Some(Role::Wait(Duration::from_secs(seconds)))
+        let seconds = invocation.operand::<u64>(0).ok()?.into_iter().next();
+        Some(Role::Wait(seconds.map(Duration::from_secs)))
     } else if std::ptr::eq(command, &raw const STATUS) {
         Some(Role::Status)
     } else if std::ptr::eq(command, &raw const TRUSTED) {
@@ -411,11 +417,12 @@ mod tests {
             path: PathBuf::from(path),
             required,
         };
-        let cases: [(&[&str], Role); 15] = [
+        let cases: [(&[&str], Role); 16] = [
             (&["synchronise"], Role::Synchronise),
             (&["steer"], Role::Steer),
-            (&["wait", "180"], Role::Wait(Duration::from_secs(180))),
-            (&["wait", "0"], Role::Wait(Duration::ZERO)),
+            (&["wait", "180"], Role::Wait(Some(Duration::from_secs(180)))),
+            (&["wait", "0"], Role::Wait(Some(Duration::ZERO))),
+            (&["wait"], Role::Wait(None)),
             (&["status"], Role::Status),
             (&["trusted"], Role::Trusted),
             (&["vouched"], Role::Vouched { forget: false }),
@@ -510,7 +517,7 @@ mod tests {
                 &["synchronize"],
                 "unknown command 'synchronize'\nThe nearest command is 'synchronise'.",
             ),
-            (&["wait"], "missing seconds operand"),
+            (&["wait", "1", "2"], "extra operand '2'"),
             (&["serve", "a", "b"], "extra operand 'b'"),
             (
                 &["wait", "soon"],

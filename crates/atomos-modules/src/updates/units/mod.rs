@@ -857,9 +857,35 @@ fn fallback() -> Service {
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their
-/// directory [`atomos_image::floor::DIRECTORY`].
+/// directory [`atomos_image::floor::DIRECTORY`], and the wait for the clock
+/// ([`asking_the_time_service`]).
 fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
-    reaching_the_tpm(of_root(name, description), atomos_image::floor::DIRECTORY)
+    asking_the_time_service(reaching_the_tpm(
+        of_root(name, description),
+        atomos_image::floor::DIRECTORY,
+    ))
+}
+
+/// `program`, of root's, whose wait for the clock asks the time service's
+/// interface over its socket (D-20261224-1329-4): local sockets alone, and
+/// of `/run` one of its own, shown the interface's socket and nothing else
+/// of the machine's -- its own directories systemd mounts in it -- so that
+/// no socket of systemd's or D-Bus's is there for root to reach (section
+/// 12b). The socket shown where it is: a machine without it is told so by
+/// the wait. Ordered after the socket by nothing of its own: the socket
+/// listens before `sockets.target`, which `basic.target` and so the
+/// minimum's read come after, and the raise comes after the read -- and
+/// nothing new holds the start up (decision 0078, as amended 2026-12-26),
+/// as the clock is asked only where the verdict needs it.
+fn asking_the_time_service(mut program: ProgramManifest) -> ProgramManifest {
+    program.network = Network::Unix;
+    program.own_run = Some(vec![Shown::read(
+        &atomos_time::program::Context::of_the_machine()
+            .interface
+            .display()
+            .to_string(),
+    )]);
+    program
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078)
@@ -888,7 +914,8 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 /// runs (roadmap M24.79) fails its start (`Result=protocol`), the version
 /// not marked good and the fallback started, where a oneshot's start would
 /// pass in silence. The program reads the kernel's discipline of the clock
-/// inside the sandbox ([`ClockAccess::Read`]), with no capability.
+/// inside the sandbox ([`ClockAccess::Read`]), with no capability; its wait asks the time
+/// service's interface ([`asking_the_time_service`]).
 fn floor(settable: bool) -> Service {
     let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM")
         .program(
@@ -899,29 +926,14 @@ fn floor(settable: bool) -> Service {
     program.clock = ClockAccess::Read;
     program.limits.time = Some(format!("{FLOOR_TIMEOUT}s"));
     // Of `/run`, which a program that says its act done sees one of its own
-    // of (decision 0327), the time service's directory where something can
-    // set the clock: the wait for the clock wakes by its marker as well as
-    // by the clock set ([`atomos_time_record::waiting`]). Made as the time
-    // service's unit starts, which the check is ordered after, and kept
-    // past its run; missing only where that unit never started, the wait
-    // then woken by the clock set alone, and the clock read again after
-    // it all the same.
-    if settable {
-        program.own_run = Some(vec![Shown::read(TIME_RECORDS)]);
-    }
-    let mut service = Service::declared(program).in_layer(Layer::Agent).at_boot(
+    // of (decision 0327), the time service's interface alone beside the
+    // notify socket ([`asking_the_time_service`]): the wait for the clock
+    // is the interface's, which says each change of the clock as it comes.
+    Service::declared(program).in_layer(Layer::Agent).at_boot(
         Stage::MultiUser,
         "the version that runs is held to the minimum the TPM keeps at every start",
-    );
-    if settable {
-        service.after = vec![atomos_config::schema::time::SYNCHRONISER_UNIT.to_owned()];
-    }
-    service
+    )
 }
-
-/// The time service's runtime directory, where its record of the clock
-/// and its markers lie ([`atomos_time_record::FILE`]'s).
-const TIME_RECORDS: &str = "/run/atomos-time";
 
 /// The unit that raises the minimum version to the version marked good
 /// (decision 0078), the clock set -- five minutes for the clock
@@ -948,9 +960,9 @@ const TIME_RECORDS: &str = "/run/atomos-time";
 /// later day than the minimum, with what makes it happen as the
 /// configuration says it: the clock as it comes (`settable`), or a time
 /// source the configuration does not give it (`unsettable`). And the clock that comes later starts it again in the same
-/// start: wanted by the target the time service's mark of the clock
+/// start: wanted by the target the time service's word that the clock is
 /// synchronised reaches (`atomos_config::schema::time::SYNCHRONISED_TARGET`),
-/// once -- with no new privilege, as PID 1 watches the mark. The minimum's
+/// once -- with no new privilege, as its waiter's success starts it. The minimum's
 /// read it needs, never starts: `Requisite=`, so that a read that failed at
 /// boot -- its verdict final, its fallback started -- is not run again by
 /// the clock's later start, which fails at once instead; at boot, in the
@@ -972,12 +984,12 @@ fn raise(settable: bool) -> Service {
         Command::of(&[PROGRAM, "floor", "raise"]),
         Command::of(&[PROGRAM, "floor", "held", clock_said(settable)]),
     ];
-    // Active once it ran (`RemainAfterExit=yes`): the clock's target is
-    // started again by its path unit as a reload re-reads it, which starts
-    // what it wants anew where that is inactive -- seven of ten reloads in
-    // measurement 0415 -- and a raise that ran would run again at each one,
-    // to its start limit. A pass its condition skipped stays inactive, for
-    // the clock to start.
+    // Active once it ran (`RemainAfterExit=yes`): the clock's target,
+    // started again -- as a path unit's reload started it, seven of ten
+    // reloads in measurement 0415, or as its waiter is started again by
+    // hand -- starts what it wants anew where that is inactive, and a raise
+    // that ran would run again at each one, to its start limit. A pass its
+    // condition skipped stays inactive, for the clock to start.
     program.kind = Kind::Standing;
     program.stop_after = vec![vec![
         PROGRAM.to_owned(),
@@ -1112,9 +1124,10 @@ fn clock_said(settable: bool) -> &'static str {
 }
 
 /// The wait for the clock to be set that the minimum's raise runs, inside
-/// its sandbox: `atomos-time wait` -- the kernel asked whether the
-/// clock is set, a second of error at most, which its keeper marks only
-/// from a source that proved who it is -- for `patience` seconds where
+/// its sandbox: `atomos-time wait` -- the time service asked over its
+/// interface whether the clock is set (decision 0207, D-20261224-1329-4):
+/// from sources that proved who they are and met the quorum, the kernel
+/// saying so too, a second of error at most -- for `patience` seconds where
 /// something can set the clock (`settable`), once where nothing the machine
 /// reaches can: a wait would delay that verdict and never change it. It
 /// ends well once the clock is set, with status 3 once the time is up, and

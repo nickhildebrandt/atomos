@@ -16,10 +16,10 @@ profile "atomos-node-status" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-node mr,
-  # ReadOnlyPaths=/run/atomos-time /sys/class/power_supply /sys/devices
-  /run/atomos-time r,
-  /run/atomos-time/ r,
-  /run/atomos-time/** r,
+  # ReadOnlyPaths=/run/atomos-time/de.ts13.atomos.Time /sys/class/power_supply /sys/devices
+  /run/atomos-time/de.ts13.atomos.Time r,
+  /run/atomos-time/de.ts13.atomos.Time/ r,
+  /run/atomos-time/de.ts13.atomos.Time/** r,
   /sys/class/power_supply r,
   /sys/class/power_supply/ r,
   /sys/class/power_supply/** r,
@@ -73,7 +73,7 @@ RestartSteps=6
 RestartMaxDelaySec=1min
 WatchdogSec=2min
 DynamicUser=yes
-ReadOnlyPaths=-/run/atomos-time -/sys/class/power_supply /sys/devices
+ReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time -/sys/class/power_supply /sys/devices
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -240,9 +240,10 @@ enable atomos-feeds.timer
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
+enable atomos-time.socket
 
 # The units the updates module runs:
 # systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)

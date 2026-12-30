@@ -201,8 +201,9 @@ fn hardening_of(plan: &plan::Plan) -> &plan::Planned {
 }
 
 /// That `second`'s hardening step, alike in its inputs to `first`'s,
-/// installs `AppArmor`'s parser, and so does `first`'s: the status agent
-/// every machine runs is enforced (decision 0302), so no machine's
+/// installs `AppArmor`'s parser, and so does `first`'s: the waiter of the
+/// clock synchronised (D-20261230-0038-3) and the status agent (decision
+/// 0302), which every machine runs, are enforced, so no machine's
 /// hardening is without the parser, and a layer `second` takes from the
 /// cache `first`'s build filled carries it. Where the step ran in the build
 /// `report` says of, it handed dpkg `apparmor`, which no other step
@@ -236,8 +237,9 @@ fn hardening_carries_the_parser(
 /// installs `AppArmor`'s parser never takes the layer of one whose
 /// hardening does not: the example company's file server, refused by its
 /// shipping audit in QA's effect run of develop d2e9486d5de, after its
-/// laptop filled the cache (stepkeyinstalls). Since the status agent every
-/// machine runs is enforced (decision 0302), the laptop's hardening installs
+/// laptop filled the cache (stepkeyinstalls). Since the waiter of the clock
+/// synchronised (D-20261230-0038-3) and the status agent (decision 0302),
+/// which every machine runs, are enforced, the laptop's hardening installs
 /// the parser too, so no layer without it is left to take: the file
 /// server's hardening carries the parser, run or taken. What holds the key
 /// itself is [`every_two_planned_steps_of_one_own_key_are_one_step`].
@@ -290,7 +292,7 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
 /// one that may sleep holds its way to sleep under an enforced profile
 /// (decision 0400) and installs the parser with or without a pool.
 #[test]
-fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
+fn a_machine_given_a_pool_keeps_the_parser_its_hardening_installed_before() {
     let workspace = CacheDir::new("pooled");
     let machine = |pools: &str| {
         common::projects::machine(
