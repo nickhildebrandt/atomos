@@ -1834,9 +1834,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // And the fetcher of the threat feeds, where it fetches any; the
     // resolver's loader, where the resolver asks the internet (decision
     // 0089); and the firewall's, where its sets are filled (decision 0092).
-    if crate::threats::fetched(config).is_some() {
+    if crate::threats::fetches(config) {
         daemons.push(ONCE[0].to_owned());
-        if crate::threats::of(config).is_some() {
+        if crate::threats::protected(config) {
             daemons.push(ONCE[1].to_owned());
         }
     }
