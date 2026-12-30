@@ -205,38 +205,31 @@ const ADVANCING: &str = "holding() { echo $(( $(cat $work/memory.current) + $(ca
                          tasks at its most, $((SECONDS - began)) seconds into the attack; \
                          $(scheduled)\"; }; \
                          held_most=$(holding); tasked_most=$(cat $work/pids.current); \
-                         began=$SECONDS; run_time; moved=$run_at; unrun_from=$run_at; \
-                         queued_at=$(queued); unrun_at=$(unrun); stolen_at=$(stolen); \
+                         began=$SECONDS; run_time; moved=$run_at; \
+                         queued_at=$(queued); unrun_at=$(unrun); \
                          trap 'start_unended; noted \"the claim ran out of its time: \
                          $(reached)\"; exit 124' TERM; ";
 
 /// The words that say how the claim itself was run while its attacker
-/// worked, to tell a machine whose own scheduler kept the claim from
-/// running from one whose host did not run the machine (pairwise v1 of
-/// 2026-12-25 on build11: the fork bomb's claim did nothing for 170 seconds
-/// while systemd went on working): `queued`, how long the claim's shell
-/// was runnable and not run, in nanoseconds, the second field of its
-/// `/proc/<pid>/schedstat` (proc(5)); `unrun`, how long some of its group's
-/// tasks were, in microseconds, the `some` total of the group's
-/// `cpu.pressure` (the kernel's PSI); and the time the machine's processors
-/// were taken by its host, by the prelude's `stolen` the judgement reads
-/// (`super::layers`), in microseconds -- one reading of it, not a second in
-/// other units that would take the first one's name; and beside the steal,
-/// the time every processor of the machine stood still, the prelude's
-/// `ran_since`, which counts too what a host that stopped the machine
-/// without steal took. Each says nothing as `0`, and `scheduled` says each
-/// since the attack began, in milliseconds.
+/// worked, by the machine's own scheduler (pairwise v1 of 2026-12-25 on
+/// build11: the fork bomb's claim did nothing for 170 seconds while systemd
+/// went on working): `queued`, how long the claim's shell was runnable and
+/// not run, in nanoseconds, the second field of its `/proc/<pid>/schedstat`
+/// (proc(5)); and `unrun`, how long some of its group's tasks were, in
+/// microseconds, the `some` total of the group's `cpu.pressure` (the
+/// kernel's PSI). Each says nothing as `0`, and `scheduled` says each since
+/// the attack began, in milliseconds. What the machine's host took --
+/// its steal, and the time every processor stood still -- the test daemon
+/// says first in the claim's failed answer, of the whole of its asking
+/// (roadmap M0.649): a claim's words say it nowhere.
 const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/schedstat \
                          2>/dev/null); echo \"${value:-0}\"; }; \
                          unrun() { local value; value=$(sed -n \
                          's/^some .*total=\\([0-9]*\\)$/\\1/p' \"/sys/fs/cgroup$(cut -d: -f3 \
                          /proc/$$/cgroup)/cpu.pressure\" 2>/dev/null); echo \"${value:-0}\"; }; \
                          scheduled() { echo \"the claim's shell was runnable and not run $(( \
-                         ($(queued) - queued_at) / 1000000 )) ms of it, some of its group's tasks \
-                         $(( ($(unrun) - unrun_at) / 1000 )) ms, and the host took $(( \
-                         ($(stolen) - stolen_at) / 1000 )) ms of the machine's processors as \
-                         steal; every one of them stood still $(ran_since \"$unrun_from\"; echo \
-                         \"$stood_ms\") ms\"; }; ";
+                         ($(queued) - queued_at) / 1000000 )) ms of it, and some of its group's \
+                         tasks $(( ($(unrun) - unrun_at) / 1000 )) ms\"; }; ";
 
 /// The loop in which a claim waits for `waited` to succeed while its
 /// attacker advances: it fails where `held_to` -- words run first in each
@@ -251,10 +244,11 @@ const SCHEDULED: &str = "queued() { local value; value=$(cut -d' ' -f2 /proc/$$/
 /// saying `what` was done above it where it could not. A stillness the
 /// clock alone would have failed, that the time a virtual machine's host
 /// did not run it kept within [`STILL`] seconds, is noted once, with how
-/// long it was on the clock and how much of it was taken off
-/// (`still_noted`, REQ-BOOT-244): a hold beside it reads as one. A wait its attack's
-/// `ending` cut short (the prelude's `attack`) fails, whatever it read
-/// after: the claim's own programs could not start for all the attack's
+/// long it was on the clock, what the host took meanwhile in the test
+/// daemon's own words (the prelude's `host_took`), and how much of it was
+/// taken off (`still_noted`, REQ-BOOT-244): a hold beside it reads as one.
+/// A wait its attack's `ending` cut short (the prelude's `attack`) fails,
+/// whatever it read after: the claim's own programs could not start for all the attack's
 /// time, which is the base not served, not an attacker met.
 fn advancing(waited: &str, unmet: &str, what: &str, held_to: &str) -> String {
     let answered = ANSWERED_WITHIN.as_secs();
@@ -262,8 +256,7 @@ fn advancing(waited: &str, unmet: &str, what: &str, held_to: &str) -> String {
         "next=$((SECONDS + {SPAWNED_EVERY})); still_noted() {{ [ -z \"${{noted_still:-}}\" ] && \
          [ \"$waited_ms\" -ge $(( {STILL} * 1000 )) ] && [ \"$ran_ms\" -lt $(( {STILL} * 1000 )) \
          ] || return 0; noted_still=1; noted \"the attacker stood still $waited_ms ms on the \
-         clock, $taken_ms ms of them its machine not run by its host, which its {STILL} seconds \
-         do not count\"; }}; \
+         clock; $host_took; of that, its {STILL} seconds do not count $taken_ms ms\"; }}; \
          until {waited}; do ! ended_at_bound || fail \"{ended}\"; {held_to}advanced || {{ \
          ran_since \"$moved\"; still_noted; [ $(( ran_ms / 1000 )) -lt {STILL} ]; }} || fail \
          \"{unmet}: the attacker stood still {STILL} seconds of the time the machine ran; $(reached) \

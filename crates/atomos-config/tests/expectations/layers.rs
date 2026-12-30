@@ -7,6 +7,7 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+use atomos_test_world::answer::{HOSTED, Taken};
 use indoc::{formatdoc, indoc};
 
 use super::built;
@@ -949,11 +950,7 @@ fn every_claim_cleans_up_however_it_ends() {
     // of the three ways; and every claim that sets its own end on exit
     // cleans up in it. Oracle: bash(1)'s traps, and timeout(1)'s TERM.
     let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
+    let prelude = floor_prelude();
     for (ending, body) in [
         ("held", "stand_in; exit 0"),
         ("failed", "stand_in; fail nothing held"),
@@ -1017,12 +1014,7 @@ fn a_claim_s_own_unit_the_claim_before_left_is_gone_before_it_starts_its_own() {
     // in for by a state of its own (`managed`). Oracle: systemd's transient
     // units, a name taken until the unit is unloaded, as the machine said
     // it ("was already loaded").
-    let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
+    let prelude = floor_prelude();
     // The bound `gone` gives the stop of the attack's units and the claim's
     // own, as the prelude says it.
     let ending = prelude
@@ -1836,7 +1828,7 @@ fn the_memory_attacks_broken_in_the_base_are_held_to_their_own_share() {
 }
 
 #[test]
-fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kill_outside_the_workload()
+fn the_base_is_judged_by_its_own_stall_beside_its_reclaim_and_fails_for_a_kill_outside_the_workload()
  {
     // The lobby's kiosk of 2026-12-26 (memorystall): the base stalled 263 ms
     // while /tmp and /dev/shm were filled, and the red said its sum alone;
@@ -1845,25 +1837,24 @@ fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kil
     // killed the kiosk's Chromium in user.slice while the stall stayed in its
     // budget. Requirement (the coordinator's rulings of that day): the claim
     // names each group of the base that stalled and how long, says the
-    // hypervisor's steal time and the machine's own reclaim beside the stall
-    // without excusing it -- PSI counts the time a stalled task was not run,
-    // and the base stalled all the same -- and fails for every process the
-    // kernel killed out of memory outside the workload, by group, whatever
-    // the stall. Technique: the claim's own measuring and judging words run
-    // over a cgroup tree, `/proc/stat` and `/proc/vmstat` stood in for,
-    // changed between the two as an attack changes them; one case for each
-    // way the judgement goes. Oracle: the kernel's cgroup-v2.rst
+    // machine's own reclaim beside the stall without excusing it, and fails
+    // for every process the kernel killed out of memory outside the
+    // workload, by group, whatever the stall. What the host took beside it
+    // the test daemon says first in the failed answer (roadmap M0.649), not
+    // the claim. Technique: the claim's own measuring and judging words run
+    // over a cgroup tree and `/proc/vmstat` stood in for, changed between
+    // the two as an attack changes them; one case for each way the
+    // judgement goes. Oracle: the kernel's cgroup-v2.rst
     // (`memory.pressure`'s `some total` in microseconds, `memory.events`'s
-    // `oom_kill`, hierarchical) and proc(5) (`/proc/stat`'s eighth value,
-    // steal, in USER_HZ).
+    // `oom_kill`, hierarchical) and proc(5) (`/proc/vmstat`).
     let quiet = judged_over(&[]);
     assert_eq!(quiet.code, Some(0), "{quiet:?}");
     assert!(
         quiet.noted.contains(
             "the base stalled for memory 0 microseconds (in none of its groups) and read 0 \
              pages back; the kernel's kills out of memory outside the workload, by group: \
-             none; the hypervisor took 0 microseconds of steal time meanwhile, and the \
-             machine's allocations reclaimed memory directly 0 times and compacted it 0 times"
+             none; the machine's allocations reclaimed memory directly 0 times and compacted it 0 \
+             times"
         ),
         "{quiet:?}"
     );
@@ -1880,7 +1871,6 @@ fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kil
             "base.slice/base-network.slice/atomos-time.service/memory.pressure",
             &pressure(300_000),
         ),
-        ("stat", "cpu  2246 0 3435 128 36 0 154 300 0 0\n"),
         (
             "vmstat",
             "allocstall_normal 2261\nallocstall_movable 639\ncompact_stall 2\n",
@@ -1891,9 +1881,8 @@ fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kil
         stalled.said,
         "the base stalled for memory 300000 microseconds while /tmp and /dev/shm were filled \
          above it, more than 200000: base.slice 300000, base.slice/base-network.slice 300000, \
-         base.slice/base-network.slice/atomos-time.service 300000; the hypervisor took 2470000 \
-         microseconds of steal time meanwhile, and the machine's allocations reclaimed memory \
-         directly 2890 times and compacted it 2 times\n"
+         base.slice/base-network.slice/atomos-time.service 300000; the machine's allocations \
+         reclaimed memory directly 2890 times and compacted it 2 times\n"
     );
     // A kill outside the workload fails within the stall's budget, each
     // group named -- one that appeared during the attack too -- and before
@@ -1911,8 +1900,7 @@ fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kil
         killed.said,
         "the kernel killed processes out of memory outside the workload while /tmp and /dev/shm \
          were filled above it, by group: base.slice 1, machine.slice 1, user.slice 2; the \
-         hypervisor took 0 microseconds of steal time meanwhile, and the machine's allocations \
-         reclaimed memory directly 0 times and compacted it 0 times\n"
+         machine's allocations reclaimed memory directly 0 times and compacted it 0 times\n"
     );
     // Without a kill, the same service's new run is said lost.
     let lost = judged_over(&[("invocation", "run-2\n")]);
@@ -1924,7 +1912,7 @@ fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kil
     );
 }
 
-/// What [`the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kill_outside_the_workload`]
+/// What [`the_base_is_judged_by_its_own_stall_beside_its_reclaim_and_fails_for_a_kill_outside_the_workload`]
 /// read of one run of the judgement: its exit code, what it printed, and what
 /// it noted to the journal.
 #[derive(Debug)]
@@ -1975,7 +1963,7 @@ fn judged_over(after_the_attack: &[(&str, &str)]) -> Judged {
         .iter()
         .fold(String::new(), |mut changes, (file, holds)| {
             let file = match *file {
-                "stat" | "vmstat" => proc.join(file),
+                "vmstat" => proc.join(file),
                 "invocation" => at.join(file),
                 _ => cgroups.join(file),
             };
@@ -1994,7 +1982,6 @@ fn judged_over(after_the_attack: &[(&str, &str)]) -> Judged {
     let stood = |words: &str| {
         words
             .replace("/sys/fs/cgroup", &cgroups.display().to_string())
-            .replace("/proc/stat", &proc.join("stat").display().to_string())
             .replace("/proc/vmstat", &proc.join("vmstat").display().to_string())
             .replace(
                 "/usr/lib/atomos/atomos-testd ",
@@ -2022,8 +2009,7 @@ fn judged_over(after_the_attack: &[(&str, &str)]) -> Judged {
 /// A machine at rest stood in for under `at`: its cgroup tree at `cgroups`
 /// -- the base, one of its slices and a service in it, `user.slice` and the
 /// workload, each with no stall and no kill -- and at `proc` its
-/// `/proc/stat`, the steal at 53 ticks, and `/proc/vmstat`, at ten direct
-/// reclaims; systemd standing in as a service the same run that ended
+/// `/proc/vmstat`, at ten direct reclaims; systemd standing in as a service the same run that ended
 /// nothing badly -- its run named by the file `invocation` -- and a sentinel
 /// still running, the journal as a file
 /// `noted`, and `getconf` saying 100 ticks a second. The `PATH` the stand-ins
@@ -2051,7 +2037,6 @@ fn at_rest(
     .expect("written");
     std::fs::write(at.join("invocation"), "run-1\n").expect("written");
     std::fs::create_dir_all(proc).expect("a directory");
-    std::fs::write(proc.join("stat"), "cpu  2246 0 3435 128 36 0 154 53 0 0\n").expect("written");
     std::fs::write(
         proc.join("vmstat"),
         "allocstall_normal 4\nallocstall_movable 6\ncompact_stall 0\n",
@@ -2288,12 +2273,7 @@ fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_na
     // capture showed. Technique: two attacks back to back, the prelude's own
     // words with systemd stood in for. Oracle: systemd's transient units, a
     // name taken until the unit is unloaded.
-    let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
+    let prelude = floor_prelude();
     for (partition, slow) in [
         ("stopped within the bound", false),
         ("still stopping", true),
@@ -2365,12 +2345,7 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
     // are read -- each with its name, wait channel and stack, one of them
     // gone, the processors' pressure and the workload's tasks, memory and
     // throttle; and once over a stack too long, held to 8 KiB.
-    let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
+    let prelude = floor_prelude();
     let stood = |at: &std::path::Path, stack: &str| {
         let (proc, groups) = (at.join("proc"), at.join("cgroup"));
         let task = |pid: &str, comm: &str| {
@@ -2463,12 +2438,7 @@ fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
     // and what each of them was: its name, state and kernel stack
     // (measurement 0520: an attack unit's last process outlived its stop,
     // and nothing read what it was).
-    let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
+    let prelude = floor_prelude();
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
     let state = at.join("state");
@@ -2627,24 +2597,7 @@ fn the_base_s_start_is_given_its_time_in_the_time_its_machine_ran() {
     // counts (decision 0152 as amended 2026-12-29); a start that fails at
     // once. Each waited at least as long as its time gives it: the
     // least, as load only lengthens a wait (§5d rule 45).
-    let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
-    // The processors' accounting, in ticks of a hundredth of a second, each
-    // line's fields but the first's zero.
-    let accounted = |ticks: &[(u32, u32)]| {
-        ticks
-            .iter()
-            .enumerate()
-            .map(|(processor, (busy, idle))| {
-                format!("cpu{processor} {busy} 0 0 {idle} 0 0 0 0 0 0\n")
-            })
-            .collect::<Vec<_>>()
-            .concat()
-    };
+    let prelude = floor_prelude();
     // The machine at 100 seconds, each processor accounted 100 of them; or
     // the second 70 of them, 30 lost before the start.
     let one = accounted(&[(10_000, 0)]);
@@ -2656,10 +2609,13 @@ fn the_base_s_start_is_given_its_time_in_the_time_its_machine_ran() {
         .map(|second| (100 + second, accounted(&[(10_000 + 100 * second, 0)])))
         .collect();
     let failed = "stuck\nfailed\n";
-    // The processor's flags as the kernel lists them: a guest's, which
-    // CPUID's hypervisor bit adds, and a machine's own hardware's.
-    let guest = "processor\t: 0\nflags\t\t: fpu vme de pse tsc msr hypervisor lahf_lm\n\n";
-    let hardware = "processor\t: 0\nflags\t\t: fpu vme de pse tsc msr lahf_lm\n\n";
+    // What the test daemon tells the claim of its machine: a guest, and a
+    // machine's own hardware (decision 0152 as amended 2026-12-29 by
+    // hosttaken).
+    let (guest, hardware) = ("1", "0");
+    let stood = format!("{}held\n", noted(0, 29_000, 29_000));
+    let slower = format!("{}stuck\nfailed\n", noted(0, 27_500, 27_500));
+    let stolen = format!("{}held\n", noted(10_000, 19_000, 29_000));
     for (partition, kind, before, steps, takes, ends, said, least) in [
         (
             "within its time",
@@ -2680,8 +2636,7 @@ fn the_base_s_start_is_given_its_time_in_the_time_its_machine_ran() {
             vec![(130, accounted(&[(10_100, 0)]))],
             "3",
             0,
-            "noted: the machine stood still 29000 ms of the base's start, its processors not \
-             run by its host, which its 2 seconds do not count\nheld\n",
+            stood.as_str(),
             4.0,
         ),
         (
@@ -2692,9 +2647,20 @@ fn the_base_s_start_is_given_its_time_in_the_time_its_machine_ran() {
             vec![(130, accounted(&[(10_250, 0)]))],
             "30",
             0,
-            "noted: the machine stood still 27500 ms of the base's start, its processors not \
-             run by its host, which its 2 seconds do not count\nstuck\nfailed\n",
+            slower.as_str(),
             2.0,
+        ),
+        (
+            // 30 seconds on the clock, one of them run and ten its host's
+            // steal: the steal is taken off as well, and said apart.
+            "ended after a standstill, part of it steal",
+            guest,
+            &one,
+            vec![(130, "cpu0 10100 0 0 0 0 0 0 1000 0 0\n".to_owned())],
+            "3",
+            0,
+            stolen.as_str(),
+            4.0,
         ),
         (
             // The second processor accounted idle all 30 seconds.
@@ -2753,12 +2719,7 @@ fn a_claim_out_of_its_time_reads_what_its_unended_start_waits_on() {
     // start waited on. Partitions: the claim's `TERM` while a start waits,
     // which reads it once (`stuck`) before the claim ends as out of its
     // time; the same `TERM` with no start outstanding, which reads nothing.
-    let claims = layered(POOLED);
-    let floor = script_in(&claims, "layers:floor");
-    let prelude = floor
-        .split_once(PRELUDE_ENDS)
-        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
-        .expect("the prelude's words");
+    let prelude = floor_prelude();
     for (partition, asked, said) in [
         ("a start outstanding", "spawns", "stuck\n"),
         ("no start outstanding", "read -r -t 5 _ <> <(:)", ""),
@@ -2772,7 +2733,6 @@ fn a_claim_out_of_its_time_reads_what_its_unended_start_waits_on() {
         std::fs::write(proc.join("uptime"), "100.00 90.00\n").expect("its clock");
         std::fs::write(proc.join("stat"), "cpu0 10000 0 0 0 0 0 0 0 0 0\n")
             .expect("its accounting");
-        std::fs::write(proc.join("cpuinfo"), "flags\t\t: fpu hypervisor\n").expect("its flags");
         atomos_testkit::executable::write(
             at.join("systemd-run"),
             "#!/bin/sh\nexec sleep 5 2>/dev/null\n",
@@ -2783,8 +2743,8 @@ fn a_claim_out_of_its_time_reads_what_its_unended_start_waits_on() {
                 "-c",
                 &format!(
                     "{prelude}trap - EXIT; noted() {{ :; }}; stuck() {{ echo stuck; }}; \
-                     per_second=100; proc_root={}; machine_kind; {{ read -r -t 1 _ <> <(:); kill \
-                     -TERM $$; }} & {asked}; echo ended",
+                     per_second=100; proc_root={}; {{ read -r -t 1 _ <> <(:); kill -TERM $$; }} & \
+                     {asked}; echo ended",
                     proc.display()
                 ),
             ])
@@ -2796,6 +2756,7 @@ fn a_claim_out_of_its_time_reads_what_its_unended_start_waits_on() {
                     std::env::var("PATH").unwrap_or_default()
                 ),
             )
+            .env(HOSTED, "1")
             .output()
             .expect("bash runs");
         assert_eq!(ran.status.code(), Some(124), "{partition}: {ran:?}");
@@ -2803,11 +2764,82 @@ fn a_claim_out_of_its_time_reads_what_its_unended_start_waits_on() {
     }
 }
 
+/// Verifies: REQ-BOOT-244. Technique: partition of what the test daemon
+/// told the claim of its machine -- nothing, a word that is neither.
+/// Oracle: decision 0152 as amended 2026-12-29 by hosttaken: the daemon's
+/// is the one judgement of whether the machine is a virtual one, and a
+/// claim never judges it again; a claim not told fails saying so.
+#[test]
+fn a_claim_the_test_daemon_did_not_tell_of_its_machine_fails_saying_so() {
+    let prelude = floor_prelude();
+    let directory = tempfile::tempdir().expect("a directory");
+    let proc = directory.path().join("proc");
+    std::fs::create_dir_all(&proc).expect("the stand-in's proc");
+    std::fs::write(proc.join("uptime"), "100.00 90.00\n").expect("its clock");
+    std::fs::write(proc.join("stat"), "cpu0 10000 0 0 0 0 0 0 0 0 0\n").expect("its accounting");
+    for told in [None, Some("yes")] {
+        let mut bash = atomos_testkit::run::command("bash");
+        bash.env_remove(HOSTED).args([
+            "-c",
+            &format!(
+                "{prelude}trap - EXIT; noted() {{ echo \"noted: $*\"; }}; per_second=100; \
+                 proc_root={}; run_time; ran_since \"$run_at\"; echo unreached",
+                proc.display()
+            ),
+        ]);
+        if let Some(told) = told {
+            bash.env(HOSTED, told);
+        }
+        let ran = bash.output().expect("bash runs");
+        let why = format!(
+            "the test daemon did not say whether the machine is a virtual one: {HOSTED} is '{}', \
+             not 1 or 0",
+            told.unwrap_or_default()
+        );
+        assert_eq!(ran.status.code(), Some(1), "{told:?}: {ran:?}");
+        assert_eq!(
+            String::from_utf8_lossy(&ran.stdout),
+            format!("{why}\nnoted: failed: {why}\n"),
+            "{told:?}"
+        );
+    }
+}
+
+/// The prelude's words, as the floor's claim of a pooled machine has them.
+fn floor_prelude() -> String {
+    let claims = layered(POOLED);
+    let floor = script_in(&claims, "layers:floor");
+    floor
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words")
+}
+
+/// The processors' accounting, in ticks of a hundredth of a second, each
+/// line's fields but the first's zero.
+fn accounted(ticks: &[(u32, u32)]) -> String {
+    ticks
+        .iter()
+        .enumerate()
+        .map(|(processor, (busy, idle))| format!("cpu{processor} {busy} 0 0 {idle} 0 0 0 0 0 0\n"))
+        .collect::<Vec<_>>()
+        .concat()
+}
+
+/// The note of a standstill taken off the base's start's two seconds: what
+/// the host took, `steal` and `unaccounted`, in the test daemon's own
+/// words, and how much of it the start's time did not count, `uncounted`.
+fn noted(steal: u64, unaccounted: u64, uncounted: u64) -> String {
+    let took = Taken { steal, unaccounted }.said();
+    format!("noted: {took}; of that, the base's start's 2 seconds do not count {uncounted} ms\n")
+}
+
 /// What the prelude `prelude`'s `spawns` said, given two seconds, over a
 /// start stood in for by a `systemd-run` that sleeps `takes` seconds and
 /// then ends with `ends` (or ends at once with it, where it is not 0), and
-/// how long it took, on a stand-in of `/proc/cpuinfo` (`kind`, its
-/// processor's flags), `/proc/uptime` and `/proc/stat`: at
+/// how long it took, the test daemon telling it whether its machine is a
+/// virtual one as `kind` says, on a stand-in of `/proc/uptime` and
+/// `/proc/stat`: at
 /// 100 seconds with `before` at first, and rewritten by the start a second
 /// apart to each of `steps` -- the clock's seconds and the processors'
 /// accounting -- before it sleeps: the accounting first, so that a reading
@@ -2826,7 +2858,6 @@ fn started_over(
     std::fs::create_dir_all(&proc).expect("the stand-in's proc");
     std::fs::write(proc.join("uptime"), "100.00 90.00\n").expect("its clock");
     std::fs::write(proc.join("stat"), before).expect("its accounting");
-    std::fs::write(proc.join("cpuinfo"), kind).expect("its processor's flags");
     let rewritten = steps
         .iter()
         .map(|(uptime, stat)| {
@@ -2855,8 +2886,8 @@ fn started_over(
             "-c",
             &format!(
                 "{prelude}trap - EXIT; noted() {{ echo \"noted: $*\"; }}; stuck() {{ echo \
-                 stuck; }}; per_second=100; proc_root={}; started_within=2; machine_kind; if \
-                 spawns; then echo held; else echo failed; fi",
+                 stuck; }}; per_second=100; proc_root={}; started_within=2; if spawns; then echo \
+                 held; else echo failed; fi",
                 proc.display()
             ),
         ])
@@ -2868,6 +2899,7 @@ fn started_over(
                 std::env::var("PATH").unwrap_or_default()
             ),
         )
+        .env(HOSTED, kind)
         .output()
         .expect("bash runs");
     assert!(ran.status.success(), "{ran:?}");

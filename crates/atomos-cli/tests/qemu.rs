@@ -191,6 +191,10 @@ mod pods_asking;
 // (Q-230, measurement 0392).
 #[path = "qemu/held.rs"]
 mod held;
+// What the machine's host took from a failed claim, said first: QEMU
+// stopped and throttled inside an ask (roadmap M0.649, measurement 0520).
+#[path = "qemu/host_taken.rs"]
+mod host_taken;
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]

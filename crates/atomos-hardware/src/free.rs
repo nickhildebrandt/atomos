@@ -8,7 +8,10 @@
 //! `/proc/meminfo` by `atomos_syscall_process::meminfo`, the process's
 //! group, the bounds along its path and what each bounded group holds by
 //! `atomos_syscall_process::control_group`. The processors' ticks of
-//! `/proc/stat` are read here.
+//! `/proc/stat` are read here, the one reader of them: their states added
+//! up for how many are idle ([`ticks`]), and each processor's whole
+//! account and the steal for what a virtual machine's host took
+//! ([`accounted`], [`crate::taken`]).
 //!
 //! | What | Where the kernel says it | Why that and not another |
 //! | --- | --- | --- |
@@ -120,12 +123,9 @@ pub struct Ticks {
 #[must_use]
 pub fn ticks(stat: &str) -> Option<Ticks> {
     let mut lines = stat.lines();
-    let mut fields = lines.next()?.split(' ').filter(|field| !field.is_empty());
-    if fields.next()? != "cpu" {
-        return None;
-    }
-    let numbers: Vec<u64> = fields.take(8).map(decimal).collect::<Option<_>>()?;
-    let [user, nice, system, idle, waiting, interrupt, soft, stolen] = numbers[..] else {
+    let ("cpu", [user, nice, system, idle, waiting, interrupt, soft, stolen]) =
+        states(lines.next()?)?
+    else {
         return None;
     };
     let busy = [nice, system, interrupt, soft, stolen]
@@ -193,6 +193,83 @@ pub fn idle_over(root: &Path, wait: impl FnOnce()) -> Result<Option<u64>, Unread
     Ok(idle(before, after))
 }
 
+/// The length of a tick of `/proc/stat`: `USER_HZ`, a hundredth of a
+/// second on every architecture Linux exports it for, whatever the
+/// kernel's own `HZ` (`proc_stat(5)`, `times(2)`).
+pub const TICK: std::time::Duration = std::time::Duration::from_millis(10);
+
+/// What `/proc/stat` accounts the processors' time to: their steal
+/// together, and each processor's whole account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Accounted {
+    /// The time a hypervisor kept a runnable processor of the machine from
+    /// running, every processor's together -- the first line's eighth
+    /// count, `steal` -- in ticks ([`TICK`]).
+    pub steal: u64,
+    /// Each processor by its number, the line `cpu<N>`, with every tick the
+    /// kernel accounted it in any state: user, nice, system, idle, the wait
+    /// for input and output, interrupt, soft interrupt and steal -- a
+    /// guest's time is within the user's already, and is not counted twice.
+    /// What the clock advanced by and this did not is time the processor
+    /// was accounted to nothing: it did not run.
+    pub each: Vec<(usize, u64)>,
+}
+
+/// What the text of `/proc/stat` accounts ([`Accounted`]): its first line,
+/// `cpu`, and every line `cpu<N>`, each of eight counts or more. None where
+/// the first line is not of that form, a processor's line is not, two
+/// lines name one processor, or no line names one.
+#[must_use]
+pub fn accounted(stat: &str) -> Option<Accounted> {
+    let mut lines = stat.lines();
+    let ("cpu", [.., steal]) = states(lines.next()?)? else {
+        return None;
+    };
+    let mut each: Vec<(usize, u64)> = Vec::new();
+    for line in lines {
+        let Some(number) = line
+            .strip_prefix("cpu")
+            .and_then(|rest| rest.split(' ').next())
+            .and_then(decimal)
+        else {
+            continue;
+        };
+        let (_, counts) = states(line)?;
+        let number = usize::try_from(number).ok()?;
+        if each.iter().any(|(known, _)| *known == number) {
+            return None;
+        }
+        let all = counts.into_iter().try_fold(0_u64, u64::checked_add)?;
+        each.push((number, all));
+    }
+    (!each.is_empty()).then_some(Accounted { steal, each })
+}
+
+/// The ticks the processors of the machine under `root` were accounted
+/// until now ([`accounted`]).
+///
+/// # Errors
+///
+/// [`Unread`] where `/proc/stat` cannot be read or does not account the
+/// processors as the kernel writes it.
+pub fn processors_accounted(root: &Path) -> Result<Accounted, Unread> {
+    let path = root.join(STAT);
+    let said = text(&path)?;
+    accounted(&said).ok_or_else(|| malformed(&path, &said))
+}
+
+/// A line of `/proc/stat`'s processors, its name and its first eight
+/// counts -- user, nice, system, idle, the wait for input and output,
+/// interrupt, soft interrupt and steal -- where it has them: the kernel
+/// writes `guest` and `guest_nice` after them, which are within `user` and
+/// `nice`.
+fn states(line: &str) -> Option<(&str, [u64; 8])> {
+    let mut fields = line.split(' ').filter(|field| !field.is_empty());
+    let name = fields.next()?;
+    let numbers: Vec<u64> = fields.take(8).map(decimal).collect::<Option<_>>()?;
+    Some((name, numbers.try_into().ok()?))
+}
+
 /// A decimal number as the kernel writes one: digits alone, without a
 /// sign, a leading zero only for zero itself.
 fn decimal(text: &str) -> Option<u64> {
@@ -207,7 +284,9 @@ mod tests {
     use atomos_syscall_process::control_group;
     use proptest::prelude::*;
 
-    use super::{Error, Ticks, idle, idle_over, memory, processor_ticks, ticks};
+    use super::{
+        Accounted, Error, Ticks, accounted, idle, idle_over, memory, processor_ticks, ticks,
+    };
     use crate::inventory::Unread;
 
     /// `/proc/stat` as a kernel of 6.12 writes it on a machine of two
@@ -622,6 +701,36 @@ mod tests {
             );
             let free = memory(root.path()).expect("read");
             prop_assert_eq!(free, bound.saturating_sub(using).min(AVAILABLE));
+        }
+    }
+    /// Requirement: REQ-TEST-894 -- what the host took is read from the
+    /// steal and from each processor's whole account, or not at all.
+    /// Technique: partition of `/proc/stat`'s text -- as a kernel writes
+    /// it; its first line no `cpu` line, or cut; a processor's line cut;
+    /// one processor named twice; counts past what a sum holds; no
+    /// processor. Oracle: `proc_stat(5)`.
+    #[test]
+    fn the_processors_are_accounted_whole_or_not_at_all() {
+        assert_eq!(
+            accounted(STAT),
+            Some(Accounted {
+                steal: 0,
+                each: vec![(0, 3868), (1, 5522)],
+            })
+        );
+        let cut = "cpu0 1 2 3\n";
+        let twice = "cpu0 1 1 1 1 1 1 1 1\ncpu0 1 1 1 1 1 1 1 1\n";
+        let past = "cpu0 18446744073709551615 1 0 0 0 0 0 0\n";
+        for refused in [
+            format!("intr 1\n{STAT}"),
+            "cpu  1 2\ncpu0 1 1 1 1 1 1 1 1\n".to_owned(),
+            format!("cpu  0 0 0 0 0 0 0 0\n{cut}"),
+            format!("cpu  0 0 0 0 0 0 0 0\n{twice}"),
+            format!("cpu  0 0 0 0 0 0 0 0\n{past}"),
+            "cpu  0 0 0 0 0 0 0 9\nintr 1\n".to_owned(),
+            String::new(),
+        ] {
+            assert_eq!(accounted(&refused), None, "{refused:?}");
         }
     }
 }

@@ -613,14 +613,20 @@ fn in_its_world(
             Ok::<_, Error>(ran)
         })?;
         let came = match (broken, &ran.last) {
-            (Some(step), Some((id, speaker))) => Some(BrokenClaim {
-                id: test.id.clone(),
-                origin: origin_of(claims, &test.id),
-                broken: route.run(step, || {
-                    world.broken(id, *speaker).map(|came| last_check(id, came))
-                })?,
-                at: None,
-            }),
+            (Some(step), Some((id, speaker))) => {
+                let (broken, taken) = route.run(step, || {
+                    world
+                        .broken(id, *speaker)
+                        .map(|(came, taken)| (last_check(id, came, taken), taken))
+                })?;
+                Some(BrokenClaim {
+                    id: test.id.clone(),
+                    origin: origin_of(claims, &test.id),
+                    broken,
+                    taken,
+                    at: None,
+                })
+            }
             _ => None,
         };
         if let Some(came) = &came {
@@ -671,9 +677,10 @@ fn answered(ran: &Ran, id: &str) -> Option<Answer> {
 }
 
 /// How a test came out of its last check, `id`, being broken: as the check
-/// came out, said of the check.
-fn last_check(id: &str, came: Broken) -> Broken {
-    let of = |why: String| format!("its last check, {id}: {why}");
+/// came out, said of the check -- after what the machine's host took, where
+/// `taken` says it and why begins with it ([`breaking::host_first`]).
+fn last_check(id: &str, came: Broken, taken: Option<atomos_test_world::answer::Taken>) -> Broken {
+    let of = |why: String| breaking::host_first(taken, &format!("its last check, {id}: "), &why);
     match came {
         Broken::Failed(why) => Broken::Failed(of(why)),
         Broken::Held(why) => Broken::Held(of(why)),
@@ -687,7 +694,7 @@ fn last_check(id: &str, came: Broken) -> Broken {
 impl Booted<'_> {
     /// The check `id`, which `speaker` answered, broken by the image, asked
     /// -- it must fail -- mended, and asked again -- it must hold.
-    fn broken(&mut self, id: &str, speaker: Speaker) -> Result<Broken, Error> {
+    fn broken(&mut self, id: &str, speaker: Speaker) -> Result<breaking::Came, Error> {
         let Lines { image, prober, .. } = self.machines.lines();
         let prober = prober.filter(|_| speaker == Speaker::Prober);
         breaking::broken_and_mended(image, prober, id)
@@ -1560,8 +1567,21 @@ mod tests {
             ),
             (Broken::None("gone".to_owned()), Broken::None(of.clone())),
         ] {
-            assert_eq!(super::last_check("tests:t/2", came), said);
+            assert_eq!(super::last_check("tests:t/2", came, None), said);
         }
+        // What the host took stays first.
+        let taken = atomos_test_world::answer::Taken {
+            steal: 1,
+            unaccounted: 0,
+        };
+        assert_eq!(
+            super::last_check(
+                "tests:t/2",
+                Broken::Unmended(taken.before("gone")),
+                Some(taken)
+            ),
+            Broken::Unmended(taken.before(&of))
+        );
     }
 
     /// A machine of a world booted from a disk: its daemon on its line,

@@ -104,8 +104,8 @@ mod outcomes {
     use super::{CLAIMS, answered, kept_run, subject};
     use crate::testing::report::{self, Broken, BrokenClaim};
 
-    /// How long a break the tests' lines tell took: none.
-    const NO_TIME: Duration = Duration::ZERO;
+    /// How long a break the tests' lines tell took, none, and what no host took.
+    const NO_TIME: (Duration, Option<atomos_test_world::answer::Taken>) = (Duration::ZERO, None);
 
     /// The outcome, who asked, the reason and the values of the entry
     /// `id` among `entries`.
@@ -1005,7 +1005,7 @@ mod outcomes {
             "system:hostname/live",
             "hostname:4",
             &Broken::Held("given back".to_owned()),
-            Duration::from_secs(30),
+            (Duration::from_secs(30), None),
         );
         let entry = subject
             .heard(Phase::Breaking, &line, &kinds)
@@ -1688,13 +1688,14 @@ fn entries() -> impl proptest::strategy::Strategy<Value = super::Entry> {
             option::of(bytes()),
             option::of(bytes()),
             option::of(0..u64::MAX),
+            option::of((0..u64::MAX, 0..u64::MAX)),
         ),
     )
         .prop_map(
             |(
                 (id, machine, kind, place, phase, outcome),
                 (reason, expected, found, asked_by, from, duration_ms),
-                (evidence, asked, raw, at_ms),
+                (evidence, asked, raw, at_ms, host_took),
             )| Entry {
                 whose: if id.starts_with("tests:") {
                     Whose::Project
@@ -1714,6 +1715,10 @@ fn entries() -> impl proptest::strategy::Strategy<Value = super::Entry> {
                 asked_by,
                 from,
                 duration_ms,
+                host_took: host_took.map(|(steal_ms, unaccounted_ms)| super::HostTook {
+                    steal_ms,
+                    unaccounted_ms,
+                }),
                 asked,
                 raw,
                 at_ms,
@@ -1746,8 +1751,14 @@ pub(super) fn records() -> impl proptest::strategy::Strategy<Value = super::Reco
         collection::vec(("[a-z]{1,6}", text), 0..2),
         0..4_000_000_000_000_u64,
         0..100_000_000_u64,
+        proptest::option::of((
+            1..256_u64,
+            0..u64::MAX / 4,
+            0..u64::MAX / 4,
+            0..u64::MAX / 4,
+        )),
     )
-        .prop_map(|(entries, faults, started, took)| {
+        .prop_map(|(entries, faults, started, took, host)| {
             // Each test once, as a run records it.
             let mut seen = std::collections::BTreeSet::new();
             let entries = entries
@@ -1763,6 +1774,14 @@ pub(super) fn records() -> impl proptest::strategy::Strategy<Value = super::Reco
                     .into_iter()
                     .map(|(machine, message)| Fault { machine, message })
                     .collect(),
+                host: host.map(
+                    |(processors, ticks, busy_ticks, steal_ticks)| super::HostLoad {
+                        processors,
+                        ticks,
+                        busy_ticks,
+                        steal_ticks,
+                    },
+                ),
             }
         })
 }
@@ -1814,6 +1833,7 @@ pub(super) fn least(run: &Path) -> super::Record {
             machine: "dmz".to_owned(),
             message: " it did not start".to_owned(),
         }],
+        host: None,
     }
 }
 
@@ -2122,6 +2142,7 @@ mod formats {
             stopped_ms: 2,
             entries: vec![entry],
             faults: Vec::new(),
+            host: None,
         };
         agreed(&record).expect("agreed");
         let document: Value = atomos_json::from_str(&ctrf::document(&record)).expect("JSON");
@@ -2149,5 +2170,123 @@ mod formats {
             "<system-out>asked: file-equals&#9;/etc/hostname&#10;raw digest: 300 sha256:{hexadecimal}&#10;at_ms: 1798134594000</system-out>"
         );
         assert!(junit.contains(&out), "{junit}");
+    }
+}
+
+mod hosts {
+    use atomos_hardware::free::Ticks;
+    use atomos_test_world::answer::{Answer as Line, Speaker, Taken, Verdict};
+
+    use super::super::{HostAccounted, HostLoad, HostTook, Phase, ctrf, kinds};
+    use super::{CLAIMS, kept_run, subject};
+
+    /// Requirement: REQ-TEST-894 -- the harness reads what a machine's host
+    /// took as the typed value its daemon's line carries, never from the
+    /// reason's text, and keeps it in the claim's entry. Technique:
+    /// partition by phase -- a round's failed answer, a breaking run's
+    /// line that came out wrong, and an answer whose reason only says it.
+    /// Oracle: the record's schema (`host_took`, milliseconds) and CTRF's
+    /// `extra` under atomos's key.
+    #[test]
+    fn what_a_machine_s_host_took_is_kept_in_its_entry_as_its_line_typed_it() {
+        let run = kept_run();
+        let subject = subject(run.path());
+        let kinds = kinds(CLAIMS);
+        let taken = Taken {
+            steal: 1200,
+            unaccounted: 25_100,
+        };
+        let kept = HostTook {
+            steal_ms: 1200,
+            unaccounted_ms: 25_100,
+        };
+        let line = Line {
+            reason: taken.before("why"),
+            taken: Some(taken),
+            ..Line::new(
+                Speaker::Machine,
+                Verdict::Failed,
+                "tests:left",
+                "tests.left:30:7",
+            )
+        };
+        let entry = subject
+            .heard(Phase::First, &line.written(), &kinds)
+            .expect("an entry");
+        assert_eq!(
+            (entry.host_took, entry.reason.as_str()),
+            (Some(kept), line.reason.as_str())
+        );
+        let extra = &ctrf::test(&entry)["extra"][ctrf::EXTRA]["host_took"];
+        assert_eq!(
+            (extra["steal_ms"].as_u64(), extra["unaccounted_ms"].as_u64()),
+            (Some(1200), Some(25_100))
+        );
+        let broken = format!(
+            "TESTD broken unmended tests:left [tests.left:30:7]\t{}\ttook=9\t{}\tat=7",
+            taken.before("not mended"),
+            taken.written()
+        );
+        let came = subject
+            .heard(Phase::Breaking, &broken, &kinds)
+            .expect("an entry");
+        assert_eq!(came.host_took, Some(kept));
+        // Said in the reason's words alone: no value of the entry's.
+        let worded = Line {
+            reason: taken.before("why"),
+            ..Line::new(
+                Speaker::Machine,
+                Verdict::Failed,
+                "tests:left",
+                "tests.left:30:7",
+            )
+        };
+        let entry = subject
+            .heard(Phase::First, &worded.written(), &kinds)
+            .expect("an entry");
+        assert_eq!(entry.host_took, None);
+    }
+
+    /// Requirement: REQ-TEST-894 -- the run's record keeps the host's own
+    /// load beside what each machine's host took. Technique: partition of
+    /// two readings: of one host in order, of another number of
+    /// processors, and one whose count fell. Oracle: `proc_stat(5)`, the
+    /// ticks the kernel accounts.
+    #[test]
+    fn the_host_s_own_load_is_its_ticks_since_the_run_began() {
+        let at = |busy, all, processors, steal| HostAccounted {
+            ticks: Ticks {
+                busy,
+                all,
+                processors,
+            },
+            steal,
+        };
+        assert_eq!(
+            at(10, 40, 2, 3).load_until(at(30, 100, 2, 8)),
+            Some(HostLoad {
+                processors: 2,
+                ticks: 60,
+                busy_ticks: 20,
+                steal_ticks: 5,
+            })
+        );
+        assert_eq!(at(10, 40, 2, 3).load_until(at(30, 100, 4, 8)), None);
+        assert_eq!(at(10, 40, 2, 3).load_until(at(9, 100, 2, 8)), None);
+        assert_eq!(at(10, 40, 2, 3).load_until(at(30, 39, 2, 8)), None);
+        assert_eq!(at(10, 40, 2, 3).load_until(at(30, 100, 2, 2)), None);
+        // This host's, as a recording reads it: its processors there.
+        let host = HostAccounted::now(std::path::Path::new("/")).expect("this host's /proc/stat");
+        assert!(host.ticks.processors > 0, "{host:?}");
+        let gone = tempfile::tempdir().expect("a directory of the test's own");
+        assert_eq!(HostAccounted::now(gone.path()), None);
+        // A record written says the host's load since the run began.
+        let recording = super::super::Recording::new(&[], std::time::SystemTime::now())
+            .expect("a recording of no report");
+        assert_eq!(recording.record().host, None, "not written yet");
+        recording.add(Vec::new()).expect("written");
+        let load = recording.record().host.expect("this host's load");
+        assert_eq!(load.processors, host.ticks.processors);
+        assert!(load.busy_ticks <= load.ticks, "{load:?}");
     }
 }

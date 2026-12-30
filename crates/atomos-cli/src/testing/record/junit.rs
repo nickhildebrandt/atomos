@@ -267,6 +267,7 @@ mod tests {
                 machine: "dmz".to_owned(),
                 message: "it did not start: no console".to_owned(),
             }],
+            host: None,
         }
     }
 

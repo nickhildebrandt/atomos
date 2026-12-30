@@ -19,7 +19,7 @@ use std::time::Duration;
 use atomos_config::expectations::OPERATORS_TEST;
 use atomos_output::Outcome;
 use atomos_test_world::answer::{
-    ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Verdict,
+    ATTACK, Answer as Line, Said, Speaker, THE_ATTACK_ROUND, THE_CLUSTER_AWAY, Taken, Verdict,
 };
 use atomos_test_world::unescape;
 
@@ -290,13 +290,25 @@ fn one(line: &str, speaker: Speaker) -> Option<Line> {
     Line::read(line).filter(|said| said.speaker == speaker)
 }
 
+/// The parts of a line of the breaking run's about one claim
+/// ([`parts`]).
+type Parts<'l> = (
+    &'l str,
+    &'l str,
+    &'l str,
+    String,
+    (Option<Taken>, Option<u64>),
+);
+
 /// A line of the breaking run's about one claim, anywhere on a line of a
 /// console: the word after `TESTD broken `, the claim's id, its origin,
 /// why, escaped there as a field is and so every line of it on the one
-/// -- without the `took=` after it, how long the claim took -- and when
-/// it was said -- `at=`, milliseconds since the Unix epoch, last after a
-/// tab where the line says it.
-fn parts(line: &str) -> Option<(&str, &str, &str, String, Option<u64>)> {
+/// -- without the `took=` after it, how long the claim took -- what the
+/// machine's host took meanwhile, where the line says it after `took=`
+/// (`steal=` and `unaccounted=`, roadmap M0.649), and when it was said --
+/// `at=`, milliseconds since the Unix epoch, last after a tab where the
+/// line says it.
+fn parts(line: &str) -> Option<Parts<'_>> {
     const BROKEN: &str = "TESTD broken ";
     let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
     let (word, rest) = rest.split_once(' ')?;
@@ -313,6 +325,7 @@ fn parts(line: &str) -> Option<(&str, &str, &str, String, Option<u64>)> {
         }
         _ => (why, None),
     };
+    let (why, taken) = Taken::ending(why).map_or((why, None), |(why, taken)| (why, Some(taken)));
     let why = why
         .rsplit_once("\ttook=")
         .filter(|(_, took)| took.parse::<u64>().is_ok())
@@ -322,7 +335,7 @@ fn parts(line: &str) -> Option<(&str, &str, &str, String, Option<u64>)> {
         id,
         origin.trim_end().trim_end_matches(']'),
         atomos_test_world::unescape(why),
-        at,
+        (taken, at),
     ))
 }
 
@@ -372,6 +385,10 @@ pub(crate) struct BrokenClaim {
     pub(crate) id: String,
     pub(crate) origin: String,
     pub(crate) broken: Broken,
+    /// What the machine's host took while it was broken, asked, mended and
+    /// asked again, where its line says so: one that came out as it should
+    /// not, on a virtual machine.
+    pub(crate) taken: Option<Taken>,
     /// When the breaking run said it, in milliseconds since the Unix epoch,
     /// where its line says so.
     pub(crate) at: Option<u64>,
@@ -381,7 +398,7 @@ pub(crate) struct BrokenClaim {
 /// one: `TESTD broken <word> <id> [<origin>]`, after a tab why, after
 /// another how long it took, `took=`, and after a third when, `at=`.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
-    let (word, id, origin, why, at) = parts(line)?;
+    let (word, id, origin, why, (taken, at)) = parts(line)?;
     let broken = match word {
         "failed" => Broken::Failed(why),
         "held" => Broken::Held(why),
@@ -395,6 +412,7 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
         id: id.to_owned(),
         origin: origin.to_owned(),
         broken,
+        taken,
         at,
     })
 }
@@ -487,9 +505,15 @@ pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A claim, how it came out of being broken and how long that `took`, as
-/// the breaking run says it: the line [`broken`] reads.
-pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration) -> String {
+/// A claim, how it came out of being broken, how long that `took` and what
+/// the machine's host took from the ask that made it come out so, where its
+/// answer said it, as the breaking run says it: the line [`broken`] reads.
+pub(crate) fn broken_line(
+    id: &str,
+    origin: &str,
+    came: &Broken,
+    (took, taken): (Duration, Option<Taken>),
+) -> String {
     let (word, why) = match came {
         Broken::Failed(why) => ("failed", why.as_str()),
         Broken::Held(why) => ("held", why.as_str()),
@@ -498,8 +522,9 @@ pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration)
         Broken::Unheld(why) => ("unheld", why.as_str()),
         Broken::Unjudged(why) => ("unjudged", why.as_str()),
     };
+    let taken = taken.map_or_else(String::new, |taken| format!("\t{}", taken.written()));
     format!(
-        "TESTD broken {word} {id} [{origin}]\t{}\ttook={}",
+        "TESTD broken {word} {id} [{origin}]\t{}\ttook={}{taken}",
         atomos_test_world::escape(why),
         took.as_millis()
     )
@@ -592,7 +617,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::Duration;
 
-    use atomos_test_world::answer::Speaker;
+    use atomos_test_world::answer::{Speaker, Taken};
 
     use super::{
         Answer, Broken, BrokenClaim, Claim, Given, answered, answers, broken, broken_line,
@@ -992,6 +1017,7 @@ mod tests {
             id: id.to_owned(),
             origin: origin.to_owned(),
             broken,
+            taken: None,
             at: Some(at),
         };
         assert_eq!(
@@ -1124,7 +1150,7 @@ mod tests {
                 "ssh:reachable/private",
                 "ssh.reachable_from:20",
                 &came,
-                Duration::from_millis(4021),
+                (Duration::from_millis(4021), None),
             );
             assert!(!line.contains(['\n', '\r']), "{line}");
             assert_eq!(
@@ -1133,6 +1159,7 @@ mod tests {
                     id: "ssh:reachable/private".to_owned(),
                     origin: "ssh.reachable_from:20".to_owned(),
                     broken: came,
+                    taken: None,
                     at: None,
                 })
             );
@@ -1145,12 +1172,12 @@ mod tests {
                 "a:b",
                 "a:1",
                 &Broken::Failed("a:b found x".to_owned()),
-                took
+                (took, None)
             ),
             "TESTD broken failed a:b [a:1]\ta:b found x\ttook=12"
         );
         assert_eq!(
-            broken_line("a:b", "a:1", &Broken::Failed(String::new()), took),
+            broken_line("a:b", "a:1", &Broken::Failed(String::new()), (took, None)),
             "TESTD broken failed a:b [a:1]\t\ttook=12"
         );
         // Read without the time it took, a line of a daemon that says none
@@ -1213,6 +1240,42 @@ mod tests {
         assert_eq!(
             read("TESTD broken failed a:b [a:1]"),
             Some((Broken::Failed(String::new()), None))
+        );
+    }
+
+    /// Requirement: REQ-TEST-894 -- what the machine's host took while a
+    /// claim was broken, asked, mended and asked again is read as the one
+    /// typed value the daemon wrote, never from the text before it.
+    /// Technique: partition of the line's tail -- the two values after
+    /// `took=` and before `at=`, after the why alone, and a why whose text
+    /// says them.
+    /// Oracle: the daemon's form (testd's breaking module).
+    #[test]
+    fn what_the_host_took_of_a_breaking_line_is_read_as_its_values() {
+        let taken = Taken {
+            steal: 4,
+            unaccounted: 61_000,
+        };
+        let why = taken.before("not mended: did not answer within 60 seconds");
+        let read = |line: &str| broken(line).map(|claim| (claim.broken, claim.taken, claim.at));
+        assert_eq!(
+            read(&format!(
+                "TESTD broken unmended a:b [a:1]\t{why}\ttook=70000\t{}\tat=7",
+                taken.written()
+            )),
+            Some((Broken::Unmended(why.clone()), Some(taken), Some(7)))
+        );
+        assert_eq!(
+            read(&format!(
+                "TESTD broken held a:b [a:1]\tit held\t{}",
+                taken.written()
+            )),
+            Some((Broken::Held("it held".to_owned()), Some(taken), None))
+        );
+        // The words alone are no value.
+        assert_eq!(
+            read(&format!("TESTD broken unmended a:b [a:1]\t{why}\ttook=1")),
+            Some((Broken::Unmended(why), None, None))
         );
     }
 

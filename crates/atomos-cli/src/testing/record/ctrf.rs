@@ -12,7 +12,10 @@
 //! `message` the reason, CTRF's `assertionFailures` for the values expected
 //! and found, its `attachments` for the evidence kept, `parameters` the
 //! phase, and the rest under `extra`, in the key `de.ts13.atomos.test` (§4.6.1:
-//! a namespace of the producer's own). A test whose duration was not
+//! a namespace of the producer's own) -- what a machine's host took while a
+//! claim was asked among it, `host_took`. The run's host's own load
+//! ([`super::HostLoad`]) is the run's environment's, under the same key of
+//! its `extra`, as `host`. A test whose duration was not
 //! measured -- one nobody asked, the run's own, the breaking run's -- has a
 //! `duration` of 0, which CTRF requires present.
 
@@ -65,6 +68,15 @@ pub(super) fn document(record: &Record) -> String {
         }),
     );
     results.insert("tests".to_owned(), Value::Array(tests));
+    if let Some(host) = record
+        .host
+        .and_then(|host| atomos_json::to_value(host).ok())
+    {
+        results.insert(
+            "environment".to_owned(),
+            json!({ "extra": { EXTRA: { "host": host } } }),
+        );
+    }
     if !record.faults.is_empty() {
         results.insert(
             "errors".to_owned(),
