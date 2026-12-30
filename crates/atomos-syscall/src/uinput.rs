@@ -59,6 +59,8 @@ pub const KEY_2: u16 = 3;
 pub const KEY_TAB: u16 = 15;
 /// `KEY_W`.
 pub const KEY_W: u16 = 17;
+/// `KEY_T`.
+pub const KEY_T: u16 = 20;
 /// `KEY_E`.
 pub const KEY_E: u16 = 18;
 /// `KEY_R`.
@@ -69,12 +71,16 @@ pub const KEY_I: u16 = 23;
 pub const KEY_ENTER: u16 = 28;
 /// `KEY_LEFTCTRL`.
 pub const KEY_LEFT_CTRL: u16 = 29;
+/// `KEY_A`.
+pub const KEY_A: u16 = 30;
 /// `KEY_D`.
 pub const KEY_D: u16 = 32;
 /// `KEY_F`.
 pub const KEY_F: u16 = 33;
 /// `KEY_G`.
 pub const KEY_G: u16 = 34;
+/// `KEY_H`.
+pub const KEY_H: u16 = 35;
 /// `KEY_L`.
 pub const KEY_L: u16 = 38;
 /// `KEY_LEFTSHIFT`.
