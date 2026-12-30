@@ -544,6 +544,66 @@ fn the_real_cargo_deny_refuses_every_git_library_however_it_comes() {
     }
 }
 
+/// Verifies: REQ-CI-57. Technique: equivalence partitioning over the
+/// packages the plane geometry replaces -- `kurbo`, and `vello_cpu` with
+/// the two crates only it brought, `vello_common` and `peniko` -- each
+/// taken by a member of its own name, and a geometry crate of no banned
+/// name, which passes. Oracle: specification (decision 0423 point 5:
+/// `kurbo`, `vello_cpu`, `vello_common` and `peniko` are banned to every
+/// crate by ci/owners.tsv's rows of the plane geometry), judged by the
+/// pinned cargo-deny over the repository's own deny.toml.
+#[test]
+fn the_real_cargo_deny_refuses_every_package_the_plane_geometry_replaced() {
+    let cargo = Program::new(toolchain_cargo());
+    for (dependency, banned) in [
+        ("kurbo", true),
+        ("vello_cpu", true),
+        ("vello_common", true),
+        ("peniko", true),
+        ("plane", false),
+    ] {
+        let repository = Repository::standing_in(
+            "",
+            "",
+            "",
+            &format!("{dependency} = {{ path = \"../../stand-ins/{dependency}\" }}"),
+            false,
+        );
+        repository.write(
+            &format!("stand-ins/{dependency}/Cargo.toml"),
+            &format!(
+                "[package]\nname = \"{dependency}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+                 license = \"Apache-2.0\"\npublish = false\n"
+            ),
+        );
+        repository.write(&format!("stand-ins/{dependency}/src/lib.rs"), "");
+        repository.lock(".");
+        repository.git(&["add", "-A"]);
+        let deny = judged(&repository, |root, log| {
+            deps::deny(root, &cargo, log, false, false)
+        });
+        let refused: Vec<String> = banned
+            .then(|| {
+                format!(
+                    "cargo deny: error[banned]: crate '{dependency} = 0.1.0' is explicitly banned"
+                )
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(deny.failed, refused, "{dependency}: {}", deny.log);
+        if banned {
+            assert!(
+                deny.log
+                    .contains("plane geometry: replaced by its one owner, atomos-geometry"),
+                "{dependency}: {}",
+                deny.log
+            );
+        } else {
+            assert_eq!(deny.outcome, Outcome::Passed, "{dependency}: {}", deny.log);
+        }
+    }
+}
+
 /// A job of the stage, over the repository's root and its log.
 type Job<'a> = dyn FnOnce(&Path, File) -> Outcome + 'a;
 

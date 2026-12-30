@@ -4,28 +4,30 @@
 //! gradients with each way of continuing, shadings the producer
 //! evaluates, tiling patterns, strokes with each join, cap and dash, the
 //! thinnest line, and colours converted from their source space at the
-//! item. Each case is held to the specification's arithmetic, and the
-//! whole set to its golden pictures, blessed with `ATOMOS_BLESS=1`.
+//! item. Each case, as the removed rasteriser drew it and its frozen
+//! picture holds it, is held to the specification's arithmetic, and the
+//! imaging model's cases to their golden pictures, blessed with
+//! `ATOMOS_BLESS=1` after a person had looked at them.
 
 mod common;
 
 use std::path::Path;
 use std::sync::Arc;
 
-use atomos_budget::{Budget, Limits, Resource, Stop, Store};
+use atomos_budget::{Budget, Limits, Store};
 use atomos_colour::Unusable;
 use atomos_error::said;
-use atomos_paint::kurbo::{Affine, BezPath, Point, Rect, Shape as _};
+use atomos_geometry::{Affine, BezPath, Cap, Join, Point, Rect, Shape as _};
 use atomos_paint::list::colour::{Colour, ColourSpace, IccSpace, MAPPINGS, Mapping};
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint, Pattern, Shading};
-use atomos_paint::list::stroke::{Cap, Join, Stroke};
+use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{DisplayList, FillRule, Item, Kind};
-use atomos_paint::raster::{Approximation, BLOCK, PATTERN_DEPTH, Precision, Request};
 use atomos_testkit::screen::{Picture, held_to};
 
-use common::{
-    ample, drawn, filled, item, list, pixel, rasteriser, request, rgb, stroked, transforms,
+use common::frozen::{
+    Approximation, PATTERN_DEPTH, Precision, Request, on_white, pixels_of, tile_of,
 };
+use common::{filled, item, list, pixel, rgb, stroked, transforms};
 
 /// `rect` filled with `paint`, its path in the space `transform` takes to
 /// the list's.
@@ -55,14 +57,14 @@ fn red_to_blue(extend: Extend) -> Paint {
     })
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table over a gradient's ways of continuing. Oracle: specification (ISO 32000-2 §8.7.4.5.3: the end colours continue; repeated and mirrored as SVG's spreadMethod has them).
+/// Verifies: REQ-PAINT-16. Technique: decision table over a gradient's ways of continuing. Oracle: specification (ISO 32000-2 §8.7.4.5.3: the end colours continue; repeated and mirrored as SVG's spreadMethod has them).
 #[test]
 fn a_gradient_runs_between_its_stops_and_continues_as_it_says() {
     let whole = Rect::new(0.0, 0.0, 60.0, 4.0);
     let at = |extend, x| {
-        let pixels = drawn(
+        let pixels = pixels_of(
             &list(vec![painted(whole, red_to_blue(extend), Affine::IDENTITY)]),
-            &request(0, 0, 60, 4),
+            &on_white(0, 0, 60, 4),
         );
         pixel(&pixels, 60, x, 1)
     };
@@ -91,13 +93,13 @@ fn a_gradient_runs_between_its_stops_and_continues_as_it_says() {
         extend: Extend::Pad,
         transform: Affine::IDENTITY,
     });
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![painted(
             Rect::new(0.0, 0.0, 40.0, 40.0),
             radial,
             Affine::IDENTITY,
         )]),
-        &request(0, 0, 40, 40),
+        &on_white(0, 0, 40, 40),
     );
     assert!(pixel(&pixels, 40, 20, 20)[0] > 230);
     assert_eq!(pixel(&pixels, 40, 35, 20), [0, 0, 255, 255]);
@@ -109,9 +111,9 @@ fn a_gradient_runs_between_its_stops_and_continues_as_it_says() {
             _ => unreachable!("a gradient was made"),
         }
     });
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![painted(whole, flat, Affine::IDENTITY)]),
-        &request(0, 0, 60, 4),
+        &on_white(0, 0, 60, 4),
     );
     assert!(
         pixels
@@ -143,18 +145,18 @@ impl Shading for Ramp {
     }
 }
 
-/// Verifies: REQ-PAINT-13. Technique: equivalence partitioning (a shading bounded, unbounded, outside the scene, where it gives no colour). Oracle: the shading's own function, sampled at each pixel's centre.
+/// Verifies: REQ-PAINT-16. Technique: equivalence partitioning (a shading bounded, unbounded, outside the scene, where it gives no colour). Oracle: the shading's own function, sampled at each pixel's centre.
 #[test]
 fn a_shading_is_its_function_at_each_pixels_centre() {
     let whole = Rect::new(0.0, 0.0, 100.0, 4.0);
     for bounds in [None, Some(Rect::new(0.0, 0.0, 50.0, 4.0))] {
-        let pixels = drawn(
+        let pixels = pixels_of(
             &list(vec![painted(
                 whole,
                 Paint::Shading(Arc::new(Ramp { bounds })),
                 Affine::IDENTITY,
             )]),
-            &request(0, 0, 100, 4),
+            &on_white(0, 0, 100, 4),
         );
         // At x = 40.5, red is 0.405 of 255, 103.3, rounded; left of 10,
         // nothing.
@@ -169,7 +171,7 @@ fn a_shading_is_its_function_at_each_pixels_centre() {
             assert_eq!(pixel(&pixels, 100, 70, 1), [255, 255, 255, 255]);
         }
     }
-    let outside = drawn(
+    let outside = pixels_of(
         &list(vec![painted(
             whole,
             Paint::Shading(Arc::new(Ramp {
@@ -177,7 +179,7 @@ fn a_shading_is_its_function_at_each_pixels_centre() {
             })),
             Affine::IDENTITY,
         )]),
-        &request(0, 0, 100, 4),
+        &on_white(0, 0, 100, 4),
     );
     assert!(
         outside
@@ -202,17 +204,17 @@ fn chequer(step: f64, transform: Affine) -> Pattern {
     }
 }
 
-/// Verifies: REQ-PAINT-13. Technique: worked example; boundary value analysis (patterns within patterns to the bound and past it; a step of nought). Oracle: specification (ISO 32000-2 §8.7.3: the cell repeated at its steps).
+/// Verifies: REQ-PAINT-16. Technique: worked example; boundary value analysis (patterns within patterns to the bound and past it; a step of nought). Oracle: specification (ISO 32000-2 §8.7.3: the cell repeated at its steps).
 #[test]
 fn a_tiling_pattern_repeats_its_cell_at_its_steps() {
     let whole = Rect::new(0.0, 0.0, 32.0, 32.0);
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![painted(
             whole,
             Paint::Pattern(Arc::new(chequer(8.0, Affine::IDENTITY))),
             Affine::IDENTITY,
         )]),
-        &request(0, 0, 32, 32),
+        &on_white(0, 0, 32, 32),
     );
     for (x, y, black) in [
         (1, 1, true),
@@ -229,13 +231,13 @@ fn a_tiling_pattern_repeats_its_cell_at_its_steps() {
         step: (0.0, 8.0),
         ..chequer(8.0, Affine::IDENTITY)
     };
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![painted(
             whole,
             Paint::Pattern(Arc::new(nothing)),
             Affine::IDENTITY,
         )]),
-        &request(0, 0, 32, 32),
+        &on_white(0, 0, 32, 32),
     );
     assert!(
         pixels
@@ -255,16 +257,14 @@ fn a_tiling_pattern_repeats_its_cell_at_its_steps() {
             )]),
             ..chequer(8.0, Affine::IDENTITY)
         };
-        let tile = ample()
-            .draw(
-                &list(vec![painted(
-                    whole,
-                    Paint::Pattern(Arc::new(nested.clone())),
-                    Affine::IDENTITY,
-                )]),
-                &request(0, 0, 32, 32),
-            )
-            .expect("drawn");
+        let tile = tile_of(
+            &list(vec![painted(
+                whole,
+                Paint::Pattern(Arc::new(nested.clone())),
+                Affine::IDENTITY,
+            )]),
+            &on_white(0, 0, 32, 32),
+        );
         let named = tile
             .departures
             .iter()
@@ -273,7 +273,7 @@ fn a_tiling_pattern_repeats_its_cell_at_its_steps() {
     }
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table over joins, caps and dashes; boundary value analysis (a width of nought; a dash of no length). Oracle: specification (ISO 32000-2 §8.4.3: a pen's geometry).
+/// Verifies: REQ-PAINT-16. Technique: decision table over joins, caps and dashes; boundary value analysis (a width of nought; a dash of no length). Oracle: specification (ISO 32000-2 §8.4.3: a pen's geometry).
 #[test]
 #[expect(
     clippy::too_many_lines,
@@ -295,9 +295,9 @@ fn a_stroke_draws_its_joins_caps_and_dash_and_nought_is_the_thinnest_line() {
         dash: None,
     };
     let at = |stroke: Stroke, x, y| {
-        let pixels = drawn(
+        let pixels = pixels_of(
             &list(vec![stroked(corner(), stroke, rgb(0.0, 0.0, 0.0))]),
-            &request(0, 0, 40, 28),
+            &on_white(0, 0, 40, 28),
         );
         pixel(&pixels, 40, x, y)
     };
@@ -326,9 +326,9 @@ fn a_stroke_draws_its_joins_caps_and_dash_and_nought_is_the_thinnest_line() {
         dash: Some((vec![10.0, 10.0], 0.0)),
         ..Stroke::default()
     };
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![stroked(line(), dashed, rgb(0.0, 0.0, 0.0))]),
-        &request(0, 0, 40, 20),
+        &on_white(0, 0, 40, 20),
     );
     assert_eq!(pixel(&pixels, 40, 5, 10), [0, 0, 0, 255]);
     assert_eq!(pixel(&pixels, 40, 15, 10), [255, 255, 255, 255]);
@@ -339,9 +339,9 @@ fn a_stroke_draws_its_joins_caps_and_dash_and_nought_is_the_thinnest_line() {
             dash: Some((lengths, 0.0)),
             ..Stroke::default()
         };
-        let pixels = drawn(
+        let pixels = pixels_of(
             &list(vec![stroked(line(), solid, rgb(0.0, 0.0, 0.0))]),
-            &request(0, 0, 40, 20),
+            &on_white(0, 0, 40, 20),
         );
         assert_eq!(pixel(&pixels, 40, 15, 10), [0, 0, 0, 255]);
     }
@@ -358,11 +358,11 @@ fn a_stroke_draws_its_joins_caps_and_dash_and_nought_is_the_thinnest_line() {
         },
         32,
     );
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![thinnest]),
         &Request {
             transform: Affine::scale(10.0),
-            ..request(0, 95, 40, 10)
+            ..on_white(0, 95, 40, 10)
         },
     );
     let dark = (0..10)
@@ -379,7 +379,7 @@ fn a_stroke_draws_its_joins_caps_and_dash_and_nought_is_the_thinnest_line() {
         },
         33,
     );
-    let pixels = drawn(&list(vec![squashed]), &request(0, 0, 40, 20));
+    let pixels = pixels_of(&list(vec![squashed]), &on_white(0, 0, 40, 20));
     assert!(
         pixels
             .as_chunks::<4>()
@@ -430,7 +430,7 @@ fn profile(space: &moxcms::ColorProfile) -> Vec<u8> {
     space.encode().expect("a profile is written")
 }
 
-/// Verifies: REQ-PAINT-14. Technique: equivalence partitioning over the source spaces. Oracle: specification (ISO 32000-2 §10.4.2.4's CMYK formula; grey as sRGB's grey; an ICC profile of sRGB keeps sRGB; a mapping is asked; a cycle of mappings ends black).
+/// Verifies: REQ-PAINT-15. Technique: equivalence partitioning over the source spaces. Oracle: specification (ISO 32000-2 §10.4.2.4's CMYK formula; grey as sRGB's grey; an ICC profile of sRGB keeps sRGB; a mapping is asked; a cycle of mappings ends black).
 #[test]
 fn a_colour_is_converted_from_its_source_space_at_the_item() {
     let store = transforms();
@@ -496,7 +496,7 @@ fn a_colour_is_converted_from_its_source_space_at_the_item() {
     assert!(matches!(hollow, Err(Unusable::Transform(_))), "{hollow:?}");
 }
 
-/// Verifies: REQ-PAINT-11, REQ-PAINT-14. Technique: state transition (a profile's transform stored when its space is made, evicted, made again when a colour of it is drawn; refused by a budget too small for it). Oracle: specification (the transform an entry of the document's store under the profile's identity, reserved as four times the profile's bytes and a page).
+/// Verifies: REQ-PAINT-15. Technique: state transition (a profile's transform stored when its space is made, evicted, made again when a colour of it is drawn; refused by a budget too small for it). Oracle: specification (the transform an entry of the document's store under the profile's identity, reserved as four times the profile's bytes and a page).
 #[test]
 fn an_icc_space_s_transform_is_an_entry_of_the_store() {
     let profile: Arc<[u8]> = Arc::from(profile(&moxcms::ColorProfile::new_srgb()));
@@ -539,9 +539,9 @@ fn an_icc_space_s_transform_is_an_entry_of_the_store() {
     assert!(refused.is_err(), "{refused:?}");
 }
 
-/// Verifies: REQ-PAINT-11, REQ-PAINT-14. Technique: boundary value analysis (a gradient whose stops are of an ICC space whose transform the document's budget cannot hold, and one that can). Oracle: specification (the transform reserved of the budget as the store's entry; the budget's refusal stops the tile, never an abort).
+/// Verifies: REQ-PAINT-15. Technique: worked example (a gradient whose stops are of an ICC space of sRGB, its transform made in another document's store). Oracle: specification (an ICC profile of sRGB keeps sRGB's colours: the gradient's end is red).
 #[test]
-fn a_gradient_whose_stops_need_a_transform_the_budget_refuses_stops_the_tile() {
+fn a_gradient_whose_stops_are_of_an_icc_space_ends_in_their_colour() {
     let profile: Arc<[u8]> = Arc::from(profile(&moxcms::ColorProfile::new_srgb()));
     // Made in another document's store: this one's has no transform yet.
     let space = Arc::new(
@@ -566,13 +566,7 @@ fn a_gradient_whose_stops_need_a_transform_the_budget_refuses_stops_the_tile() {
         }),
         Affine::IDENTITY,
     )]);
-    // A block's pixels and the tile's, and not a byte of the transform's.
-    let block = u64::from(BLOCK) * u64::from(BLOCK) * 4;
-    let refused = rasteriser(block + 8 * 8 * 4).draw(&page, &request(0, 0, 8, 8));
-    assert!(matches!(refused, Err(Stop::Exhausted(_))), "{refused:?}");
-    let tile = rasteriser(1 << 26)
-        .draw(&page, &request(0, 0, 8, 8))
-        .unwrap_or_else(|stop| panic!("stopped: {}", said(&stop)));
+    let tile = tile_of(&page, &on_white(0, 0, 8, 8));
     let right = pixel(&tile.pixels, 8, 7, 4);
     assert!(
         right[0] > 200 && right[1] < 40 && right[2] < 40,
@@ -633,17 +627,17 @@ fn cases() -> Vec<(&'static str, DisplayList)> {
     ]
 }
 
-/// Verifies: REQ-PAINT-1, REQ-PAINT-13. Technique: golden pictures of the imaging model's cases, in both pipelines. Oracle: the blessed references, each looked at by a person when it was written; no other renderer's pictures of these cases exist yet (Ghostscript's and `MuPDF`'s wait for the interpreter, M22.192), so a golden holds the rasteriser to what was looked at, not to another renderer.
+/// Verifies: REQ-PAINT-16. Technique: golden pictures of the imaging model's cases, in both pipelines. Oracle: the blessed references, each looked at by a person when it was written; no other renderer's pictures of these cases exist yet (Ghostscript's and `MuPDF`'s wait for the interpreter, M22.192), so each frozen picture holds what `vello_cpu` drew and a person looked at, not another renderer's drawing.
 #[test]
 fn the_imaging_models_cases_are_their_golden_pictures() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/paints");
     for (name, list) in cases() {
         for precision in [Precision::Eight, Precision::Float] {
-            let pixels = drawn(
+            let pixels = pixels_of(
                 &list,
                 &Request {
                     precision,
-                    ..request(0, 0, 64, 64)
+                    ..on_white(0, 0, 64, 64)
                 },
             );
             let picture = Picture {
@@ -663,25 +657,23 @@ fn the_imaging_models_cases_are_their_golden_pictures() {
     }
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table (a cell's bounds within its steps, and beyond them). Oracle: specification (`Approximation::OverlappingCells`: each cell drawn within its step, the overlap named).
+/// Verifies: REQ-PAINT-16. Technique: decision table (a cell's bounds within its steps, and beyond them). Oracle: specification (`Approximation::OverlappingCells`: each cell drawn within its step, the overlap named).
 #[test]
 fn a_pattern_whose_cells_overlap_is_named() {
     let whole = Rect::new(0.0, 0.0, 32.0, 32.0);
     let departures = |pattern: Pattern| {
-        ample()
-            .draw(
-                &list(vec![painted(
-                    whole,
-                    Paint::Pattern(Arc::new(pattern)),
-                    Affine::IDENTITY,
-                )]),
-                &request(0, 0, 32, 32),
-            )
-            .unwrap_or_else(|stop| panic!("stopped: {}", said(&stop)))
-            .departures
-            .iter()
-            .map(|departure| departure.approximation)
-            .collect::<Vec<_>>()
+        tile_of(
+            &list(vec![painted(
+                whole,
+                Paint::Pattern(Arc::new(pattern)),
+                Affine::IDENTITY,
+            )]),
+            &on_white(0, 0, 32, 32),
+        )
+        .departures
+        .iter()
+        .map(|departure| departure.approximation)
+        .collect::<Vec<_>>()
     };
     assert_eq!(departures(chequer(8.0, Affine::IDENTITY)), []);
     let overlapping = Pattern {
@@ -691,7 +683,7 @@ fn a_pattern_whose_cells_overlap_is_named() {
     assert_eq!(departures(overlapping), [Approximation::OverlappingCells]);
 }
 
-/// Verifies: REQ-PAINT-13. Technique: boundary value analysis (a line of nought and one under a transform that stretches one direction a hundredfold). Oracle: specification (ISO 32000-2 §8.4.3.2: a width of nought is the thinnest line the device draws; a line stretched wide is drawn as wide).
+/// Verifies: REQ-PAINT-16. Technique: boundary value analysis (a line of nought and one under a transform that stretches one direction a hundredfold). Oracle: specification (ISO 32000-2 §8.4.3.2: a width of nought is the thinnest line the device draws; a line stretched wide is drawn as wide).
 #[test]
 fn the_thinnest_line_is_a_device_pixel_whatever_the_stretch() {
     let mut upright = BezPath::new();
@@ -712,18 +704,18 @@ fn the_thinnest_line_is_a_device_pixel_whatever_the_stretch() {
         )
     };
     // Nought: a pixel wide at x = 10.5, whatever the stretch.
-    let thinnest = drawn(&list(vec![line(0.0)]), &request(0, 0, 20, 20));
+    let thinnest = pixels_of(&list(vec![line(0.0)]), &on_white(0, 0, 20, 20));
     assert_eq!(pixel(&thinnest, 20, 10, 10), [0, 0, 0, 255]);
     assert_eq!(pixel(&thinnest, 20, 12, 10), [255, 255, 255, 255]);
     // A tenth of the item's unit, stretched a hundredfold across: ten
     // pixels wide, from 5.5 to 15.5.
-    let stretched = drawn(&list(vec![line(0.1)]), &request(0, 0, 20, 20));
+    let stretched = pixels_of(&list(vec![line(0.1)]), &on_white(0, 0, 20, 20));
     assert_eq!(pixel(&stretched, 20, 6, 10), [0, 0, 0, 255]);
     assert_eq!(pixel(&stretched, 20, 14, 10), [0, 0, 0, 255]);
     assert_eq!(pixel(&stretched, 20, 17, 10), [255, 255, 255, 255]);
 }
 
-/// Verifies: REQ-PAINT-12, REQ-PAINT-13. Technique: worked example (`0 w [3 3] 0 d` at 300 dots an inch); boundary value analysis (a dash of a thousandth under a millionfold scale). Oracle: specification (ISO 32000-2 §8.4.3.6: a dash's lengths are in user space, so 3 units are 12.5 pixels at 300 dots; a unit of work for each thousand of a dash's segments, which are the item's).
+/// Verifies: REQ-PAINT-16. Technique: worked example (`0 w [3 3] 0 d` at 300 dots an inch). Oracle: specification (ISO 32000-2 §8.4.3.6: a dash's lengths are in user space, so 3 units are 12.5 pixels at 300 dots).
 #[test]
 fn the_thinnest_line_is_dashed_in_the_item_s_space() {
     let along = |from: (f64, f64), to: (f64, f64)| {
@@ -741,9 +733,9 @@ fn the_thinnest_line_is_dashed_in_the_item_s_space() {
     // on row 10's, so that the pixel-wide line covers the row whole.
     let at_300 = Request {
         transform: Affine::scale(300.0 / 72.0),
-        ..request(0, 0, 64, 16)
+        ..on_white(0, 0, 64, 16)
     };
-    let pixels = drawn(
+    let pixels = pixels_of(
         &list(vec![stroked(
             along((0.0, 2.52), (15.0, 2.52)),
             dashed(vec![3.0, 3.0]),
@@ -756,42 +748,20 @@ fn the_thinnest_line_is_dashed_in_the_item_s_space() {
         let expected = if on { [0, 0, 0, 255] } else { [255; 4] };
         assert_eq!(pixel(&pixels, 64, x, 10), expected, "x = {x}");
     }
-    // A hundred units of dashes a thousandth long, a million pixels a
-    // unit: a hundred thousand of the item's segments, a hundred units of
-    // work, drawn at once.
-    let rasteriser = ample();
-    let tiny = rasteriser
-        .draw(
-            &list(vec![stroked(
-                along((0.0, 0.0), (100.0, 0.0)),
-                dashed(vec![0.001, 0.001]),
-                rgb(0.0, 0.0, 0.0),
-            )]),
-            &Request {
-                transform: Affine::scale(1e6),
-                ..request(0, 0, 16, 16)
-            },
-        )
-        .unwrap_or_else(|stop| panic!("stopped: {}", said(&stop)));
-    assert_eq!(tiny.departures, []);
-    // The dash's segments, a hundred units -- or one more, as the
-    // thousandths' sum rounds -- and the block's one item.
-    let work = rasteriser.budget().drawn(Resource::Work);
-    assert!((101..=102).contains(&work), "{work}");
 }
 
-/// Verifies: REQ-PAINT-12, REQ-PAINT-13. Technique: boundary value analysis (a pattern whose space lies a billion units off the page, a whole number of steps). Oracle: the same pattern at the page's origin (ISO 32000-2 §8.7.3: the cells repeat at their steps, so a shift of whole steps changes no pixel).
+/// Verifies: REQ-PAINT-16. Technique: boundary value analysis (a pattern whose space lies a billion units off the page, a whole number of steps). Oracle: the same pattern at the page's origin (ISO 32000-2 §8.7.3: the cells repeat at their steps, so a shift of whole steps changes no pixel).
 #[test]
 fn a_pattern_whose_origin_lies_far_off_the_page_repeats_as_one_at_the_page() {
     let whole = Rect::new(0.0, 0.0, 32.0, 32.0);
     let at = |transform: Affine| {
-        drawn(
+        pixels_of(
             &list(vec![painted(
                 whole,
                 Paint::Pattern(Arc::new(chequer(8.0, transform))),
                 Affine::IDENTITY,
             )]),
-            &request(0, 0, 32, 32),
+            &on_white(0, 0, 32, 32),
         )
     };
     let near = at(Affine::IDENTITY);

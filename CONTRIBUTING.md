@@ -1938,7 +1938,9 @@ can test.
 | `atomos-unbound-control` | Unbound's remote control spoken over its local socket by atomos's own client (decision 0313): each command written as the lines Unbound reads, its names and records escaped and bounded by construction, and the answer read within a bound of bytes and of time once connected, in place of Debian's unbound-control for the threat feeds' loader and, once they are Rust (M21.21), the lease names |
 | `atomos-trusted-list` | The trust anchors of signatures (decision 0321): the EU's trusted lists of ETSI TS 119 612 read at build and believed once their XAdES signatures verify against the signers the Official Journal and the list of the lists name and while they are current, shipped with their qualifications and the territories missing as a typed file with the organisation's own authorities, read back with no XML, and an issuer judged by the status its service had at an instant |
 | `atomos-resample` | The one resampler (decisions 0247 and 0254): a raster resized by Lanczos3 in premultiplied linear light, for the decode helper's frames and the display list's images alike, in a leaf neither pays for the other by |
-| `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
+| `atomos-paint` | The one display list of the PDF engine and the drawing kit (decisions 0254 and 0423): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance, its colours in their source space and its geometry atomos-geometry's, for the graphics card to draw through tile programs (decision 0423) |
+| `atomos-geometry` | Plane geometry: points, vectors, rectangles, affine transforms, Bezier paths, their stroking and dashing (adopted from kurbo), and their flattening and binning for the card's scan converter |
+| `atomos-svg` | SVG read once (decision 0423; the coordinator's ruling R10 (a) of 2026-12-28): path data, its commands as written under the caller's budget, and their conversion into atomos-geometry's paths, endpoint arcs included |
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256, and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; never shipped |
 | `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
@@ -3260,25 +3262,44 @@ inherited from the workspace, each by the crate it is:
   hands it the file and the instant to judge at (decision 0321).
 - `atomos-resample` depends on nothing of this project. It resizes a
   raster and does no input or output (decisions 0247, 0254), so that the
-  decode helper and the rasteriser resize by one filter and neither links
-  the other: the helper does not carry vello_cpu, and the rasteriser no
+  decode helper resizes by one filter, and a display list's image source
+  hands its pixels over in the resampler's raster, which links no
   decoder.
 - `atomos-paint` depends on nothing of this project but `atomos-budget`,
-  whose budget, generation and store every block draws on, and
-  `atomos-resample`, which resizes its images. It draws a display list
-  handed to it and does no input or output and reads no PDF (decision
-  0254 §2): the PDF engine, the drawing kit and the image editor each
-  make a list, and each draws it the same way.
-- `atomos-scene` depends on `atomos-display-scale` alone of this
-  project: the one type of a scale and its rounding onto device pixels,
-  so that a scene's edges land where the compositor places the same
-  logical edges (decision 0341; D-20261226-2153, a core technology stands
-  once). It holds what a window draws as data -- a closed set of
+  whose store keeps an ICC space's transform, `atomos-colour`, the one
+  reader of ICC profiles, `atomos-geometry`, the plane geometry its items
+  are written in, and `atomos-resample`, whose raster an image source
+  hands its pixels over in. It holds a display list handed to it and
+  does no input or output, reads no PDF and draws nothing (decision 0254
+  §2, amended by decision 0423): the PDF engine, the drawing kit and the
+  image editor each make a list, and the graphics card draws it through
+  the tile programs its encoder is to make (01-tileprogram).
+- `atomos-geometry` depends on nothing of this project but
+  `atomos-budget`, whose generation a stroke and a dash of a hostile path
+  check as they grow. It computes geometry and does no input or output
+  and draws nothing (decision 0423 point 5), so that the document helper,
+  the print drawer, the renderer and every application share one plane
+  geometry -- adopted from kurbo, which leaves the workspace -- and none
+  links another to reach it.
+- `atomos-svg` depends on `atomos-budget`, which every command it reads
+  is spent from, and `atomos-geometry`, whose paths it converts path data
+  into, alone of this project. It reads the bytes it is handed and does
+  no input or output (decision 0423; the coordinator's ruling R10 (a) of
+  2026-12-28), so that the icon pack, the image editor's drawings and
+  every later reader of SVG read path data one way.
+- `atomos-scene` depends on `atomos-display-scale` and `atomos-geometry`
+  alone of this project: the one type of a scale and its rounding onto
+  device pixels, so that a scene's edges land where the compositor places
+  the same logical edges (decision 0341; D-20261226-2153, a core
+  technology stands once), and the one conversion of its fixed-point
+  transform into the plane geometry's (decision 0423 point 5; the
+  coordinator's ruling R5 of 2026-12-28), the scene's own transform
+  staying exact and the same on every machine. It holds what a window draws as data -- a closed set of
   primitives, no trait object and no callback -- with its writer and its
   reader, and draws nothing and links no graphics library (decision
   0393): the runtime builds a scene, the renderer draws it, and a
   confined drawing service could read it one day, each linking the scene
-  and the scale's leaf alone. PDF's imaging model stays `atomos-paint`'s;
+  and its two leaves alone. PDF's imaging model stays `atomos-paint`'s;
   a document reaches a window as textures.
 - `atomos-pdf-lab` depends on `atomos-oci`, whose one fetch scheduler
   fetches every corpus file, on `atomos-archive-read`, which reads a file
@@ -3291,8 +3312,9 @@ inherited from the workspace, each by the crate it is:
   it (decision 0254 section 8).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
-  one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
-  are read from. It reads fonts from bytes it is handed and the faces of
+  one store, `atomos-geometry`, the plane geometry its glyphs' outlines
+  are paths of (decision 0423 point 5), and `atomos-pdf-syntax`, whose
+  objects and streams its fonts are read from. It reads fonts from bytes it is handed and the faces of
   the machine's font directory, read-only, and does no other input or
   output (decision 0254), so that the interpreter, the text extraction
   and the appearance writer read glyphs one way and inherit nothing

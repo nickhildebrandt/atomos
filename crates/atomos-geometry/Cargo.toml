@@ -1,0 +1,40 @@
+[package]
+name = "atomos-geometry"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Plane geometry: points, vectors, rectangles, affine transforms, Bezier paths, their stroking and dashing (adopted from kurbo), and their flattening and binning for the card's scan converter"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+checksum = "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed"
+follows = "0.13.2"
+licence = "Apache-2.0 OR MIT"
+name = "kurbo"
+source = "crates.io"
+version = "0.13.2"
+
+[dependencies]
+# The caller's budget, whose generation a stroke or a dash of a hostile
+# path checks as it grows (decision 0423; the printdrawing addendum of
+# 01-geometryadopt): a stale request stops before its next segment.
+atomos-budget = { workspace = true }
+# A stroke's and a dash's refusal (CONTRIBUTING.md §5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The tests' floats drawn within their bounds (CONTRIBUTING.md §5d rule 34)
+# and their property cases kept beside them (rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[lints]
+workspace = true

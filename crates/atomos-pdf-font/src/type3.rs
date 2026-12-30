@@ -17,9 +17,9 @@
 
 use std::sync::Arc;
 
+use atomos_geometry::Affine;
 use atomos_pdf_syntax::object::keys::{CHAR_PROCS, FONT_MATRIX, RESOURCES};
 use atomos_pdf_syntax::object::{Dictionary, Stream};
-use kurbo::Affine;
 
 use crate::cmap::{BfString, CMap};
 use crate::font::{Fonts, GlyphId, Shared, UNITS_PER_EM};

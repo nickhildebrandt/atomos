@@ -22,7 +22,7 @@ pub mod stroke;
 use std::ops::Range;
 use std::sync::Arc;
 
-use vello_cpu::kurbo::{Affine, BezPath, Rect, Shape as _};
+use atomos_geometry::{Affine, BezPath, Rect, Shape as _};
 
 use self::colour::{Colour, ColourSpace, unit};
 use self::glyph::GlyphRun;
@@ -117,10 +117,9 @@ impl Blend {
 }
 
 /// The most clips and groups drawn within one another: a clip or group
-/// deeper is left out, and named as drawn too deep. The bound keeps the
-/// rasteriser's recursion -- and the bounds it takes of each level --
-/// within a thread's stack and linear in the list, whatever a producer
-/// nests.
+/// deeper is left out, and named as drawn too deep. The bound keeps every
+/// walk of the list -- its bounds, and the drawer's -- within a thread's
+/// stack and linear in the list, whatever a producer nests.
 pub const NESTING: usize = 64;
 
 /// How a soft mask's values are taken from its group (ISO 32000-2
@@ -272,8 +271,8 @@ impl Item {
     /// coordinate not finite): a stroke's half width and the miters its
     /// joins may reach included, a clip's the intersection of its path and
     /// its items', a group's the union of its items'. Of a clip or group
-    /// within [`NESTING`] clips and groups, which the rasteriser leaves
-    /// out, `None`.
+    /// within [`NESTING`] clips and groups, which a drawer leaves out,
+    /// `None`.
     #[must_use]
     pub fn bounds(&self) -> Option<Rect> {
         self.bounds_within(0)

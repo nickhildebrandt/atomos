@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A colour in its source space (decision 0254 §3): the components as the
-//! producer gave them and the space they are in, converted into the
-//! rasteriser's sRGB only at the item that is drawn, so that CMYK,
+//! producer gave them and the space they are in, converted into sRGB
+//! only at the item that is drawn, so that CMYK,
 //! overprint and high-bit paths (roadmap M22.210) extend the list without
 //! changing its shape.
 
@@ -215,35 +215,6 @@ impl Colour {
 }
 
 impl ColourSpace {
-    /// `pixels` of the space, as many components each as it has, in sRGB:
-    /// red, green and blue, three to a pixel, into `out`; an ICC space's
-    /// pixels transformed together, by its transform in `store`.
-    ///
-    /// # Errors
-    ///
-    /// The budget's refusal of an ICC space's transform, which the store
-    /// no longer kept.
-    pub(crate) fn pixels_srgb(
-        &self,
-        pixels: &[f32],
-        out: &mut [f32],
-        store: &Store,
-    ) -> Result<(), Exhausted> {
-        if let Self::Icc(space) = self {
-            let held: Vec<f32> = pixels.iter().copied().map(unit).collect();
-            transformed(space.transform(store)?.as_ref(), &held, out);
-            return Ok(());
-        }
-        let components = self.components().max(1);
-        for (pixel, place) in pixels
-            .chunks_exact(components)
-            .zip(out.as_chunks_mut::<3>().0)
-        {
-            *place = self.srgb(pixel, store, 0)?;
-        }
-        Ok(())
-    }
-
     /// `components` of the space in sRGB, reached through `depth`
     /// mappings so far.
     fn srgb(&self, components: &[f32], store: &Store, depth: usize) -> Result<[f32; 3], Exhausted> {

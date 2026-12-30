@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Transparency groups as ISO 32000-2 clause 11 has them (REQ-PAINT-13):
+//! Transparency groups as ISO 32000-2 clause 11 has them (REQ-PAINT-16),
+//! as the removed rasteriser drew them and their frozen pictures hold them:
 //! a knockout group's items each composited over the group's initial
 //! backdrop; soft masks of alpha and of luminosity over their backdrop
 //! with their transfer; a non-isolated group composited normally drawn as
@@ -11,13 +12,12 @@ mod common;
 
 use std::sync::Arc;
 
-use atomos_error::said;
-use atomos_paint::kurbo::Rect;
+use atomos_geometry::Rect;
 use atomos_paint::list::colour::ColourSpace;
 use atomos_paint::list::{Blend, DisplayList, Group, Kind, MaskKind, SoftMask, Transfer};
-use atomos_paint::raster::{Approximation, PATTERN_DEPTH};
 
-use common::{ample, drawn, filled, group, item, list, pixel, request, rgb};
+use common::frozen::{Approximation, PATTERN_DEPTH, on_white, pixels_of, tile_of};
+use common::{filled, group, item, list, pixel, rgb};
 
 /// The whole of a test's region of 12 by 8 pixels.
 const WHOLE: Rect = Rect::new(0.0, 0.0, 12.0, 8.0);
@@ -36,9 +36,9 @@ fn overlapping() -> Vec<atomos_paint::list::Item> {
     ]
 }
 
-/// The pixels of `list` over white, 12 by 8.
+/// The pixels of `list` over white, 12 by 8, as its frozen record says.
 fn over_white(list: &DisplayList) -> Vec<u8> {
-    drawn(list, &request(0, 0, 12, 8))
+    pixels_of(list, &on_white(0, 0, 12, 8))
 }
 
 /// Within one step of eight bits of `expected`, channel by channel.
@@ -49,7 +49,7 @@ fn near(found: [u8; 4], expected: [f64; 4]) -> bool {
         .all(|(&found, expected)| (f64::from(found) - expected * 255.0).abs() <= 1.5)
 }
 
-/// Verifies: REQ-PAINT-13. Technique: worked example against the specification's compositing (§11.4.6.2). Oracle: specification (where both items have shape, a knockout group holds the later alone).
+/// Verifies: REQ-PAINT-16. Technique: worked example against the specification's compositing (§11.4.6.2). Oracle: specification (where both items have shape, a knockout group holds the later alone).
 #[test]
 fn a_knockout_group_holds_where_its_items_overlap_the_later_alone() {
     let knockout = list(vec![item(
@@ -90,7 +90,7 @@ fn masked(items: Vec<atomos_paint::list::Item>, mask: SoftMask) -> DisplayList {
     )])
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table over the mask's kind, its backdrop and its transfer. Oracle: specification (§11.6.5.2: an alpha mask is its group's alpha; a luminosity mask the luminosity of its group over its backdrop, black where none; each through its transfer).
+/// Verifies: REQ-PAINT-16. Technique: decision table over the mask's kind, its backdrop and its transfer. Oracle: specification (§11.6.5.2: an alpha mask is its group's alpha; a luminosity mask the luminosity of its group over its backdrop, black where none; each through its transfer).
 #[test]
 fn a_soft_mask_takes_its_groups_alpha_or_luminosity_over_its_backdrop_through_its_transfer() {
     let black = || vec![filled(WHOLE, rgb(0.0, 0.0, 0.0))];
@@ -153,12 +153,8 @@ fn a_soft_mask_takes_its_groups_alpha_or_luminosity_over_its_backdrop_through_it
     assert!(near(pixel(&inverted, 12, 2, 2), [0.5, 0.5, 0.5, 1.0]));
 }
 
-/// Verifies: REQ-PAINT-13. Technique: decision table over a non-isolated group's compositing. Oracle: specification (§11.4.8: a non-isolated group composited normally and opaquely, unmasked, is its items on its backdrop; one whose items blend otherwise and that is composited with transparency differs from an isolated one).
+/// Verifies: REQ-PAINT-16. Technique: decision table over a non-isolated group's compositing. Oracle: specification (§11.4.8: a non-isolated group composited normally and opaquely, unmasked, is its items on its backdrop; one whose items blend otherwise and that is composited with transparency differs from an isolated one).
 #[test]
-#[expect(
-    clippy::too_many_lines,
-    reason = "the decision table's every case, each said beside what it draws"
-)]
 fn a_non_isolated_group_is_its_items_where_exact_and_named_where_drawn_isolated() {
     let multiply = || {
         item(
@@ -180,9 +176,7 @@ fn a_non_isolated_group_is_its_items_where_exact_and_named_where_drawn_isolated(
             1,
         ),
     ]);
-    let tile = ample()
-        .draw(&neutral, &request(0, 0, 12, 8))
-        .expect("drawn");
+    let tile = tile_of(&neutral, &on_white(0, 0, 12, 8));
     assert!(near(pixel(&tile.pixels, 12, 3, 3), [0.5, 0.0, 0.0, 1.0]));
     assert_eq!(tile.departures, []);
     // With a group opacity, drawn isolated, and named.
@@ -196,9 +190,7 @@ fn a_non_isolated_group_is_its_items_where_exact_and_named_where_drawn_isolated(
             1,
         ),
     ]);
-    let tile = ample()
-        .draw(&transparent, &request(0, 0, 12, 8))
-        .expect("drawn");
+    let tile = tile_of(&transparent, &on_white(0, 0, 12, 8));
     assert_eq!(tile.departures.len(), 1);
     assert_eq!(
         tile.departures[0].approximation,
@@ -221,16 +213,14 @@ fn a_non_isolated_group_is_its_items_where_exact_and_named_where_drawn_isolated(
             1,
         ),
     ]);
-    let tile = ample().draw(&normal, &request(0, 0, 12, 8)).expect("drawn");
+    let tile = tile_of(&normal, &on_white(0, 0, 12, 8));
     assert_eq!(tile.departures, []);
     // A non-isolated knockout group: drawn isolated, and named.
     let knockout = list(vec![item(
         Kind::Group(group(overlapping(), Blend::Normal, false, true)),
         3,
     )]);
-    let tile = ample()
-        .draw(&knockout, &request(0, 0, 12, 8))
-        .expect("drawn");
+    let tile = tile_of(&knockout, &on_white(0, 0, 12, 8));
     assert_eq!(
         tile.departures[0].approximation,
         Approximation::NonIsolatedKnockout
@@ -244,9 +234,9 @@ fn a_non_isolated_group_is_its_items_where_exact_and_named_where_drawn_isolated(
                 ..group(
                     vec![item(
                         Kind::Clip {
-                            path: atomos_paint::kurbo::Shape::to_path(&WHOLE, 0.1),
+                            path: atomos_geometry::Shape::to_path(&WHOLE, 0.1),
                             rule: atomos_paint::list::FillRule::NonZero,
-                            transform: atomos_paint::kurbo::Affine::IDENTITY,
+                            transform: atomos_geometry::Affine::IDENTITY,
                             items: vec![multiply()],
                         },
                         4,
@@ -259,21 +249,19 @@ fn a_non_isolated_group_is_its_items_where_exact_and_named_where_drawn_isolated(
             1,
         ),
     ]);
-    let tile = ample()
-        .draw(&clipped, &request(0, 0, 12, 8))
-        .expect("drawn");
+    let tile = tile_of(&clipped, &on_white(0, 0, 12, 8));
     assert_eq!(
         tile.departures[0].approximation,
         Approximation::NonIsolatedGroup
     );
 }
 
-/// Verifies: REQ-PAINT-13, REQ-PAINT-12. Technique: boundary value analysis (masks within masks to the depth and one past it). Oracle: specification (the depth bound, named).
+/// Verifies: REQ-PAINT-16. Technique: boundary value analysis (masks within masks to the depth and one past it). Oracle: specification (the depth bound, named).
 #[test]
 fn masks_within_masks_past_the_bound_are_left_out_and_named() {
     let mut inner = list(vec![filled(WHOLE, rgb(1.0, 1.0, 1.0))]);
     for depth in 0..=PATTERN_DEPTH {
-        let tile = ample().draw(&inner, &request(0, 0, 12, 8)).expect("drawn");
+        let tile = tile_of(&inner, &on_white(0, 0, 12, 8));
         let named = tile
             .departures
             .iter()
@@ -290,7 +278,7 @@ fn masks_within_masks_past_the_bound_are_left_out_and_named() {
         );
     }
     // One more than the bound.
-    let tile = ample().draw(&inner, &request(0, 0, 12, 8)).expect("drawn");
+    let tile = tile_of(&inner, &on_white(0, 0, 12, 8));
     assert!(
         tile.departures
             .iter()
@@ -298,7 +286,7 @@ fn masks_within_masks_past_the_bound_are_left_out_and_named() {
     );
 }
 
-/// Verifies: REQ-PAINT-13. Technique: worked example. Oracle: specification (a transfer table read linearly between its entries, clamped).
+/// Verifies: REQ-PAINT-16. Technique: worked example. Oracle: specification (a transfer table read linearly between its entries, clamped).
 #[test]
 fn a_transfer_is_read_linearly_between_its_entries_and_clamped() {
     assert!((Transfer::Identity.applied(0.25) - 0.25).abs() < 1e-6);
@@ -312,7 +300,7 @@ fn a_transfer_is_read_linearly_between_its_entries_and_clamped() {
     assert!((Transfer::Table(Arc::from([2.0_f32, 2.0])).applied(0.3) - 1.0).abs() < 1e-6);
 }
 
-/// Verifies: REQ-PAINT-13. Technique: equivalence partitioning (a group's blending space none, sRGB's, and another). Oracle: specification (`Approximation::BlendingSpace`: a group blended in sRGB though its space is another, named).
+/// Verifies: REQ-PAINT-16. Technique: equivalence partitioning (a group's blending space none, sRGB's, and another). Oracle: specification (`Approximation::BlendingSpace`: a group blended in sRGB though its space is another, named).
 #[test]
 fn a_group_blended_in_a_space_other_than_srgb_is_named() {
     let departures = |space: Option<ColourSpace>| {
@@ -323,16 +311,14 @@ fn a_group_blended_in_a_space_other_than_srgb_is_named() {
             false,
         );
         multiplied.space = space;
-        ample()
-            .draw(
-                &list(vec![item(Kind::Group(multiplied), 9)]),
-                &request(0, 0, 8, 8),
-            )
-            .unwrap_or_else(|stop| panic!("stopped: {}", said(&stop)))
-            .departures
-            .iter()
-            .map(|departure| departure.approximation)
-            .collect::<Vec<_>>()
+        tile_of(
+            &list(vec![item(Kind::Group(multiplied), 9)]),
+            &on_white(0, 0, 8, 8),
+        )
+        .departures
+        .iter()
+        .map(|departure| departure.approximation)
+        .collect::<Vec<_>>()
     };
     assert_eq!(departures(None), []);
     assert_eq!(departures(Some(ColourSpace::Rgb)), []);

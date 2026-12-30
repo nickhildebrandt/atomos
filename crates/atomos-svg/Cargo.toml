@@ -1,0 +1,40 @@
+[package]
+name = "atomos-svg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "SVG read once (decision 0423; the coordinator's ruling R10 (a) of 2026-12-28): path data, its commands as written under the caller's budget, and their conversion into atomos-geometry's paths, endpoint arcs included"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The caller's budget: a work unit spent on each command read and each
+# element drawn, the bytes of every list reserved before it grows, and the
+# request's generation, by which a stale reading stops (decision 0254).
+atomos-budget = { workspace = true }
+# The one plane geometry (decision 0423 point 5): what path data converts
+# into, its endpoint arcs by the geometry's own centre parameterisation
+# and cubic approximation.
+atomos-geometry = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error said with every cause under it (section 5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (CONTRIBUTING.md section 5d rule 51), and its floats
+# drawn within their bounds (rule 34).
+atomos-testkit = { workspace = true }
+# Paths written back as text and read again, both forms of one path, and
+# arcs of drawn ellipses (section 7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

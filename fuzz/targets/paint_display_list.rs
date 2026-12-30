@@ -1,33 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-PAINT-1, REQ-PAINT-2, REQ-PAINT-11, REQ-PAINT-12.
+//! Verifies: REQ-PAINT-5.
 //!
-//! A display list as atomos-paint draws it (decision 0254 §2): the input
-//! read as a list -- fills, strokes with any pen and dash, images whose
-//! sources give pixels too few or too many, glyph runs, clips, groups of
-//! every blend mode with soft masks and transfers, gradients, shadings,
-//! patterns within patterns, colours of every kind of space, coordinates
-//! not finite among them -- and a request for a region of it, in eight
-//! bits or in floats, drawn within a small budget. The drawing ends in a
-//! tile or a stop, never a panic; a tile is its region's size, its pixels
-//! premultiplied; the region drawn again is the same pixels, and drawn
-//! as its two halves, the same pixels too.
+//! A display list as atomos-paint holds it (decision 0254 §2, amended by
+//! decision 0423): the input read as a list -- fills, strokes with any pen
+//! and dash, images whose sources give pixels too few or too many, glyph
+//! runs, clips, groups of every blend mode with soft masks and transfers,
+//! gradients, shadings, patterns within patterns, colours of every kind of
+//! space, coordinates not finite among them. The list is read, said and
+//! bounded, never drawn: nothing draws a list on the processor any more,
+//! and the target becomes the tile programs' encoder's with 01-tileprogram.
+//! Its bounds, where it has any, are a rectangle of finite coordinates
+//! holding every item's; nothing panics.
 //!
 //! Checksums: none.
 
 use std::sync::Arc;
 
-use atomos_budget::{Budget, Limits, Stop, Store};
-use atomos_paint::kurbo::{Affine, BezPath, Point, Rect};
+use atomos_budget::{Budget, Stop};
+use atomos_geometry::{Affine, BezPath, Cap, Join, Point, Rect};
 use atomos_paint::list::colour::{Colour, ColourSpace, Mapping};
 use atomos_paint::list::glyph::{Font, Glyph, GlyphRun, Rendering};
 use atomos_paint::list::image::{Image, Source};
 use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint, Pattern, Shading};
-use atomos_paint::list::stroke::{Cap, Join, Stroke};
+use atomos_paint::list::stroke::Stroke;
 use atomos_paint::list::{
     Blend, DisplayList, FillRule, Group, Item, Kind, MaskKind, Provenance, SoftMask, Transfer,
 };
-use atomos_paint::raster::{Precision, Rasteriser, Region, Request, Tile};
 use atomos_resample::{Layout, Raster};
 
 /// The deepest the list nests: groups, clips, masks and pattern cells.
@@ -332,26 +331,6 @@ impl Input<'_> {
             items: (0..count).map(|_| self.item(depth)).collect(),
         }
     }
-
-    fn request(&mut self) -> Request {
-        // Up to two blocks of the grid each way, and their seams.
-        let region = Region {
-            x: i32::from(self.byte()) * 2 - 256,
-            y: i32::from(self.byte()) * 2 - 256,
-            width: u32::from(self.byte() % 96) + 1,
-            height: u32::from(self.byte() % 96) + 1,
-        };
-        Request {
-            transform: self.transform(),
-            region,
-            background: [self.share(), self.share(), self.share(), self.share()],
-            precision: if self.flag() {
-                Precision::Float
-            } else {
-                Precision::Eight
-            },
-        }
-    }
 }
 
 /// A producer's mapping: its one component as grey, or into another
@@ -437,82 +416,32 @@ impl Source for Pixels {
     }
 }
 
-/// `request`'s region of `list`, drawn by a rasteriser of its own within
-/// a small budget.
-fn drawn(list: &DisplayList, request: &Request) -> Result<Tile, Stop> {
-    let budget = Budget::new(Limits {
-        bytes: 1 << 23,
-        work: 1 << 12,
-    });
-    Rasteriser::new(budget.clone(), Store::new(&budget)).draw(list, request)
-}
-
 fn exercise(data: &[u8]) {
     let mut input = Input { bytes: data };
-    let request = input.request();
     let list = input.list(0);
-    let _ = list.bounds();
-    let Ok(tile) = drawn(&list, &request) else {
+    // Its record says it whole, whatever it holds.
+    let _ = format!("{list:?}");
+    let Some(bounds) = list.bounds() else {
         return;
     };
-    let region = request.region;
-    assert_eq!(tile.region, region, "a tile is of its region");
-    assert_eq!(
-        tile.pixels.len(),
-        region.width as usize * region.height as usize * 4,
-        "a tile has four bytes for each of its pixels"
-    );
     assert!(
-        tile.pixels
-            .as_chunks::<4>()
-            .0
+        [bounds.x0, bounds.y0, bounds.x1, bounds.y1]
             .iter()
-            .all(|pixel| pixel[..3].iter().all(|&channel| channel <= pixel[3])),
-        "a tile's pixels are premultiplied"
+            .all(|coordinate| coordinate.is_finite())
+            && bounds.x0 <= bounds.x1
+            && bounds.y0 <= bounds.y1,
+        "a list's bounds are a rectangle: {bounds:?}"
     );
-    assert_eq!(
-        drawn(&list, &request).ok(),
-        Some(tile.clone()),
-        "a region drawn again is the same tile"
-    );
-    // The region's two halves, left and right: the same pixels where both
-    // are drawn (a half asks for blocks of its own, which the budget may
-    // refuse).
-    let left = region.width / 2;
-    if left == 0 {
-        return;
-    }
-    let half = |x: i32, width: u32| Request {
-        region: Region { x, width, ..region },
-        ..request
-    };
-    let (Ok(first), Ok(second)) = (
-        drawn(&list, &half(region.x, left)),
-        drawn(
-            &list,
-            &half(
-                region.x + i32::try_from(left).unwrap_or(0),
-                region.width - left,
-            ),
-        ),
-    ) else {
-        return;
-    };
-    let row = region.width as usize * 4;
-    for (y, whole) in tile.pixels.chunks_exact(row).enumerate() {
-        let first_row = &first.pixels[y * left as usize * 4..][..left as usize * 4];
-        let second_width = (region.width - left) as usize * 4;
-        let second_row = &second.pixels[y * second_width..][..second_width];
-        assert_eq!(
-            &whole[..left as usize * 4],
-            first_row,
-            "the left half is the whole's"
-        );
-        assert_eq!(
-            &whole[left as usize * 4..],
-            second_row,
-            "the right half is the whole's"
-        );
+    for item in &list.items {
+        if let Some(own) = item.bounds() {
+            assert!(
+                bounds.x0 <= own.x0
+                    && bounds.y0 <= own.y0
+                    && own.x1 <= bounds.x1
+                    && own.y1 <= bounds.y1,
+                "an item's bounds {own:?} lie within its list's {bounds:?}"
+            );
+        }
     }
 }
 

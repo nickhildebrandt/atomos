@@ -44,8 +44,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use atomos_budget::{Held, Reservation};
+use atomos_geometry::BezPath;
 use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
-use kurbo::BezPath;
 use skrifa::font::{Error as OutlineError, Format, Kind};
 use skrifa::raw::model::charmap::Encoding;
 use skrifa::raw::ps::cff::CffFontRef;
@@ -1129,7 +1129,7 @@ mod tests {
     use std::sync::Arc;
 
     use atomos_budget::{Budget, Limits};
-    use kurbo::BezPath;
+    use atomos_geometry::BezPath;
     use skrifa::Tag;
     use skrifa::font::Error as OutlineError;
     use skrifa::raw::ReadError;

@@ -7,12 +7,12 @@
 //! The pen skrifa draws an outline with, into the path the display list
 //! draws.
 
-use kurbo::BezPath;
+use atomos_geometry::BezPath;
 use skrifa::PathSink;
 
 /// A path drawn by skrifa: every segment before the first `move_to` is
 /// dropped, since a path begins with one (a program that draws a line
-/// first would otherwise make kurbo's path start without a point).
+/// first would otherwise make the path start without a point).
 #[derive(Debug, Default)]
 pub(crate) struct OutlinePath(BezPath);
 
@@ -65,7 +65,7 @@ impl PathSink for OutlinePath {
 
 #[cfg(test)]
 mod tests {
-    use kurbo::PathEl;
+    use atomos_geometry::PathEl;
     use skrifa::PathSink;
 
     use super::OutlinePath;

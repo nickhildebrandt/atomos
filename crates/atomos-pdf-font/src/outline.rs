@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use kurbo::Vec2;
+use atomos_geometry::Vec2;
 
 use crate::cmap::BfString;
 use crate::composite::CompositeFont;
