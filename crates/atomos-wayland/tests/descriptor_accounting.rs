@@ -18,20 +18,33 @@ use std::os::fd::AsFd;
 use std::os::unix::net::UnixStream;
 use std::sync::Arc;
 
+use atomos_syscall::net::UNREAD_DESCRIPTORS;
 use atomos_syscall::net::sockopt::socket_peerpidfd;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
-use atomos_wayland::clients::{Clients, Unserved};
+use atomos_wayland::clients::passing;
+use atomos_wayland::clients::{Clients, Dropped, Unserved};
 use atomos_wayland::quota;
+use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::{
+    self, ZwpInputMethodKeyboardGrabV2,
+};
+use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1;
+use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_server::ClientId;
 use atomos_wayland_server::Display;
 use proptest::prelude::*;
+use wayland_client::Proxy as _;
+use wayland_client::backend::WaylandError;
+use wayland_client::protocol::wl_keyboard::{self, WlKeyboard};
+use wayland_client::protocol::wl_registry::WlRegistry;
+use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_shm::WlShm;
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
-use wayland_client::{Connection, EventQueue};
+use wayland_client::{Connection, DispatchError, EventQueue};
 
-use common::client::Heard;
+use common::client::{Event, Heard};
 use common::server::{Served as _, Server};
 use common::{bound, memory, udmabuf_page};
 
@@ -101,7 +114,26 @@ struct Client {
     heard: Heard,
     shm: WlShm,
     dmabuf: ZwpLinuxDmabufV1,
+    /// Its registry, the globals it heard named in `heard`.
+    registry: WlRegistry,
     keeping: Vec<Keeping>,
+    /// What failed of its own connection, where something did: the kernel
+    /// refusing what it sent -- `ETOOMANYREFS`, where the user's descriptors
+    /// in flight passed the test's soft limit -- or its reading, which no
+    /// count of the compositor's is to blame for.
+    failed: Option<WaylandError>,
+}
+
+impl Client {
+    /// `result` of a flush or a read of its connection kept where it failed
+    /// by more than having nothing to do now: the first such failure.
+    fn judged<T>(&mut self, result: Result<T, WaylandError>) {
+        if let Err(error) = result
+            && !matches!(&error, WaylandError::Io(io) if io.kind() == std::io::ErrorKind::WouldBlock)
+        {
+            self.failed.get_or_insert(error);
+        }
+    }
 }
 
 /// The compositor of a run: its display, its state and its clients.
@@ -116,9 +148,19 @@ impl Compositor {
     /// each heard read.
     fn pump(&mut self, served: &mut [Client]) {
         for _ in 0..ROUNDS {
-            for client in served.iter() {
-                // A client the compositor ended can write no more.
-                let _ = client.connection.flush();
+            self.round(served);
+        }
+    }
+
+    /// One turn: what each client wrote read and answered, and what each
+    /// heard read -- a client in lockstep with the compositor.
+    fn round(&mut self, served: &mut [Client]) {
+        {
+            for client in served.iter_mut() {
+                // A client the compositor ended can write no more: kept, and
+                // judged once the compositor's end of it is read.
+                let flushed = client.connection.flush();
+                client.judged(flushed);
             }
             self.clients
                 .dispatch(&mut self.display, &mut self.server)
@@ -127,12 +169,486 @@ impl Compositor {
             for client in served.iter_mut() {
                 if let Some(guard) = client.queue.prepare_read() {
                     // Nothing to read is no failure.
-                    let _ = guard.read();
+                    let read = guard.read();
+                    client.judged(read);
                 }
-                let _ = client.queue.dispatch_pending(&mut client.heard);
+                let dispatched = client.queue.dispatch_pending(&mut client.heard);
+                client.judged(dispatched.map_err(|error| match error {
+                    DispatchError::Backend(backend) => backend,
+                    other @ DispatchError::BadMessage { .. } => {
+                        WaylandError::Io(std::io::Error::other(other.to_string()))
+                    }
+                }));
             }
         }
     }
+}
+
+/// A client of `access` served on `compositor`, its registry read and
+/// `wl_shm` and the DMA-BUF global bound, the latter at `dmabuf`'s
+/// version; or why it was not served.
+fn joined(
+    compositor: &mut Compositor,
+    access: ClientAccess,
+    sandboxed: bool,
+    dmabuf: u32,
+) -> Result<Client, Unserved> {
+    let pair = UnixStream::pair().expect("a socket pair");
+    joined_on(compositor, pair, access, sandboxed, dmabuf)
+}
+
+/// As [`joined`], on the connection `(near, far)`: the compositor's end
+/// and the client's.
+fn joined_on(
+    compositor: &mut Compositor,
+    (near, far): (UnixStream, UnixStream),
+    access: ClientAccess,
+    sandboxed: bool,
+    dmabuf: u32,
+) -> Result<Client, Unserved> {
+    let mut handle = compositor.display.handle();
+    let client = compositor
+        .clients
+        .insert(&mut handle, near, Arc::new(access))?;
+    let connection = Connection::from_socket(far).expect("connected");
+    let mut queue = connection.new_event_queue();
+    let handle = queue.handle();
+    let registry = connection.display().get_registry(&handle, ());
+    let mut heard = Heard::default();
+    compositor.pump(&mut []);
+    let _ = connection.flush();
+    compositor.pump(&mut []);
+    if let Some(guard) = queue.prepare_read() {
+        let _ = guard.read();
+    }
+    let _ = queue.dispatch_pending(&mut heard);
+    let shm: WlShm = bound(&heard, &registry, &handle, 1);
+    let dmabuf: ZwpLinuxDmabufV1 = bound(&heard, &registry, &handle, dmabuf);
+    Ok(Client {
+        id: client.id(),
+        sandboxed,
+        connection,
+        queue,
+        heard,
+        shm,
+        dmabuf,
+        registry,
+        keeping: Vec::new(),
+        failed: None,
+    })
+}
+
+/// Held by each test of this binary while it opens descriptors: the
+/// property counts every descriptor the process has open, and a test
+/// beside it that is passed descriptors would be counted in its place.
+static DESCRIPTORS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// The DMA-BUF format tables `client` was told, each with its descriptor,
+/// by what it reads now.
+fn tables_told(client: &mut Client) -> usize {
+    if let Some(guard) = client.queue.prepare_read() {
+        let _ = guard.read();
+    }
+    let _ = client.queue.dispatch_pending(&mut client.heard);
+    client
+        .heard
+        .events
+        .iter()
+        .filter(|event| {
+            matches!(
+                event,
+                Event::DmabufFeedback(_, zwp_linux_dmabuf_feedback_v1::Event::FormatTable { .. })
+            )
+        })
+        .count()
+}
+
+/// Verifies: R22.64. Technique: scenario, boundary -- its breaker is the
+/// bound on what a client holds unread left out (`clients::passing`).
+/// Oracle: unix(7); the events each client reads; the compositor's lines.
+///
+/// A client that reads nothing asks for feedbacks of DMA-BUF formats, each
+/// told with the table's descriptor: the compositor passes it a message's
+/// worth, 253, holds what comes after for its reading, and ends it once
+/// more would wait than may, said with its process; another client is
+/// served all along, and told its own table.
+#[test]
+fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_may_wait() {
+    // The descriptors it passes stay in flight, counted for the user over
+    // all of its processes (unix(7), ETOOMANYREFS): room first, as the
+    // property's.
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    // Feedback is the global's from its version 4.
+    let mut hoarding = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let other = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let handle = hoarding.queue.handle();
+    for _ in 0..=UNREAD_DESCRIPTORS + passing::HELD_PASSES {
+        hoarding.dmabuf.get_default_feedback(&handle, ());
+    }
+    let flushed = hoarding.connection.flush();
+    hoarding.judged(flushed);
+    assert!(hoarding.failed.is_none(), "its requests written");
+    let mut others = [other];
+    compositor.pump(&mut others);
+    assert_eq!(
+        compositor.clients.take_dropped(),
+        [Dropped::Waiting {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid"))
+        }]
+    );
+    // A message's worth passed, never more; and all of it but what the
+    // display still queued for it as it was ended, at most what it queues
+    // for one past what its socket took.
+    let told = tables_told(&mut hoarding);
+    assert!(
+        (UNREAD_DESCRIPTORS - quota::OUTGOING_DESCRIPTORS..=UNREAD_DESCRIPTORS).contains(&told),
+        "{told} tables passed the client that reads nothing"
+    );
+    let [other] = others;
+    let handle = other.queue.handle();
+    other.dmabuf.get_default_feedback(&handle, ());
+    let mut others = [other];
+    compositor.pump(&mut others);
+    let [mut other] = others;
+    assert_eq!(
+        tables_told(&mut other),
+        1,
+        "the other client is told its table"
+    );
+}
+
+/// Verifies: R22.64 (review inflightdescriptors2, finding 2). Technique:
+/// scenario -- a client in lockstep, answered at every turn. Oracle: the
+/// tables it asked for, every one told.
+///
+/// A client that asks for a DMA-BUF feedback at every turn and reads what
+/// it is told before the next is answered at every turn, so that the
+/// display holds something unsent for it at every turn's end: it is seen
+/// to have read all the same, as each turn begins, and is passed more than
+/// a message's worth over its life without waiting or being ended.
+#[test]
+fn a_client_answered_at_every_turn_that_reads_all_is_passed_without_end() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    let client = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let mut clients = [client];
+    let asked = UNREAD_DESCRIPTORS + passing::HELD_PASSES + 2;
+    for _ in 0..asked {
+        let handle = clients[0].queue.handle();
+        let feedback = clients[0].dmabuf.get_default_feedback(&handle, ());
+        compositor.round(&mut clients);
+        feedback.destroy();
+    }
+    compositor.pump(&mut clients);
+    let [mut client] = clients;
+    assert_eq!(compositor.clients.take_dropped(), []);
+    assert!(client.failed.is_none());
+    assert_eq!(tables_told(&mut client), asked);
+}
+
+/// Verifies: R22.64 (the coordinator's ruling of 2026-12-30 16:50: the
+/// bound per holder, served and kept connections together, and room held
+/// for the shell's roles). Technique: scenario. Oracle: the bounds'
+/// figures, `passing::HOLDER_UNREAD`; what each client is told.
+///
+/// A sandboxed app's instance hoards over five connections -- its
+/// processes, however many, count as one holder: their pids are no part
+/// of it (`Holder::Sandbox`) -- asking a message's worth on each and
+/// reading none. Together they are passed its holder's bound, no more, and
+/// a connection whose sends waited past what may is ended; the shell's
+/// panel and another app, asking and reading beside it, are told every
+/// table, and neither is ended.
+#[test]
+fn a_hoarder_over_several_connections_holds_its_holder_s_bound_and_the_shell_and_an_app_pass() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    let hoarder = SandboxIdentity {
+        engine: Some("org.atomos.sandbox".to_owned()),
+        app_id: Some("org.example.Hoarder".to_owned()),
+        instance_id: Some("1".to_owned()),
+    };
+    let mut hoarders: Vec<Client> = (0..5)
+        .map(|_| {
+            joined(
+                &mut compositor,
+                ClientAccess::sandboxed(hoarder.clone()),
+                true,
+                4,
+            )
+            .expect("served")
+        })
+        .collect();
+    for hoarding in &mut hoarders {
+        let handle = hoarding.queue.handle();
+        for _ in 0..UNREAD_DESCRIPTORS {
+            hoarding.dmabuf.get_default_feedback(&handle, ());
+        }
+        let flushed = hoarding.connection.flush();
+        hoarding.judged(flushed);
+        assert!(hoarding.failed.is_none(), "its requests written");
+    }
+    let panel = joined(
+        &mut compositor,
+        ClientAccess::shell(ShellRole::Panel),
+        false,
+        4,
+    )
+    .expect("served");
+    let other = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let mut readers = [panel, other];
+    compositor.pump(&mut readers);
+    for reader in &mut readers {
+        let handle = reader.queue.handle();
+        for _ in 0..10 {
+            reader.dmabuf.get_default_feedback(&handle, ());
+        }
+    }
+    compositor.pump(&mut readers);
+    let pid = Some(i32::try_from(std::process::id()).expect("a pid"));
+    // Its connections are dispatched side by side, each passed what is
+    // left of its holder's bound as its requests come: those whose sends
+    // waited past what may are ended, each for what waited, and no one
+    // else.
+    let dropped = compositor.clients.take_dropped();
+    assert!(!dropped.is_empty(), "the hoarder's bound reached");
+    assert!(
+        dropped
+            .iter()
+            .all(|ended| *ended == Dropped::Waiting { pid }),
+        "{dropped:?}"
+    );
+    for reader in &mut readers {
+        assert_eq!(tables_told(reader), 10, "the panel and the app told all");
+        assert!(reader.failed.is_none());
+    }
+    // Over all its connections, its holder's bound and no more: all of
+    // it but what the display still queued for those it ended.
+    let told: Vec<usize> = hoarders.iter_mut().map(tables_told).collect();
+    let all: usize = told.iter().sum();
+    assert!(
+        (passing::HOLDER_UNREAD - dropped.len() * quota::OUTGOING_DESCRIPTORS
+            ..=passing::HOLDER_UNREAD)
+            .contains(&all),
+        "{told:?}"
+    );
+    assert!(
+        told.iter().all(|told| *told <= UNREAD_DESCRIPTORS),
+        "{told:?}"
+    );
+}
+
+/// Verifies: R22.64. Technique: scenario, state transition. Oracle:
+/// wayland.xml, `wl_keyboard`: the keymap is how a client reads the keys
+/// that follow it; the events each keyboard is told, in order.
+///
+/// A client that holds a message's worth of descriptors passed it unread
+/// makes two keyboards: their keymaps wait for its reading, and so does
+/// everything else a keyboard is told -- nothing comes to them first.
+/// One is let go of before the client reads; once it read, the other is
+/// told its keymap, then how keys repeat, and the one let go of nothing.
+#[test]
+fn a_keyboard_whose_keymap_waits_is_told_nothing_before_it() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    let mut client = joined(&mut compositor, ClientAccess::public(), false, 4).expect("served");
+    let handle = client.queue.handle();
+    for _ in 0..UNREAD_DESCRIPTORS {
+        client.dmabuf.get_default_feedback(&handle, ());
+    }
+    let seat: WlSeat = bound(&client.heard, &client.registry, &handle, 9);
+    let flushed = client.connection.flush();
+    client.judged(flushed);
+    compositor.pump(&mut []);
+    let (kept, let_go) = (
+        seat.get_keyboard(&handle, ()),
+        seat.get_keyboard(&handle, ()),
+    );
+    let_go.release();
+    let flushed = client.connection.flush();
+    client.judged(flushed);
+    compositor.pump(&mut []);
+    assert_eq!(tables_told(&mut client), UNREAD_DESCRIPTORS);
+    let told_before: Vec<_> = keyboard_told(&client.heard, &kept);
+    assert_eq!(told_before, [] as [&str; 0], "nothing before its keymap");
+    // Its reading seen, what waited goes.
+    let mut clients = [client];
+    compositor.pump(&mut clients);
+    let [client] = clients;
+    assert_eq!(
+        keyboard_told(&client.heard, &kept),
+        ["keymap", "repeat_info"]
+    );
+    assert_eq!(keyboard_told(&client.heard, &let_go), [] as [&str; 0]);
+    assert_eq!(compositor.clients.take_dropped(), []);
+}
+
+/// Verifies: R22.64. Technique: scenario. Oracle: specification.
+#[test]
+fn an_input_method_s_grab_whose_keymap_waits_holds_no_key_before_it() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    let mut client = joined(
+        &mut compositor,
+        ClientAccess::shell(ShellRole::InputMethod),
+        false,
+        4,
+    )
+    .expect("served");
+    let handle = client.queue.handle();
+    for _ in 0..UNREAD_DESCRIPTORS {
+        client.dmabuf.get_default_feedback(&handle, ());
+    }
+    let seat: WlSeat = bound(&client.heard, &client.registry, &handle, 9);
+    let manager: ZwpInputMethodManagerV2 = bound(&client.heard, &client.registry, &handle, 1);
+    let flushed = client.connection.flush();
+    client.judged(flushed);
+    compositor.pump(&mut []);
+    let method = manager.get_input_method(&seat, &handle, ());
+    let grab = method.grab_keyboard(&handle, ());
+    let flushed = client.connection.flush();
+    client.judged(flushed);
+    compositor.pump(&mut []);
+    assert_eq!(tables_told(&mut client), UNREAD_DESCRIPTORS);
+    assert_eq!(grab_told(&client.heard, &grab), [] as [&str; 0]);
+    assert!(
+        !compositor.server.input_method.is_grabbing(),
+        "no key goes to a grab before its keymap"
+    );
+    // Its reading seen, the grab is told its keymap and holds the keyboard.
+    let mut clients = [client];
+    compositor.pump(&mut clients);
+    let [client] = clients;
+    assert_eq!(grab_told(&client.heard, &grab), ["keymap", "repeat_info"]);
+    assert!(compositor.server.input_method.is_grabbing());
+    assert_eq!(compositor.clients.take_dropped(), []);
+}
+
+/// Verifies: R22.64. Technique: scenario, state transition. Oracle:
+/// input-method-unstable-v2's `release`: a grab let go of is told nothing
+/// more.
+///
+/// An input method's grab whose keymap waits, let go of before its client
+/// read, is told nothing once it read, and holds no key.
+#[test]
+fn an_input_method_s_grab_let_go_before_its_keymap_is_told_nothing_after() {
+    atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+    let _alone = DESCRIPTORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let display = Display::<Server>::new().expect("a display");
+    let server = Server::made(&display.handle());
+    let mut compositor = Compositor {
+        display,
+        server,
+        clients: Clients::new().expect("the deadline's thread"),
+    };
+    let mut client = joined(
+        &mut compositor,
+        ClientAccess::shell(ShellRole::InputMethod),
+        false,
+        4,
+    )
+    .expect("served");
+    let handle = client.queue.handle();
+    for _ in 0..UNREAD_DESCRIPTORS {
+        client.dmabuf.get_default_feedback(&handle, ());
+    }
+    let seat: WlSeat = bound(&client.heard, &client.registry, &handle, 9);
+    let manager: ZwpInputMethodManagerV2 = bound(&client.heard, &client.registry, &handle, 1);
+    let flushed = client.connection.flush();
+    client.judged(flushed);
+    compositor.pump(&mut []);
+    let method = manager.get_input_method(&seat, &handle, ());
+    let grab = method.grab_keyboard(&handle, ());
+    let flushed = client.connection.flush();
+    client.judged(flushed);
+    compositor.pump(&mut []);
+    assert_eq!(tables_told(&mut client), UNREAD_DESCRIPTORS);
+    grab.release();
+    let mut clients = [client];
+    compositor.pump(&mut clients);
+    let [client] = clients;
+    assert_eq!(grab_told(&client.heard, &grab), [] as [&str; 0]);
+    assert!(!compositor.server.input_method.is_grabbing());
+    assert_eq!(compositor.clients.take_dropped(), []);
+}
+
+/// The events `grab` was told, by their names, in order.
+fn grab_told(heard: &Heard, grab: &ZwpInputMethodKeyboardGrabV2) -> Vec<&'static str> {
+    heard
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Grab(id, told) if *id == grab.id() => Some(match told {
+                zwp_input_method_keyboard_grab_v2::Event::Keymap { .. } => "keymap",
+                zwp_input_method_keyboard_grab_v2::Event::RepeatInfo { .. } => "repeat_info",
+                _ => "another",
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The events `keyboard` was told, by their names, in order.
+fn keyboard_told(heard: &Heard, keyboard: &WlKeyboard) -> Vec<&'static str> {
+    heard
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Keyboard(id, told) if *id == keyboard.id() => Some(match told {
+                wl_keyboard::Event::Keymap { .. } => "keymap",
+                wl_keyboard::Event::RepeatInfo { .. } => "repeat_info",
+                _ => "another",
+            }),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The descriptors this process has open now.
@@ -155,6 +671,9 @@ proptest! {
         // processes (unix(7), ETOOMANYREFS): room first, whatever the run
         // started the test with and runs beside it.
         atomos_testkit::descriptors::room_for(atomos_testkit::descriptors::PER_TEST);
+        let _alone = DESCRIPTORS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let display = Display::<Server>::new().expect("a display");
         let server = Server::made(&display.handle());
         let mut compositor = Compositor {
@@ -175,7 +694,6 @@ proptest! {
         for step in steps {
             match step {
                 Step::Connect(sandboxed) => {
-                    let (near, far) = UnixStream::pair().expect("a socket pair");
                     let access = if sandboxed {
                         ClientAccess::sandboxed(instance.clone())
                     } else {
@@ -184,37 +702,14 @@ proptest! {
                     // With the pidfd of its process, as a listening socket
                     // hands a connection over: one of the connection's own
                     // descriptors (`quota::CONNECTION_DESCRIPTORS`).
+                    let (near, far) = UnixStream::pair().expect("a socket pair");
                     let process = socket_peerpidfd(&near).expect("a pidfd of this process");
                     let access = access.with_process(Some(Arc::new(process)));
                     let held = served.iter().filter(|client| client.sandboxed == sandboxed).count();
-                    let mut handle = compositor.display.handle();
-                    match compositor.clients.insert(&mut handle, near, Arc::new(access)) {
+                    match joined_on(&mut compositor, (near, far), access, sandboxed, 3) {
                         Ok(client) => {
                             prop_assert!(held < quota::CONNECTIONS_PER_PROCESS);
-                            let connection = Connection::from_socket(far).expect("connected");
-                            let mut queue = connection.new_event_queue();
-                            let handle = queue.handle();
-                            let registry = connection.display().get_registry(&handle, ());
-                            let mut heard = Heard::default();
-                            compositor.pump(&mut []);
-                            let _ = connection.flush();
-                            compositor.pump(&mut []);
-                            if let Some(guard) = queue.prepare_read() {
-                                let _ = guard.read();
-                            }
-                            let _ = queue.dispatch_pending(&mut heard);
-                            let shm: WlShm = bound(&heard, &registry, &handle, 1);
-                            let dmabuf: ZwpLinuxDmabufV1 = bound(&heard, &registry, &handle, 3);
-                            served.push(Client {
-                                id: client.id(),
-                                sandboxed,
-                                connection,
-                                queue,
-                                heard,
-                                shm,
-                                dmabuf,
-                                keeping: Vec::new(),
-                            });
+                            served.push(client);
                         }
                         Err(Unserved::Refused(_)) => {
                             prop_assert_eq!(held, quota::CONNECTIONS_PER_PROCESS);
@@ -305,6 +800,15 @@ fn settled(
     // open is one of them, of their connections or of their far ends.
     let mut counted = 0;
     for client in served.iter() {
+        // A client whose own connection failed holds what the kernel let
+        // through, not what it asked: its count says nothing of the
+        // compositor's, and the failure is its connection's, said whole.
+        if let Some(error) = &client.failed {
+            return Err(TestCaseError::fail(format!(
+                "a client's own connection failed, which is no count of the compositor's: {}",
+                atomos_error::said(error)
+            )));
+        }
         let held = compositor.server.descriptors.held(&client.id);
         prop_assert_eq!(held, client.keeping.len());
         counted += held + quota::CONNECTION_DESCRIPTORS + 1;
