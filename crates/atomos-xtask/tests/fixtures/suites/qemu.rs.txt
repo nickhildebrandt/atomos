@@ -1,3 +1,5 @@
 #![cfg(all(feature = "qemu", feature = "network"))]
 #[test]
 fn boots() {}
+#[path = "qemu/real_world.rs"]
+mod real_world;

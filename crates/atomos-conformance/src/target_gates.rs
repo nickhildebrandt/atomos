@@ -21,11 +21,16 @@
 //! is read from the crates' module graph ([`within_targets`]), so that a
 //! stage that turns them on runs them (CONTRIBUTING §10, "A feature that
 //! gates tests runs them in a named stage").
+//!
+//! And a stage that runs one module of a test target -- the measurements'
+//! `real_world` -- asks whether the target's module graph holds it at its
+//! top, and under which features ([`holding`]): a target without it would
+//! leave the stage's listing of the module empty.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::syntax;
-use crate::test_code::TestCode;
+use crate::test_code::{self, TestCode};
 use crate::{Finding, Tree};
 
 /// The paragraph.
@@ -68,6 +73,33 @@ pub fn within_targets(tree: &Tree) -> BTreeMap<String, BTreeMap<BTreeSet<String>
         }
     }
     within
+}
+
+/// The sets of features under which a declaration of the module `name`
+/// at the top of the module graph of the test target whose root is the
+/// file at `root` of `tree` compiles -- declared in the root, inline or
+/// taking a file: those the `cfg`s on the declaration require and, for a
+/// module of a file, those the file's own `#![cfg]`s do; none where the
+/// root declares no such module. A module declared deeper, `mod outer {
+/// mod name; }`, is `outer::name`, and none at the top. A `cfg` that names
+/// a feature otherwise than as one or all of several requires none, as
+/// for the tests of the module graph ([`within_targets`]).
+#[must_use]
+pub fn holding(tree: &Tree, root: &str, name: &str) -> BTreeSet<BTreeSet<String>> {
+    test_code::tops(tree, root)
+        .into_iter()
+        .filter(|top| top.name == name)
+        .map(|top| {
+            let mut features = top.features;
+            if let Some(file) = &top.file {
+                features.extend(test_code::own_features(
+                    file,
+                    tree.file(file).unwrap_or_default(),
+                ));
+            }
+            features
+        })
+        .collect()
 }
 
 /// The features the file at `path`, holding `bytes`, is gated on by the
@@ -215,5 +247,85 @@ mod tests {
         }
         let why = gated("fn (").expect_err("no Rust");
         assert!(why.contains("is no Rust the rule can read"), "{why}");
+    }
+
+    /// Verifies: REQ-CI-588. Technique: partition over the ways a module
+    /// reaches the top of a test target's graph -- inline, by `mod name;`
+    /// beside a root, by `#[path]`, from `tests/<d>/main.rs`, under a `cfg`
+    /// on its declaration or its file's own -- and the ways it does not:
+    /// declared deeper, inline or taking a file, naming no file, in a root
+    /// the tree lacks or that does not lex. Oracle: specification (Cargo's
+    /// test targets; the reference's module resolution and `cfg`).
+    #[test]
+    fn a_target_holds_a_module_its_root_declares_under_the_features_on_the_way() {
+        let mut tree = crate::Tree::new();
+        for (path, text) in [
+            (
+                "crates/a/tests/qemu.rs",
+                "#![cfg(feature = \"qemu\")]\n#[path = \"qemu/real_world.rs\"]\nmod real_world;\n",
+            ),
+            (
+                "crates/a/tests/qemu/real_world.rs",
+                "#![cfg(feature = \"real-world\")]\n#[test]\nfn t() {}\n",
+            ),
+            (
+                "crates/a/tests/inline.rs",
+                "#[cfg(feature = \"real-world\")]\nmod real_world {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+            // A root's `mod name;` takes a file beside it, as a crate
+            // root's does.
+            ("crates/a/tests/plain.rs", "mod real_world;\n"),
+            ("crates/a/tests/real_world/mod.rs", "#[test]\nfn t() {}\n"),
+            (
+                "crates/a/tests/cfg.rs",
+                "#[cfg(all(feature = \"qemu\", feature = \"kms\"))]\npub mod real_world {}\n",
+            ),
+            // Two declarations, one of a file that does not lex: its own
+            // `cfg`s require nothing.
+            (
+                "crates/a/tests/twice.rs",
+                "#[cfg(feature = \"a\")]\nmod real_world {}\n#[cfg(not(feature = \"a\"))]\n\
+                 #[path = \"twice/rw.rs\"]\nmod real_world;\n",
+            ),
+            ("crates/a/tests/twice/rw.rs", "fn ("),
+            ("crates/a/tests/dir/main.rs", "mod real_world;\n"),
+            ("crates/a/tests/dir/real_world.rs", "fn f() {}\n"),
+            // None at the top: declared within another module, inline and
+            // taking a file the tree holds; naming no file; a root that
+            // does not lex.
+            (
+                "crates/b/tests/deep.rs",
+                "mod outer {\n    mod real_world {}\n}\nmod inner {\n    mod real_world;\n}\n",
+            ),
+            ("crates/b/tests/inner/real_world.rs", "fn f() {}\n"),
+            ("crates/b/tests/missing.rs", "mod real_world;\n"),
+            ("crates/b/tests/broken.rs", "mod real_world {\n"),
+        ] {
+            tree.insert(path, text.as_bytes());
+        }
+        let holding = |root: &str| -> Vec<BTreeSet<String>> {
+            super::holding(&tree, root, "real_world")
+                .into_iter()
+                .collect()
+        };
+        assert_eq!(holding("crates/a/tests/qemu.rs"), [set(&["real-world"])]);
+        assert_eq!(holding("crates/a/tests/inline.rs"), [set(&["real-world"])]);
+        assert_eq!(holding("crates/a/tests/plain.rs"), [set(&[])]);
+        assert_eq!(holding("crates/a/tests/cfg.rs"), [set(&["kms", "qemu"])]);
+        assert_eq!(holding("crates/a/tests/twice.rs"), [set(&[]), set(&["a"])]);
+        assert_eq!(holding("crates/a/tests/dir/main.rs"), [set(&[])]);
+        for root in [
+            "crates/b/tests/deep.rs",
+            "crates/b/tests/missing.rs",
+            "crates/b/tests/broken.rs",
+            "crates/b/tests/absent.rs",
+        ] {
+            assert_eq!(holding(root), Vec::<BTreeSet<String>>::new(), "{root}");
+        }
+        // Another module's name is another module.
+        assert_eq!(
+            super::holding(&tree, "crates/b/tests/deep.rs", "inner"),
+            BTreeSet::from([set(&[])])
+        );
     }
 }
