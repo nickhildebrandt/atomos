@@ -573,7 +573,10 @@ mod tests {
             ecdsa_message(Namespace::Ledger, b"text\n"),
             b"\x10atomos/ledger/v1text\n"
         );
-        let private = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let private = PrivateKey::made(atomos_cryptography::policy::keys::KeyKind::probe(
+            Kind::EcdsaP384,
+        ))
+        .expect("a key");
         let spki = private.public().expect("public").der().expect("DER");
         let key = ecdsa_key(Curve::P384, &spki);
         assert_eq!(

@@ -344,7 +344,7 @@ always asked for, everywhere.** Between atomos's machines that level alone;
 towards the outside the middle level as well. Anything older only by an
 exception named for one server or one site, acknowledged. Items 1 to 3 of
 the decision above are replaced, in
-[`atomos_cryptography::policy`](../../crates/atomos-cryptography/src/policy.rs)
+[`atomos_cryptography::policy`](../../crates/atomos-cryptography/src/policy/mod.rs)
 alone, which every client and server of atomos's reads
 (`tls::spoken`; `Peer::tls()`):
 

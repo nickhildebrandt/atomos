@@ -929,7 +929,7 @@ pub(crate) mod tests {
         vec![Want {
             name: "ssh-nick".to_owned(),
             comment: "nick@gw".to_owned(),
-            kind: atomos_engine::material::Kind::Ssh,
+            kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
         }]
     }
 

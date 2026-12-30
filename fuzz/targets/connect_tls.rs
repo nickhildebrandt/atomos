@@ -48,6 +48,7 @@
 
 use std::io::{Read, Write};
 
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{
     Client, Dates, Device, Error, Identity, NtsClient, Pin, Pinned, Server, Stream,
@@ -80,7 +81,8 @@ fn prepare() -> Clients {
         .expect("a device's client");
     let (_, public) = Identity::generated().expect("a machine's key for the run");
     let pin = Pin::read(&public).expect("its pin");
-    let administrator = atomos_pki::profile::key().expect("an administrator's key for the run");
+    let administrator = atomos_pki::profile::key(KeyKind::FuzzTarget)
+        .expect("an administrator's key for the run");
     let credential = atomos_pki::profile::admitted(
         &administrator,
         &Asked {

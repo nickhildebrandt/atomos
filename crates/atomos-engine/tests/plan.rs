@@ -170,13 +170,14 @@ fn what_the_build_generated_is_what_its_steps_are_planned_from() {
 /// facts move the key).
 #[test]
 fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
-    use atomos_engine::material::{Given, Kind, Material, Want};
+    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_engine::material::{Given, Material, Want};
     use atomos_modulekit::declare::{Fact, Facts};
 
     let wanted = [Want {
         name: "host".to_owned(),
         comment: "root@gw".to_owned(),
-        kind: Kind::Ssh,
+        kind: KeyKind::AccountSsh,
     }];
     let planned = |material: &Material| {
         plan::derive(

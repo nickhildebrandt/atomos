@@ -742,7 +742,7 @@ pub const RULES: &[Rule] = &[
     generated::RULE,
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
-    cryptography::fuzzing::FUZZING,
+    cryptography::weakening::WEAKENING,
     formats::versions::RULE,
     character_database::libraries::RULE,
     upstreams::WAYLAND_BACKEND,
