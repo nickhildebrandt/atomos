@@ -964,6 +964,7 @@ pub static ROOT: Command = Command {
         &crate::continuous::MUTATION,
         &crate::partition::PARTS,
         &crate::programs::PROGRAMS,
+        &crate::coverage::PROPERTIES,
         &crate::recipes::RECIPES,
         &crate::release::RELEASE_INTERNAL,
         &crate::manual::SANDBOX,

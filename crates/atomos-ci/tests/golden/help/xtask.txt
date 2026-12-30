@@ -4075,6 +4075,26 @@ Exit status:
    3  if the command line is wrong; nothing was done
  126  if the program was not started; why is said
 
+==> cargo xtask __properties <==
+Usage: cargo xtask __properties [OPTION]... ROOT
+Name the property tests the coverage stage leaves out
+
+Says the name of each property test of the index of the repository ROOT, a line
+each: the words the coverage stage leaves them out by. Fails, naming each at
+its place, where one would leave out another test too.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  ROOT                        the repository whose index is read
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
 ==> cargo xtask __recipes <==
 Usage: cargo xtask __recipes [OPTION]... COMMAND [ARGUMENT]...
 Build the acceptance tests' recipes before them, and hold them after

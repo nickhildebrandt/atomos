@@ -282,6 +282,7 @@ pub const XTASK_WORDS: &[&str] = &[
     "processors",
     "program",
     "programs",
+    "properties",
     "protocol",
     "ran",
     "reason",

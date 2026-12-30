@@ -30,6 +30,7 @@ cargo xtask run verify RUN RUN   # the one exit code over every part's run
 cargo xtask landing verify --tree TREE --onto COMMIT RUN...  # whether the runs prove the tree for the landing's tier
 cargo xtask history verify --tier release HISTORY   # the judge of times over a history
 cargo xtask __coverage EXPORTS host  # a coverage run's exports judged against the lists
+cargo xtask __properties .       # the names the coverage stage leaves the property tests out by, refused where one leaves out another test
 cargo xtask __job lint/rules     # a job of the driver's own, as a run starts it
 cargo xtask validate times --history HISTORY --tier release --records PATH --phases FILE   # a run's times judged, the phase that grew named
 cargo xtask __claims counted RECORDS 40   # the claims a run's machine tests judged, by kind
