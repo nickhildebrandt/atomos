@@ -102,14 +102,16 @@ msgstr "Fișierul a fost modificat pe disc"
 msgid "The file has been changed by another program."
 msgstr "Fișierul a fost modificat de către un alt program."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Modificările nu au fost salvate: un alt program a modificat fișierul de când l-ați deschis sau salvat."
 
 msgid "_Discard Changes and Reload"
 msgstr "_Nu salva modificările și reîncarcă"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "Salvează o _copie"
 
 msgid "Document Restored"
 msgstr "Document recuperat"

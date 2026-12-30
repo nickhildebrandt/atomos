@@ -102,14 +102,16 @@ msgstr "Fil endret eksternt"
 msgid "The file has been changed by another program."
 msgstr "Et annet program har gjort endringer på denne filen."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Endringene dine ble ikke lagret: Et annet program har endret filen siden du åpnet eller lagret den."
 
 msgid "_Discard Changes and Reload"
 msgstr "_Forkast og last inn på nytt"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "Lagre en _kopi"
 
 msgid "Document Restored"
 msgstr "Fil gjenopprettet"
