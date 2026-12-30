@@ -459,7 +459,9 @@ proves them.
   (the endpoint's `copy` scope, `pull-a-copy`, the hub's volume-centric
   layout, the resumable inter-site receive), the CSI driver, the
   configuration (`volumes.machines`, the derived class, the continuity
-  table in `plan` and `validate`), the site's standing and its model
+  table in `plan` and `validate` -- **amended 2026-12-30**
+  (D-20261229-2331): there is no command `plan`, the build's plan is
+  `validate --plan`, the rule unchanged), the site's standing and its model
   level, the claims and the virtual-machine fault tests follow as their
   rows; none can be built before k3s, the workload schema and the CSI
   driver are.
