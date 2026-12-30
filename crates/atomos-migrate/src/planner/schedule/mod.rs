@@ -174,9 +174,13 @@ pub struct Margin {
     pub out: u32,
     /// Whether the group survives one more failure meanwhile.
     pub tolerates_another: bool,
-    /// The window, the trial included.
+    /// How long this window keeps the unit out: its own window, the trial
+    /// included; moved inside an exclusive pass, from the pass's stop to
+    /// its start. A unit two passes stop has a window in each, and is out
+    /// until the later ends.
     pub window: Estimate,
-    /// When the unit is out.
+    /// When this window keeps the unit out: its hop, or the exclusive pass
+    /// that moves it, from its stop to its start.
     pub span: Span,
 }
 
@@ -305,7 +309,8 @@ struct Hold {
     /// The units.
     units: Vec<Unit>,
     /// The group an exclusive pass takes out whole, its outage the plan's
-    /// own: its budget does not hold this hold back.
+    /// own: its budget does not hold this hold back while no other member
+    /// of it is out.
     waives: Option<Group>,
 }
 
@@ -355,7 +360,12 @@ pub fn schedule(
         let (spans, bound, makespan) = laid.forward(&rules, conditions)?;
         (spans, Verdict::Shortest, bound, makespan)
     };
-    let margins = laid.margins(&spans, &redundancy, costs);
+    let estimates: Vec<Estimate> = plan
+        .instances()
+        .iter()
+        .map(|instance| costs.of(instance))
+        .collect();
+    let margins = laid.margins(&spans, &redundancy, costs, &estimates);
     let hop_start = |unit: Unit| {
         laid.holds
             .iter()
@@ -376,11 +386,7 @@ pub fn schedule(
         .collect();
     Ok(Timetable {
         spans,
-        estimates: plan
-            .instances()
-            .iter()
-            .map(|instance| costs.of(instance))
-            .collect(),
+        estimates,
         verdict,
         bound,
         gap: makespan.saturating_sub(bound),
@@ -429,9 +435,11 @@ struct Rules<'r> {
 }
 
 impl Rules<'_> {
-    /// Whether `hold`'s units may leave beside `out`, by the budgets -- but
-    /// the one it waives -- and the caps not lifted: else the constraint
-    /// that refuses them.
+    /// Whether `hold`'s units may leave beside `out`, by the budgets and
+    /// the caps not lifted: else the constraint that refuses them. An
+    /// exclusive pass is spared the budget of the group it waives for the
+    /// members it stops itself, and for those alone: while another member
+    /// of that group is out, the budget holds it back as any other.
     fn admits(
         &self,
         out: &BTreeSet<Unit>,
@@ -439,10 +447,16 @@ impl Rules<'_> {
         sites: &BTreeMap<Unit, String>,
     ) -> Result<(), Constraint> {
         let units = &hold.units;
+        let spared = |group: Group| {
+            hold.waives == Some(group)
+                && !out.iter().any(|unit| {
+                    !units.contains(unit) && self.redundancy.groups_of(*unit).any(|g| g == group)
+                })
+        };
         if let Some(refused) = self
             .redundancy
             .refusals(out, units)
-            .filter(|refused| hold.waives != Some(refused.group))
+            .filter(|refused| !spared(refused.group))
             .map(|refused| Constraint::Budget(refused.group))
             .find(|constraint| !self.relaxed.contains(constraint))
         {
@@ -1112,14 +1126,27 @@ impl<'p> Laid<'p> {
             })
     }
 
-    /// For each hop's window and each group of its unit, how many of the
-    /// group's members are out at most meanwhile and whether it still
-    /// tolerates one more failure.
-    fn margins(&self, spans: &[Span], redundancy: &Redundancy, costs: &Costs) -> Vec<Margin> {
+    /// For every unit's window -- a hop of its own, or an exclusive pass's
+    /// from its stop to its start -- and each group of the unit, how many
+    /// of the group's members are out at most meanwhile and whether it
+    /// still tolerates one more failure (REQ-MIGRATIONS-65). `estimates`
+    /// are the instances', by their places.
+    fn margins(
+        &self,
+        spans: &[Span],
+        redundancy: &Redundancy,
+        costs: &Costs,
+        estimates: &[Estimate],
+    ) -> Vec<Margin> {
         let mut margins = Vec::new();
-        for hold in self.holds.iter().filter(|hold| hold.open == hold.close) {
+        for hold in &self.holds {
             let window = (spans[hold.open].start, spans[hold.close].end);
+            let span = Span {
+                start: window.0,
+                end: window.1,
+            };
             for &unit in &hold.units {
+                let isolated = held_for(hold, unit, span, costs, estimates);
                 for group in redundancy.groups_of(unit) {
                     // Each hold of the group's members: when, and which of
                     // them it holds.
@@ -1161,8 +1188,8 @@ impl<'p> Laid<'p> {
                         group,
                         out,
                         tolerates_another: redundancy.tolerates_another(group, out),
-                        window: costs.window(unit),
-                        span: spans[hold.open],
+                        window: isolated,
+                        span,
                     });
                 }
             }
@@ -1170,6 +1197,57 @@ impl<'p> Laid<'p> {
         margins.sort();
         margins
     }
+}
+
+/// How long `unit` is out of service by `hold`, laid as `span`: a hop of
+/// its own, the unit's window as `costs` say, which its span holds whole;
+/// inside an exclusive pass, the pass's [`outage`], its members' hops
+/// taking their windows.
+fn held_for(
+    hold: &Hold,
+    unit: Unit,
+    span: Span,
+    costs: &Costs,
+    estimates: &[Estimate],
+) -> Estimate {
+    if hold.waives.is_none() {
+        return costs.window(unit);
+    }
+    outage(
+        estimates[hold.open],
+        estimates[hold.close],
+        hold.units.iter().map(|&member| costs.window(member)),
+        span,
+    )
+}
+
+/// How long an exclusive pass laid as `span` keeps its members out, from
+/// its stop to its start: at least its stop's least, then the longest
+/// least of its `hops` -- its start waits for every one -- then its
+/// `start`'s; at most the span laid by every instance's most; resting on
+/// the weakest of them, the latest in [`Source`](crate::planner::cost::Source)'s
+/// order of preference. The one range of a pass the margins of its members
+/// and the impact of its group both state.
+#[must_use]
+pub fn outage(
+    stop: Estimate,
+    start: Estimate,
+    hops: impl IntoIterator<Item = Estimate>,
+    span: Span,
+) -> Estimate {
+    let (longest, source) = hops.into_iter().fold(
+        (0, stop.source().max(start.source())),
+        |(longest, source), hop| (longest.max(hop.least()), source.max(hop.source())),
+    );
+    let least = stop
+        .least()
+        .saturating_add(longest)
+        .saturating_add(start.least());
+    let laid = span.end.seconds().saturating_sub(span.start.seconds());
+    // Laid after the stop, every hop and the start one after the other by
+    // their most, the span is never shorter than their least: the range
+    // holds whatever span it is handed.
+    Estimate::new(least.min(laid), laid, source).unwrap_or(stop)
 }
 
 /// Each unit's windows in a run's own time, by `turn`; none where
