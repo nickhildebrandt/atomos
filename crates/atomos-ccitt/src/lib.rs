@@ -42,7 +42,7 @@
 //!
 //! ```
 //! use atomos_budget::{Budget, Limits};
-//! use atomos_ccitt::{Coding, Decoded, PackedRows, Parameters, decode};
+//! use atomos_ccitt::{Coding, Extent, PackedRows, Parameters, decode};
 //!
 //! let budget = Budget::new(Limits { bytes: 1 << 20, work: 1_000 });
 //! let parameters = Parameters {
@@ -56,7 +56,7 @@
 //! };
 //! let mut rows = PackedRows::new(8, true, &budget);
 //! let decoded = decode(&[0b0011_0101, 0b0001_0100], &parameters, &mut rows, &budget)?;
-//! assert_eq!(decoded, Decoded { consumed: 2, rows: 1 });
+//! assert_eq!(decoded, Extent { consumed: 2, rows: 1, truncated: false });
 //! let (pixels, _reservation) = rows.into_parts();
 //! assert_eq!(pixels, [0xFF]);
 //! # Ok::<(), atomos_ccitt::Error>(())
@@ -127,13 +127,17 @@ pub trait RowSink {
     fn row(&mut self, changes: &[u32]) -> Result<(), Stop>;
 }
 
-/// What a decode read and gave.
+/// How far a decode reached: the bytes it read, the rows it gave, and
+/// whether the data ended inside a row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Decoded {
+pub struct Extent {
     /// The bytes of the data read.
     pub consumed: usize,
     /// The rows given to the sink.
     pub rows: u32,
+    /// Whether the data ended inside a row, whose rest was given white:
+    /// Group 4 data ends the image there, as PDF's readers end it.
+    pub truncated: bool,
 }
 
 /// Decodes `data` under `parameters`, giving each row to `sink`, until
@@ -149,11 +153,12 @@ pub fn decode(
     parameters: &Parameters,
     sink: &mut impl RowSink,
     budget: &Budget,
-) -> Result<Decoded, Error> {
+) -> Result<Extent, Error> {
     if parameters.columns == 0 || parameters.rows == Some(0) {
-        return Ok(Decoded {
+        return Ok(Extent {
             consumed: 0,
             rows: 0,
+            truncated: false,
         });
     }
     let mut reader = BitReader::new(data);
@@ -165,8 +170,9 @@ pub fn decode(
         }
     }
     reader.align();
-    Ok(Decoded {
+    Ok(Extent {
         consumed: reader.byte_position(),
         rows: decoder.rows,
+        truncated: decoder.truncated,
     })
 }

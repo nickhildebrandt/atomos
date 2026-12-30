@@ -58,7 +58,7 @@ use core::ops::Range;
 
 use crate::context::Context;
 use crate::object::{Dictionary, Null, Number, Object, Origin, Stream};
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::trivia::is_regular_character;
 
 pub use operator::Operator;
@@ -165,7 +165,7 @@ impl<'o, 'a> Operation<'o, 'a> {
 /// The operations of a content stream, read one at a time.
 #[derive(Debug, Clone)]
 pub struct Operations<'a> {
-    reader: Reader<'a>,
+    reader: SyntaxReader<'a>,
     context: &'a Context,
     operands: Vec<Object<'a>>,
     images: inline::Images,
@@ -180,7 +180,7 @@ impl<'a> Operations<'a> {
     #[must_use]
     pub fn new(bytes: &'a [u8], context: &'a Context) -> Self {
         Self {
-            reader: Reader::new(bytes),
+            reader: SyntaxReader::new(bytes),
             context,
             operands: Vec::new(),
             images: inline::Images::default(),

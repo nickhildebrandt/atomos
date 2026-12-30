@@ -11,11 +11,12 @@
 //! PDF image of one bit a component holds them (REQ-PDF-24): a black
 //! pixel is 0 unless `/BlackIs1` says 1. The image dictionary's `/Height`
 //! is the picture's where it states one, before `/Rows` (as hayro and
-//! pdf.js read it); a picture whose data breaks keeps the rows decoded
-//! before the break, as long as there is one, and the rows a stated
-//! height has beyond what the data held are white.
+//! pdf.js read it); a picture whose data break or end inside a row keeps
+//! the rows decoded before, as long as there is one, and is incomplete;
+//! the rows a stated height has beyond what the data held are white. A
+//! picture of no row is refused.
 
-use atomos_budget::Budget;
+use atomos_budget::{Budget, Resource};
 use atomos_ccitt::{Coding, Error, PackedRows, Parameters};
 use atomos_pdf_syntax::filter::{DecodedImage, ImageDescription, ImageRefusal, SampleLayout};
 use atomos_pdf_syntax::object::Dictionary;
@@ -71,26 +72,31 @@ pub(crate) fn decode(
 ) -> Result<DecodedImage, ImageRefusal> {
     let fax = fax_parameters(parameters, attributes);
     let black = parameters.get::<bool>(BLACK_IS_1).unwrap_or(false);
-    // Every row the data holds costs at least a bit of it, so the data's
-    // length bounds the rows decoded; the rows a height states beyond them
-    // are filled white, reserved and not computed.
-    let rows = coded(data).saturating_mul(8);
-    let fuel = fuelled(
-        budget,
-        Work {
-            samples: u64::from(fax.columns).saturating_mul(rows),
-            rows,
-            coded_bytes: coded(data),
-        },
-    );
+    let fuel = fuelled(budget, work(fax.columns, coded(data), holdable(budget)));
     let mut rows = PackedRows::new(fax.columns, black, &fuel);
     let decoded = atomos_ccitt::decode(data, &fax, &mut rows, &fuel);
+    // The decode says whether its data ended inside a row: the rest is
+    // white and the picture incomplete. Data that end after a whole row,
+    // before the rows the picture states, end as a fax ends its page:
+    // the rows beyond are white, and nothing broke.
     let complete = match decoded {
-        Ok(_) => true,
+        Ok(extent) => !extent.truncated,
         Err(Error::Stopped(stop)) => return Err(ImageRefusal::Stopped(stop)),
-        Err(_) if rows.rows() == 0 => return Err(ImageRefusal::Broken),
         Err(_) => false,
     };
+    // A picture of no row is no picture: data that are empty, or end
+    // before their first row, are refused as truncated; data whose first
+    // row breaks the coding, as malformed.
+    if rows.rows() == 0 {
+        return Err(match decoded {
+            Err(error @ (Error::InvalidCode | Error::DamagedRows)) => {
+                ImageRefusal::Malformed(error.sentence())
+            }
+            Ok(_) | Err(Error::Truncated | Error::Stopped(_)) => {
+                ImageRefusal::Truncated(Error::Truncated.sentence())
+            }
+        });
+    }
     // The rows the picture states and its data did not hold are white, as
     // a fax receiver fills the rest of a page.
     if let Some(stated) = fax.rows {
@@ -113,4 +119,88 @@ pub(crate) fn decode(
         },
         complete,
     })
+}
+
+/// The bytes `budget`'s reservations may hold at once: its own limit,
+/// where it states one -- the bytes a store holds of it count, as a
+/// refusal asks the store to give them back --, else what its ancestors
+/// leave now.
+fn holdable(budget: &Budget) -> u64 {
+    match budget.limits().bytes {
+        u64::MAX => budget.available(Resource::Bytes),
+        limit => limit,
+    }
+}
+
+/// The work a fax picture of `columns` pixels a row may cost, its data
+/// `coded` bytes long, of a budget that can hold `available` bytes. Every row
+/// costs at least a bit of the data, and every row's bytes are reserved
+/// before it is decoded, so the rows decoded are no more than the data's
+/// bits and no more than the rows the budget can hold: the work a stated
+/// `/Columns` buys is paid for by the bytes of the rows it makes, as
+/// [`Work`] asks, never by the statement alone. The rows a height states
+/// beyond them are filled white, reserved and not computed.
+fn work(columns: u32, coded: u64, available: u64) -> Work {
+    let row_bytes = u64::from(columns.div_ceil(8)).max(1);
+    let rows = coded.saturating_mul(8).min(available / row_bytes);
+    Work {
+        samples: u64::from(columns).saturating_mul(rows),
+        rows,
+        coded_bytes: coded,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_budget::{Budget, Limits, Resource};
+
+    use super::{holdable, work};
+    use crate::Work;
+
+    /// Verifies: REQ-PDF-18. Technique: partition (a budget of a limit of
+    /// its own with most of it held, and a child of none under a parent's).
+    /// Oracle: specification. What a budget can hold is its own limit,
+    /// whatever its reservations hold now, as a store's relief gives held
+    /// bytes back; a budget of no limit of its own holds what its
+    /// ancestors leave.
+    #[test]
+    fn a_budget_holds_its_own_limit_or_what_its_ancestors_leave() {
+        let budget = Budget::new(Limits {
+            bytes: 1 << 20,
+            work: u64::MAX,
+        });
+        let _held = budget.reserve(1 << 19).expect("half of the budget");
+        assert_eq!(holdable(&budget), 1 << 20);
+        let child = budget.child(Limits::UNLIMITED);
+        assert_eq!(holdable(&child), 1 << 19);
+        assert_eq!(holdable(&child), child.available(Resource::Bytes));
+    }
+
+    /// Verifies: REQ-PDF-18. Technique: boundary value analysis (data that
+    /// hold fewer rows than the budget, and a budget that holds fewer rows
+    /// than the data). Oracle: specification (the rows bought are the
+    /// fewer of the data's bits and the rows of `ceil(columns / 8)` bytes
+    /// the budget can hold).
+    #[test]
+    fn a_stated_width_buys_only_the_rows_the_budget_can_hold() {
+        assert_eq!(
+            work(16, 2, 1 << 20),
+            Work {
+                samples: 16 * 16,
+                rows: 16,
+                coded_bytes: 2,
+            }
+        );
+        // 4,000,000 columns: 500,000 bytes a row; 1 MiB holds 2 rows,
+        // whatever the 1 KiB of data could code.
+        assert_eq!(
+            work(4_000_000, 1024, 1 << 20),
+            Work {
+                samples: 8_000_000,
+                rows: 2,
+                coded_bytes: 1024,
+            }
+        );
+        assert_eq!(work(0, 1, 0).rows, 0);
+    }
 }
