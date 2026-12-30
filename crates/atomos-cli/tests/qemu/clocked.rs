@@ -841,6 +841,17 @@ fn a_second_s_pause() {
     std::thread::sleep(Duration::from_secs(1));
 }
 
+/// A pause of `pause` at once: for the hour the synchronising process
+/// holds the clock synchronised before it asks the steerer to keep the
+/// time, which `floor`'s first start waits through.
+fn paused_through(pause: Duration) {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "no event reaches the host while the clock stays synchronised inside the machine: the hour the synchronising process holds before it asks the steerer to keep the time is waited through at once, rather than asked over ssh every second"
+    )]
+    std::thread::sleep(pause);
+}
+
 /// Whether a share `moved` within `within` over `window` is no slew, either
 /// way: within what the readings can tell apart and [`SLEWED_AT_LEAST`]
 /// of the time -- the control's judgement, that the drift read before it
@@ -1504,7 +1515,8 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
 /// `prober_at`, its real-time clock at the world's time -- `ahead` of the
 /// host's -- its clock kept and saved by the time service, then the time
 /// saved moved `saved` from the world's by root -- the service stopped
-/// first, which saves once more as it stops -- and the machine powered off:
+/// first, which saves once more as it stops -- the time it vouched for
+/// forgotten, and the machine powered off:
 /// the moment the time saved was moved to, it in nanoseconds as the machine
 /// read it back, and the image's date.
 fn saved_and_moved(
@@ -1569,10 +1581,17 @@ fn saved_and_moved(
         .duration_since(UNIX_EPOCH)
         .expect("a moment after 1970")
         .as_secs();
+    // The TPM's record of the time the machine vouched for this start
+    // forgotten by root, as decision 0207 lets it (amended 2026-12-29), so
+    // that the time saved alone raises the clock at the next start: the
+    // floor beside it is `floor`'s.
     as_root(
         port,
         &root,
-        &format!("systemctl stop atomos-time.service && touch --date=@{to} {SAVED}"),
+        &format!(
+            "systemctl stop atomos-time.service && touch --date=@{to} {SAVED} && \
+             /usr/lib/atomos/atomos-time vouched forget"
+        ),
     );
     let moved = changed_at(port, &root, SAVED);
     let epoch = changed_at(port, &root, EPOCH);
@@ -2808,6 +2827,11 @@ mod networks;
 // The time service's entries in the journal, found by their identity.
 #[path = "clocked_journal.rs"]
 mod journal;
+
+// The floor the machine vouches for, kept in its TPM across a start with
+// its real-time clock dead, and the attack it refuses (roadmap M5.179).
+#[path = "clocked_floor.rs"]
+mod floor;
 
 // What the machine said on its console, read: the search feed's instances
 // and the time service's lines (split from this file, CONTRIBUTING.md

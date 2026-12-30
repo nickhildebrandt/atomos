@@ -76,7 +76,7 @@ fn served(server: Server, reply: Vec<u8>) -> (SocketAddr, JoinHandle<Option<Key>
 
 fn dates() -> Dates {
     Dates {
-        epoch: 0,
+        floor: 0,
         unsynchronised: false,
     }
 }

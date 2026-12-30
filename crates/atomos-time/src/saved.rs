@@ -341,7 +341,7 @@ mod tests {
         std::fs::remove_file(&path).expect("removed");
         for (time, refusal) in [
             (at(horizon, 1), Refusal::PastTheHorizon),
-            (at(EPOCH - 1, 0), Refusal::BeforeTheEpoch),
+            (at(EPOCH - 1, 0), Refusal::BeforeTheFloor),
         ] {
             let error = write(&path, time, bounds).expect_err("not saved");
             assert!(

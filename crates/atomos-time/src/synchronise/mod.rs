@@ -278,7 +278,18 @@ pub struct Synchroniser {
     status: PathBuf,
     quorum: usize,
     client: Arc<NtsClient>,
-    epoch: i64,
+    /// The floor certificates are judged by while the clock is not set:
+    /// the image's date, raised to the latest time the machine vouches for
+    /// once the steerer said it ([`Synchroniser::floored`]).
+    floor: i64,
+    /// When the steerer is next asked to keep the time as the latest the
+    /// machine vouches for ([`Synchroniser::vouch`]): never, once it said
+    /// it keeps none this boot.
+    vouch_next: Option<Instant>,
+    /// Since when the clock has stayed synchronised without a break, as
+    /// each round's end saw it ([`Synchroniser::vouch`]): none while it is
+    /// not.
+    synchronised_since: Option<Instant>,
     resolvers: Resolvers,
     /// Whether the clock was set since the machine booted, as far as this
     /// process knows: found so by the kernel's mark as it started
@@ -409,7 +420,9 @@ impl Synchroniser {
             status: context.status.clone(),
             quorum,
             client: Arc::new(client),
-            epoch: configuration.epoch,
+            floor: configuration.epoch,
+            vouch_next: Some(started),
+            synchronised_since: None,
             resolvers,
             set: false,
             trusted,
@@ -559,6 +572,17 @@ impl Synchroniser {
         }
     }
 
+    /// The dates a key exchange judges its certificates by: while the
+    /// clock is not set, by no time earlier than its floor -- the image's
+    /// date, or the latest time the machine vouches for, as the steerer
+    /// said it ([`Synchroniser::floored`]).
+    const fn dates(&self) -> Dates {
+        Dates {
+            floor: self.floor,
+            unsynchronised: !self.set,
+        }
+    }
+
     /// The key exchange of server `index`, on a thread of its own.
     fn exchange(&self, index: usize) {
         let name = self.servers[index].name.clone();
@@ -567,10 +591,7 @@ impl Synchroniser {
         let resolvers = self.resolvers.now();
         let port = self.key_exchange;
         let done = self.done.clone();
-        let dates = Dates {
-            epoch: self.epoch,
-            unsynchronised: !self.set,
-        };
+        let dates = self.dates();
         std::thread::spawn(move || {
             let result = exchanged(&client, &name, nearby, &resolvers, port, dates);
             let _ = done.send((index, result));
@@ -1494,6 +1515,21 @@ mod tests {
     where
         T: Send,
     {
+        steering_keeping(directory, (behind, epoch, marked), None, work)
+    }
+
+    /// [`steering_marked`], the steerer keeping the time the machine
+    /// vouches for in `record`'s anchor, as `record`'s judgement found it
+    /// at the start, where one is given.
+    pub(super) fn steering_keeping<T>(
+        directory: &Path,
+        (behind, epoch, marked): (&Arc<Mutex<i64>>, i64, bool),
+        record: Option<(Box<dyn crate::vouched::Anchor>, crate::vouched::Judged)>,
+        work: impl FnOnce() -> T + Send,
+    ) -> (T, Vec<Change>, Recording)
+    where
+        T: Send,
+    {
         let path = directory.join("steer");
         let listener = socket(AddressFamily::UNIX, SocketType::SEQPACKET, None).expect("a socket");
         bind(&listener, &SocketAddrUnix::new(&path).expect("an address")).expect("bound");
@@ -1507,6 +1543,9 @@ mod tests {
             },
             Bounds::of_the_image(epoch),
         );
+        if let Some((anchor, judged)) = record {
+            steerer = steerer.keeping(anchor, &judged);
+        }
         let mut journal = Recording::default();
         let done = std::thread::scope(|scope| {
             let answering =
@@ -2610,21 +2649,24 @@ mod tests {
             ),
             ExitCode::SUCCESS
         );
-        // Neither the release nor the status could be asked, and then
-        // the keeping begins.
+        // Neither the release nor the status could be asked -- nor the
+        // floor, where the clock is not set -- and then the keeping begins.
         // The test machine's kernel may mark its clock set: found so, or
         // not, as it says.
+        let found_set = said(&journal).contains(&"clock-found-set");
         let told: Vec<&str> = said(&journal)
             .into_iter()
             .filter(|name| *name != "clock-found-set")
             .collect();
+        let floor_asked = usize::from(!found_set);
         assert_eq!(
             told,
             [
-                "steerer-not-asked",
-                "steerer-not-asked",
-                "time-synchronisation-started"
-            ],
+                &["steerer-not-asked"; 2][..],
+                &["steerer-not-asked"; 1][..floor_asked],
+                &["time-synchronisation-started"][..],
+            ]
+            .concat(),
             "{journal:?}"
         );
 

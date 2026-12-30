@@ -2,11 +2,12 @@
 
 //! The clock as the synchroniser keeps it: the controller's word handed to
 //! the steerer and what came of it, the clock found set or raised at the
-//! start to the time saved, the time saved while it is synchronised, and
-//! the word to stop.
+//! start to the time saved, the floor certificates are judged by, the time
+//! saved while it is synchronised and the time kept as the latest the
+//! machine vouches for, and the word to stop.
 
 use std::os::fd::OwnedFd;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use atomos_cryptography::tls::Validity;
 use atomos_error::said;
@@ -25,7 +26,14 @@ use super::{LAST_RETRY, Outcome, Standing, Synchroniser, UNSET_AGAIN, said_of_se
 use crate::hypervisor::Reads;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
-use crate::steering::{Leap, Moment, Request, SMALLEST_RAISE};
+use crate::steering::{Leap, Moment, Refusal, Request, SMALLEST_RAISE};
+
+/// How often, while the clock is synchronised, the steerer is asked to keep
+/// the time as the latest the machine vouches for: an hour. It keeps one a
+/// day at most ([`crate::vouched::KEPT_EVERY`]) and refuses the rest unsaid,
+/// so that the asking needs no count of the day of its own -- and a time
+/// is kept at most an hour after it is due.
+pub(super) const VOUCH_ASKED_EVERY: Duration = Duration::from_secs(3600);
 
 /// The marker the synchronising process leaves beside its status record
 /// once the clock is set since the machine booted, in `/run`, which the
@@ -96,10 +104,12 @@ impl Synchroniser {
     /// clock was set before, by the kernel's mark `marked`, read before
     /// this process marks it unsynchronised ([`Synchroniser::found`]); then
     /// the kernel's own discipline giving way to the controller's, the
-    /// clock counted as unsynchronised until the quorum holds, and raised
-    /// to the time it was last saved at, `saved` at the moment `now`
-    /// ([`Synchroniser::raise`]) -- so that a clock that lost its time
-    /// across a power cut is judged by no older one than that.
+    /// clock counted as unsynchronised until the quorum holds, the floor
+    /// certificates are judged by asked of the steerer
+    /// ([`Synchroniser::floored`]), and the clock raised to the time it was
+    /// last saved at, `saved` at the moment `now` ([`Synchroniser::raise`])
+    /// -- so that a clock that lost its time across a power cut is judged
+    /// by no older one than that.
     pub fn started(
         &mut self,
         marked: Result<(bool, i64), Errno>,
@@ -109,37 +119,84 @@ impl Synchroniser {
         self.found(marked, journal);
         self.steer(Request::Release, journal);
         self.steer(Request::Leap(Leap::Unsynchronised), journal);
+        self.floored(journal);
         self.raise(saved, now, journal);
     }
 
-    /// The clock raised to the time it was last saved at -- `saved`, as
-    /// [`saved::read`] read it -- where it is behind that time by a second
-    /// at least at `now`, as systemd-timesyncd raises it as it starts:
-    /// asked once, before the first key exchange, of a clock not set. A
-    /// clock ahead of the time saved, the common case, is asked nothing, so
-    /// that a refusal the steerer says is never the ordinary boot's. No file
-    /// is nothing to raise to; one that cannot be read is said.
+    /// The floor certificates are judged by while the clock is not set,
+    /// asked of the steerer, which read it as it started: the later of the
+    /// image's date and the latest time the machine vouches for, kept in
+    /// the TPM this process never reaches ([`crate::vouched`]). Where the
+    /// steerer does not answer -- said by [`Self::steer`]'s ways -- the
+    /// image's date alone. A clock set before this process started is
+    /// judged by no floor and asks none.
+    pub fn floored(&mut self, journal: &mut dyn Journal) {
+        if self.set {
+            return;
+        }
+        if let Ok(floor) = self.asked(Request::Floor, journal) {
+            self.floor = self.floor.max(floor.seconds);
+        }
+    }
+
+    /// The steerer asked to keep the time as the latest the machine
+    /// vouches for -- where the clock has stayed `synchronised`, by the
+    /// quorum and the kernel alike, an hour, `VOUCH_ASKED_EVERY`, without a
+    /// break as each round's end saw it, and the last asking lies an hour
+    /// before `now` -- and never again once it says the TPM's record was
+    /// not read as it started. The hour held lets the quorum's sources
+    /// disagree and the kernel lose its mark before a time ahead of the
+    /// world's is kept, which no later write may take back. The steerer
+    /// keeps the time its own clock reads, once a day at most, and says
+    /// what it kept or why it did not: this process says only a steerer it
+    /// could not ask.
+    pub fn vouch(&mut self, synchronised: bool, now: Instant, journal: &mut dyn Journal) {
+        if !synchronised {
+            self.synchronised_since = None;
+            return;
+        }
+        let since = *self.synchronised_since.get_or_insert(now);
+        if now.saturating_duration_since(since) < VOUCH_ASKED_EVERY
+            || self.vouch_next.is_none_or(|next| now < next)
+        {
+            return;
+        }
+        self.vouch_next = match self.asked(Request::Vouch, journal) {
+            Err(Outcome::Refused(Refusal::Unanchored)) => None,
+            _ => Some(now + VOUCH_ASKED_EVERY),
+        };
+    }
+
+    /// The clock raised to the later of the time it was last saved at --
+    /// `saved`, as [`saved::read`] read it -- and its floor, the latest time
+    /// the machine vouches for as the steerer said it
+    /// ([`Synchroniser::floored`]), where it is behind that by a second at
+    /// least at `now`, as systemd-timesyncd raises it to the time saved and
+    /// PID 1 to the image's date as they start: asked once, before the first
+    /// key exchange, of a clock not set -- so that an unset clock never
+    /// reads before a time the machine itself saw. A clock ahead of both,
+    /// the common case, is asked nothing, so that a refusal the steerer says
+    /// is never the ordinary boot's. No file is no time saved; one that
+    /// cannot be read is said, and the floor alone raises it.
     pub fn raise(
         &mut self,
         saved: Result<Option<Moment>, saved::Error>,
         now: Moment,
         journal: &mut dyn Journal,
     ) {
-        let to = match saved {
-            Ok(Some(to)) => to,
-            Ok(None) => return,
-            Err(error) => {
-                journal.say(
-                    Priority::Warning,
-                    &SAVED_TIME_FAILED,
-                    format_args!(
-                        "the time the clock was saved at is not raised to: {}",
-                        said(&error)
-                    ),
-                );
-                return;
-            }
-        };
+        let saved = saved.unwrap_or_else(|error| {
+            journal.say(
+                Priority::Warning,
+                &SAVED_TIME_FAILED,
+                format_args!(
+                    "the time the clock was saved at is not raised to: {}",
+                    said(&error)
+                ),
+            );
+            None
+        });
+        let floor = Moment::whole(self.floor);
+        let to = saved.map_or(floor, |saved| saved.max(floor));
         let behind = to
             .nanoseconds_since_1970()
             .saturating_sub(now.nanoseconds_since_1970());
@@ -194,6 +251,7 @@ impl Synchroniser {
             self.round(hypervisor, longest, journal);
             synchronised = self.synchronised(kernel());
             saver.kept(synchronised, SystemTime::now(), Instant::now(), journal);
+            self.vouch(synchronised, Instant::now(), journal);
         }
         // Stopped, the process holds the clock no more.
         self.unmarked(journal);
@@ -229,8 +287,37 @@ impl Synchroniser {
     }
 
     /// `request` asked of the steerer, the connection made again where it
-    /// was lost; what came of it.
+    /// was lost; what came of it, a refusal said.
     pub fn steer(&mut self, request: Request, journal: &mut dyn Journal) -> Outcome {
+        match self.asked(request, journal) {
+            Ok(_) => Outcome::Made,
+            Err(outcome @ Outcome::Refused(refusal)) => {
+                journal.say(
+                    Priority::Warning,
+                    crate::program::refusal_of(request),
+                    said(&steered::Error::Refused {
+                        request,
+                        source: refusal,
+                    }),
+                );
+                outcome
+            }
+            Err(outcome) => outcome,
+        }
+    }
+
+    /// `request` asked of the steerer, the connection made again where it
+    /// was lost: the moment it answered with.
+    ///
+    /// # Errors
+    ///
+    /// What came of it otherwise: a refusal unsaid, the steerer having said
+    /// it, and a steerer not asked or not answering said.
+    pub fn asked(
+        &mut self,
+        request: Request,
+        journal: &mut dyn Journal,
+    ) -> Result<Moment, Outcome> {
         let asked = |mut steered: Steered| {
             let answer = steered.ask(request);
             (steered, answer)
@@ -245,20 +332,15 @@ impl Synchroniser {
             Some(kept) => Ok(kept),
         };
         match answered {
-            Ok((steered, Ok(_))) => {
+            Ok((steered, Ok(moment))) => {
                 self.steered = Some(steered);
-                Outcome::Made
+                Ok(moment)
             }
             // A refusal keeps the connection; any failure lets it go, and
             // the next request makes it again.
-            Ok((steered, Err(error @ steered::Error::Refused { source, .. }))) => {
-                journal.say(
-                    Priority::Warning,
-                    crate::program::refusal_of(request),
-                    said(&error),
-                );
+            Ok((steered, Err(steered::Error::Refused { source, .. }))) => {
                 self.steered = Some(steered);
-                Outcome::Refused(source)
+                Err(Outcome::Refused(source))
             }
             Ok((_, Err(error))) if error.in_doubt() => {
                 journal.say(
@@ -266,7 +348,7 @@ impl Synchroniser {
                     &STEERER_UNANSWERED,
                     format_args!("{request} may have been made: {}", said(&error)),
                 );
-                Outcome::InDoubt
+                Err(Outcome::InDoubt)
             }
             // No steerer to connect to, or a new connection it closed before
             // the request was sent: not asked.
@@ -276,7 +358,7 @@ impl Synchroniser {
                     &STEERER_NOT_ASKED,
                     format_args!("{request} could not be asked: {}", said(&error)),
                 );
-                Outcome::NotMade
+                Err(Outcome::NotMade)
             }
         }
     }
@@ -304,10 +386,12 @@ mod tests {
     use atomos_time_record::{State, Status};
 
     use super::SET;
+    use super::VOUCH_ASKED_EVERY;
     use crate::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request};
     use crate::synchronise::tests::{
         Ahead, EPOCH, NANOSECONDS, Prepared, agreed, answered_over, client, configuration, context,
-        due, responder, said, steering, steering_marked, stopped, synchroniser, unrouted,
+        due, responder, said, steering, steering_keeping, steering_marked, stopped, synchroniser,
+        unrouted,
     };
     use crate::synchronise::{LAST_RETRY, Outcome, synchronise};
 
@@ -1135,5 +1219,190 @@ mod tests {
             journal.of(&TIME_SERVICE_NOT_STARTED)[0].priority,
             Priority::Error
         );
+    }
+
+    /// The TPM's record of the time the machine vouches for, as a model
+    /// shared with the test: every count written into it.
+    #[derive(Debug, Clone, Default)]
+    struct Kept(Arc<Mutex<Vec<u64>>>);
+
+    impl crate::vouched::Anchor for Kept {
+        fn read(&mut self) -> Result<Option<u64>, atomos_tpm::Error> {
+            Ok(self.0.lock().expect("the record").last().copied())
+        }
+
+        fn write(&mut self, count: u64) -> Result<(), atomos_tpm::Error> {
+            self.0.lock().expect("the record").push(count);
+            Ok(())
+        }
+    }
+
+    /// `kept`, holding `count`, as the steerer takes it at its start.
+    fn kept_by_the_steerer(
+        kept: &Kept,
+        count: Option<u64>,
+    ) -> (Box<dyn crate::vouched::Anchor>, crate::vouched::Judged) {
+        *kept.0.lock().expect("the record") = count.into_iter().collect();
+        let mut anchor = kept.clone();
+        let judged = crate::vouched::judged(
+            crate::vouched::Anchor::read(&mut anchor),
+            Bounds::of_the_image(EPOCH),
+        );
+        (Box::new(anchor), judged)
+    }
+
+    /// Verifies: REQ-TIME-269. Technique: decision-table -- a steerer that
+    /// keeps a time later than the image's date, one that keeps none, and
+    /// none to ask. Oracle: specification (decision 0207, *The floor the
+    /// machine vouches for*): certificates are judged, while the clock is
+    /// not set, by no time before the floor the steerer says; with no
+    /// steerer to say it, by the image's date.
+    #[test]
+    fn certificates_are_judged_by_the_floor_the_steerer_says() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let behind = Arc::new(Mutex::new(0));
+        let vouched = EPOCH + 90 * 86_400;
+        let kept = Kept::default();
+        for (record, floor) in [
+            (
+                Some(kept_by_the_steerer(&kept, Some(vouched.cast_unsigned()))),
+                vouched,
+            ),
+            (Some(kept_by_the_steerer(&kept, None)), EPOCH),
+            (None, EPOCH),
+        ] {
+            let mut journal = Recording::default();
+            let (dates, _, steerer) =
+                steering_keeping(directory.path(), (&behind, EPOCH, false), record, || {
+                    let mut synchroniser = synchroniser(&[], false, directory.path());
+                    // The configuration's date, before the steerer is asked.
+                    assert_eq!(synchroniser.dates().floor, 0);
+                    synchroniser.floored(&mut journal);
+                    synchroniser.dates()
+                });
+            assert_eq!(
+                dates,
+                atomos_cryptography::tls::Dates {
+                    floor,
+                    unsynchronised: true
+                }
+            );
+            assert!(journal.entries.is_empty(), "{journal:?}");
+            // The steerer says nothing but its end, as the test shuts it.
+            assert_eq!(steerer.said(), ["time-service-ended"], "{steerer:?}");
+            // Its socket taken away, for the next one's.
+            std::fs::remove_file(directory.path().join("steer")).expect("the socket removed");
+        }
+        // No steerer to ask: said, and the configuration's date holds.
+        let mut alone = synchroniser(&[], false, directory.path());
+        let mut journal = Recording::default();
+        alone.floored(&mut journal);
+        assert_eq!(alone.dates().floor, 0);
+        assert_eq!(said(&journal), ["steerer-not-asked"]);
+    }
+
+    /// Verifies: REQ-TIME-267. Technique: state-transition. Oracle:
+    /// specification: the steerer is asked to keep the time only once the
+    /// clock has stayed synchronised an hour without a break, an hour after
+    /// the last asking at the earliest, and keeps one a day; one that keeps
+    /// none this boot is never asked again.
+    #[test]
+    fn the_steerer_is_asked_to_keep_the_time_once_synchronised_an_hour_and_hourly() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let behind = Arc::new(Mutex::new(0));
+        let kept = Kept::default();
+        let record = Some(kept_by_the_steerer(&kept, None));
+        let mut journal = Recording::default();
+        let ((), _, steerer) =
+            steering_keeping(directory.path(), (&behind, EPOCH, true), record, || {
+                let mut synchroniser = synchroniser(&[], false, directory.path());
+                let start = Instant::now();
+                let half = VOUCH_ASKED_EVERY / 2;
+                synchroniser.vouch(false, start, &mut journal);
+                assert_eq!(synchroniser.synchronised_since, None);
+                // Synchronised, but not yet an hour: not asked.
+                synchroniser.vouch(true, start, &mut journal);
+                synchroniser.vouch(true, start + half, &mut journal);
+                assert_eq!(synchroniser.synchronised_since, Some(start));
+                assert!(kept.0.lock().expect("the record").is_empty());
+                // A break begins the hour anew, an hour after the first
+                // sight not enough.
+                synchroniser.vouch(false, start + half + half / 2, &mut journal);
+                assert_eq!(synchroniser.synchronised_since, None);
+                synchroniser.vouch(true, start + VOUCH_ASKED_EVERY, &mut journal);
+                synchroniser.vouch(true, start + VOUCH_ASKED_EVERY + half, &mut journal);
+                assert!(kept.0.lock().expect("the record").is_empty());
+                // An hour without a break: asked and kept.
+                synchroniser.vouch(true, start + 2 * VOUCH_ASKED_EVERY, &mut journal);
+                assert_eq!(*kept.0.lock().expect("the record"), [1_800_000_000]);
+                // Within the hour, not asked; an hour on, asked and refused
+                // unsaid, as a day has not passed.
+                synchroniser.vouch(true, start + 2 * VOUCH_ASKED_EVERY + half, &mut journal);
+                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY, &mut journal);
+                assert_eq!(synchroniser.vouch_next, Some(start + 4 * VOUCH_ASKED_EVERY));
+            });
+        assert_eq!(*kept.0.lock().expect("the record"), [1_800_000_000]);
+        assert!(journal.entries.is_empty(), "{journal:?}");
+        assert_eq!(
+            steerer.said(),
+            ["time-vouched", "time-service-ended"],
+            "{steerer:?}"
+        );
+        // A steerer that keeps none this boot, on a socket made anew: asked
+        // once, never again.
+        std::fs::remove_file(directory.path().join("steer")).expect("the socket removed");
+        let mut journal = Recording::default();
+        let ((), _, steerer) =
+            steering_keeping(directory.path(), (&behind, EPOCH, true), None, || {
+                let mut synchroniser = synchroniser(&[], false, directory.path());
+                let start = Instant::now();
+                synchroniser.vouch(true, start, &mut journal);
+                synchroniser.vouch(true, start + VOUCH_ASKED_EVERY, &mut journal);
+                assert_eq!(synchroniser.vouch_next, None);
+                synchroniser.vouch(true, start + 3 * VOUCH_ASKED_EVERY, &mut journal);
+            });
+        assert!(journal.entries.is_empty(), "{journal:?}");
+        // Its start said the record unread; the refusal is not said again.
+        assert_eq!(steerer.said(), ["time-service-ended"], "{steerer:?}");
+    }
+
+    /// Verifies: REQ-TIME-269, REQ-TIME-72. Technique: boundary -- a time
+    /// saved before the floor, one after it, and none. Oracle:
+    /// specification: an unset clock behind its floor is raised to the
+    /// later of the floor and the time saved, once.
+    #[test]
+    fn an_unset_clock_is_raised_to_the_later_of_its_floor_and_the_time_saved() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let behind = Arc::new(Mutex::new(0));
+        // The model's clock reads 1_800_000_000, the floor an hour on.
+        let vouched = 1_800_003_600;
+        for (saved, raised) in [
+            (Some(whole(1_800_001_000)), 3_600),
+            (None, 3_600),
+            (Some(whole(1_800_007_200)), 7_200),
+        ] {
+            let kept = Kept::default();
+            let record = Some(kept_by_the_steerer(&kept, Some(vouched)));
+            let mut journal = Recording::default();
+            let ((), changes, steerer) =
+                steering_keeping(directory.path(), (&behind, EPOCH, false), record, || {
+                    let mut synchroniser = synchroniser(&[], false, directory.path());
+                    synchroniser.floored(&mut journal);
+                    synchroniser.raise(Ok(saved), whole(1_800_000_000), &mut journal);
+                });
+            assert_eq!(changes, [Change::Step(raised * NANOSECONDS)], "{saved:?}");
+            assert!(journal.entries.is_empty(), "{journal:?}");
+            let [raise] = steerer.of(&CLOCK_RAISED)[..] else {
+                panic!("one raise: {steerer:?}");
+            };
+            assert_eq!(
+                raise
+                    .text
+                    .contains("the latest time the machine vouches for"),
+                raised == 3_600,
+                "{raise:?}"
+            );
+            std::fs::remove_file(directory.path().join("steer")).expect("the socket removed");
+        }
     }
 }

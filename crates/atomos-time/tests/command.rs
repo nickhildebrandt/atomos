@@ -53,6 +53,8 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
         &["retain-journal", "-1", "unsettable", "/var/log/journal"],
         &["retain-journal", "0", "unsettable", "/var/log/journal"],
         &["retain-journal", "90", "sometimes", "/var/log/journal"],
+        &["vouched", "now"],
+        &["vouched", "forget", "now"],
     ] {
         let output = called(words);
         assert_eq!(output.status.code(), Some(2), "{words:?}");
@@ -122,7 +124,10 @@ fn a_configuration_file_named_is_checked() {
 fn the_machine_s_roles_read_the_machine_s_places() {
     // What the machine's files say differs from host to host; each role
     // ends with a journal line and a verdict, never with the usage.
-    for words in [&["check"][..], &["status"], &["wait", "0"]] {
+    // `vouched` reads the host's TPM, where it has one and the test may
+    // open it, and otherwise says why not; `vouched forget` is never
+    // called here, as it would write into a TPM that answers.
+    for words in [&["check"][..], &["status"], &["wait", "0"], &["vouched"]] {
         let output = called(words);
         assert!(
             matches!(output.status.code(), Some(0 | 1 | 3)),
