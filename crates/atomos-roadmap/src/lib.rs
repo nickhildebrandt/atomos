@@ -1195,7 +1195,7 @@ mod tests {
     /// The rows of the repository's roadmap with Days 0 and Done 0 whose own
     /// work goes on, so that no mark closes them, each with why it counts
     /// no days (the roadmap's rule, amended 2026-12-25).
-    const OPEN_WITHOUT_DAYS: [(&str, &str); 11] = [
+    const OPEN_WITHOUT_DAYS: [(&str, &str); 9] = [
         (
             "M0.527",
             "the standing row of upkeep, whose days are counted per year (decision 0412)",
@@ -1208,8 +1208,6 @@ mod tests {
             "M22.133",
             "its estimate is within M22.8's days until the coordinator splits it",
         ),
-        ("M22.336", AFTER_ONE_POINT_ZERO),
-        ("M22.337", AFTER_ONE_POINT_ZERO),
         ("M22.338", AFTER_ONE_POINT_ZERO),
         ("M22.339", AFTER_ONE_POINT_ZERO),
         ("M22.34", "a standing row whose days are counted from 1.0"),

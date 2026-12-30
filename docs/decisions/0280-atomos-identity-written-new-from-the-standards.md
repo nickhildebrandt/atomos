@@ -1,6 +1,6 @@
 # 0280 -- atomos Identity written new from the standards: what Kanidm teaches, what is not taken, and the crates it lives in
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22: Q1 and Q2 by the
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22: Q1 and Q2 by the
 owner (voice, ~21:43 and ~21:44; the evening list notes them at ~22:20 and
 ~22:28), Q3 and Q4 the coordinator's as recommended (the evening list,
 15.8); the map of roadmap M6.5; built of it: nothing. It amends Q-346 and
@@ -11,7 +11,10 @@ follows Q-339, Q-347, Q-354, Q-356, Q-363, Q-482, Q-489, Q-512, [decision
 [0074](0074-the-cryptography-crate.md) (its standing exception EX-5 names
 the verification an authenticator's protocol dictates, verification only:
 "The answers", Q2) · **Paragraphs:** §3, §4, §5, §5d, §11, §12g, §14 ·
-[measurement 0192](../measurements/0192-kanidm-census-for-atomos-identity.md)
+[measurement 0192](../measurements/0192-kanidm-census-for-atomos-identity.md) ·
+**Amended by:** D-20261229-1822 (the owner, 2026-12-29: no web app of atomos; under it the
+coordinator's answers to coretech-r59's web cut (recorded 2026-12-29 18:54) strike DPoP, which came for the
+password manager's web app for phones; sections 3, 6 and 10, amended 2026-12-29)
 
 In this record, "section n" is a section of the record and "§n" a
 paragraph of CONTRIBUTING.
@@ -167,7 +170,7 @@ programs (`atomos-node`, `atomos-scand`).
 | Crate | Its sentence for §5's table | Kind | Licence | Origin |
 |---|---|---|---|---|
 | `atomos-webauthn` | WebAuthn as a relying party verifies it (Level 3): the registration and authentication ceremonies, the authenticator's data and its attestation statements read and judged, credential public keys in COSE, and the CBOR an authenticator writes, with no input or output | leaf | Apache-2.0 | written new |
-| `atomos-oauth` | OAuth 2.0 and OpenID Connect as atomos speaks them: every request and response of a provider's endpoints read and written, the metadata of the provider and of its clients, and the checks the specifications ask of each -- PKCE, DPoP proofs, client assertions, redirect URIs -- with no input or output | leaf | Apache-2.0 | written new |
+| `atomos-oauth` | OAuth 2.0 and OpenID Connect as atomos speaks them: every request and response of a provider's endpoints read and written, the metadata of the provider and of its clients, and the checks the specifications ask of each -- PKCE, client assertions, redirect URIs -- with no input or output (DPoP proofs struck 2026-12-29, D-20261229-1822) | leaf | Apache-2.0 | written new |
 | `atomos-identity` | atomos Identity's engine: people, groups, devices and their credentials as Identity holds them, a person's authentication step by step, the enrolment and reset of credentials, and every decision of the OAuth 2.0 and OpenID Connect provider, with no input or output | engine | Apache-2.0 | written new |
 | `atomos-identityd` | The atomos Identity server: the engine served over HTTP -- the OpenID Connect and OAuth 2.0 endpoints, the login and passkey pages, and Identity's kinds of the management API -- its data in PostgreSQL, its keys from the vault and every change in the ledger | program (the container, Q-377) | Apache-2.0 | written new |
 | `atomos-identity-unix` | atomos Identity's Unix client: Identity's people and groups served to the device's name service as systemd user records over Varlink, a person's password asked of Identity for the device's PAM step, the device's session with Identity for single sign-on, and a person's SSH keys for sshd | program (on each device) | Apache-2.0 | written new |
@@ -231,8 +234,8 @@ no crate but it names an algorithm (§4).
     `read_oauth_pushed_request`, `read_oauth_token_request`,
     `read_oauth_device_request`, `read_oauth_introspection_request`,
     `read_oauth_revocation_request`, `read_oauth_client_metadata`,
-    `read_oauth_client_assertion`, `read_oauth_dpop_proof`,
-    `read_oidc_logout_token`;
+    `read_oauth_client_assertion`, `read_oidc_logout_token` (a reader of
+    DPoP proofs struck 2026-12-29, D-20261229-1822);
   - `atomos_cryptography::jose`: `read_jose_jws`, `read_jose_jwk_set`;
   - `atomos-identity`: `drive_identity_authentication`,
     `drive_identity_enrolment`;
@@ -304,10 +307,17 @@ for HOTP alone, and X.509 chain verification.
   switches that weaken it -- PKCE disabled, RS256 as "legacy cryptography"
   -- are not taken; RS256 itself is Q2's.
 - **What M6.12 adds, and Kanidm lacks:** pushed authorisation requests
-  (RFC 9126), DPoP (RFC 9449), `private_key_jwt` (RFC 7523, OpenID Connect
+  (RFC 9126), `private_key_jwt` (RFC 7523, OpenID Connect
   Core §9), mutual-TLS client authentication and certificate-bound tokens
   (RFC 8705), RP-initiated and back-channel logout (OpenID Connect
-  RP-Initiated Logout 1.0, Back-Channel Logout 1.0).
+  RP-Initiated Logout 1.0, Back-Channel Logout 1.0). **Amended
+  2026-12-29** (D-20261229-1822; the coordinator's answers recorded 18:54): DPoP
+  (RFC 9449) is struck from this list. It came for a key held in a
+  browser, the password manager's web app for phones, which is not built,
+  and no client of atomos needs it: a machine binds its tokens by its
+  certificate (RFC 8705), and a client held to FAPI 2.0's profile is
+  sender-constrained by mutual TLS. A public client without a certificate
+  has its refresh tokens rotated, as RFC 9700's floor allows.
 - **FAPI 2.0's Security Profile is a profile per client**, not of the
   server as a whole: a confidential client registered to it is held to it
   -- `private_key_jwt` or mutual TLS, pushed requests, sender-constrained
@@ -329,16 +339,16 @@ for HOTP alone, and X.509 chain verification.
     stored (decision 0230's `sessions`).
   - Nothing is encrypted as JWE.
 - **Behind the ingress.** Mutual-TLS client authentication (RFC 8705)
-  needs the client's certificate where the token is issued, and a DPoP
-  proof names the URL the client called. So the provider publishes its
+  needs the client's certificate where the token is issued. So the
+  provider publishes its
   mutual-TLS endpoints under a host name of their own
   (`mtls_endpoint_aliases`, RFC 8705 §5) that the ingress passes through
   by SNI without terminating TLS, and `atomos-identityd` terminates that
   TLS itself, with `atomos-cryptography`'s TLS server; every other
-  endpoint is terminated at the ingress, and DPoP's `htu` is checked
-  against the external URL the configuration names, never a forwarded
-  header. M6.15's header stripping stays whole. This is M6.15's and
-  M6.24's to build.
+  endpoint is terminated at the ingress. M6.15's header stripping stays
+  whole. This is M6.15's and M6.24's to build. **Amended 2026-12-29**
+  (D-20261229-1822): with DPoP struck, no proof names the URL the client
+  called, and nothing checks one against the external URL.
 - **Signing keys** come from the vault and rotate with it (Q-489), the JWK
   Set naming the current and the next.
 - **Oracles at stage 3:** the OpenID Foundation's conformance suite (the
@@ -423,8 +433,8 @@ Each test traces to a decision above and names its technique and oracle:
 - **`atomos-oauth`:** each RFC's examples read and written back unchanged
   (specification, round trip); every refusal RFC 9700 asks -- a missing or
   wrong PKCE verifier, a redirect URI that differs by one character, a
-  reused code, a DPoP proof with a wrong `htm`, `htu`, `iat` or `jti`
-  (partition, boundary).
+  reused code (partition, boundary); the DPoP proof's refusals are struck
+  with DPoP (2026-12-29, D-20261229-1822).
 - **`jose` and `one_time`:** RFC 7520's, RFC 7638's, RFC 4226's and RFC
   6238's vectors (specification); at stage 3 the relying parties' Go
   verifiers (differential).

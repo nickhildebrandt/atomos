@@ -445,7 +445,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M5.140: Pooler identity: per-role certificates, pg_hba poolers only
 - M6.10: Identity owns persons, groups, devices, assignments; role catalogue
 - M6.11: Devices as directory objects with compliance status
-- M6.12: OAuth2/OIDC: device flow, private_key_jwt, DPoP, PAR
+- M6.12: OAuth2/OIDC: device flow, private_key_jwt, PAR
 - M6.13: Conditional access: compliant device required
 - M6.14: Unix client: desktop SSO login, TPM keys, offline cache
 - M6.15: Forward auth for Traefik; OIDC for Grafana and k3s API
@@ -983,7 +983,7 @@ Every row of the [roadmap](roadmap.md) of 2026-12-23 that belongs in a project's
 - M17.22: Rings 1 and 2 of watching the plane
 - M17.23: Ring 3: plane watched from the second site
 - M17.24: Absence through topology
-- M17.25: Plane's alert channels: mail relay, Web Push
+- M17.25: Plane's alert channel: the mail relay
 - M17.26: Maintenance as signed acts
 - M17.27: Presence fleet pages
 - M17.31: Running changes census
