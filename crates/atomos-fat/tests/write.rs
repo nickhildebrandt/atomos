@@ -306,8 +306,9 @@ fn every_entry_is_dated_as_firmware_takes_a_date_and_the_same_on_every_volume() 
             dated += 1;
         }
     }
-    // EFI, BOOT, BOOTX64.EFI, Linux and the UKI, and the dots of three.
-    assert_eq!(dated, 11);
+    // The volume's label, EFI, BOOT, BOOTX64.EFI, Linux and the UKI, and
+    // the dots of three.
+    assert_eq!(dated, 12);
     // 1980-01-01: the year from 1980 in the top seven bits, then the month
     // in four and the day in five.
     let date = atomos_fat::entry::DATE;
@@ -907,7 +908,11 @@ fn a_tree_reads_back_as_it_was_written() {
     }
 
     let used = volume.walked();
-    assert_eq!(volume.listed(volume.root).len(), 2, "EFI and README.TXT");
+    assert_eq!(
+        volume.listed(volume.root).len(),
+        3,
+        "the volume's label, EFI and README.TXT"
+    );
     assert_eq!(
         volume.chain(volume.directory("EFI/MANY")).len(),
         2,
@@ -1221,7 +1226,7 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
     // the information sector, both tables and every chain -- reading, never
     // mending (`-n`), on a volume of each sector size.
     for (sector, sectors) in [(Size::Bytes512, SECTORS), (Size::Bytes4096, LARGE_SECTORS)] {
-        let mut image = write_in(
+        let image = write_in(
             &[
                 File {
                     path: "EFI/BOOT/BOOTX64.EFI",
@@ -1236,10 +1241,8 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
             sector,
         )
         .expect("a filesystem");
-        // Labelled as mkfs.fat labels a volume it names nothing: this
-        // writer names one in its boot sector alone, which fsck.fat takes
-        // for a fault of its own kind, not of the sector size.
-        image[71..82].copy_from_slice(b"NO NAME    ");
+        // Judged as written: its label in the boot sector and in the root's
+        // first entry, where fsck.fat looks for it too.
         let at = image_file("fsck", &image);
         let checked = atomos_testkit::run::pinned("/usr/sbin/fsck.fat")
             .args(["-n", "-v"])
@@ -1257,6 +1260,41 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
             "{sector:?}: {said}"
         );
     }
+}
+
+/// Verifies: REQ-BOOT-241. Technique: partition (a labelled volume, one
+/// named nothing). Oracle: specification -- `mkfs.fat`'s form.
+#[test]
+fn a_labelled_volume_names_itself_first_in_its_root_and_one_named_nothing_does_not() {
+    use atomos_fat::entry::Entry;
+    let files = [File {
+        path: "EFI/BOOT/BOOTX64.EFI",
+        contents: b"UKI",
+    }];
+    let labelled = write(&files, SECTORS).expect("a filesystem");
+    let reader =
+        atomos_fat::read::Reader::open(&labelled, 0, labelled.len() as u64).expect("readable");
+    let root = reader.entries(reader.root()).expect("its root");
+    let first = Entry(root[0]);
+    assert!(first.label(), "{:?}", root[0]);
+    assert_eq!(&root[0][..11], b"ATOMOS ESP ");
+    assert_eq!(&labelled[71..82], b"ATOMOS ESP ");
+    assert_eq!(&root[0][20..22], &[0, 0], "no cluster");
+    assert_eq!(&root[0][26..32], &[0; 6], "no cluster and no size");
+    assert!(Entry(root[1]).directory(), "EFI follows it");
+    let nameless = fat::write(
+        &files,
+        small(20_000),
+        &kind_format(atomos_fat::boot::Kind::Fat16, None),
+    )
+    .expect("a volume")
+    .laid()
+    .expect("in memory");
+    let reader =
+        atomos_fat::read::Reader::open(&nameless, 0, nameless.len() as u64).expect("readable");
+    let root = reader.entries(reader.root()).expect("its root");
+    assert!(!Entry(root[0]).label(), "{:?}", root[0]);
+    assert!(Entry(root[0]).directory(), "EFI first");
 }
 
 /// A format of `kind`, its cluster `cluster` or fatgen103's.

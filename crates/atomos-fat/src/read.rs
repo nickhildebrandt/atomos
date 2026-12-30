@@ -676,9 +676,10 @@ mod tests {
             let at = usize::try_from(at).expect("small");
             bytes[at..at + 32].copy_from_slice(&entry::made(name, true, first, 0));
         };
-        // README.TXT takes the root's first entry and the first cluster.
+        // The volume's label takes the root's first entry, README.TXT the
+        // second and the first cluster.
         let first = FIRST_CLUSTER + 1;
-        put(&mut bytes, root + 32, b"DEEP       ", first);
+        put(&mut bytes, root + 64, b"DEEP       ", first);
         for level in 0..depth {
             let here = first + level;
             let up = if level == 0 { 0 } else { here - 1 };
