@@ -21,6 +21,8 @@
 
 #![forbid(unsafe_code)]
 
+use atomos_textdomain::Category;
+
 /// The buttons of a window's title bar: those at its start, and those at
 /// its end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,14 +76,13 @@ impl Direction {
     }
 
     /// The direction of the session's language as GTK 4 reads it from the
-    /// environment: the locale of `LC_ALL`, else of `LC_CTYPE`, else of
-    /// `LANG`, the first of them set and not empty (`setlocale`'s order
-    /// for the category Pango reads its language from).
+    /// environment: the locale of the character type, the category Pango
+    /// reads its language from, by the desktop's one resolver
+    /// ([`atomos_textdomain::locale_of`]: `LC_ALL`, else `LC_CTYPE`, else
+    /// `LANG`, the first of them set and not empty).
     #[must_use]
     pub fn of_environment(variable: impl Fn(&str) -> Option<String>) -> Self {
-        ["LC_ALL", "LC_CTYPE", "LANG"]
-            .into_iter()
-            .find_map(|name| variable(name).filter(|value| !value.is_empty()))
+        atomos_textdomain::locale_of(Category::CharacterType, variable)
             .map_or(Self::LeftToRight, |locale| Self::of_locale(&locale))
     }
 }

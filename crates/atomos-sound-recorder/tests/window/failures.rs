@@ -83,9 +83,9 @@ fn unplayable() {
     let broken = places.recordings().join("Broken.ogg");
     std::fs::write(&broken, b"OggS\0\x02no stream in here\n")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    super::aged(&broken, DAY * 5);
-    made(&places, ".Hidden", 5, DAY * 5);
-    let locked = made(&places, "Locked", 5, DAY * 6);
+    super::aged(&broken, DAY + DAY / 24);
+    made(&places, ".Hidden", 5, DAY + DAY / 24);
+    let locked = made(&places, "Locked", 5, DAY + DAY / 12);
     chmod(&locked, 0o000);
     let window = listed(&places, super::TONE, 5);
     drained();

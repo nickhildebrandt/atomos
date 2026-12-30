@@ -60,13 +60,16 @@ atomos-journal = { workspace = true }
 atomos-microphones = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
-# The model: clock, ages, names, profiles, waveforms and the states of
+# The model: clock, names, profiles, waveforms and the states of
 # recording and playback, without a screen.
 atomos-sound-recorder-model = { workspace = true }
 # A waveform's cache replaced whole, the one way
 # (atomos_syscall_process::replacement::replace), and moved with its
 # recording.
 atomos-syscall-process = { workspace = true }
+# The desktop's one scheme of ages, which a row dates its recording by, and
+# its one span in words, a position's accessible value (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # Capture, playback, the level meter and the decoder of the waveforms.
@@ -75,8 +78,8 @@ gstreamer = { workspace = true }
 # plugin missing.
 gstreamer-pbutils = { workspace = true }
 gtk = { workspace = true }
-# The calendar days between a recording's local date and today's, as the
-# one time home of atomos counts them (decision 0107).
+# The instant a recording was made and the machine's zone, which its age is
+# counted in (D5).
 jiff = { workspace = true }
 thiserror = { workspace = true }
 

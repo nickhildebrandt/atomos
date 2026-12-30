@@ -28,6 +28,7 @@ use atomos_text_editor_model::session::{
 };
 use atomos_text_editor_model::weight::{self, Weight};
 use atomos_text_editor_model::{arguments::Target, editing, encoding, title};
+use atomos_textdomain::Category;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
@@ -2310,15 +2311,15 @@ fn unwritable(info: &gio::FileInfo) -> bool {
             && !info.boolean(gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE))
 }
 
-/// The locale the person's text is written in, as POSIX names the one of
-/// a character's type: `LC_ALL`, else `LC_CTYPE`, else `LANG`, the first
-/// set and not empty.
+/// The locale the person's text is written in, the one of a character's
+/// type, by the desktop's one resolver ([`atomos_textdomain::locale_of`]:
+/// `LC_ALL`, else `LC_CTYPE`, else `LANG`, the first set and not empty);
+/// empty where none is.
 fn locale() -> String {
-    ["LC_ALL", "LC_CTYPE", "LANG"]
-        .into_iter()
-        .filter_map(std::env::var_os)
-        .find(|value| !value.is_empty())
-        .map_or_default(|value| value.to_string_lossy().into_owned())
+    atomos_textdomain::locale_of(Category::CharacterType, |name| {
+        std::env::var_os(name).map(|value| value.to_string_lossy().into_owned())
+    })
+    .unwrap_or_default()
 }
 
 /// How the file at `path` is read, decided by a look at it on GIO's pool
