@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! `atomos-node`: the agent every machine runs (Q-366). `atomos-node
-//! ship-journal` ships the machine's journal ([`atomos_node::program`]) and
-//! `atomos-node ship-metrics` the metrics of atomos's own programs
-//! ([`atomos_node::sampling`]), each as its unit runs it;
-//! `atomos-node observe-isolation` observes the networks the machine is a
-//! client of whose provider keeps their clients apart, as its unit runs it
-//! ([`atomos_node::isolation::program`]), and `atomos-node observe-overlap`
-//! the ways out a lease numbers into what a tunnel carries
+//! ship-journal` ships the machine's journal, and `atomos-node
+//! ship-security` its security events to the project's security receiver
+//! ([`atomos_node::program`]), and `atomos-node ship-metrics` the metrics
+//! of atomos's own programs ([`atomos_node::sampling`]), each as its unit
+//! runs it; `atomos-node observe-isolation` observes the networks the
+//! machine is a client of whose provider keeps their clients apart, as its
+//! unit runs it ([`atomos_node::isolation::program`]), and `atomos-node
+//! observe-overlap` the ways out a lease numbers into what a tunnel carries
 //! ([`atomos_node::overlap::program`]); on a member of a site's cluster,
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
 //! and `atomos-node cluster-join` says how k3s joins, and `atomos-node
@@ -50,18 +51,22 @@ fn main() -> ExitCode {
 fn run(invocation: &Invocation) -> ExitCode {
     match role(invocation) {
         None => ExitCode::from(COMMAND_LINE.usage),
-        Some(Role::ShipJournal) => match source() {
-            Ok(checked) => atomos_node::program::ship_journal(
-                &atomos_node::program::Context::of_the_process(),
+        Some(Role::Ship(selection)) => match source() {
+            Ok(checked) => atomos_node::program::ship(
+                &atomos_node::program::Context::of_the_process(selection),
                 &mut atomos_journal::Process,
                 None,
                 checked,
             ),
             Err(failed) => failed,
         },
+        // The metrics go where the journal goes: its receiver, its
+        // settings.
         Some(Role::ShipMetrics) => match source() {
             Ok(checked) => atomos_node::sampling::ship_metrics(
-                &atomos_node::program::Context::of_the_process(),
+                &atomos_node::program::Context::of_the_process(
+                    atomos_node::selection::Selection::Journal,
+                ),
                 &mut atomos_journal::Process,
                 None,
                 checked,
