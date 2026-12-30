@@ -197,21 +197,26 @@ fn run() -> Result<Infallible, Error> {
     )
 }
 
-/// The loop itself, timed by `clock`: the machine's monotonic clock in the
-/// service; in a test, a clock of the test's own, which stands still until
-/// the test moves it on -- a minute of the service's is then as long as the
-/// test takes to say it is over, rather than a minute of the machine's.
+/// The loop itself, timed by `clock`, read once a turn ([`Record::turn`]):
+/// the machine's monotonic clock in the service; in a test, a clock of the
+/// test's own, which stands still until the test moves it on -- a minute of
+/// the service's is then as long as the test takes to say it is over, rather
+/// than a minute of the machine's.
 fn serve(
     settings: &Settings,
     mut keeper: Keeper,
     clock: &dyn Fn() -> Instant,
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Infallible, Error> {
-    let watch = match &settings.source {
-        Source::Interface(_) => {
-            Some(address::Watch::new().map_err(|why| Error::Unwatched { why })?)
-        }
-        Source::Asked { .. } => None,
+    // What the loop waits on between looks, and for how long at most: an
+    // interface's announcements, its next look ten minutes on; an asked
+    // service's own period. One pairing, made in one place.
+    let (watch, longest) = match &settings.source {
+        Source::Interface(_) => (
+            Some(address::Watch::new().map_err(|why| Error::Unwatched { why })?),
+            RECHECK,
+        ),
+        Source::Asked { every, .. } => (None, *every),
     };
     let client = client(settings);
     let mut record = Record::default();
@@ -220,33 +225,29 @@ fn serve(
         domain: &settings.domain,
     };
     loop {
-        record.looked(
+        let patience = record.turn(
             learn(&settings.source, &client),
             kept,
-            clock(),
+            clock,
+            longest,
             &mut |address| keeper.keep(&settings.domain, address, &client),
             journal,
         );
-        match (&settings.source, &watch) {
-            (Source::Interface(_), Some(watch)) => {
+        match &watch {
+            Some(watch) => {
                 watch
-                    .wait(
-                        record
-                            .patience(clock(), RECHECK)
-                            .max(Duration::from_secs(1)),
-                    )
+                    .wait(patience.max(Duration::from_secs(1)))
                     .map_err(|why| Error::Unwaited { why })?;
             }
-            (Source::Asked { every, .. }, _) => {
+            None => {
                 #[expect(
                     clippy::disallowed_methods,
                     reason = "an address asked of a service outside is asked again after its \
                               period, or the provider's retry, whichever is sooner: no event \
                               on this machine says the address seen from outside changed"
                 )]
-                std::thread::sleep(record.patience(clock(), *every));
+                std::thread::sleep(patience);
             }
-            (Source::Interface(_), None) => unreachable!("an interface is watched"),
         }
     }
 }
@@ -280,6 +281,30 @@ enum Seen {
 type Keep<'a> = dyn FnMut(Ipv4Addr) -> Result<Outcome, Error> + 'a;
 
 impl Record {
+    /// One turn of the loop: a look at what was `learned`, at one reading of
+    /// `clock` taken once it was learned, and how long the loop then waits,
+    /// `longest` at most. The reading comes after the learning, so that an
+    /// address is never judged at a time before it was there; the look and
+    /// its wait are reckoned at that same instant. Reckoned at a second
+    /// reading, a look a moment short of an update's time, whose wait was
+    /// reckoned a moment past it, waited `longest` -- ten minutes on an
+    /// interface -- for an update that fell due at once: a thread put aside
+    /// between the two readings, as on a loaded machine, was enough (the
+    /// namespace test's red of 2026-12-29).
+    fn turn(
+        &mut self,
+        learned: Result<Option<Ipv4Addr>, Error>,
+        kept: Kept<'_>,
+        clock: &dyn Fn() -> Instant,
+        longest: Duration,
+        keep: &mut Keep<'_>,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Duration {
+        let now = clock();
+        self.looked(learned, kept, now, keep, journal);
+        self.patience(now, longest)
+    }
+
     /// How long the loop waits after a look at `now`: until the provider may
     /// be asked again, where that is still to come, and `longest` at most --
     /// the loop wakes for an update that falls due rather than for its next
@@ -730,6 +755,60 @@ mod tests {
             (Some(NEXT), 2, None)
         );
         assert_eq!(record.patience(now + SPACING, RECHECK), RECHECK);
+    }
+
+    /// A turn reckons its wait from the instant it looked at, however far
+    /// the clock has moved on when the wait begins -- the loop's thread put
+    /// aside under load. The clock here moves a second on at each reading,
+    /// and the turn looks a second short of the spacing's end: it waits that
+    /// second, and the next turn keeps the address. Reckoned at a second
+    /// reading, the wait would begin with the update due and be the whole of
+    /// the longest (boundary value: the spacing's end one reading away; the
+    /// oracle is the wait and the provider's count).
+    #[test]
+    fn a_turn_just_short_of_an_update_waits_for_it_however_the_clock_moves_on() {
+        let source = source();
+        let kept = Kept {
+            source: &source,
+            domain: "home.example.org",
+        };
+        let (mut keep, asked) = provider(vec![Ok(Outcome::Kept), Ok(Outcome::Kept)]);
+        let (mut record, mut heard, now) =
+            (Record::default(), Recording::default(), Instant::now());
+        record.looked(Ok(Some(PUBLIC)), kept, now, &mut keep, &mut heard);
+        record.looked(Ok(Some(NEXT)), kept, now, &mut keep, &mut heard);
+        assert_eq!(record.not_before, Some(now + SPACING));
+        let readings = std::cell::Cell::new(0_u32);
+        let short = now
+            + SPACING
+                .checked_sub(Duration::from_secs(1))
+                .expect("a spacing longer than a second");
+        let moving = || {
+            let read = readings.get();
+            readings.set(read + 1);
+            short + Duration::from_secs(read.into())
+        };
+        let wait = record.turn(
+            Ok(Some(NEXT)),
+            kept,
+            &moving,
+            RECHECK,
+            &mut keep,
+            &mut heard,
+        );
+        assert_eq!((wait, asked.get()), (Duration::from_secs(1), 1));
+        let wait = record.turn(
+            Ok(Some(NEXT)),
+            kept,
+            &moving,
+            RECHECK,
+            &mut keep,
+            &mut heard,
+        );
+        assert_eq!(
+            (wait, asked.get(), record.address),
+            (RECHECK, 2, Some(NEXT))
+        );
     }
 
     /// An address that changes within the spacing and comes back to the
