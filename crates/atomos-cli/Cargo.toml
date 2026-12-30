@@ -464,6 +464,10 @@ atomos-synthetic = { workspace = true }
 # The crashes of a power cut, injected at each step of the project's
 # name written by the one replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
+# What a test hands a machine, packed on the host and unpacked in it,
+# its name and its bounds read by both sides from one place: the tests'
+# alone, which hold the packed file's name to the prober's (§5d rule 3).
+atomos-test-handed = { workspace = true }
 # The harness of the `harness = false` target that boots the pairwise
 # variants, a test each, made from their rows as it runs (decision 0104,
 # roadmap M3.224): a development dependency only (§5d rule 3).

@@ -981,6 +981,36 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-275.
+    /// Technique: syntax -- one line of each file the watch keeps, in the
+    /// quoted form the router's state holds since 2026-12-31 01:35 (the
+    /// job green on d2e9486d5de), read as the moved readers read it: the
+    /// program of its own reads the state the driver's watch wrote.
+    #[test]
+    fn the_state_the_router_keeps_reads_in_its_quoted_form() {
+        let items = read(
+            "2026-12-30\t2027-01-06\t2027-01-20\troutine\topened\tcrates/atomos-json\t\
+             crates.io serde\t1.0.229\t\"serde 1.0.229 is out; serde follows 1.0.228\"\n",
+        )
+        .expect("an item");
+        let (key, item) = items.first_key_value().expect("one item");
+        assert_eq!(
+            (
+                key.directory.as_str(),
+                key.upstream.as_str(),
+                key.release.as_str()
+            ),
+            ("crates/atomos-json", "crates.io serde", "1.0.229")
+        );
+        assert_eq!(item.what, "serde 1.0.229 is out; serde follows 1.0.228");
+        assert_eq!(
+            read_readings("2026-12-31\t\"crates.io serde\"\n"),
+            Ok([("crates.io serde".to_owned(), date(2026, 12, 31))]
+                .into_iter()
+                .collect())
+        );
+    }
+
     /// Verifies: REQ-DEP-274.
     /// Technique: boundary -- a source read today; one unread within its
     /// lifetime, at its end, past it; one never read; the days kept.

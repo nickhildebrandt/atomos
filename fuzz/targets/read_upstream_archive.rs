@@ -4,7 +4,7 @@
 //!
 //! An upstream's archive as the upstream watch reads it (§7: every parser
 //! boundary; C-FUZZ-2, its outermost reader of a download):
-//! `atomos_ci::watch::archive::read`, a crate's `.crate` -- gzip, the tar
+//! `atomos_watch::archive::read`, a crate's `.crate` -- gzip, the tar
 //! under it, every file below the crate's one directory -- and a Git
 //! revision's archive, a tar of files from the root, each member's kind,
 //! name and bytes, within the watch's bounds. The bytes come from
@@ -25,7 +25,7 @@
 //! length its form carries, so that the reader reaches the members past
 //! them. The input as it came is read too, unchanged, both ways.
 
-use atomos_ci::watch::archive::{Packing, read};
+use atomos_watch::archive::{Packing, read};
 use atomos_fuzz::framing;
 
 /// The crate's packing the target reads a `.crate` in.

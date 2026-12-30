@@ -47,7 +47,7 @@ pub enum Unreadable {
         /// The line, from one.
         line: usize,
         /// Why, never by what it held (CONTRIBUTING §6).
-        why: crate::json::Unparsed,
+        why: atomos_ci::json::Unparsed,
     },
     /// A line of an index entry names another crate.
     #[error("line {line} is an entry of another crate")]
@@ -127,7 +127,7 @@ pub fn index(name: &str, bytes: &[u8]) -> Result<Vec<Entry>, Unreadable> {
         }
         let read: Line = atomos_json::from_str(line).map_err(|error| Unreadable::Entry {
             line: number + 1,
-            why: crate::json::Unparsed::of(&error),
+            why: atomos_ci::json::Unparsed::of(&error),
         })?;
         if folded(&read.name) != folded(name) {
             return Err(Unreadable::Another { line: number + 1 });

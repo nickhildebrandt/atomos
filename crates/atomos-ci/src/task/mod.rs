@@ -147,6 +147,7 @@
 //!   and `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
 //!   the product the driver does not.
 
+mod claims;
 mod readiness;
 
 use std::ffi::OsString;
@@ -291,7 +292,7 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
         crate::pdf_corpus::NAME => crate::pdf_corpus::main(rest, &Program::cargo(), output),
-        "claims" => crate::claims::main(rest, output),
+        "claims" => claims::claims(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),
         "deadlines" => deadlines(rest, output),

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-10 · **Status:** accepted 2026-12-10, under Q-339 (item 4
 of [code-structure.md](../planning/code-structure.md)'s "Decided under
-Q-339"); amended 2026-12-24 and 2026-12-27 (below) · **Paragraphs:** §4,
+Q-339"); amended 2026-12-24, 2026-12-27 and 2026-12-31 (the coordinator; below) · **Paragraphs:** §4,
 §5d rules 31 and 52, §10 · finding S27, slice 8; archreview-r1 A9
 
 ## Context
@@ -162,7 +162,14 @@ programs an image ships, against [decision
   test kits, the CI's driver and the manual's build (`atomos-testkit`,
   `atomos-desktop-testkit`, `atomos-ci`, `atomos-xtask`,
   `atomos-manual-build`, whose mdBook driver builds it in), which no image
-  ships. A development
+  ships. *Amended 2026-12-31 (the coordinator):* the upstream watch,
+  moved out of `atomos-ci` into `atomos-watch` so that the build program
+  links no C library but OpenSSL ([0200](0200-the-ci-in-rust.md)), links
+  the driver's library and with it `tempfile`; it is the CI's as before
+  and never shipped, and joins them. That they are never shipped is a
+  fact the same job holds, not a leave: no row of the release set
+  (`crates/atomos-epoch/data/release-set.tsv`) but a tool's the release is
+  made with names one of them. A development
   dependency, which only a member's tests build, passes.
 - **`tempfile`'s `persist` and `persist_noclobber` are refused by clippy**
   beside `std::fs::rename`: in a test, a file is laid by

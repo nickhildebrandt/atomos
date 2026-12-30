@@ -322,6 +322,9 @@ pub struct Tool {
     pub stages: Vec<Stage>,
     /// The stages as the list writes them.
     pub written: String,
+    /// The file that uses it, as the list writes it: a path, and the word
+    /// it names there in parentheses where it names one.
+    pub used_by: String,
     /// Why it is needed.
     pub why: String,
 }
@@ -473,7 +476,7 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
             line: row.line,
             why,
         };
-        let [kind, name, version, stages, _used_by, why] = &row.values;
+        let [kind, name, version, stages, used_by, why] = &row.values;
         let kind = Kind::ALL
             .into_iter()
             .find(|known| known.word() == *kind)
@@ -526,6 +529,7 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
             version,
             stages: needed,
             written: (*stages).to_owned(),
+            used_by: (*used_by).to_owned(),
             why: (*why).to_owned(),
         });
     }

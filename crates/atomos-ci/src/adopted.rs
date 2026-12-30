@@ -35,7 +35,7 @@
 //!   followed at a Git commit is a line `NOTE`: no advisory database names
 //!   a commit, so it is judged by the release it names as published nearest
 //!   below the commit, or not at all where it names none, and the upstream
-//!   watch reads its repository for what came after ([`crate::watch`]);
+//!   watch reads its repository for what came after (`atomos-watch`, a program of its own);
 //! - `cargo xtask adopted advisories <root> <report.json>`: cargo audit's
 //!   report on that lock. A vulnerability or an unsound advisory against a
 //!   release the code is judged by fails, unless a row of
@@ -62,7 +62,7 @@
 //!
 //! Nothing here asks the network: the same tree, read against the same
 //! snapshot, has the same verdict on any day. A newer upstream release is a
-//! dated work item of the scheduled upstream watch ([`crate::watch`]),
+//! dated work item of the scheduled upstream watch (`atomos-watch`, a program of its own),
 //! never a failure of the tree. The status: 0 nothing failed, 1 a `FAIL` line said,
 //! 2 what is judged could not be read, 3 a usage error.
 

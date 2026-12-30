@@ -121,7 +121,8 @@ fn the_effect_stage_counts_the_claims_its_tests_judged_and_fails_a_test_that_kep
 // said (decision 0200), for the claims job too.
 // Technique: equivalence partitioning of a misused command line -- no
 // verb, no records, no count, an empty directory's name, a count that is
-// no number. Oracle: the driver's rule: exit 3 and its usage.
+// no number. Oracle: the driver's rule: exit 3 and its usage, as the
+// command the person typed.
 #[test]
 fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
     for arguments in [
@@ -134,7 +135,8 @@ fn a_misused_claims_command_line_ends_in_three_saying_its_use() {
         let said = claims(arguments);
         assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
         assert!(
-            said.errors.contains("usage: cargo xtask <task>"),
+            said.errors
+                .contains("usage: cargo xtask claims counted <records> <ran>"),
             "{said:?}"
         );
     }

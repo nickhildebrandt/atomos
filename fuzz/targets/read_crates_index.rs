@@ -2,7 +2,7 @@
 
 //! A crate's entries in crates.io's sparse index, as the upstream watch
 //! reads them for the releases after the one a crate follows or a lock
-//! pins (`atomos_ci::watch::feeds::index`; roadmap M24.9; §7: every parser
+//! pins (`atomos_watch::feeds::index`; roadmap M24.9; §7: every parser
 //! boundary).
 //!
 //! The reader answers or refuses, never panics, and stops. What it answers
@@ -14,7 +14,7 @@
 //! Checksums: none.
 
 fn exercise(data: &[u8]) {
-    let Ok(entries) = atomos_ci::watch::feeds::index("lib", data) else {
+    let Ok(entries) = atomos_watch::feeds::index("lib", data) else {
         return;
     };
     let lines = data

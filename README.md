@@ -135,12 +135,13 @@ file must report `OK`; otherwise do not install it. Each release's
 ## Build from source
 
 On a Debian 13 machine, install Git, a C toolchain, rustup and OpenSSL's
-headers -- the tasks of the checkout link it -- and fetch the source:
+development files -- the checkout's build program links OpenSSL and no
+other C library -- and fetch the source:
 
 <!-- debian-13: source -->
 ```sh
 sudo apt update
-sudo apt install git build-essential rustup
+sudo apt install git build-essential rustup libssl-dev
 git clone https://github.com/nickhildebrandt/atomos.git
 cd atomos
 ```
