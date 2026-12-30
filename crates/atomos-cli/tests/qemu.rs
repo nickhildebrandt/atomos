@@ -487,6 +487,11 @@ mod stop_words;
 // claims it cannot hold.
 #[path = "qemu/without_settings.rs"]
 mod without_settings;
+// A round its daemon held open as the test cut the machine's power: the
+// test's own end by the word its record keeps, and red without it
+// (`atomos_test_answer::lost`, decision 0277 as amended 2026-12-29).
+#[path = "qemu/ended.rs"]
+mod ended;
 
 // The atomos Network Manager's preview: a router whose links it owns,
 // every claim held, a card come late made on the kernel's announcement
