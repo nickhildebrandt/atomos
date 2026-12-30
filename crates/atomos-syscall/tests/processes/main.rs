@@ -27,6 +27,7 @@
 
 mod adversarial;
 mod io;
+mod job;
 mod mount;
 mod net;
 mod packet;
@@ -39,9 +40,11 @@ mod time;
 mod wire;
 
 /// Each topic's tests and child parts, as its module lists them.
-const TOPICS: [(&[Test], &[Part]); 11] = [
+const TOPICS: [(&[Test], &[Part]); 13] = [
     (adversarial::TESTS, adversarial::PARTS),
     (io::TESTS, io::PARTS),
+    (job::TESTS, job::PARTS),
+    (job_started::TESTS, job_started::PARTS),
     (mount::TESTS, mount::PARTS),
     (net::TESTS, net::PARTS),
     (packet::TESTS, packet::PARTS),
@@ -62,7 +65,8 @@ use std::process::ExitCode;
 use atomos_error::said;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{ChildStatus, waitid_pidfd};
-use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
+use atomos_syscall::signal::SignalSet;
+use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::WaitIdOptions;
 use atomos_test_harness::{Failed, Threads, Trial};
@@ -247,8 +251,15 @@ pub(crate) fn ran(part: &str, start: Start<'_>) -> Result<Ended, Failed> {
         clippy::disallowed_methods,
         reason = "the test's child, this program started anew with the descriptors it maps and nothing else (ci/owners.tsv)"
     )]
-    let process = pidfd_spawn(path, &arguments, &environment, &descriptors)
-        .map_err(|error| format!("the child could not be started: {}", said(&error)))?;
+    let process = pidfd_spawn(
+        path,
+        &arguments,
+        &environment,
+        &descriptors,
+        ProcessGroup::Inherited,
+        SignalSet::empty(),
+    )
+    .map_err(|error| format!("the child could not be started: {}", said(&error)))?;
     drop(descriptors);
     drop((null, error_writer));
     let status = waited(&process)?;
@@ -358,4 +369,348 @@ fn main() -> ExitCode {
         .map(|test| Trial::test(test.name, test.body))
         .collect();
     atomos_test_harness::main(Threads::Asked, |_| trials)
+}
+
+/// A shell's job started by `pidfd_spawn` (roadmap M24.63): a job in a
+/// process group of its own, in the foreground of its terminal or in the
+/// background, stopped from the terminal and continued, its next process
+/// joined to its group; and the signals a starter keeps ignored. These
+/// tests stand in this file rather than with the job's others in `job.rs`,
+/// as `ci/owners.tsv`'s row of `atomos_syscall::spawn::pidfd_spawn` names
+/// this file of the crate's tests and no other: a further file in the row
+/// would be a further grant.
+mod job_started {
+    use std::io::{BufRead as _, BufReader, Read as _};
+    use std::os::fd::{AsFd as _, OwnedFd};
+
+    use atomos_error::said;
+    use atomos_syscall::process::{pidfd_getpid, setsid};
+    use atomos_syscall::pseudo_terminal;
+    use atomos_syscall::signal::SignalSet;
+    use atomos_syscall::spawn::{Descriptor, ProcessGroup, pidfd_spawn};
+    use atomos_syscall_process::process::{
+        Pid, Signal, SignalAction, WaitId, WaitIdOptions, WaitStatus, getpgrp, kill_process_group,
+        note_signals, noted_signal, set_signal_action,
+    };
+    use atomos_syscall_process::termios::{tcgetpgrp, tcgetsid, tcsetpgrp};
+    use atomos_test_harness::Failed;
+
+    use crate::job::{failed, typed};
+    use crate::{Part, Start, Test, check, ran};
+
+    /// The topic's tests.
+    pub(crate) const TESTS: &[Test] = &[
+        Test {
+            name: "a_job_is_started_in_a_group_of_its_own_given_the_terminal_stopped_and_continued",
+            body: a_job_is_started_in_a_group_of_its_own_given_the_terminal_stopped_and_continued,
+        },
+        Test {
+            name: "a_signal_ignored_and_named_stays_ignored_in_the_child_and_no_other",
+            body: a_signal_ignored_and_named_stays_ignored_in_the_child_and_no_other,
+        },
+    ];
+
+    /// The topic's child parts.
+    pub(crate) const PARTS: &[Part] = &[
+        Part {
+            name: "job_controlled",
+            run: job_controlled,
+        },
+        Part {
+            name: "kept_ignored",
+            run: kept_ignored,
+        },
+    ];
+
+    /// The process group and the terminal's foreground group of the process
+    /// `pid`, fields 5 and 8 of its `/proc/<pid>/stat` (proc(5)).
+    fn groups_of(pid: Pid) -> Result<(String, String), String> {
+        let stat = std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero()))
+            .map_err(|error| format!("its stat: {}", said(&error)))?;
+        // The fields after the command's name, which is in parentheses, from
+        // the third, the state, on.
+        let fields: Vec<&str> = stat
+            .rsplit_once(") ")
+            .map_or_else(Vec::new, |(_, rest)| rest.split(' ').collect());
+        match (fields.get(2), fields.get(5)) {
+            (Some(group), Some(foreground)) => Ok(((*group).to_owned(), (*foreground).to_owned())),
+            _ => Err(format!("no groups in {stat}")),
+        }
+    }
+
+    /// What became of the child `process` names, once it is in a state
+    /// `options` asks.
+    fn changed(process: &OwnedFd, options: WaitIdOptions) -> Result<WaitStatus, String> {
+        atomos_syscall_process::process::waitid(WaitId::Pidfd(process.as_fd()), options)
+            .map_err(failed("a wait"))?
+            .map(|waited| waited.status)
+            .ok_or_else(|| "no child in the state asked".to_owned())
+    }
+
+    /// `/bin/cat` started with `terminal` as its input and `output` as its
+    /// output, in the process group `group` says.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the job a shell starts, the starter's process group and foreground under test (ci/owners.tsv)"
+    )]
+    fn cat(
+        terminal: &std::fs::File,
+        output: &std::io::PipeWriter,
+        group: ProcessGroup<'_>,
+    ) -> Result<OwnedFd, String> {
+        pidfd_spawn(
+            c"/bin/cat",
+            &[c"cat"],
+            &[],
+            &[
+                Descriptor {
+                    source: terminal.as_fd(),
+                    number: 0,
+                },
+                Descriptor {
+                    source: output.as_fd(),
+                    number: 1,
+                },
+            ],
+            group,
+            SignalSet::empty(),
+        )
+        .map_err(failed("cat started"))
+    }
+
+    /// Verifies: REQ-SYSCALL-125, M24.63 (a job's process group and the terminal's foreground,
+    /// set in the child by the starter; the stop/continue wait; `tcsetpgrp`
+    /// and `SIGTTOU` ignored as a shell takes its terminal back). Technique:
+    /// state transition -- a background job's read, a foreground job's read,
+    /// its suspension from the terminal, the terminal taken back, the job
+    /// continued in the background and in the foreground, a next process
+    /// joined, the job ended. Oracle: `/proc/<pid>/stat`'s group and
+    /// foreground group (proc(5)); wait(2)'s stopped and continued children;
+    /// termios(3): a background group's read is sent `SIGTTIN`, the suspend
+    /// character `SIGTSTP` to the foreground group.
+    fn a_job_is_started_in_a_group_of_its_own_given_the_terminal_stopped_and_continued()
+    -> Result<(), Failed> {
+        ran("job_controlled", Start::bare())?.passed()
+    }
+
+    /// A job started in the background of `side`, the terminal of `shell`'s
+    /// session: its read stops it, by `SIGTTIN`, and it is ended.
+    fn a_background_read_stops_its_job(
+        side: &std::fs::File,
+        writer: &std::io::PipeWriter,
+        shell: Pid,
+    ) -> Result<(), String> {
+        // In the background: its read of the terminal stops it.
+        let background = cat(side, writer, ProcessGroup::Own { foreground: None })?;
+        let pid = pidfd_getpid(&background).map_err(failed("its ID"))?;
+        let (group, foreground) = groups_of(pid)?;
+        check(group == pid.as_raw_nonzero().to_string(), || {
+            format!("a group of its own: {group}")
+        })?;
+        check(foreground == shell.as_raw_nonzero().to_string(), || {
+            format!("the shell keeps the foreground: {foreground}")
+        })?;
+        let stopped = changed(&background, WaitIdOptions::STOPPED)?;
+        check(stopped == WaitStatus::Stopped(Signal::TTIN), || {
+            format!("a background read: {stopped:?}")
+        })?;
+        kill_process_group(pid, Signal::KILL).map_err(failed("killed"))?;
+        let ended = changed(&background, WaitIdOptions::EXITED)?;
+        check(ended == WaitStatus::Killed(Signal::KILL), || {
+            format!("killed: {ended:?}")
+        })
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the next process of a job, joined to its group (ci/owners.tsv)"
+    )]
+    fn job_controlled() -> Result<(), String> {
+        let leader = setsid().map_err(failed("a session"))?;
+        let terminal = pseudo_terminal::open().map_err(failed("a pseudo-terminal"))?;
+        // Opened by a session's leader that has none: its controlling terminal.
+        let side = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(terminal.path())
+            .map_err(|error| format!("the terminal: {}", said(&error)))?;
+        check(tcgetsid(&side) == Ok(leader), || {
+            "the terminal controls the session".to_owned()
+        })?;
+        let own = getpgrp().map_err(failed("this group"))?;
+        check(tcgetpgrp(&side) == Ok(Some(own)), || {
+            "the session's leader is in the foreground".to_owned()
+        })?;
+        // The shell takes its terminal back from a background group.
+        set_signal_action(Signal::TTOU, SignalAction::Ignore).map_err(failed("SIGTTOU ignored"))?;
+        let (reader, writer) =
+            std::io::pipe().map_err(|error| format!("a pipe: {}", said(&error)))?;
+        let mut reader = BufReader::new(reader);
+
+        a_background_read_stops_its_job(&side, &writer, own)?;
+
+        // In the foreground: it reads what is typed.
+        let job = cat(
+            &side,
+            &writer,
+            ProcessGroup::Own {
+                foreground: Some(side.as_fd()),
+            },
+        )?;
+        let pid = pidfd_getpid(&job).map_err(failed("its ID"))?;
+        let leads = pid.as_raw_nonzero().to_string();
+        check(groups_of(pid)? == (leads.clone(), leads.clone()), || {
+            "its own group in the foreground".to_owned()
+        })?;
+        check(tcgetpgrp(&side) == Ok(Some(pid)), || {
+            "the terminal's foreground is the job's".to_owned()
+        })?;
+        let mut line = String::new();
+        typed(&terminal.controller, b"typed\n")?;
+        reader
+            .read_line(&mut line)
+            .map_err(|error| format!("its output: {}", said(&error)))?;
+        check(line == "typed\n", || format!("it read: {line:?}"))?;
+
+        // The suspend character stops it; the shell takes the terminal back.
+        typed(&terminal.controller, b"\x1a")?;
+        let stopped = changed(&job, WaitIdOptions::STOPPED | WaitIdOptions::CONTINUED)?;
+        check(stopped == WaitStatus::Stopped(Signal::TSTP), || {
+            format!("suspended: {stopped:?}")
+        })?;
+        tcsetpgrp(&side, own).map_err(failed("the terminal taken back"))?;
+        check(tcgetpgrp(&side) == Ok(Some(own)), || {
+            "the shell in the foreground again".to_owned()
+        })?;
+
+        // Continued in the background, it reads and is stopped again: told
+        // continued first, unless the stop came before the wait, which then
+        // tells the stop alone (wait(2)).
+        kill_process_group(pid, Signal::CONT).map_err(failed("continued"))?;
+        loop {
+            match changed(&job, WaitIdOptions::STOPPED | WaitIdOptions::CONTINUED)? {
+                WaitStatus::Continued => {}
+                WaitStatus::Stopped(Signal::TTIN) => break,
+                other => return Err(format!("a background read: {other:?}")),
+            }
+        }
+
+        // Given the terminal and continued, it is told continued and reads.
+        tcsetpgrp(&side, pid).map_err(failed("the terminal given"))?;
+        kill_process_group(pid, Signal::CONT).map_err(failed("continued"))?;
+        let continued = changed(&job, WaitIdOptions::CONTINUED)?;
+        check(continued == WaitStatus::Continued, || {
+            format!("continued: {continued:?}")
+        })?;
+        typed(&terminal.controller, b"again\n")?;
+        line.clear();
+        reader
+            .read_line(&mut line)
+            .map_err(|error| format!("its output: {}", said(&error)))?;
+        check(line == "again\n", || format!("it read: {line:?}"))?;
+
+        // A next process joins its group.
+        let next = pidfd_spawn(
+            c"/bin/sleep",
+            &[c"sleep", c"60"],
+            &[],
+            &[],
+            ProcessGroup::Joined {
+                group: pid,
+                foreground: None,
+            },
+            SignalSet::empty(),
+        )
+        .map_err(failed("sleep started"))?;
+        let next_pid = pidfd_getpid(&next).map_err(failed("its ID"))?;
+        let (group, _) = groups_of(next_pid)?;
+        check(group == leads, || format!("the job's group: {group}"))?;
+
+        // The job ended whole; the shell takes its terminal back.
+        kill_process_group(pid, Signal::TERM).map_err(failed("ended"))?;
+        for process in [&job, &next] {
+            let ended = changed(process, WaitIdOptions::EXITED)?;
+            check(ended == WaitStatus::Killed(Signal::TERM), || {
+                format!("ended: {ended:?}")
+            })?;
+        }
+        tcsetpgrp(&side, own).map_err(failed("the terminal taken back"))?;
+
+        // The terminal's controlling side closed hangs it up: its session's
+        // leader, the shell, is sent `SIGHUP` (credentials(7)), here noted.
+        note_signals(&[Signal::HUP]).map_err(failed("SIGHUP noted"))?;
+        drop(side);
+        drop(terminal);
+        check(noted_signal() == Some(Signal::HUP), || {
+            format!("the hang-up: {:?}", noted_signal())
+        })
+    }
+
+    /// Verifies: REQ-SYSCALL-125, M24.63 (the starter's signals kept ignored). Technique:
+    /// equivalence partition -- `SIGHUP` ignored in the parent and named,
+    /// ignored and not named, and `SIGTERM` named but at its default in the
+    /// parent; `SIGPIPE`, which the standard library ignores, never named.
+    /// Oracle: POSIX XCU 2.12 and `posix_spawn(3)`'s `POSIX_SPAWN_SETSIGDEF`;
+    /// `SigIgn` of the child's `/proc/self/status` (proc(5)), read by `cat` as
+    /// a black box.
+    fn a_signal_ignored_and_named_stays_ignored_in_the_child_and_no_other() -> Result<(), Failed> {
+        ran("kept_ignored", Start::bare())?.passed()
+    }
+
+    /// The signals `/bin/cat` ignores, started with `kept` kept ignored: the
+    /// `SigIgn` mask of its `/proc/self/status`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "pidfd_spawn, the starter whose signals kept ignored are under test (ci/owners.tsv)"
+    )]
+    fn ignored_by_a_child(kept: SignalSet) -> Result<u64, String> {
+        let (mut reader, writer) =
+            std::io::pipe().map_err(|error| format!("a pipe: {}", said(&error)))?;
+        let child = pidfd_spawn(
+            c"/bin/cat",
+            &[c"cat", c"/proc/self/status"],
+            &[],
+            &[Descriptor {
+                source: writer.as_fd(),
+                number: 1,
+            }],
+            ProcessGroup::Inherited,
+            kept,
+        )
+        .map_err(failed("cat started"))?;
+        drop(writer);
+        let mut status = String::new();
+        reader
+            .read_to_string(&mut status)
+            .map_err(|error| format!("its status: {}", said(&error)))?;
+        let ended = changed(&child, WaitIdOptions::EXITED)?;
+        check(ended == WaitStatus::Exited(0), || {
+            format!("cat ended {ended:?}")
+        })?;
+        status
+            .lines()
+            .find_map(|line| line.strip_prefix("SigIgn:"))
+            .and_then(|mask| u64::from_str_radix(mask.trim(), 16).ok())
+            .ok_or_else(|| format!("no mask in {status}"))
+    }
+
+    /// This process with `SIGHUP` ignored, `SIGPIPE` too (the standard
+    /// library's): a child keeps ignored exactly the ignored ones it is told
+    /// to keep.
+    fn kept_ignored() -> Result<(), String> {
+        set_signal_action(Signal::HUP, SignalAction::Ignore).map_err(failed("SIGHUP ignored"))?;
+        let hang_up = SignalSet::empty()
+            .with(Signal::HUP)
+            .map_err(failed("a set"))?;
+        let both = hang_up.with(Signal::TERM).map_err(failed("a set"))?;
+        // Bit 0 is `SIGHUP`, bit 12 `SIGPIPE`, bit 14 `SIGTERM`.
+        let named = ignored_by_a_child(hang_up)?;
+        check(named == 1, || format!("SIGHUP named: {named:#x}"))?;
+        let none = ignored_by_a_child(SignalSet::empty())?;
+        check(none == 0, || format!("none named: {none:#x}"))?;
+        let at_its_default = ignored_by_a_child(both)?;
+        check(at_its_default == 1, || {
+            format!("SIGTERM named, at its default here: {at_its_default:#x}")
+        })
+    }
 }
