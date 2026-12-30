@@ -226,6 +226,9 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A release published in bzip2, xz or gzip, made for the tests of its tag's
+# tree by the project's one encoder.
+atomos-archive-encoder = { workspace = true }
 # The line's recipes, its toolchain and the keys they name: the base laid
 # from the line's own outputs, each release's pin held to its project's key,
 # and the toolchain's root held to no file of the environment (roadmap
@@ -239,6 +242,11 @@ atomos-config = { features = ["recommended"], workspace = true }
 # The bill of materials held to CycloneDX's own JSON Schema, as published and
 # pinned by its hashes (decisions 0046 and 0119): no network, no TLS.
 atomos-cyclonedx = { workspace = true }
+# The crate's own tests built with the feature `bzip2`, so that every run of
+# them -- a gate's among them -- reads a release in bzip2 as the line's
+# program will (roadmap M24.86): its path is held, never only where a test
+# run names the feature.
+atomos-engine = { features = ["bzip2"], workspace = true }
 # A publisher's answer head read by the one reader of HTTP/1.1's heads
 # (decision 0336).
 atomos-http = { workspace = true }
@@ -273,6 +281,13 @@ tempfile = { workspace = true }
 
 [build-dependencies]
 atomos-epoch = { workspace = true }
+
+[features]
+# A release's file in bzip2 read besides gzip and xz (`content::files`), as
+# jemalloc, libgcrypt, libva and PCRE2 publish theirs, held to its tag's
+# tree (roadmap M24.86): libbz2 linked only into the program that holds
+# them, never into every program built on the engine (decision 0114).
+bzip2 = ["atomos-archive-decoder/bzip2"]
 
 [lints]
 workspace = true

@@ -50,6 +50,9 @@ atomos-attestation = { path = "../crates/atomos-attestation" }
 # (`decode_deflate`, `decode_xz`, `decode_zstd`, `decode_bzip2`), and the
 # gzip a scan's feed is kept in (`read_vulnerability_feeds`).
 atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features = ["bzip2"] }
+# bzip2, which `pin_release_content` wraps a tar in by libbz2 itself, so that
+# the reader reaches the tar past each block's and stream's CRC32.
+atomos-archive-encoder = { path = "../crates/atomos-archive-encoder" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`, `read_brake_kept`).
@@ -222,7 +225,8 @@ atomos-dyndns = { path = "../crates/atomos-dyndns" }
 # What a server reads of its cluster's etcd (`read_etcd_answers`): its
 # members, its metrics, a lease and a transaction's answer.
 atomos-etcd = { path = "../crates/atomos-etcd" }
-atomos-engine = { path = "../crates/atomos-engine" }
+# A release's archive in bzip2 too (`pin_release_content`).
+atomos-engine = { path = "../crates/atomos-engine", features = ["bzip2"] }
 # MET Norway's answer, a call to the forecast service, and what it keeps
 # (`read_forecasts_answer`, `read_forecasts_call`, `read_forecasts_kept`,
 # `read_forecasts_state`).

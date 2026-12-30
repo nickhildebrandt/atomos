@@ -75,3 +75,17 @@ outputs:
       target: libdav1d.so.7
     - file: /usr/lib/pkgconfig/dav1d.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# VideoLAN's GitLab archive of the tag 1.6.0; the release, made by
+# meson dist, is that export file for file (atomos's reader, 2026-12-30).
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: 1bc7375aeeee927dfff77d799098f558603bbb03
+  commit: fea5342874fecce9020b0580073962b1e4999b15
+  tree: b3d34777d1adcae80461d958f80905b4c87819f2
+  export_tree: b3d34777d1adcae80461d958f80905b4c87819f2
+  url: https://code.videolan.org/videolan/dav1d/-/archive/1.6.0/dav1d-1.6.0.tar.gz
+  content: 0c24f372202b24742852002a4f1b9dce9ace4091130dcfec1bb634f0be50a604

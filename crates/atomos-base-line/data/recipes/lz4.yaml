@@ -119,3 +119,20 @@ outputs:
     # and nothing goes into it on Linux (:316-318 is Windows's): declared,
     # empty, never shipped.
     - directory: /usr/bin
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the release is the tag's export file for file (atomos's reader,
+# 2026-12-27); the export is not the commit's own tree, c5eb44cf, which
+# git's attributes change on export. The tag is lightweight: its object is
+# the commit.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: aa4647fad575d01a874aaaadcdbe8e6a40e072f5
+  commit: aa4647fad575d01a874aaaadcdbe8e6a40e072f5
+  tree: c5eb44cf1a00d3f768a87efbcb3996d87ef96a44
+  export_tree: b04affcc9fc0e254b86969ab29c6ee87efe80338
+  url: https://github.com/lz4/lz4/archive/refs/tags/v1.11.1.tar.gz
+  content: 37e4562002665f986537aa4f36daf2ecb47088eac0c4fe1a289b34ae8aa5f6eb

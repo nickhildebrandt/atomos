@@ -144,6 +144,9 @@ build:
             key:
               file: gmp.asc
               sha256: 7c9b3f1962233dfd26c50930efca6521db319462a66cda8fde27d31678b604dd
+        # Its tag's tree: none, as gmp.yaml's recipe says.
+        tag_tree:
+          absent: "GMP's repository is Mercurial (https://gmplib.org/repo/gmp-6.3/), not git: its tag gmp-6.3.0 names a changeset, and no git object or tree; checked 2026-12-27"
         verified_in: [contrib/download_prerequisites:30, gcc/doc/install.texi:438-487]
       - directory: mpfr
         licence:
@@ -159,6 +162,57 @@ build:
             key:
               file: mpfr.asc
               sha256: 2eed1554bc888711075f21d3cbfb4643e8d0c9da8ad41518c2b517e07dc854c6
+        # Its tag's tree: the one mpfr.yaml's recipe pins for the same
+        # release file.
+        tag_tree:
+          object: 736ef3903ce50fc592268f69b6895c73da6adfb4
+          commit: eaa57b856d814af32f97d5e5eb129fb986235323
+          tree: c769e6ab3b026c5ff2d017832d3cbc67a8eb5c8e
+          export_tree: c769e6ab3b026c5ff2d017832d3cbc67a8eb5c8e
+          url: https://gitlab.inria.fr/mpfr/mpfr/-/archive/4.2.2/mpfr-4.2.2.tar.gz
+          content: 6cc995becf00d82c07523879a3664f742691c3314aff336b2a332b7ab23183a5
+          trusted:
+            - why: "made by aclocal 1.17 from configure.ac and the m4 macros it calls (first line says so)"
+              row: M24.87
+              files:
+                - {path: aclocal.m4, sha256: 1f6d5bfdb514ef2d1f3003ca2cee55f752800faf6ecc6962318e49d73edd2ce0}
+            - why: "made by autoconf 2.72 from configure.ac (header says so)"
+              row: M24.87
+              files:
+                - {path: configure, sha256: e4600049db3b9d419d2a9443a288c362d697a8837b7e3c188911d0c21e8f3cbe}
+            - why: "made by automake 1.17 from the Makefile.am beside it (first line says so)"
+              row: M24.87
+              files:
+                - {path: Makefile.in, sha256: 9e27e8194348610fb815f70c3d9ab3de287c28200556f55ddb967109896757d0}
+                - {path: doc/Makefile.in, sha256: 32226df8a434a4a91bfb54b6df1ad8d3536e2dbd05ba9ba8b701d47321250b08}
+                - {path: src/Makefile.in, sha256: 4bed581a9db31bef2ae13f695c94570a92cf482be7a630ce15ad876668eb713c}
+                - {path: tests/Makefile.in, sha256: 36ae13b626b47fddc9500ae806b916da1328699cdfd20de511a7b597f1d14507}
+                - {path: tools/bench/Makefile.in, sha256: 1cf89e35b4b0b7df96868caabdc89e7d2a37f009dbe18d13e8b4b4a11361a417}
+                - {path: tune/Makefile.in, sha256: 0bf20cb08f6e75f7455c405c6750838abe87c467a710a8828304605b3f39ccc5}
+            - why: "copied by libtoolize of libtool 2.5.4 (ltmain.sh's VERSION, ltversion.m4's serial 4441)"
+              row: M24.87
+              files:
+                - {path: ltmain.sh, sha256: f4c6251287177fd47c83fbf79584239d6bd9cf07342e8149cccf168a44bd7efb}
+                - {path: m4/libtool.m4, sha256: 467f27ce41c9b69519ddade6c3f9ebe360633591c3402430db69c0e7a48e7206}
+                - {path: m4/ltoptions.m4, sha256: 4cc29b667909fcde7a08c984367bce1a1902c860acf8774794484a2e1adeb07b}
+                - {path: m4/ltsugar.m4, sha256: 4f022724d2703c0c318eed04e04e833b82761b0a0cc02c865d0b7c1e5b2c6aba}
+                - {path: m4/ltversion.m4, sha256: 40207e691ec7d3f06cedd592e50e44d7bc187b21ad791aeabdd50871b6606799}
+                - {path: "m4/lt~obsolete.m4", sha256: 5a416905cc27c5d99ff81b61b9cf6a85c168b80178bb88f4c3eaf2e8f76c8cac}
+            - why: "copied by automake 1.17's --add-missing (each script's scriptversion or timestamp line)"
+              row: M24.87
+              files:
+                - {path: ar-lib, sha256: 5fe9400eae89065a7fa753e90c3d8360cafd6c28ab26e77dc9f2d25a7789f8f5}
+                - {path: compile, sha256: 07089708e9aba8bcd58d7d4b150a6a7d9f6669dda23a169e6609a448332b9800}
+                - {path: config.guess, sha256: cf610daf8afdedbf2110abd79bdd4121d59080cab5ec46deaf67f97273bb6bda}
+                - {path: config.sub, sha256: deb02c26f43b2ea64276c9ede77ec0f53d08e6256710f3c0a12275712085c348}
+                - {path: depcomp, sha256: 62cde010a373e569b5921b8ef1ef34e1f47f2c7b62086c7e8b4a67e4737b79c2}
+                - {path: install-sh, sha256: 250865025dcfc1b511e3899a16f793a7d7717d3ac2af1bdea8af9171bf1dc9ff}
+                - {path: missing, sha256: 1509d72c676d3b757ab9a0b251cb4c2ff5f1391d694839e71091358cb5e18f69}
+                - {path: test-driver, sha256: 05d9c1057354db27b965fcd154860f938186324ccd72fdb8c5767083194c8b5a}
+            - why: "made by makeinfo 7.1.1 from mpfr.texi (first line says so)"
+              row: M24.87
+              files:
+                - {path: doc/mpfr.info, sha256: d47105f9f218cba8f643d2ba8bc5f6039c3a0a3a57b6e09d44195aa581218cf0}
         verified_in: [contrib/download_prerequisites:31, gcc/doc/install.texi:438-487]
       - directory: mpc
         licence:
@@ -171,6 +225,71 @@ build:
           unsigned:
             reason: "MPC signs its releases with a DSA key, which atomos's one verifier does not check; the pin is atomos's own SHA-256 (the corelibs ruling of 2026-12-24, item 3)"
             announced: https://ftp.gnu.org/gnu/mpc/
+        # Its tag's tree (roadmap M24.86): MPC's tag 1.3.1, a lightweight
+        # tag; the export is the commit's own tree (atomos's reader,
+        # 2026-12-29). The release adds 30 files of its autotools build.
+        tag_tree:
+          object: 9e125d9407a8230339cfbae0857d3ad61cd378ce
+          commit: 9e125d9407a8230339cfbae0857d3ad61cd378ce
+          tree: 5236adaa0e5163b0621c0151919d879f4f86e1ff
+          export_tree: 5236adaa0e5163b0621c0151919d879f4f86e1ff
+          url: https://gitlab.inria.fr/mpc/mpc/-/archive/1.3.1/mpc-1.3.1.tar.gz
+          content: fb2143f57eb6c18154be3110a1a17e8ddec80b5fb027bbce60b803babb02bc7e
+          trusted:
+            - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+              row: M24.87
+              files:
+                - {path: aclocal.m4, sha256: 4782976b135aa89f4235586279a6d583d19de8e7995600f0bf81244907829c57}
+            - why: "made by autoconf 2.69 from configure.ac (header says so)"
+              row: M24.87
+              files:
+                - {path: configure, sha256: a4f9079a1fbe28701f600219d1842e87db0bcea57223507efa99229353d30633}
+            - why: "made by autoheader from configure.ac (first line says so)"
+              row: M24.87
+              files:
+                - {path: config.h.in, sha256: 0d36b069a395ac59f1533ea6052900d7acb74334d2964ff307eea68a694c37a9}
+            - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+              row: M24.87
+              files:
+                - {path: Makefile.in, sha256: db72fe53cf74c3b90a7cdfaa3b4d48cf69198ddea39cf04806ab2e72b5fbf7de}
+                - {path: doc/Makefile.in, sha256: c52a4bb5ecf118e8a81af16535723edc691e2f223835a510c9ef498215d6ef26}
+                - {path: src/Makefile.in, sha256: b34410e65bcc0101bc212a2e1a5c75f59978c34b3276f0cdef88603a92a719e3}
+                - {path: tests/Makefile.in, sha256: e67a8653613b92baf0dcb4d11b97ad0d3557ce728bdec8f51405cf5f2d380612}
+                - {path: tools/Makefile.in, sha256: 7f9e965a73412cb1f461cbbbd295bf0e2faa35773ed695b95d421e5cd347d035}
+                - {path: tools/bench/Makefile.in, sha256: 316a30278aab59a528609c7ae645801aa7ab73e59b1ca5fc53e1f3c6498eeec7}
+                - {path: tools/mpcheck/Makefile.in, sha256: 183865fb98d0a897bfb32d676287ae21f534bff1398017dab5b710b2e72fc88d}
+            - why: "copied by libtoolize of libtool 2.4.7 (ltmain.sh's VERSION, ltversion.m4's serial 4245)"
+              row: M24.87
+              files:
+                - {path: build-aux/ltmain.sh, sha256: fddaa0d8f5ce1215fb4866a87f49c9a3023843792419dbf0594393f4f8d21571}
+                - {path: m4/libtool.m4, sha256: 6847305792cd3ff45efda8f8c703c8a29cbe34718ef0ed0c74ef41db871f4c43}
+                - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+                - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+                - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+                - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+            - why: "copied by automake 1.16.5's --add-missing (each script's scriptversion or timestamp line, texinfo.tex's own)"
+              row: M24.87
+              files:
+                - {path: build-aux/ar-lib, sha256: 962619141edbd5c4c3da23155c0b5a9759c2dff3788119038c30a92b68226122}
+                - {path: build-aux/compile, sha256: 53a679bd3808ff467e445cf7cefee427967f58bf71f16540f546dd5ff4fac7b3}
+                - {path: build-aux/config.guess, sha256: 2521b87756f2e2fc7c35423a2db35e6e1b752f3d9db7f0e9f9598099dd3a54e3}
+                - {path: build-aux/config.sub, sha256: 97dab6e27f51d4c5c70f9541825c1420260fc29c9a25e79403d9767ad3934f76}
+                - {path: build-aux/depcomp, sha256: 575cd0a3d164a2a022fdfe2aad64da7f08877e64b808afe2da5609d1385db572}
+                - {path: build-aux/install-sh, sha256: 3d7488bebd0cfc9b5c440c55d5b44f1c6e2e3d3e19894821bae4a27f9307f1d2}
+                - {path: build-aux/mdate-sh, sha256: d2cdc464a268dfa3039f3c7f32f3d0901f8be3dab26645abe45a1a25c05a5a20}
+                - {path: build-aux/missing, sha256: be7ef1a219549111e14681255d206e3c33dcd4ddb05b533a4aca088b44ddc097}
+                - {path: build-aux/test-driver, sha256: 33d775371c05cfcfdc8ef4e7ae11720dc6fb86e844b6cf270f53b0736ae942b2}
+                - {path: build-aux/texinfo.tex, sha256: 1d33f69c72e9bcd880fd02f2153c6475fc887042ae87569256cd8be009ce83b4}
+                - {path: doc/mdate-sh, sha256: d2cdc464a268dfa3039f3c7f32f3d0901f8be3dab26645abe45a1a25c05a5a20}
+            - why: "made by makeinfo 7.0 from mpc.texi (first line says so) and the version stamp mdate-sh writes; doc is among the SUBDIRS GCC's build of MPC makes (Makefile.am:26)"
+              row: M24.87
+              files:
+                - {path: doc/mpc.info, sha256: 319e0e3b83e1b8d10b908281d6c7cd3ed8179526472be88a34a5f1558305cc7d}
+                - {path: doc/stamp-vti, sha256: 6fbbbd03761275e30d63e756d11a969a6766cc81af33fa637737e97ec1ab6dc1}
+          exceptions:
+            - reason: "the installation text automake copies (Copyright 1994-2021 FSF); no build file reads it, and GCC installs nothing of MPC"
+              files:
+                - INSTALL
         verified_in: [contrib/download_prerequisites:32, gcc/doc/install.texi:438-487]
 profile:
   # Tuning row (M24.55): the compiler of the line's toolchain, whose
@@ -192,3 +311,144 @@ outputs:
   development:
     - directory: /usr/lib/gcc
     - directory: /usr/libexec/gcc
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# the archive of the tag releases/gcc-16.2.0 from GitHub's
+# gcc-mirror, a mirror: gcc.gnu.org's gitweb answers snapshots with
+# 403. Its tree is the tag's in gcc.gnu.org's repository, and the
+# SHA-256 below holds it.
+# The tarball adds 96 files to it (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 1831ac03fd08e3400c16b29f21762e6b326a618d
+  commit: 78d4ac73dd391005b895a6148cd9831e28e1208b
+  tree: 050dfd1626105b34fbf3215cb23d4e8a472c2329
+  export_tree: 050dfd1626105b34fbf3215cb23d4e8a472c2329
+  url: https://github.com/gcc-mirror/gcc/archive/refs/tags/releases/gcc-16.2.0.tar.gz
+  content: 58d2727613c5873d935a3b261681b23925e89dd25d684e3c5b457be1e43550c4
+  trusted:
+    - why: "made by GNU Bison 3.8.2 from the .y beside it (header and #line name it)"
+      row: M24.87
+      files:
+        - {path: gcc/cobol/cdf.cc, sha256: cf01b9454e9044000b682635d802fe8b99621ed545122518f2fd30046ea4c94a}
+        - {path: gcc/cobol/cdf.h, sha256: 326f0b64a89bf25b06234c5954a2201fb3ec760cff07b523fc15036c371d2fef}
+        - {path: gcc/cobol/parse.cc, sha256: bead6213f40320b7a30ce19406b09e3e7210a9fd1cc92a31ab00039505cbb083}
+        - {path: gcc/cobol/parse.h, sha256: 023f395ba1c5edc6f3c39259af1adade36abc237945ff3108ebebc261d4e3046}
+    - why: "made by flex from the .l beside it (#line names it)"
+      row: M24.87
+      files:
+        - {path: gcc/cobol/scan.cc, sha256: ecf6b65febdadf2016928e572de3862551d00533375e98ad87fd935537c86dab}
+        - {path: gcc/gengtype-lex.cc, sha256: 23034718199d2aae8afbe829bdd2a8aa683fe793c554a186701bfc475dbd0666}
+  exceptions:
+    - reason: "Info manuals makeinfo 7.1 makes from the Texinfo sources in the tag (first line names the source)"
+      files:
+        - gcc/doc/cpp.info
+        - gcc/doc/cppinternals.info
+        - gcc/doc/ga68-coding-guidelines.info
+        - gcc/doc/ga68-internals.info
+        - gcc/doc/ga68.info
+        - gcc/doc/gcc.info
+        - gcc/doc/gccgo.info
+        - gcc/doc/gccinstall.info
+        - gcc/doc/gccint.info
+        - gcc/doc/gdc.info
+        - gcc/doc/gnat-style.info
+        - gcc/doc/gnat_rm.info
+        - gcc/doc/gnat_ugn.info
+        - gcc/doc/m2.info
+        - gcc/fortran/gfortran.info
+        - libffi/doc/libffi.info
+        - libgomp/libgomp.info
+        - libitm/libitm.info
+        - libquadmath/libquadmath.info
+    - reason: "compiled catalogues msgfmt makes from the .po beside each (msgfmt of that .po gives the same bytes); NLS is off (--disable-nls), so the build reads none of them"
+      files:
+        - gcc/po/be.gmo
+        - gcc/po/da.gmo
+        - gcc/po/de.gmo
+        - gcc/po/el.gmo
+        - gcc/po/es.gmo
+        - gcc/po/fi.gmo
+        - gcc/po/fr.gmo
+        - gcc/po/hr.gmo
+        - gcc/po/id.gmo
+        - gcc/po/ja.gmo
+        - gcc/po/ka.gmo
+        - gcc/po/nl.gmo
+        - gcc/po/ru.gmo
+        - gcc/po/sr.gmo
+        - gcc/po/sv.gmo
+        - gcc/po/tr.gmo
+        - gcc/po/uk.gmo
+        - gcc/po/vi.gmo
+        - gcc/po/zh_CN.gmo
+        - gcc/po/zh_TW.gmo
+        - libcpp/po/be.gmo
+        - libcpp/po/ca.gmo
+        - libcpp/po/da.gmo
+        - libcpp/po/de.gmo
+        - libcpp/po/el.gmo
+        - libcpp/po/eo.gmo
+        - libcpp/po/es.gmo
+        - libcpp/po/fi.gmo
+        - libcpp/po/fr.gmo
+        - libcpp/po/id.gmo
+        - libcpp/po/ja.gmo
+        - libcpp/po/ka.gmo
+        - libcpp/po/nl.gmo
+        - libcpp/po/pt_BR.gmo
+        - libcpp/po/ro.gmo
+        - libcpp/po/ru.gmo
+        - libcpp/po/sr.gmo
+        - libcpp/po/sv.gmo
+        - libcpp/po/tr.gmo
+        - libcpp/po/uk.gmo
+        - libcpp/po/vi.gmo
+        - libcpp/po/zh_CN.gmo
+        - libcpp/po/zh_TW.gmo
+    - reason: "made by contrib/gennews in maintainer-scripts/gcc_release from the online release notes"
+      files:
+        - NEWS
+    - reason: "made by gcc/doc/install.texi2html in maintainer-scripts/gcc_release (Created by GNU Texinfo 7.1)"
+      files:
+        - INSTALL/binaries.html
+        - INSTALL/build.html
+        - INSTALL/configure.html
+        - INSTALL/download.html
+        - INSTALL/finalinstall.html
+        - INSTALL/gfdl.html
+        - INSTALL/index.html
+        - INSTALL/prerequisites.html
+        - INSTALL/specific.html
+        - INSTALL/test.html
+    - reason: "man pages made by contrib/texi2pod.pl and pod2man from the Texinfo sources (%.pod rules in gcc/Makefile.in and the language makefiles; Pod::Man header)"
+      files:
+        - gcc/doc/cpp.1
+        - gcc/doc/fsf-funding.7
+        - gcc/doc/g++.1
+        - gcc/doc/ga68.1
+        - gcc/doc/gcc.1
+        - gcc/doc/gccgo.1
+        - gcc/doc/gcov-dump.1
+        - gcc/doc/gcov-tool.1
+        - gcc/doc/gcov.1
+        - gcc/doc/gdc.1
+        - gcc/doc/gfdl.7
+        - gcc/doc/gfortran.1
+        - gcc/doc/gm2.1
+        - gcc/doc/gpl.7
+        - gcc/doc/lto-dump.1
+    - reason: "written by maintainer-scripts/gcc_release (Obtained from git with the tag's commit)"
+      files:
+        - LAST_UPDATED
+    - reason: "written by maintainer-scripts/gcc_release (md5sum of the tarball's files)"
+      files:
+        - MD5SUMS
