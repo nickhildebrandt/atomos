@@ -921,6 +921,31 @@ fn admitted(
     Ok(())
 }
 
+/// The engines of `plan`'s links and lines, connected at `socket`, and
+/// what a restart kept of the lines, `lines`, taken up and said as the
+/// engines' host says what it does: about the link a line is dialled over,
+/// where it is a line of the plan's.
+fn engines_of(
+    socket: &Path,
+    plan: &Plan,
+    lines: Vec<(String, OwnedFd)>,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Engines {
+    let mut engines = Engines::new(
+        Box::new(Machine {
+            socket: socket.to_owned(),
+            notify: std::env::var("NOTIFY_SOCKET").ok(),
+        }),
+        plan.neighbours_heard().cloned(),
+        plan.sessions.iter().cloned(),
+    );
+    for ((priority, message, text), link) in engines.take_up(lines) {
+        let fields = link.map_or_else(Vec::new, |link| link_fields(plan, link.word()));
+        say(journal, (priority, message), text, &fields);
+    }
+    engines
+}
+
 /// What the engines told, made to wait for its transaction, and what their
 /// host had to say, said.
 fn hosted(
@@ -1659,6 +1684,11 @@ pub fn serve(
             return 1;
         }
     };
+    // The lines' kernel sides a restart kept are taken up by the engines;
+    // the rest is the model's.
+    let (lines, inherited): (Vec<_>, Vec<_>) = inherited
+        .into_iter()
+        .partition(|(name, _)| hosting::kept::is_a_line_s(name));
     let Some((mut model, mut layers, retained)) = started(inherited, keeper, journal) else {
         return 1;
     };
@@ -1686,12 +1716,7 @@ pub fn serve(
         }
     };
     let mut kernel = Rtnetlink::new(requests, protected, places.devices, families);
-    let mut engines = Engines::new(
-        Box::new(Machine {
-            socket: places.engines.to_owned(),
-        }),
-        plan.neighbours_heard().cloned(),
-    );
+    let mut engines = engines_of(places.engines, &plan, lines, journal);
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
     transactions.number_checkpoints_from(retained.checkpoints);
     run(

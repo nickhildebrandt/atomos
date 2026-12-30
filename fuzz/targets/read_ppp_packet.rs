@@ -38,7 +38,9 @@ fn carried(data: &[u8]) {
         assert_eq!(options::read(&again), Ok(read));
     }
     if let Ok(request) = pap::read(data) {
-        assert_eq!(pap::read(&pap::write(request)), Ok(request));
+        let mut written = vec![0; pap::length(request)];
+        assert_eq!(pap::write_into(request, &mut written), Ok(()));
+        assert_eq!(pap::read(&written), Ok(request));
     }
     let message = pap::message(data);
     assert!(message.len() < data.len().max(1));

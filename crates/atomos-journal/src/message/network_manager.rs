@@ -426,10 +426,13 @@ messages! {
         id: 0x281a_9f22_8a80_48a1_95ff_b8e2_411a_1535,
         name: "network-manager-engine-ended",
         subject: "A link's engine ended",
-        explanation: "The engine of a link -- its DHCP client, its LLDP listener -- ended or \
-                      broke its interface, the link ATOMOS_LINK and the network on it \
-                      ATOMOS_NETWORK; another is started after waits that grow from a \
-                      second to a minute, and what it told is taken back until it tells again.",
+        explanation: "The engine of a link -- its DHCP client, its LLDP listener, or the \
+                      dialler of a PPPoE line over it, which the entry's text names by its \
+                      network -- ended or broke its interface, the link ATOMOS_LINK and the \
+                      network on it ATOMOS_NETWORK; another is started after waits that grow \
+                      from a second to a minute, and what it told is taken back until it tells \
+                      again. A line's next engine takes up the session the kernel still \
+                      carries, and dials anew where it carries none.",
         remedy: "Nothing, unless it ends again and again: then report it with the entry.",
         finding: None,
     };
@@ -440,7 +443,154 @@ messages! {
         name: "network-manager-engine-serves",
         subject: "A link's engine serves again",
         explanation: "A link's engine that ended was started again and answers: the engine of \
-                      the link ATOMOS_LINK, on the network ATOMOS_NETWORK.",
+                      the link ATOMOS_LINK, on the network ATOMOS_NETWORK, or of the PPPoE line \
+                      over it the entry's text names.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A PPPoE line has a session.
+    NETWORK_MANAGER_LINE_SESSION = Message {
+        id: 0xc054_d9c1_447d_421c_b358_6668_9af1_c460,
+        name: "network-manager-line-session",
+        subject: "A PPPoE line has a session",
+        explanation: "The engine of a PPPoE line, dialled over the link ATOMOS_LINK, was given \
+                      a session by a concentrator, and the reconciler connected it to the \
+                      line's unit in the kernel. The entry's text names the line by its \
+                      network, the session's identifier and the concentrator's name.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A PPPoE line carries IPv4.
+    NETWORK_MANAGER_LINE_IPV4 = Message {
+        id: 0xf637_d7a8_3fd7_49c6_82a8_f560_dc64_a822,
+        name: "network-manager-line-ipv4",
+        subject: "A PPPoE line carries IPv4",
+        explanation: "The session of a PPPoE line, dialled over the link ATOMOS_LINK, agreed \
+                      on IPv4, and the line's unit passes it. The entry's text names the line \
+                      by its network and its own address. Its concentrator is offered first by \
+                      each next engine of the line.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A PPPoE line's session ended.
+    NETWORK_MANAGER_LINE_SESSION_ENDED = Message {
+        id: 0xf020_d978_18ea_4c2e_bea0_7bf9_0a09_80d2,
+        name: "network-manager-line-session-ended",
+        subject: "A PPPoE line's session ended",
+        explanation: "The session of a PPPoE line, dialled over the link ATOMOS_LINK, ended -- \
+                      asked to stop, ended by its concentrator, refused in discovery or in \
+                      proving who it is, or no longer answered. The entry's text names the \
+                      line by its network, why it ended, and when it is dialled again -- \
+                      after a wait that grows while it keeps ending --, or that it is not, \
+                      where its engine was asked to stop.",
+        remedy: "Where it ends again and again, read why: an account or password the provider \
+                 refuses, or a method of proving who it is the configuration does not admit.",
+        finding: None,
+    };
+
+    /// A PPPoE line's engine noted what its concentrator does.
+    NETWORK_MANAGER_LINE_NOTICE = Message {
+        id: 0xb928_f744_0701_4705_8442_66b5_d439_59f5,
+        name: "network-manager-line-notice",
+        subject: "A PPPoE line's engine noted what its concentrator does",
+        explanation: "The engine of a PPPoE line, dialled over the link ATOMOS_LINK, noted \
+                      something its concentrator does that changes nothing of the session: a \
+                      session left behind ended, a refusal in discovery, echoes rejected or \
+                      unanswered, a larger payload not had, IPv6 offered and refused, or the \
+                      concentrator's identification or time remaining. The entry's text names \
+                      the line by its network and what was noted.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The kernel refused a step of a PPPoE line.
+    NETWORK_MANAGER_LINE_STEP_REFUSED = Message {
+        id: 0x0f2b_2090_4005_4ada_a320_200e_6db9_38df,
+        name: "network-manager-line-step-refused",
+        subject: "The kernel refused a step of a PPPoE line",
+        explanation: "The kernel refused a step the reconciler took for a PPPoE line dialled \
+                      over the link ATOMOS_LINK -- connecting its session to its unit, the \
+                      unit's MRU or MTU, passing or dropping IPv4, or closing its session -- \
+                      with its reason. Where the line's engine told what asked for the step, \
+                      the engine is ended, since the line would go on as if the kernel carried \
+                      what it does not; the next takes up what the kernel still carries. The \
+                      entry's text names the line by its network, the step and the reason.",
+        remedy: "Read the kernel's reason. A refusal that lasts is a kernel without PPP or \
+                 PPPoE, or a card that cannot carry the session: report it with the entry.",
+        finding: None,
+    };
+
+    /// systemd's store did not take what a PPPoE line keeps.
+    NETWORK_MANAGER_LINE_NOT_KEPT = Message {
+        id: 0xbbec_b23f_1867_4e3d_902f_2676_52bf_b031,
+        name: "network-manager-line-not-kept",
+        subject: "systemd's store did not take what a PPPoE line keeps",
+        explanation: "The reconciler keeps a PPPoE line's unit, its session's socket and the \
+                      record of its next engine's call in systemd's store of descriptors, so \
+                      that a restart resumes the session without a dial; systemd did not take \
+                      one of them, or did not let go of what is no line any more. The line \
+                      goes on without it: a restart finds what was kept before, and dials anew \
+                      where that is no session the kernel carries. ATOMOS_LINK names the link \
+                      the line is dialled over, where it is one of the plan's; the entry's \
+                      text names the line and the reason.",
+        remedy: "Where it lasts, read whether the unit grants the store (FileDescriptorStoreMax=) \
+                 and whether systemd's notification socket is reachable.",
+        finding: None,
+    };
+
+    /// What a restart kept of a PPPoE line's session could not be read.
+    NETWORK_MANAGER_LINE_RECORD_UNREAD = Message {
+        id: 0xa51e_a760_bb03_4dd6_8b00_abd8_8a20_6b32,
+        name: "network-manager-line-record-unread",
+        subject: "What a restart kept of a PPPoE line's session could not be read",
+        explanation: "The record a restart found kept for a PPPoE line, dialled over the link \
+                      ATOMOS_LINK, could not be read: the line's unit is taken up without the \
+                      session the record named, and its next engine dials anew. The entry's \
+                      text names the line by its network and why the record does not read.",
+        remedy: "Nothing: the line is dialled anew. A record that never reads after a restart \
+                 is a fault of the version to report.",
+        finding: None,
+    };
+
+    /// A PPPoE line's kept unit could not be taken up.
+    NETWORK_MANAGER_LINE_UNIT_MADE_ANEW = Message {
+        id: 0x33ea_6538_bfb0_420f_b955_abbf_20a9_5c3a,
+        name: "network-manager-line-unit-made-anew",
+        subject: "A PPPoE line's kept unit could not be taken up",
+        explanation: "The unit a restart found kept for a PPPoE line, dialled over the link \
+                      ATOMOS_LINK, could not be taken up by the kernel, with its reason: a new \
+                      unit is made, and the line is dialled anew. The entry's text names the \
+                      line by its network and the reason.",
+        remedy: "Nothing: the line is dialled anew.",
+        finding: None,
+    };
+
+    /// A PPPoE line was taken up as a restart kept it.
+    NETWORK_MANAGER_LINE_TAKEN_UP = Message {
+        id: 0x4f57_d9e4_ecad_4d6d_8642_6ce8_55ad_56ff,
+        name: "network-manager-line-taken-up",
+        subject: "A PPPoE line was taken up as a restart kept it",
+        explanation: "A restart of the Network Manager found a PPPoE line's unit kept in \
+                      systemd's store, and its session where the kernel still carries it, and \
+                      took them up: the line's next engine, over the link ATOMOS_LINK, resumes \
+                      the session in place of a dial. The entry's text names the line by its \
+                      network, and the session's identifier where one was taken up.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// What a restart kept of a line no longer planned was let go.
+    NETWORK_MANAGER_LINE_LET_GO = Message {
+        id: 0x0fc3_5873_d03e_4f1e_944f_1942_64da_325e,
+        name: "network-manager-line-let-go",
+        subject: "What a restart kept of a line no longer planned was let go",
+        explanation: "A restart of the Network Manager found kept in systemd's store what is no \
+                      PPPoE line of the network plan -- a line the plan no longer dials -- and \
+                      let it go, taking it out of the store: the kernel ends its session as the \
+                      last descriptor of it closes. The entry's text names what was kept.",
         remedy: "Nothing.",
         finding: None,
     };

@@ -388,6 +388,7 @@ impl Fake {
         self.held.links.push(KernelLink {
             index,
             name: name.to_owned(),
+            hardware: None,
             kind,
             master: None,
             parent,
@@ -1477,9 +1478,107 @@ pub(crate) struct Hosting {
     pub(crate) unreachable: std::rc::Rc<std::cell::Cell<bool>>,
     /// Whether no socket can be made: the reconciler without `CAP_NET_RAW`.
     pub(crate) unpermitted: std::rc::Rc<std::cell::Cell<bool>>,
+    /// What the lines' kernel was asked, in order: each unit made, each
+    /// session connected and each mode set.
+    pub(crate) ppp: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    /// Whether the kernel has no PPP: no unit can be made.
+    pub(crate) unlined: std::rc::Rc<std::cell::Cell<bool>>,
+    /// Whether the kernel ended the lines' sessions connected.
+    pub(crate) dropped: std::rc::Rc<std::cell::Cell<bool>>,
+    /// What systemd's store holds, by name: a copy of each descriptor kept.
+    pub(crate) store: std::rc::Rc<std::cell::RefCell<BTreeMap<String, std::os::fd::OwnedFd>>>,
+    /// Whether systemd's notification socket cannot be reached: nothing
+    /// kept, nothing removed.
+    pub(crate) unkept: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+/// The lines' kernel of the test's own: each call kept in its host's
+/// record, each unit a pipe's end.
+#[derive(Debug)]
+pub(crate) struct Ppp {
+    calls: std::rc::Rc<std::cell::RefCell<Vec<String>>>,
+    dropped: std::rc::Rc<std::cell::Cell<bool>>,
+    card: String,
+}
+
+impl atomos_network_manager::hosting::line::Kernel for Ppp {
+    type Unit = std::os::fd::OwnedFd;
+
+    fn new_unit(&mut self) -> Result<Self::Unit, Errno> {
+        self.calls
+            .borrow_mut()
+            .push(format!("unit on {}", self.card));
+        std::io::pipe()
+            .map(|(reader, _)| std::os::fd::OwnedFd::from(reader))
+            .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO))
+    }
+
+    fn connect(
+        &mut self,
+        _: &Self::Unit,
+        card: &str,
+        established: &atomos_network_pppoe::Established,
+    ) -> Result<std::os::fd::OwnedFd, Errno> {
+        self.calls.borrow_mut().push(format!(
+            "connect {:#x} on {card}",
+            established.session.get()
+        ));
+        std::io::pipe()
+            .map(|(reader, _)| std::os::fd::OwnedFd::from(reader))
+            .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO))
+    }
+
+    fn connected(&mut self, _: &std::os::fd::OwnedFd) -> Result<(), Errno> {
+        if self.dropped.get() {
+            Err(Errno::NOTCONN)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn handed_unit(&mut self, handed: std::os::fd::OwnedFd) -> Result<Self::Unit, Errno> {
+        self.calls
+            .borrow_mut()
+            .push(format!("unit handed on {}", self.card));
+        Ok(handed)
+    }
+
+    fn set_mru(&mut self, _: &Self::Unit, mru: u16) -> Result<(), Errno> {
+        self.calls.borrow_mut().push(format!("mru {mru}"));
+        Ok(())
+    }
+
+    fn set_mtu(&mut self, _: &Self::Unit, _: &std::os::fd::OwnedFd, mtu: u16) -> Result<(), Errno> {
+        self.calls.borrow_mut().push(format!("mtu {mtu}"));
+        Ok(())
+    }
+
+    fn set_ipv4(
+        &mut self,
+        _: &Self::Unit,
+        mode: atomos_syscall::ppp::NetworkProtocolMode,
+    ) -> Result<(), Errno> {
+        self.calls.borrow_mut().push(format!("ipv4 {mode:?}"));
+        Ok(())
+    }
 }
 
 impl Hosting {
+    /// What systemd's store holds, as a restart is handed it: a copy of
+    /// each descriptor by its name.
+    pub(crate) fn kept(&self) -> Vec<(String, std::os::fd::OwnedFd)> {
+        self.store
+            .borrow()
+            .iter()
+            .map(|(name, descriptor)| {
+                (
+                    name.clone(),
+                    descriptor.try_clone().expect("a copy of what is kept"),
+                )
+            })
+            .collect()
+    }
+
     /// The engine's end of the next connection not yet taken, as an
     /// engine reads it.
     pub(crate) fn engine(&self) -> atomos_varlink::connection::Connection {
@@ -1510,6 +1609,54 @@ impl Host for Hosting {
         std::fs::File::open("/dev/null")
             .map(std::os::fd::OwnedFd::from)
             .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO))
+    }
+
+    fn line(
+        &mut self,
+        card: &str,
+    ) -> Result<Box<dyn atomos_network_manager::hosting::line::Line>, Errno> {
+        if self.unlined.get() {
+            return Err(Errno::NOENT);
+        }
+        let kernel = Ppp {
+            calls: self.ppp.clone(),
+            dropped: self.dropped.clone(),
+            card: card.to_owned(),
+        };
+        atomos_network_manager::hosting::line::Carried::new(kernel, card).map(|carried| {
+            Box::new(carried) as Box<dyn atomos_network_manager::hosting::line::Line>
+        })
+    }
+
+    fn kept_line(
+        &mut self,
+        card: &str,
+        unit: std::os::fd::OwnedFd,
+        session: Option<(atomos_network_pppoe::Established, std::os::fd::OwnedFd)>,
+    ) -> Result<Box<dyn atomos_network_manager::hosting::line::Line>, Errno> {
+        if self.unlined.get() {
+            return Err(Errno::NOENT);
+        }
+        let kernel = Ppp {
+            calls: self.ppp.clone(),
+            dropped: self.dropped.clone(),
+            card: card.to_owned(),
+        };
+        atomos_network_manager::hosting::line::Carried::taken_up(kernel, card, unit, session).map(
+            |carried| Box::new(carried) as Box<dyn atomos_network_manager::hosting::line::Line>,
+        )
+    }
+
+    fn keep(&mut self, name: &str, descriptor: Option<BorrowedFd<'_>>) -> Result<(), io::Error> {
+        if self.unkept.get() {
+            return Err(io::Error::from(io::ErrorKind::NotFound));
+        }
+        let mut store = self.store.borrow_mut();
+        store.remove(name);
+        if let Some(descriptor) = descriptor {
+            store.insert(name.to_owned(), descriptor.try_clone_to_owned()?);
+        }
+        Ok(())
     }
 }
 
@@ -1604,7 +1751,7 @@ impl Around {
             transactions: Transactions::new(gateway(), false, Layers::default()),
             profiles: None,
             // No link hears neighbours, but where a test says one does.
-            engines: Engines::new(Box::new(Hosting::default()), []),
+            engines: Engines::new(Box::new(Hosting::default()), [], []),
             hardware: Enumerated::default(),
             _directory: directory,
             socket,

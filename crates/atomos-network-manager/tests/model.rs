@@ -422,6 +422,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
     KernelLink {
         index,
         name: name.to_owned(),
+        hardware: None,
         kind,
         master,
         parent: None,

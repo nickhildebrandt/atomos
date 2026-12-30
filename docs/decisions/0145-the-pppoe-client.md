@@ -8,7 +8,10 @@ from OpenSSL as a named row of the policy), and the owner's split by role
 (voice, 2026-12-20, through the coordinator), and IPv4 inside and outside
 (F06, the owner, 2026-12-15; Q-570 keeps a router's uplink there) ·
 **Amended** 2026-12-21 by the independent review's fixes (below), and
-2026-12-24 by roadmap M21.34 (the simulator on the shared automaton) ·
+2026-12-24 by roadmap M21.34 (the simulator on the shared automaton), and
+2026-12-30 by block 46-pppengine (the reconciler's half, below; its
+design ratified by the coordinator the same day, and Q-8 and Q-9 ruled no
+settings) ·
 **Built on** `feat/pppoe-client` (roadmap M21.9, the protocol half) ·
 **Measured:**
 [measurement 0134](../measurements/0134-the-pppoe-client-s-reconnection.md) ·
@@ -419,6 +422,27 @@ descriptor store:
    concentrator asks for it first, where this client Naks it once (the
    table above), until 12-netswitch ends pppd. The engine's reading of the
    configuration and Q-8, Q-9 stay with 46-pppconfig.*
+
+   *2026-12-30, block 46-pppengine (46-pppconfig folded in): the engine
+   reads the plan's `atomos_network_plan::Authentication` from its call
+   (`Line.authentication`) and hands it to the client as it is; the
+   password is never in the call -- the call names the credential, which
+   the engine reads from its own credentials directory before it is
+   confined. A property test holds that no configuration admits PAP
+   without `pppoe-password-in-the-clear` acknowledged
+   (`atomos-config`, `no_configuration_admits_pap_without_its_acknowledgement`).
+   Q-8 and Q-9 as per-line settings are not built: the client already does
+   both of itself, from what the concentrator does -- a rejected name
+   server is dropped from the next request, and Echo is turned off for a
+   concentrator that answers none while traffic flows (the quirks list
+   above) --, so a setting could only turn the right behaviour off.*
+
+   *2026-12-30, the coordinator's ruling on the block's review (16:50):
+   Q-8 and Q-9 are no settings -- the client adapts to both by what the
+   concentrator does --, and REQ-NET-178 is withdrawn. A-7's
+   acknowledgement stays as it is. The schema, the manual and `atomos
+   validate` say what is built: the methods and their acknowledgement, and
+   that the two quirks need no word.*
 8. **Confinement:** the engine's seccomp filter. The client needs only
    `sendto`, `recv`, `ioctl` (the four PPP requests) and `poll` on
    descriptors it is handed.
@@ -429,6 +453,120 @@ descriptor store:
    from `Ended.age` and `Notice::TimeRemaining`.
 10. **Randomness:** the engine's `Randomness` over `atomos-syscall`'s
     `random::fill`, which waits at boot until the kernel's pool is ready.
+
+*2026-12-30, block 46-pppengine: items 1 to 4, 8 and 10 built, item 2's
+split changed; items 5 and 6 left. Decision 0139 hands an engine its
+descriptors beside its one call alone, and a session's channel exists only
+after discovery and dies with each session -- so an engine cannot be
+handed its channel. What is built instead:*
+
+- *The engine is handed three descriptors at its one call
+  (`Slot::Discovery`, `Slot::Session`, `Slot::Unit`): discovery's packet
+  socket (item 1), a packet socket of `ETH_P_PPP_SES` bound to the card
+  whose filter passes the PPP control protocols alone (`0x8000` and above;
+  the data is the unit's), and a copy of the line's unit. The client's
+  session frames are read and written on that socket
+  (`atomos_network_pppoe::frames::SessionFrames`: only frames from the
+  session's concentrator to the card in the session are read), not on a
+  channel; the kernel's PPPoE carries the same session's data to the
+  unit.*
+- *The reconciler alone opens `/dev/ppp` and `AF_PPPOX`
+  (`hosting::line`): the unit is made once, before the line's first
+  engine, and kept across every renewal, every engine that ends and every
+  card that goes down; on `Discovered` the reconciler connects the
+  `PPPoX` socket, attaches its channel and connects it to the unit; it
+  sets the MRU from `Fact::Link` and IPv4's mode: pass on `Ipv4`, by a
+  session the kernel still carries, and drop on `Withdrawn` and `Ended`
+  (the socket closed). Item 3's `NPMODE_QUEUE` during a renewal is not
+  taken: the kernel drops what a unit in that mode is to send as it does
+  in `NPMODE_DROP` (`ppp_start_xmit`, Linux 6.12), so it would change
+  nothing. The kernel's PPPoE ends every session of a card that goes
+  down or changes its address or MTU while the engine's control packets
+  go on by its own sockets; the reconciler asks the session's socket
+  (`PPPIOCGCHAN`) at each look at its engines and before IPv4 passes, and
+  a session the kernel ended ends its engine, the next dialling anew. The
+  MTU waits for the unit's link to be the model's (the session's
+  addressing).*
+- *The engine asks its copy of the unit only `PPPIOCGIDLE` for the watch
+  (item 4); its filter admits `ioctl` with that request on that slot
+  alone, `sendto` on the two packet sockets alone, and `getrandom` (item
+  8; `data/engine-system-calls`).*
+- *A line's engine ends with its connection without a PADT, leaving the
+  session to the kernel; the next engine takes it up
+  (`Client::resume`, LCP negotiated anew on it, RFC 1661 section 4.3) --
+  item 5 within one reconciler. Each session has an engine of its own,
+  apart from the link's neighbours. A connection carries its one call:
+  a renewal and a hang-up come as calls of their own with their callers
+  (M21.33, a reload of the plan).*
+- *Left, then: item 5 across a restart of the reconciler, item 6, the
+  session's addressing in the model, the password's way from the vault to
+  a line's engine -- by a template of the lines' own, so that no engine of
+  a link's neighbours is handed a line's credential --, and the QEMU
+  claims.*
+
+*2026-12-30, the coordinator's ruling on the block's review (16:50):
+design B above is ratified -- items 2, 3 and 8 stand as amended here, and
+REQ-NET-168, 169, 170 and 179 as reworded. Why: the engine gains no reach
+by it, since it can already write any frame on the raw sockets it is
+handed, and decision 0139's one hand-over beside the one call stays as it
+is; the alternative, a second call that hands the channel after
+`Discovered`, would amend 0139 for nothing the engine needs.*
+
+*2026-12-30, the block's fix round (the review's findings 2, 3, 4 and
+10):*
+
+- *Item 5 within and across a restart of the reconciler
+  (`hosting::kept`): each line keeps its unit, its session's `PPPoX`
+  socket and a record in systemd's file-descriptor store under names of
+  its network's (`line.<network>.unit`, `.session`, `.record`), each kept
+  anew as it changes. The record is the call the line's next engine would
+  be made -- the session the kernel carries, the concentrator preferred,
+  a session left behind and the card's hardware address --, read back by
+  the engine interface's own reader, so that no form of its own is kept.
+  A restart takes them up (`Engines::take_up`): the unit kept, and with
+  it the network card's index, its IPv4 dropped until the next engine
+  tells it carried; the session resumed where the kernel still carries it
+  on the same card. The discovery socket and a second `/dev/ppp` are not
+  kept: the reconciler makes a line's packet sockets anew for each engine,
+  and holds no channel's descriptor of its own (design B). The service's
+  unit holds the model's two and three for each line
+  (`FileDescriptorStoreMax=`, REQ-NET-325).*
+- *Q-6 within one machine: a session the kernel lost -- its card gone,
+  down, made again or another, the kernel ending it while an engine
+  serves, before the next engine resumes it, or at a restart -- is kept as
+  the next engine's `left_behind`, which ends it by its PADT before its
+  PADI, so that a concentrator of one session a line answers the redial.*
+- *Item 3's MTU: on `Fact::Link` the unit's network card's MTU is set
+  (`SIOCSIFMTU` on `ppp<number>`, through an `AF_INET` datagram socket)
+  beside its MRU: the kernel leaves a unit at 1500.*
+- *The line in a machine (the review's finding 4; atomos-testkit's
+  `qemu::pppoe_line`, a guest of Debian's kernel dialling the provider
+  simulator through the shipped engine, confined): a line comes up by CHAP
+  and its unit takes the session's MTU; an engine killed is followed by one
+  that resumes the session the kernel carries, with no PADI of its own and
+  no PADT, the unit and its index kept; a session the concentrator ended
+  is dialled anew on the same unit; a concentrator insisting on PAP is had
+  only where the network admits PAP. Two facts of the kernel and of
+  OpenSSL it found, both mended in the block: a `PPPoX` socket answers a
+  network card's request (`SIOCSIFMTU`) with `ENOTTY` -- `pppox_ioctl`
+  passes none on -- so the MTU is asked through a datagram socket of
+  `AF_INET`; and OpenSSL reads its configuration's file at its first
+  digest, which a confined engine may not open, so a line's engine
+  computes one CHAP response before it is confined. The list of item 8 is
+  the confined engine's trace in that guest: beyond the engine's own list
+  it made `getrandom`, `ioctl` and `sendto`, and nothing else.*
+- *Item 6, in part: the preferred concentrator is kept across engines and
+  across a restart (the record). Not built: showing it in `Explain` and
+  its clearing by the operator, which need the line in the model -- cut
+  by the coordinator's ruling ("say where you cut"), carried by M21.9
+  with the session's addressing in the model --; and a refused larger
+  payload kept, which nothing can be until the plan says a card's MTU and
+  the line offers it (RFC 4638, M21.9).*
+- *Item 8: the engine's list is keyed by the slots its call hands it
+  (roadmap M21.6): a line's calls are in a list of their own
+  (`data/engine-line-system-calls`), added with their restrictions only
+  where the call hands a line's three slots, so that an engine of a link's
+  neighbours may make none of them.*
 
 ## Follow-ups
 
