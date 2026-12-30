@@ -378,8 +378,8 @@ fn nothing_takes_a_symbol_of_libstdcxx() {
 /// other compiler's -- and the check finds the program Debian's GCC made
 /// (brief llvmruntimes: no file of any GCC compiled or linked into the
 /// runtime; review of llvmruntimes, finding 3). The programs are not held
-/// to it: their glibc start files are the root's, which the line's GCC
-/// builds. Technique: every string of each fixture's `.comment`, which the
+/// to it: their glibc start files are the root's, which the environment's
+/// GCC builds. Technique: every string of each fixture's `.comment`, which the
 /// skeletons keep. Oracle: the toolchain's `compiler.comments`, the
 /// strings the release's Clang and LLD write.
 #[test]
