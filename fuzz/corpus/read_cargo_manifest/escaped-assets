@@ -1,0 +1,8 @@
+[package]
+name = "seed"
+
+[package.metadata.deb]
+assets = [
+    ["tar\et/release/atomos", "usr/lib/atomos/", "755"],
+    ["target/release/a\bb", "usr/lib/atomos/", "644"],
+]
