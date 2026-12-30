@@ -25,13 +25,16 @@
 //!   `sysinfo(2)` answered as `uname` is, `/proc/cpuinfo`, `/proc/stat` and
 //!   `/proc/meminfo` files of the sandbox's own: [`Machine::PROCESSORS`]
 //!   processor of x86-64's third level and [`Machine::MEMORY`] bytes.
-//!   Parallelism is to be the job server's, never a count of processors
-//!   (the brief's item 3), so that a build machine of 64 processors and one
-//!   of 4 build the same bytes; until then a recipe may still count the
-//!   build machine's own -- OpenZFS's passes its `available_parallelism`
-//!   as `make -j` and as its configure's `TEST_JOBS`, which configure
-//!   would otherwise set from the one processor answered here -- and two
-//!   such machines give two command lines (roadmap M24.72, its waits);
+//!   Parallelism is the run's job server's, never a count of processors
+//!   (roadmap M15.122): its named pipe is bound at
+//!   [`atomos_recipe_runner::JOBSERVER`] and every program is told it in
+//!   `MAKEFLAGS` ([`atomos_recipe_runner::makeflags`]), so that a build
+//!   machine of 64 processors and one of 4 give a build the same command
+//!   lines and the same view, and differ only in how many tokens come --
+//!   but for OpenZFS's configure, still given the build machine's
+//!   `available_parallelism` as its `TEST_JOBS`, which configure would
+//!   otherwise set from the one processor answered here, so that two such
+//!   machines give it two command lines (roadmap M24.99, M24.72's waits);
 //! - **the account**: one id, root of the namespace, with a passwd(5) and
 //!   a group(5) of the one name, and a `HOME` of its own that is empty;
 //! - **the environment**: [`ENVIRONMENT`] over whatever the build gives,
@@ -96,8 +99,8 @@ impl Machine {
     /// The architecture.
     pub(super) const ARCHITECTURE: &'static str = "x86_64";
     /// The processors a build sees: one, so that nothing that counts them
-    /// makes more work at once than the job server hands out, on the
-    /// smallest build machine as on the largest.
+    /// makes more work at once than the job server hands out
+    /// ([`crate::jobs`]), on the smallest build machine as on the largest.
     pub(super) const PROCESSORS: usize = 1;
     /// The bytes of memory a build sees: 32 GiB.
     pub(super) const MEMORY: u64 = 32 << 30;
@@ -429,8 +432,9 @@ pub(super) fn environment(named: impl Fn(&str) -> bool) -> Vec<(OsString, OsStri
         .collect()
 }
 
-/// The program actions' own environment and [`ENVIRONMENT`]: what every
-/// program of a recipe's build is given over what the build gives it.
+/// The program actions' own environment, [`ENVIRONMENT`] and the run's
+/// job server ([`the_job_server`]): what every program of a recipe's
+/// build is given over what the build gives it.
 fn over() -> Vec<(OsString, OsString)> {
     super::action::fixed()
         .into_iter()
@@ -439,7 +443,18 @@ fn over() -> Vec<(OsString, OsString)> {
                 .iter()
                 .map(|&(name, value)| (name.into(), value.into())),
         )
+        .chain([the_job_server()])
         .collect()
+}
+
+/// The run's job server as every program of a recipe's build is told it,
+/// over whatever the build gives: `MAKEFLAGS` naming the pipe the sandbox
+/// binds at [`atomos_recipe_runner::JOBSERVER`]
+/// ([`atomos_recipe_runner::makeflags`]). The sandbox's alone, which binds
+/// the pipe, in a recipe's shape and a plan's alike -- never the plan's,
+/// nor the runner's facility (roadmap M15.122).
+pub(super) fn the_job_server() -> (OsString, OsString) {
+    ("MAKEFLAGS".into(), atomos_recipe_runner::makeflags().into())
 }
 
 /// Where the programs' process writes the description of what a recipe's

@@ -207,6 +207,10 @@ const TESTS: &[common::Named] = &[
         recipe::only_the_output_comes_back,
     ),
     (
+        "the run's job server outlives every sandbox that builds on it, bound at each build",
+        recipe::the_run_s_pool_outlives_every_sandbox_that_builds_on_it,
+    ),
+    (
         "owners and modes come from the recipe's declarations, and no file comes back set-ID",
         recipe::owners_and_modes_are_declared,
     ),
@@ -241,6 +245,10 @@ const TESTS: &[common::Named] = &[
     (
         "a plan handed two releases of one name is refused before anything runs",
         realise::two_releases_of_one_name_are_refused,
+    ),
+    (
+        "a make in a recipe's sandbox runs its jobs at once from the run's pool, at its one path",
+        realise::a_make_in_the_sandbox_runs_its_jobs_from_the_pool,
     ),
     (
         "a recipe of the closed list builds by its own commands, its output back and a failing \

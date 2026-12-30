@@ -588,8 +588,9 @@ fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
     use std::io::{Read as _, Write as _};
     use std::os::fd::AsRawFd as _;
 
-    use atomos_ci::programs::pool::{self, Named, Pool};
+    use atomos_ci::programs::pool::{self, Pool};
     use atomos_ci::programs::schedule::Pending;
+    use atomos_syscall_process::jobserver::Named;
 
     let root = tempfile::tempdir().expect("a directory of the test's own");
     let directory = root.path().join("programs");

@@ -105,7 +105,7 @@ use atomos_recipe::value::Sha256;
 use atomos_recipe::{BASE, Recipe, Refused, read_with};
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 60] = [
+const RECIPES: [(&str, &str); 61] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
@@ -164,6 +164,7 @@ const RECIPES: [(&str, &str); 60] = [
     ("mpfi", include_str!("../data/recipes/mpfi.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
+    ("ninja", include_str!("../data/recipes/ninja.yaml")),
     ("openh264", include_str!("../data/recipes/openh264.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
     ("opus", include_str!("../data/recipes/opus.yaml")),
