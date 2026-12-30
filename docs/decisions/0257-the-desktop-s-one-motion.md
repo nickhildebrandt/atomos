@@ -5,7 +5,9 @@
 M12.78) · **Rules:** R20.6 to R20.12 · **Paragraphs:** §6b · **Amended
 by:**
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-2026-12-26: each kind's motion made by atomos's own library
+2026-12-26: each kind's motion made by atomos's own library; the
+dockmotion block, 2026-12-29: the overview's dock moves with the
+overview and the search
 
 > **Amended 2026-12-26** by
 > [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
@@ -258,6 +260,56 @@ at each window's final place, the captions stood while the windows flew
 there, a second motion beside the window's. The dock moves in no one's
 order but its own: every app by its name, folded, with no favourites,
 pinning or reordering by the person.
+
+**Amended 2026-12-29 (the dockmotion block; the owner's words of
+2026-12-29 20:49, `nick-antworten-20261229-2050.md`):** the sentence above
+speaks of the dock's order -- its apps by their names, which no person
+rearranges -- and it stands. The dock itself now moves, as a thing to
+another place (R20.6's move), by the compositor, which draws the
+overview's component:
+
+- **With the overview.** Opening, the dock comes in from below together
+  with the windows' move, and leaving -- by Super, by Escape on an empty
+  search, by an app started from the dock or a result -- it goes out
+  below with them: it is drawn by the overview's passage itself, one
+  transition on one clock, the one duration on the move's curve, so that
+  both are one motion at every frame by construction.
+- **With the search.** The first character typed -- the windows' place
+  given to the results -- takes the dock out below; the search emptied, by
+  hand, by Escape or by the entry's own button, brings it back from
+  below: over the one duration on the move's curve, as the windows fade
+  out and in beside it. Seen by the owner on the laptop: the results'
+  cards have the very colour of the dock's plate, and the dock is not
+  needed while searching.
+- **Turned round mid-way**, it goes on from where it is, never from its
+  start: how far it is in is the lesser of the passage and the search's
+  share, each a transition that turns where it is.
+- **Out of sight**, the dock is drawn nowhere and takes no pointer; the
+  component takes the keyboard's focus and a screen reader's notice off it
+  while its search shows. Moving, the pointer passes over it unseen, and a
+  press is judged where the dock goes: on its way in, the press is the
+  dock's where it comes to rest; on its way out, no one's (the
+  coordinator's ruling with the firstoverviewclick block, 2026-12-29).
+- **The results keep their room**: the dock's band is left to the dock
+  and the compositor, the results are held above it and clipped there,
+  and nothing of their layout moves while the dock goes or comes. Both
+  ways were rendered and looked at (2026-12-30): on an output of a usual
+  height they look the same, the results at the top of their place with
+  room to spare; only on one too low for them (1024 x 300) would the room
+  the dock leaves show their names, which the place held cuts at the
+  dash's top edge. Growing them into it would paint them into the band
+  the compositor moves with the dock -- they would slide out below with
+  it -- or lay the shell's window out at every frame on its own clock, a
+  second clock beside the motion. The dock in a surface of its own would
+  let them grow; until an output that low is served, the clip stands.
+- **Reduced motion**: the dock is in or out at once, until M12.105 and
+  M22.606 give the finer preference -- "reduce" means "off" (R20.10), one
+  rule for the whole desktop (the coordinator's ruling, 2026-12-30).
+
+The component says where its dock is in the same request that gives the
+windows' and the strip's areas (`atomos_desktop_shell_v1.set_overview_areas`),
+and draws nothing but the dock in the band from the dock's top edge to the
+output's bottom edge, which the compositor moves (`desktop::dock`).
 
 ## Consequences
 
