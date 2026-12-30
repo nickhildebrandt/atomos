@@ -300,7 +300,8 @@ pub(crate) fn atomos_test_command(
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
 /// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
 /// tier leaves out of others is the test's to leave out here -- and `typed`
-/// on its standard input: what it said, and whether it passed.
+/// on its standard input: what it said, and whether it passed. Bounded by
+/// the acceptance tests' bound, and on the virtual clock by the long run's.
 pub(crate) fn atomos_test_run(
     image: &Path,
     at: &Path,
@@ -324,7 +325,13 @@ pub(crate) fn atomos_test_run(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(Timeout::Acceptance)
+        // On the virtual clock the machine lives the long run, its
+        // thirty-six hours of its own (roadmap M0.78).
+        .timeout(if clock == "virtual" {
+            Timeout::LongRun
+        } else {
+            Timeout::Acceptance
+        })
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (

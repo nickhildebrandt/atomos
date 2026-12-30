@@ -853,6 +853,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-servers-asked-again`](#time-servers-asked-again) | `atomos-time` | A route was made, and the servers waiting are asked again at once |
 | [`time-clock-jumped`](#time-clock-jumped) | `atomos-time` | The clock jumped ahead in this boot |
 | [`time-not-trusted`](#time-not-trusted) | `atomos-time` | No time is trusted |
+| [`steerer-grants-kept`](#steerer-grants-kept) | `atomos-time` | The steerer keeps what it grants this boot |
+| [`steerer-started-again`](#steerer-started-again) | `atomos-time` | The steerer started again this boot and keeps what it granted |
+| [`steerer-mark-unwritten`](#steerer-mark-unwritten) | `atomos-time` | The steerer's mark could not be written, and nothing is granted |
+| [`steerer-mark-unread`](#steerer-mark-unread) | `atomos-time` | The steerer's mark could not be read, and every grant is taken as made |
 | [`update-mode-unknown`](#update-mode-unknown) | `atomos-update` | The updater was started in no mode it has |
 | [`update-answer-not-written`](#update-answer-not-written) | `atomos-update` | The updater's answer could not be written |
 | [`update-connection-unusable`](#update-connection-unusable) | `atomos-update` | A push's connection could not be held |
@@ -11162,6 +11166,54 @@ A program asked the time service for the trusted time -- the backup before it th
 ### What to do
 
 Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
+## steerer-grants-kept
+
+**The steerer keeps what it grants this boot.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d46f2d4558d248608eea8bcf8fdc3c82`
+
+### What it says
+
+The time service's steerer grants a step of the clock, a raise to the saved time and a synchronised clock once a boot (decision 0207). It keeps what it granted in a mark of its own runtime directory, written before a grant takes effect, so that a steerer started again after a crash grants nothing a second time. This start found no mark: nothing was granted this boot yet. The entry names the mark's place.
+
+### What to do
+
+Nothing.
+
+## steerer-started-again
+
+**The steerer started again this boot and keeps what it granted.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d93ffbfd982c4cc4973837655db27721`
+
+### What it says
+
+The time service's steerer was started again within the boot -- after a crash, or once it was stopped -- and read its mark: what it granted before stays granted, and is not granted a second time (decision 0207, amended 2026-12-29). The entry says whether the clock was set and by how much it was raised.
+
+### What to do
+
+Nothing, where it is seldom. A steerer started again and again crashes: the journal's entries of its unit before this one say why.
+
+## steerer-mark-unwritten
+
+**The steerer's mark could not be written, and nothing is granted.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=729de765435b40de937b62c340689606`
+
+### What it says
+
+The time service's steerer writes what it grants into its mark before the grant takes effect, so that a steerer started again grants nothing a second time (decision 0207, amended 2026-12-29). The mark could not be written; the entry names its place and why. No step, raise or synchronised clock is granted until it can be, and the clock keeps the time it has.
+
+### What to do
+
+The mark lies in the steerer's runtime directory, which systemd makes for its unit: a runtime file system that is full or read-only keeps it from being written. Free the room, or install the image as its build made it.
+
+## steerer-mark-unread
+
+**The steerer's mark could not be read, and every grant is taken as made.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6b03598dcda24af7b56b8fece7bbf900`
+
+### What it says
+
+The time service's steerer was started again within the boot and found its mark torn or unreadable; the entry names its place and why. A crash must be no way to a second grant, so every grant of the boot is taken as made: the clock is neither stepped nor raised again until the next boot (decision 0207, amended 2026-12-29).
+
+### What to do
+
+The clock is slewed as it runs; nothing need be done. A mark torn again and again says the runtime file system loses what is written to it.
 
 ## update-mode-unknown
 

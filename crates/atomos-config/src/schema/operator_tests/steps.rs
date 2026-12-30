@@ -37,8 +37,8 @@ use crate::schema::units::{Duration, Program, Size};
 /// --leave-out` names them by (the manual's "How a machine is tested", "Disturbing the
 /// machine"): each the act
 /// the run does to every machine, and the rounds after it.
-pub const DISTURBANCES: [&str; 14] = [
-    "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "dns", "disk",
+pub const DISTURBANCES: [&str; 15] = [
+    "time", "delay", "loss", "cables", "provider", "air", "uplink", "dhcp", "dns", "disk", "crash",
     "member", "alone", "reset", "reboot",
 ];
 

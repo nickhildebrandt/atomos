@@ -24,6 +24,7 @@ mod flooding;
 mod handing;
 mod impairment;
 mod leaving;
+mod legs;
 pub(crate) mod measuring;
 mod needed;
 mod network_state;
@@ -94,6 +95,8 @@ const MEASURED: Timed = Timed::phase("measured");
 const BROKEN: Timed = Timed::phase("broken");
 /// A disturbance, and every claim asked again after it.
 const DISTURBED: Timed = Timed::phase("disturbed");
+/// A leg of the long run: the machine left to itself (roadmap M0.78).
+const LIVING: Timed = Timed::phase("lived");
 
 /// How much of a file is read to tell a configuration from an image.
 pub(crate) const LOOKED_AT: usize = 4096;
@@ -336,6 +339,21 @@ const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
 const STANDING: Duration = Duration::from_mins(5);
 const ANSWERING: Duration = atomos_config::expectations::ANSWERED_WITHIN;
 const PROBING: Duration = Duration::from_mins(15);
+
+/// How long the host waits for what the image does in `patience`, where the
+/// image keeps `clock`: `patience`, as many times as long as the run waits
+/// for the image ([`qemu::Clock::slower`]) -- whoever waits. The image's own
+/// line stretches what is waited for on it by its clock itself; the prober
+/// keeps the host's clock ([`qemu::Clock::under_test`]), and every wait of
+/// the run's for what the prober asks of the image -- its round after the
+/// boot ([`PROBING`]), and after each disturbance, its rounds while a link
+/// is degraded, the operator's tests it asks, a session dialled again --
+/// is this one: what it asks is answered at the image's pace, and it waits
+/// as long for the image to arrive on each network (`slower`,
+/// docs/boot/testd.md).
+fn on_the_image(patience: Duration, clock: qemu::Clock) -> Duration {
+    patience * clock.slower()
+}
 
 /// How long the image has to break every claim that held, ask it, mend it
 /// and ask it again (Q-239): a few seconds each, and half a minute for one
@@ -982,8 +1000,10 @@ fn needed(
             neighbour.carried.processors.get(),
         )
     });
-    let disturbances =
-        disturbing::Disturbance::chosen(asked.left_out, carried.world_beside(neighbours)?);
+    let disturbances = disturbing::Disturbance::chosen(
+        asked.left_out,
+        (carried.world_beside(neighbours)?, qemu::Clock::under_test()),
+    );
     let count = |count: usize| u64::try_from(count).unwrap_or(u64::MAX);
     let breaking = u64::from(asked.breaking && !carried.fitted);
     let rounds = 1 + 2 * count(disturbances.len()) + breaking;
@@ -1082,6 +1102,10 @@ struct Beside<'a> {
     /// what the image claims, which breaks what the first boot found held,
     /// a claim at a time.
     unasked: bool,
+    /// How many times as long the prober waits for the image to arrive as
+    /// for one keeping the real clock: the image's clock's
+    /// ([`qemu::Clock::slower`]), handed where it is more than once.
+    slower: u32,
 }
 
 /// What a boot of the image is made from: the image and what it carries,
