@@ -102,14 +102,16 @@ msgstr "Il file sul disc al è cambiât"
 msgid "The file has been changed by another program."
 msgstr "Il file al è stât modificât di un altri program."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Lis tôs modifichis no son stadis salvadis: un altri program al à modificât il file di cuant che tu lu âs viert o salvât."
 
 msgid "_Discard Changes and Reload"
 msgstr "_Scarte lis modifichis e torne cjame"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "Salve une _Copie"
 
 msgid "Document Restored"
 msgstr "Document ripristinât"

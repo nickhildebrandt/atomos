@@ -102,14 +102,17 @@ msgstr "Файл змінено на диску"
 msgid "The file has been changed by another program."
 msgstr "Сторонньою програмою було внесено зміни до файла."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Ваші зміни не збережено: інша програма змінила файл після того, як ви його відкрили або зберегли."
 
 msgid "_Discard Changes and Reload"
 msgstr "Від_кинути зміни і перезавантажити"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
+# atomos moved the access key, so that it is unique within its bar (the rulebook, R9.5).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "З_берегти копію"
 
 msgid "Document Restored"
 msgstr "Відновлено документ"
