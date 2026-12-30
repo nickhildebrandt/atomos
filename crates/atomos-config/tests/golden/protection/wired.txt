@@ -49,7 +49,7 @@ C9 private: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/private`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/private/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/private/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 private: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -57,7 +57,7 @@ C9 private: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/private`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/private/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/private/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 private: tcp/7443 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -65,7 +65,7 @@ C9 private: tcp/7443 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/private`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/private/tcp/7443`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/private/tcp/7443`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 private: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -73,7 +73,7 @@ C9 private: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/private`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/private/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/private/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 private: udp/67 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -81,7 +81,7 @@ C9 private: udp/67 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/private`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/private/udp/67`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/private/udp/67`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 private: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -89,7 +89,7 @@ C9 private: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/private`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/private/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/private/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 private: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -144,7 +144,7 @@ C9 guests: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/guests`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/guests/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/guests/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 guests: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -152,7 +152,7 @@ C9 guests: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/guests`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/guests/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/guests/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 guests: tcp/7443 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -160,7 +160,7 @@ C9 guests: tcp/7443 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/guests`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/guests/tcp/7443`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/guests/tcp/7443`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 guests: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -168,7 +168,7 @@ C9 guests: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/guests`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/guests/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/guests/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 guests: udp/67 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -176,7 +176,7 @@ C9 guests: udp/67 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/guests`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/guests/udp/67`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/guests/udp/67`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 guests: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -184,7 +184,7 @@ C9 guests: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/guests`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/guests/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/guests/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 guests: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72

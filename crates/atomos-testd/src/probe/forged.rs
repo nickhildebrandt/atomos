@@ -323,7 +323,7 @@ impl Prober {
     /// Where the prober stands on `network`, its own address there, the
     /// machine's at the port `written`, and this daemon, which runs there --
     /// or why it cannot ask from there.
-    fn facing(
+    pub(super) fn facing(
         &self,
         network: &str,
         written: &str,
@@ -711,7 +711,7 @@ pub(crate) fn packet_receiver() -> Result<OwnedFd, std::io::Error> {
 }
 
 /// `address` and `port` as one end of a connection, where they are one.
-fn endpoint(address: &str, port: &str) -> Option<SocketAddrV4> {
+pub(super) fn endpoint(address: &str, port: &str) -> Option<SocketAddrV4> {
     Some(SocketAddrV4::new(address.parse().ok()?, port.parse().ok()?))
 }
 
@@ -980,7 +980,7 @@ fn forged(
 }
 
 /// Whether `packet` was sent on `socket` to `to`.
-fn sent_once(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> bool {
+pub(super) fn sent_once(socket: impl AsFd, packet: &[u8], to: SocketAddrV4) -> bool {
     sent(socket, packet, to).is_ok()
 }
 

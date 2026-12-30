@@ -31,7 +31,7 @@ use atomos_catalogue::Entry;
 
 use super::Layer;
 use crate::expectations::{Breaker, Expectation};
-use crate::openings::{self, Hairpin, Of, Opening};
+use crate::openings::{self, Counting, Hairpin, Of, Opening};
 use crate::schema::Config;
 use crate::schema::networks::{Isolation, Network, Role};
 use crate::warnings;
@@ -1180,7 +1180,20 @@ fn rates(claims: &Held<'_, '_>, flow: &Flow, at: &At, name: &str) -> Found {
             )
             .or(ceiling),
         (Class::Inbound | Class::ProviderOpening, At::Opening(opening)) => claims.exact(
-            "the opening's limit per source",
+            // What spends a sender's ceiling, as the opening counts it
+            // (attack-r9-1).
+            match opening.limit().counting {
+                Counting::EveryPacket => "the opening's limit per source, on every packet",
+                Counting::CompletedConnection => {
+                    "the opening's limit per source, on each connection once its handshake \
+                     completed"
+                }
+                Counting::HandshakeBegunOrAnswered => {
+                    "the opening's limit per source, on each handshake begun unanswered or \
+                     answered to an answered sender"
+                }
+                Counting::NewFlow => "the opening's limit per source, on each flow's first packet",
+            },
             format!(
                 "firewall:limit/{}/{}/{}",
                 opening.network(),

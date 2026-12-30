@@ -37,7 +37,7 @@ C9 berlin-office: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-office/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/berlin-office/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 berlin-office: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -45,7 +45,7 @@ C9 berlin-office: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-office/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/berlin-office/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 berlin-office: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -53,7 +53,7 @@ C9 berlin-office: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-office/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/berlin-office/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 berlin-office: udp/67 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -61,7 +61,7 @@ C9 berlin-office: udp/67 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/berlin-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-office/udp/67`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/berlin-office/udp/67`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 berlin-office: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -69,7 +69,7 @@ C9 berlin-office: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-office/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/berlin-office/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 berlin-office: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -93,14 +93,14 @@ C7 berlin-line: udp/51820 (the internet to an exposed service)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-line/udp/51820`
+  RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/berlin-line/udp/51820`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C7 berlin-line: udp/51821 (the internet to an exposed service)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-line`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/berlin-line/udp/51821`
+  RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/berlin-line/udp/51821`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 berlin-line: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/berlin-line`
@@ -153,7 +153,7 @@ C9 vienna-office: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-office/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/vienna-office/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 vienna-office: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -161,7 +161,7 @@ C9 vienna-office: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-office/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/vienna-office/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 vienna-office: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -169,7 +169,7 @@ C9 vienna-office: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-office/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/vienna-office/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 vienna-office: udp/67 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -177,7 +177,7 @@ C9 vienna-office: udp/67 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/vienna-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-office/udp/67`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/vienna-office/udp/67`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 vienna-office: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -185,7 +185,7 @@ C9 vienna-office: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-office/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/vienna-office/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 vienna-office: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -209,7 +209,7 @@ C7 vienna-line: udp/51820 (the internet to an exposed service)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/vienna-line/udp/51820`
+  RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/vienna-line/udp/51820`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 vienna-line: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/vienna-line`
@@ -255,7 +255,7 @@ C9 zurich-office: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-office/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/zurich-office/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 zurich-office: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -263,7 +263,7 @@ C9 zurich-office: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-office/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/zurich-office/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 zurich-office: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -271,7 +271,7 @@ C9 zurich-office: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-office/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/zurich-office/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 zurich-office: udp/67 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -279,7 +279,7 @@ C9 zurich-office: udp/67 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, holding a newcomer's DHCP to its budgets, held by `ingress:dhcp_flood/zurich-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-office/udp/67`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/zurich-office/udp/67`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 zurich-office: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -287,7 +287,7 @@ C9 zurich-office: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-office`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-office/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/zurich-office/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 zurich-office: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -311,7 +311,7 @@ C7 zurich-line: udp/51821 (the internet to an exposed service)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-line`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/zurich-line/udp/51821`
+  RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/zurich-line/udp/51821`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 zurich-line: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/zurich-line`

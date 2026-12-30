@@ -672,6 +672,7 @@ fn check(check: &Check) -> Vec<String> {
             port,
         } => three("unspoofed", network, forged, &port.written()),
         Check::BogonRefused { network, port } => two("bogon-refused", network, &port.written()),
+        Check::Proven { network, port } => two("proven", network, &port.written()),
         Check::IngressVerdicts => vec!["xdp-verdicts".to_owned()],
         Check::IngressAttached { interface } => vec!["xdp-attached".to_owned(), interface.clone()],
         Check::IngressJudged {

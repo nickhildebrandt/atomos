@@ -224,8 +224,9 @@ pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
 /// failover or a cluster's ports, each accepted from one address alone
 /// (Q-454, decisions 0128 and 0148).
 /// There a SYN forged from any other is dropped before the tracker confirms
-/// an entry of it, and one forged from that address is held to its sender's
-/// ceiling, so that no flood fills the table; a proxy would answer every
+/// an entry of it, and one forged from that address is held to the
+/// handshakes its sender may begin ([`crate::openings::HANDSHAKES_BEGUN`]),
+/// so that no flood fills the table; a proxy would answer every
 /// forger's SYN with a cookie that no rule after it lets through.
 #[must_use]
 pub fn is_proxied(config: &Config, opening: &Opening) -> bool {

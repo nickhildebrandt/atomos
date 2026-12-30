@@ -476,9 +476,7 @@ fn rebooted(reboot: &[&str]) {
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
-    if let Some(ended) =
-        verb.and_then(|verb| kernel_refusal(verb, rest).or_else(|| manager_verb(verb, rest)))
-    {
+    if let Some(ended) = verb.and_then(|verb| asked_apart(verb, rest)) {
         return Some(ended);
     }
     Some(match verb {
@@ -626,6 +624,32 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             rest,
             (probe::forged::raw_sender, probe::forged::packet_receiver),
             &probe::forged::FLOOD,
+        ),
+        _ => return None,
+    })
+}
+
+/// How a subcommand answered by a function of its own ended -- what the
+/// kernel refuses a process, what the manager is asked, what is sent in
+/// the prober's own name -- or none where `verb` names none of them.
+fn asked_apart(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    kernel_refusal(verb, rest)
+        .or_else(|| manager_verb(verb, rest))
+        .or_else(|| in_its_name(verb, rest))
+}
+
+/// What anybody may send in the prober's own name (attack-r9-1) -- SYNs it
+/// never completes, and handshake initiations no key made -- how it ended,
+/// or none where `verb` names neither.
+fn in_its_name(verb: &str, rest: &[String]) -> Option<ExitCode> {
+    Some(match verb {
+        "syns-in-its-name" => {
+            probe::proven::syns_in_its_name(rest, probe::forged::raw_sender, &probe::proven::SYNS)
+        }
+        "initiations-in-its-name" => probe::proven::initiations_in_its_name(
+            rest,
+            || std::fs::File::open("/dev/urandom"),
+            &probe::proven::INITIATIONS,
         ),
         _ => return None,
     })
@@ -1684,6 +1708,8 @@ mod tests {
             "send-syn",
             "watch-segments",
             "flood-syns",
+            "syns-in-its-name",
+            "initiations-in-its-name",
             "flood-discoveries",
             "attach-ppp",
             "xdp-stopped",

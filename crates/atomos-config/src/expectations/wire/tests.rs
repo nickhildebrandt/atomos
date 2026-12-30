@@ -1499,6 +1499,13 @@ fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
         })
         .ends_with("\tbogon-refused\tuplink\ttcp/443\n")
     );
+    assert!(
+        line(Check::Proven {
+            network: "uplink".to_owned(),
+            port: crate::schema::firewall::Port::udp(51820),
+        })
+        .ends_with("\tproven\tuplink\tudp/51820\n")
+    );
     for (flood, written) in [
         (Flood::MadeUp, "made-up"),
         (Flood::SpoofedSource, "spoofed-source"),
@@ -2089,6 +2096,10 @@ fn met_from_outside() -> Vec<Check> {
         Check::BogonRefused {
             network: String::new(),
             port: crate::schema::firewall::Port::tcp(443),
+        },
+        Check::Proven {
+            network: String::new(),
+            port: crate::schema::firewall::Port::tcp(22),
         },
         Check::AnsweredAfar {
             network: String::new(),

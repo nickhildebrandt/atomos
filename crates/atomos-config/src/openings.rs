@@ -11,6 +11,8 @@
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
 
+use atomos_ip_address::Family;
+
 use crate::expectations::Origin;
 use crate::schema::Config;
 use crate::schema::firewall::{Protocol, Route, parse_port};
@@ -131,6 +133,30 @@ impl Opening {
         &self.of
     }
 
+    /// How many handshakes one address may begin here at once, where its
+    /// connections are counted ([`HANDSHAKES_BEGUN`]): the endpoint of one
+    /// partner as many as the table bears of it
+    /// ([`HANDSHAKES_BEGUN_AT_ONCE_OF_ONE_PARTNER`]), every other as many as
+    /// a client's conversations ([`HANDSHAKES_BEGUN_AT_ONCE`]).
+    #[must_use]
+    pub const fn handshakes_begun_at_once(&self) -> u32 {
+        match self.of {
+            Of::Backup(_) | Of::Failover(_) => HANDSHAKES_BEGUN_AT_ONCE_OF_ONE_PARTNER,
+            Of::Resolver
+            | Of::ResolverOverTcp
+            | Of::Dhcp
+            | Of::Clock
+            | Of::ClockKeys
+            | Of::Ssh
+            | Of::Receiver
+            | Of::WireGuard(_)
+            | Of::Link(_)
+            | Of::Service(_)
+            | Of::Reflector
+            | Of::Cluster(_) => HANDSHAKES_BEGUN_AT_ONCE,
+        }
+    }
+
     /// How much of it one source may have.
     #[must_use]
     pub const fn limit(&self) -> &Limit {
@@ -233,24 +259,173 @@ pub enum Source {
     Hardware,
 }
 
-/// Whether a limit counts packets, conversations or handshakes.
+/// What a limit counts of a sender, and so what a sender's ceiling is spent
+/// by: where the protocol lets the sender prove its address, only what
+/// the address has proven -- never what anybody else can send in its name
+/// (§12, Q-036: a ceiling per client, not per address claimed; attack-r9-1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Counting {
     /// Every packet: a service with no connections, where a packet *is* a
-    /// request.
+    /// request. A datagram proves nothing of its sender's address; only the
+    /// service's own protocol can (a cookie, a Retry, DTLS's), and the
+    /// ruleset counts what claims the address.
     EveryPacket,
-    /// The first packet of each new conversation, as the connection tracker
-    /// tells it: anything over TCP. It is what a flood looks like, and it
-    /// puts no ceiling on a transfer somebody wanted.
-    NewConnection,
-    /// Each handshake begun, by the first word of what the datagram carries:
-    /// a `WireGuard` handshake initiation (message type 1, three reserved
-    /// zeros; the protocol's whitepaper, section 5.4.2). A `WireGuard` port
-    /// is kept from the connection tracker where the internet reaches it
-    /// (`filtering::is_untracked`), so no conversation could be told; the
+    /// Each connection once, when its handshake has completed: at its first
+    /// packet the connection tracker calls established in the direction it
+    /// began, whose sender has answered the SYN-ACK that went to the address
+    /// it claimed -- the entry the tracker has moved on, which it does only
+    /// for an acknowledgement within its window ([`HANDSHAKE_UNCOMPLETED`]).
+    /// The tracker's entry is marked counted there ([`CONNECTION_COUNTED`]),
+    /// and never counted again. Over the ceiling it is marked refused
+    /// ([`CONNECTION_REFUSED`]), that packet answered with a TCP reset and
+    /// every later one of the connection dropped: the reset the ruleset
+    /// sends closes the tracker's entry, which it then forgets within ten
+    /// seconds, where a connection whose acknowledgement were only dropped
+    /// would keep an established connection's days in the table, and a
+    /// client that completes handshakes past its ceiling would fill it. A
+    /// ceiling's burst is sized for the most a client opens at once -- the
+    /// prober's audit of the clock's key exchange, eight
+    /// ([`CLOCK_KEYS`]). A forged SYN, whose SYN-ACK goes to
+    /// the address's holder and is answered there with a reset, spends
+    /// nothing; guessed acknowledgements in the name of an address that
+    /// answers nothing spend one connection for about every 65,000 sent.
+    /// Over TCP: it puts no ceiling on a transfer somebody wanted.
+    CompletedConnection,
+    /// Each `WireGuard` handshake, by the first word of the datagram: one
+    /// begun (message type 1, three reserved zeros; the protocol's
+    /// whitepaper, section 5.4.2) by a sender `WireGuard` has never answered,
+    /// on what it sends; and one answered (message type 2) to a sender it
+    /// has, on what `WireGuard` sends it -- which only a holder of a peer's
+    /// key can make it send. No sender is without a ceiling. A `WireGuard`
+    /// port is kept from the connection tracker where the internet reaches
+    /// it (`filtering::is_untracked`), so no conversation could be told; the
     /// tunnel's own data, every other message, is never counted.
-    HandshakeBegun,
+    HandshakeBegunOrAnswered,
+    /// Each flow once, at its first packet: the pods' tunnel between a
+    /// cluster's members over UDP (decision 0148), which lets each member in
+    /// from its own fixed address alone. A datagram proves nothing of its
+    /// sender's address, so somebody who sends in a member's name spends
+    /// that member's ceiling of new flows; the tunnel between two members is
+    /// one flow, which once running is never counted again.
+    NewFlow,
 }
+
+/// How long the tracker keeps the entry of a handshake nobody completed, at
+/// the longest, in seconds ([`crate::filtering::HANDSHAKE_SECONDS`]): an
+/// entry with longer to live is one whose handshake the tracker has seen
+/// completed, and given an established connection's days -- or five
+/// minutes, where data waits for an acknowledgement.
+///
+/// The tracker calls a packet of the direction a connection began
+/// established once the SYN-ACK went the other way, whatever it
+/// acknowledges: an acknowledgement below the window it can check
+/// (Linux 6.12, measured for attack-r9-1: any of the 2^31 numbers below
+/// the SYN-ACK's own plus one) it passes over without a word and without
+/// moving the entry on. Only one within 66,000 below that number moves the
+/// entry to established and gives it its days, so the count asks how long
+/// the entry has to live.
+pub const HANDSHAKE_UNCOMPLETED: u64 = crate::filtering::HANDSHAKE_SECONDS;
+
+// Said in whole minutes, as `nft list ruleset` prints it back.
+const _: () = assert!(HANDSHAKE_UNCOMPLETED % 60 == 0);
+
+/// How many TCP handshakes one address may begin at an opening counted by
+/// its connections ([`Counting::CompletedConnection`]), a second: counted
+/// at the SYN, beside the connections, as a guard of the connection table
+/// and not as the opening's ceiling. The tracker keeps an entry for each
+/// handshake begun until it completes, is reset, or two minutes have
+/// passed ([`HANDSHAKE_UNCOMPLETED`]); at 68 a second two minutes of them
+/// hold no more of the least table, 131,072 entries, than the sixteenth
+/// any one client may ([`crate::filtering::threshold`] of one opening),
+/// where no SYN proxy answers for the table -- with the 1,024 begun at once
+/// ([`HANDSHAKES_BEGUN_AT_ONCE`]), 9,184 entries at the most, 7 % of it. A
+/// handshake completed over the opening's ceiling holds its entry ten
+/// seconds more, refused with a reset ([`CONNECTION_REFUSED`]). Far above
+/// what anybody begins honestly: a browser opens six connections to a
+/// host.
+///
+/// What stays (decided for attack-r9-1 on review): a SYN proves nothing of
+/// its sender, so somebody who begins more than this in an address's name
+/// keeps that address from beginning new connections at the opening while
+/// the forging lasts -- the connections it holds are untouched, and its
+/// ceiling of connections is not spent. Each SYN past the guard is counted
+/// and said with its address ([`HANDSHAKE_PAST_THE_GUARD`]). The lasting
+/// form answers such SYNs with the SYN proxy instead, once the kernel's
+/// proxy defects reported are mended (roadmap M4.310).
+pub const HANDSHAKES_BEGUN: u64 = 68;
+
+/// How many of those one address may begin at once ([`HANDSHAKES_BEGUN`]):
+/// as many as a client's new conversations through the machine
+/// ([`crate::schema::firewall::AT_ONCE`]), so that a program that opens its
+/// connections together is never refused one.
+pub const HANDSHAKES_BEGUN_AT_ONCE: u32 = crate::schema::firewall::AT_ONCE;
+
+/// How many handshakes the one partner of an endpoint that names one -- the
+/// backup's endpoint for its hub, the DHCP failover for its partner -- may
+/// begin at once: as many as the least table bears of one client, its
+/// [`crate::filtering::FLOOD_SHARE`]th (8,192 of 131,072 entries). These are
+/// the endpoints the SYN proxy never answers, whose one partner a forger
+/// would most want silenced; a forger must begin that many in its name
+/// before the partner's new connections are refused. Reckoned: with two
+/// minutes at [`HANDSHAKES_BEGUN`] beside them, 16,352 entries at the most,
+/// an eighth of the least table -- which the one address the endpoint
+/// lets in is all that can spend there, and the rest of the table, seven
+/// eighths, stays for every other client.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a share of a table whose size is a u32: a u32 holds it"
+)]
+pub const HANDSHAKES_BEGUN_AT_ONCE_OF_ONE_PARTNER: u32 =
+    (crate::schema::firewall::CONNECTION_TABLE as u64 / crate::filtering::FLOOD_SHARE) as u32;
+
+/// The bit of a tracker's entry the ruleset marks once it has counted the
+/// connection ([`Counting::CompletedConnection`]): counted once, at its
+/// first packet after the handshake -- or where the SYN proxy handed the
+/// checked handshake on, there -- and never again.
+pub const CONNECTION_COUNTED: u32 = 0x4000_0000;
+
+/// The bit of a tracker's entry the ruleset marks where the connection went
+/// over its sender's ceiling: that packet is answered with a reset and
+/// every later one dropped, so that a connection is refused whole, never
+/// half, and its entry closed.
+pub const CONNECTION_REFUSED: u32 = 0x8000_0000;
+
+/// The bit of a handshake's entry the ruleset marks where its SYN went past
+/// the handshakes its address may begin ([`HANDSHAKES_BEGUN`]): counted,
+/// said in the kernel's log with the address, ten a second at most, and
+/// dropped -- an attack, as no client begins so many, and never a client's
+/// fault. The entry of a SYN dropped is never kept, so the bit lives no
+/// longer than its packet.
+pub const HANDSHAKE_PAST_THE_GUARD: u32 = 0x2000_0000;
+
+/// A connection's packet the count of [`Counting::CompletedConnection`]
+/// takes: established in the direction it began, moved on by the tracker,
+/// not yet counted -- as `nft list ruleset` prints it back.
+fn uncounted() -> String {
+    format!(
+        " ct state established ct direction original ct expiration > {}m ct mark & {} == {}",
+        HANDSHAKE_UNCOMPLETED / 60,
+        mark_bits(CONNECTION_COUNTED),
+        mark_bits(0)
+    )
+}
+
+/// A bit of a connection's mark as `nft list ruleset` prints a value of
+/// it: `0x40000000`, `0x00000000`.
+#[must_use]
+pub fn mark_bits(bits: u32) -> String {
+    format!("{bits:#010x}")
+}
+
+/// The handshake initiation's first word, as nftables reads the 32 bits
+/// after the UDP header (`@th,64,32`): message type 1 and three reserved
+/// zeros.
+pub const HANDSHAKE_BEGUN: &str = "@th,64,32 0x1000000";
+
+/// The handshake response's first word: message type 2 -- what `WireGuard`
+/// answers an initiation it took with, and nothing else. Never the cookie
+/// reply (type 3), which it sends to any address under load.
+pub const HANDSHAKE_ANSWERED: &str = "@th,64,32 0x2000000";
 
 impl Source {
     /// The key nftables counts a source by, over IPv4.
@@ -264,16 +439,61 @@ impl Source {
 }
 
 impl Counting {
-    /// What nftables matches of a packet for it to be counted, after the
-    /// port, as `nft list ruleset` prints it back: nothing for every packet,
-    /// the tracker's word for a new conversation, the first 32 bits after
-    /// the UDP header for a handshake begun.
+    /// What nftables matches of a packet arriving over `family` for it to
+    /// be counted, after the port, as `nft list ruleset` prints it back:
+    /// nothing for every packet; for a completed connection, the family
+    /// said before the mark is -- nftables would otherwise place the
+    /// family's test after the mark, where the other family's packet would
+    /// be marked counted and not counted -- its first established packet in
+    /// the direction it began that the tracker has moved on, not yet
+    /// counted, marked counted; the first 32 bits after the UDP header for a
+    /// handshake begun; a flow's first packet.
     #[must_use]
-    pub const fn nft(self) -> &'static str {
+    pub fn counted(self, family: Family) -> String {
         match self {
-            Self::EveryPacket => "",
-            Self::NewConnection => " ct state new",
-            Self::HandshakeBegun => " @th,64,32 0x1000000",
+            Self::EveryPacket => String::new(),
+            Self::CompletedConnection => format!(
+                " meta nfproto {}{} ct mark set ct mark | {}",
+                match family {
+                    Family::Ipv4 => "ipv4",
+                    Family::Ipv6 => "ipv6",
+                },
+                uncounted(),
+                mark_bits(CONNECTION_COUNTED)
+            ),
+            Self::HandshakeBegunOrAnswered => format!(" {HANDSHAKE_BEGUN}"),
+            Self::NewFlow => " ct state new".to_owned(),
+        }
+    }
+
+    /// What the rule does with what goes over the ceiling, after its count:
+    /// dropped; a completed connection marked refused and its packet
+    /// answered with a TCP reset, so that its client stops at once and the
+    /// tracker closes its entry ([`CONNECTION_REFUSED`]).
+    #[must_use]
+    pub fn refused(self) -> String {
+        match self {
+            Self::EveryPacket | Self::HandshakeBegunOrAnswered | Self::NewFlow => {
+                " drop".to_owned()
+            }
+            Self::CompletedConnection => format!(
+                " ct mark set ct mark | {} reject with tcp reset",
+                mark_bits(CONNECTION_REFUSED)
+            ),
+        }
+    }
+
+    /// What it counts, as a person says it, after "every": `packet`,
+    /// `connection, once its handshake completed`.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::EveryPacket => "packet",
+            Self::CompletedConnection => "connection, once its handshake completed",
+            Self::HandshakeBegunOrAnswered => {
+                "handshake, begun by an unanswered sender or answered to an answered one"
+            }
+            Self::NewFlow => "flow, at its first packet",
         }
     }
 }
@@ -421,7 +641,7 @@ pub const RESOLVER: Limit = Limit {
 /// The same over TCP, for an answer too long for one packet: a connection
 /// each, counted as [`RESOLVER`]'s queries are.
 pub const RESOLVER_OVER_TCP: Limit = Limit {
-    counting: Counting::NewConnection,
+    counting: Counting::CompletedConnection,
     counts: "the same, over TCP",
     reason: "the resolver's own ceiling, counted by connection: a question over TCP is a \
              handshake and several packets",
@@ -471,16 +691,22 @@ pub const CLOCK: Limit = Limit {
 /// cookies they gave it -- eight, one an exchange, most of a day at its most
 /// eager. Thirty a minute is a machine restarting its NTP client in a loop
 /// and still being served, and a handshake of TLS each is a cost a flood
-/// would pay.
+/// would pay. Ten at once: the audit of the key exchange opens eight, one
+/// after another within a second (`atomos-testd`'s TLS checker: TLS 1.3,
+/// three older versions, a refused suite, a refused group and two offers
+/// of the key's group), and the clock's own exchange and a restart's come
+/// beside it -- a connection past the burst is refused with a reset
+/// ([`Counting::CompletedConnection`]), never kept waiting.
 pub const CLOCK_KEYS: Limit = Limit {
     by: Source::Address,
-    counting: Counting::NewConnection,
+    counting: Counting::CompletedConnection,
     rate: count(30),
     per: Interval::Minute,
-    burst: count(5),
+    burst: count(10),
     counts: "key exchanges for the clock from one client",
-    reason: "a machine restarting its clock in a loop is still served; each exchange is a TLS \
-             handshake a flood pays for",
+    reason: "a machine restarting its clock in a loop is still served, and the eight \
+             connections an audit of the exchange opens at once; each exchange is a TLS handshake \
+             a flood pays for",
 };
 
 /// How often one client may start an SSH connection, and how many at once.
@@ -494,7 +720,7 @@ pub const CLOCK_KEYS: Limit = Limit {
 /// numbers.
 pub const SSH: Limit = Limit {
     by: Source::Address,
-    counting: Counting::NewConnection,
+    counting: Counting::CompletedConnection,
     rate: count(30),
     per: Interval::Minute,
     burst: count(5),
@@ -533,7 +759,7 @@ pub const BACKUP: Limit = Limit {
 /// member's own ruleset loaded (measurement 0114).
 pub const FAILOVER: Limit = Limit {
     by: Source::Address,
-    counting: Counting::NewConnection,
+    counting: Counting::CompletedConnection,
     rate: count(120),
     per: Interval::Minute,
     burst: count(30),
@@ -542,14 +768,25 @@ pub const FAILOVER: Limit = Limit {
              thread's connection at once when it is back (measurement 0114)",
 };
 
-/// How many handshakes one address may begin with a `WireGuard` access or
-/// a link between sites, counted by the ruleset on the first word of each
-/// datagram ([`Counting::HandshakeBegun`]) -- always, whatever the device's
-/// load (Q-036: a limit per client, always). `WireGuard`'s own limiter
-/// stays behind it: twenty initiations a second from one address, five at
-/// once, but only once the device counts itself under load, with 512
-/// handshakes queued (Linux's `ratelimiter.c` and `receive.c`), so that
+/// How many handshakes one address may have with a `WireGuard` access or a
+/// link between sites, counted by the ruleset on the first word of each
+/// datagram ([`Counting::HandshakeBegunOrAnswered`]) -- always, whatever the
+/// device's load (Q-036: a limit per client, always). `WireGuard`'s own
+/// limiter stays behind it: twenty initiations a second from one address,
+/// five at once, but only once the device counts itself under load, with
+/// 512 handshakes queued (Linux's `ratelimiter.c` and `receive.c`), so that
 /// under ordinary load one source had no ceiling at all.
+///
+/// Where each count stands, and why (attack-r9-1, REQ-FIREWALL-210): a
+/// datagram's source address is whatever its sender writes, so a count of
+/// what arrives is spent by whoever claims the address -- a forger's storm
+/// in a peer's name silenced the peer (0 handshakes of 10). A sender
+/// `WireGuard` has answered, or this end dials, has shown it holds the
+/// address: what `WireGuard` sends it -- a response to an initiation it
+/// took, or an initiation of its own -- records the address, and from then
+/// on its handshakes are counted on those answers, at this ceiling, which
+/// only a holder of a peer's key can spend. A sender never answered is
+/// counted on what it sends, as before: no sender is without a ceiling.
 ///
 /// Sized for a hub whose peers sit behind one translated address -- the
 /// branch offices of a carrier's NAT, a company's laptops behind its one
@@ -565,14 +802,16 @@ pub const FAILOVER: Limit = Limit {
 /// MAC, and `WireGuard` drops it unanswered.
 pub const WIREGUARD: Limit = Limit {
     by: Source::Address,
-    counting: Counting::HandshakeBegun,
+    counting: Counting::HandshakeBegunOrAnswered,
     rate: count(60),
     per: Interval::Second,
     burst: count(256),
-    counts: "handshakes begun from one address",
+    counts: "handshakes with one address",
     reason: "a hub's 256 peers behind one translated address, each trying again every five \
-             seconds when the hub is back, all at once when the line returns; the tunnel's own \
-             data is never counted, and WireGuard's own limiter stays behind it",
+             seconds when the hub is back, all at once when the line returns; counted on what \
+             WireGuard answers an address it has answered, so that nobody spends a peer's \
+             ceiling in its name; the tunnel's own data is never counted, and WireGuard's own \
+             limiter stays behind it",
 };
 
 /// How often one client may reach a service of the operator's own over TCP
@@ -585,7 +824,7 @@ pub const WIREGUARD: Limit = Limit {
 /// It counts connections, never what is inside one.
 pub const SERVICE_OVER_TCP: Limit = Limit {
     by: Source::Address,
-    counting: Counting::NewConnection,
+    counting: Counting::CompletedConnection,
     rate: count(300),
     per: Interval::Second,
     burst: count(50),
@@ -853,7 +1092,7 @@ pub enum Direction {
 /// still holds a member that was taken over to a rate no flood is.
 pub const CLUSTER_OVER_TCP: Limit = Limit {
     by: Source::Address,
-    counting: Counting::NewConnection,
+    counting: Counting::CompletedConnection,
     rate: count(600),
     per: Interval::Minute,
     burst: count(200),
@@ -863,8 +1102,9 @@ pub const CLUSTER_OVER_TCP: Limit = Limit {
 };
 
 /// The same for the pods' tunnel, over UDP: each flow a member starts,
-/// counted as [`CLUSTER_OVER_TCP`]'s connections are.
+/// counted at its first packet ([`Counting::NewFlow`]).
 pub const CLUSTER_OVER_UDP: Limit = Limit {
+    counting: Counting::NewFlow,
     counts: "flows started from one member",
     ..CLUSTER_OVER_TCP
 };
@@ -889,11 +1129,9 @@ pub fn table_markdown() -> String {
         "| Service | Counted per | Ceiling per source | Why this number |\n| --- | --- | --- | --- |\n",
     );
     for (service, limit) in table() {
-        let by = match (limit.by, limit.counting) {
-            (Source::Hardware, _) => "hardware address, every request",
-            (Source::Address, Counting::EveryPacket) => "address, every packet",
-            (Source::Address, Counting::HandshakeBegun) => "address, every handshake begun",
-            (Source::Address, Counting::NewConnection) => "address, every new connection",
+        let by = match limit.by {
+            Source::Hardware => "hardware address, every request".to_owned(),
+            Source::Address => format!("address, every {}", limit.counting.said()),
         };
         let _ = writeln!(
             out,
@@ -1606,7 +1844,7 @@ mod tests {
         for (of, protocol) in kinds() {
             let limit = Limit::of(&of, protocol);
             assert_eq!(
-                limit.counting == Counting::HandshakeBegun,
+                limit.counting == Counting::HandshakeBegunOrAnswered,
                 matches!(of, Of::WireGuard(_) | Of::Link(_)),
                 "{of:?}"
             );
@@ -1614,7 +1852,116 @@ mod tests {
                 !limit.counts.is_empty() && !limit.reason.is_empty(),
                 "{of:?}"
             );
+            // And every connection is counted once its handshake completed,
+            // never at the SYN anybody may send in another's name
+            // (attack-r9-1); the pods' tunnel by its flows.
+            assert_eq!(
+                limit.counting == Counting::CompletedConnection,
+                protocol == Protocol::Tcp,
+                "{of:?}"
+            );
+            assert_eq!(
+                limit.counting == Counting::NewFlow,
+                matches!(of, Of::Cluster(_)) && protocol == Protocol::Udp,
+                "{of:?}"
+            );
         }
+    }
+
+    #[test]
+    fn each_counting_is_written_as_nft_prints_it_back() {
+        // Verifies: STD-SEC-53, REQ-FIREWALL-210, REQ-FIREWALL-223
+        // Class: C.
+        // attack-r9-1: a sender's ceiling spent only by what its address
+        // proved. Technique: equivalence classes, each counting over each
+        // family (oracle: `nft list ruleset` of nftables 1.1.3, which
+        // prints a mark's value in eight hexadecimal digits and keeps a
+        // family said before a statement).
+        use super::Family;
+        assert_eq!(Counting::EveryPacket.counted(Family::Ipv4), "");
+        assert_eq!(Counting::EveryPacket.refused(), " drop");
+        assert_eq!(
+            Counting::CompletedConnection.counted(Family::Ipv4),
+            " meta nfproto ipv4 ct state established ct direction original ct expiration > 2m ct \
+             mark & 0x40000000 == 0x00000000 ct mark set ct mark | 0x40000000"
+        );
+        assert!(
+            Counting::CompletedConnection
+                .counted(Family::Ipv6)
+                .starts_with(" meta nfproto ipv6 ct state established")
+        );
+        // Refused whole over the ceiling: a reset, which closes the
+        // tracker's entry, never a drop that leaves it established.
+        assert_eq!(
+            Counting::CompletedConnection.refused(),
+            " ct mark set ct mark | 0x80000000 reject with tcp reset"
+        );
+        assert_eq!(
+            Counting::HandshakeBegunOrAnswered.counted(Family::Ipv6),
+            " @th,64,32 0x1000000"
+        );
+        assert_eq!(Counting::HandshakeBegunOrAnswered.refused(), " drop");
+        assert_eq!(Counting::NewFlow.counted(Family::Ipv4), " ct state new");
+        assert_eq!(Counting::NewFlow.refused(), " drop");
+        // The handshakes one address may begin, a guard of the table: the
+        // SYN proxy's threshold of one opening of the least table.
+        assert_eq!(
+            super::HANDSHAKES_BEGUN,
+            crate::filtering::threshold(131_072, 1)
+        );
+        assert_eq!(super::mark_bits(0), "0x00000000");
+        let bits = [
+            super::CONNECTION_COUNTED,
+            super::CONNECTION_REFUSED,
+            super::HANDSHAKE_PAST_THE_GUARD,
+        ];
+        assert_eq!(
+            bits.iter().fold(0, |all, bit| all | bit).count_ones(),
+            3,
+            "three bits of their own"
+        );
+    }
+
+    #[test]
+    fn a_partner_named_alone_may_begin_as_many_handshakes_as_the_table_bears_of_one_client() {
+        // Verifies: REQ-FIREWALL-223
+        // Class: C.
+        // attack-r9-1, review 1 decision 1 (ii): the backup's endpoint and
+        // the DHCP failover name one partner, whom the SYN proxy never
+        // answers for; their guard is the least table's share of one
+        // client, every other opening's a client's conversations.
+        // Technique: equivalence classes of what an opening is for (oracle:
+        // 131,072 entries over sixteen).
+        let opening = |of: Of| super::Opening {
+            from: "lab".to_owned(),
+            protocol: Protocol::Tcp,
+            port: 22,
+            because: String::new(),
+            of,
+            limit: super::SSH,
+            origin: crate::expectations::Origin::declared("ssh", 1),
+        };
+        assert_eq!(opening(Of::Ssh).handshakes_begun_at_once(), 1_024);
+        assert_eq!(opening(Of::ClockKeys).handshakes_begun_at_once(), 1_024);
+        assert_eq!(super::HANDSHAKES_BEGUN_AT_ONCE_OF_ONE_PARTNER, 8_192);
+        for of in [
+            Of::Backup("hub".to_owned()),
+            Of::Failover("partner".to_owned()),
+        ] {
+            let partnered = opening(of);
+            assert_eq!(partnered.handshakes_begun_at_once(), 8_192);
+        }
+        // Reckoned as the docs say it: what one address's handshakes begun
+        // hold of the least table at the most, at once and two minutes of
+        // the rate beside them.
+        let held = |at_once: u32| {
+            u64::from(at_once) + super::HANDSHAKES_BEGUN * super::HANDSHAKE_UNCOMPLETED
+        };
+        let table = u64::from(crate::schema::firewall::CONNECTION_TABLE);
+        assert_eq!(held(super::HANDSHAKES_BEGUN_AT_ONCE), 9_184);
+        assert!(held(super::HANDSHAKES_BEGUN_AT_ONCE) * 100 < table * 7 + table / 100);
+        assert_eq!(held(super::HANDSHAKES_BEGUN_AT_ONCE_OF_ONE_PARTNER), 16_352);
+        assert!(held(super::HANDSHAKES_BEGUN_AT_ONCE_OF_ONE_PARTNER) * 8 <= table);
     }
 
     #[test]
@@ -1624,7 +1971,7 @@ mod tests {
         // Each limit documented with its
         // reason (§12). Technique: one row per kind and the echo, and a
         // partition of the ways a source is counted -- hardware address,
-        // new connection, packet, WireGuard's own (oracle: each protocol's
+        // completed connection, packet, WireGuard's own (oracle: each protocol's
         // unit of a request: RFC 2131's client before its address, TCP's
         // handshake, NTP's datagram).
         let table = table_markdown();
@@ -1633,9 +1980,16 @@ mod tests {
         assert!(rows[0].starts_with("| Service | Counted per |"), "{table}");
         for (service, counted) in [
             ("| DHCP |", "| hardware address, every request |"),
-            ("| SSH |", "| address, every new connection |"),
+            (
+                "| SSH |",
+                "| address, every connection, once its handshake completed |",
+            ),
             ("| NTP, the clock |", "| address, every packet |"),
-            ("| WireGuard access |", "| address, every handshake begun |"),
+            (
+                "| WireGuard access |",
+                "| address, every handshake, begun by an unanswered sender or answered to an \
+                 answered one |",
+            ),
         ] {
             let row = rows
                 .iter()

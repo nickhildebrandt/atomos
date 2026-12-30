@@ -87,6 +87,20 @@ pub struct LinkPeer {
     pub key: Option<String>,
 }
 
+impl LinkPeer {
+    /// The address it is reached at where that is fixed -- its exposed
+    /// network's address, written in its file -- and none where it is a
+    /// name its domain is kept pointing at, or where it is reached nowhere:
+    /// what this end knows the other end sends from before either has
+    /// answered the other, which the firewall counts its handshakes on what
+    /// `WireGuard` answers it from the ruleset's load (attack-r9-1).
+    #[must_use]
+    pub fn fixed_address(&self) -> Option<std::net::Ipv4Addr> {
+        let (host, _) = self.endpoint.as_deref()?.rsplit_once(':')?;
+        host.parse().ok()
+    }
+}
+
 impl LinkEnd {
     /// The file the public half of `end`'s key of `link` is kept in, in the
     /// keys directory and beside the project.
@@ -480,6 +494,30 @@ fn reached(machine: &Config) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::LinkPeer;
+    use crate::error::Location;
+
+    /// Verifies: REQ-FIREWALL-210. Technique: equivalence classes of where
+    /// the other end is reached -- a fixed address, a name, nowhere.
+    /// Oracle: `reached`, which writes a fixed address as its host alone.
+    #[test]
+    fn a_peer_s_fixed_address_is_its_endpoint_s_host_and_a_name_is_none() {
+        let peer = |endpoint: Option<&str>| LinkPeer {
+            name: "gw-hamburg".to_owned(),
+            named: Location { line: 1, column: 1 },
+            address: "10.255.0.2".to_owned(),
+            endpoint: endpoint.map(str::to_owned),
+            carries: Vec::new(),
+            key: None,
+        };
+        assert_eq!(
+            peer(Some("198.51.100.20:51820")).fixed_address(),
+            Some(std::net::Ipv4Addr::new(198, 51, 100, 20))
+        );
+        assert_eq!(peer(Some("office.example.com:51820")).fixed_address(), None);
+        assert_eq!(peer(None).fixed_address(), None);
+    }
+
     #[test]
     fn a_link_whose_key_s_name_the_vault_does_not_take_is_refused() {
         let long = format!("gw-{}", "a".repeat(55));

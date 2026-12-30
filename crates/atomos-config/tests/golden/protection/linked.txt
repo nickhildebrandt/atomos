@@ -29,7 +29,7 @@ C9 lan-ber: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ber/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/lan-ber/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ber: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -37,7 +37,7 @@ C9 lan-ber: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ber/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/lan-ber/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ber: tcp/7443 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -45,7 +45,7 @@ C9 lan-ber: tcp/7443 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ber/tcp/7443`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/lan-ber/tcp/7443`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ber: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -53,7 +53,7 @@ C9 lan-ber: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ber/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/lan-ber/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ber: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -61,7 +61,7 @@ C9 lan-ber: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ber/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/lan-ber/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 lan-ber: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -85,7 +85,7 @@ C7 uplink-ber: udp/51820 (the internet to an exposed service)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ber`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/uplink-ber/udp/51820`
+  RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/uplink-ber/udp/51820`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 uplink-ber: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink-ber`
@@ -131,7 +131,7 @@ C9 lan-ham: tcp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ham/tcp/53`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/lan-ham/tcp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ham: tcp/4460 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -139,7 +139,7 @@ C9 lan-ham: tcp/4460 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ham/tcp/4460`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/lan-ham/tcp/4460`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ham: tcp/7443 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -147,7 +147,7 @@ C9 lan-ham: tcp/7443 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ham/tcp/7443`
+  RL   held       the opening's limit per source, on each connection once its handshake completed, held by `firewall:limit/lan-ham/tcp/7443`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ham: udp/53 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -155,7 +155,7 @@ C9 lan-ham: udp/53 (client to the provider's own openings)
   LST  held       the resolver's response policy zones, refusing the feeds' names, held by `dns:threats/feodo`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ham/udp/53`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/lan-ham/udp/53`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C9 lan-ham: udp/123 (client to the provider's own openings)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -163,7 +163,7 @@ C9 lan-ham: udp/123 (client to the provider's own openings)
   LST  design     absent by design: the lists judge the names asked of the resolver and the addresses on the way through; this opening is the provider's own, answered by it
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/lan-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/lan-ham/udp/123`
+  RL   held       the opening's limit per source, on every packet, held by `firewall:limit/lan-ham/udp/123`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C10 lan-ham: the provider's unopened ports (client to the provider, not opened)
   ADM  M5.72      not built yet: roadmap row M5.72
@@ -187,7 +187,7 @@ C7 uplink-ham: udp/51820 (the internet to an exposed service)
   LST  design     absent by design: this machine forwards for nobody: the lists of addresses are dropped by where a route crosses (decision 0092), and what answers it here is its firewall's cell
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/uplink-ham`
   IDS  M5.58      not built yet: roadmap row M5.58
-  RL   held       the opening's limit per source, held by `firewall:limit/uplink-ham/udp/51820`
+  RL   held       the opening's limit per source, on each handshake begun unanswered or answered to an answered sender, held by `firewall:limit/uplink-ham/udp/51820`
   HOST design     absent by design: this machine is the destination: its own input chain is the firewall's cell
 C8 uplink-ham: anything not opened (the internet to anything else)
   NFT  held       the input chain, answering what is opened and nothing else, held by `firewall:answers/uplink-ham`

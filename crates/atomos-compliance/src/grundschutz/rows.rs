@@ -1378,13 +1378,17 @@ pub const ROWS: &[Row] = &[
     row(
         requirement("KONF.15.3", "51947077-3600-48fc-83b0-5d5ff343d706"),
         Standing::Implemented(Carrying {
-            how: "Every opening carries a per-source limit and connection ceilings, exposed TCP \
+            how: "Every opening carries a per-source limit and connection ceilings, counted on \
+                what the source's address proved -- a TCP connection once its handshake \
+                completed, a WireGuard handshake on WireGuard's answers once it has answered the \
+                address -- so that nobody spends another's ceiling in its name; exposed TCP \
                 services sit behind a SYN proxy, the connection table is sized to the machine, \
                 XDP holds DHCP to budgets per port and MAC, and sshd limits connections that \
                 have not logged in.",
             decisions: &[Decision(86), Decision(92)],
             claims: &[
                 Claim("firewall:limit/"),
+                Claim("firewall:proven/"),
                 Claim("firewall:ceiling/concurrent"),
                 Claim("firewall:synproxy/"),
                 Claim("firewall:connection_table"),

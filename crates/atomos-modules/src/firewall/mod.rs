@@ -33,6 +33,9 @@
 //! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-connection-table` writes for the table it sizes |
 //! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354) |
 //! | `udp dport <port> notrack`, and its answers in `early_output`, for `WireGuard` on a network the internet reaches into | A forged datagram is no entry of the table. Each sender's handshakes are counted by what the datagram carries (`@th,64,32 0x1000000`, an initiation), since no new conversation can be told of an untracked port; `WireGuard`'s own limiter stays behind it |
+//! | `udp sport <port> @th,64,32 0x2000000 update @<set>.answers { ip daddr limit rate over ... } drop`, then `update @<set>.answered { ip daddr }` for its responses and its own initiations, in `output`; and `ip saddr != @<set>.answered` (and `!= @<set>.fixed`, a link's other end's fixed address) before the count of what arrives, each over IPv6 too | Who `WireGuard` has answered, or dials, has shown it holds its address, and is counted on what `WireGuard` sends it -- which only a holder of a peer's key spends -- never on what anybody sends in its name: a forger's storm in a peer's name silenced the peer (attack-r9-1). A sender never answered is counted on what it sends, as before. See `senders::answered` |
+//! | `ct state new update @<set>.begun { ip saddr limit rate over 68/second burst 1024 packets } ct mark set ct mark \| 0x20000000`, then `ct mark & 0x20000000 == 0x20000000 limit rate 10/second log prefix "atomos-forged ..."` and `... counter name "forged.<set>" drop`, before the count of a TCP opening's connections | The handshakes one address begins there, at the SYN: a guard of the connection table, which keeps an entry for each until it completes -- the SYN proxy's threshold of one opening of the least table, never met by a client (attack-r9-1). An endpoint one partner alone reaches -- the backup's, the DHCP failover's -- may begin as many as the table bears of one client, 8,192. A SYN past it is an attack in the address's name, never its fault: said in the kernel's log with the address, counted, dropped. What stays: a forger past it keeps the address from beginning new connections there while forging lasts; those that stand are untouched |
+//! | `ct mark & 0x80000000 == 0x80000000 drop`, then `meta nfproto ipv4 ct state established ct direction original ct expiration > 2m ct mark & 0x40000000 == 0x00000000 ct mark set ct mark \| 0x40000000 update @<set> { ip saddr limit rate over ... } ct mark set ct mark \| 0x80000000 reject with tcp reset`, and over IPv6, for each TCP opening | A connection counted once, at its first packet after its handshake, whose SYN-ACK its sender answered at the address it claimed: a forged SYN spends nothing of the address's holder's ceiling (attack-r9-1). Over the ceiling the connection is refused with a reset, which closes the tracker's entry within ten seconds, and the rest of it dropped: dropped alone, the entry would stand established five days. See `senders::guards` |
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
 //! | `ip saddr @bogons drop`, on a network the internet reaches into | A new conversation from an address no internet sender has (RFC 6890), where this machine's own address is one the internet routes to |
@@ -115,13 +118,14 @@
 mod proof;
 mod reach;
 mod resolver;
+mod senders;
 
 use std::fmt::Write as _;
 
 use atomos_composition::{Resource, ResourceKind};
 use atomos_config::filtering::{self, WINDOW_SCALE};
 use atomos_config::layers::Layer;
-use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
+use atomos_config::openings::{self, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::{
     AT_ONCE, CONCURRENT, CONNECTION_TABLE, Connections, PER_SECOND, Protocol, Route, TABLE_PROGRAM,
@@ -142,6 +146,7 @@ use crate::networkmanager;
 use crate::systemd::{self, Changed, Stage};
 use crate::systemfile::{self, SystemFile};
 use reach::Reach;
+use senders::{IDLE, NEW_KEPT, SEEN, answered, guards, seen_set, sender_sets};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("firewall");
@@ -229,7 +234,67 @@ struct Flood {
     /// it chooses) would be as many clients, each with its share of the
     /// connections.
     by_prefix: bool,
+    /// Where a handshake's sender is counted on what `WireGuard` answers
+    /// it, once it has answered it ([`openings::Counting::HandshakeBegunOrAnswered`]):
+    /// a `WireGuard` access's and a link's.
+    answered: Option<Answered>,
+    /// How many handshakes one address may begin at once where its
+    /// connections are counted ([`atomos_config::openings::Opening::handshakes_begun_at_once`]).
+    begun_at_once: u32,
 }
+
+/// What the ruleset keeps of the senders a `WireGuard` port has answered
+/// ([`answered`]): how many peers its device has, which its sets are sized
+/// by, and the address a link's other end is reached at where that is
+/// fixed, counted on its answers from the ruleset's load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Answered {
+    /// The peers of the device: an access's, or a link's one.
+    peers: usize,
+    /// A link's other end's fixed address.
+    fixed: Option<core::net::Ipv4Addr>,
+}
+
+impl Answered {
+    /// How many addresses the sets of the answered hold: room for each
+    /// peer to be answered at [`ADDRESSES_A_PEER`] of them within
+    /// [`ANSWERED_KEPT`]. A full set adds nothing: a peer it has no room
+    /// for is counted on what it sends, as one never answered is.
+    fn size(self) -> usize {
+        self.peers.max(1) * ADDRESSES_A_PEER
+    }
+}
+
+/// How many addresses one peer is answered at within [`ANSWERED_KEPT`], at
+/// most, that the sets of the answered make room for: a laptop or a phone
+/// moving between home, work, a train's network and a carrier's changing
+/// addresses meets a few a day, and a branch office's line one; a week of
+/// either is well under this.
+const ADDRESSES_A_PEER: usize = 64;
+
+/// How long an address `WireGuard` answered stays answered after the last
+/// answer or initiation it sent there, in seconds: a week. A tunnel in use
+/// renews it every two minutes (`REKEY_AFTER_TIME`), and one kept open by
+/// keepalives as often; a peer away over a weekend or a few days' leave
+/// comes back still answered, so that a forger who knows its address
+/// cannot silence its first handshake back. Longer would keep an address a
+/// peer has left -- a line's address the provider has handed somebody
+/// else -- counted on its answers for longer, where its new holder, who has
+/// no key, gets no answers. What it sends there is held by `WireGuard`
+/// alone: an initiation whose first MAC is wrong costs a hash, and one
+/// whose first MAC is right -- made with the machine's public key, which
+/// every peer's file holds -- costs a key agreement, until `WireGuard`,
+/// under load, answers each with a cookie and holds every address to its
+/// own small rate (the residue of a flood, the manual's rate limits).
+///
+/// What stays: the sets are the ruleset's, which `flush ruleset` empties at
+/// every boot and every load of it, an update's reboot among them, so
+/// that a peer idle across one comes back unanswered -- counted on what it
+/// sends, as one never answered is, until `WireGuard` answers it again,
+/// and silenced meanwhile by a forger who knows its address and keeps
+/// sending. Nothing of the kernel's survives a boot; kept across loads, the
+/// sets would hold addresses a ruleset of other peers never answered.
+const ANSWERED_KEPT: Expiry = Expiry(7 * 24 * 60 * 60);
 
 /// The state every machine starts from.
 ///
@@ -304,7 +369,7 @@ table inet atomos {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
-{{ browse_asked }}{{ walled }}\t}
+{{ answered }}{{ browse_asked }}{{ walled }}\t}
 {{ translation }}}
 {{ floor }}{{ pods }}";
 
@@ -339,6 +404,7 @@ const SLOTS: &[&str] = &[
     "walled",
     "walled_counted",
     "pods",
+    "answered",
 ];
 
 /// How often the kernel collects the scan service's browse's expired
@@ -834,6 +900,7 @@ impl Legacy for Firewall {
         .with("walled_counted", walled.counted)
         .with("openings", written(config, &openings))
         .with("guards", guards(config, &openings))
+        .with("answered", answered(config, &openings))
         .with("sets", sets(config, &openings))
         .with("ceiling_sets", ceiling_sets(config))
         .with("ceilings", ceilings(config))
@@ -1869,7 +1936,7 @@ fn openings(config: &Config) -> Vec<Opening> {
     atomos_config::openings::openings(config)
         .into_iter()
         .map(|opening| {
-            let flood = flood(&opening);
+            let flood = flood(config, &opening);
             let proxied = filtering::is_proxied(config, &opening);
             let peer = opening.of().peer().map(str::to_owned);
             let countries = match opening.of() {
@@ -1905,7 +1972,7 @@ fn openings(config: &Config) -> Vec<Opening> {
 
 /// How `opening`'s limit is kept: its set, named like every set the
 /// ruleset declares (see `route_limit`), and how it counts an IPv6 sender.
-fn flood(opening: &atomos_config::openings::Opening) -> Flood {
+fn flood(config: &Config, opening: &atomos_config::openings::Opening) -> Flood {
     let from = opening.network();
     let set = match opening.of() {
         Of::Resolver => format!("served.dns.{from}"),
@@ -1941,10 +2008,32 @@ fn flood(opening: &atomos_config::openings::Opening) -> Flood {
             opening.port()
         ),
     };
+    let answered = match opening.of() {
+        Of::WireGuard(network) => Some(Answered {
+            peers: config
+                .wireguard
+                .iter()
+                .filter(|access| access.network.value == *network)
+                .map(|access| access.peers.value.len())
+                .sum(),
+            fixed: None,
+        }),
+        Of::Link(name) => Some(Answered {
+            peers: 1,
+            fixed: config
+                .links
+                .iter()
+                .find(|link| link.name == *name)
+                .and_then(|link| link.peer.fixed_address()),
+        }),
+        _ => None,
+    };
     Flood {
         set,
         limit: *opening.limit(),
         by_prefix: *opening.of() == Of::Receiver,
+        answered,
+        begun_at_once: opening.handshakes_begun_at_once(),
     }
 }
 
@@ -2291,7 +2380,7 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     for network in atomos_config::openings::echoed(config) {
         let _ = writeln!(
             out,
-            "\t# On {network}: {}, counted per packet at {}.\n\
+            "\t# On {network}: {}, counted per packet: {}.\n\
              \tset {} {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n{}\t}}\n",
             ECHO.counts,
             ECHO.nft(),
@@ -2314,19 +2403,26 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
 /// a client of the network holding many addresses is the greater harm: the
 /// receiver's, whose administrator has IPv4 beside it.
 fn ipv6_sender(config: &Config, opening: &Opening) -> (String, &'static str) {
+    ipv6_counted(config, opening, "ip6 saddr")
+}
+
+/// How an IPv6 address `field` reads -- the sender's, `ip6 saddr`, or the
+/// one an answer goes to, `ip6 daddr` -- is counted for `opening`, and what
+/// that is called: as [`ipv6_sender`] says.
+fn ipv6_counted(config: &Config, opening: &Opening, field: &str) -> (String, &'static str) {
     if is_exposed(config, &opening.from) {
         (
-            format!("ip6 saddr and {PREFIX_64}"),
+            format!("{field} and {PREFIX_64}"),
             "/64, the least a sender has",
         )
     } else if opening.flood.by_prefix {
         (
-            format!("ip6 saddr and {PREFIX_64}"),
+            format!("{field} and {PREFIX_64}"),
             "/64, as one host may take any number of addresses of it",
         )
     } else {
         (
-            "ip6 saddr".to_owned(),
+            field.to_owned(),
             "address, the network's clients sharing one /64",
         )
     }
@@ -2344,201 +2440,6 @@ const SIXTY_FOUR: &str = ".6";
 /// The mask of a /64, the least network an IPv6 sender has (RFC 6177): what
 /// a sender is counted by over IPv6.
 const PREFIX_64: &str = "ffff:ffff:ffff:ffff::";
-
-/// The sets one opening's ceilings keep their counts in.
-fn sender_sets(config: &Config, opening: &Opening) -> String {
-    let mut out = String::new();
-    let _ = writeln!(
-        out,
-        "\t# On {}: {}, counted per {} at {}.",
-        opening.from,
-        opening.flood.limit.counts,
-        match opening.flood.limit.counting {
-            Counting::EveryPacket => "packet",
-            Counting::NewConnection => "new connection",
-            Counting::HandshakeBegun => "handshake begun",
-        },
-        opening.flood.limit.nft()
-    );
-    let _ = writeln!(out, "\tset {} {{", opening.flood.set);
-    let _ = writeln!(
-        out,
-        "\t\ttype {}",
-        match opening.flood.limit.by {
-            Source::Address => "ipv4_addr",
-            Source::Hardware => "ether_addr",
-        }
-    );
-    // As many clients as a network can hold, and no memory until one of
-    // them turns up: a smaller ceiling would be a set that fills up under
-    // exactly the attack it is there for, and a full set matches nothing.
-    let _ = writeln!(out, "\t\tsize 65535");
-    // Longer than the longest window a limit uses, because the entry *is*
-    // the count: one that expired mid-window would hand the client a fresh
-    // allowance.
-    out.push_str(&IDLE.lines());
-    let _ = writeln!(out, "\t}}\n");
-    // The same over IPv6, in a set of its own: see `ipv6_sender`.
-    if opening.flood.limit.by == Source::Address {
-        let _ = writeln!(
-            out,
-            "\t# The same over IPv6, counted per {}.\n\
-             \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n{}\t}}\n",
-            ipv6_sender(config, opening).1,
-            opening.flood.set,
-            IDLE.lines()
-        );
-    }
-    // Where a full set refuses, the senders accepted: a plain set beside
-    // each one the ceiling counts in -- a lookup in a set whose elements
-    // carry a limit matches nothing, and an update into a full plain set
-    // fails, so the accept that makes it refuses.
-    if !is_exposed(config, &opening.from) {
-        let (ipv4, ipv6) = match opening.flood.limit.by {
-            Source::Address => ("ipv4_addr", true),
-            Source::Hardware => ("ether_addr", false),
-        };
-        let _ = writeln!(out, "{}", seen_set(&opening.flood.set, ipv4));
-        if ipv6 {
-            let _ = writeln!(
-                out,
-                "{}",
-                seen_set(&format!("{}{SIXTY_FOUR}", opening.flood.set), "ipv6_addr")
-            );
-        }
-    }
-    out
-}
-
-/// What a set of the senders accepted is named after its ceiling's set.
-const SEEN: &str = ".seen";
-
-/// The plain set of the senders accepted beside the ceiling's set `of`.
-fn seen_set(of: &str, kind: &str) -> String {
-    format!(
-        "\t# The senders accepted beside {of}: full, it refuses.\n\
-         \tset {of}{SEEN} {{\n\t\ttype {kind}\n\t\tsize 65535\n{}\t}}\n",
-        IDLE.lines()
-    )
-}
-
-/// How long a client is remembered after it stops asking.
-const IDLE: Expiry = Expiry(10 * 60);
-
-/// How long the count of a client's new connections of a second is kept.
-const NEW_KEPT: Expiry = Expiry(60);
-
-/// The rules that count what arrives, above the state check.
-///
-/// Each a client's own, and an opening's: the test's prober relies on it,
-/// asking a network's ports beside the other networks' and beside a scan
-/// from the same network (`Asker`, in atomos-testd). A limit here not keyed
-/// on the sender, or one on all of a sender's new connections, would let
-/// those asks drop one another, and a closed port's claim hold for the wrong
-/// reason: a change of that kind is one to the prober as well.
-///
-/// **Above**, for the reason the forward chain's limits are: below it almost
-/// every packet has already been accepted as part of an established
-/// conversation — and for a service without connections, conntrack calls the
-/// second query of a client that reused its source port "established". A limit
-/// there would count the first packet of each conversation and call itself a
-/// limit on requests.
-fn guards(config: &Config, openings: &[Opening]) -> String {
-    let mut out = String::new();
-    let echoed = atomos_config::openings::echoed(config);
-    if openings.is_empty() && echoed.is_empty() {
-        return out;
-    }
-
-    let _ = writeln!(
-        out,
-        "\n\t\t# How much one client may have of each of these, before what may be\n\
-         \t\t# reached at all is decided below. A ceiling one machine can exhaust\n\
-         \t\t# would take the service away from everybody else, so each is counted\n\
-         \t\t# per client (§12)."
-    );
-    // By `update`, which keeps a sender's entry while it asks, as the set of
-    // the senders accepted beside it does (`seen_set`): an entry made by
-    // `add` lapses ten minutes after its first packet however busy the
-    // sender, and an accepted sender could outlive its count -- uncounted,
-    // where the ceiling's set had meanwhile filled.
-    // And counted once: a port opened to several peers in one set is one
-    // ceiling, which a rule for each peer would spend as many times.
-    let mut counted = std::collections::BTreeSet::new();
-    for opening in openings {
-        if !counted.insert((
-            opening.flood.set.as_str(),
-            opening.protocol.word(),
-            opening.port,
-        )) {
-            continue;
-        }
-        let (new, key) = (
-            opening.flood.limit.counting.nft(),
-            opening.flood.limit.by.nft(),
-        );
-        for device in reached_over(config, opening) {
-            if opening.proxied && device == opening.from {
-                out.push_str(&proven(opening));
-            }
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{device}\" {} dport {}{new} update @{} {{ {key} limit rate over {} }} drop\t# {}",
-                opening.protocol.word(),
-                opening.port,
-                opening.flood.set,
-                opening.flood.limit.nft(),
-                opening.flood.limit.counts
-            );
-            if opening.flood.limit.by == Source::Address {
-                let (key, per) = ipv6_sender(config, opening);
-                let _ = writeln!(
-                    out,
-                    "\t\tiifname \"{device}\" {} dport {}{new} update @{}{SIXTY_FOUR} {{ {key} limit \
-                     rate over {} }} drop\t# the same over IPv6, per {per}",
-                    opening.protocol.word(),
-                    opening.port,
-                    opening.flood.set,
-                    opening.flood.limit.nft(),
-                );
-            }
-        }
-    }
-    // Every echo, not the first of each: what ping sends next is the same
-    // conversation to conntrack.
-    for network in echoed {
-        for device in devices(config, network) {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{}\" icmp type echo-request update @{} {{ ip saddr limit rate over \
-                 {} }} drop\t# {}",
-                device.name,
-                echo_set(network),
-                ECHO.nft(),
-                ECHO.counts
-            );
-        }
-    }
-    out
-}
-
-/// The guards of an opening the SYN proxy answers, beside those on its
-/// network, which count what comes below the proxy's threshold: counted
-/// where the handshake its sender completed reaches the service, over the
-/// loopback, and so only for senders that answered the proxy's cookie -- a
-/// flood of forged ones never fills the set, nor uses up a real client's
-/// allowance. The machine's own connections to itself are not counted.
-fn proven(opening: &Opening) -> String {
-    format!(
-        "\t\tiif lo tcp dport {port} ct state new fib saddr type != local update @{set} {{ ip saddr \
-         limit rate over {rate} }} drop\t# {because}, once the SYN proxy has checked the \
-         handshake\n",
-        port = opening.port,
-        set = opening.flood.set,
-        rate = opening.flood.limit.nft(),
-        because = opening.flood.limit.counts,
-    )
-}
 
 /// How much may cross, which is decided before whether anything may.
 ///

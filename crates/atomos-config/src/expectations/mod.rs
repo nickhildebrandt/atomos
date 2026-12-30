@@ -643,6 +643,20 @@ pub enum Check {
         /// A TCP port this machine answers on `network`.
         port: Port,
     },
+    /// A sender's ceiling at this port of this machine's address on a
+    /// network, spent by nothing sent in its name (attack-r9-1): the
+    /// prober, at its own address, sends what anybody may send in that
+    /// address's name -- over TCP, SYNs it never completes; at a `WireGuard`
+    /// port, handshake initiations no key made, once the machine has
+    /// answered the device it stands as -- past the ceiling, and meanwhile
+    /// its honest client connects, or the device makes its handshake anew,
+    /// and does.
+    Proven {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// The port.
+        port: Port,
+    },
     /// A handshake from a bogon, 192.0.2.66, to this machine's address on a
     /// network the internet reaches into, which the internet routes to, is
     /// refused -- where one from the prober's own address is answered.
