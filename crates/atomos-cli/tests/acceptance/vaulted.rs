@@ -357,6 +357,10 @@ pub(crate) const WITHOUT_ITS_VAULT: &[(&str, &str)] = &[
         "networks:way_out/external",
         "and so the machine has no way out",
     ),
+    (
+        "wireguard:sealed/",
+        "and no way out is there for a datagram to be refused on",
+    ),
     ("networks:up/vpn", "the WireGuard access is given no key"),
     ("networks:up/lab", "nor the lab's"),
     (
