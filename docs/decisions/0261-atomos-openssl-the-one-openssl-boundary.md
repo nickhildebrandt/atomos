@@ -28,9 +28,12 @@ D-20261224-1413-3, carried by block trustedlistport: a fourth class of the
 binding's algorithms, `Verified` -- see the amendment before the last; the
 coordinator's ruling of 2026-12-28 on the review of block devicetlsleaf: a
 device's certificate verified in place of OpenSSL's verification of a chain
--- item 10 of the decision; and the coordinator's ruling of 2026-12-28 on
+-- item 10 of the decision; the coordinator's ruling of 2026-12-28 on
 block tpmkeys' review, carried by block oaepbinding: RSA-OAEP for a TPM
-credential's seed -- see the last amendment
+credential's seed -- see the last amendment; and block pinnedleaf,
+2026-12-30: `tls::Pinned` judged by the same callback, a refusal by the
+key told as `certificate_unknown`, and the peer's certificates bounded
+-- item 10's amendment
 
 ## Context
 
@@ -237,23 +240,27 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    and why nothing the binding had serves it:
    - `SslContextBuilder::set_cert_verify_callback`, whose closure is
      handed the store context and answers in place of
-     `X509_verify_cert`: `tls::Device`. A session's verification
+     `X509_verify_cert`: `tls::Device`, and since block pinnedleaf
+     `tls::Pinned` beside it, both through `tls::pinning`. A session's verification
      callback (`SslRef::set_verify_callback`) is called from inside
      `X509_verify_cert`, so the chain is built and walked before it is
      asked; only this callback replaces the verification whole. rust-
      openssl 0.10.83 binds none, so the item is atomos's own.
    - `X509StoreContextRef::certificate` (`X509_STORE_CTX_get0_cert`), the
-     peer's own certificate: the device's verification.
+     peer's own certificate: the device's verification, since block
+     pinnedleaf `tls::pinning`'s for both peers taken by their key.
      `current_cert` is null until `X509_verify_cert` walks a
      certificate, which no longer happens.
    - `X509VerifyResult::APPLICATION_VERIFICATION`: what the callback
-     writes into the store context on a refusal (over
+     writes into the store context where no closure answers -- none kept,
+     a panic, a refusal said as `X509_V_OK` (over
      `X509_STORE_CTX_set_error`, crate-private), read by
      `atomos-cryptography`'s `tls::unmet` through the session's verify
      result, which would otherwise say "ok" of a refused handshake.
    - `X509StoreContext::ssl_index` and `X509StoreContextRef::ex_data`,
      public again as upstream has them: the session a store context
-     verifies for, which the device's verification reads its judgement
+     verifies for, which the device's verification (since block
+     pinnedleaf `tls::pinning`'s) reads its judgement
      from. With `Ssl::new_ex_index` and `SslRef::{ex_data, set_ex_data}`,
      public already for the time service's reading of a client's hello,
      the device's judgement of one connection -- the key confirmed for it
@@ -269,16 +276,63 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    callback's argument, and only `set_cert_verify_callback` replaces the
    slot's value, with the argument, through `&mut` of a builder from which
    no session can be made. `X509_STORE_CTX_set_error` stays crate-private
-   too: a closure answers yes or no, and the binding says a refusal one
-   way. The callback is code OpenSSL calls into, as item 9's: a panic is
+   too: a closure answers `Ok` or the verify result its refusal is, and
+   the binding writes it (*amended 2026-12-30*, below). The callback is
+   code OpenSSL calls into, as item 9's: a panic is
    caught, refuses the peer, and is resumed once the handshake returned
    (REQ-CRYPTO-82); the answer is 0 or 1, never the negative one OpenSSL
    takes as a verification to retry; a context with no closure kept
    refuses every peer (REQ-CRYPTO-282). The other verifications keep
-   OpenSSL's. `tls::Pinned`, which takes a machine by its key alone too,
-   still builds and walks the server's chain, refusing at the first
-   certificate above the machine's own, until the block 02-pinnedleaf
-   moves it onto this callback and makes the two one way.
+   OpenSSL's.
+
+   *Amended 2026-12-30 (block pinnedleaf; devicetlsleaf's review, finding
+   3; norms-r17-5; archreview-r145 R145-6; roadmap M4.273).* `tls::Pinned`,
+   which takes a machine by its key alone too, had taken it in a session's
+   verification callback, where OpenSSL built and walked the chain the
+   machine sent and the callback refused above depth 0 -- one error passed
+   there by a later edit would have reached the chain's parsers with a
+   stranger's bytes. It is on this callback now, beside `tls::Device`: one
+   module of `atomos-cryptography`, `tls::pinning`, judges a peer by its
+   key alone for both -- the whole `SubjectPublicKeyInfo` for a machine's
+   pin (DANE-EE `3 1 0`), its SHA-256 for a device's fingerprint (`3 1 1`)
+   -- and the session callback's form is gone. Two things come with it,
+   by two symbols through `bindings.list` and the generator,
+   `X509_V_ERR_RPK_UNTRUSTED` and `SSL_CTRL_SET_MAX_CERT_LIST`, neither
+   bearing an algorithm:
+   - **The refusal is told as a certificate's.** The closure answers
+     `Result<(), X509VerifyResult>`, and a refusal is the session's verify
+     result as it said it; libssl tells the peer the alert its table gives
+     that result (`ssl_x509err2alert`), its default for one it does not
+     list. A key not the one expected is
+     `X509VerifyResult::RPK_UNTRUSTED` -- what OpenSSL's own verification
+     answers of a raw public key (RFC 7250) it does not trust, the same
+     judgement by a key alone -- which the table does not list, so that
+     the peer is told its default,
+     `certificate_unknown` (RFC 9846 section 6.2: the certificate rendered
+     unacceptable); it had been told `handshake_failure` by the device
+     client (no parameters agreed) and `unknown_ca` by `Pinned` (no
+     authority found), neither of which the refusal means. User:
+     `tls::pinning`. `bad_certificate`, which OpenSSL's own DANE gives a key
+     that matches no record, is not taken: RFC 9846 gives it to a corrupt
+     or badly signed certificate, and the peer's is neither; nor is
+     `access_denied`, access control applied to a peer authenticated.
+   - **The peer's certificates are bounded.**
+     `SslContextBuilder::set_max_cert_list` (`SSL_CTX_set_max_cert_list`,
+     a control of `SSL_CTX_ctrl` in `header_macros`): the most bytes the
+     handshake message that carries the peer's certificates may hold.
+     OpenSSL refuses a longer one by its header, before its body is read
+     -- with `illegal_parameter` -- so before any certificate in it is
+     decoded, which it does for every certificate it is sent before the
+     verification is asked (on the client, 233,623 instructions a
+     certificate: 28.8 M at a hundred issuers against 5.5 M with none;
+     archreview-r145 R145-6, measured on develop 188f5c33ac9). User:
+     `tls::pinning`, bounding both forms to 2^14 bytes beyond the
+     message's header, as many as one record's plaintext carries, which a
+     device's ML-DSA-87 certificate and an issuer of its kind fit; a
+     certificate an issuer signed with SLH-DSA (up to 49,856 bytes) does
+     not, and its peer is refused unread. A `tls::Receiver` takes its
+     clients in a session's callback still, OpenSSL's default bound in
+     force: the block's report names it for a block of its own.
 
 ## The grant
 

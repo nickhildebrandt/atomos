@@ -74,8 +74,10 @@ impl X509StoreContext {
     /// ([`set_cert_verify_callback`](crate::ssl::SslContextBuilder::set_cert_verify_callback))
     /// finds the session it verifies for.
     ///
-    /// Public for one user, `atomos-cryptography`'s connector to a device,
-    /// whose verification reads its session's judgement this way. A caller
+    /// Public for one user, `atomos-cryptography`'s verification of a peer
+    /// taken by its key alone (its `tls::pinning`, which the connectors to
+    /// a device and to a machine's receiver share), which reads its
+    /// session's judgement this way. A caller
     /// may read the slot with [`X509StoreContextRef::ex_data`] inside a
     /// verification a handshake runs, and use the session it holds for as
     /// long as that callback runs. It may not keep the session or anything
@@ -1384,6 +1386,17 @@ impl X509VerifyResult {
     /// answered no.
     pub const APPLICATION_VERIFICATION: X509VerifyResult =
         X509VerifyResult(ffi::X509_V_ERR_APPLICATION_VERIFICATION);
+
+    /// The peer's key is none the verification trusts: what OpenSSL's own
+    /// verification answers of a raw public key (RFC 7250) it holds no
+    /// trusted key for, and what a context's verification in place of
+    /// OpenSSL's
+    /// ([`set_cert_verify_callback`](crate::ssl::SslContextBuilder::set_cert_verify_callback))
+    /// answers of a peer it takes by its key alone and whose key is not
+    /// the one it knows. libssl's table of alerts for a verify result
+    /// (`ssl_x509err2alert`) does not list it, and tells the peer its
+    /// default, `certificate_unknown`.
+    pub const RPK_UNTRUSTED: X509VerifyResult = X509VerifyResult(ffi::X509_V_ERR_RPK_UNTRUSTED);
 }
 
 foreign_type_and_impl_send_sync! {

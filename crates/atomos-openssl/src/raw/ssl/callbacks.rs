@@ -122,8 +122,8 @@ pub(super) extern "C" fn verify(preverify_ok: c_int, context: *mut ffi::X509_STO
 /// OpenSSL's: handed the store context the handshake prepared -- the
 /// peer's own certificate ([`X509StoreContextRef::certificate`]) and the
 /// others it sent, none of them verified -- it answers whether the peer is
-/// accepted.
-type CertVerify = dyn Fn(&mut X509StoreContextRef) -> bool + Send + Sync;
+/// accepted, or the verify result its refusal is.
+type CertVerify = dyn Fn(&mut X509StoreContextRef) -> Result<(), X509VerifyResult> + Send + Sync;
 
 /// A context's verification of its peers in place of OpenSSL's: the
 /// closure.
@@ -135,7 +135,10 @@ pub(super) struct CertVerifier {
 impl CertVerifier {
     /// The verification by `verify`.
     pub(super) fn new(
-        verify: impl Fn(&mut X509StoreContextRef) -> bool + Send + Sync + 'static,
+        verify: impl Fn(&mut X509StoreContextRef) -> Result<(), X509VerifyResult>
+        + Send
+        + Sync
+        + 'static,
     ) -> CertVerifier {
         CertVerifier {
             verify: Box::new(verify),
@@ -148,11 +151,14 @@ impl CertVerifier {
 /// place of `X509_verify_cert`: the kept closure's answer, 1 to accept the
 /// peer and 0 to refuse it; 0 where the context keeps no closure, and
 /// where the closure panicked, its panic kept in the session. A refusal is
-/// written into the store context's result as the application's
-/// ([`X509VerifyResult::APPLICATION_VERIFICATION`]), which the session's
-/// verify result then says; an acceptance leaves the result as the
-/// handshake prepared it, `X509_V_OK`. The answer is never negative,
-/// which OpenSSL would take as a verification to retry later.
+/// written into the store context's result as the closure said it -- the
+/// session's verify result then says it, and libssl tells the peer the
+/// alert its table gives it -- and as the application's
+/// ([`X509VerifyResult::APPLICATION_VERIFICATION`]) where no closure said
+/// one, or said `X509_V_OK`, which no refused peer may be left with; an
+/// acceptance leaves the result as the handshake prepared it, `X509_V_OK`.
+/// The answer is never negative, which OpenSSL would take as a
+/// verification to retry later.
 pub(super) extern "C" fn verify_certificates(
     context: *mut ffi::X509_STORE_CTX,
     argument: *mut c_void,
@@ -165,21 +171,29 @@ pub(super) extern "C" fn verify_certificates(
     // extra data keeps for as long as the context lives, which is through
     // every handshake of its sessions.
     let verifier = unsafe { argument.cast::<CertVerifier>().as_ref() };
-    let accepted = verifier.is_some_and(|verifier| {
-        match catch_unwind(AssertUnwindSafe(|| (verifier.verify)(context))) {
-            Ok(accepted) => accepted,
+    let answer = verifier.map_or(
+        Err(X509VerifyResult::APPLICATION_VERIFICATION),
+        |verifier| match catch_unwind(AssertUnwindSafe(|| (verifier.verify)(context))) {
+            Ok(answer) => answer,
             Err(panic) => {
                 if let Some(ssl) = session(context) {
                     keep_panic(ssl, panic);
                 }
-                false
+                Err(X509VerifyResult::APPLICATION_VERIFICATION)
             }
+        },
+    );
+    match answer {
+        Ok(()) => 1,
+        Err(refusal) => {
+            context.set_error(if refusal == X509VerifyResult::OK {
+                X509VerifyResult::APPLICATION_VERIFICATION
+            } else {
+                refusal
+            });
+            0
         }
-    });
-    if !accepted {
-        context.set_error(X509VerifyResult::APPLICATION_VERIFICATION);
     }
-    c_int::from(accepted)
 }
 
 /// The session whose handshake the store context `context` verifies for:

@@ -13,10 +13,13 @@
 //!   a certificate over it that it makes as it starts -- its dates and its
 //!   name say nothing -- and the client takes the machine by that key alone
 //!   ([`Pin`]): its `SubjectPublicKeyInfo`, byte for byte, as DANE-EE's
-//!   `3 1 0` takes a server (RFC 7671 5.1), never a name or a chain.
-//!   Whoever answers at the machine's address with another key -- another
-//!   machine of the project, an impostor -- is refused before the client
-//!   shows anything, and a reboot changes nothing it accepts.
+//!   `3 1 0` takes a server (RFC 7671 5.1), never a name or a chain -- as
+//!   every peer taken by its key alone is ([`super::pinning`]): no chain
+//!   built, a key refused told as `certificate_unknown`, the certificates
+//!   bounded to one record's plaintext. Whoever answers at the machine's
+//!   address with another key -- another machine of the project, an
+//!   impostor -- is refused before the client shows anything, and a reboot
+//!   changes nothing it accepts.
 //! - **The client, to an administrator the machine admits.** A
 //!   [`Receiver`] asks every client for a certificate, and completes no
 //!   handshake with one that shows none or one [`admission::judged`]
@@ -43,12 +46,14 @@ use atomos_openssl::ec::EcGroup;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::ssl::{
-    Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode,
+    ConnectConfiguration, Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode,
+    SslVerifyMode,
 };
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
+use super::pinning::{self, Expected, Judgement};
 use super::{Error, Stream, failed, unmade, unmet};
 use crate::policy::Peer;
 
@@ -297,8 +302,9 @@ impl Pinned {
             builder.set_private_key(&credential.key)?;
             builder.check_private_key()?;
             builder.set_session_cache_mode(SslSessionCacheMode::OFF);
-            // No authority is trusted -- the connector's store is empty,
-            // and nothing is put in it: the machine is taken by its pin.
+            // No authority is trusted, and no chain is built or verified:
+            // the machine is taken by its pin alone.
+            pinning::by_key(&mut builder);
             Ok(builder.build())
         })();
         Ok(Self {
@@ -325,38 +331,48 @@ impl Pinned {
     /// [`Error::Unmet`] where the handshake failed otherwise,
     /// [`Error::Unmade`] where OpenSSL would not configure it.
     pub fn connect<S: Read + Write>(&self, name: &str, stream: S) -> Result<Stream<S>, Error> {
-        let found: Found<Pin> = Arc::default();
-        let mut configured = self.connector.configure().map_err(unmade)?;
-        configured.set_verify_hostname(false);
-        configured.set_use_server_name_indication(false);
-        let (pin, shown) = (self.pin.clone(), Arc::clone(&found));
-        configured.set_verify_callback(
-            SslVerifyMode::PEER,
-            move |_, context: &mut X509StoreContextRef| {
-                // Whatever key it is: one that is not the pin is said by
-                // its fingerprint.
-                let answered = context
-                    .current_cert()
-                    .and_then(|certificate| certificate.public_key().ok())
-                    .and_then(|key| key.public_key_to_der().ok())
-                    .map(|spki| Pin { spki });
-                let held = context.error_depth() == 0 && answered.as_ref() == Some(&pin);
-                if let Some(answered) = answered.filter(|_| !held) {
-                    *shown.lock().unwrap_or_else(PoisonError::into_inner) = Some(answered);
-                }
-                held
-            },
-        );
+        let (configured, judgement) = self.configured()?;
+        self.handshaken(name, configured, &judgement, stream)
+    }
+
+    /// A session of the client, set up to take the machine by its pin:
+    /// the session, and its judgement, which it keeps for its context's
+    /// verification to find.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where OpenSSL would not configure it.
+    fn configured(&self) -> Result<(ConnectConfiguration, Arc<Judgement>), Error> {
+        pinning::session(&self.connector, Expected::Key(self.pin.spki.clone()))
+    }
+
+    /// The handshake of `configured` with the machine `name` over
+    /// `stream`, taken by `judgement`: the connection, or why there is
+    /// none, as [`Pinned::connect`] answers.
+    ///
+    /// # Errors
+    ///
+    /// As [`Pinned::connect`]'s, but for [`Error::Unmade`].
+    fn handshaken<S: Read + Write>(
+        &self,
+        name: &str,
+        configured: ConnectConfiguration,
+        judgement: &Judgement,
+        stream: S,
+    ) -> Result<Stream<S>, Error> {
         let handshake = configured.connect(name, stream);
-        let shown = found.lock().unwrap_or_else(PoisonError::into_inner).take();
-        handshake.map(Stream).map_err(|error| match shown {
-            Some(answered) => Error::Impostor {
-                host: name.to_owned(),
-                answered: answered.fingerprint(),
-                expected: self.pin.fingerprint(),
-            },
-            None => failed(name, error),
-        })
+        handshake
+            .map(Stream)
+            .map_err(|error| match judgement.refused() {
+                // Whatever key it is: one that is not the pin is said by its
+                // fingerprint.
+                Some(shown) => Error::Impostor {
+                    host: name.to_owned(),
+                    answered: Pin { spki: shown.spki }.fingerprint(),
+                    expected: self.pin.fingerprint(),
+                },
+                None => failed(name, error),
+            })
     }
 }
 
@@ -531,6 +547,116 @@ pub(super) mod tests {
         let why = serving.join().expect("thread").expect_err("refused");
         assert!(why.starts_with("TLS with a client: "), "{why}");
         assert!(!why.contains("certificate is"), "{why}");
+    }
+
+    /// A machine of `key` presenting `chain` above its own certificate --
+    /// which names the first of [`above`](super::super::device::tests::above)'s
+    /// issuers as its own, so that a chain can be built of them -- as a
+    /// server of atomos's own speaks, answering one connection on a port of
+    /// its own: the port, and what it answered.
+    fn machine(
+        key: &atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
+        chain: &[atomos_openssl::x509::X509],
+    ) -> (u16, JoinHandle<super::super::pinning::tests::Answered>) {
+        use super::super::device::tests::{above, certificate};
+        let own = certificate("gw", key, Some((&above(0, 0), key)));
+        super::super::pinning::tests::peer(&own, key, chain)
+    }
+
+    /// What a client of `pin` is told by the machine at `port`: what it
+    /// said, or why it was not spoken to; and how many certificates
+    /// OpenSSL's own verification looked at, which the session's own
+    /// verification callback, called for each, counts.
+    fn counted(pin: &Pin, port: u16) -> (Result<String, Error>, usize) {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let client = Pinned::new(pin, &credential(1, "update:gw")).expect("a client");
+        let (mut configured, judgement) = client.configured().expect("a session");
+        let verified = Arc::new(AtomicUsize::new(0));
+        let seen = Arc::clone(&verified);
+        configured.set_verify_callback(SslVerifyMode::PEER, move |_, _| {
+            seen.fetch_add(1, Ordering::SeqCst);
+            true
+        });
+        let said = client
+            .handshaken("gw", configured, &judgement, connected(port))
+            .map(|mut tls| {
+                let mut said = String::new();
+                tls.read_to_string(&mut said).expect("its word");
+                said
+            });
+        (said, verified.load(Ordering::SeqCst))
+    }
+
+    /// A key of P-384, and its pin.
+    fn keyed() -> (
+        atomos_openssl::pkey::PKey<atomos_openssl::pkey::Private>,
+        Pin,
+    ) {
+        let key = super::super::pinning::tests::p384();
+        let pin = Pin::of(&key).expect("its pin");
+        (key, pin)
+    }
+
+    /// Verifies: REQ-CRYPTO-283. Technique: partition. Oracle: specification.
+    ///
+    /// A machine is taken by its own key, refused by another, whether it
+    /// sends nothing above its own certificate or issuers whose RFC 3779
+    /// address blocks are malformed, and OpenSSL builds and verifies no
+    /// chain: the session's own verification callback, which OpenSSL calls
+    /// for every certificate it verifies, is never called (devicetlsleaf's
+    /// counter). The twin, a chain of well-formed issuers asked of OpenSSL's
+    /// own verification, the session's callback taking every certificate
+    /// -- the form the client had -- shows the counter counting the chain
+    /// walked.
+    #[test]
+    fn a_machine_is_taken_by_its_key_alone_whatever_it_sends_above_it() {
+        use super::super::device::tests::{AUTHORITY, MALFORMED, MALFORMED_BLOCKS, above};
+        let malformed: Vec<_> = (0..3)
+            .map(|depth| above(depth, AUTHORITY | MALFORMED))
+            .collect();
+        for issuer in &malformed {
+            let der = issuer.to_der().expect("its DER");
+            let written = der
+                .windows(MALFORMED_BLOCKS.len())
+                .any(|bytes| bytes == MALFORMED_BLOCKS);
+            assert!(written, "the malformed blocks in the issuer");
+        }
+        let (key, pin) = keyed();
+        let (_, other) = keyed();
+        for chain in [Vec::new(), malformed] {
+            let (port, answered) = machine(&key, &chain);
+            let (said, verified) = counted(&pin, port);
+            assert_eq!(said.expect("spoken to"), "ok", "{} above", chain.len());
+            assert_eq!(verified, 0, "certificates OpenSSL verified");
+            assert_eq!(answered.join().expect("the machine"), Ok(()));
+            let (port, answered) = machine(&key, &chain);
+            let (said, verified) = counted(&other, port);
+            assert!(
+                matches!(said, Err(Error::Impostor { ref answered, .. }) if *answered == pin.fingerprint()),
+                "{said:?}"
+            );
+            assert_eq!(verified, 0, "certificates OpenSSL verified");
+            assert!(answered.join().expect("the machine").is_err());
+        }
+        // The twin: OpenSSL's own verification, every certificate taken,
+        // over issuers it can read.
+        let readable: Vec<_> = (0..3).map(|depth| above(depth, AUTHORITY)).collect();
+        let (port, answered) = machine(&key, &readable);
+        let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
+        super::super::spoken(&mut builder, crate::policy::Peer::Own.tls()).expect("spoken");
+        let mut configured = builder.build().configure().expect("a session");
+        configured.set_verify_hostname(false);
+        let walked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = std::sync::Arc::clone(&walked);
+        configured.set_verify_callback(SslVerifyMode::PEER, move |_, _| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            true
+        });
+        assert!(configured.connect("gw", connected(port)).is_ok());
+        let walked = walked.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(walked > readable.len(), "{walked} certificates verified");
+        assert_eq!(answered.join().expect("the machine"), Ok(()));
     }
 
     #[test]

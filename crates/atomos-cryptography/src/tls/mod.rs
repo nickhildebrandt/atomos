@@ -25,7 +25,10 @@
 //! that asks for it ([`Server::presenting_and_asking`]). And the client of
 //! a device of the local network that certifies itself -- a scanner --
 //! taken by the key a person confirmed it by ([`Device`], [`Fingerprint`],
-//! decision 0224).
+//! decision 0224). The device and the machine a [`Pinned`] client asks are
+//! both taken by their key alone, one way (`pinning`): no chain built, a
+//! key refused told as `certificate_unknown`, the certificates they send
+//! bounded to one record's plaintext.
 //! NTS's key exchange ([`NtsClient`], RFC 8915), TLS 1.3 alone with
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
@@ -57,6 +60,7 @@ pub mod harness;
 mod mutual;
 pub mod nonblocking;
 mod nts;
+mod pinning;
 mod server;
 pub mod system;
 pub mod trust;

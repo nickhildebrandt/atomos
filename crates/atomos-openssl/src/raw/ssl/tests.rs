@@ -2403,7 +2403,7 @@ mod start {
 
 mod certificate_verification {
     use super::{
-        Arc, AssertUnwindSafe, AtomicUsize, ForeignType, Ordering, Ssl, SslContext,
+        Arc, AssertUnwindSafe, AtomicUsize, ForeignType, Ordering, Served, Ssl, SslContext,
         SslContextBuilder, SslMethod, SslVerifyMode, callbacks, catch_unwind, certificate, ffi,
         greeting, midway, presenting, trusting,
     };
@@ -2412,6 +2412,7 @@ mod certificate_verification {
     use crate::hash::MessageDigest;
     use crate::nid::Nid;
     use crate::pkey::{PKey, Private};
+    use crate::ssl::Unshared;
     use crate::stack::Stack;
     use crate::x509::extension::BasicConstraints;
     use crate::x509::store::X509StoreBuilder;
@@ -2463,7 +2464,10 @@ mod certificate_verification {
     /// A client's context that trusts no root and takes its peer by
     /// `verify` alone.
     fn verifying(
-        verify: impl Fn(&mut X509StoreContextRef) -> bool + Send + Sync + 'static,
+        verify: impl Fn(&mut X509StoreContextRef) -> Result<(), X509VerifyResult>
+        + Send
+        + Sync
+        + 'static,
     ) -> SslContextBuilder {
         let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
         context.set_verify(SslVerifyMode::PEER);
@@ -2491,6 +2495,16 @@ mod certificate_verification {
         certificate.to_der().expect("its DER")
     }
 
+    /// A verification's answer: the peer accepted where `accept`, else
+    /// refused as the application's.
+    fn accepted(accept: bool) -> Result<(), X509VerifyResult> {
+        if accept {
+            Ok(())
+        } else {
+            Err(X509VerifyResult::APPLICATION_VERIFICATION)
+        }
+    }
+
     /// Verifies: REQ-CRYPTO-282. Technique: partition. Oracle: specification.
     ///
     /// A context's verification replaces OpenSSL's whole verification of
@@ -2503,7 +2517,7 @@ mod certificate_verification {
     fn the_context_s_verification_alone_decides_over_the_peer() {
         let (socket, server) = greeting(presenting().build());
         let mut refusing = trusting();
-        refusing.set_cert_verify_callback(|_| false);
+        refusing.set_cert_verify_callback(|_| Err(X509VerifyResult::APPLICATION_VERIFICATION));
         let refused = Ssl::new(&refusing.build())
             .expect("a session")
             .connect(socket)
@@ -2524,9 +2538,10 @@ mod certificate_verification {
         let accepting = verifying(move |context| {
             shown.fetch_add(1, Ordering::SeqCst);
             // The peer's own, and nothing of the chain walked yet.
-            context.certificate().map(der).as_ref() == Some(&own)
+            let own = context.certificate().map(der).as_ref() == Some(&own)
                 && context.current_cert().is_none()
-                && context.error() == X509VerifyResult::OK
+                && context.error() == X509VerifyResult::OK;
+            accepted(own)
         });
         let (socket, server) = greeting(presenting().build());
         let (session, verified) = counted(&accepting.build());
@@ -2580,7 +2595,7 @@ mod certificate_verification {
         let shown = Arc::clone(&asked);
         let taken = verifying(move |context| {
             shown.fetch_add(1, Ordering::SeqCst);
-            context.certificate().map(der).as_ref() == Some(&own)
+            accepted(context.certificate().map(der).as_ref() == Some(&own))
         })
         .build();
         let (socket, served) = peer();
@@ -2689,10 +2704,10 @@ mod certificate_verification {
         let kept = Arc::clone(&first);
         let mut context = verifying(move |_| {
             kept.fetch_add(1, Ordering::SeqCst);
-            false
+            accepted(false)
         });
         assert_eq!(Arc::strong_count(&first), 2);
-        context.set_cert_verify_callback(|context| context.certificate().is_some());
+        context.set_cert_verify_callback(|context| accepted(context.certificate().is_some()));
         assert_eq!(Arc::strong_count(&first), 1, "the first freed");
         let (socket, server) = greeting(presenting().build());
         assert!(
@@ -2703,5 +2718,117 @@ mod certificate_verification {
         );
         assert_eq!(first.load(Ordering::SeqCst), 0, "the first never asked");
         drop(server);
+    }
+
+    /// The alert a server was told where its handshake was refused, by its
+    /// number (RFC 9846 section 6), or `None` where it was made or ended
+    /// without one.
+    fn told<T>(server: Served<T>) -> Option<u8> {
+        let unfinished = server.join().expect("the server").err()?;
+        let (_, midway) = midway(unfinished).ok()?;
+        match midway.error().unshared() {
+            Some(Unshared::Alert(alert)) => Some(alert),
+            _ => None,
+        }
+    }
+
+    /// `certificate_unknown` (RFC 9846 section 6.2).
+    const CERTIFICATE_UNKNOWN: u8 = 46;
+
+    /// `handshake_failure` (RFC 9846 section 6.2).
+    const HANDSHAKE_FAILURE: u8 = 40;
+
+    /// `illegal_parameter` (RFC 9846 section 6.2).
+    const ILLEGAL_PARAMETER: u8 = 47;
+
+    /// Verifies: REQ-CRYPTO-282. Technique: partition. Oracle: specification.
+    ///
+    /// A refusal is the session's verify result as the verification said
+    /// it, and the peer is told the alert libssl gives that result:
+    /// `certificate_unknown` for a key not trusted
+    /// ([`X509VerifyResult::RPK_UNTRUSTED`]); its twin, the refusal left as
+    /// the application's -- what OpenSSL tells of a verification that
+    /// answers no -- is told `handshake_failure`, which no certificate's
+    /// refusal means (norms-r17-5). A refusal said as `X509_V_OK` is
+    /// recorded as the application's: a refused peer is never left
+    /// verified.
+    #[test]
+    fn a_refusal_is_recorded_and_told_as_the_verification_said_it() {
+        for (refusal, recorded, alert) in [
+            (
+                X509VerifyResult::RPK_UNTRUSTED,
+                X509VerifyResult::RPK_UNTRUSTED,
+                CERTIFICATE_UNKNOWN,
+            ),
+            (
+                X509VerifyResult::APPLICATION_VERIFICATION,
+                X509VerifyResult::APPLICATION_VERIFICATION,
+                HANDSHAKE_FAILURE,
+            ),
+            (
+                X509VerifyResult::OK,
+                X509VerifyResult::APPLICATION_VERIFICATION,
+                HANDSHAKE_FAILURE,
+            ),
+        ] {
+            let (socket, server) = greeting(presenting().build());
+            let refusing = verifying(move |_| Err(refusal)).build();
+            let refused = Ssl::new(&refusing)
+                .expect("a session")
+                .connect(socket)
+                .expect_err("refused");
+            let (_, midway) = midway(refused).expect("the session, failed");
+            let code = refusal.as_raw();
+            assert_eq!(midway.ssl().verify_result(), recorded, "code {code}");
+            drop(midway);
+            assert_eq!(told(server), Some(alert), "code {code}");
+        }
+        assert_eq!(
+            X509VerifyResult::RPK_UNTRUSTED.error_string(),
+            "Raw public key untrusted, no trusted keys configured"
+        );
+    }
+
+    /// The bytes of the handshake message that carries a TLS 1.3 server's
+    /// one certificate beyond the certificate's DER (RFC 9846 section
+    /// 4.5.1): the request context's length (1), the list's (3), the
+    /// entry's certificate's (3) and its extensions' (2), none.
+    const CERTIFICATE_ENTRY: usize = 1 + 3 + 3 + 2;
+
+    /// Verifies: REQ-CRYPTO-285. Technique: boundary. Oracle: specification.
+    ///
+    /// A context's bound on its peer's certificates holds the handshake
+    /// message that carries them: a message of the bound is read and its
+    /// certificate verified; one a byte longer is refused by its header --
+    /// the peer told `illegal_parameter`, and the verification, which
+    /// would be handed the certificate once decoded, never asked. The
+    /// twin, OpenSSL's own bound of 100 KiB, takes the longer one.
+    #[test]
+    fn a_peer_s_certificates_beyond_the_bound_are_refused_before_they_are_read() {
+        let exact = der(&certificate()).len() + CERTIFICATE_ENTRY;
+        let bounded = |bound: Option<usize>| {
+            let asked = Arc::new(AtomicUsize::new(0));
+            let shown = Arc::clone(&asked);
+            let mut context = verifying(move |_| {
+                shown.fetch_add(1, Ordering::SeqCst);
+                Ok(())
+            });
+            if let Some(bound) = bound {
+                context.set_max_cert_list(u32::try_from(bound).expect("a bound of u32"));
+            }
+            let (socket, server) = greeting(presenting().build());
+            let made = Ssl::new(&context.build())
+                .expect("a session")
+                .connect(socket)
+                .is_ok();
+            (made, asked.load(Ordering::SeqCst), told(server))
+        };
+        assert_eq!(bounded(Some(exact)), (true, 1, None), "at the bound");
+        assert_eq!(
+            bounded(Some(exact - 1)),
+            (false, 0, Some(ILLEGAL_PARAMETER)),
+            "a byte beyond it"
+        );
+        assert_eq!(bounded(None), (true, 1, None), "OpenSSL's own bound");
     }
 }

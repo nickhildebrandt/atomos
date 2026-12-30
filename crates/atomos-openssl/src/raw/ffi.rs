@@ -809,6 +809,8 @@ pub const EVP_KDF_HKDF_MODE_EXPAND_ONLY: i32 = 2;
 pub const X509_V_OK: i32 = 0;
 /// OpenSSL's `X509_V_ERR_APPLICATION_VERIFICATION`, defined in `<openssl/x509_vfy.h>`.
 pub const X509_V_ERR_APPLICATION_VERIFICATION: i32 = 50;
+/// OpenSSL's `X509_V_ERR_RPK_UNTRUSTED`, defined in `<openssl/x509_vfy.h>`.
+pub const X509_V_ERR_RPK_UNTRUSTED: i32 = 95;
 /// OpenSSL's `PEM_R_NO_START_LINE`, defined in `<openssl/pemerr.h>`.
 pub const PEM_R_NO_START_LINE: i32 = 108;
 /// OpenSSL's `RSA_PKCS1_PADDING`, defined in `<openssl/rsa.h>`.
@@ -877,6 +879,8 @@ pub const SSL_CTRL_EXTRA_CHAIN_CERT: i32 = 14;
 pub const SSL_CTRL_MODE: i32 = 33;
 /// OpenSSL's `SSL_CTRL_SET_SESS_CACHE_MODE`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_SET_SESS_CACHE_MODE: i32 = 44;
+/// OpenSSL's `SSL_CTRL_SET_MAX_CERT_LIST`, defined in `<openssl/ssl.h>`.
+pub const SSL_CTRL_SET_MAX_CERT_LIST: i32 = 51;
 /// OpenSSL's `SSL_CTRL_SET_TLSEXT_HOSTNAME`, defined in `<openssl/ssl.h>`.
 pub const SSL_CTRL_SET_TLSEXT_HOSTNAME: i32 = 55;
 /// OpenSSL's `SSL_CTRL_SET_GROUPS_LIST`, defined in `<openssl/ssl.h>`.
