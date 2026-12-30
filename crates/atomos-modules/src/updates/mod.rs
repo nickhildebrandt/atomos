@@ -60,7 +60,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, NETWORKS, NETWORKS_ACCOUNT, ON_TRIAL,
     PROGRAM, Published, QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL,
-    SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
+    RESTART_ACCOUNT, SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -72,6 +72,7 @@ use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
+use atomos_update::restart::Policy;
 use atomos_update::settings::{FILE as SETTINGS, Settings};
 
 use crate::account::{self, Account};
@@ -249,8 +250,11 @@ impl Legacy for Updates {
                 .written()
                 .map_err(systemfile::unwritable(ID))?;
             let brake = published.brake.text().map_err(systemfile::unwritable(ID))?;
+            // The account the restart's wait runs as, which reads logind on
+            // the system bus (M9.63), made with the others.
             step = step
                 .declared("administrators", published.at)
+                .with(RESTARTER_INPUT, RESTART_ACCOUNT)
                 .with("settings", settings)
                 .with("administrators", administrators(published))
                 .with("brake", brake)
@@ -378,18 +382,7 @@ impl Legacy for Updates {
             )?;
             give_the_key(build.image, entry)?;
         }
-        if step.inputs.contains_key("quorum") {
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::UPDATE_QUORUM),
-            )?;
-        }
-        if step.inputs.contains_key(CHECKER) {
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::UPDATE_NETWORKS),
-            )?;
-        }
+        services_installed(step, build)?;
         for (path, contents, because) in published.into_iter().chain(recovery) {
             systemfile::install(
                 build.image,
@@ -404,10 +397,31 @@ impl Legacy for Updates {
     }
 }
 
+/// The service accounts the first step's inputs ask for: the quorum's
+/// (`quorum`), the restart's wait's ([`RESTARTER_INPUT`]) and the check of
+/// the version's own networks' ([`CHECKER`]).
+fn services_installed(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    for (input, service) in [
+        ("quorum", &atomos_config::accounts::UPDATE_QUORUM),
+        (RESTARTER_INPUT, &atomos_config::accounts::UPDATE_RESTART),
+        (CHECKER, &atomos_config::accounts::UPDATE_NETWORKS),
+    ] {
+        if step.inputs.contains_key(input) {
+            account::install(build.image, &Account::service(service))?;
+        }
+    }
+    Ok(())
+}
+
 /// The input of the step that writes the check of the version's own
 /// networks: each network it checks and its profile's uuid,
 /// `<network>:<uuid>`, apart by commas.
 const CHECKED: &str = "networks";
+
+/// The input of the module's first step, which makes its accounts, where
+/// the machine takes updates: the account the restart's wait runs as
+/// ([`RESTART_ACCOUNT`], M9.63).
+const RESTARTER_INPUT: &str = "restarter";
 
 /// The input of the module's first step, which makes its accounts, where
 /// the check of the version's own networks is written: the account it runs
@@ -659,14 +673,24 @@ fn slot_rules() -> String {
 }
 
 /// What the build tells `atomos-update` of the machine: its project and its
-/// name as the project names it, and on a server of a site's cluster its
-/// cluster, whose quorum its restarts are admitted by (roadmap M5.244) --
-/// written by the updater's own writer ([`Settings::written`]).
+/// name as the project names it, on a server of a site's cluster its
+/// cluster, whose quorum its restarts are admitted by (roadmap M5.244), and
+/// where versions are pushed, how it restarts into one it wrote (M9.63) --
+/// as a person in front of it allows on a machine with a desktop
+/// (`session`), at once where it has none (`unattended`), each holding to
+/// logind's block inhibitors until a deadline: written by the updater's
+/// own writer ([`Settings::written`]).
 fn settings(config: &Config, published: &Published) -> Settings {
+    let restart = if config.desktop.is_some() {
+        Policy::Session
+    } else {
+        Policy::Unattended
+    };
     Settings {
         project: published.project.clone(),
         machine: config.name.value.to_string(),
         cluster: config.cluster.as_ref().map(|cluster| cluster.name.clone()),
+        restart: config.receives_pushes().then_some(restart),
     }
 }
 
