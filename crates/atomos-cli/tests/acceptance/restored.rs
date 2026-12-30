@@ -34,6 +34,7 @@
 //! equal inputs are one version (Q-325 as amended 2026-12-23), which no
 //! machine takes as an update of itself.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, SystemTime};
@@ -976,6 +977,34 @@ impl Site {
             })
             .map(str::to_owned)
             .collect()
+    }
+
+    /// The datasets of [`POOL`] the configuration of `files` has its backup
+    /// send (`Config::backed_up`), each as a hub names it,
+    /// `<pool>/<dataset>`.
+    pub(crate) fn sent(&self) -> BTreeSet<String> {
+        super::vm::assembled(&self.project.join(format!("{FILES}.atomos.yaml")))
+            .backed_up(POOL)
+            .into_iter()
+            .map(|(name, _)| format!("{POOL}/{name}"))
+            .collect()
+    }
+
+    /// What `keeper`'s claim that the backups of `files` are current printed
+    /// as it held, asked once (`backup:current/files`): it judges by what
+    /// the hub holds of `files` and the list of its datasets the last pull
+    /// read, and prints a line of each -- said by the daemon by its length
+    /// and SHA-256, as it says a command's output.
+    pub(crate) fn current(&mut self) -> Option<atomos_test_world::answer::Said> {
+        let answer = self.keeper.asked_once(
+            &format!("backup:current/{FILES}"),
+            Timeout::Scenario.duration(),
+        );
+        assert!(answer.starts_with("TESTD ok "), "{answer}");
+        answer
+            .lines()
+            .find_map(atomos_test_world::answer::Answer::read)
+            .and_then(|read| read.raw)
     }
 
     /// The GUID of the dataset, snapshot or bookmark `name` of [`POOL`],

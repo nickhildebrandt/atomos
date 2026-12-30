@@ -961,8 +961,21 @@ grammar "$machine" "$listed"
 # A machine that has taken no snapshot yet has nothing to pull: said, and no
 # fault of the pull's -- how old the newest backup is says the rest.
 printf '%s\n' "$listed" | grep -q @ || { echo "<5>$machine lists no snapshot yet: nothing to pull"; exit 0; }
-for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
+# The datasets the machine sends, as it lists them: its word, kept with what
+# this hub holds of it, which the hub's claim judges by. One it listed
+# before and lists no more is said here, once: a machine taken over must
+# not end its backups unseen.
+sent=$(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u | tr '\n' ' ')
+sent=${sent% }
+for dataset in $sent; do
     case " $pools " in *" ${dataset%/*} "*) ;; *) echo "<3>$machine listed $dataset, of no pool it has"; exit 1 ;; esac
+done
+was=$(zfs get -H -o value -s local atomos:backup-datasets "$below" 2>/dev/null || true)
+for dataset in $was; do
+    case " $sent " in *" $dataset "*) ;; *) echo "<4>$machine no longer lists $dataset: what this hub holds of it is kept, and judged current no more" ;; esac
+done
+[ "$sent" = "$was" ] || zfs set "atomos:backup-datasets=$sent" "$below"
+for dataset in $sent; do
     parent="$below/$dataset"
     zfs list -H -o name "$parent" >/dev/null 2>&1 || zfs create -u -p "$parent"
     snapshots=$(printf '%s\n' "$listed" | sed -n "s|^$dataset@\([^ ]*\) \(.*\)$|\1 \2|p")

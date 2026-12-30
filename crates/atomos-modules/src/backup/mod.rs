@@ -3,9 +3,10 @@
 //! `backup` — a project's machines backed up by ZFS raw sends, pulled by the
 //! backup hub of their site, which holds no key ([Q-454], [decision 0058]).
 //!
-//! Each machine the hub pulls snapshots every dataset of a pool at one
-//! moment, bookmarks each snapshot and signs it with a key of its own, and
-//! keeps its own snapshots for two weeks. The hub reaches it through the
+//! Each machine the hub pulls snapshots every dataset of a pool its backup
+//! sends ([`atomos_config::schema::Config::backed_up`]) at one moment,
+//! bookmarks each snapshot and signs it with a key of its own, and keeps its
+//! own snapshots for two weeks. The hub reaches it through the
 //! machine's backup endpoint -- an SSH server of the backup's own -- and asks
 //! for each snapshot it lacks as a raw stream: the blocks as they lie on the
 //! disk, encrypted with the dataset's key, which neither the hub nor the

@@ -645,8 +645,9 @@ pub const ROWS: &[Row] = &[
     row(
         requirement("NOT.4.15", "09fe99af-64b5-478f-80c0-c4ea6f6d4561"),
         Standing::Implemented(Carrying {
-            how: "Claims hold that the hub's newest backup of every dataset of a machine is no \
-                older than the interval and a day, and that each pull ran to its end.",
+            how: "Claims hold that the hub's newest backup of every dataset a machine sends, as \
+                its last pull read its list, is no older than the interval and a day, and that \
+                each pull ran to its end.",
             decisions: &[Decision(58)],
             claims: &[Claim("backup:current/")],
         }),

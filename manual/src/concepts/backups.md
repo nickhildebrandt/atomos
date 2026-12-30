@@ -34,10 +34,11 @@ the clear, and the hub would hold the data itself.
 
 ## Snapshots, at one moment
 
-On each machine, one `zfs snapshot` takes every dataset of a pool at once,
-so that each service's data is as it stood together with every other's. Each
-snapshot is bookmarked, and signed with a key of the machine's own over the
-machine's name, the snapshot's and its GUID -- ZFS's own number for it --
+On each machine, one `zfs snapshot` takes every dataset of a pool its
+backup sends at once, so that each service's data is as it stood together
+with every other's. Each snapshot is bookmarked, and signed with a key of
+the machine's own over the machine's name, the snapshot's and its GUID --
+ZFS's own number for it --
 so that the machine can know its own snapshots again where it lost
 everything else. The machine keeps its snapshots for two weeks and the
 bookmarks, which hold no data, for as long as a hub keeps a backup at the
@@ -209,9 +210,24 @@ backups yet: see the limit below.
   reads such a machine says so (`unbuilt-key-escrow`).
 - **Classes are not pulled.** A machine of a class has no fixed address
   for the hub to reach.
-- **The datasets of the early key** -- the journal and the device vault --
-  are backed up, and never put back: a pool made anew has another early key,
-  under which they would not open.
+- **The datasets of the early key** that are backed up -- the journal and,
+  on a member of a cluster, k3s's data -- are never put back: a pool made
+  anew holds them made anew.
+- **A machine's own state is never backed up.** What its own services keep
+  -- the time its clock was last synchronised, Bluetooth bonds, the
+  scanners' pins, the leases -- and its device vault never leave it: a
+  machine that took them back from a copy would roll back its counters and
+  its seals, and a machine made anew makes its own. What a pool sends is
+  what the configuration declares on it, what the project's services keep,
+  the journal and k3s's data. Of what an earlier atomos sent of that state,
+  a hub thins the older backups by `backup.keep` but keeps the newest of
+  each, until it ages what a machine no longer sends (planned, roadmap
+  M10.12); the machine's own earlier snapshots of it stay where they are.
+  The hub judges a machine's backups current by what the machine says it
+  sends at each pull, says what it keeps of anything else without counting
+  it as a backup that stopped, and says in its journal, once, each dataset
+  a machine no longer lists: a machine taken over cannot end its backups
+  unseen.
 - **A restore takes two starts of the machine**, and a third image to give
   back the room what it replaced takes.
 - **A machine whose vault a TPM opens** is not backed up yet: nothing would

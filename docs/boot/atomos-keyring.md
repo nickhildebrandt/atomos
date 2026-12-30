@@ -115,11 +115,11 @@ said as a warning.
 The ways back: where the device vault is not open, the pool brought back
 and the machine started again; where it is not made, what the entry names
 mended and the machine started again; where it is not known, what the
-record unit's journal names. Where it is lost, none yet: the site's backup
-hub keeps the device vault's dataset, which `atomos restore` does not put
-back -- it puts back the datasets of the pool's key, never the early key's
--- and a device vault is given up only by a person's act that says so,
-which atomos does not have yet. Each refusal says on the console the device
+record unit's journal names. Where it is lost, no backup puts it back: a
+device vault is never sent to the site's backup hub, and `atomos restore`
+puts back the datasets of the pool's key, never the early key's, so what an
+earlier image sent of it is never restored (D-20261230-0900); installing
+the machine anew makes a new one. Each refusal says on the console the device
 vault's file or directory, that the SSH server is held and why, and its way
 back.
 

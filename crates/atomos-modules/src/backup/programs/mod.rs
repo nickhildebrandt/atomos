@@ -8,10 +8,10 @@
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{DATASETS, LOCAL_KEEP_DAYS, SETTINGS};
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, ENDPOINT_ACCOUNT, MARKED_MOMENT, MARKER_DIRECTORY,
-    MOMENT, MOMENT_MARKER, NAME_UNJUDGED, NAMESPACE, NOTHING_TO_FETCH, ORDERED, ORDERS, PORT,
-    PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT, RESTORED,
-    RESTORES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING, TAKEN_AT,
+    ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, MARKED_MOMENT,
+    MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAME_UNJUDGED, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
+    ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
+    RESTORED, RESTORES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING, TAKEN_AT,
     THIN_ACCOUNT, THINS,
 };
 use atomos_cryptography::policy::SSH;
@@ -140,9 +140,9 @@ const MARK: &str = r#"mark() {
 }"#;
 
 /// The datasets of a pool a restore puts back, from its list: those of the
-/// pool's key. The early key's -- the journal and the device vault -- are
-/// sent to the hub, and never put back: a pool made anew has another early
-/// key, under which they would not open.
+/// pool's key. The early key's it lists -- the journal's and a cluster
+/// member's k3s's -- are sent to the hub, and never put back: a pool made
+/// anew holds them made anew.
 const RESTORED_DATASETS: &str = r#"restored() {
     while read -r name _ key; do
         case $name in '#'*|'') continue ;; esac
@@ -414,8 +414,10 @@ esac
 "#;
 
 /// What pulls a machine's backups to its hub (Q-454), given the machine:
-/// what its endpoint lists, held to the grammar a list has; then, of each
-/// dataset, by the chain of its snapshots and never by a name: every
+/// what its endpoint lists, held to the grammar a list has; the datasets it
+/// lists kept as its word for what it sends ([`DATASETS_SENT`], on the
+/// hub's part of the machine), each one it listed before and lists no more
+/// said once, at the warning level; then, of each dataset, by the chain of its snapshots and never by a name: every
 /// snapshot the machine took after the one the dataset's newest generation
 /// goes on from -- in the order it took them, the order of its bookmarks
 /// (`createtxg`), each snapshot placed by the bookmark of its GUID -- a step
@@ -453,8 +455,21 @@ grammar "$machine" "$listed"
 # A machine that has taken no snapshot yet has nothing to pull: said, and no
 # fault of the pull's -- how old the newest backup is says the rest.
 printf '%s\n' "$listed" | grep -q @ || { echo "<5>$machine lists no snapshot yet: nothing to pull"; exit 0; }
-for dataset in $(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u); do
+# The datasets the machine sends, as it lists them: its word, kept with what
+# this hub holds of it, which the hub's claim judges by. One it listed
+# before and lists no more is said here, once: a machine taken over must
+# not end its backups unseen.
+sent=$(printf '%s\n' "$listed" | sed -n 's/@.*//p' | sort -u | tr '\n' ' ')
+sent=${sent% }
+for dataset in $sent; do
     case " $pools " in *" ${dataset%/*} "*) ;; *) echo "<3>$machine listed $dataset, of no pool it has"; exit 1 ;; esac
+done
+was=$(zfs get -H -o value -s local @DATASETS_SENT@ "$below" 2>/dev/null || true)
+for dataset in $was; do
+    case " $sent " in *" $dataset "*) ;; *) echo "<4>$machine no longer lists $dataset: what this hub holds of it is kept, and judged current no more" ;; esac
+done
+[ "$sent" = "$was" ] || zfs set "@DATASETS_SENT@=$sent" "$below"
+for dataset in $sent; do
     parent="$below/$dataset"
     zfs list -H -o name "$parent" >/dev/null 2>&1 || zfs create -u -p "$parent"
     snapshots=$(printf '%s\n' "$listed" | sed -n "s|^$dataset@\([^ ]*\) \(.*\)$|\1 \2|p")
@@ -1083,6 +1098,7 @@ pub fn program(text: &str) -> String {
         .replace("@MARK@", MARK)
         .replace("@RESTORED_DATASETS@", RESTORED_DATASETS)
         .replace("@UNLOADED_FIRST@", UNLOADED_FIRST)
+        .replace("@DATASETS_SENT@", DATASETS_SENT)
         .replace("@DATASETS@", DATASETS)
         .replace("@SETTINGS@", SETTINGS)
         .replace("@SOURCES@", SOURCES)

@@ -8,13 +8,17 @@
 //! out against the real hub -- and carried out exactly once where a stop
 //! cut it around its record.
 
+use std::collections::BTreeSet;
+
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
     MOMENT, ORDERED, READ_WHOLE, REPLACED, RESTORED, STAGING, check_unit, fetch_unit,
     order_check_unit, order_fetch_unit, order_restart_unit, pull_unit, release_unit, restore_unit,
 };
+use atomos_config::schema::journal;
 use atomos_modules::backup::programs::{CHECK_PROGRAM, RESTORE_PROGRAM, UNLOADED_FIRST};
+use atomos_test_world::answer::Said;
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
@@ -172,8 +176,36 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     // the machine starts again once, and only after the check marked what
     // it read whole (01-restoreorderboot, merged here). Identity is ZFS's
     // own: a snapshot received raw keeps the GUID it was taken with.
+    // Before it, REQ-STORAGE-57 and REQ-BACKUP-162 on the hub, read through
+    // `keeper`'s own claim of what it holds of `files`: exactly the set the
+    // pool sends.
     let at = workspace();
     let (mut site, backed_up) = Site::backed_up(&at);
+    // The pool sends its declared dataset and the journal's (the
+    // coordinator's K7 (a), D-20261230-0806-14) -- no place of the
+    // machine's own state and not the device vault, which `files` keeps on
+    // the same pool -- and the hub's claim that its backups are current
+    // held, judging each of them and holding nothing else: a line of each
+    // dataset listed, none of a dataset kept.
+    let sent = site.sent();
+    assert_eq!(
+        sent,
+        BTreeSet::from([
+            format!("{POOL}/srv"),
+            format!("{POOL}/{}", journal::DATASET)
+        ])
+    );
+    let held: Vec<String> = sent
+        .iter()
+        .map(|dataset| format!("the hub holds {dataset} of {FILES}\n"))
+        .collect();
+    assert_eq!(
+        site.current(),
+        Some(Said::content(
+            held.concat().as_bytes(),
+            atomos_cryptography::digest::content
+        ))
+    );
     let (live, snapshot) = Site::witnessed(&backed_up);
     let taken = site.guid(&snapshot).expect("the backup's snapshot");
     let changed = site.changed();
