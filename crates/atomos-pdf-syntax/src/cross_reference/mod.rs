@@ -45,18 +45,18 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
-use atomos_budget::{EntryKind, Exhausted, Held, Key, Stop};
+use atomos_budget::{EntryKind, Exhausted, HeldVec, Key, Stop, Stored};
 
 use crate::context::Context;
 use crate::data::Bytes;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::error::{Error, SecurityHandler};
-use crate::held::{HeldVec, Tally};
+use crate::held::Tally;
 use crate::object::keys::{ENCRYPT, FILTER, FIRST, KIDS, N, PAGES, ROOT, TYPE};
 use crate::object::{
     Dictionary, FromObject, Name, Object, ObjectIdentifier, Origin, Stream, Watch,
 };
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::scan::last_occurrence;
 use repair::{Position, Scan};
 
@@ -94,7 +94,7 @@ pub(crate) struct Table {
     // The object streams the objects read so far borrow, each as the store
     // handed it out, its bytes held with it, or `None` where it could not
     // be read.
-    object_streams: HashMap<u32, OnceLock<Option<Arc<Held<ObjectStream>>>>>,
+    object_streams: HashMap<u32, OnceLock<Option<Arc<Stored<ObjectStream>>>>>,
     // The bytes of both maps, reserved before each grows (REQ-PDF-5).
     slots_room: Tally,
     object_streams_room: Tally,
@@ -110,7 +110,7 @@ impl Table {
             slots_room: Tally::new(budget, size_of::<(u32, Slot)>()),
             object_streams_room: Tally::new(
                 budget,
-                size_of::<(u32, OnceLock<Option<Arc<Held<ObjectStream>>>>)>(),
+                size_of::<(u32, OnceLock<Option<Arc<Stored<ObjectStream>>>>)>(),
             ),
         }
     }
@@ -170,7 +170,7 @@ impl Table {
     }
 
     /// The object stream numbered `number` as read so far, if it was.
-    fn object_stream_read(&self, number: u32) -> Option<&Arc<Held<ObjectStream>>> {
+    fn object_stream_read(&self, number: u32) -> Option<&Arc<Stored<ObjectStream>>> {
         self.object_streams.get(&number)?.get()?.as_ref()
     }
 
@@ -222,7 +222,7 @@ impl Table {
 }
 
 /// An object stream's decoded data and its members' places, both held by
-/// the one reservation of the [`Held`] around it, so that the store counts
+/// the one reservation of the [`Stored`] around it, so that the store counts
 /// every byte of the entry.
 #[derive(Debug)]
 pub(crate) struct ObjectStream {
@@ -236,7 +236,7 @@ impl ObjectStream {
     /// `watch`, where the budget or the request stopped the decode or the
     /// header's reading, so that what a stop cut is never kept as the
     /// stream.
-    fn new(stream: &Stream<'_>, context: &Context, watch: &Watch) -> Option<Held<Self>> {
+    fn new(stream: &Stream<'_>, context: &Context, watch: &Watch) -> Option<Stored<Self>> {
         let object = stream.dictionary().object_identifier();
         let decoded = stream.decode_watched(context, None, watch);
         // A request gone stale between filters leaves the decode cut
@@ -265,7 +265,7 @@ impl ObjectStream {
             members.clear();
         }
         let (members, reservation) = members.into_parts();
-        Some(Held::new(Self { data, members }, reservation?))
+        Some(Stored::new(Self { data, members }, reservation?))
     }
 
     /// The bytes the stream allocated: its data's and its members' list's.
@@ -293,7 +293,10 @@ impl ObjectStream {
     /// Member `member` read from `within` bytes into it.
     fn get<'a>(&'a self, member: u32, origin: Origin<'a>, within: usize) -> Option<Object<'a>> {
         let range = self.members.get(usize::try_from(member).ok()?)?.1.clone()?;
-        Object::read(&mut Reader::new_with(self.data.get(range)?, within), origin)
+        Object::read(
+            &mut SyntaxReader::new_with(self.data.get(range)?, within),
+            origin,
+        )
     }
 }
 
@@ -311,7 +314,7 @@ fn read_members(
 ) -> Option<()> {
     let count = dictionary.get_watched::<usize>(N, Some(watch))?;
     let first = dictionary.get_watched::<usize>(FIRST, Some(watch))?;
-    let mut reader = Reader::new(data.get(..first)?);
+    let mut reader = SyntaxReader::new(data.get(..first)?);
     let mut last_start = None;
     for _ in 0..count {
         reader.skip_white_spaces_and_comments();
@@ -331,7 +334,7 @@ fn read_members(
     let mut end = data.len();
     for (_, member) in members.iter_mut().rev() {
         if let Some(range) = member.take() {
-            let mut reader = Reader::new(data.get(range.start..end)?);
+            let mut reader = SyntaxReader::new(data.get(range.start..end)?);
             reader.skip_white_spaces_and_comments();
             if !reader.at_end() {
                 *member = Some(range.start + reader.offset()..end);
@@ -344,7 +347,7 @@ fn read_members(
 
 /// How an object is read where its entry places it: as any object, or
 /// as a direct object only (no stream).
-pub(crate) type ReadObject<'a> = fn(&mut Reader<'a>, Origin<'a>) -> Option<Object<'a>>;
+pub(crate) type ReadObject<'a> = fn(&mut SyntaxReader<'a>, Origin<'a>) -> Option<Object<'a>>;
 
 /// An entry that does not hold the object it names: the object's own, or
 /// that of the object stream it names, whose identifier this is.
@@ -607,7 +610,7 @@ impl CrossReference {
     /// The dictionary that is object `identifier` where its header stands
     /// at `offset`, read there whatever the table holds for its number.
     fn dictionary_at(&self, identifier: ObjectIdentifier, offset: usize) -> Option<Dictionary<'_>> {
-        let mut reader = Reader::new_with(self.data.as_ref(), offset);
+        let mut reader = SyntaxReader::new_with(self.data.as_ref(), offset);
         // The scan found the catalogue at its header: the header is there.
         (ObjectIdentifier::read_header(&mut reader) == Some(identifier)).then_some(())?;
         reader.skip_white_spaces_and_comments();
@@ -684,7 +687,7 @@ impl CrossReference {
 
     /// The trailer dictionary at `offset`.
     pub(crate) fn trailer_at(&self, offset: usize) -> Option<Dictionary<'_>> {
-        let mut reader = Reader::new_with(self.data.as_ref(), offset);
+        let mut reader = SyntaxReader::new_with(self.data.as_ref(), offset);
         Dictionary::read(&mut reader, Origin::file(self))
     }
 
@@ -860,7 +863,7 @@ impl CrossReference {
         };
         match entry {
             Entry::Uncompressed(offset) => {
-                let mut reader = Reader::new_with(self.data.as_ref(), offset);
+                let mut reader = SyntaxReader::new_with(self.data.as_ref(), offset);
                 // Some writers point at the end of line before the object.
                 reader.skip_white_spaces_and_comments();
                 if ObjectIdentifier::read_header(&mut reader) != Some(identifier) {
@@ -1018,7 +1021,7 @@ fn security_handler(name: &[u8]) -> SecurityHandler {
 /// The offset the last `startxref` names.
 fn last_startxref(data: &[u8]) -> Option<usize> {
     let at = last_occurrence(data, b"startxref")?;
-    let mut reader = Reader::new_with(data, at);
+    let mut reader = SyntaxReader::new_with(data, at);
     reader.forward_tag(b"startxref")?;
     reader.skip_white_spaces_and_comments();
     reader.read_integer()
@@ -1028,7 +1031,7 @@ fn last_startxref(data: &[u8]) -> Option<usize> {
 mod tests {
     use std::sync::{Arc, Weak};
 
-    use atomos_budget::{Budget, Held, Limits as BudgetLimits, Reservation, Resource};
+    use atomos_budget::{Budget, Limits as BudgetLimits, Reservation, Resource, Stored};
     use proptest::prelude::*;
 
     use crate::context::{Context, Limits};
@@ -1088,7 +1091,7 @@ mod tests {
     /// Every object stream that has been in a table of `cross_reference`, kept by a
     /// weak handle: whether it is still in memory, whoever holds it.
     #[derive(Default)]
-    struct Seen(Vec<Weak<Held<ObjectStream>>>);
+    struct Seen(Vec<Weak<Stored<ObjectStream>>>);
 
     impl Seen {
         /// Notes the streams `cross_reference`'s tables hold now.

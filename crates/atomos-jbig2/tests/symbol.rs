@@ -117,8 +117,8 @@ fn a_dictionary_past_its_symbol_counts_is_refused() {
     };
     // HCDH 1, DW 1, then DW 0 for a second symbol of the one stated.
     for (broken, error) in [
-        (dictionary((1 << 20) + 1, &[]), Error::SymbolCount),
-        (dictionary(1, &[0x40, 0x00]), Error::TooManySymbols),
+        (dictionary((1 << 20) + 1, &[]), Error::TooManySymbols),
+        (dictionary(1, &[0x40, 0x00]), Error::MoreSymbolsThanStated),
     ] {
         let page = embedded(8, 8, 0, &[broken]);
         assert_eq!(decode_embedded(&page).map(drop), Err(error));

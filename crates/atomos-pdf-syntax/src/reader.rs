@@ -7,14 +7,14 @@
 //! The lexer's cursor over a file's bytes (ISO 32000-2 sections 7.2.2 to
 //! 7.2.4).
 //!
-//! A [`Reader`] is a position in a borrowed byte slice; every token the
+//! A [`SyntaxReader`] is a position in a borrowed byte slice; every token the
 //! syntax reads -- a keyword, an integer, an end-of-line marker, a run of
 //! white space and comments -- is read by moving it forward. A reading
-//! moves it backwards only to restore a position: [`Reader::attempt`] runs
+//! moves it backwards only to restore a position: [`SyntaxReader::attempt`] runs
 //! a reading and, if it fails, puts the position back where it was, so
 //! that a failed reading consumes nothing and the next alternative starts
 //! from the same byte; only its owner moves it elsewhere, by
-//! [`Reader::jump`]. Every advance is checked against the slice's end:
+//! [`SyntaxReader::jump`]. Every advance is checked against the slice's end:
 //! a reading past the end is no reading, never a panic.
 //!
 //! The lexical rules it applies are those of section 7.2: a comment runs
@@ -27,14 +27,15 @@ use core::ops::Range;
 
 use crate::trivia::{is_end_of_line_character, is_regular_character, is_white_space_character};
 
-/// A position in a byte slice that the syntax reads forwards.
+/// A position in the bytes of PDF's syntax (ISO 32000-2 section 7.2),
+/// read forwards: its tokens, its white space and its keywords.
 #[derive(Debug, Clone)]
-pub(crate) struct Reader<'a> {
+pub(crate) struct SyntaxReader<'a> {
     data: &'a [u8],
     offset: usize,
 }
 
-impl<'a> Reader<'a> {
+impl<'a> SyntaxReader<'a> {
     /// A reader at the start of `data`.
     pub(crate) fn new(data: &'a [u8]) -> Self {
         Self { data, offset: 0 }
