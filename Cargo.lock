@@ -1891,6 +1891,7 @@ name = "atomos-fat"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",

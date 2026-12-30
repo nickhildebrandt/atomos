@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage"
+description = "FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, changed by one transaction whose one block commits the new tree written beside the old, and checked, read-only and bounded, each finding typed with its class of damage"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The workspace's one seeded stream, which the crash states' sampled
+# subsets and torn blocks are drawn from (`crash`, §5d rule 28).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

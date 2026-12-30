@@ -11,6 +11,8 @@
 //! `pwrite(2)`, `fdatasync(2)`): what the installer's trials
 //! (`atomos_image::medium`), atomos Setup's direct writer and PID 1 hand on.
 
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::os::unix::fs::FileExt as _;
 
@@ -80,9 +82,144 @@ impl Source for Vec<u8> {
     }
 }
 
+/// How many bytes a block of a [`Memory`] holds.
+const MEMORY_BLOCK: usize = 4_096;
+
+/// A disk in memory, of a size fixed when it is made: the blocks written to
+/// it, and noughts everywhere else. What a fresh volume is assembled in
+/// before a byte of it reaches its disk ([`crate::transaction::fresh`]), and
+/// what a test or a fuzz target lays a volume in: an ESP of a gibibyte with
+/// a few files on it is held in their bytes alone.
+///
+/// A read or a write past its end is refused, as a disk refuses one: the
+/// error a file gives at its end, `UnexpectedEof`, and a full disk's,
+/// `StorageFull`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Memory {
+    bytes: u64,
+    blocks: RefCell<BTreeMap<u64, Vec<u8>>>,
+}
+
+impl Memory {
+    /// A disk of `bytes` noughts.
+    #[must_use]
+    pub fn new(bytes: u64) -> Self {
+        Self {
+            bytes,
+            blocks: RefCell::new(BTreeMap::new()),
+        }
+    }
+
+    /// How many bytes it has.
+    #[must_use]
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// Every block written to it, by where it starts, in order: each
+    /// 4096 bytes but the last, which ends with the disk.
+    #[must_use]
+    pub fn blocks(&self) -> Vec<(u64, Vec<u8>)> {
+        self.blocks
+            .borrow()
+            .iter()
+            .map(|(at, block)| {
+                let length = usize::try_from(self.bytes - at)
+                    .unwrap_or(usize::MAX)
+                    .min(block.len());
+                (*at, block[..length].to_vec())
+            })
+            .collect()
+    }
+
+    /// The end of `length` bytes from `at`, where it is within the disk.
+    fn end(&self, at: u64, length: usize) -> Option<u64> {
+        at.checked_add(length as u64)
+            .filter(|end| *end <= self.bytes)
+    }
+}
+
+impl Source for Memory {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
+        let end = self
+            .end(at, bytes.len())
+            .ok_or(std::io::ErrorKind::UnexpectedEof)?;
+        bytes.fill(0);
+        let first = at - at % MEMORY_BLOCK as u64;
+        for (start, block) in self.blocks.borrow().range(first..end) {
+            let (from, to) = (at.max(*start), end.min(start + MEMORY_BLOCK as u64));
+            let into = usize::try_from(from - at).unwrap_or(usize::MAX);
+            let within = usize::try_from(from - start).unwrap_or(usize::MAX);
+            let count = usize::try_from(to - from).unwrap_or(0);
+            bytes[into..into + count].copy_from_slice(&block[within..within + count]);
+        }
+        Ok(())
+    }
+}
+
+impl Medium for Memory {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
+        let end = self
+            .end(at, bytes.len())
+            .ok_or(std::io::ErrorKind::StorageFull)?;
+        let mut blocks = self.blocks.borrow_mut();
+        let mut from = at;
+        while from < end {
+            let start = from - from % MEMORY_BLOCK as u64;
+            let to = end.min(start + MEMORY_BLOCK as u64);
+            let block = blocks.entry(start).or_insert_with(|| vec![0; MEMORY_BLOCK]);
+            let within = usize::try_from(from - start).unwrap_or(usize::MAX);
+            let taken = usize::try_from(from - at).unwrap_or(usize::MAX);
+            let count = usize::try_from(to - from).unwrap_or(0);
+            block[within..within + count].copy_from_slice(&bytes[taken..taken + count]);
+            from = to;
+        }
+        Ok(())
+    }
+
+    fn settled(&self) -> Result<(), std::io::Error> {
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Medium as _, Source};
+    use super::{Medium as _, Memory, Source};
+
+    /// Verifies: REQ-BOOT-195. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_disk_in_memory_reads_what_was_written_noughts_elsewhere_and_nothing_past_its_end() {
+        let disk = Memory::new(10_000);
+        assert_eq!(disk.bytes(), 10_000);
+        // Across a block's end, and at the disk's last byte.
+        disk.store(b"across", 4_093).expect("within");
+        disk.store(b"!", 9_999).expect("the last byte");
+        let mut read = [0xFFu8; 12];
+        disk.load(&mut read, 4_090).expect("within");
+        assert_eq!(&read, b"\0\0\0across\0\0\0");
+        let mut last = [0u8; 1];
+        disk.load(&mut last, 9_999).expect("the last byte");
+        assert_eq!(&last, b"!");
+        // The blocks written: the two the first write crossed, and the last,
+        // which ends with the disk.
+        let blocks = disk.blocks();
+        let starts: Vec<u64> = blocks.iter().map(|(at, _)| *at).collect();
+        assert_eq!(starts, [0, 4_096, 8_192]);
+        assert_eq!(blocks[2].1.len(), 10_000 - 8_192);
+        assert_eq!(blocks[1].1[..3], *b"oss");
+        // Past its end, neither read nor written.
+        let refused = disk.load(&mut [0u8; 2], 9_999).expect_err("past the end");
+        assert_eq!(refused.kind(), std::io::ErrorKind::UnexpectedEof);
+        let refused = disk.store(&[0u8; 2], 9_999).expect_err("past the end");
+        assert_eq!(refused.kind(), std::io::ErrorKind::StorageFull);
+        assert!(disk.load(&mut [0u8; 1], u64::MAX).is_err());
+        assert!(disk.settled().is_ok());
+        // A copy is the same disk, and goes its own way after.
+        let copy = disk.clone();
+        assert_eq!(copy, disk);
+        copy.store(b"x", 0).expect("within");
+        assert_ne!(copy, disk);
+    }
 
     /// Verifies: REQ-BOOT-242. Technique: boundary. Oracle: specification.
     #[test]
