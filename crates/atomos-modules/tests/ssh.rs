@@ -741,13 +741,15 @@ fn the_server_is_a_step_of_its_own_and_lets_nobody_in_by_itself() {
     atomos_modules::ssh::Ssh
         .run(
             // What the plan gives the step of a machine whose vault keeps
-            // no host key: the server, and the stack its key is sealed with.
-            &atomos_modules::systemd::Failed::Said
-                .carry(Step::new(
+            // no host key: the server, the stack its key is sealed with, and
+            // where the barrier's halt says why -- on the consoles of a
+            // machine without a desktop.
+            &atomos_modules::systemd::Halted::OnItsConsoles
+                .carry(atomos_modules::systemd::Failed::Said.carry(Step::new(
                     atomos_modules::ssh::ID,
                     "install the ssh server",
                     atomos_modulekit::limit::Limit::minutes(1),
-                ))
+                )))
                 .installs(["openssh-server"])
                 .installs(atomos_modules::systemd::TPM_STACK.iter().copied()),
             &mut Build {

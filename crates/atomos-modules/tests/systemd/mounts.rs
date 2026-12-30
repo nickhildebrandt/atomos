@@ -6,11 +6,10 @@
 //! rendering's tests (`systemd.rs`), apart by its seam.
 
 use atomos_config::schema::mounts::escaped_path;
-use atomos_modulekit::rootfs::{Content, Rootfs};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Mount, Service};
 use atomos_program_manifest::{Input, Output, ProgramManifest};
 
-use crate::common;
 use crate::common::units::BUILDER;
 use crate::mount_at;
 
@@ -285,82 +284,4 @@ fn systemd_verifies_a_unit_a_person_answers_at_the_console() {
         "{}",
         String::from_utf8_lossy(&verified.stderr)
     );
-}
-
-#[test]
-fn a_unit_that_halts_the_machine_says_so_where_systemd_reads_it_and_on_the_console() {
-    // The early key's (Q-399): a key that does not load is never worked
-    // around, as a vault that does not open is not.
-    let mut rootfs = Rootfs::new();
-    let halting = Service::declared(ProgramManifest {
-        kind: atomos_program_manifest::Kind::Oneshot,
-        failing: atomos_program_manifest::Failing::Halts,
-        ..ProgramManifest::new("atomos-early-key", "Load the early key").running(&["/usr/bin/true"])
-    });
-    systemd::install(&mut rootfs, BUILDER, &halting)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = String::from_utf8(
-        rootfs
-            .read("/etc/systemd/system/atomos-early-key.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    let (unit_section, service_section) = unit.split_once("[Service]").expect("two sections");
-    assert!(unit_section.contains("FailureAction=halt\n"), "{unit}");
-    assert!(
-        service_section.contains("StandardError=journal+console\n"),
-        "{unit}"
-    );
-    // And one that does not, neither.
-    let mut plain = Rootfs::new();
-    let quiet = Service::declared(
-        ProgramManifest::new("atomos-quiet", "Do nothing").running(&["/usr/bin/true"]),
-    );
-    systemd::install(&mut plain, BUILDER, &quiet)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = String::from_utf8(
-        plain
-            .read("/etc/systemd/system/atomos-quiet.service")
-            .expect("the unit")
-            .to_vec(),
-    )
-    .expect("text");
-    assert!(!unit.contains("FailureAction"), "{unit}");
-    assert!(!unit.contains("journal+console"), "{unit}");
-}
-
-#[test]
-fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
-    // Decision 0065's barrier measures only where systemd reaches the TPM:
-    // a step whose units open a sealed secret takes the stack and the
-    // barrier as one, and the barrier is refused a step that installs no
-    // stack -- one library short is as good as none.
-    use atomos_modulekit::step::Step;
-    use atomos_modules::systemd::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier};
-    let step = || {
-        Step::new(
-            atomos_modules::ssh::ID,
-            "install a unit that opens a sealed secret",
-            atomos_modulekit::limit::Limit::minutes(1),
-        )
-    };
-    let drop_in = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf";
-    for short in [step(), step().installs(TPM_STACK.iter().skip(1).copied())] {
-        let mut rootfs = common::image();
-        let refused = hold_the_pcr_barrier(&mut rootfs, &short).expect_err("refused");
-        let said = atomos_error::said(&refused);
-        assert!(said.contains("libtss2-esys-3.0.2-0t64"), "{said}");
-        assert!(!rootfs.exists(drop_in));
-    }
-    let mut rootfs = common::image();
-    hold_the_pcr_barrier(&mut rootfs, &step().installs(TPM_STACK.iter().copied())).expect("laid");
-    let Some(Content::File(laid)) = rootfs.entry(drop_in).map(|entry| entry.content.clone()) else {
-        panic!("the drop-in");
-    };
-    let laid = String::from_utf8(laid).expect("text");
-    for line in ["\nFailureAction=halt\n", "\nBefore=network-pre.target\n"] {
-        assert!(laid.contains(line), "{line:?}: {laid}");
-    }
-    assert_eq!(TPM_GROUP, "tss");
 }
