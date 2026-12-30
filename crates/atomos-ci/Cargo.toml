@@ -81,6 +81,12 @@ atomos-frametrace = { workspace = true }
 # (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-gettext = { workspace = true }
+# The one engine of every graph atomos reads (decision 0159), on which
+# cargo's graph is read: what a crate's test build is built from, what its
+# library ships, and the crates a change reaches. A pure leaf on thiserror
+# alone, so that the driver still builds while the product does not
+# (decision 0200, amended 2026-12-29).
+atomos-graph = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which the release tier judges
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.

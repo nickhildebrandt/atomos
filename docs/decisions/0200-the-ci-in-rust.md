@@ -71,7 +71,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site` and `oracles` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-archive-decoder`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-intake`, `atomos-json`, `atomos-output`, `atomos-programs`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-toolchain-file`, `atomos-tsv`; `hex`, `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-archive-decoder` | each compression a stream is read in, decoded by Debian's libraries within a bound of what it expands to: the gzip of a kept run's consoles, which `cargo xtask claims` reads; one decoder for the whole tree, for which the driver pays its C libraries' build, about six seconds cold (amendment of 2026-12-28) | `bzip2`, `flate2`, `liblzma`, `thiserror`, `zstd` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest and the lock moved to `atomos-cargo-workspace` (amendment of 2026-12-28) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest, the lock and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28) | `atomos-cargo`; `thiserror`, `toml` |
@@ -85,6 +85,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-example-operation` | how each example project that builds only with an administrator is operated to its first build, one data and the one loop, which the bench operates its copies by | `thiserror` |
 | `atomos-frametrace` | the desktop's fluidity harness, whose commands the driver's `frametrace` task gives their grammar ([decision 0225](0225-the-fluidity-harness.md)) | `atomos-compositor-interface`, `atomos-output`, `atomos-statistics`; `thiserror` |
 | `atomos-gettext` | GNU gettext's catalogues, read by the one reader of the format, by which a fold proves that no pick and no pin loses a translation (amendment of 2026-12-28; roadmap M3.342) | `thiserror` |
+| `atomos-graph` | the one engine of every graph atomos reads ([decision 0159](0159-the-dependency-model-s-engine.md)), on which the driver reads cargo's graph: what a crate's test build is built from, what its library ships, and the reverse (amendment of 2026-12-29) | `thiserror` |
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror`, `tracing`, `tracing-subscriber` |
@@ -192,7 +193,8 @@ written twice; each moved where both sides reach it:
   of their inputs, and FNV-1a, which `atomos-epoch` held. A fold reads a
   lock with it and `cargo xtask features` writes the cache epochs' file
   with it; `atomos-epoch` builds its closures on it beneath
-  `atomos-graph`, a crate of the product the driver no longer reaches.
+  `atomos-graph`, ~~a crate of the product the driver no longer reaches~~
+  a leaf the driver reaches too since the amendment of 2026-12-29.
   A leaf, so that one reader, one writer and one hash serve both sides.
 
 A test commits the tree the index holds through the hook, with
@@ -1110,3 +1112,22 @@ breaks `atomos-syscall`, `atomos-journal` and `atomos-engine`). The digests'
 text is `hex`'s until `atomos-hexadecimal` replaces it. `atomos-crc` is
 `atomos-checksum` from this amendment on ([decision 0234](0234-one-crc-32.md),
 its amendment of 2026-12-29).
+
+## Amendment of 2026-12-29: `atomos-graph` among the driver's leaves (M0.641, block lockclosure)
+
+The coordinator's ruling on the review of block lockclosure (finding 1;
+decisions-r11 R11-9, 2026-12-29 21:18): `atomos-graph`, the one engine of
+every graph atomos reads (decision 0159), joins the driver's leaves, as
+`atomos-dns` did by the amendment of 2026-12-24. It depends on
+`thiserror` alone, on nothing of this project, and does no I/O, so what
+the leaves are for still holds: an edit of the product leaves the driver
+compiled, and the driver builds whenever `atomos-graph` itself does. The
+driver reads cargo's graph on it rather than writing a closure of its own
+beside it (`atomos_ci::deps::closure`): an edge cargo declares under a
+normal section or a build script's is `Requires(Hard)`, one under
+development alone `Requires(Soft)`, and what a crate's test build is
+built from, what its library ships and the crates a change reaches are
+`Graph::closure` over them -- the affected selection's, the judging of a
+red against its base, and what only a test may build in. The table above
+gives it a row and names it in `atomos-ci`'s links, which C-CRATES-5
+holds to the manifests.
