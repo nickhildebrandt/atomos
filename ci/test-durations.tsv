@@ -1204,3 +1204,4 @@ crates/atomos-cli/tests/qemu/host_taken.rs	Duration::from_secs(12)	the fault's l
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(425)	how long a world took, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_millis(1500)	when a world began after the first, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(12)	how long a world took, which the run says beside it
+crates/atomos-bus/src/program.rs	Duration::from_nanos(1)	a nanosecond before a window of refusals ends: its last instant, at which its refusals are still counted and not yet said
