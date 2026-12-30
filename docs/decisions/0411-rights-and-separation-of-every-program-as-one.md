@@ -1,13 +1,19 @@
 # 0411 -- Rights and separation of every program, as one: one description, three moments, every grant proven
 
-**Date:** 2026-12-27 · **Status:** accepted 2026-12-27 by the coordinator,
+**Date:** 2026-12-27 · **Status:** amended 2026-12-30 by 0451 (the
+owner's D-20261229-2247: SELinux in place of AppArmor; its refusal taken
+back); accepted 2026-12-27 by the coordinator,
 delegated (D-20261227-1526-6: "the coordinator sees to it himself"); the
 design of the study `confinementwhole` (2026-12-27), written by the block
 `confinementrecord` on 2026-12-28 · **Answers:** D-20261227-1526-6 ·
 **Amends:** [0323](0323-one-description-per-program-on-systemd.md) (items 2
 to 4: one description for every kind of program; the rules a program lays
 on itself handed to it by its unit; the manual's rights listing among the
-compiler's outputs) · **Builds on:**
+compiler's outputs) · **Amended by:**
+[0451](0451-selinux-is-atomos-s-mandatory-access-control.md), 2026-12-30
+(the Alternatives' refusal of SELinux taken back; M1's and M2's AppArmor
+profile a program's SELinux domain; Rule 10 read as the person's own
+domain) · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md),
 [0216](0216-a-peer-s-identity-by-its-pidfd.md),
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
@@ -19,6 +25,33 @@ draft of a user ID of its own per app and person, to be landed by
 01-appnumbers) · **Paragraphs:** §12 ("One description,
 three moments, every grant proven"), §12b, §15 · roadmap M4.258, M4.143,
 M4.151 · research `confinementwhole` (2026-12-27)
+
+> **Amended 2026-12-30** by
+> [0451](0451-selinux-is-atomos-s-mandatory-access-control.md) (the
+> owner, 2026-12-29 22:47, D-20261229-2247; written by the block
+> selinuxrecord):
+>
+> - **The Alternatives' "SELinux in place of AppArmor: refused"** is taken
+>   back. The owner chose SELinux, enforcing on every image, for a reason
+>   this record did not weigh: pods and virtual machines on one node are
+>   separated by categories, and ports by type, which AppArmor on 7.3
+>   cannot do. Its own concern, profiles that drift, stays cured as it
+>   said: the domain is compiled from the description alone, and a trace
+>   only checks it.
+> - **Item 3's M1** applies a program's SELinux domain at exec where it
+>   says "AppArmor's profile once roadmap M4.9 lays it", and **a foreign
+>   program's M2** is its SELinux domain compiled from its description
+>   (M4.151) -- AppArmor's profile until the release in which SELinux
+>   enforces, then no more. Wherever else this record names AppArmor's
+>   profile or its refusals (B2's wall beneath the view, Rule 6's outputs,
+>   the one reader of every enforcer's refusals, the Alternatives' trace,
+>   the Consequences' M4.9 and M4.151), read the program's SELinux domain
+>   and its denials from that release on.
+> - **Rule 10's** "protected around, never confined" holds in this sense:
+>   the person's tools run in the person's own declared domain, `person_t`,
+>   which holds every right of the person's uid and Q-575's list (but for
+>   what sel-1 withholds while it stands open, 0451 item 3) and no
+>   policy or kernel power. No unconfined domain exists in atomos's policy.
 
 ## Context
 
@@ -243,7 +276,10 @@ has one typed description already, so it can do all of these at once.
   0323.
 - **SELinux in place of AppArmor**: refused (roadmap M24.13, 0300, Q-576).
   The failure it would cure, hand-written profiles that drift, is cured
-  here by compiling the profile.
+  here by compiling the profile. **Amended 2026-12-30**
+  ([0451](0451-selinux-is-atomos-s-mandatory-access-control.md),
+  D-20261229-2247): taken back; SELinux is atomos's mandatory access
+  control, its domains compiled from the descriptions.
 - **Policy from traces alone**: traces cover only what ran; they check the
   description, never write it. Roadmap M4.9's AppArmor profiles "generated
   from the unit description and a QEMU trace" read so: a trace checks the

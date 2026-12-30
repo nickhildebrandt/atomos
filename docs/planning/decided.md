@@ -2521,6 +2521,11 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
 - **The kernel** (04:13): always the newest longterm series compatible with
   ZFS, now 7.3; no 32-bit (02:29); AppArmor in it (his ask for the plan);
   each release's module key ephemeral (the plan's, 0300 point 7).
+  **Amended 2026-12-30** ([decision
+  0451](../decisions/0451-selinux-is-atomos-s-mandatory-access-control.md);
+  the owner, 2026-12-29 22:47, D-20261229-2247): SELinux in AppArmor's
+  place, enforcing on every image, from the release in which it enforces;
+  AppArmor until then.
 - **Built for atomos** (04:01): one common build profile, departures
   measured; the processor baseline x86-64-v3, globally, for everything
   atomos builds, older hardware not supported (04:39, decision 0301; it
