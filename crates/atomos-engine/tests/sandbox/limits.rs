@@ -58,9 +58,13 @@ fn begun_once_started<R: Send>(
     std::thread::scope(|scope| {
         let running = scope.spawn(atomos_journal::event::inherited(run));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        let started = log.awaited(
-            &atomos_journal::message::build::PROGRAM_WROTE,
-            |line| line.trim() == STARTED,
+        let started = log.awaited_debug(
+            sandbox::PROGRAM_WROTE,
+            |fields| {
+                fields.iter().any(|(name, line)| {
+                    name == sandbox::PROGRAM_LINE.word() && line.trim() == STARTED
+                })
+            },
             until,
         );
         progress.began(0);

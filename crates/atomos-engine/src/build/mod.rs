@@ -32,6 +32,7 @@ use atomos_config::schema::{Config, Target};
 use atomos_config::warnings::{self, Said, Warning};
 use atomos_image::disk::OwnedSystem;
 use atomos_image::squashfs::{self, Zstd};
+use atomos_journal::entry::FieldName;
 use atomos_journal::event;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::module::ModuleId;
@@ -46,6 +47,40 @@ use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
 use crate::upstream::Asked;
 use crate::{audit, bootstrap, deliver, plan, run, tooling};
+
+/// The debug line of a plan worked out, how long it took in its field
+/// ([`TOOK`]).
+pub const PLAN_WORKED_OUT: &str = "the plan worked out";
+
+/// The debug line of a step that installs packages, weighed before it runs:
+/// its position ([`POSITION`]), how many packages it installs
+/// ([`PACKAGES`]), how much room they take unpacked at most
+/// ([`UNPACKED_KIB`]), and how long it may take besides its limit
+/// ([`ALLOWANCE`], [`LIMIT`]) and its waits for its downloads.
+pub const STEP_WEIGHED: &str = "a step weighed";
+
+/// The debug line of the packages asked for ahead of the steps: how many
+/// ([`PACKAGES`]) and from which step on ([`POSITION`]).
+pub const PACKAGES_ASKED_AHEAD: &str = "packages asked for ahead of the steps";
+
+/// How long the work a line tells of took.
+pub const TOOK: FieldName = FieldName::new("ATOMOS_TOOK");
+
+/// A step's position in the plan, from 1.
+pub const POSITION: FieldName = FieldName::new("ATOMOS_STEP_POSITION");
+
+/// How many packages a line tells of.
+pub const PACKAGES: FieldName = FieldName::new("ATOMOS_PACKAGES");
+
+/// How many kibibytes a step's packages take unpacked at most.
+pub const UNPACKED_KIB: FieldName = FieldName::new("ATOMOS_UNPACKED_KIB");
+
+/// How long a step may take besides its limit, which the build's watchdog
+/// grants it.
+pub const ALLOWANCE: FieldName = FieldName::new("ATOMOS_STEP_ALLOWANCE");
+
+/// A step's limit.
+pub const LIMIT: FieldName = FieldName::new("ATOMOS_STEP_LIMIT");
 
 /// What the steps produced, before anything is made of it.
 ///
@@ -676,9 +711,8 @@ pub fn prepare(
     let plan = asked.derive(registry, &aux)?;
     event!(
         Debug,
-        &atomos_journal::message::build::PLAN_WORKED_OUT,
-        "the plan worked out in {:.0?}",
-        started.elapsed()
+        fields = &[(TOOK, format!("{:.0?}", started.elapsed()).as_str())],
+        PLAN_WORKED_OUT
     );
     Ok(Prepared {
         material,
@@ -1802,13 +1836,14 @@ fn allowed(
             let more = crate::watchdog::allowance(weight);
             event!(
                 Debug,
-                &atomos_journal::message::build::STEP_WEIGHED,
-                "step {}: {} package(s), {} KiB unpacked at most, may take {more:.0?} besides \
-                 its {} and its waits for them",
-                index + 1,
-                weight.packages,
-                weight.installed,
-                planned.step.limit
+                fields = &[
+                    (POSITION, (index + 1).to_string().as_str()),
+                    (PACKAGES, weight.packages.to_string().as_str()),
+                    (UNPACKED_KIB, weight.installed.to_string().as_str()),
+                    (ALLOWANCE, format!("{more:.0?}").as_str()),
+                    (LIMIT, planned.step.limit.to_string().as_str()),
+                ],
+                STEP_WEIGHED
             );
             progress.allows(first + index, more);
         }
@@ -2179,10 +2214,11 @@ fn ahead((plan, sandbox): (&plan::Plan, &dyn Sandbox), supplies: &run::Supplies<
         .collect();
     event!(
         Debug,
-        &atomos_journal::message::build::PACKAGES_ASKED_AHEAD,
-        "{} package(s) asked for ahead of the steps, from step {} on",
-        wanted.len(),
-        first + 1
+        fields = &[
+            (PACKAGES, wanted.len().to_string().as_str()),
+            (POSITION, (first + 1).to_string().as_str()),
+        ],
+        PACKAGES_ASKED_AHEAD
     );
     supplies.fetch.ahead(wanted);
 }

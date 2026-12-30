@@ -6,21 +6,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 
 | Message | Said by | What it says |
 | --- | --- | --- |
-| [`modules-asked`](#modules-asked) | `atomos` | The build's modules were asked for their steps |
-| [`plan-worked-out`](#plan-worked-out) | `atomos` | The build's plan was worked out |
-| [`step-planned`](#step-planned) | `atomos` | A step of the plan was planned |
 | [`plan-counted`](#plan-counted) | `atomos` | The plan's steps were counted |
 | [`image-packed`](#image-packed) | `atomos` | The image was packed |
 | [`image-files-written`](#image-files-written) | `atomos` | The build's files were written |
 | [`package-tooling-taken-out`](#package-tooling-taken-out) | `atomos` | The package tooling was taken out of the image |
 | [`image-caches-built`](#image-caches-built) | `atomos` | The image's caches were built |
-| [`step-weighed`](#step-weighed) | `atomos` | A step's packages were weighed |
 | [`steps-done`](#steps-done) | `atomos` | The build's steps were done |
 | [`steps-taken-from-the-cache`](#steps-taken-from-the-cache) | `atomos` | Every step that installs packages is taken from the cache |
-| [`packages-asked-ahead`](#packages-asked-ahead) | `atomos` | Packages were asked for ahead of their steps |
 | [`step-group-left-behind`](#step-group-left-behind) | `atomos` | A step's control group was left behind |
-| [`download-source-pinned`](#download-source-pinned) | `atomos` | A download is fetched where the lock list pins it |
-| [`download-not-there`](#download-not-there) | `atomos` | A download is not where it was asked for |
 | [`download-fetched-and-pinned`](#download-fetched-and-pinned) | `atomos` | A download was fetched and pinned |
 | [`fetched-not-kept`](#fetched-not-kept) | `atomos` | What was fetched was not kept |
 | [`download-not-kept`](#download-not-kept) | `atomos` | A download fetched to be pinned was not kept |
@@ -31,58 +24,17 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`recipe-built`](#recipe-built) | `atomos` | A recipe was built |
 | [`recipe-awaited`](#recipe-awaited) | `atomos` | A recipe another build makes is waited for |
 | [`recipe-not-held`](#recipe-not-held) | `atomos` | A recipe could not be held |
-| [`stored-file-read`](#stored-file-read) | `atomos` | A file was read from the store |
-| [`stored-file-fetched`](#stored-file-fetched) | `atomos` | A file was fetched for the store |
-| [`mirror-file-not-taken`](#mirror-file-not-taken) | `atomos` | A mirror's file was not taken |
-| [`mirror-not-forgotten`](#mirror-not-forgotten) | `atomos` | A mirror that failed was not forgotten |
-| [`mirror-winner-not-kept`](#mirror-winner-not-kept) | `atomos` | The mirror that won the race was not kept |
-| [`mirror-race-lost`](#mirror-race-lost) | `atomos` | A mirror failed in the race |
-| [`snapshot-asked`](#snapshot-asked) | `atomos` | A file was asked of snapshot.debian.org |
 | [`snapshot-import-awaited`](#snapshot-import-awaited) | `atomos` | An import of snapshot.debian.org is waited for |
-| [`packages-fetched`](#packages-fetched) | `atomos` | A step's packages were fetched |
 | [`step-from-the-cache`](#step-from-the-cache) | `atomos` | A step was taken from the cache |
-| [`step-found`](#step-found) | `atomos` | A step's result was found by its key |
 | [`step-ran`](#step-ran) | `atomos` | A step was run |
-| [`step-changed`](#step-changed) | `atomos` | What a step changed |
 | [`step-awaited`](#step-awaited) | `atomos` | A step another test of the run holds is waited for |
 | [`step-not-held`](#step-not-held) | `atomos` | A step could not be held in the run's share |
-| [`program-left-running`](#program-left-running) | `atomos` | A program left a process running |
-| [`tree-brought-up-to-date`](#tree-brought-up-to-date) | `atomos` | The tree on disk was brought up to date |
-| [`upper-layer-held`](#upper-layer-held) | `atomos` | How much of their room a step's programs used |
-| [`sandbox-directory-left`](#sandbox-directory-left) | `atomos` | The sandbox's directory was left behind |
 | [`file-attribute-left-out`](#file-attribute-left-out) | `atomos` | Something of a file was left out of the tree |
-| [`sandbox-environment`](#sandbox-environment) | `atomos` | The environment a step's programs run in |
-| [`sandbox-command`](#sandbox-command) | `atomos` | A command was run in the build sandbox |
-| [`sandbox-ended`](#sandbox-ended) | `atomos` | The build sandbox ended |
-| [`recipe-said`](#recipe-said) | `atomos` | What a recipe's build said |
-| [`sandbox-asked`](#sandbox-asked) | `atomos` | A question was asked in the build sandbox |
-| [`program-wrote`](#program-wrote) | `atomos` | A program of the build sandbox wrote a line |
 | [`sssd-asked`](#sssd-asked) | `atomos` | SSSD was asked for the subordinate ids of the account that builds |
 | [`variable-resolved`](#variable-resolved) | `atomos` | A variable was resolved |
-| [`variable-command-run`](#variable-command-run) | `atomos` | A variable's command was run |
 | [`stage-overran`](#stage-overran) | `atomos` | A stage of the build ran past its limit |
-| [`dpkg-run`](#dpkg-run) | `atomos` | dpkg was run |
-| [`package-path-taken-away`](#package-path-taken-away) | `atomos` | A path a package's script made was taken away |
-| [`log-file-taken-out`](#log-file-taken-out) | `atomos` | A log file no package ships was taken out |
 | [`xdp-program-laid`](#xdp-program-laid) | `atomos` | The ingress's XDP program was laid in the image |
-| [`machine-unique-file-taken-out`](#machine-unique-file-taken-out) | `atomos` | A file each machine makes for itself was taken out |
-| [`preset-link-taken`](#preset-link-taken) | `atomos` | A unit's link the preset disables was taken |
-| [`script-link-taken`](#script-link-taken) | `atomos` | A unit's link a package's script made was taken |
 | [`zfs-installed`](#zfs-installed) | `atomos` | OpenZFS was installed |
-| [`zfs-path-left-out`](#zfs-path-left-out) | `atomos` | A path was left out of the OpenZFS package |
-| [`registry-asked`](#registry-asked) | `atomos` | A registry was asked |
-| [`registry-unanswered`](#registry-unanswered) | `atomos` | A registry did not answer |
-| [`registry-answered`](#registry-answered) | `atomos` | A registry answered |
-| [`transfer-asked-again`](#transfer-asked-again) | `atomos` | A transfer was asked again |
-| [`transfer-too-slow`](#transfer-too-slow) | `atomos` | A transfer too slow was asked again |
-| [`host-connections-changed`](#host-connections-changed) | `atomos` | A host is asked over another number of connections |
-| [`host-ranges-not-relied-on`](#host-ranges-not-relied-on) | `atomos` | A host's ranges are not relied on |
-| [`transfer-begun-anew`](#transfer-begun-anew) | `atomos` | A transfer was begun anew |
-| [`source-served-other-bytes`](#source-served-other-bytes) | `atomos` | A place served other bytes than the file it names |
-| [`source-failed`](#source-failed) | `atomos` | A place of a file failed |
-| [`last-source-failed`](#last-source-failed) | `atomos` | The last place of a file failed |
-| [`file-not-had`](#file-not-had) | `atomos` | A file could not be had |
-| [`transfer-done`](#transfer-done) | `atomos` | A transfer was done |
 | [`archive-manager-operation-failed`](#archive-manager-operation-failed) | `atomos-archive-manager` | An operation of the Archive Manager failed |
 | [`archive-manager-not-opened`](#archive-manager-not-opened) | `atomos-archive-manager` | The Archive Manager could not open a member or a folder in another app |
 | [`archive-manager-opening-folder-not-made`](#archive-manager-opening-folder-not-made) | `atomos-archive-manager` | The folder a member is opened from could not be made |
@@ -1042,42 +994,6 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`golden-written`](#golden-written) | every test | A golden file was written |
 | [`microphones-not-listed`](#microphones-not-listed) | the Camera and the Sound Recorder | The microphones could not be listed |
 
-## modules-asked
-
-**The build's modules were asked for their steps.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=10c4471ab3bf4256be2d8148f30e89e7`
-
-### What it says
-
-The build asked every module of its registry, once and in the registry's order, for the steps it plans for the configuration: what the steps read is gathered of those answers, and the plan derived of them. The line says how many modules were asked, and the configuration's name.
-
-### What to do
-
-Nothing.
-
-## plan-worked-out
-
-**The build's plan was worked out.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a5e477290ef74e10a6996fc479a45779`
-
-### What it says
-
-The build worked out its plan -- the steps its modules ask for, in their order, each with the key its result is kept under -- from the configuration and what it pins, before any step ran. The line says how long that took.
-
-### What to do
-
-Nothing: the time is for whoever looks for what makes a build slow.
-
-## step-planned
-
-**A step of the plan was planned.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c640b99b70ac4e989544b3a72d00d66b`
-
-### What it says
-
-One step of the build's plan: its place in the plan, the module that asks for it, what it does and the key its result is kept under in the cache. A later build whose step has the same key takes the kept result instead of running the step again.
-
-### What to do
-
-Nothing. A step that runs where it was expected to come from the cache differs from the earlier build's in its key, which this line says.
-
 ## plan-counted
 
 **The plan's steps were counted.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6a9a5d630fc347b590f71012c4df346a`
@@ -1138,18 +1054,6 @@ The build ran the image's cache builders -- the caches programs on the machine w
 
 Nothing.
 
-## step-weighed
-
-**A step's packages were weighed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=15e2559f8ec74568bc0eacd009b94a7f`
-
-### What it says
-
-A step that installs packages, weighed before it runs: how many packages it installs, how much room they take unpacked at most, and how long it may take besides its downloads and its waits for them, which the build's watchdog grants it.
-
-### What to do
-
-Nothing: whoever looks for why a step ran out of room or time reads its weight here.
-
 ## steps-done
 
 **The build's steps were done.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5abee1d11ced4d349a44c59bc9076287`
@@ -1174,18 +1078,6 @@ The build sandbox cannot be made on this host -- the line says why --, so every 
 
 Build where the build sandbox can be made -- a host that lets an unprivileged user make namespaces of its own -- where a step's result is not in the cache.
 
-## packages-asked-ahead
-
-**Packages were asked for ahead of their steps.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b9ad6212cff942eaad6511a019c5f4cb`
-
-### What it says
-
-The build asked for the packages of the steps still to run while earlier steps run, so that they are there when their steps begin: the line counts them and names the first step that needs them.
-
-### What to do
-
-Nothing.
-
 ## step-group-left-behind
 
 **A step's control group was left behind.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=44e6a942ee0e447ca2f68a1cb4cc6355`
@@ -1197,30 +1089,6 @@ The build measures each step's memory in a control group of its own, which it ta
 ### What to do
 
 Nothing for the build, which goes on. A group that stays still holds a process of the step: find it in the group the line names.
-
-## download-source-pinned
-
-**A download is fetched where the lock list pins it.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e5c4b10fa8c64f5493065e7ab30c45b3`
-
-### What it says
-
-A download the configuration names is fetched from the place the lock list pinned it at, which the line names.
-
-### What to do
-
-Nothing.
-
-## download-not-there
-
-**A download is not where it was asked for.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=16d08033b3394388acae4625af494689`
-
-### What it says
-
-One of the places a download is asked for at answered that it does not hold it, and the next place is asked.
-
-### What to do
-
-Nothing, where a later place holds it. Where none does, the build fails and names every place asked.
 
 ## download-fetched-and-pinned
 
@@ -1342,92 +1210,6 @@ The build holds a recipe while it makes it, so that another build on the host wa
 
 Nothing for the result, which is the same either way. See why it could not be held where builds share the host.
 
-## stored-file-read
-
-**A file was read from the store.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cab9eaecdb9947b38bf06376ecc88999`
-
-### What it says
-
-A file the build needs was in the store under the digest the line names, and was read from there rather than fetched.
-
-### What to do
-
-Nothing.
-
-## stored-file-fetched
-
-**A file was fetched for the store.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=918b4fa38c6648d4bfa30a712bcca3d7`
-
-### What it says
-
-A file the build needs was not in the store, and was fetched: the line names its digest, its size and whether the store kept it.
-
-### What to do
-
-Nothing.
-
-## mirror-file-not-taken
-
-**A mirror's file was not taken.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d7f631c06eb64a52a8c6b6b761192f5a`
-
-The build says the same state as the finding [`mirror-passed-over`](../mirror-passed-over.md).
-
-### What it says
-
-A mirror asked for a file of Debian's archive did not give it, or gave other bytes than the archive names: the line names the place and says why, and the file is asked of Debian's network instead.
-
-### What to do
-
-Nothing, where Debian's network gives it. A mirror passed over again and again is behind or broken.
-
-## mirror-not-forgotten
-
-**A mirror that failed was not forgotten.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0272197aab6047458b5083eb01ac6b50`
-
-### What it says
-
-The mirror the last race chose failed, and the cache could not forget it -- the line says why --: the next race is run when the remembered one expires, in a week.
-
-### What to do
-
-See why the cache could not forget it; until then the next builds ask the failing mirror first.
-
-## mirror-winner-not-kept
-
-**The mirror that won the race was not kept.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1901ee71526b4d53b4af050722a351b0`
-
-### What it says
-
-The build raced the mirrors of Debian's archive and chose the one that answered first, and the cache could not keep that choice -- the line says why --: the next build races again.
-
-### What to do
-
-See why the cache could not keep it; each race costs a build the time of one answer of every mirror.
-
-## mirror-race-lost
-
-**A mirror failed in the race.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=deb9fe679e1940a3b30c30e4f64c805c`
-
-### What it says
-
-One of the mirrors raced for Debian's archive did not answer with what the race asks for: the line names the address and says why. The race goes on without it.
-
-### What to do
-
-Nothing, where another mirror wins.
-
-## snapshot-asked
-
-**A file was asked of snapshot.debian.org.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e9c00694cdf74af5ae4765fa6d40d2a5`
-
-### What it says
-
-A file of Debian's archive the build pinned is gone from the mirrors -- the line says why --, so it is asked of snapshot.debian.org, which keeps every file the archive ever held.
-
-### What to do
-
-Nothing; a build of pinned files grows slower as more of them leave the mirrors.
-
 ## snapshot-import-awaited
 
 **An import of snapshot.debian.org is waited for.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1efafe872a5e44eab3702402094e81e3`
@@ -1440,18 +1222,6 @@ The build takes the archive's state as snapshot.debian.org imported it, and the 
 
 Nothing, where the import comes. Where the most is waited, the build fails and says how long it waited and why.
 
-## packages-fetched
-
-**A step's packages were fetched.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a734e82fed8545f1b534a55392f6fa15`
-
-### What it says
-
-The packages of a step that installs them were had: how many were fetched and how many bytes, how many came from the pool of packages fetched before, and how long it took.
-
-### What to do
-
-Nothing.
-
 ## step-from-the-cache
 
 **A step was taken from the cache.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d489c734c184c68bde6f2b76bdd04f8`
@@ -1459,18 +1229,6 @@ Nothing.
 ### What it says
 
 A step of the plan was done before with the same key, and its result was taken from the cache instead of running it again.
-
-### What to do
-
-Nothing.
-
-## step-found
-
-**A step's result was found by its key.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bcee5cb88232408280d2c0f20e7b5da9`
-
-### What it says
-
-The key a step taken from the cache was found under, which a later build's step of the same key finds too.
 
 ### What to do
 
@@ -1487,18 +1245,6 @@ A step of the plan was run, as no result was kept under its key.
 ### What to do
 
 Nothing.
-
-## step-changed
-
-**What a step changed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b0628568da97447f9cde498561702033`
-
-### What it says
-
-A step that ran: its key, how many paths of the tree it changed, and whether the cache kept its result for the next build.
-
-### What to do
-
-Nothing; a result not kept is said once more, among the build's warnings.
 
 ## step-awaited
 
@@ -1524,56 +1270,6 @@ A build of a run of tests that share their steps holds each step's key in the ru
 
 Nothing for the result, which is the same either way; the step only costs a second run.
 
-## program-left-running
-
-**A program left a process running.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8d463f3927a5417dafe4659bb6b56141`
-
-The build says the same state as the finding [`command-left-a-process`](../command-left-a-process.md).
-
-### What it says
-
-A program of a step started a process and ended without waiting for it: the process was ended with the step. The line names the program and the process.
-
-### What to do
-
-Nothing for the build. A package whose script leaves a daemon behind starts it where it should not: report it to the package.
-
-## tree-brought-up-to-date
-
-**The tree on disk was brought up to date.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e570814f796498b9f0943cf6af7d01c`
-
-### What it says
-
-The build keeps the image's tree in memory and lays it on disk for the build sandbox: the paths that changed since it was laid last were brought up to date, which the line counts.
-
-### What to do
-
-Nothing.
-
-## upper-layer-held
-
-**How much of their room a step's programs used.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ff0fd2e7acce41d6b3aca8b5e496b21e`
-
-### What it says
-
-The programs of a step write into a layer of bounded room above the image's tree: the line says how much of it they used, and whether they filled it.
-
-### What to do
-
-Nothing, where they did not fill it. Programs that fill it fail for room, which the step's error says.
-
-## sandbox-directory-left
-
-**The sandbox's directory was left behind.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e9eba4ecd8df4971b4274ea55eb5db07`
-
-### What it says
-
-The build sandbox's directory could not be taken away after the step -- the line says why --, and the next build clears it.
-
-### What to do
-
-Nothing, unless it stays: then see why it cannot be removed.
-
 ## file-attribute-left-out
 
 **Something of a file was left out of the tree.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=af74f9976ee6481aaa9b2b727a90c5ff`
@@ -1585,78 +1281,6 @@ A program a step ran in the build sandbox set on a file what no image carries --
 ### What to do
 
 Nothing: no file of an image raises a privilege, and elevation is run0's (decision 0325). A program that cannot work without what was left out is no program for an image as it stands.
-
-## sandbox-environment
-
-**The environment a step's programs run in.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9d890b33aa78454c8d2f86632c48ec79`
-
-### What it says
-
-The environment variables a step's programs are given in the build sandbox, and how many paths the tree they run on has.
-
-### What to do
-
-Nothing.
-
-## sandbox-command
-
-**A command was run in the build sandbox.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=20c5966e12d34aa9956b0a4b9d288cda`
-
-### What it says
-
-A command a step runs in the build sandbox, and the grant it runs under.
-
-### What to do
-
-Nothing.
-
-## sandbox-ended
-
-**The build sandbox ended.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=24210e7680d64801a6199d4648671463`
-
-### What it says
-
-The build sandbox of a step ended: whether its programs did what they were asked, and how long it took.
-
-### What to do
-
-Nothing; a step that failed says why in its error.
-
-## recipe-said
-
-**What a recipe's build said.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3be30e2dca9e437d91e4c38b1e63b58d`
-
-### What it says
-
-A recipe built in the recipe sandbox: what it ran, how it ended and how long it took, a line each.
-
-### What to do
-
-Nothing; a recipe that failed says why in its error.
-
-## sandbox-asked
-
-**A question was asked in the build sandbox.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4cd825fe53fa43a0ac1a3734b98c2188`
-
-### What it says
-
-A module asked a command in the build sandbox, under the grant the line names, to read what it answers about the tree.
-
-### What to do
-
-Nothing.
-
-## program-wrote
-
-**A program of the build sandbox wrote a line.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0484c1f0f0404542962fe518c23c4592`
-
-### What it says
-
-A line a program a step runs in the build sandbox wrote, indented, its ending white space aside: a byte that is no part of UTF-8 is the replacement character. The last of them are said again where the step fails.
-
-### What to do
-
-Nothing; what a failing program wrote is where its failure is explained.
 
 ## sssd-asked
 
@@ -1682,18 +1306,6 @@ A variable of the configuration was given its value the way the configuration sa
 
 Nothing.
 
-## variable-command-run
-
-**A variable's command was run.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bc454eabb16342edb090974d31cef7b4`
-
-### What it says
-
-The command the configuration resolves a variable by was run, where the line says.
-
-### What to do
-
-Nothing.
-
 ## stage-overran
 
 **A stage of the build ran past its limit.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0517b87773014510b01e9a5ec5888b30`
@@ -1705,42 +1317,6 @@ The build's watchdog grants each stage of the build a time, credited with what i
 ### What to do
 
 See what was running, which the line names: a program that waits for an answer that never comes, or work larger than the stage's limit.
-
-## dpkg-run
-
-**dpkg was run.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=57b8be924a124b8b894fa3b1227270eb`
-
-### What it says
-
-The package step ran dpkg in the build sandbox, for what the line says.
-
-### What to do
-
-Nothing.
-
-## package-path-taken-away
-
-**A path a package's script made was taken away.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=32f9e7d6bc1c4cbfa8be86b18b70b67c`
-
-### What it says
-
-A path in or above systemd's directories that the package's scripts made and dpkg would have left out was taken away, as dpkg leaves it out: the line says the path and why.
-
-### What to do
-
-Nothing.
-
-## log-file-taken-out
-
-**A log file no package ships was taken out.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0e79e9c4c7ad4b7485e73f98f9623359`
-
-### What it says
-
-A package's scripts wrote a log file no package ships, which an image does not carry: it was taken out of the tree.
-
-### What to do
-
-Nothing.
 
 ## xdp-program-laid
 
@@ -1754,42 +1330,6 @@ The ingress module laid its XDP program's object in the image: the line says whe
 
 Nothing.
 
-## machine-unique-file-taken-out
-
-**A file each machine makes for itself was taken out.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fb2313aade4f4caca5d039680d73c736`
-
-### What it says
-
-A file each machine must make for itself -- an identifier, a key -- was made during the build: it was taken out, and the line says who made it and how the machine makes its own.
-
-### What to do
-
-Nothing.
-
-## preset-link-taken
-
-**A unit's link the preset disables was taken.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3245f842510945e4ad904ed52e874c58`
-
-### What it says
-
-A package's unit was enabled by a link that the image's preset disables, and the link was taken away, so that the unit starts only where the configuration says (Q-398).
-
-### What to do
-
-Nothing; enable the unit in the configuration where it should start.
-
-## script-link-taken
-
-**A unit's link a package's script made was taken.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d575037e464445adabbe0664a0f6ce54`
-
-### What it says
-
-A package's script enabled a unit for everybody by a link of its own, and the link was taken away, so that the unit starts only where the configuration says (Q-398).
-
-### What to do
-
-Nothing; enable the unit in the configuration where it should start.
-
 ## zfs-installed
 
 **OpenZFS was installed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4a1fa31920144588ecb644e712902fa`
@@ -1797,178 +1337,6 @@ Nothing; enable the unit in the configuration where it should start.
 ### What it says
 
 The ZFS module installed OpenZFS for the image's kernel: the line says the version, whether it was built or taken from the cache, its key, the package it was installed as and how long that took.
-
-### What to do
-
-Nothing.
-
-## zfs-path-left-out
-
-**A path was left out of the OpenZFS package.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e3f6405642664f5eb0eb9ad277072e48`
-
-### What it says
-
-A path OpenZFS's build installs that the image does not carry was left out of the package the ZFS module makes: the line says which and why.
-
-### What to do
-
-Nothing.
-
-## registry-asked
-
-**A registry was asked.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f4fda6e86c5b47b1a74c94a6558edde4`
-
-### What it says
-
-The registry client asked a registry of container images: the method, the address and the media types it accepts.
-
-### What to do
-
-Nothing.
-
-## registry-unanswered
-
-**A registry did not answer.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4073ab3d71e54051b0058bc8e2b544ba`
-
-### What it says
-
-A registry of container images did not answer the registry client's request, after the time the line says; the error the request fails with says why.
-
-### What to do
-
-See the error: a registry out of reach, or a network that drops the connection.
-
-## registry-answered
-
-**A registry answered.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=33dab69212c54bda9dbb51ae049114d2`
-
-### What it says
-
-A registry of container images answered the registry client: the status, how many bytes were read and how long it took.
-
-### What to do
-
-Nothing.
-
-## transfer-asked-again
-
-**A transfer was asked again.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2b9e575a9bc249658ae1e04f299c64bf`
-
-### What it says
-
-A transfer of a file the build fetches failed in a way that may pass -- the line says why --, and it is asked again after a pause, from the byte it had.
-
-### What to do
-
-Nothing, where it succeeds. Where it does not, the build fails and says every attempt.
-
-## transfer-too-slow
-
-**A transfer too slow was asked again.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6467378397d74d528a3c9c99b54f1c63`
-
-### What it says
-
-A transfer's bytes came no faster than the slowest the fetcher takes from a line, and it was asked again, where another connection may be faster.
-
-### What to do
-
-Nothing, where it succeeds. A place always this slow is better replaced by another.
-
-## host-connections-changed
-
-**A host is asked over another number of connections.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1aec5020b68d4f769736bb1e71004103`
-
-### What it says
-
-The fetcher asks each host over as many connections as it serves well: the line names the host, how many it asks over now, how many before, and why -- a host that refused more, or one quiet again.
-
-### What to do
-
-Nothing.
-
-## host-ranges-not-relied-on
-
-**A host's ranges are not relied on.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8a0d3af0d67743508a5764a60d26cb6d`
-
-### What it says
-
-A host answered a request for a range of a file with something else than that range: from now on, its files are fetched whole.
-
-### What to do
-
-Nothing; a large file from such a host takes longer.
-
-## transfer-begun-anew
-
-**A transfer was begun anew.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3049a2d6902643aeb16a3990472a908f`
-
-### What it says
-
-The bytes an earlier transfer of a file left were not the file's, and the transfer was begun from its first byte.
-
-### What to do
-
-Nothing.
-
-## source-served-other-bytes
-
-**A place served other bytes than the file it names.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1c87e2d4d409454d8e5ff1b204a655b0`
-
-The build says the same state as the finding [`mirror-passed-over`](../mirror-passed-over.md).
-
-### What it says
-
-A place a file is fetched from served bytes whose SHA-256 is not the file's -- a mirror that tampered, or lost it --, and the next place is asked, from the file's first byte: nothing of what it served is kept.
-
-### What to do
-
-Nothing, where a later place serves it. A place that serves other bytes again and again is to be dropped from the configuration.
-
-## source-failed
-
-**A place of a file failed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43947829d94d483c998b11a8cc6691fd`
-
-The build says the same state as the finding [`mirror-passed-over`](../mirror-passed-over.md).
-
-### What it says
-
-A place a file is fetched from failed -- the line names it and says why --, and the next place is asked, with what the earlier ones gave kept.
-
-### What to do
-
-Nothing, where a later place serves it.
-
-## last-source-failed
-
-**The last place of a file failed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5c35747502d54d41b5939c02321c16a7`
-
-### What it says
-
-The last place a file is fetched from failed -- the line names it and says why --: no place is left to ask, and the file cannot be had.
-
-### What to do
-
-See the error the build fails with, which says every place asked.
-
-## file-not-had
-
-**A file could not be had.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1fcdb241a02748a09ab1e262c16551d9`
-
-### What it says
-
-The fetch of a file ended without it -- its last place failed, or a place answered so that asking it again or elsewhere would not change it --: the line names the place and says why, and whoever waits for the file is told it cannot be had.
-
-### What to do
-
-See the error the build fails with, which says every place asked.
-
-## transfer-done
-
-**A transfer was done.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2c9a474140a94d55b6f1462178bf8175`
-
-### What it says
-
-A transfer of a file the build fetches was done: the address, how many bytes arrived, how long it took and, where only a range was asked, which.
 
 ### What to do
 
