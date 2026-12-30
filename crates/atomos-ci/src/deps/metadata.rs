@@ -20,7 +20,7 @@
 //! one platform names it, and Cargo leaves out every edge and package
 //! another platform's declaration alone brings in (`--filter-platform`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -388,6 +388,23 @@ fn answer<T: serde::de::DeserializeOwned>(
     asked: &str,
     platform: Option<&str>,
 ) -> Result<T, Error> {
+    let said = said(directory, project, cargo, asked, platform)?;
+    atomos_json::from_slice(&said).map_err(|unread| malformed(project, &unread))
+}
+
+/// The bytes `cargo metadata` answers for the project in `directory`,
+/// asked as [`answer`] asks.
+///
+/// # Errors
+///
+/// Cargo could not be asked, or refused.
+fn said(
+    directory: &Path,
+    project: &str,
+    cargo: &Program,
+    asked: &str,
+    platform: Option<&str>,
+) -> Result<Vec<u8>, Error> {
     let said = cargo
         .clone()
         .args(["metadata", "--format-version", "1", asked, "--offline"])
@@ -409,10 +426,181 @@ fn answer<T: serde::de::DeserializeOwned>(
                 .to_owned(),
         });
     }
-    atomos_json::from_slice(&said.output).map_err(|unread| Error::Malformed {
+    Ok(said.output)
+}
+
+/// [`Error::Malformed`] of `project`, for the fault `unread`.
+fn malformed(project: &str, unread: &atomos_json::Error) -> Error {
+    Error::Malformed {
         project: project.to_owned(),
-        fault: Unparsed::of(&unread),
-    })
+        fault: Unparsed::of(unread),
+    }
+}
+
+/// What the workspace's directory is written as in a [`Whole`]'s entries.
+pub const WORKSPACE: &str = "{workspace}";
+
+/// A graph as Cargo resolved it, beside each package's entries whole: what
+/// two graphs of the same workspace are compared by
+/// ([`crate::deps::closure::differing`]), so that a field Cargo says of a package
+/// -- its version, edition and features, its manifest's declarations, its
+/// targets, its edges -- counts without a field of its own here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Whole {
+    /// The graph, read into its fields.
+    pub metadata: Metadata,
+    /// Each package's entry and its node's, by its ID, as Cargo said them,
+    /// with the workspace's directory written [`WORKSPACE`] wherever it
+    /// stands, so that the same package read from two places reads the
+    /// same.
+    pub entries: BTreeMap<String, Entry>,
+}
+
+/// A package's entry and its node's, twice: as the package's own tests are
+/// built from it, and as another's build is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Whole: its development dependencies, which its own tests link,
+    /// among it.
+    pub tested: String,
+    /// Without its development dependencies -- their declarations, their
+    /// edges -- which no build of another links: a package built into
+    /// another builds the same bytes whatever they are.
+    pub built: String,
+}
+
+/// Whether `declared`, a dependency's declaration in a package's entry or
+/// one of an edge's kinds in a node's, is of development.
+fn development(declared: &atomos_json::Value) -> bool {
+    declared.get("kind").and_then(atomos_json::Value::as_str) == Some("dev")
+}
+
+/// `package` and `node`, two entries of one package, as another's build
+/// reads them: every development declaration of the package gone, and of
+/// the node every edge of development alone, the kinds of an edge of more
+/// kinds than development, and the IDs it names.
+fn built(
+    mut package: atomos_json::Value,
+    mut node: atomos_json::Value,
+) -> (atomos_json::Value, atomos_json::Value) {
+    if let Some(declared) = package
+        .get_mut("dependencies")
+        .and_then(atomos_json::Value::as_array_mut)
+    {
+        declared.retain(|declaration| !development(declaration));
+    }
+    let mut kept: BTreeSet<String> = BTreeSet::new();
+    if let Some(edges) = node
+        .get_mut("deps")
+        .and_then(atomos_json::Value::as_array_mut)
+    {
+        // An edge of no kind said counts as built in ([`Edge::is_built_in`]).
+        edges.retain(|edge| {
+            edge.get("dep_kinds")
+                .and_then(atomos_json::Value::as_array)
+                .is_none_or(|kinds| kinds.is_empty() || !kinds.iter().all(development))
+        });
+        let kinds = edges.iter_mut().filter_map(|edge| {
+            edge.get_mut("dep_kinds")
+                .and_then(atomos_json::Value::as_array_mut)
+        });
+        for kinds in kinds {
+            kinds.retain(|kind| !development(kind));
+        }
+        kept.extend(
+            edges
+                .iter()
+                .filter_map(|edge| edge.get("pkg").and_then(atomos_json::Value::as_str))
+                .map(str::to_owned),
+        );
+    }
+    if let Some(named) = node
+        .get_mut("dependencies")
+        .and_then(atomos_json::Value::as_array_mut)
+    {
+        named.retain(|id| id.as_str().is_some_and(|id| kept.contains(id)));
+    }
+    (package, node)
+}
+
+/// `cargo metadata`'s answer, each package and node kept whole.
+#[derive(Deserialize)]
+struct Entries {
+    /// Every package's entry.
+    packages: Vec<atomos_json::Value>,
+    /// The resolved graph's.
+    resolve: EntryNodes,
+    /// The workspace's directory.
+    workspace_root: String,
+}
+
+/// The resolved graph's entries, kept whole.
+#[derive(Deserialize)]
+struct EntryNodes {
+    /// Every node's entry.
+    nodes: Vec<atomos_json::Value>,
+}
+
+/// The graph of `bytes`, `cargo metadata`'s answer, with its entries whole
+/// ([`Whole`]).
+///
+/// # Errors
+///
+/// The bytes are not that answer's form.
+pub fn read_whole(bytes: &[u8]) -> Result<Whole, atomos_json::Error> {
+    let metadata: Metadata = atomos_json::from_slice(bytes)?;
+    let said: Entries = atomos_json::from_slice(bytes)?;
+    // The directory as JSON writes it within a string, its quotes off.
+    let root = atomos_json::to_string(&said.workspace_root)?;
+    let root = root
+        .strip_prefix('"')
+        .and_then(|root| root.strip_suffix('"'))
+        .unwrap_or(&root);
+    // The typed reading names each entry's ID; both read the same lists in
+    // the same order.
+    let mut nodes: BTreeMap<&str, &atomos_json::Value> = metadata
+        .resolve
+        .nodes
+        .iter()
+        .zip(&said.resolve.nodes)
+        .map(|(node, entry)| (node.id.as_str(), entry))
+        .collect();
+    let mut entries = BTreeMap::new();
+    for (package, entry) in metadata.packages.iter().zip(said.packages) {
+        // A package Cargo resolved no node for -- none in a whole graph --
+        // reads as one with no edges.
+        let node = nodes
+            .remove(package.id.as_str())
+            .cloned()
+            .unwrap_or(atomos_json::Value::Null);
+        let written = |package: &atomos_json::Value, node: &atomos_json::Value| {
+            Ok::<_, atomos_json::Error>(
+                format!(
+                    "{}\n{}",
+                    atomos_json::to_string(package)?,
+                    atomos_json::to_string(node)?
+                )
+                .replace(root, WORKSPACE),
+            )
+        };
+        let tested = written(&entry, &node)?;
+        let (entry, node) = built(entry, node);
+        let built = written(&entry, &node)?;
+        entries.insert(package.id.clone(), Entry { tested, built });
+    }
+    Ok(Whole { metadata, entries })
+}
+
+/// The graph of the workspace in `directory` with every feature on, from
+/// its lock, offline, as `cargo` says it ([`asked`]), its entries whole
+/// ([`Whole`]): `project` names it in a refusal.
+///
+/// # Errors
+///
+/// Cargo could not be asked, refused, or answered out of its form.
+pub fn whole(directory: &Path, project: &str, cargo: &Program) -> Result<Whole, Error> {
+    let said = said(directory, project, cargo, "--all-features", None)?;
+    read_whole(&said).map_err(|unread| malformed(project, &unread))
 }
 
 #[cfg(test)]
@@ -584,5 +772,61 @@ mod tests {
             super::read_members(rootless).map_err(|error| error.fault()),
             Err("a value is not what the document holds there")
         );
+    }
+
+    /// Verifies: REQ-CI-6195. Technique: equivalence partitioning over the
+    /// forms of an entry Cargo says -- a package of no declarations and a
+    /// node of no edges, an edge of no kinds said, an edge of development
+    /// alone, one of development and normal, a package Cargo resolved no
+    /// node for -- and the workspace's directory in both. Oracle: Cargo's
+    /// build model (The Cargo Book, "Development dependencies": they "are
+    /// not propagated to other packages which depend on this package"): as
+    /// another's build reads an entry, only what is development alone is
+    /// gone, an edge of no kind counting as built in
+    /// ([`super::Edge::is_built_in`]); the directory reads as the one word.
+    #[test]
+    fn an_entry_as_another_builds_it_leaves_its_development_dependencies_out() {
+        let said = br#"{
+            "packages": [
+                {"id": "a 1", "name": "a", "version": "1.0.0", "source": null, "manifest_path": "/w/a/Cargo.toml",
+                 "dependencies": [{"name": "b", "kind": null}, {"name": "t", "kind": "dev"}, {"name": "c", "kind": "dev"}]},
+                {"id": "b 1", "name": "b", "version": "1.0.0", "source": null, "manifest_path": "/w/b/Cargo.toml"},
+                {"id": "t 1", "name": "t", "version": "1.0.0", "source": null, "manifest_path": "/w/t/Cargo.toml"},
+                {"id": "c 1", "name": "c", "version": "1.0.0", "source": null, "manifest_path": "/w/c/Cargo.toml"},
+                {"id": "u 1", "name": "u", "version": "1.0.0", "source": null, "manifest_path": "/w/u/Cargo.toml"}
+            ],
+            "workspace_members": ["a 1"],
+            "workspace_root": "/w",
+            "resolve": {"nodes": [
+                {"id": "a 1", "dependencies": ["b 1", "t 1", "c 1"], "deps": [
+                    {"pkg": "b 1", "name": "b", "dep_kinds": [{"kind": null}]},
+                    {"pkg": "t 1", "name": "t", "dep_kinds": [{"kind": "dev"}]},
+                    {"pkg": "c 1", "name": "c", "dep_kinds": [{"kind": "dev"}, {"kind": null}]}
+                ]},
+                {"id": "b 1"},
+                {"id": "t 1", "deps": []},
+                {"id": "c 1", "deps": [{"pkg": "b 1", "name": "b", "dep_kinds": []}]}
+            ]}
+        }"#;
+        let whole = super::read_whole(said).expect("read");
+        let a = &whole.entries["a 1"];
+        assert!(a.tested.contains(r#""t 1""#), "{}", a.tested);
+        assert!(!a.built.contains(r#""t 1""#), "{}", a.built);
+        assert!(!a.built.contains(r#""kind":"dev""#), "{}", a.built);
+        assert!(
+            a.built.contains(r#""b 1""#) && a.built.contains(r#""c 1""#),
+            "{}",
+            a.built
+        );
+        assert!(
+            a.tested.contains("{workspace}/a/Cargo.toml"),
+            "{}",
+            a.tested
+        );
+        for unchanged in ["b 1", "t 1", "c 1", "u 1"] {
+            let entry = &whole.entries[unchanged];
+            assert_eq!(entry.tested, entry.built, "{unchanged}");
+        }
+        assert!(whole.entries["u 1"].tested.ends_with("\nnull"));
     }
 }
