@@ -372,6 +372,10 @@ mod tests {
     };
 
     #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one table, every flag of the crate beside the kernel's bit for it, read whole"
+    )]
     fn every_flag_is_the_kernel_s_bit_for_it() {
         use linux_raw_sys::general as kernel;
         for (ours, theirs) in [

@@ -12,8 +12,9 @@ use std::time::Duration;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
-use atomos_compositor::time::{Monotonic, now_us};
+use atomos_compositor::time::now_us;
 use atomos_display_scale::Scale;
+use atomos_monotonic::Monotonic;
 use gtk::prelude::{BoxExt as _, GtkWindowExt as _, WidgetExt as _};
 
 use super::common::keyboard::us;

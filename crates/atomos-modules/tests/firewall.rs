@@ -2065,11 +2065,9 @@ fn fates(
     from: Option<(&str, &str)>,
     (leaving, address): (&str, &str),
 ) -> Vec<atomos_ruleset::evaluation::Fate> {
-    use atomos_ruleset::evaluation::{Evaluation, Load};
+    use atomos_ruleset::evaluation::{Evaluation, Included, Load};
     use atomos_ruleset::rules::{self, Interval, families, protocols};
-    use atomos_ruleset::space::{
-        Atoms, Boundaries, Dimension, NO_INTERFACE, destination, reverse_path,
-    };
+    use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE, destination, reverse_path};
 
     let at = |text: &str| -> Interval {
         Interval::of(u32::from(text.parse::<std::net::Ipv4Addr>().expect("an address")).into())
@@ -2080,6 +2078,7 @@ fn fates(
     let read = rules::read(ruleset).expect("the ruleset reads");
     let evaluation = Evaluation::new(
         &read,
+        &[] as &[(&str, Included<'_>)],
         &[],
         &Boundaries {
             accounts: Vec::new(),
@@ -2099,51 +2098,66 @@ fn fates(
     let arrived = if from.is_some() {
         space.matching(arriving)
     } else {
-        Atoms::only(space.size(Dimension::InputInterface), NO_INTERFACE)
+        space.only(Dimension::InputInterface, NO_INTERFACE)
     };
     let class = space
         .everything()
         .narrowed(Dimension::InputInterface, &arrived)
+        .expect("of one space")
         .narrowed(Dimension::OutputInterface, &space.matching(leaving))
+        .expect("of one space")
         .narrowed(
             Dimension::Destination,
             &point(Dimension::Destination, destination::REMOTE),
         )
+        .expect("of one space")
         .narrowed(Dimension::Family, &point(Dimension::Family, families::IPV4))
+        .expect("of one space")
         .narrowed(Dimension::Flags, &point(Dimension::Flags, 0))
+        .expect("of one space")
         .narrowed(Dimension::Direction, &point(Dimension::Direction, 0))
+        .expect("of one space")
         .narrowed(
             Dimension::ReversePath,
             &point(Dimension::ReversePath, reverse_path::STRICT),
         )
+        .expect("of one space")
         .narrowed(Dimension::Source, &point(Dimension::Source, 1))
+        .expect("of one space")
         .narrowed(Dimension::Fragment, &point(Dimension::Fragment, 0))
+        .expect("of one space")
         .narrowed(
             Dimension::Protocol,
             &point(Dimension::Protocol, protocols::UDP),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::DestinationPort,
             &point(Dimension::DestinationPort, 443),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::OriginalDestinationPort,
             &point(Dimension::OriginalDestinationPort, 443),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::Ipv4Source,
             &space.covering(Dimension::Ipv4Source, &[at(source)]),
         )
+        .expect("of one space")
         .narrowed(
             Dimension::Ipv4Destination,
             &space.covering(Dimension::Ipv4Destination, &[at(address)]),
-        );
+        )
+        .expect("of one space");
     assert!(!class.is_empty(), "a packet to evaluate");
     let outcomes = if from.is_some() {
         evaluation.arriving(&class, Load::Within)
     } else {
         evaluation.sending(&class, Load::Within)
-    };
+    }
+    .expect("a class of the evaluation's space");
     outcomes.into_iter().map(|outcome| outcome.fate).collect()
 }
 
