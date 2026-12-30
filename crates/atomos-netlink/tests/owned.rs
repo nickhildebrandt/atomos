@@ -35,7 +35,7 @@ use atomos_netlink::{Heard, NLM_F_DUMP, NetlinkDeserializable, NetlinkSerializab
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::sockopt;
 use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::administered(&[

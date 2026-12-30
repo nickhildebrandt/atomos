@@ -1079,11 +1079,15 @@ fn nobody() -> [(Error, &'static str); 4] {
             "the bus did not say who :1.7 is: the bus closed the connection",
         ),
         (
-            Error::Stranger {
+            Error::Unadmitted {
                 sender: sender(),
-                uid: 4242,
+                source: atomos_peer::Refusal::Unserved {
+                    rule: 0,
+                    user: atomos_peer::Stranger::of(4242),
+                },
             },
-            ":1.7 runs as user 4242, not as the person",
+            ":1.7 may not notify: the caller rule 0 admits runs as another user, not as the \
+             person the service serves",
         ),
         (
             Error::Unplaced {

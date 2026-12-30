@@ -24,7 +24,7 @@ use atomos_netlink::nftables::{NfTables, TableFamily, TableName, Tables};
 use atomos_netlink::{Heard, NLM_F_DUMP, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_testkit::network_namespace::Test;
+use atomos_testkit::namespaces::Test;
 
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::administered(&[

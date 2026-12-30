@@ -107,7 +107,7 @@ pub(crate) const LOCK_WAIT: std::time::Duration = std::time::Duration::from_secs
 /// `directory`: none where `version` is no version's name. Read without the
 /// store's lock, as a version is put in place whole.
 pub(crate) fn record_of(directory: &Path, version: &str) -> Option<PathBuf> {
-    atomos_init::esp::is_version(version).then(|| directory.join(version).join(RECORD))
+    atomos_init::esp::is_version(version).then(|| beside_its_uki(directory, version, RECORD))
 }
 
 /// The versions kept of one machine, in a directory of its own, and the
@@ -1143,6 +1143,25 @@ mod tests {
                 uki.display()
             )
         );
+    }
+
+    /// Verifies: the record a reader asks for by its version
+    /// ([`super::record_of`]) is the file the store keeps beside the
+    /// version's UKI, `<version>/<version>.manifest.json`, as a build names
+    /// it -- the one a publication writes and the vault's generations read
+    /// -- and none for a name no version has. Technique: example.
+    #[test]
+    fn a_version_s_record_is_asked_where_the_store_keeps_it() {
+        let at = std::path::Path::new("/store");
+        assert_eq!(
+            super::record_of(at, "20240101t0000z"),
+            Some(super::beside_its_uki(at, "20240101t0000z", super::RECORD))
+        );
+        assert_eq!(
+            super::record_of(at, "20240101t0000z"),
+            Some(at.join("20240101t0000z/20240101t0000z.manifest.json"))
+        );
+        assert_eq!(super::record_of(at, "../etc"), None);
     }
 
     #[test]

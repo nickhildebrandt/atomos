@@ -205,7 +205,7 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
 /// `observer`'s rounds over `kernel`, for ever -- or for `rounds`, a
 /// test's: each after the kernel announced a change, or a beat after a
 /// wait for one failed, and no sooner than `spacing` after the one before;
-/// systemd told alive at every round and every beat between ([`paced`]).
+/// systemd told alive at every round and every beat between (`paced`).
 pub fn serve(
     observer: &mut Observer,
     kernel: &mut dyn Kernel,

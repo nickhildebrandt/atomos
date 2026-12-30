@@ -183,7 +183,7 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
     }
 }
 
-/// Verifies: REQ-PERM-290. Technique: equivalence partitioning -- a person
+/// Verifies: REQ-PERM-294. Technique: equivalence partitioning -- a person
 /// and a declared service account, each into the group of an account of
 /// atomos's own list (the time service's synchronising process's, its
 /// server's) and of a member of a family (a hub's second receiving account).

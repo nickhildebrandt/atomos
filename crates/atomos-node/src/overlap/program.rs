@@ -205,7 +205,7 @@ fn said_of(change: &Change, machine: &str, out: &mut dyn atomos_journal::Journal
 /// test's: each after the kernel announced a change, or a beat after a
 /// wait for one failed, and no sooner than `spacing` after the one before;
 /// systemd told alive at every round and every beat between -- paced as
-/// the isolation observer's are ([`paced`]).
+/// the isolation observer's are (`paced`).
 pub fn serve(
     observer: &mut Observer,
     kernel: &mut dyn Kernel,
