@@ -89,8 +89,7 @@ impl DbusName {
         let bus = Bus::EVERY
             .into_iter()
             .find(|candidate| candidate.word() == bus)
-            .ok_or_else(|| Invalid {
-                text: text.to_owned(),
+            .ok_or(Invalid {
                 what: "D-Bus name on its bus",
                 why: "it names neither the system bus nor the session bus",
             })?;
@@ -216,7 +215,6 @@ impl Aggregate {
                 Some(target) => Self::DropIns(DropInTarget::read(target)?),
                 None => {
                     return Err(Invalid {
-                        text: text.to_owned(),
                         what: "aggregate",
                         why: "it names no aggregate",
                     });
@@ -401,7 +399,6 @@ impl Object {
     /// [`Invalid`] for a text that spells no object.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         let refused = |why| Invalid {
-            text: text.to_owned(),
             what: "object",
             why,
         };
@@ -415,7 +412,6 @@ impl Object {
             .ok_or_else(|| refused("no namespace of objects is so named"))?;
         let path = |text: &str| {
             NormalPath::read(text).map_err(|error| Invalid {
-                text: error.text,
                 what: "path",
                 why: error.why,
             })

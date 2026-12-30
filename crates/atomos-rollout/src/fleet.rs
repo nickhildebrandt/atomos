@@ -13,14 +13,14 @@
 use std::collections::BTreeSet;
 use std::str::FromStr;
 
-/// A word that spells none of a kind's values, in a plan's text.
+/// A word that spells none of a kind's values, in a plan's text: the kind
+/// alone, never the word, which may be a secret written in the wrong place
+/// (C-SECRET-1, D-20261225-0413-6).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{word:?} is no {kind}")]
+#[error("a word that is no {kind}")]
 pub struct Unknown {
     /// The kind: `presence`, `change`, `profile`.
     pub kind: &'static str,
-    /// The word.
-    pub word: String,
 }
 
 /// A hardware model, as the inventory reads it from the firmware's
@@ -71,10 +71,7 @@ impl FromStr for Presence {
         [Self::InUse, Self::Idle, Self::Absent]
             .into_iter()
             .find(|presence| presence.word() == word)
-            .ok_or_else(|| Unknown {
-                kind: "presence",
-                word: word.to_owned(),
-            })
+            .ok_or(Unknown { kind: "presence" })
     }
 }
 
@@ -153,10 +150,7 @@ impl FromStr for Change {
         [Self::Patch, Self::Release]
             .into_iter()
             .find(|change| change.word() == word)
-            .ok_or_else(|| Unknown {
-                kind: "change",
-                word: word.to_owned(),
-            })
+            .ok_or(Unknown { kind: "change" })
     }
 }
 

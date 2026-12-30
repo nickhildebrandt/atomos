@@ -31,12 +31,12 @@
 //! names it here, as `atomos_text_location::Location`: a crate does not
 //! hand on another workspace crate's item (§5d rule 11).
 //!
-//! [`ValueKind`] is here for the same reason: atomos-json and atomos-yaml,
-//! the two readers that implement serde's errors, name a refused value by
-//! it, and neither depends on the other. It depends on `serde_core` alone --
-//! serde's data model without its derive and without std -- whose
-//! `Unexpected` it reads, and on nothing of this project (decision 0248, as
-//! amended 2026-12-28).
+//! [`ValueKind`] is here for the same reason: atomos-json, atomos-yaml and
+//! atomos-composition's canonical term, the readers that implement serde's
+//! errors, name a refused value by it, and none depends on another. It
+//! depends on `serde_core` alone -- serde's data model without its derive
+//! and without std -- whose `Unexpected` it reads, and on nothing of this
+//! project (decision 0248, as amended 2026-12-28).
 
 #![forbid(unsafe_code)]
 

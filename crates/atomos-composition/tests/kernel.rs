@@ -248,6 +248,40 @@ fn the_run_closure_with_soft_edges_on_never_reaches_a_firmware_s_package() {
     assert!(!everything.contains(&at(&blobs)));
 }
 
+/// Verifies: REQ-RESOURCE-2. Technique: error guessing -- a module's place
+/// the kernel's list names that makes no path of the tree, a control
+/// character in it. Oracle: the tree's paths' one spelling, and the
+/// refusal naming the place by its role, the place held as a field.
+#[test]
+fn a_module_whose_place_makes_no_path_of_the_tree_is_not_drawn() {
+    let modules = ModuleTree::new(
+        dependencies::read("kernel/a\u{1}b.ko:\n").expect("modules.dep"),
+        soft::read("").expect("modules.softdep"),
+        aliases::read("").expect("modules.alias"),
+        builtin::read("").expect("modules.builtin"),
+    );
+    let directory = TreePath::read("/usr/lib/modules/7.3.10").expect("a path");
+    let drawn = KernelModules {
+        tree: &Tree::System,
+        directory: &directory,
+        modules: &modules,
+        firmware: &BTreeMap::new(),
+    }
+    .draw(&mut Builder::new());
+    let refusal = drawn.expect_err("refused");
+    let said = atomos_error::said(&refusal);
+    assert_eq!(
+        said,
+        "a module's place in the kernel's tree, \"/usr/lib/modules/7.3.10/kernel/a\\u{1}b.ko\", \
+         makes no path of the tree: the text is no absolute path in its one spelling: it \
+         holds a control character"
+    );
+    assert!(
+        matches!(&refusal, Undrawn::Place { place, .. } if place == "/usr/lib/modules/7.3.10/kernel/a\u{1}b.ko"),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_module_the_kernel_would_not_load_by_its_name_is_not_drawn() {
     // Requirement: REQ-RESOURCE-2 -- a module's interface is a validated
@@ -280,12 +314,23 @@ fn a_module_the_kernel_would_not_load_by_its_name_is_not_drawn() {
         .draw(&mut Builder::new());
         match drawn_as {
             Ok(()) => assert!(drawn, "{needed}"),
-            Err(Undrawn::Module(invalid)) => {
+            Err(refusal) => {
                 assert!(!drawn, "{needed}");
-                assert_eq!(invalid.text, needed);
-                assert_eq!(invalid.what, "kernel module name");
+                let said = atomos_error::said(&refusal);
+                let Undrawn::Module { module, cause } = refusal else {
+                    panic!("{needed}: {said}");
+                };
+                assert_eq!(module, needed);
+                assert_eq!(cause.what, "kernel module name");
+                assert_eq!(
+                    said,
+                    format!(
+                        "the module {needed:?} the kernel's tree names is no kernel module's \
+                         name: {}",
+                        atomos_error::said(&cause)
+                    )
+                );
             }
-            Err(other) => panic!("{needed}: {}", atomos_error::said(&other)),
         }
     }
 }

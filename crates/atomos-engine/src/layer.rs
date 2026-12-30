@@ -120,13 +120,14 @@ pub enum Error {
     },
 
     /// A layer noting a base laid from the line's recipes by a recipe no
-    /// line could hold.
-    #[error("a layer that notes a base laid from {text:?}, which is no recipe's {what}")]
+    /// line could hold: said by what is wrong with it, never by the text,
+    /// which a layer that is no image's may hold anything in (C-SECRET-1).
+    #[error("a layer that notes a base laid from no recipe's {what}: {why}")]
     Unbased {
-        /// The text, as the layer spells it.
-        text: String,
         /// What it was read as: a recipe's name or its version.
         what: &'static str,
+        /// What is wrong with it.
+        why: &'static str,
     },
 
     /// A layer that read back whole and could not be put back: the image has
@@ -678,8 +679,8 @@ fn based(reader: &mut Reader<impl Read>) -> Result<Option<Laid>, Error> {
 fn recipe(reader: &mut Reader<impl Read>) -> Result<(RecipeName, RecipeVersion), Error> {
     let unbased = |what| {
         move |invalid: atomos_objects::Invalid| Error::Unbased {
-            text: invalid.text,
             what,
+            why: invalid.why,
         }
     };
     let name = RecipeName::read(&reader.string("a recipe's name")?).map_err(unbased("name"))?;
