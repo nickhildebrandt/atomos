@@ -44,5 +44,7 @@ storm
 seal-opening
 restore-rate
 undriven-graphics
+typing
+scrolling
 rollback-trial
 script	--seconds	60

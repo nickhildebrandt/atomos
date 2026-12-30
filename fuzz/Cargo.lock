@@ -1799,6 +1799,7 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-uefi-variables",
+ "atomos-varlink",
  "atomos-version",
  "memchr",
  "serde",
