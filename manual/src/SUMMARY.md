@@ -6,6 +6,7 @@
 
 - [Overview](overview/index.md)
   - [What is atomos](overview/what-is-atomos.md)
+  - [What atomos offers](overview/what-atomos-offers.md)
   - [Use cases](overview/use-cases.md)
   - [How atomos works](overview/how-atomos-works.md)
   - [Requirements](overview/requirements.md)
