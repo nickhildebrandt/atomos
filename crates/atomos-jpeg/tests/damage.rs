@@ -51,7 +51,10 @@ fn data_that_is_no_jpeg_or_ends_in_its_header_is_refused() {
 /// early is refused where damage is refused, so that no picture is shown
 /// as something the file is not; where it is concealed, the decode gives
 /// the whole frame, its first row of blocks the picture the fixture was
-/// written from, within the fixtures' tolerance.
+/// written from, within the fixtures' tolerance, and says where its data
+/// ended: the rows before are the whole data's, row by row. Whole data,
+/// the white space a PDF stream's length takes in after their end-of-image
+/// marker among them, end nowhere.
 #[test]
 fn a_scan_cut_short_is_refused_or_concealed_as_asked() {
     let data = fixture("rgb-64.jpg");
@@ -66,6 +69,17 @@ fn a_scan_cut_short_is_refused_or_concealed_as_asked() {
     assert!(close(
         &concealed.samples[..rows],
         &source(64, 64, 3)[..rows]
+    ));
+    let whole = attempt(&data, Damage::Concealed).expect("whole");
+    assert_eq!(whole.ended_at, None);
+    let ended_at = concealed.ended_at.expect("the data end inside the scan");
+    assert!(ended_at > 0 && ended_at < 64, "{ended_at} rows");
+    let standing = usize::try_from(ended_at).expect("rows fit") * 64 * 3;
+    assert_eq!(concealed.samples[..standing], whole.samples[..standing]);
+    let padded = [&data[..], b"\r\n\0 "].concat();
+    assert!(matches!(
+        attempt(&padded, Damage::Concealed).map(|decoded| decoded.ended_at),
+        Ok(None)
     ));
 }
 
