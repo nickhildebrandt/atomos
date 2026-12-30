@@ -1,6 +1,6 @@
 # 0378 -- A workload keeps durable state only in a platform service or an acknowledged volume
 
-**Date:** 2026-12-25 · **Status:** accepted; the rule by the owner, in
+**Date:** 2026-12-25 · **Status:** amended; accepted; the rule by the owner, in
 writing, 2026-12-18 about 18:05 (the runtime-data rule, roadmap M5.117);
 its warnings refined by his voice, F2 (2026-12-20 about 02:15), and
 replicas sharing one volume called "provably impossible" (about 02:35); its exception changed
@@ -8,9 +8,19 @@ by F10 (about 03:35 to 03:50): an acknowledged volume is copied; and by
 D-20261226-1644 (voice, 2026-12-26): it fails over never by itself; the guard, the scratch on disk and the warnings' texts the
 builder's (research `stateless-ha` §6, `replication-review` §5.3 and
 §6.1); recorded 2026-12-25 (roadmap M5.121); not built (roadmap M5.116,
-M5.117) · **Research:** atomos-coordination `research/stateless-ha.md`
+M5.117) · **Amended by:**
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (a start from a
+copy on one administrator's signature) · **Research:** atomos-coordination `research/stateless-ha.md`
 §6, `research/replication-review.md` §1, §5.3, §6.1 (D6, D11, D12) ·
 **Paragraphs:** §11b, §11c, §12
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): starting from a copy, which the
+> restore's rule below puts "under four eyes and the statement that the
+> old server is out of service", is the act of one administrator who
+> holds `full`, with that statement and counted by the velocity brake,
+> without four eyes.
 
 ## Context
 

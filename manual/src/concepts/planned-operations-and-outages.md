@@ -111,9 +111,10 @@ administrator's command moves a service.
 that a machine is off and does not return as it was. It lets Kubernetes
 start the machine's ordinal members and virtual machines elsewhere, which
 it never does while it cannot know that the machine is off. A wrong
-statement would run them twice, so it takes four eyes where the project
-has several administrators, and the command says it cannot check the
-machine itself. Lost hardware is then replaced one for one by a new machine.
+statement would run them twice, so it is an act of an administrator who
+holds `full`, counted by the velocity brake, and the command says it
+cannot check the machine itself. Lost hardware is then replaced one for
+one by a new machine.
 
 ## Smaller only by moving
 

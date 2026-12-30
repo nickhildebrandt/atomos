@@ -1,6 +1,6 @@
 # 0379 -- One admission register of signed acts: kept by the certificate authority, certified by the majority, applied at once wherever it arrives
 
-**Date:** 2026-12-25 · **Status:** accepted; the coordinator's ruling of
+**Date:** 2026-12-25 · **Status:** amended; accepted; the coordinator's ruling of
 2026-12-25 13:25 (D-20261225-1325) under the owner's delegation of
 2026-12-24 about 01:23 (D-20261224-0123: admission and revocation
 "designed afresh for all of atomos ... the coordinator decides on the
@@ -23,10 +23,52 @@ administrator reaches older images through the register),
 keys from the register, not from key files),
 [0097](0097-the-velocity-brake.md) (the brake judged before an act is
 logged), [0161](0161-graded-containment.md) (containment stays outside the
-register) · **Research:** the coordination's study reports
+register) · **Amended by:**
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27
+(item 3's four eyes, item 11's co-signature, the recovery key's act and a
+renewal beyond its days each one holder's of `full`) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
 record)
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): **no act of the register wants a
+> second administrator.**
+> - **Item 3:** the acts it gives "four eyes, two different people" -- an
+>   infrastructure machine's revoke, every unlock and lift, a plane
+>   instance's release and revoke, the administrator list's grants, scope
+>   changes and removals, a wipe of an infrastructure machine -- are each
+>   signed by one holder of `full`, and a suspension is released by one
+>   holder of `full` or by the recovery key -- the way back in where a
+>   stolen key suspended every holder of `full` (0418 item 5), no longer
+>   because it "counts as four eyes". "A
+>   lone administrator acts alone" is no exception any more but the rule
+>   of every project. "A second key of the same person never counts"
+>   (D-20261224-1353) loses its object here; persons, never keys, are what
+>   the warning of too few owners counts (0418 item 6). A second
+>   administrator's signature on an act is refused where the act is read
+>   (0418 item 2).
+> - **Item 1 as amended 2026-12-25:** the act naming the recovery key is
+>   signed by one holder of `full`, and a renewal beyond its key's own days
+>   -- another person, a right more or less, a key suspended, removed or
+>   past its grace -- by one holder of `full`, no longer by four eyes.
+> - **Item 11:** an act of a signer without `full` past its limit is not
+>   logged, and nobody releases it for its signer: a holder of `full` does
+>   it, if it is to be done, as an act of their own. Whether the signer
+>   stays blocked until a holder of `full` lifts it (Q-481, "waiting
+>   releases nothing") is not changed by this note. An act of a `full`
+>   administrator past a limit is logged with the alarm and the warning, as
+>   before, and stays open until one holder of `full` -- its actor too --
+>   closes it by a signed word naming what was found and why; every other
+>   administrator is told of it, closed or not.
+> - **What stays:** the register's majority of sites (D-20261225-0437), one
+>   writer, every act signed and logged before it counts, any `full`
+>   administrator suspending another's key alone (D-20261224-1452-2), the
+>   auditor's cosignature of a single-site checkpoint (item 6: an
+>   administrator's command line as witness, no second person), and item
+>   15 and item 1's last sentences on a project without a plane as they
+>   stand.
 
 ## Context
 

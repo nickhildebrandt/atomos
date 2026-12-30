@@ -18,7 +18,10 @@ the review of block brakeledger, 2026-12-26 (asides and unsettable clocks;
 the co-signer a fresh epoch excludes; the keeper's carry, withdrawn
 2026-12-27);
 [0377](0377-vm-sets-atomos-s-own-virtual-machines-are-stateless-instances.md),
-2026-12-25 (no ledger in a VM set's instance) · **Amends:**
+2026-12-25 (no ledger in a VM set's instance);
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (no
+consent of four eyes, no approval form, no acknowledgement by a second
+person; the owners' warning for continuity and notice) · **Amends:**
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-25 (one partial
 form a tile, as the brake's log on the ESP measured)
 
@@ -246,6 +249,67 @@ form a tile, as the brake's log on the ESP measured)
 > Management Server are executors named below, each keeping its own
 > ledger as it is built; the orchestrator joins them as an executor of
 > its own, as it is built (`stateless-ha.md` §4.7).
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912: "let us drop it completely and
+> simply go by permission", translated from the German): **no act wants a
+> second administrator; every act takes effect on its actor's permission
+> alone.**
+> - **The consents go.** The consent of four eyes is withdrawn wherever
+>   this record names it -- a version published where several
+>   administrators are trusted, an administrator added where one or several
+>   are, another's key replaced, extended, removed or cut, a limit of the
+>   brake raised, the recovery key replaced, added or removed, a statement
+>   once blocked -- and with it the co-signer, the rule that a co-signer be
+>   neither the actor nor an administrator the actor added in the last day
+>   (the 2026-12-26 amendment's "co-signer a fresh epoch excludes" with it),
+>   and the recovery key's signature for a second administrator. Each such
+>   act is counted in its class and takes effect on the signature of one
+>   administrator who holds the right it uses.
+> - **Nobody releases another's act.** A holder of `full` is never blocked
+>   (D-20261224-1452): their acts past a limit, or under an epoch's first
+>   day, are counted, recorded, alarmed and warned. An act of an
+>   administrator without `full` past its limit is refused; a holder of
+>   `full` does it, if it is to be done, as an act of their own. Whether
+>   such an actor stays blocked until a holder of `full` lifts it (Q-481)
+>   is unchanged. The 2026-12-25 amendment's "unless a second administrator
+>   co-signs it" goes. With nothing left to approve, the approval form, its
+>   namespace `atomos-brake-approval`, `atomos approve`, `atomos publish
+>   --planned` and the plan of known bulk work go, nothing of them kept
+>   (decision 0082).
+> - **An exceeded act is closed by one holder of `full`**, the actor too,
+>   by a signed word naming what was found and why; closing ends the
+>   reminder, never the delivery: every other administrator is told of the
+>   act, closed or not, with who closed it and why.
+> - **What stays:** every act counted where it takes effect, recorded in
+>   the ledger and alerted at half a limit; the hard block for every actor
+>   without `full`; responses counted and never blocked; no waiting time
+>   anywhere.
+> - **`sole-owner-at-organisation-scale` is the warning of too few owners**
+>   for continuity and notice, no longer of a missing second pair of eyes:
+>   raised where fewer than two different persons -- the list's entries
+>   holding `full`, one per mail address, never keys -- hold `full` in a
+>   project of the large tier, 250 people or machines and more; held until
+>   acknowledged, critical by the matrix. Where the amendment of
+>   2026-12-23 above says "from 50 people or machines, critical from 250",
+>   the large tier alone holds, as the coordinator ruled that day on
+>   M4.83 and as the text below and the code say.
+> - The gap the machine's brake cannot close, a changed image, now stands
+>   for every project, as it stood for a lone administrator: only attested
+>   reproducible builds or an executor off the machine close it.
+>
+> The passages this covers: the Context's release "by four eyes"; the
+> Decision's table of consents and the paragraphs after it, "Every
+> publication wants four eyes" and "Once blocked, a statement wants four
+> eyes at least"; "One approval form for a release and a plan, naming
+> acts"; a limit raised "as a weakening wanting four eyes"; the warning's
+> paragraph and its "second administrator of narrower rights"; the
+> publisher's holding back, `--planned` and `atomos approve`; the
+> Alternatives on four eyes and co-signers; the Consequences' "until two
+> people -- or the one, or the recovery key" and the co-signer's right.
+> The code follows with the removal block onepermbrake (roadmap M4.56's
+> note); until it lands, the machine's updater asks the consents below.
 
 ## Context
 

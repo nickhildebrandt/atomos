@@ -12,7 +12,7 @@ turns any of them into a disaster is volume and speed: fifty administrators
 added in a minute, every backup deleted, every device locked out. The
 velocity brake counts such acts where they take effect and stops a burst
 before it completes. This page explains what it counts, how it decides,
-why time never releases it, and what it cannot do.
+why time cannot shorten its windows, and what it cannot do.
 
 ## What it counts
 
@@ -56,47 +56,35 @@ day, three backup reductions a day.
 - **Below half a limit**, the act is executed and recorded.
 - **At half a limit or more**, the act is executed, recorded and said as a
   warning.
-- **Past a limit**, in either window, the act is not executed. The executor
-  records it as blocked, keeps the state it has, and says how to release
-  it. It stays blocked at every later pass, whatever the count has become:
-  waiting is no release.
+- **Past a limit**, in either window, an act of an administrator who
+  holds `full` is executed, recorded as **exceeded** and raises an
+  **alarm**: such an administrator is never blocked. An act of any other
+  signer is not executed: the executor records it as blocked, keeps the
+  state it has, and says so.
 
-Some acts need people whatever the count, because they change who may
-approve:
+No act needs a second administrator. Each takes effect on the signature of
+the one administrator who holds the right it uses, and a version is signed
+by an owner. On a machine a burst is therefore recorded and alarmed rather
+than stopped, and the alarm is what lets every other administrator see it
+and suspend a stolen key at once. The device's updater still blocks an
+owner past a limit and asks the consents of before until the work of
+roadmap M4.56 that takes them out lands.
 
-| Act | Needs |
-| --- | --- |
-| a version published, where there are several administrators | four eyes |
-| a second administrator added to a project of one | the recovery key, as four eyes begin there |
-| an administrator added where there are several | four eyes |
-| another administrator removed, given another key, or given more or fewer days | four eyes |
-| a limit of the brake raised, backup reductions' too | four eyes |
-| your own key renewed or given more days | nothing but its count |
-| your own key revoked, an administrator removed whom this machine blocked for their own count in the last day, a machine contained | nothing: a **response**, counted and never blocked |
-
-Braking the defenders helps only the intruder, so a response is never
-blocked; it is counted, and a burst of responses is said like any other.
-Only a block for the administrator's **own count** makes them someone a
-response removes. A release held for a consent -- the four eyes every
-publication needs where there are several administrators, or a project's
-count that everyone's releases fill -- says nothing about what they did,
-and removing them still needs four eyes. The version that carries a
-response needs four eyes as every version does, so the removal is signed
-by someone other than whoever removes, or by the recovery key.
-
-Once something is blocked, its approval needs four eyes at least -- the
-one administrator in a project of one -- however low its count has fallen
-since. An approval that no administrator the machine trusts and not the
-recovery key signed releases nothing.
+Braking the defenders helps only the intruder, so a **response** -- your
+own key revoked, an administrator removed whom this machine blocked for
+their own count in the last day, a machine contained -- is never blocked;
+it is counted, and a burst of responses is said like any other.
 
 Every decision is a line in the executor's **ledger**, and each line names
 the SHA-256 of the line before it, so a line taken out or changed breaks
 the chain. A line is written only where it reads back as what it says: a
-decision the ledger cannot say -- an approval with nobody who signed it --
+decision the ledger cannot say -- an act with nobody who signed it --
 is refused before it is kept. A ledger is never taken for one with nothing in it. Where it
 does not read, where it is behind its anchor in the TPM, or where the TPM's clock went
 back, the executor begins an **epoch**: for a day every act but a response
-is blocked, and everything recorded before counts as made at that moment.
+is judged as past a limit -- an act of an administrator who holds `full`
+recorded as exceeded and alarmed, any other signer's blocked -- and
+everything recorded before counts as made at that moment.
 
 ## Why time cannot shorten a window
 
@@ -125,43 +113,23 @@ to the count, however late it comes. A ledger taken away, emptied or put
 back to an earlier copy -- even one from before the counter was begun --
 is behind its anchor, and begins an epoch.
 
-## How a block is released
+## After a burst
 
-Only people release a block, through the command line, and never time.
-`atomos approve` names what it approves: a statement a machine said it
-blocked, or a machine. It counts each publication as the machine counts it,
-against the version published before, and shows **every act**: its class,
-how many, and which administrators, versions or limits. Then it signs an
-**approval** naming exactly those acts, with a reason in one sentence. A
-machine takes the approval only where every act it counts itself is
-named, so a machine that missed an earlier version and finds more is not
-covered.
+Nobody releases another's act, and waiting releases nothing. An act
+refused to an administrator without `full` is not done: if it is to be
+done, an administrator who holds `full` does it, as an act of their own,
+signed and counted as theirs.
 
-- **Four eyes**, where the project has several administrators: a second
-  administrator runs the same command, is shown what the first signed, and
-  co-signs. One of the two must be neither the administrator who signed the
-  release nor one they added in the last day, so a key cannot approve its
-  own burst with a second key it made for itself.
-- **One administrator** approves alone, and the risk analysis warns of it.
-- **The recovery key**, `atomos approve --recovery`, typed from its paper
-  or read from the file `--recovery-key-file` names, approves anything
-  alone. It is what admits a second administrator to a project of one,
-  and what releases after an intrusion. Every use is said.
-
-Known bulk work is approved before it starts. `atomos publish --planned`
-signs and keeps the manifest beside the machine's keys and pushes nothing;
-`atomos approve --machine <name>` signs the same kind of approval, and once
-its signatures are complete the manifest is put in place with the approval
-beside it. `atomos publish`, run again, pushes that same manifest and hands
-the machine the approval when it asks for one.
-
-Where a project has several administrators, every publication needs four
-eyes, so `atomos publish` holds every version back in the same way until
-the second administrator's `atomos approve --machine <name>`. The same
-holds for a version that admits a second administrator to a project of
-one, which needs the recovery key. A version that only its count blocks is
-pushed, so that the machine blocks it and says so: a burst is something to
-see, a second pair of eyes is routine.
+An act of an administrator who holds `full` past a limit stays an alarm
+until one administrator who holds `full` closes it, with a signed word
+saying what was found and why; the administrator whose act it was may be
+that one. Closing ends the reminder, never the telling: every other
+administrator is told of the act, closed or not, with who closed it and
+why -- today at their next `atomos` run, and by mail and push once the
+alert bundler is built. Whoever finds a burst they did not make suspends
+the key at once, alone, as any administrator who holds `full` may. No
+command closes such an alarm yet: it comes with the removal of the
+consents that roadmap M4.56's note of 2026-12-27 names.
 
 ## Counted before a push
 
@@ -188,14 +156,14 @@ image it brings to.
 
 `atomos publish` counts each hop before it pushes anything, the way the
 machine counts it: against the version published before, by the lower of
-both versions' limits. It says each act with its counts. A hop that needs
-four eyes or the recovery key is held back until it is approved. A hop that
-the machine blocks by its count alone is said as an alert, with the
-command that approves it, and pushed; `atomos publish` then fails with the
-machine's refusal.
+both versions' limits. It says each act with its counts. A hop past a
+limit is said as an alert and pushed, so that the machine judges it and
+records what it judged. Until the work roadmap M4.56's note of 2026-12-27
+names lands, `atomos publish` still holds such a hop back until `atomos
+approve` approves it.
 
 The manifest pushed before is kept beside the new one, as
-`manifest.before`: an approval counts its acts against it.
+`manifest.before`, so that the next hop is counted against it.
 
 ## The project's record
 
@@ -204,19 +172,18 @@ record beside the project file: `atomos.project.brake/<machine>.record`.
 Every `atomos` run in the project's directory says the record's alerts
 first. `atomos brake show` shows the whole record:
 
-- The alerts: a publication blocked until it is approved, and a count at
-  half its limit or more.
+- The alerts: a publication past a limit, and a count at half its limit
+  or more.
 - For each machine, each class it counts, with its limits for one
   administrator and for all of them, and the counts in the last hour and
   the last day.
-- Every plan and publication.
-- Last, what the versions kept of each machine hold back and have
-  published, and which of them have an approval beside them.
+- Every publication.
+- Last, what the versions kept of each machine have published.
 
 The record is advice. Each machine counts on its own, by its own clocks,
 and decides. On the machine, `atomos-update brake` shows what the brake
 counts there -- the alerts first, then each class's limits and counts,
-every plan and every release -- reading the ledger and never writing it.
+and every act past a limit -- reading the ledger and never writing it.
 `atomos-update brake metrics` answers the same over `io.systemd.Metrics`,
 on the connection its socket hands it, for `atomos-node` to ship to the
 project's telemetry receiver.
@@ -228,13 +195,14 @@ one administrator, and under `project` for all of them together. A machine
 judges each update by the **lower** of the limits it runs with and the
 ones the update declares. Lowering a limit therefore takes effect at once,
 with the update that lowers it. Raising a limit takes effect only after the
-update raising it was itself admitted under the old limits, with four eyes
-as a weakening; raising one past atomos's default is also the warning
-`brake-raised`. Nothing is ever unlimited: bulk work beyond a limit is a
-plan.
+update raising it was itself admitted under the old limits, as a
+weakening; raising one past atomos's default is also the warning
+`brake-raised`. Nothing is ever unlimited: an owner's bulk work beyond a
+limit is counted and alarmed like any burst, and the alarm closed with its
+reason; anyone else's is refused past it.
 
-One administrator is judged by proportion. For one person, a household or
-a handful of people and machines, one owner is the right setup, and atomos
+Owners are judged by proportion. For one person, a household or a
+handful of people and machines, one owner is the right setup, and atomos
 says nothing. A large project -- two hundred and fifty people at its
 sites or two hundred and fifty machines, or more -- with fewer than two
 owners raises `sole-owner-at-organisation-scale`, critical: nobody else
@@ -247,16 +215,12 @@ each as persons; more than four of them raise `too-many-owners` instead
 
 ## What it cannot do
 
-- **A changed image, signed by a lone administrator.** An administrator's
-  key signs whole images, and the image is the executor: an image built
-  from changed sources, without the brake, decides from the version after
-  it. Where a project has several administrators, no version passes
-  without a second one's signature, so one key alone cannot do this; the
-  second administrator approves the version's acts, though, not its
-  sources. A lone administrator's version is counted and passes. What
-  closes this for good is what the administrator does not control: builds
-  the machine can check as reproduced, or the Management Server counting at
-  publication.
+- **A changed image.** An administrator's key signs whole images, and the
+  image is the executor: an image built from changed sources, without the
+  brake, decides from the version after it. A version is counted and
+  passes on one owner's signature. What closes this for good is what the
+  administrator does not control: builds the machine can check as
+  reproduced, or the Management Server counting at publication.
 - **Root on the machine.** Root can rewrite the ledger and its anchor, set
   the TPM's clock forward, or write a slot directly. The brake counts what
   administrators sign, not what root does on the machine it runs on; a
@@ -269,11 +233,9 @@ each as persons; more than four of them raise `too-many-owners` instead
   to the TPM under the signed image's measurements is still to be built.
 - **One executor so far.** The CA, the Management Server, the backup hubs,
   Identity and the containment engine each become one as they are built,
-  with the same crate, ledger and approval.
-- **Rights.** The co-signer can be any second administrator; one who must
-  hold the right used, or be an owner, comes with role-based rights.
+  with the same crate and ledger.
 - **Notification.** A message to every administrator, and a Grafana board
-  of every counter, alert, block, release and plan, come with the
+  of every counter, alert, block and alarm, come with the
   Management Server and the observability work.
 
 ## Related
