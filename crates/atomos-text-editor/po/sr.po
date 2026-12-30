@@ -96,14 +96,16 @@ msgstr "Датотека на диску је промењена"
 msgid "The file has been changed by another program."
 msgstr "Ову датотеку је променио други програм."
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Your changes were not saved: another program changed the file since you opened or saved it."
-msgstr ""
+msgstr "Ваше измене нису сачуване: други програм је променио датотеку откако сте је отворили или сачували."
 
 msgid "_Discard Changes and Reload"
 msgstr "О_дбаци измене и поново учитај"
 
+# Taken from GNOME's evince catalogue (48.1, as Debian 13 ships it).
 msgid "Save a _Copy"
-msgstr ""
+msgstr "_Сачувај примерак"
 
 msgid "Document Restored"
 msgstr "Документ је обновљен"
