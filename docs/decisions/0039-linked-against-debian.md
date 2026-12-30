@@ -16,7 +16,9 @@ by:** [0045](0045-a-static-cli-and-image-programs-built-on-trixie.md);
 [below, 2026-12-24](#amended-2026-12-24-linux-pam-in-a-crate-of-its-own)
 · **Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: atomos's
 own build of each library from its official release, not Debian's; zlib and
-bzip2 their Rust ports)
+bzip2 their Rust ports); [0422](0422-one-standard-for-binding-a-c-library.md)
+(2026-12-29: every library through a binding of atomos's own; zlib and
+bzip2 through the one shared library, never compiled in)
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06; ~02:30 for zlib and bzip2). The rule stays --
@@ -36,6 +38,28 @@ bzip2 their Rust ports)
 > ([0069](0069-a-debian-package-for-debian-13.md) stands). Until the base's
 > libraries are built (stages B3 and B4 of roadmap M24), the images link
 > Debian's, as written below.
+
+> **Amended 2026-12-29** by
+> [decision 0422](0422-one-standard-for-binding-a-c-library.md) (the
+> owner's D-20261227-1953-5; block bindingstandard, roadmap M0.620), and
+> its sentence on zlib and bzip2 corrected (the coordinator, 2026-12-28
+> 05:37, on the study compressionports). Every C library a program links
+> is reached through a binding of atomos's own -- one crate per library or
+> family, its declarations generated from the release atomos ships, the
+> library linked by that crate's build script alone, dynamically, one copy
+> -- and never through a foreign `*-sys` crate or a build script that asks
+> `pkg-config` or compiles a bundled copy; "found by `pkg-config`" below
+> reads so for the foreign crates still on the locks, each a row of the
+> debt list with the block that replaces it (01-xkbcommonbinding,
+> 01-libinputbinding, 01-compressionports, 09-compressionbinding,
+> 10-tssbinding). The sentence of the amendment above, "Rust crates use
+> zlib-rs and libbz2-rs, and C programs link the same releases through
+> their C ABI", reads as 0300 (plan, 2026-12-24) says it: atomos's Rust
+> programs take zlib and bzip2 through the one shared library each the
+> recipes install (`libz.so.1`, `libbz2.so.1.0`, built from those ports'
+> C ABI), by a binding of atomos's own, and the ports are never compiled
+> into them -- a Rust program carrying a port while the C programs map the
+> shared library is the second copy D-20261223-2358 rules out (form A).
 
 ## Context
 

@@ -11,18 +11,22 @@
 //! | 3 | no | no | yes | its fuzz targets, over their corpora | -- |
 //! | 4 | no | no | no | -- | -- |
 //!
-//! *`unsafe`*: the crate holds one of CONTRIBUTING §3's granted exceptions,
-//! read from the one list that grants them
-//! ([`atomos_conformance::exception_crates`]); every other crate forbids
-//! `unsafe` by construction. *A foreign library*: among the crate's own
-//! dependencies -- normal or development ones, which its tests link -- one
-//! that links a C library, or reaches one through normal dependencies
-//! outside the workspace, at any depth (`gtk4` over `gtk4-sys`, `zstd` over
-//! `zstd-safe` over `zstd-sys`). A package links a C library where it is
-//! named `*-sys`, Cargo's convention for a package that links a native
-//! library ("The `links` Manifest Key", the Cargo Book), and has a build
-//! script, which is what links it: `linux-raw-sys`, the system calls'
-//! numbers in Rust with no build script, links nothing. The name and the
+//! *`unsafe`*: the crate is a binding crate of CONTRIBUTING §3's table,
+//! read from the one list that grants them and that the `unsafe` stage
+//! reads too ([`atomos_conformance::exception_crates`], over
+//! `atomos_conformance::bindings`, decision 0422); every other crate forbids
+//! `unsafe` by construction. So every binding crate's test run is one of the
+//! places this stage covers (decision 0422 §7.6): its Rust side
+//! instrumented, its C side as its row of the table says. *A foreign
+//! library*: among the crate's own dependencies -- normal or development
+//! ones, which its tests link -- one that links a C library, or reaches
+//! one through normal dependencies outside the workspace, at any depth
+//! (`gtk4` over `gtk4-sys`, `zstd` over `zstd-safe` over `zstd-sys`). A
+//! package links a C library where it is named `*-sys`, Cargo's convention
+//! for a package that links a native library ("The `links` Manifest Key",
+//! the Cargo Book), and has a build script, which is what links it:
+//! `linux-raw-sys`, the system calls' numbers in Rust with no build
+//! script, links nothing. The name and the
 //! build script, not the `links` key, decide: of the graph on 2026-12-25
 //! the key marks `prettyplease`, which links nothing, and misses the GTK
 //! `-sys` packages, which link by pkg-config alone (measurement 0390). The
@@ -396,6 +400,54 @@ mod tests {
         assert!(!is_system_binding("-sys"));
         assert!(!is_system_binding("gtk4"));
         assert!(!is_system_binding("sysinfo"));
+    }
+
+    /// Verifies: REQ-CI-791. Technique: a review of the table of binding
+    /// crates, row by row, on a graph that holds each crate and one more.
+    /// Oracle: decision 0422 §7.6 and the brief's addendum of 2026-12-28
+    /// (qualityconcept §11.2) -- a binding crate's test run is one of the
+    /// places the stage covers: every crate of the table, read through the
+    /// one list (`atomos_conformance::exception_crates`), is in both jobs,
+    /// whatever it depends on, and a crate outside it is not.
+    #[test]
+    fn every_binding_crate_s_tests_run_under_both_sanitizers() {
+        let rows = atomos_conformance::bindings::CRATES;
+        let names: Vec<&str> = rows
+            .iter()
+            .map(atomos_conformance::bindings::BindingCrate::name)
+            .collect();
+        let package = |name: &str| {
+            format!(
+                r#"{{"id": "{name} 0.1.0", "name": "{name}", "version": "0.1.0", "source": null, "manifest_path": "/r/crates/{name}/Cargo.toml"}}"#
+            )
+        };
+        let node = |name: &str| format!(r#"{{"id": "{name} 0.1.0", "deps": []}}"#);
+        let every: Vec<&str> = names.iter().copied().chain(["atomos-plain"]).collect();
+        let graph = format!(
+            r#"{{"packages": [{}], "workspace_members": [{}], "resolve": {{"nodes": [{}]}}}}"#,
+            every
+                .iter()
+                .map(|name| package(name))
+                .collect::<Vec<_>>()
+                .join(", "),
+            every
+                .iter()
+                .map(|name| format!(r#""{name} 0.1.0""#))
+                .collect::<Vec<_>>()
+                .join(", "),
+            every
+                .iter()
+                .map(|name| node(name))
+                .collect::<Vec<_>>()
+                .join(", "),
+        );
+        let metadata = read(graph.as_bytes()).expect("Cargo's form");
+        let crates = crates(&metadata, &atomos_conformance::exception_crates());
+        let mut expected: Vec<String> = names.iter().map(|name| (*name).to_owned()).collect();
+        expected.sort();
+        assert_eq!(tested(Sanitizer::Address, &crates), expected);
+        assert_eq!(tested(Sanitizer::Thread, &crates), expected);
+        assert!(!tested(Sanitizer::Address, &crates).contains(&"atomos-plain".to_owned()));
     }
 
     /// Verifies: REQ-CI-436. Technique: equivalence partitioning of a
