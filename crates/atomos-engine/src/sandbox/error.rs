@@ -30,6 +30,11 @@ pub enum Error {
         why: String,
     },
 
+    /// A recipe's build could not be given its jobs: the run has no job
+    /// server, or no token of it could be had ([`crate::jobs`]).
+    #[error("the recipe's build could not be given its jobs")]
+    Jobs(#[from] crate::jobs::Error),
+
     /// A step of the set-up the kernel or a helper refused: the same as
     /// [`Self::Unavailable`], with which step it was and what the kernel
     /// answered kept, for the probe to name ([`super::Sandbox::probe`]).

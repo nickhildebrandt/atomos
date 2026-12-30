@@ -141,8 +141,10 @@ impl XdpIngress<'_> {
 /// [`SOURCE_DIRECTORY`], configured for its half -- the userland, or the
 /// kernel modules for one kernel's two header trees ([`OpenZfs::headers`]),
 /// every other switch the same for both, so that the two are one build
-/// parted --, compiled -- configure's kernel-interface checks and `make` at
-/// one count of jobs --, installed stripped into [`DESTINATION_DIRECTORY`], and
+/// parted --, compiled -- configure's kernel-interface checks at the build
+/// machine's count of processors, `make`'s jobs from the run's job server,
+/// which its sandbox names in `MAKEFLAGS` --, installed stripped into
+/// [`DESTINATION_DIRECTORY`], and
 /// for the modules' half its kernel modules stripped of what they carry for
 /// a debugger and put beside them in [`OpenZfs::aside`] there. The source
 /// directory is the sandbox's own and gone once the build is done, so only
@@ -218,9 +220,11 @@ impl OpenZfs<'_> {
         // `TEST_JOBS` jobs, and counts the processors for it where it is not
         // given (`config/zfs-build.m4:317-321@zfs-2.4.5`,
         // `config/kernel.m4:720@zfs-2.4.5`): the sandbox answers one, so the
-        // count `make` is given is given to it too, among configure's
-        // arguments, where this recipe writes every setting of configure.
-        // No byte of either half moves with it (measurement 0547).
+        // build machine's count is given to it, among configure's
+        // arguments, where this recipe writes every setting of configure --
+        // its compile's `make` takes its jobs from the run's job server,
+        // with no count of its own. No byte of either half moves with it
+        // (measurement 0547).
         configure.push(format!("TEST_JOBS={jobs}"));
         match self.headers {
             None => configure.push("--with-config=user".to_owned()),
@@ -240,7 +244,9 @@ impl OpenZfs<'_> {
                 SOURCE_DIRECTORY,
             ]),
             configure,
-            owned_words(&["make", "-s", "-C", &source, &format!("-j{jobs}")]),
+            // Its jobs from the run's job server, which the sandbox names
+            // in `MAKEFLAGS` (roadmap M15.122): no count of its own.
+            owned_words(&["make", "-s", "-C", &source]),
             owned_words(&[
                 "make",
                 "-s",
@@ -569,8 +575,11 @@ mod tests {
         ] {
             assert!(run[1].contains(&switch.to_owned()), "{switch}");
         }
-        let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        assert_eq!(run[2][4], format!("-j{jobs}"));
+        assert_eq!(
+            run[2],
+            ["make", "-s", "-C", "/source/zfs-2.4.5"],
+            "its jobs the job server's, no count of its own"
+        );
         assert_eq!(run[3][4..], ["install-strip", "DESTDIR=/destination"]);
         let modules = [
             "/source/zfs-2.4.5/module/spl.ko",
@@ -622,8 +631,9 @@ mod tests {
     }
 
     /// The one count of jobs OpenZFS's commands `run` compile with: the
-    /// `TEST_JOBS` on its configure's command line and its compile's `-j`,
-    /// each said once and the two the same -- `None` where not.
+    /// `TEST_JOBS` on its configure's command line, said once, where its
+    /// compile's `make` is given no count of its own, taking its jobs from
+    /// the run's job server -- `None` where not.
     fn one_count(run: &[Vec<String>]) -> Option<usize> {
         let counts = |words: &[String], prefix: &str| -> Vec<String> {
             words
@@ -636,7 +646,7 @@ mod tests {
             counts(&run[1], "TEST_JOBS=").as_slice(),
             counts(&run[2], "-j").as_slice(),
         ) {
-            ([configured], [made]) if configured == made => configured.parse().ok(),
+            ([configured], []) => configured.parse().ok(),
             _ => None,
         }
     }
@@ -644,12 +654,14 @@ mod tests {
     /// Verifies: REQ-BUILD-773. Technique: partition. Oracle: specification.
     ///
     /// OpenZFS's configure is told, by `TEST_JOBS` on its command line, the
-    /// count of jobs its compile has -- the build machine's, in both halves
-    /// -- so that its kernel-interface checks are not compiled one at a time
-    /// by the one processor the sandbox answers its own count with. The
-    /// classes refused, each a breaker of the oracle: a configure left to
-    /// count for itself, and one told another count than the compile. The
-    /// specification: OpenZFS 2.4.5's `config/kernel.m4:720@zfs-2.4.5`,
+    /// build machine's count of processors, in both halves -- so that its
+    /// kernel-interface checks are not compiled one at a time by the one
+    /// processor the sandbox answers its own count with -- while its
+    /// compile's `make` is given no count, its jobs the run's job server's.
+    /// The classes refused, each a breaker of the oracle: a configure left
+    /// to count for itself, one told another count than the machine's, and
+    /// a compile given a count of its own. The specification: OpenZFS
+    /// 2.4.5's `config/kernel.m4:720@zfs-2.4.5`,
     /// whose checks compile with `TEST_JOBS` jobs, and
     /// `config/zfs-build.m4:317-321@zfs-2.4.5`, which counts the processors
     /// for it only where configure is not given it.
@@ -672,7 +684,12 @@ mod tests {
                     *word = format!("TEST_JOBS={}", jobs + 1);
                 }
             }
-            assert_eq!([one_count(&counting), one_count(&other)], [None, None]);
+            let mut counted = run.clone();
+            counted[2].push(format!("-j{jobs}"));
+            assert_eq!(
+                [one_count(&counting), one_count(&other), one_count(&counted)],
+                [None, Some(jobs + 1), None]
+            );
         }
     }
 
