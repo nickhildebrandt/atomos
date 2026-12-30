@@ -1043,7 +1043,9 @@ fn demoted_within(kept: &Kept, count: usize) {
 }
 
 /// That `journal` says the demotion once, each of `threads` named, and
-/// last the refusal of `uid`'s first thread that followed it.
+/// one refusal, of `uid`'s first thread, asked after the demotion. Either
+/// may be said first: the watchdog says the demotion once it has let the
+/// guard go (`canary::watch`), and the refusal may be said before.
 fn said_once(journal: &Recording, threads: &[i32], uid: u32) {
     let said = journal.of(&REALTIME_STARVATION);
     assert_eq!(said.len(), 1, "{journal:?}");
@@ -1053,14 +1055,17 @@ fn said_once(journal: &Recording, threads: &[i32], uid: u32) {
     let mut wanted: Vec<String> = threads.iter().map(ToString::to_string).collect();
     wanted.sort_unstable();
     assert_eq!(named, wanted, "{journal:?}");
-    let last = entries(journal, &[USER, THREAD]).pop();
+    let refused: Vec<_> = entries(journal, &[USER, THREAD])
+        .into_iter()
+        .filter(|(name, ..)| *name == REALTIME_REFUSED.name)
+        .collect();
     assert_eq!(
-        last,
-        Some(entry(
+        refused,
+        [entry(
             &REALTIME_REFUSED,
             Priority::Notice,
             &[&uid, &threads[0]]
-        )),
+        )],
         "{journal:?}"
     );
 }
@@ -1161,14 +1166,16 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
 
 /// Where the canary and the watchdog of
 /// [`the_canary_and_its_watchdog_wake_only_while_a_thread_is_held`] tell
-/// each time they read the clock.
-static WOKEN: Mutex<Option<mpsc::Sender<&'static str>>> = Mutex::new(None);
+/// each time they read the clock, and what it said.
+static WOKEN: Mutex<Option<mpsc::Sender<(&'static str, Instant)>>> = Mutex::new(None);
 
 /// The machine's clock, telling [`WOKEN`] the name of the canary's or the
-/// watchdog's thread each time it reads it: the canary reads it once a
-/// cheep, the watchdog once a look and once as it comes on duty, and
+/// watchdog's thread each time it reads it, with the instant it read: the
+/// canary reads it once a cheep, the watchdog once a look -- before it
+/// asks whether a thread is held -- and once as it comes on duty, and
 /// neither at any other time.
 fn telling_wakes() -> Instant {
+    let now = Instant::now();
     let reader = match std::thread::current().name() {
         Some("canary") => Some("canary"),
         Some("watchdog") => Some("watchdog"),
@@ -1180,9 +1187,9 @@ fn telling_wakes() -> Instant {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
     {
-        let _ = told.send(reader);
+        let _ = told.send((reader, now));
     }
-    Instant::now()
+    now
 }
 
 /// How often `thread` of this process was taken off its processor, as the
@@ -1208,35 +1215,55 @@ fn switches(thread: Pid) -> u64 {
 /// for (§5).
 const FUTEX: &str = "202";
 
+/// The call `thread` of this process is in, as the kernel lists it in
+/// `/proc/self/task/<thread>/syscall`: the call's number, then its six
+/// arguments, of a thread that sleeps in it; `running` of one that runs or
+/// waits to run.
+fn system_call(thread: Pid) -> String {
+    std::fs::read_to_string(format!(
+        "/proc/self/task/{}/syscall",
+        thread.as_raw_nonzero()
+    ))
+    .expect("the thread's system call")
+}
+
 /// Waits, within [`Timeout::Answer`], until the kernel lists each of
-/// `threads` of this process blocked in `futex(2)` with no timeout, each on
-/// a word of its own (`/proc/self/task/<tid>/syscall`: the call's number,
-/// then its six arguments -- the word first, the timeout fourth): the
-/// conditions the canary and its watchdog wait on off duty, which no timer
-/// ends, and which they share no more than a lock. A wait with a span
-/// passes its time there; a wait for a lock is none of these, as nothing
-/// else takes either thread's lock while nothing is held. Asked again as
-/// soon as this thread has yielded its processor.
+/// `threads` of this process asleep in `futex(2)` with no timeout, all at
+/// one moment, each on a word of its own ([`system_call`]: the word the
+/// first argument, the timeout the fourth): the conditions the canary and
+/// its watchdog wait on off duty, which no timer ends, and which they share
+/// no more than a lock. A wait with a span passes its time there. Each
+/// thread is read twice, its [`switches`] counted before the first reading
+/// and after the second: the same call and the same count say it slept
+/// from the one to the other, and so through the moment between the two
+/// rounds, when all slept at once. A wait for a lock is none of these at
+/// one moment: while this thread asks, nobody but the two takes the locks
+/// they take beside their conditions (each its bell's, the watchdog the
+/// guard's, both [`WOKEN`]'s), so that where one waits for a lock, the
+/// other holds it, and holding it waits for nothing. Asked again as soon
+/// as this thread has yielded its processor.
 fn waiting_with_no_timer(threads: &[Pid]) {
     let deadline = Instant::now() + Timeout::Answer.duration();
     loop {
-        let said: Vec<String> = threads
+        let first: Vec<(u64, String)> = threads
             .iter()
-            .map(|thread| {
-                std::fs::read_to_string(format!(
-                    "/proc/self/task/{}/syscall",
-                    thread.as_raw_nonzero()
-                ))
-                .expect("the thread's system call")
-            })
+            .map(|thread| (switches(*thread), system_call(*thread)))
             .collect();
-        let words: Vec<Option<&str>> = said
+        let second: Vec<(String, u64)> = threads
             .iter()
-            .map(|line| {
-                let fields: Vec<&str> = line.split_whitespace().collect();
-                (fields.first() == Some(&FUTEX) && fields.get(4) == Some(&"0x0"))
-                    .then(|| fields.get(1).copied())
-                    .flatten()
+            .map(|thread| (system_call(*thread), switches(*thread)))
+            .collect();
+        let words: Vec<Option<&str>> = first
+            .iter()
+            .zip(&second)
+            .map(|((before, said), (again, after))| {
+                let fields: Vec<&str> = said.split_whitespace().collect();
+                (said == again
+                    && before == after
+                    && fields.first() == Some(&FUTEX)
+                    && fields.get(4) == Some(&"0x0"))
+                .then(|| fields.get(1).copied())
+                .flatten()
             })
             .collect();
         let distinct: std::collections::BTreeSet<&str> = words.iter().flatten().copied().collect();
@@ -1245,7 +1272,7 @@ fn waiting_with_no_timer(threads: &[Pid]) {
         }
         assert!(
             Instant::now() < deadline,
-            "never waiting with no timer: {said:?}"
+            "never waiting with no timer: {first:?}, then {second:?}"
         );
         std::thread::yield_now();
     }
@@ -1291,7 +1318,9 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
         );
         assert_eq!(counted(), resting);
         // A holder comes: the canary cheeps as it comes on duty, and the
-        // watchdog looks. Each read the clock twice has waited between.
+        // watchdog reads the clock then and looks. Each read it twice has
+        // waited between; and the duty outlasts the watchdog's looks: it
+        // reads the clock at a second look, and the canary cheeps after.
         let mut client = bus.connect();
         assert_eq!(
             answered(
@@ -1303,13 +1332,20 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
             ),
             Ok(Vec::new())
         );
-        let mut read = (0, 0);
-        while read.0 < 2 || read.1 < 2 {
-            match woken.recv_timeout(Timeout::Answer.duration()) {
-                Ok("canary") => read.0 += 1,
-                Ok(_) => read.1 += 1,
+        let (mut cheeped, mut read) = (Vec::new(), Vec::new());
+        let kept_on = |cheeped: &[Instant], read: &[Instant]| {
+            read.get(2).is_some_and(|second_look| {
+                cheeped.len() >= 2 && cheeped.last().is_some_and(|last| last > second_look)
+            })
+        };
+        let until = Instant::now() + Timeout::Answer.duration();
+        while !kept_on(&cheeped, &read) {
+            match woken.recv_timeout(until.saturating_duration_since(Instant::now())) {
+                Ok(("canary", at)) => cheeped.push(at),
+                Ok((_, at)) => read.push(at),
                 Err(never) => panic!(
-                    "on duty, {read:?} reads of the clock: {}",
+                    "on duty, the canary cheeped at {cheeped:?}, the watchdog read the clock at \
+                     {read:?}: {}",
                     atomos_error::said(&never)
                 ),
             }
@@ -1319,14 +1355,23 @@ fn the_canary_and_its_watchdog_wake_only_while_a_thread_is_held() {
             watching.0 > resting.0 && watching.1 > resting.1,
             "{resting:?} then {watching:?}"
         );
-        // The holder killed: its pidfd says it ended, the watchdog's next
-        // look takes both off duty, and both wait with no timer again;
-        // neither is woken in the four cheeps' time after.
+        // The holder killed: its pidfd says it ended, the watchdog's first
+        // look that finds it so takes both off duty, and both wait with no
+        // timer again; neither is woken in the four cheeps' time after. A
+        // look reads the clock before it asks the pidfd, so the look that
+        // ends the duty may have read it before the reap -- even be one
+        // counted above -- and every look that reads it after the reap
+        // finds the holder ended: the watchdog reads it once at most after
+        // the reap.
         holder.kill().expect("killed");
         holder.wait().expect("reaped");
+        let reaped = Instant::now();
         waiting_with_no_timer(&[canary, watchdog]);
-        let read_before: Vec<&str> = woken.try_iter().collect();
-        assert!(read_before.contains(&"watchdog"), "{read_before:?}");
+        let looked: Vec<Instant> = woken
+            .try_iter()
+            .filter_map(|(reader, at)| (reader == "watchdog" && at > reaped).then_some(at))
+            .collect();
+        assert!(looked.len() <= 1, "{reaped:?}, then looks at {looked:?}");
         let rested = counted();
         assert_eq!(
             woken.recv_timeout(CHEEP * 4),
