@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The plan a run is started by, as `cargo xtask ci --plan` says it, on two
-//! machines: a laptop of 8 cores and 16 GiB, and a build VM of 64 cores and
-//! 128 GiB. The same stages and jobs, in the same order, each sized to the
+//! The plan a run is started by, as `cargo xtask validate`, `test` or
+//! `publish` with `--dry-run` says it, on two machines: a laptop of 8 cores
+//! and 16 GiB, and a build VM of 64 cores and 128 GiB. The same stages and jobs, in the same order, each sized to the
 //! machine it runs on; nothing assumes either (decision 0200).
 //!
 //! `ATOMOS_BLESS=1 cargo test -p atomos-ci --test plan` writes the golden
@@ -73,7 +73,7 @@ fn with_list(page: &str, heading: &str, list: &str) -> Option<String> {
 }
 
 /// Verifies: REQ-CI-14, REQ-CI-601. Technique: golden comparison of the
-/// page's blocks with `cargo xtask ci --list`'s text and the driver's list
+/// page's blocks with `cargo xtask stage list`'s text and the driver's list
 /// of inputs. Oracle: the model's stages and tiers, and
 /// `atomos_ci::inputs` (§8: every shown command output is the command's).
 #[test]

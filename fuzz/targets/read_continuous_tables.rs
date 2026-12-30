@@ -3,7 +3,7 @@
 //! The tables the router's finds are returned in (decision 0059):
 //! `ci/mutants-survived.tsv`, `ci/fuzz-crashes.tsv`,
 //! `ci/continuous-jobs.tsv`, `ci/fuzz-regressions.tsv` and
-//! `ci/mutation-scores.tsv`, as `cargo xtask continuous import` reads them
+//! `ci/mutation-scores.tsv`, as `cargo xtask __continuous import` reads them
 //! before it writes all but the fourth again. Whoever changes the checkout writes them; the last,
 //! whoever writes a regression's unit test. The input's first byte picks
 //! the table; whatever the rest is, it is refused by its line, or its

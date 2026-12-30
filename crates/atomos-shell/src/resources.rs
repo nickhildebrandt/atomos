@@ -6,7 +6,7 @@
 //! `data/resources/shell.gresource`, which its oracle test compiles again
 //! from `data/resources/de.ts13.atomos.DesktopShell.gresource.xml` with GLib's
 //! compiler and holds the committed file to -- and writes, under
-//! `ATOMOS_BLESS=1` (`cargo xtask bless --ignored atomos-shell lib`).
+//! `ATOMOS_BLESS=1` (`cargo xtask build golden --ignored --package atomos-shell --test lib`).
 
 use std::sync::Once;
 

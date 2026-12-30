@@ -415,7 +415,7 @@ impl fmt::Display for Place {
 /// What measures a budget.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Instrument {
-    /// A scenario of the bench, `cargo xtask bench --scenario <name>`:
+    /// A scenario of the bench, `cargo xtask scenario verify --scenario <name>`:
     /// `bench:<name>`.
     Bench(String),
     /// A function of the workspace's crates that measures and judges it:
@@ -1209,7 +1209,7 @@ impl<'a> Holdings<'a> {
         match (&budget.instrument, scenarios) {
             (Instrument::Bench(scenario), Some(known)) if !known.contains(scenario) => {
                 wrong.push(format!(
-                    "{id}: bench:{scenario} is no scenario of the bench (cargo xtask bench --list)"
+                    "{id}: bench:{scenario} is no scenario of the bench (cargo xtask scenario list)"
                 ));
             }
             (Instrument::Bench(_), Some(_)) => {}

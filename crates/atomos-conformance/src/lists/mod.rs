@@ -295,15 +295,15 @@ const OPEN: &[&str] = &[
 /// its own; its figures only fall per crate all the same (the coordinator,
 /// 2026-12-22, archreview-r12 §4). 02-serverfinds' import of the router's
 /// runs writes four, the sanitizers' reports among them since M0.135,
-/// `cargo xtask parts times` the effect stage's times (roadmap M0.306);
+/// `cargo xtask build part-times` the effect stage's times (roadmap M0.306);
 /// the crates' mutation scores are written by the same import (M0.220).
 const WRITTEN: &[(&str, &str)] = &[
-    ("ci/continuous-jobs.tsv", "cargo xtask continuous import"),
-    ("ci/effect-times.tsv", "cargo xtask parts times"),
-    ("ci/fuzz-crashes.tsv", "cargo xtask continuous import"),
-    ("ci/mutants-survived.tsv", "cargo xtask continuous import"),
-    ("ci/mutation-scores.tsv", "cargo xtask continuous import"),
-    ("ci/sanitizer-finds.tsv", "cargo xtask continuous import"),
+    ("ci/continuous-jobs.tsv", "cargo xtask __continuous import"),
+    ("ci/effect-times.tsv", "cargo xtask build part-times"),
+    ("ci/fuzz-crashes.tsv", "cargo xtask __continuous import"),
+    ("ci/mutants-survived.tsv", "cargo xtask __continuous import"),
+    ("ci/mutation-scores.tsv", "cargo xtask __continuous import"),
+    ("ci/sanitizer-finds.tsv", "cargo xtask __continuous import"),
 ];
 
 /// The rule over the lists' rows.
@@ -1750,6 +1750,104 @@ mod tests {
                 "ci/a.tsv:5:0: crates/c2/src/x2.rs is a breach the list before had not"
             )),
             "{found:?}"
+        );
+    }
+
+    /// State transition over a line of commits (toolsgrammar2's review,
+    /// finding 4, the coordinator's ruling (c)): a debt row of a list of
+    /// data renamed in its subject, its keyed columns kept, is the same
+    /// debt, and so is one renamed in a keyed column alone, its subject
+    /// kept, in a change of its own; renamed in its subject by one commit
+    /// and in a keyed column by the next, each step passes against the tree
+    /// before it, and the change as a whole, judged against its base, finds
+    /// a breach the list before had not. The oracle is C-LISTS-2's
+    /// statement: a subject renamed keeps its debt and its keyed columns, a
+    /// keyed column changed widens only a row that excepts a whole, and no
+    /// way through the trees in between leaves more than the base held.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_debt_renamed_a_part_at_a_time_is_judged_whole_against_its_base() {
+        let list = |generator: &str, held: &str| {
+            format!(
+                "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[unmarked:]\t[held:]\twhy\n\
+                 ci/a.lock\t{generator}\tci/a\tunmarked: the format's header\theld: {held}\t\
+                 until: 2027-01-31\trow: M0.173\tthe pins\n"
+            )
+        };
+        let step = |name: &str, generator: &str, held: &str| {
+            let mut tree = Tree::new();
+            tree.insert("ci/g.tsv", list(generator, held));
+            crate::Step {
+                name: name.to_owned(),
+                tree,
+            }
+        };
+        let said_from = |base: crate::Step, steps: Vec<crate::Step>| -> Vec<String> {
+            let history = crate::History {
+                start: Some(base.clone()),
+                base,
+                steps,
+                today: Day::written("2026-12-29").expect("a day"),
+            };
+            crate::check_history(&[BASE], &history)
+                .findings
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        let said = |steps: Vec<crate::Step>| {
+            said_from(
+                step(
+                    "the base",
+                    "cargo xtask oracles pin",
+                    "cargo xtask oracles lay",
+                ),
+                steps,
+            )
+        };
+        assert_eq!(
+            said(vec![step(
+                "the subject",
+                "cargo xtask oracle update",
+                "cargo xtask oracles lay",
+            )]),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            said(vec![
+                step(
+                    "first",
+                    "cargo xtask oracle update",
+                    "cargo xtask oracles lay"
+                ),
+                step(
+                    "second",
+                    "cargo xtask oracle update",
+                    "cargo xtask build oracles"
+                ),
+            ]),
+            [
+                "ci/g.tsv:3:0: ci/a.lock cargo xtask oracle update ci/a is a breach the list \
+                 before had not: end a breach instead, or cite the owner's grant beside it, \
+                 granted: Q-<n>, a settled question that names ci/g.tsv and that the list cites \
+                 nowhere else -- by the change as a whole, against the base (C-LISTS-2, \u{a7}10)"
+            ]
+        );
+        // The change of its own after the subject's: `held:` alone.
+        assert_eq!(
+            said_from(
+                step(
+                    "the base",
+                    "cargo xtask oracle update",
+                    "cargo xtask oracles lay",
+                ),
+                vec![step(
+                    "the keyed column",
+                    "cargo xtask oracle update",
+                    "cargo xtask build oracles",
+                )],
+            ),
+            Vec::<String>::new()
         );
     }
 

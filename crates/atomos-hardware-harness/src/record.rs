@@ -6,7 +6,7 @@
 //! A record names its claim and the requirements the claim traces to, says
 //! its verdict, carries every number it measured -- each an integer in a
 //! named unit, so that a trend reads them without a float's rounding -- and
-//! the evidence behind the verdict as sentences. `cargo xtask hardware`
+//! the evidence behind the verdict as sentences. `cargo xtask machine`
 //! keeps the records in the machine's trend file; it reads them by its own
 //! copy of the format, held to records this program wrote on the test
 //! laptop, which the crate keeps in `data/records.jsonl` and which this
@@ -33,7 +33,7 @@ pub enum Verdict {
     Recorded,
     /// Measured, and its samples decide its bound neither way at the
     /// confidence it is held to: neither a pass nor a failure, but a run
-    /// to be made again, whose evidence `cargo xtask hardware` combines
+    /// to be made again, whose evidence `cargo xtask machine` combines
     /// with this one's (decision 0343).
     Undecided,
 }
@@ -299,7 +299,7 @@ mod tests {
         assert_eq!(status(&[Verdict::Invalid, Verdict::Failed]), 1);
     }
 
-    /// `cargo xtask hardware` reads records by its own copy of the format,
+    /// `cargo xtask machine` reads records by its own copy of the format,
     /// held to `data/records.jsonl`:
     /// lines the program wrote on the test laptop, one of each verdict --
     /// but `undecided`'s, written by hand in this writer's form until the

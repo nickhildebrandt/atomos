@@ -98,7 +98,7 @@ trixie-updates or trixie-security that Debian signed again since the pin is
 dated anew and indexes the same, and its date is no part of the state.
 
 ```console
-$ cargo xtask oracles pin
+$ cargo xtask oracle update
 $ python3 -I crates/atomos-config/data/program-behaviour.py generate \
       --work /srv/work/<scratch>
 ```
@@ -145,7 +145,7 @@ The packages the example images install, and nothing else of the archive:
   `the_list_of_what_each_example_machine_installs_is_its_plan_s` derives
   the plans and holds the list to them byte for byte, so a module or an
   example that installs something else fails it until the list is written
-  again (`cargo xtask bless atomos-modules installs`) -- and the catalogue
+  again (`cargo xtask build golden --package atomos-modules --test installs`) -- and the catalogue
   is generated again at the next raise of the lock.
 - **What those names install** is each machine's names resolved in the base
   (below), as its image installs them: apt's simulation, Depends and

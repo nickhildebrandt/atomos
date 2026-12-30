@@ -57,7 +57,7 @@ assets = [
     ["target/release/package/atomos.fish", "usr/share/fish/vendor_completions.d/", "644"],
     ["../../packaging/debian/lintian-overrides", "usr/share/lintian/overrides/atomos", "644"],
     # The atomos Manual's HTML, built beside the programs by the release's
-    # one build of them (`cargo xtask release programs`): its files under
+    # one build of them (`cargo xtask build programs`): its files under
     # /usr/share/atomos/manual, as Debian's policy keeps a package's data
     # out of /usr/share/doc (12.3), where its documentation is named; and
     # beside the programs, where `atomos` looks for it to lay it into an
@@ -66,7 +66,7 @@ assets = [
     { dest = "usr/share/doc/atomos/html", link_name = "../../atomos/manual" },
     { dest = "usr/lib/atomos/manual", link_name = "../../share/atomos/manual" },
     # The atomos Desktop, gathered beside the programs by the release's one
-    # build of them (`cargo xtask release programs`): a tree rooted as an image is,
+    # build of them (`cargo xtask build programs`): a tree rooted as an image is,
     # its compositor and apps with their entries, catalogues, icons and
     # schemas, which `atomos` lays into every image with a desktop session
     # (M12.1). In /usr/lib, beside the programs, where `atomos` looks for

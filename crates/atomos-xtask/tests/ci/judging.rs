@@ -23,7 +23,7 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     }) + "6\trelease\tc6\t400.0\tok\tt\t-\t-\t-\t-\n";
     std::fs::write(&history, rows).expect("written");
     let path = history.display().to_string();
-    let said = fixture.xtask(&["judge", "--replay", &path, "release"], &[]);
+    let said = fixture.xtask(&["history", "verify", "--tier", "release", &path], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     // More than twice its level once: said, no run failed (decision 0358).
     assert!(said.output.contains("slow\tc6\tt\t400 s"), "{said:?}");
@@ -34,7 +34,16 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     let judged = |input: &[u8]| {
         Said::from(
             fixture
-                .command(&["judge", &path, "release", "c7"])
+                .command(&[
+                    "validate",
+                    "times",
+                    "--history",
+                    &path,
+                    "--tier",
+                    "release",
+                    "--tree",
+                    "c7",
+                ])
                 .current_dir(fixture.root())
                 .stdin(input)
                 .output()
@@ -57,7 +66,7 @@ fn the_judge_says_a_run_s_verdicts_and_replays_a_history() {
     );
     // A history that cannot be read.
     let directory = fixture.directory.path().display().to_string();
-    let said = fixture.xtask(&["judge", "--replay", &directory, "release"], &[]);
+    let said = fixture.xtask(&["history", "verify", "--tier", "release", &directory], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
 }
@@ -134,7 +143,20 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
     let fixture = Fixture::new(TOOLS);
     let (path, phases, records) = judged_run(&fixture);
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
+    let asked = [
+        "validate",
+        "times",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        "--tree",
+        "c7",
+        "--records",
+        &records,
+        "--phases",
+        &phases_file,
+    ];
     // The test took 5 s more than its record holds: its phases add up to
     // its time with the rest kept as its own phase.
     let said = judged_by(&fixture, &asked, b"t 350 ok\nmissing 400 ok\n");
@@ -166,7 +188,20 @@ fn the_judge_names_the_phase_that_grew_and_keeps_every_test_s_phases() {
         ]
     );
     // On a tree of no name, kept as the stage keeps a time without one.
-    let unnamed = ["judge", &path, "release", "-", &records, &phases_file];
+    let unnamed = [
+        "validate",
+        "times",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        "--tree",
+        "-",
+        "--records",
+        &records,
+        "--phases",
+        &phases_file,
+    ];
     let said = judged_by(&fixture, &unnamed, b"t 345 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
     let rows = std::fs::read_to_string(&phases).expect("kept");
@@ -189,7 +224,20 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     let fixture = Fixture::new(TOOLS);
     let (path, phases, records) = judged_run(&fixture);
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
+    let asked = [
+        "validate",
+        "times",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        "--tree",
+        "c7",
+        "--records",
+        &records,
+        "--phases",
+        &phases_file,
+    ];
     let said = judged_by(&fixture, &asked, b"unread 100 ok\n");
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
@@ -216,14 +264,38 @@ fn a_record_that_cannot_be_read_is_said_and_unkept_phases_fail_the_judge() {
     // Records without the history of their phases is no command line.
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", "c7", &records],
+        &[
+            "validate",
+            "times",
+            "--history",
+            &path,
+            "--tier",
+            "release",
+            "--tree",
+            "c7",
+            "--records",
+            &records,
+        ],
         b"t 100 ok\n",
     );
     assert_eq!(said.code, Some(3), "{said:?}");
     // A history of phases that cannot be read: a directory.
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", "c7", &records, &records],
+        &[
+            "validate",
+            "times",
+            "--history",
+            &path,
+            "--tier",
+            "release",
+            "--tree",
+            "c7",
+            "--records",
+            &records,
+            "--phases",
+            &records,
+        ],
         b"t 100 ok\n",
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -271,6 +343,16 @@ fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
     }
     std::fs::write(&history, rows).expect("written");
     let path = history.display().to_string();
+    let broken = [
+        "validate",
+        "times",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        "--tree",
+        "broken",
+    ];
     let run = b"long 61.0 ok\nshort 5.0 ok\nshortest 0.45 ok\n";
     let verdicts = |said: &Said| -> Vec<(String, String)> {
         said.output
@@ -281,7 +363,7 @@ fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
             })
             .collect()
     };
-    let first = judged_by(&fixture, &["judge", &path, "release", "broken"], run);
+    let first = judged_by(&fixture, &broken, run);
     assert_eq!(first.code, Some(0), "{first:?}");
     assert_eq!(
         verdicts(&first),
@@ -309,7 +391,7 @@ fn a_slower_test_fails_its_second_run_and_a_short_one_only_beyond_its_margin() {
         );
     }
     std::fs::write(&history, kept).expect("written");
-    let second = judged_by(&fixture, &["judge", &path, "release", "broken"], run);
+    let second = judged_by(&fixture, &broken, run);
     assert_eq!(second.code, Some(0), "{second:?}");
     assert_eq!(
         verdicts(&second),
@@ -357,7 +439,7 @@ fn a_replay_holds_a_stage_to_its_level_for_the_work_it_did() {
     );
     std::fs::write(&history, rows).expect("written");
     let path = history.display().to_string();
-    let said = fixture.xtask(&["judge", "--replay", &path, "commit"], &[]);
+    let said = fixture.xtask(&["history", "verify", "--tier", "commit", &path], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     let lines: Vec<&str> = said.output.lines().collect();
     assert_eq!(lines.len(), 3, "{said:?}");
@@ -391,7 +473,24 @@ fn a_run_the_shell_script_timed_is_kept_as_a_row_of_the_one_form() {
     let history = fixture.directory.path().join("machine/steps.tsv");
     let path = history.display().to_string();
     let kept = |seconds: &str, name: &str| {
-        fixture.xtask(&["keep", &path, "feature", "c1", seconds, "ok", name], &[])
+        fixture.xtask(
+            &[
+                "history",
+                "add",
+                &path,
+                "--tier",
+                "feature",
+                "--tree",
+                "c1",
+                "--elapsed",
+                seconds,
+                "--result",
+                "ok",
+                "--name",
+                name,
+            ],
+            &[],
+        )
     };
     let said = kept("12.34", "t");
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -437,7 +536,22 @@ fn a_run_the_shell_script_timed_is_kept_as_a_row_of_the_one_form() {
         older
     );
     // What is no command line of it.
-    let few = fixture.xtask(&["keep", &path, "feature", "c1", "1.0", "ok"], &[]);
+    let few = fixture.xtask(
+        &[
+            "history",
+            "add",
+            &path,
+            "--tier",
+            "feature",
+            "--tree",
+            "c1",
+            "--elapsed",
+            "1.0",
+            "--result",
+            "ok",
+        ],
+        &[],
+    );
     assert_eq!(few.code, Some(3), "{few:?}");
     for seconds in ["long", "inf", "NaN"] {
         let said = kept(seconds, "t");
@@ -463,7 +577,20 @@ fn a_history_that_cannot_be_read_or_written_fails_the_run_naming_it() {
     let phases_file = phases.display().to_string();
     let said = judged_by(
         &fixture,
-        &["judge", &path, "release", "c7", &records, &phases_file],
+        &[
+            "validate",
+            "times",
+            "--history",
+            &path,
+            "--tier",
+            "release",
+            "--tree",
+            "c7",
+            "--records",
+            &records,
+            "--phases",
+            &phases_file,
+        ],
         b"t 101 ok\n",
     );
     assert_eq!(said.code, Some(1), "{said:?}");
@@ -471,7 +598,24 @@ fn a_history_that_cannot_be_read_or_written_fails_the_run_naming_it() {
     let plain = fixture.directory.path().join("plain");
     std::fs::write(&plain, "x").expect("written");
     let beneath = plain.join("steps.tsv").display().to_string();
-    let said = fixture.xtask(&["keep", &beneath, "feature", "c1", "1", "ok", "t"], &[]);
+    let said = fixture.xtask(
+        &[
+            "history",
+            "add",
+            &beneath,
+            "--tier",
+            "feature",
+            "--tree",
+            "c1",
+            "--elapsed",
+            "1",
+            "--result",
+            "ok",
+            "--name",
+            "t",
+        ],
+        &[],
+    );
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains(&plain.display().to_string()),
@@ -496,7 +640,20 @@ fn a_judge_over_a_history_of_an_older_form_says_its_level_begins_anew_once() {
             .count()
     };
     let phases_file = phases.display().to_string();
-    let asked = ["judge", &path, "release", "c7", &records, &phases_file];
+    let asked = [
+        "validate",
+        "times",
+        "--history",
+        &path,
+        "--tier",
+        "release",
+        "--tree",
+        "c7",
+        "--records",
+        &records,
+        "--phases",
+        &phases_file,
+    ];
     // Of the one form: nothing said.
     let said = judged_by(&fixture, &asked, b"t 101 ok\n");
     assert_eq!((said.code, anew(&said)), (Some(0), 0), "{said:?}");
@@ -513,7 +670,19 @@ fn a_judge_over_a_history_of_an_older_form_says_its_level_begins_anew_once() {
     // The deadlines over the tests' history, still of the older form.
     let said = judged_by(
         &fixture,
-        &["deadlines", &path, "release", "10", "100", "ok"],
+        &[
+            "__deadlines",
+            "--history",
+            &path,
+            "--tier",
+            "release",
+            "--floor",
+            "10",
+            "--unmeasured",
+            "100",
+            "--counted",
+            "ok",
+        ],
         b"t\n",
     );
     assert_eq!((said.code, anew(&said)), (Some(0), 1), "{said:?}");
@@ -537,7 +706,7 @@ fn the_acceptance_runner_over_a_memory_of_an_older_form_says_its_level_begins_an
     let said = judged_by(
         &fixture,
         &[
-            "acceptance",
+            "__acceptance",
             &memory,
             "feature",
             "1",
@@ -571,7 +740,7 @@ fn a_run_over_a_history_of_an_older_form_says_once_that_its_level_begins_anew() 
     let older = "1\tfeature\ta\t1.0\tok\tclippy\t2.0\n";
     std::fs::write(fixture.history().join("stages.tsv"), older).expect("written");
     let anew = |all: &str| all.matches("its level begins anew").count();
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(anew(&said.all()), 1, "{said:?}");
     let aside: Vec<PathBuf> = std::fs::read_dir(fixture.history())
@@ -594,7 +763,7 @@ fn a_run_over_a_history_of_an_older_form_says_once_that_its_level_begins_anew() 
     // The older row is not read: the one kept is this run's alone.
     assert_eq!(fixture.kept(), [crate::row("feature", "ok", "clippy")]);
     // The next run reads the history it began: nothing more to say.
-    let said = fixture.xtask(&["ci", "clippy"], &[]);
+    let said = fixture.xtask(&["test", "clippy"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(anew(&said.all()), 0, "{said:?}");
 }
@@ -652,13 +821,13 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
     std::fs::write(&kept, format!("{HEADER}\n{before}{others}")).expect("written");
     // No bound in the index.
     fixture.git(&["rm", "-q", "--cached", "ci/budgets.tsv"]);
-    let said = fixture.xtask(&["stage-one", &kept], &[]);
+    let said = fixture.xtask(&["history", "show", &kept], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("is not in the index"), "{said:?}");
     // The bound in the index, and no commit that wrote it.
     committed("the start", "@1000000000 +0000");
     fixture.git(&["add", "ci/budgets.tsv"]);
-    let said = fixture.xtask(&["stage-one", &kept], &[]);
+    let said = fixture.xtask(&["history", "show", &kept], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains(
@@ -667,7 +836,7 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
         "{said:?}"
     );
     committed("the bound", "@2000000000 +0000");
-    let said = fixture.xtask(&["stage-one", &kept, &unkept], &[]);
+    let said = fixture.xtask(&["history", "show", &kept, &unkept], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors
@@ -689,7 +858,10 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
                 4000000001\tcommit\tc3\t150.0\tslow\tthe commit tier\t120.0\t-\t1.50\t0.40\n\
                 4000000002\tcommit\tc4\t145.0\tok\tthe commit tier\t110.0\t-\t-\t-\n";
     std::fs::write(&kept, format!("{HEADER}\n{before}{others}{runs}")).expect("written");
-    let said = fixture.xtask(&["stage-one", &kept, &unkept, &kept, "stages.tsv"], &[]);
+    let said = fixture.xtask(
+        &["history", "show", &kept, &unkept, &kept, "stages.tsv"],
+        &[],
+    );
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(said.output.ends_with('\n'), "{said:?}");
     let lines: Vec<&str> = said.output.lines().collect();
@@ -733,7 +905,7 @@ fn stage_one_s_figure_is_drawn_from_the_runs_kept_since_its_bound_stepped() {
         "{said:?}"
     );
     let directory = fixture.directory.path().display().to_string();
-    let said = fixture.xtask(&["stage-one", &directory], &[]);
+    let said = fixture.xtask(&["history", "show", &directory], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.errors.contains("could not be read"), "{said:?}");
 }

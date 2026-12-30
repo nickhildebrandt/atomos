@@ -58,7 +58,7 @@ needs](../requirements.md)). Bluetooth is left out of 1.0 wholly
    record is the block upkeepregister's) and in the kernel's
    configuration, if the cut left it out.
 3. Prove it on a device of the lab: QA runs its claims through the
-   hardware harness, `cargo xtask hardware run`, which keeps each record
+   hardware harness, `cargo xtask machine verify`, which keeps each record
    in the machine's trend file; the one system for testing, measuring and
    debugging on virtual machines and real hardware is the testbench's
    (D-20261227-1526-4).

@@ -1,3 +1,6 @@
-atomos-ci
-lib
+build
 golden
+--package
+atomos-ci
+--test
+lib

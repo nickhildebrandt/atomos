@@ -3,7 +3,7 @@
 # sanitizer, address or thread; its kind, as the runtime names it; its
 # place, as the finds' table writes it; its unit -- the test that holds it,
 # as <file>::<function> from the repository's root, and what the find was.
-# Written by whoever writes the fix and its test. `cargo xtask continuous
+# Written by whoever writes the fix and its test. `cargo xtask __continuous
 # import` takes a rust row off ci/sanitizer-finds.tsv once a run reports
 # it no more and the test a row here names is there -- its file is, and
 # defines it under #[test] -- and keeps the row, a task, until then.

@@ -398,7 +398,7 @@ fn the_committed_seeds_are_the_seed_rows_files() {
         }
         let row = rows
             .get(&name)
-            .unwrap_or_else(|| panic!("{name} is no seed row's: `cargo xtask pdf-lab seeds`"));
+            .unwrap_or_else(|| panic!("{name} is no seed row's: `cargo xtask build seeds`"));
         let bytes = std::fs::read(&path).expect("the seed");
         assert_eq!(Digest::of(&bytes), row.digest, "{name} is not {}", row.path);
         committed.insert(name);

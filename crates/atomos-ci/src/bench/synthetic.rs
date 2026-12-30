@@ -3,13 +3,15 @@
 //! The synthetic heavy user project written and measured (decision 0279
 //! section 4, STD-PERF-03): the project itself is `atomos_synthetic`'s, a
 //! pure function of its scale; here it is written into a directory
-//! (`cargo xtask bench --synthetic <scale>`), and planned by a version's
-//! `atomos validate --plan` at the scales [`SCALES`], the scales taken in
-//! turn round by round, one way and back, so that a load that rises or
-//! falls over the measurement weighs on every scale alike
-//! (`cargo xtask bench --measure-synthetic <atomos>`): the steps each
-//! scale's plan holds and the processor time each run took, and the
-//! exponent of each quantity's growth, which `ci/budgets.tsv` records.
+//! (`cargo xtask build synthetic --scale <scale>`), and planned by a
+//! version's `atomos validate --plan` at the scales [`SCALES`], the scales
+//! taken in turn round by round, one way and back, so that a load that
+//! rises or falls over the measurement weighs on every scale alike
+//! (`cargo xtask budget verify synthetic-processor-exponent --atomos
+//! <atomos>`): the steps each scale's plan holds and the processor time
+//! each run took, and the exponent of each quantity's growth, which
+//! `ci/budgets.tsv` records -- its row [`ROW`] a measurement, said and
+//! never judged.
 
 use std::fs::File;
 use std::path::{Path, PathBuf};
@@ -17,6 +19,10 @@ use std::time::Duration;
 
 use super::{Error, file};
 use crate::process::Program;
+
+/// The row of `ci/budgets.tsv` the measurement records: the exponent of
+/// the processor time's growth, a measurement.
+pub const ROW: &str = "synthetic-processor-exponent";
 
 /// The scales measured.
 pub const SCALES: [usize; 4] = [1, 2, 4, 8];
@@ -173,7 +179,7 @@ fn planned(atomos: &Path, project: &Path, round: usize) -> Result<(usize, f64), 
     ))
 }
 
-/// The points and their exponents, as `--measure-synthetic` says them.
+/// The points and their exponents, as `budget verify` says them.
 #[must_use]
 pub fn said(points: &[Point]) -> String {
     use std::fmt::Write as _;
@@ -286,18 +292,21 @@ mod tests {
         let (output, _kept) = atomos_output::Output::kept(false);
         let asked = |atomos: &std::path::Path, into: &str| {
             [
-                "--measure-synthetic".to_owned(),
+                "budget".to_owned(),
+                "verify".to_owned(),
+                super::ROW.to_owned(),
+                "--atomos".to_owned(),
                 atomos.display().to_string(),
                 "--into".to_owned(),
                 root.path().join(into).display().to_string(),
             ]
         };
         assert_eq!(
-            crate::bench::main(&asked(&atomos, "whole"), &output),
+            crate::bench::tests::ran(&asked(&atomos, "whole"), &output),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(
-            crate::bench::main(&asked(&failing, "failed"), &output),
+            crate::bench::tests::ran(&asked(&failing, "failed"), &output),
             std::process::ExitCode::FAILURE
         );
         let wavering = stand_in(root.path(), "never", "scale-1");

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The claims a run's machine tests judged, read back from their records
-//! (roadmap M0.268): `cargo xtask claims counted <records> <ran>`, over the
+//! (roadmap M0.268): `cargo xtask __claims counted <RECORDS> <RAN>`, over the
 //! run's directory of QEMU tests' records (`ATOMOS_CI_RECORDS`,
-//! [`crate::run::RECORDS`]), `<ran>` the number of acceptance test targets
+//! [`crate::run::RECORDS`]), `<RAN>` the number of acceptance test targets
 //! the stage ran. It reads what each test daemon said from its transcript
 //! (docs/boot/testd.md, "Its transcript"), which the daemon alone writes,
 //! never from the shared serial console, where the kernel's messages tear
@@ -53,8 +53,11 @@ use std::process::ExitCode;
 
 use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Gzip;
+use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
 use atomos_output::Output;
 use atomos_test_world::answer::{Answer, PREFIX, Verdict};
+
+use crate::task::{Misread, grammar, operand};
 
 /// The claims, in a test's record (atomos-testkit's
 /// `claims::CLAIMS`, held equal by a test).
@@ -113,18 +116,48 @@ pub struct Judged {
     pub unkept: Vec<String>,
 }
 
-/// `cargo xtask claims <verb> ...`.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    let judged = match arguments {
-        [verb, records, ran] if verb == "counted" && !records.is_empty() => {
-            match ran.parse::<usize>() {
-                Ok(ran) => judged(Path::new(records)).map(|judged| ran_any(judged, ran, records)),
-                Err(_) => return usage(output),
-            }
-        }
-        _ => return usage(output),
-    };
-    match judged {
+/// `__claims counted`: the claims a run's machine tests judged, counted.
+pub static COUNTED: Command = Command {
+    operands: &[
+        Operand::new(
+            Argument::new("RECORDS", Kind::Path),
+            Arity::One,
+            "the run's directory of QEMU tests' records",
+        ),
+        Operand::new(
+            Argument::new("RAN", Kind::Number).read_as::<usize>(),
+            Arity::One,
+            "the number of acceptance test targets the stage ran",
+        ),
+    ],
+    exits: grammar::TASK_EXITS,
+    ..Command::named(
+        "counted",
+        "Count the claims a run's machine tests judged, by kind",
+    )
+};
+
+/// `__claims`: the effect stage's count of its claims, which the stage
+/// starts and no person types (CLI-006).
+pub static NOUN: Command = Command {
+    shown: false,
+    commands: &[&COUNTED],
+    ..Command::named("__claims", "The claims a run's machine tests judged")
+};
+
+/// `cargo xtask __claims counted <RECORDS> <RAN>`: the table of the claims
+/// the records judged, said last; 1 where a record keeps no claims or the
+/// records could not be read.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let records: PathBuf = operand(invocation, 0)?;
+    let ran: usize = operand(invocation, 1)?;
+    let named = records.display().to_string();
+    let judged = judged(&records).map(|judged| ran_any(judged, ran, &named));
+    Ok(match judged {
         Ok(judged) => {
             for unkept in &judged.unkept {
                 output.error(unkept);
@@ -142,17 +175,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
             output.error(&atomos_error::said(&error));
             ExitCode::FAILURE
         }
-    }
-}
-
-/// The job's use, said through `output`, and its exit.
-fn usage(output: &Output) -> ExitCode {
-    crate::task::usage_error(
-        output,
-        "claims takes counted, the run's directory of QEMU tests' records and the number of \
-         acceptance test targets the stage ran",
-    );
-    ExitCode::from(crate::task::USAGE)
+    })
 }
 
 /// `judged`, a stage that ran `ran` acceptance test targets and whose tests
@@ -549,8 +572,18 @@ mod tests {
     use atomos_archive_methods::Gzip;
 
     use super::{
-        CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged, main, ran_any, table,
+        CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, TRANSCRIPTS, judged, ran_any, table,
     };
+
+    /// What `cargo xtask __claims counted <records> <ran>` exits with.
+    fn counted_by_the_driver(records: &str, ran: &str) -> ExitCode {
+        crate::task::dispatch(
+            ["cargo xtask", "__claims", "counted", records, ran]
+                .map(std::ffi::OsString::from)
+                .to_vec(),
+            &atomos_output::Output::kept(false).0,
+        )
+    }
 
     /// A held answer of `kind` about `id`.
     fn held(id: &str, kind: &str) -> String {
@@ -797,14 +830,7 @@ mod tests {
         );
         assert_eq!(came.tests, 5);
         assert_eq!(
-            main(
-                &[
-                    "counted".to_owned(),
-                    records.display().to_string(),
-                    "5".to_owned()
-                ],
-                &atomos_output::Output::kept(false).0
-            ),
+            counted_by_the_driver(&records.display().to_string(), "5"),
             ExitCode::FAILURE
         );
     }
@@ -1043,13 +1069,7 @@ mod tests {
             )
         );
         let records = file.display().to_string();
-        assert_eq!(
-            main(
-                &["counted".to_owned(), records, "1".to_owned()],
-                &atomos_output::Output::kept(false).0
-            ),
-            ExitCode::FAILURE
-        );
+        assert_eq!(counted_by_the_driver(&records, "1"), ExitCode::FAILURE);
 
         let transcripts = directory.path().join("transcripts-a-file");
         let test = transcripts.join("qemu-test/t");

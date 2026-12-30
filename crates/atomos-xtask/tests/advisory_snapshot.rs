@@ -158,20 +158,25 @@ impl Place {
         self.home().join(".cargo/advisory-dbs")
     }
 
-    /// The refresh with `arguments` after `schedule run
-    /// advisory-snapshot`, started: the home the test's, the stand-ins
-    /// first on the `PATH`, cargo audit offline where `offline` says.
-    fn start(&self, arguments: &[&Path], offline: bool) -> Child {
-        self.invoked("run", arguments, offline)
+    /// The refresh `schedule run advisory-snapshot`, given each checkout
+    /// of `checkouts` by `--checkout`, started: the home the test's, the
+    /// stand-ins first on the `PATH`, cargo audit offline where `offline`
+    /// says.
+    fn start(&self, checkouts: &[&Path], offline: bool) -> Child {
+        self.invoked(&["schedule", "run"], checkouts, offline)
     }
 
-    /// `schedule <verb> advisory-snapshot` with `arguments`, started as
-    /// [`Place::start`] starts the refresh.
-    fn invoked(&self, verb: &str, arguments: &[&Path], offline: bool) -> Child {
+    /// `<words> advisory-snapshot` -- `schedule run` or `validate
+    /// schedule` -- given each checkout of `checkouts` by `--checkout`,
+    /// started as [`Place::start`] starts the refresh.
+    fn invoked(&self, words: &[&str], checkouts: &[&Path], offline: bool) -> Child {
         let mut command = atomos_testkit::run::command(PROGRAM);
+        command.args(words);
+        for checkout in checkouts {
+            command.arg("--checkout").arg(checkout);
+        }
         command
-            .args(["schedule", verb, "advisory-snapshot"])
-            .args(arguments)
+            .arg("advisory-snapshot")
             .current_dir(self.directory.path())
             .env("HOME", self.home())
             .env(
@@ -203,7 +208,7 @@ impl Place {
     /// The check of the snapshot for `checkout`, run to its end within a
     /// minute: its status and what it said.
     fn check(&self, checkout: &Path) -> (i32, String) {
-        ended(self.invoked("check", &[checkout], false))
+        ended(self.invoked(&["validate", "schedule"], &[checkout], false))
     }
 }
 
@@ -412,7 +417,7 @@ fn the_snapshot_is_not_current_for_a_checkout_whose_adopted_versions_it_lacks() 
     assert_eq!(status, 1, "{said}");
     assert!(
         said.contains(&format!(
-            "the advisory snapshot in {} keeps no index entry of foreign-types 0.5.0, foreign-types-shared 0.3.1, openssl 0.10.83, rug 1.29.0, which {} adopts; refresh it with cargo xtask schedule run advisory-snapshot {}",
+            "the advisory snapshot in {} keeps no index entry of foreign-types 0.5.0, foreign-types-shared 0.3.1, openssl 0.10.83, rug 1.29.0, which {} adopts; refresh it with cargo xtask schedule run --checkout {} advisory-snapshot",
             place.display(),
             checkout.display(),
             checkout.display()

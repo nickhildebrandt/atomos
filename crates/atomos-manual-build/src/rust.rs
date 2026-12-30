@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Rust's releases, believed only as the Rust project signs them (decision
-//! 0045, Q-283): `cargo xtask rust verify <manifest> <signature>`, the check
-//! the CI's toolchain snapshot asks of every manifest it keeps -- the stable
-//! release's, and the candidate's that dev-static.rust-lang.org publishes,
-//! signed, before the release (roadmap M0.279) -- by the engine's own
+//! 0045, Q-283): `cargo xtask rust-release verify --signature <signature>
+//! <manifest>`, the check the CI's toolchain snapshot asks of every
+//! manifest it keeps -- the stable release's, and the candidate's that
+//! dev-static.rust-lang.org publishes, signed, before the release (roadmap
+//! M0.279) -- by the engine's own
 //! reader and the key it pins, which the CI's driver links none of
 //! (decision 0200). It reads the two files it is handed, reaches no
 //! network, and says the release as one line of JSON on standard output:

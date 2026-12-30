@@ -15,7 +15,7 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     let fixture = Fixture::new(&format!(
         "{TOOLS}cargo\tatomos-no-such-tool\t1.0.0\tcontract\tci/host-setup.sh\tnothing\n"
     ));
-    let said = fixture.xtask(&["ci", "clippy", "contract"], &[]);
+    let said = fixture.xtask(&["test", "clippy", "contract"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     let all = said.all();
     assert!(
@@ -29,13 +29,10 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     assert!(all.contains("cargo xtask setup"), "{all}");
     assert!(!all.contains("== "), "no stage ran: {all}");
     // A stage that needs nothing of it runs.
-    assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
-    // The setup says the same, and with --check installs nothing: a tool
+    assert_eq!(fixture.xtask(&["test", "clippy"], &[]).code, Some(0));
+    // The doctor says the same, and installs nothing: a tool
     // lacking fails a checkout's check and a stage's, named last.
-    for arguments in [
-        &["setup", "--check"][..],
-        &["setup", "--check", "--for", "contract"],
-    ] {
+    for arguments in [&["doctor"][..], &["doctor", "--for", "contract"]] {
         let said = fixture.xtask(arguments, &[]);
         assert_eq!(said.code, Some(1), "{arguments:?}: {said:?}");
         assert_eq!(
@@ -60,7 +57,7 @@ fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
     // the check of a whole checkout fails, naming each last; the setup
     // writes them, and the check holds after it.
     let ready = Fixture::new(TOOLS);
-    let said = ready.xtask(&["setup", "--check", "--for", "all"], &[]);
+    let said = ready.xtask(&["doctor", "--for", "all"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.all().contains(
@@ -70,7 +67,7 @@ fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
         ),
         "{said:?}"
     );
-    let said = ready.xtask(&["setup", "--check"], &[]);
+    let said = ready.xtask(&["doctor"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
@@ -98,7 +95,7 @@ fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
         ),
         "{said:?}"
     );
-    let said = ready.xtask(&["setup", "--check"], &[]);
+    let said = ready.xtask(&["doctor"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.all()
@@ -112,12 +109,12 @@ fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
         .output()
         .expect("git ran");
     assert!(configured.status.success(), "{configured:?}");
-    let said = ready.xtask(&["setup", "--check"], &[]);
+    let said = ready.xtask(&["doctor"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
             "merge.atomos-rows.driver is `cat %A`, not the fold's `timeout --kill-after=30 600 \
-             cargo --locked xtask fold rows --driver %O %A %B %P`"
+             cargo --locked xtask fold merge --kind rows --ancestor %O --ours %A --theirs %B %P`"
         ),
         "{said:?}"
     );

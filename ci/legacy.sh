@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # The stages of the pipeline not yet ported to the CI's driver (decision
-# 0200): each a job of `cargo xtask ci`, which runs this script once a job
-# -- never by hand: run the stages with `ci/run-all.sh <stage>` --
+# 0200): each a job of the pipeline `cargo xtask validate`, `test` and
+# `publish` run, which runs this script once a job -- never by hand: run
+# the stages with `cargo xtask test <stage>` --
 #
 #   bash ci/legacy.sh <stage> [arguments]   one stage, as the driver plans it
 #   bash ci/legacy.sh --breakers <check>    one check's breakers asked (§10)
@@ -20,7 +21,7 @@
 # system bus where nothing listens (DBUS_SYSTEM_BUS_ADDRESS, CONTRIBUTING
 # §7), and no journal's stream (JOURNAL_STREAM empty, decision 0256), which
 # every program a stage starts inherits. Run by itself a stage refuses:
-# `ci/run-all.sh` and `cargo xtask ci` are the pipeline.
+# `cargo xtask validate`, `test` and `publish` are the pipeline.
 #
 # Exit codes, a stage's: 0 it passed, 2 it passed but something was
 # skipped, 1 it failed, 3 a usage error.
@@ -205,7 +206,7 @@ seconds_since() {
 HISTORY_HEADER=$'# columns:\twhen\ttier\ttree\tseconds\tresult\tname\tprocessor\twork\tload-start\tload-end'
 
 # One run's time of `name`, which came out `result`, kept in `file`, under the
-# tier the run's times are kept under: by the driver (`cargo xtask keep`), as
+# tier the run's times are kept under: by the driver (`cargo xtask history add`), as
 # it keeps every row of a history, in the one form, a field it does not
 # measure unsaid, a file of an older form left behind.
 keep_time() {
@@ -213,7 +214,8 @@ keep_time() {
     # (ATOMOS_CI_TREE; decision 0358: two runs of one tree are known as
     # such); `-`, no tree's, outside the driver.
     local file="$1" seconds="$2" result="$3" name="$4"
-    "$ATOMOS_CI_DRIVER" keep "$file" "$KEPT" "${ATOMOS_CI_TREE:--}" "$seconds" "$result" "$name" \
+    "$ATOMOS_CI_DRIVER" history add "$file" --tier "$KEPT" --tree "${ATOMOS_CI_TREE:--}" \
+        --elapsed "$seconds" --result "$result" --name "$name" \
         || fail "the time of $name could not be kept in $(rel "$file"): the driver said why above"
 }
 
@@ -2067,7 +2069,7 @@ breaker_clippy_each_pass() {
 # An unmaintained advisory or a notice is said, not failed: adopted code is
 # atomos's own and maintained here. What the snapshot cannot judge -- all of
 # it where no snapshot is current, the yanked versions of a crate whose
-# index entry it does not keep -- is the driver's `adopted unjudged` to
+# index entry it does not keep -- is the driver's `__adopted unjudged` to
 # name, crate by crate, and a skip: never a pass (the coordinator,
 # 2026-12-23). The tool is asked for before the breakers, which without it
 # could only say that the check cannot fail.
@@ -2079,7 +2081,7 @@ check_adopted_advisories() {
     ask_breakers check_adopted_advisories || return
     local said status=0 revision lock report home index
     if [ -z "$ADVISORY_DB" ]; then
-        said="$("$ATOMOS_CI_DRIVER" adopted unjudged "$REPO_ROOT")" || status=$?
+        said="$("$ATOMOS_CI_DRIVER" __adopted unjudged "$REPO_ROOT")" || status=$?
         adopted_findings unjudged "$status" "$said" ""
         return
     fi
@@ -2090,7 +2092,7 @@ check_adopted_advisories() {
     fi
     lock="$(mktemp)"
     report="$(mktemp)"
-    if "$ATOMOS_CI_DRIVER" adopted lock "$REPO_ROOT" >"$lock"; then
+    if "$ATOMOS_CI_DRIVER" __adopted lock "$REPO_ROOT" >"$lock"; then
         # The yanked check reads crates.io's index entries of these crates,
         # which no fetch of the workspace's brings: those the snapshot's
         # refresh keeps (atomos-index), linked into a cargo home of this
@@ -2099,7 +2101,7 @@ check_adopted_advisories() {
         home="$(mktemp -d)"
         index="${ADVISORY_DB%/*}/atomos-index/registry"
         [ -d "$index" ] && ln -s "$index" "$home/registry"
-        said="$("$ATOMOS_CI_DRIVER" adopted unjudged "$REPO_ROOT" "$index")" || status=$?
+        said="$("$ATOMOS_CI_DRIVER" __adopted unjudged "$REPO_ROOT" "$index")" || status=$?
         adopted_findings unjudged "$status" "$said" ""
         status=0
         # Its exit says only whether it found any, and its error goes above:
@@ -2109,11 +2111,11 @@ check_adopted_advisories() {
         CARGO_HOME="$home" timeout 600 cargo audit --db "$ADVISORY_DB" --no-fetch --deny warnings --json \
             --file "$lock" >"$report" || true
         rm -rf -- "$home"
-        said="$("$ATOMOS_CI_DRIVER" adopted advisories "$REPO_ROOT" "$report")" || status=$?
+        said="$("$ATOMOS_CI_DRIVER" __adopted advisories "$REPO_ROOT" "$report")" || status=$?
         adopted_findings advisories "$status" "$said" \
             "take the advisory's fix over into the adopting crate and follow a patched release (its manifest's [[package.metadata.atomos.origin.upstream]] and ci/adopted/<upstream>.sha256), or record in ci/adopted-advisories.tsv the commit that took the fix over or the upstream file the crate does not follow"
     else
-        fail "the driver's adopted lock could not write the versions adopted code follows (decision 0125); its error is above"
+        fail "the driver's __adopted lock could not write the versions adopted code follows (decision 0125); its error is above"
     fi
     rm -f -- "$lock" "$report"
 }
@@ -2323,7 +2325,7 @@ check_manual() {
     local since
     since="$(date +%s)"
     if cargo_step "the manual, checked" cargo \
-        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask manual check; then
+        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask validate manual; then
         check_manual_in_a_browser "$target/manual/check/first" "$since"
     fi
     # What the build generates -- the command reference from the program's
@@ -2333,7 +2335,7 @@ check_manual() {
         manual_style_of "$target/manual/check/generated" \
             "every page the manual's build generates reads in its style"
     else
-        fail "the manual's generated pages: not where cargo xtask manual check writes them (§8a)"
+        fail "the manual's generated pages: not where cargo xtask validate manual writes them (§8a)"
     fi
     cargo_test_step --nothing-fails "the manual's examples" "no example was run or read" \
         cargo test -p atomos-cli --test manual
@@ -2345,12 +2347,12 @@ check_manual() {
     # canonical address, images' text and links' words. No --draft: a
     # figure not measured yet fails it, as it would fail a publication.
     cargo_step "the website, built and its output checked" cargo \
-        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask site build --into "$target/site/check" \
+        env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask build site --into "$target/site/check" \
             --manual "$target/manual/check/first" --date "$ATOMOS_COMMIT_DATE"
 }
 
 # What atomos adds to mdBook's theme, seen in a browser (Q-503), in the
-# manual `cargo xtask manual check` built into <directory> at or after
+# manual `cargo xtask validate manual` built into <directory> at or after
 # <since>, seconds since the epoch, as its mark's time says: the width by
 # mdBook's one variable, nothing under the page-turn arrows with the search
 # open, in each of the five themes and without scripts, and every label of
@@ -2914,9 +2916,9 @@ test_step_said() {
 # hundred and more, ran one after another too, each a few seconds' work on
 # one core of 64. So cargo is asked only how it starts each program -- its
 # arguments, its directory, its whole environment, taken from cargo itself as
-# its runner (`cargo xtask programs record`, atomos_ci::programs) -- and the
+# its runner (`cargo xtask __programs record`, atomos_ci::programs) -- and the
 # programs of every step run together are run by the driver's runner
-# (`cargo xtask programs run`), as many at a time as
+# (`cargo xtask __programs run`), as many at a time as
 # test_programs_jobs says, the slowest first by the times the machine kept
 # (machine_program_times), as many at once as the cores each kept busy leave
 # room for. Each program runs to a deadline of its own from its own start,
@@ -2967,7 +2969,7 @@ test_steps_begin() {
 test_steps_end() {
     # How cargo started each program, kept in the driver's run: what the
     # driver runs a failed test again with, alone (atomos-ci's verdict,
-    # decision 0259 §9), and `cargo xtask rerun` later.
+    # decision 0259 §9), and `cargo xtask test --record <run> --only <test>` later.
     if [ -n "${ATOMOS_CI_RUN:-}" ] && mkdir -p -- "$ATOMOS_CI_RUN/programs"; then
         local recorded
         for recorded in "$TEST_STEPS"/*.recorded; do
@@ -3031,7 +3033,7 @@ toml_strings() {
 # The step `what` -- a run that counts no test failing it where $1 is 1,
 # and said as a skip otherwise, as `nothing` says why -- its cargo test
 # command the rest, `env` and its variables before it where it has them,
-# built and recorded: run with the driver's `programs record` as cargo's runner
+# built and recorded: run with the driver's `__programs record` as cargo's runner
 # (cargo_with_runner), which notes how cargo starts each program and starts
 # none. What cargo said begins the step's log; a build that failed is the
 # step's status, and a step whose command runs no cargo test of the form
@@ -3100,7 +3102,7 @@ test_step_record() {
     [ -n "$HOST_TRIPLE" ] || HOST_TRIPLE="$(cd "$REPO_ROOT" && rustc -vV 2>/dev/null | sed -n 's/^host: //p')"
     if [ -z "$HOST_TRIPLE" ]; then
         why="rustc -vV names no host"
-    elif ! cargo_with_runner "target.$HOST_TRIPLE.runner = [$(toml_strings "$TEST_PROGRAMS" programs record \
+    elif ! cargo_with_runner "target.$HOST_TRIPLE.runner = [$(toml_strings "$TEST_PROGRAMS" __programs record \
         "$TEST_STEPS/$step.recorded")]" "${started[@]}" >"$TEST_STEPS/$step.command"; then
         why="its command runs no cargo test: the word cargo, then +<toolchain> where it names one and cargo's"
         why+=" own options where it has them, then test; a command of another form would run its tests"
@@ -3168,7 +3170,7 @@ cargo_option_words() {
 # Whether the step `step` is recorded from the step `earlier`, the one
 # recorded before it whose command is this step's up to the arguments its
 # programs are handed: the programs `earlier` noted, as cargo would start
-# them handed this step's arguments (`cargo xtask programs again`), which
+# them handed this step's arguments (`cargo xtask __programs again`), which
 # refuses where one was not handed exactly `earlier`'s. Never from a step
 # that has run, nor from one whose record failed: a step waiting to run is
 # then recorded by a command of a step waiting too, which test_steps_clash
@@ -3177,7 +3179,7 @@ test_step_again() {
     local step="$1" earlier="$2"
     [ -n "$earlier" ] && [ "$(cat -- "$TEST_STEPS/$earlier.status")" -eq 0 ] \
         && [ ! -f "$TEST_STEPS/$earlier.done" ] \
-        && "$TEST_PROGRAMS" programs again "$TEST_STEPS/$earlier.recorded" "$TEST_STEPS/$earlier.handed" \
+        && "$TEST_PROGRAMS" __programs again "$TEST_STEPS/$earlier.recorded" "$TEST_STEPS/$earlier.handed" \
             "$TEST_STEPS/$step.recorded" "$TEST_STEPS/$step.handed" >"$TEST_STEPS/$step.log" 2>&1 \
         || return 1
     printf 'the programs of %s, recorded with this step'"'"'s arguments\n' "${TEST_STEP_NAMES[earlier]}" \
@@ -3211,11 +3213,11 @@ test_step_recorded() {
 
 # Each program of the step `step` given in its recording the target of its
 # crate cargo built it from, as the step's artifact messages say it
-# (`cargo xtask programs targets`, atomos_ci::programs::targets): the
+# (`cargo xtask __programs targets`, atomos_ci::programs::targets): the
 # target a failed test is judged by, by the lists' one identity of a test.
 # Fails, saying why, where they name no target of one.
 test_step_targets() {
-    "$TEST_PROGRAMS" programs targets "$TEST_STEPS/$1.recorded" "$TEST_STEPS/$1.messages"
+    "$TEST_PROGRAMS" __programs targets "$TEST_STEPS/$1.recorded" "$TEST_STEPS/$1.messages"
 }
 
 # Why a step is refused whose cargo ran doc tests, by what it said in `log`:
@@ -3799,12 +3801,12 @@ test_steps_waiting() {
 }
 
 # The steps of $@ whose programs start a binary built again since they were
-# recorded (`cargo xtask programs stale`), a number a line.
+# recorded (`cargo xtask __programs stale`), a number a line.
 test_steps_stale() {
     local step paths=()
     for step in "$@"; do paths+=("$TEST_STEPS/$step.recorded"); done
     [ $# -gt 0 ] || return 0
-    "$TEST_PROGRAMS" programs stale "${paths[@]}" | sed -n "s|^$TEST_STEPS/\([0-9]*\)\.recorded\$|\1|p"
+    "$TEST_PROGRAMS" __programs stale "${paths[@]}" | sed -n "s|^$TEST_STEPS/\([0-9]*\)\.recorded\$|\1|p"
 }
 
 # Where the build of the step `step` just recorded replaced a binary that
@@ -3891,9 +3893,9 @@ test_steps_run() {
         # programs it started, each of its own, when it is ended. It admits
         # each program from the run's jobserver too, which the driver hands
         # every job and every cargo draws on (atomos_ci::programs::pool).
-        timeout -k 60 "$backstop" "$TEST_PROGRAMS" programs run --jobs "$jobs" \
+        timeout -k 60 "$backstop" "$TEST_PROGRAMS" __programs run --jobs "$jobs" \
             --floor "$STEP_FLOOR" --ceiling "$STEP_UNMEASURED" --history "$(machine_program_times)" \
-            --times "$PROGRAM_TIMES" --tier "$TIER" --commit "$commit" --results "$TEST_STEPS" \
+            --timings "$PROGRAM_TIMES" --tier "$TIER" --commit "$commit" --results "$TEST_STEPS" \
             --machine-bound "$MACHINE_BOUND" --jobserver environment \
             <"$listed" 2>"$TEST_STEPS/runner.said" &
         local scheduler=$!
@@ -4107,7 +4109,7 @@ oracle_tests() {
     #
     # Nor does the word `pinned`: it says the group's programs are Debian's
     # as an image installs them, pinned in ci/oracles/packages.lock and laid
-    # out by `cargo xtask oracles lay` (decision 0077), which the group's
+    # out by `cargo xtask build oracles` (decision 0077), which the group's
     # tests lay over the machine's /usr and /etc in a namespace of their own
     # -- named to them in ATOMOS_ORACLES. Its tools are looked for there, and
     # one that is not there fails the group rather than skipping it: nothing
@@ -4153,7 +4155,7 @@ oracle_group_resolved() {
         *" pinned "*)
             if ! oracle_environment; then
                 fail "$crate oracle tests${only:+ ($only)}: the packages ci/oracles/packages.lock pins could not be laid out"
-                action "run \`cargo xtask oracles lay\` and read what it says"
+                action "run \`cargo xtask build oracles\` and read what it says"
                 return 1
             fi
             pinned=(env "ATOMOS_ORACLES=$ORACLE_ENVIRONMENT") ;;
@@ -4182,7 +4184,7 @@ oracle_group_resolved() {
     done
     if [ ${#missing[@]} -gt 0 ] && [ ${#pinned[@]} -gt 0 ]; then
         fail "$crate oracle tests${only:+ ($only)}: ${missing[*]} neither in the pinned environment nor installed"
-        action "name its package in ci/oracles/packages, and run \`cargo xtask oracles pin\`"
+        action "name its package in ci/oracles/packages, and run \`cargo xtask oracle update\`"
         return 1
     fi
     if [ ${#missing[@]} -gt 0 ]; then
@@ -4237,7 +4239,7 @@ oracle_group_resolved() {
 }
 
 # The environment of Debian's programs the pinned oracle groups ask
-# (decision 0077): laid out once a run by `cargo xtask oracles lay`, into the
+# (decision 0077): laid out once a run by `cargo xtask build oracles`, into the
 # target directory as cargo states it, and its directory kept in
 # ORACLE_ENVIRONMENT. Fails where it cannot be laid out -- the archive and
 # snapshot.debian.org both out of reach, a package not the one pinned.
@@ -4246,7 +4248,7 @@ oracle_environment() {
     [ -n "$ORACLE_ENVIRONMENT" ] && return 0
     local target laid
     target="$(target_directory)" || return 1
-    laid="$(cd "$REPO_ROOT" && env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask oracles lay)" \
+    laid="$(cd "$REPO_ROOT" && env CARGO_TARGET_DIR="$target" nice -n 19 cargo xtask build oracles)" \
         && [ -d "$laid" ] || return 1
     ORACLE_ENVIRONMENT="$laid"
 }
@@ -4370,9 +4372,9 @@ stage_affected() {
     local base since crates=() said
     # The change is everything since the last point that was tested: since
     # the change's base, as the driver's one resolver says it (`cargo xtask
-    # base`, CONTRIBUTING §10) -- the commit the run handed, checked, or the
+    # base show`, CONTRIBUTING §10) -- the commit the run handed, checked, or the
     # empty tree where nothing is before. None is no base, and fails.
-    if ! said="$("$ATOMOS_CI_DRIVER" base "$REPO_ROOT")"; then
+    if ! said="$("$ATOMOS_CI_DRIVER" base show --repository "$REPO_ROOT")"; then
         fail "affected tests: the change has no base to compare with, as said above"
         return 1
     fi
@@ -4417,7 +4419,7 @@ stage_affected() {
 # every crate where none is, recorded among the steps of the open batch and
 # run beside them (decision 0144): a crate's targets one step, built once
 # with the features they need. Which they are is the driver's, from cargo
-# metadata and each test file's head (`cargo xtask suites network`,
+# metadata and each test file's head (`cargo xtask __suites network`,
 # atomos_ci::suites) -- never a list here, so that a target added is run
 # without a word written anywhere else (roadmap M0.256). A step that runs no
 # test fails: a harness = false target says libtest's summary line. Where
@@ -4429,15 +4431,15 @@ stage_affected() {
 # stage lays the corpus first (pdf_corpus_laid), and the crate's step is
 # handed its place and runs in a network of its own, as every other test
 # does, so that a read past the laid store fails where it is made. Which
-# crates read it is the driver's too (`cargo xtask pdf-corpus readers`);
+# crates read it is the driver's too (`cargo xtask __corpus list`);
 # where it cannot say them, the suite fails as where it cannot say the
 # targets. A corpus that cannot be laid fails the step's crate by name, the
 # lay saying why.
 network_steps() {
     local listing words target
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites network "$@")"; then
+    if ! listing="$("$ATOMOS_CI_DRIVER" __suites network "$@")"; then
         fail "the network's test targets could not be read; the driver said why above"
-        action "cargo xtask suites network says why"
+        action "cargo xtask __suites network says why"
         return 1
     fi
     local reachable=1 host
@@ -4447,9 +4449,9 @@ network_steps() {
         break
     done
     local readers=() listed
-    if ! listed="$("$ATOMOS_CI_DRIVER" pdf-corpus readers)"; then
+    if ! listed="$("$ATOMOS_CI_DRIVER" __corpus list)"; then
         fail "the crates whose tests read the PDF corpus could not be read; the driver said why above"
-        action "cargo xtask pdf-corpus readers says why"
+        action "cargo xtask __corpus list says why"
         return 1
     fi
     [ -z "$listed" ] || mapfile -t readers <<<"$listed"
@@ -4466,7 +4468,7 @@ network_steps() {
         if in_list "${words[0]}" "${readers[@]}"; then
             if ! pdf_corpus_laid; then
                 fail "${words[0]}'s tests over the network: the PDF corpus they read could not be laid"
-                action "run \`cargo xtask pdf-lab lay${TIER:+ --tier $TIER}\` and read what it says"
+                action "run \`cargo xtask setup corpus${TIER:+ --tier $TIER}\` and read what it says"
                 continue
             fi
             network=()
@@ -4480,7 +4482,7 @@ network_steps() {
 # The PDF corpus the corpus gates read (the parse-level and the
 # interpretation gate), laid once a run before the first of their steps
 # by the driver's job of its own name (atomos_ci::pdf_corpus), which runs
-# `cargo xtask pdf-lab lay` within a deadline of its own and writes its time
+# `cargo xtask setup corpus` within a deadline of its own and writes its time
 # down unjudged: the files of the run's tier, each fetched once by its
 # SHA-256 into the store in the target directory as cargo states it, the lay
 # saying where it stands while it is slow; the store's place kept in
@@ -4490,7 +4492,7 @@ PDF_CORPUS=""
 pdf_corpus_laid() {
     [ -n "$PDF_CORPUS" ] && return 0
     local laid
-    laid="$(cd "$REPO_ROOT" && nice -n 19 "$ATOMOS_CI_DRIVER" pdf-corpus lay \
+    laid="$(cd "$REPO_ROOT" && nice -n 19 "$ATOMOS_CI_DRIVER" __corpus lay \
         "$TIMES/pdf-corpus.tsv" "$KEPT" ${TIER:+"$TIER"})" \
         && [ -d "$laid" ] || return 1
     PDF_CORPUS="$laid"
@@ -4501,14 +4503,14 @@ pdf_corpus_laid() {
 # compiles within a crate's library or programs -- atomos-wayland's harness
 # -- of the crates named, or of every crate where none is, a step a set of
 # features, built with them and run beside the others. Which they are is
-# the driver's, from each crate's module graph (`cargo xtask suites
+# the driver's, from each crate's module graph (`cargo xtask __suites
 # feature-gated`, atomos_ci::suites). Fails, saying why, where the driver
 # cannot say them.
 feature_gated_steps() {
     local listing words
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites feature-gated "$@")"; then
+    if ! listing="$("$ATOMOS_CI_DRIVER" __suites feature-gated "$@")"; then
         fail "the feature-gated tests could not be read; the driver said why above"
-        action "cargo xtask suites feature-gated says why"
+        action "cargo xtask __suites feature-gated says why"
         return 1
     fi
     while IFS=$'\t' read -r -a words; do
@@ -4520,7 +4522,7 @@ feature_gated_steps() {
 
 # The performance of atomos, the release before and the candidate measured
 # in turn on this machine (roadmap M15.49, decision 0059's stage 3): `cargo
-# xtask bench` over every scenario, the candidate this checkout -- its
+# xtask scenario verify` over every scenario, the candidate this checkout -- its
 # programs built as the effect stage builds them -- and the version before
 # `main`, the last release, and nothing else: each scenario is judged by
 # its row of the candidate's ci/budgets.tsv, and a slowdown the candidate
@@ -4530,7 +4532,7 @@ feature_gated_steps() {
 # disk, sharing its objects -- outside it, as cargo reads the configuration
 # of every directory above the one it runs in, and this tree's must not
 # build the version before -- and its programs built there by its own
-# `cargo xtask release programs` into its own target, as it was released;
+# `cargo xtask build programs` into its own target, as it was released;
 # removed when the bench is done. The runs, their logs, timelines and the
 # verdicts go to target/bench/run. A scenario slower in processor time
 # beyond its least change and its accepted factor, measured again and
@@ -4542,6 +4544,18 @@ feature_gated_steps() {
 # one blocked or measured and not judged -- is a skip, by a cause of a fixed
 # set (docs/ci.md): a skip no row of ci/skips-allowed.tsv allows holds main,
 # and each row is the owner's to consent to (Q-322).
+# Whether the checkout in the working directory builds the programs a
+# release ships by the one entry point, `cargo xtask build programs`, read
+# from its own driver's help (decision 0285, roadmap M3.221): status 0 where
+# it does, 3 where its driver has no such command -- none at all, or one
+# from before the grammar, whose release is not compared (M3.221, Left).
+release_entry() {
+    local help
+    if ! help="$(cargo xtask build --help 2>/dev/null)" || ! grep -q '^ *programs ' <<<"$help"; then
+        return 3
+    fi
+}
+
 stage_bench() {
     if ! have_workspace; then skip "bench: no workspace yet"; return; fi
     local commit before run="$REPO_ROOT/target/bench/run" status=0 scenario cause
@@ -4562,16 +4576,15 @@ stage_bench() {
     fi
     # Its own way of building, in a subshell: its own driver, by cargo in
     # its checkout, its checkout their REPO_ROOT, its own target. A version
-    # whose driver's help names no `release programs` -- no `cargo xtask` at
-    # all, or a driver without the entry point -- has no entry point
-    # (status 3); status 1 is a build that failed.
+    # whose driver names no entry point (release_entry) -- no `cargo xtask` at
+    # all, or a driver without one -- has status 3; status 1 is a build that
+    # failed.
     local built=0
     ( REPO_ROOT="$before/checkout"; unset CARGO_TARGET_DIR; cd "$REPO_ROOT" || exit 1
-      help="$(cargo xtask help 2>/dev/null)" || exit 3
-      grep -q '^ *release programs ' <<<"$help" || exit 3
-      release_built "bench: the version before, main" cargo xtask ) || built=$?
+      release_entry || exit 3
+      release_built "bench: the version before, main" cargo xtask build programs ) || built=$?
     if [ "$built" -eq 3 ]; then
-        skip "bench: not compared: the last release, main, has no cargo xtask release programs to be built as it was released by"
+        skip "bench: not compared: the last release, main, has no cargo xtask entry point to be built as it was released by"
         rm -rf "$before"
         return
     elif [ "$built" -ne 0 ]; then
@@ -4580,8 +4593,8 @@ stage_bench() {
         return
     fi
     rm -rf "$run"
-    cargo xtask bench --before "$before/checkout" --candidate "$REPO_ROOT" --into "$run" \
-        --base "$commit" || status=$?
+    cargo xtask scenario verify --before "$before/checkout" --candidate "$REPO_ROOT" \
+        --into "$run" --base "$commit" || status=$?
     rm -rf "$before"
     if [ -f "$run/left-out.tsv" ]; then
         while IFS=$'\t' read -r scenario cause; do
@@ -4977,7 +4990,7 @@ coverage_linked() {
 # The feature-gated units' tests measured into the run coverage_measure made
 # (CONTRIBUTING §10, "A feature that gates tests runs them in a named stage",
 # and §7: their lines are held to 100 % as every other line is): each unit
-# `cargo xtask suites feature-gated` lists -- a crate, the product's features
+# `cargo xtask __suites feature-gated` lists -- a crate, the product's features
 # that compile tests within it, and what of it holds them -- built in the
 # same build directory $3 with its features, its programs linked beside the
 # workspace's in the run's directory $4 (coverage_linked), and its tests run
@@ -4988,7 +5001,7 @@ coverage_measure_features() {
     local step="$1" workspace="$2" build="$3" run="$4"
     shift 4
     local listing
-    if ! listing="$(cd -- "$workspace" && "$ATOMOS_CI_DRIVER" suites feature-gated)"; then
+    if ! listing="$(cd -- "$workspace" && "$ATOMOS_CI_DRIVER" __suites feature-gated)"; then
         printf 'the feature-gated tests could not be read; the driver said why above\n'
         return 1
     fi
@@ -5070,7 +5083,7 @@ coverage_report() {
 }
 
 # The profiles of the run in the directory $1 settled before the run is
-# reported (`cargo xtask conservation`, atomos_ci::conservation,
+# reported (`cargo xtask __conservation`, atomos_ci::conservation,
 # measurements 0180 and 0243): each read as its process's alone, each
 # function's regions counted from that process's counters by its program's
 # mapping, and a function with a region below zero -- one the process never
@@ -5093,7 +5106,7 @@ coverage_report() {
 # programs itself; its breakers are its own tests.
 coverage_settle() {
     local said line
-    if ! said="$("$ATOMOS_CI_DRIVER" conservation "$1" 2>&1)"; then
+    if ! said="$("$ATOMOS_CI_DRIVER" __conservation "$1" 2>&1)"; then
         fail "the coverage run's profiles could not be settled: ${said:-the driver said nothing} (§7)"
         return 1
     fi
@@ -5254,7 +5267,7 @@ coverage_breaker_source() {
 # machines' only adds what they ran.
 #
 # The programs are the release's, built by the one entry point as it builds
-# them (`cargo xtask release programs --measured`) -- its set, its profiles,
+# them (`cargo xtask build programs --measured`) -- its set, its profiles,
 # its statement of the revision -- with the measurement's flags, and
 # without the release's remapping of source paths, which would name every
 # line where no checkout is. Under the build directory's release/, beside
@@ -5308,10 +5321,10 @@ coverage_machines() {
         "/usr/sbin/debugfs:e2fsprogs' debugfs, to read the counters off a machine's share" || return 1
 
     # Each acceptance target's features, as the effect stage builds it with
-    # them (`cargo xtask suites effect`).
+    # them (`cargo xtask __suites effect`).
     local listing crate features name
     local -A gated=()
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites effect)"; then
+    if ! listing="$("$ATOMOS_CI_DRIVER" __suites effect)"; then
         fail "the machines' coverage: the acceptance test targets could not be read; the driver said why above"
         return 1
     fi
@@ -5348,17 +5361,17 @@ coverage_machines() {
         # The run's own driver, built already: a `cargo xtask` here would
         # build the driver anew for measuring.
         LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" \
-            "$ATOMOS_CI_DRIVER" release programs --measured --target-dir "$build" \
+            "$ATOMOS_CI_DRIVER" build programs --measured --target "$build" \
             --messages "$machines/programs.json" || exit
         # The programs no image carries and the tools that a machine's test
         # runs, as the effect stage builds them -- by the one entry point, in
         # cargo builds of their own, one a profile, after the release's
-        # (`release programs --tested`) --, built for measuring too, where
+        # (`build programs --tested`) --, built for measuring too, where
         # the tests take them from. A unit that runs one is told the share
         # and its counters are read back; a tool a test runs over SSH is told
         # none, and counts nothing (atomos_engine::measured).
         LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" \
-            "$ATOMOS_CI_DRIVER" release programs --measured --tested --target-dir "$build" \
+            "$ATOMOS_CI_DRIVER" build programs --measured --tested --target "$build" \
             --messages "$machines/programs.json" || exit
         for target in "${order[@]}"; do
             cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "${gated[$target]}" --no-run \
@@ -5406,7 +5419,7 @@ coverage_machines() {
     # them, not the effect stage's -- as run_acceptance warms its own, and
     # held to at the end: a test's recipes are served only. The warming's
     # own counters count apart, as the build's do (coverage_measure).
-    if ! LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" "$ATOMOS_CI_DRIVER" recipes warm \
+    if ! LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" "$ATOMOS_CI_DRIVER" __recipes warm \
         "$build/release/atomos" "$REPO_ROOT/examples" "$build/tmp" "$TIMES/recipes-machines.tsv" "$KEPT"; then
         fail "the machines' coverage: the recipes its tests build from could not be built before them (above)"
         return 1
@@ -5480,7 +5493,7 @@ coverage_machines() {
             fi
         done <<<"$programs"
     done
-    if ! "$ATOMOS_CI_DRIVER" recipes held "$build/tmp"; then
+    if ! "$ATOMOS_CI_DRIVER" __recipes held "$build/tmp"; then
         fail "the machines' coverage: a test built a recipe the warming had not (above)"
         failed=$((failed + 1))
     fi
@@ -5491,13 +5504,13 @@ coverage_machines() {
 
 # Every record of LLVM's on the shares under $1 -- a machine's each, as
 # atomos_testkit::measured makes them -- copied into the run's directory $2,
-# named for its share, and the shares removed (`cargo xtask shares`,
+# named for its share, and the shares removed (`cargo xtask __shares`,
 # atomos_ci::shares): each read whole, of the length its share states, one
 # of no bytes too, which a process ended before its runtime's first write
 # leaves, for coverage_settle to judge (measurement 0180, §7).
 coverage_shares_read() {
     local said
-    if ! said="$("$ATOMOS_CI_DRIVER" shares "$1" "$2" 2>&1)"; then
+    if ! said="$("$ATOMOS_CI_DRIVER" __shares "$1" "$2" 2>&1)"; then
         fail "the machines' coverage: ${said:-the driver said nothing}"
         return 1
     fi
@@ -5718,7 +5731,7 @@ stage_coverage() {
     # whole tree in the release tier and where the stage is named alone --
     # ATOMOS_COVERAGE_SCOPE names either. The passes of the tests
     # ci/obsolete.tsv leaves out join it by ATOMOS_COVERAGE_LEFT_OUT.
-    if ! said="$(cd "$REPO_ROOT" && ATOMOS_COVERAGE_LEFT_OUT="$lcov.passes" "$ATOMOS_CI_DRIVER" coverage "$reports" "$ran")"; then
+    if ! said="$(cd "$REPO_ROOT" && ATOMOS_COVERAGE_LEFT_OUT="$lcov.passes" "$ATOMOS_CI_DRIVER" __coverage "$reports" "$ran")"; then
         # A judging that ended by an error judged nothing, whatever it said.
         fail "the driver's coverage ended by an error, and the coverage was not judged (§7)"
     fi
@@ -5729,7 +5742,7 @@ stage_coverage() {
         case "$kind" in
             FAIL)
                 fail "$text (§7)"
-                action "cover the lines -- a list is lowered, never raised; cargo xtask ci coverage --write-gaps writes what was measured" ;;
+                action "cover the lines -- a list is lowered, never raised; cargo xtask build coverage-gaps writes what was measured" ;;
             NOTE) note "$text" ;;
         esac
     done <<<"$said"
@@ -6016,21 +6029,21 @@ machine_host_ready() {
 }
 
 # The programs a release ships, built the way they ship into the checkout's
-# target/release by the one entry point (`cargo xtask release programs`,
+# target/release by the one entry point (`cargo xtask build programs`,
 # decision 0318) -- with the atomos Desktop's tree and the atomos Manual
 # beside them -- and the bill of each program's crates laid as a release
 # lays it: what the effect stage's acceptance tests start, and the candidate
 # the bench measures. `who` is the stage that asks, which says what failed;
-# the words after it are the checkout's driver, the run's own where none is
-# named (the bench names the version before's own, `cargo xtask`). Status 1
-# where anything did.
+# the words after it are the checkout's entry point, the run's own driver's
+# `build programs` where none is named (the bench names the version before's
+# own, `cargo xtask build programs`). Status 1 where anything did.
 release_built() {
     local who="$1"
     shift
     local -a driver=("$@")
-    [ ${#driver[@]} -gt 0 ] || driver=("$ATOMOS_CI_DRIVER")
+    [ ${#driver[@]} -gt 0 ] || driver=("$ATOMOS_CI_DRIVER" build programs)
     if ! cargo_step "the programs a release ships, the way they ship" cargo \
-         "${driver[@]}" release programs --target-dir "$REPO_ROOT/target"; then
+         "${driver[@]}" --target "$REPO_ROOT/target"; then
         return 1
     fi
     # And every list a release lays beside them, as a release lays it
@@ -6053,16 +6066,16 @@ stage_effect() {
     if ! have_workspace; then skip "L3-L4 tests: no workspace yet"; return; fi
     # The acceptance tests are the test targets gated on the qemu feature,
     # and nothing else (§5d rule 33): the driver's, from cargo metadata and
-    # each test file's head (`cargo xtask suites effect`, atomos_ci::suites),
+    # each test file's head (`cargo xtask __suites effect`, atomos_ci::suites),
     # a line a target -- its crate, the features it is built with, its name.
     # Running the whole workspace here instead would report "acceptance
     # tests passed" on the strength of unit tests that the `unit` stage has
     # already run -- a green line for work that did not happen, which is the
     # one thing §10 is about.
     local targets=() listing
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites effect)"; then
+    if ! listing="$("$ATOMOS_CI_DRIVER" __suites effect)"; then
         fail "L3-L4 tests: the acceptance test targets could not be read; the driver said why above"
-        action "cargo xtask suites effect says why"
+        action "cargo xtask __suites effect says why"
         return 1
     fi
     [ -n "$listing" ] && mapfile -t targets <<<"$listing"
@@ -6075,7 +6088,7 @@ stage_effect() {
     # The programs a release ships, built here rather than from inside a
     # test: a cargo build nested in a cargo test waits on the outer run's
     # lock on the target directory, which made the acceptance tests pass most
-    # of the time. Every one, from the one set (`cargo xtask release
+    # of the time. Every one, from the one set (`cargo xtask build
     # programs`, decision 0318): what the test images carry -- atomos-init,
     # atomos-testd, the keyring, the pools' and the updates' programs and the
     # rest -- and atomos itself, which a guest runs to write an image onto a
@@ -6096,7 +6109,7 @@ stage_effect() {
     # them. A test takes one only through the table
     # (atomos_testkit::measured::program), which names one built for no test.
     if ! cargo_step "the programs no image carries and the tools that a machine's test runs, as they would ship" cargo \
-         "$ATOMOS_CI_DRIVER" release programs --tested --target-dir "$REPO_ROOT/target"; then
+         "$ATOMOS_CI_DRIVER" build programs --tested --target "$REPO_ROOT/target"; then
         return
     fi
     local tested package profile directory
@@ -6146,7 +6159,7 @@ stage_effect() {
     # (crates/atomos-ci/src/recipes.rs).
     if [ "$archive_reachable" -eq 0 ]; then
         skip "L3-L4: the recipes job builds from the archive, and deb.debian.org is not reachable"
-    elif ! "$ATOMOS_CI_DRIVER" recipes warm "$REPO_ROOT/target/release/atomos" "$REPO_ROOT/examples" "$REPO_ROOT/target/tmp" "$TIMES/recipes.tsv" "$KEPT"; then
+    elif ! "$ATOMOS_CI_DRIVER" __recipes warm "$REPO_ROOT/target/release/atomos" "$REPO_ROOT/examples" "$REPO_ROOT/target/tmp" "$TIMES/recipes.tsv" "$KEPT"; then
         fail "L3-L4 tests: the recipes they build from could not be built before them (above)"
         return
     fi
@@ -6184,12 +6197,12 @@ stage_effect() {
     done
     if [ "$archive_reachable" -eq 0 ]; then
         skip "L3-L4: the store of recipes is held to the recipes job's only where it ran, and deb.debian.org is not reachable"
-    elif ! "$ATOMOS_CI_DRIVER" recipes held "$REPO_ROOT/target/tmp"; then
+    elif ! "$ATOMOS_CI_DRIVER" __recipes held "$REPO_ROOT/target/tmp"; then
         fail "L3-L4 tests: a test built a recipe the recipes job had not (above)"
     fi
     # The claims the tests' machines answered, which each test's record
     # keeps passed or failed (roadmap M0.268), are not yet judged here:
-    # `cargo xtask claims counted` reads them from the test daemons'
+    # `cargo xtask __claims counted` reads them from the test daemons'
     # transcripts, which the kernel's messages cannot tear, and the stage
     # calls it once a whole effect run's records have been read by it
     # (roadmap M0.268, Left). A check does not land before what it needs.
@@ -6200,7 +6213,7 @@ stage_effect() {
 # sixteen, seven per cent more work for six minutes less (measurement 0076)
 # -- or as many as ATOMOS_ACCEPTANCE_JOBS says: a cap on their number, never
 # on their memory. Their memory is the driver's to count (`cargo xtask
-# acceptance`, atomos_ci::admission, Q-288): each machine by all it is given
+# __acceptance`, atomos_ci::admission, Q-288): each machine by all it is given
 # and its QEMU's own, reserved before it starts, in the room the run's own
 # control group and the host leave it, which the driver reads itself as the
 # run starts and the host's free memory again at every grant.
@@ -6252,7 +6265,7 @@ sample_beside() {
 
 # How long each of the rest may run, by the times kept in `file`: the CI's
 # one deadline rule (decision 0144, point 4), the driver's own
-# (atomos_ci::deadline, asked as `cargo xtask deadlines`) -- three times the
+# (atomos_ci::deadline, asked as `cargo xtask __deadlines`) -- three times the
 # most it took in its last five runs in the tier that came out one of
 # `counted` (a list, a space between), `floor` at the least, and
 # `unmeasured` where none did, past which it is taken for hung; a run
@@ -6263,7 +6276,7 @@ deadlines_of() {
     local file="$1" floor="$2" unmeasured="$3" counted="$4"
     shift 4
     [ -f "$file" ] || file=/dev/null
-    printf '%s\n' "$@" | "$ATOMOS_CI_DRIVER" deadlines "$file" "$KEPT" "$floor" "$unmeasured" "$counted"
+    printf '%s\n' "$@" | "$ATOMOS_CI_DRIVER" __deadlines --history "$file" --tier "$KEPT" --floor "$floor" --unmeasured "$unmeasured" --counted "$counted"
 }
 
 # Whether a scope of the person's own bounds a program's memory, asked in
@@ -6357,7 +6370,7 @@ delegated_scope() {
 
 # `tests`, in order, run in `dir` by `binary` with what each said in
 # `results`, each to its deadline by the times kept in `history`, by the
-# driver (`cargo xtask acceptance`, atomos_ci::admission): ACCEPTANCE_JOBS
+# driver (`cargo xtask __acceptance`, atomos_ci::admission): ACCEPTANCE_JOBS
 # at a time at most, and only as many as the run's room holds, which the
 # driver reads from the run's own control group and the host
 # (atomos_ci::admission::room) -- each test admitted by the most it held or
@@ -6370,7 +6383,7 @@ delegated_scope() {
 # ignored ones, a measurement's, and run as such.
 #
 # Where the user has a service manager, the run is one scope of it,
-# delegated, and its tree laid there by the driver (`cargo xtask
+# delegated, and its tree laid there by the driver (`cargo xtask setup
 # control-groups`, atomos_ci::control_groups): every test, with the machines
 # it boots itself through atomos-testkit, in a group of its own under
 # tests/, born there, and the programs it runs to their end -- its image
@@ -6446,7 +6459,7 @@ run_acceptance() {
         # Named outside the command's substitution, whose own shell
         # $BASHPID would be there.
         runner="$BASHPID"
-        laid_in="$("$ATOMOS_CI_DRIVER" control-groups lay "$runner" "$processors")" \
+        laid_in="$("$ATOMOS_CI_DRIVER" setup control-groups --shell "$runner" --processors "$processors")" \
             || exit "$UNLAID"
         admitted "$laid_in" "$dir" "$binary" "$results" "$memory" "$ignored" \
             <<<"$deadlines" >"$most" || exit "$UNRUN"
@@ -6474,13 +6487,13 @@ UNLAID=70
 UNRUN=71
 
 # The driver's run of the tests whose deadlines and names are on standard
-# input (`cargo xtask acceptance`): in the scope laid at $1, or in none
+# input (`cargo xtask __acceptance`): in the scope laid at $1, or in none
 # where it is `-`, in the crate's directory $2, by the test program $3,
 # what each said in $4, each admitted by the memory kept in $5, ignored
 # ones where $6 is `--ignored`. It answers the most that ran at once.
 admitted() {
     local laid="$1" dir="$2" binary="$3" results="$4" memory="$5" ignored="$6"
-    ATOMOS_TIER="$TIER" "$ATOMOS_CI_DRIVER" acceptance "$memory" "$KEPT" "$ACCEPTANCE_JOBS" \
+    ATOMOS_TIER="$TIER" "$ATOMOS_CI_DRIVER" __acceptance "$memory" "$KEPT" "$ACCEPTANCE_JOBS" \
         "$laid" "$dir" "$binary" "$results" ${ignored:+"$ignored"}
 }
 
@@ -6490,7 +6503,7 @@ admitted() {
 # listing carries in was taken for passed (§5d rule 33) -- or, with
 # `--ignored` as $2, the ignored ones alone, which the measurements stage
 # runs with --ignored, and with `--module <module>` after it, those of the
-# module alone. Which they are is the driver's (`cargo xtask gating`), the
+# module alone. Which they are is the driver's (`cargo xtask __gating`), the
 # one reading of a program's listing, which is handed every argument after
 # the program; one that cannot be read or made fails, and so does a module
 # that holds none, never a run of no tests. Listed told the tier, as each
@@ -6501,7 +6514,7 @@ tests_to_run() {
     ignored="$(mktemp)" || return 1
     if ATOMOS_TIER="$TIER" "$1" --list --ignored --format terse >"$ignored" 2>/dev/null; then
         ATOMOS_TIER="$TIER" "$1" --list --format terse 2>/dev/null \
-            | "$ATOMOS_CI_DRIVER" gating "${@:2}" "$ignored"
+            | "$ATOMOS_CI_DRIVER" __gating "${@:2}" "$ignored"
         listed="${PIPESTATUS[0]}" gated="${PIPESTATUS[1]}"
     fi
     rm -f "$ignored"
@@ -6521,7 +6534,7 @@ acceptance_tests() {
         fail "$what: $crate is no crate of the workspace"
         return 1
     fi
-    # Built with the features its gate names, $3 (`cargo xtask suites
+    # Built with the features its gate names, $3 (`cargo xtask __suites
     # effect`): `qemu`, so that the mechanism stage does not try to boot
     # anything, and `network` too where the tests fetch what they boot from
     # Debian's archive (atomos-testkit, trixie's own kernel, busybox and
@@ -6563,7 +6576,7 @@ acceptance_tests() {
         note "$what: none of its tests is the $TIER tier's"
         return 0
     fi
-    # One part of the stage (`cargo xtask ci --part <index>/<count>
+    # One part of the stage (`cargo xtask publish --part <index>/<count>
     # effect`): the driver divides the target's tests by the tree's measured
     # times, the same on every machine, checks that each is in one part,
     # writes the whole division beside the job for the run's events, and
@@ -6571,7 +6584,7 @@ acceptance_tests() {
     # the part ran is written beside it below, for the verdict to hold to
     # the part's share.
     if [ -n "${ATOMOS_CI_PART:-}" ]; then
-        if ! listing="$(printf '%s\n' "${tests[@]}" | "$ATOMOS_CI_DRIVER" parts select \
+        if ! listing="$(printf '%s\n' "${tests[@]}" | "$ATOMOS_CI_DRIVER" __parts select \
             "$ATOMOS_CI_PART" "$crate/$name" "$REPO_ROOT/ci/effect-times.tsv")"; then
             fail "$what: its tests could not be divided into parts; the driver said why above"
             return 1
@@ -6580,7 +6593,7 @@ acceptance_tests() {
         [ -n "$listing" ] && mapfile -t tests <<<"$listing"
         if [ ${#tests[@]} -eq 0 ]; then
             note "$what: none of its tests is part $ATOMOS_CI_PART's"
-            "$ATOMOS_CI_DRIVER" parts ran "$crate/$name" </dev/null || return 1
+            "$ATOMOS_CI_DRIVER" __parts ran "$crate/$name" </dev/null || return 1
             return 0
         fi
     fi
@@ -6690,13 +6703,13 @@ acceptance_tests() {
         for test in "${tests[@]}"; do
             [ -f "$results/$test.done" ] && finished+=("$test")
         done
-        if ! printf '%s\n' "${finished[@]}" | "$ATOMOS_CI_DRIVER" parts ran "$crate/$name"; then
+        if ! printf '%s\n' "${finished[@]}" | "$ATOMOS_CI_DRIVER" __parts ran "$crate/$name"; then
             fail "$what: the tests it ran could not be written for the verdict; the driver said why above"
             failed=$((failed + 1))
         fi
     fi
     # Each time held to the test's own on this machine (Q-269, Q-286):
-    # judged by the driver's judge (`cargo xtask judge`, decision 0200)
+    # judged by the driver's judge (`cargo xtask validate times`, decision 0200)
     # before the run is kept, which says how it is kept. A test more than
     # twice its level is run again at once, on the same tree, and fails
     # where it is so again (acceptance_again); above its level, or with its
@@ -6711,8 +6724,8 @@ acceptance_tests() {
         # A judge that could not judge is a failure, not a run with no
         # verdict: its times would be kept unjudged.
         if ! verdicts="$(printf '%s\n' "${asked[@]}" \
-            | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" "${ATOMOS_CI_TREE:--}" \
-                "$records" "$TIMES/phases-$crate-$name.tsv")"; then
+            | "$ATOMOS_CI_DRIVER" validate times --history "$history" --tier "$KEPT" --tree "${ATOMOS_CI_TREE:--}" \
+                --records "$records" --phases "$TIMES/phases-$crate-$name.tsv")"; then
             fail "$what: the tests' times could not be judged"
             failed=$((failed + 1))
             verdicts=""
@@ -6810,7 +6823,7 @@ acceptance_again() {
         asked+=("$key $seconds $([ "$status" -eq 0 ] && echo ok || echo failed)")
     done
     if [ ${#asked[@]} -gt 0 ] && ! verdicts="$(printf '%s\n' "${asked[@]}" \
-        | "$ATOMOS_CI_DRIVER" judge "$history" "$KEPT" "${ATOMOS_CI_TREE:--}")"; then
+        | "$ATOMOS_CI_DRIVER" validate times --history "$history" --tier "$KEPT" --tree "${ATOMOS_CI_TREE:--}")"; then
         fail "$what: the times of the tests run again could not be judged"
         failed=$((failed + 1))
         verdicts=""
@@ -6869,18 +6882,18 @@ stage_measurements() {
     if ! have_workspace; then skip "the measurements: no workspace yet"; return; fi
     machine_host_ready "the measurements" || return
     if ! cargo_step "the programs a release ships, the way they ship" cargo \
-         "$ATOMOS_CI_DRIVER" release programs --target-dir "$REPO_ROOT/target"; then
+         "$ATOMOS_CI_DRIVER" build programs --target "$REPO_ROOT/target"; then
         return
     fi
     # The targets the measurements' feature runs (§5d rule 33): the driver's,
-    # from cargo metadata (`cargo xtask suites measurements`), a line a
+    # from cargo metadata (`cargo xtask __suites measurements`), a line a
     # crate -- the crate, its feature, the targets it turns on that hold
     # the module real_world -- each run here and nowhere else
     # (crates/atomos-ci/tests/checks.rs holds that).
     local listing words crate directory feature name built binary what failed=0
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites measurements)"; then
+    if ! listing="$("$ATOMOS_CI_DRIVER" __suites measurements)"; then
         fail "the measurements: their targets could not be read; the driver said why above"
-        action "cargo xtask suites measurements says why"
+        action "cargo xtask __suites measurements says why"
         return 1
     fi
     if [ -z "$listing" ]; then
@@ -7112,7 +7125,7 @@ fi
 # The driver's environment, which a run by hand does not have.
 if [ -z "$TIMES" ] || [ -z "$KEPT" ] || [ -z "$TIER" ] || [ -z "${ATOMOS_CI_SKIPS:-}" ] \
     || [ -z "${ATOMOS_CI_DRIVER:-}" ]; then
-    printf 'ci/legacy.sh runs the stages the CI driver plans; run `cargo xtask ci` or ci/run-all.sh\n' >&2
+    printf 'ci/legacy.sh runs the stages the CI driver plans; run `cargo xtask validate`, `test` or `publish`\n' >&2
     exit 3
 fi
 if [ $# -lt 1 ] || ! is_stage "$1"; then

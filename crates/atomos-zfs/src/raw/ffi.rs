@@ -6,11 +6,11 @@
 // from the headers this component of the project's sysroot lays, held
 // to its pin by atomos-sysroot, and its pin's SHA-256:
 // openzfs 2.4.5, usr/include/libzfs usr/include/libspl
-// 0a636feae01e1a220b88124d141fa60e66e0a911cf4476fff34f93aba885b4b3
+// 7b0b8eb65040cc12cd433c2b97c4fa314da8b46d435fe7e0b6898362481dc55a
 //
-// Do not edit: change bindings.list or bindings.h and run `cargo xtask binding atomos-zfs`
-// (atomos-ci's binding), which does all that follows. In this crate's
-// directory, it runs
+// Do not edit: change bindings.list or bindings.h and run
+// `cargo xtask build binding atomos-zfs` (atomos-ci's binding), which does
+// all that follows. In this crate's directory, it runs
 //
 //   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \
 //     --rust-edition 2024 \

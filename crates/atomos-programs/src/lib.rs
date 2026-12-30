@@ -57,15 +57,17 @@
 //! names the unit systemd has.
 //!
 //! **Every program is built by one command** ([`BUILT_BY`], decision
-//! 0318), and the words it takes are read by one reader
-//! ([`built_by::read`]): the CI's driver's, which runs it, and the
-//! README's test, which holds every such command to it. What it lays beside
+//! 0318), and the words it takes are declared once ([`built_by::FLAGS`])
+//! and read by the one reader of command lines: in the CI's driver, which
+//! runs it, and in the README's test, which holds every such command to it
+//! ([`built_by::read`]). What it lays beside
 //! the programs is named once too ([`DESKTOP`], [`MANUAL`]): for the driver
 //! that lays it and for `atomos`, which reads it.
 //!
-//! The crate depends on nothing but the namespace, a leaf on nothing, which
-//! an app's identifier in the table is built from (decision 0319), so that
-//! every program may link it -- the
+//! The crate depends on nothing but two leaves: the namespace, on nothing,
+//! which an app's identifier in the table is built from (decision 0319),
+//! and the one reader of command lines, on thiserror alone, by which the
+//! build's words are read -- so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
 //! combined into a GPL work).
 
@@ -311,7 +313,7 @@ pub struct Program {
 /// be resolved with other features than the release's (CONTRIBUTING §5,
 /// "One build for every image"). The CI's driver holds that it is its own
 /// task's command line.
-pub const BUILT_BY: &str = "cargo xtask release programs";
+pub const BUILT_BY: &str = "cargo xtask build programs";
 
 /// The directory of the target's `release` the one build of the programs
 /// ([`BUILT_BY`]) gathers the atomos Desktop's tree into, and the one

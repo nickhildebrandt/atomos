@@ -1801,7 +1801,7 @@ fn fcitx5_started(
     assert!(
         environment.join("usr/bin/fcitx5").is_file(),
         "fcitx5 is not in the pinned environment {}: name its package in \
-         ci/oracles/packages, and run `cargo xtask oracles pin`",
+         ci/oracles/packages, and run `cargo xtask oracle update`",
         environment.display()
     );
     std::fs::create_dir_all(home.join("config/fcitx5")).expect("its configuration");

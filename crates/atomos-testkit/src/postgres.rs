@@ -121,7 +121,7 @@ impl Postgres {
             assert!(
                 pinned.is_file(),
                 "{} is not in the pinned environment: name postgresql-17 in ci/oracles/packages, \
-                 and run `cargo xtask oracles pin`",
+                 and run `cargo xtask oracle update`",
                 pinned.display()
             );
         }

@@ -28,7 +28,7 @@ by the one crate whose code follows it (the other names it `(listed by
 ...)` where its code is cut from the same file), and each unit of
 `ci/adopted/rustix.units` is followed or said not taken by one of them --
 the units neither follows are this record's `## Not taken`. Upstream is
-watched: the CI's driver (`cargo xtask adopted`) fails the `deps` stage
+watched: the CI's driver (`cargo xtask __adopted`) fails the `deps` stage
 where an advisory names the version followed, and a newer rustix release
 that changes a file named below is a work item. The crate's origin is
 declared in its manifest's `[package.metadata.atomos.origin]`, and stage

@@ -26,7 +26,7 @@
 //! exactly 93 rows whose controls stand in the published order, and
 //! Grundschutz++'s names each requirement by the UUID the catalogue keeps
 //! across its releases and its label, each of the catalogue's form, given
-//! once, and held to the pinned release by `cargo xtask compliance check`.
+//! once, and held to the pinned release by `cargo xtask validate compliance`.
 //!
 //! **A row says how its requirement was read.** Annex A's controls were
 //! mapped from their published titles alone -- the standard's text is paid

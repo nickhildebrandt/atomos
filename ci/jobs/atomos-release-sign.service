@@ -4,7 +4,7 @@
 # (D-20261223-0652-2), opened by systemd for this unit alone, from the
 # encrypted credential store
 # (/etc/credstore.encrypted/ or /run/credstore.encrypted/), and handed to
-# `cargo xtask release sign`, which checks the release build's list against
+# `cargo xtask __release sign`, which checks the release build's list against
 # its statement and the commit itself and signs only that list. No key on a disk in plaintext, no
 # network, no account of its own, no capability; it writes nothing but the
 # exchange directory, which it shares with the lane's group alone.
@@ -13,7 +13,7 @@ Description=Sign atomos's release build (decision 0115)
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/libexec/atomos/atomos-xtask release sign /var/lib/atomos-release-sign
+ExecStart=/usr/local/libexec/atomos/atomos-xtask __release sign /var/lib/atomos-release-sign
 LoadCredentialEncrypted=atomos-release-ed25519
 LoadCredentialEncrypted=atomos-release-mldsa87
 Environment=PATH=/usr/bin:/bin

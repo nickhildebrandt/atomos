@@ -3,7 +3,7 @@
 //! The sysroot laid from nothing on a machine that has none (zfssysroot,
 //! Tests: a clean machine builds from nothing with the one setup step): no
 //! store of build results and no sysroot, and the command `cargo xtask
-//! setup` runs where the check finds none, `sysroot lay`, run as cargo runs
+//! setup` runs where the check finds none, `build sysroot`, run as cargo runs
 //! it. OpenZFS's userland is built for real in the build sandbox, from
 //! Debian's archive at the state `ci/sysroot.lock` names and OpenZFS's own
 //! release: behind the network.
@@ -19,11 +19,11 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-manual-build");
 /// The manual's sources, from where the program finds the workspace.
 const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 
-/// `sysroot lay`, with the store under `cache` and the sysroot at `sysroot`:
+/// `build sysroot`, with the store under `cache` and the sysroot at `sysroot`:
 /// its exit status and what it said.
 fn laid(cache: &Path, sysroot: &Path) -> (bool, String) {
     let ran = Run::new(PROGRAM)
-        .args(["sysroot", "lay"])
+        .args(["build", "sysroot"])
         .current_dir(MANUAL)
         .env("XDG_CACHE_HOME", cache)
         .env(atomos_sysroot::VARIABLE, sysroot)

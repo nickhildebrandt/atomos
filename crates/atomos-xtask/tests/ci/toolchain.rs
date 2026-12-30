@@ -36,7 +36,7 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
     let job = |stable: &str| {
         std::fs::write(snapshot.join(atomos_ci::snapshot::STABLE), stable).expect("written");
         fixture.xtask(
-            &["job", "contract/toolchain"],
+            &["__job", "contract/toolchain"],
             &[
                 ("ATOMOS_CI_TIER", "release"),
                 ("ATOMOS_CI_STRICT", "1"),
@@ -66,7 +66,7 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
 }
 
 /// Verifies: REQ-CI-15. Technique: scenario -- the candidate stage's job
-/// as a run starts it, `cargo xtask job candidate/tree`, over a current
+/// as a run starts it, `cargo xtask __job candidate/tree`, over a current
 /// toolchain snapshot of the fixture's own, which records no candidate,
 /// and over it once it is not current. Oracle: specification -- roadmap
 /// M0.279 and its review (finding 7): the job skips, and where the
@@ -102,7 +102,7 @@ fn the_candidate_job_skips_naming_why_it_takes_no_candidate() {
     let history = fixture.history();
     let job = || {
         let said = fixture.xtask(
-            &["job", "candidate/tree"],
+            &["__job", "candidate/tree"],
             &[
                 ("ATOMOS_CI_TIER", "feature"),
                 ("ATOMOS_CI_STRICT", "0"),
