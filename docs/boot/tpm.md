@@ -176,12 +176,16 @@ the TPM of a certified endorsement key (TPM 2.0 Part 1, §24). The verifier
 makes it without a TPM (`atomos_attestation::credential::make`, over
 OpenSSL): a secret encrypted to the endorsement key and bound to the
 attestation key's Name. Only that TPM opens it, and only for an object of
-that Name (`atomos_tpm::credential::activate`). An RSA endorsement key's
-credential -- its seed encrypted by RSA-OAEP -- is not made yet, and the
-refusal says so: atomos's OpenSSL binding offers no RSA-OAEP until the
-follow-up decision 0261 classifies, before Setup's bundle. The ECC key is
-preferred; a TPM whose only certified key is RSA's has no credential made
-for it until then.
+that Name (`atomos_tpm::credential::activate`). Both kinds of
+endorsement key are challenged: for an ECC key on P-256 or P-384 the seed
+the credential is protected under is agreed by an ephemeral key of the
+verifier's; for an RSA key of 2048, 3072 or 4096 bits (L-1, H-6, H-7) it is
+drawn at random and encrypted to the key by RSA-OAEP, under the key's name
+algorithm and the label `IDENTITY` (TPM 2.0 Part 1, Annex B.10.3) -- the one
+RSA encryption atomos's OpenSSL binding offers (decision 0261's table, EX-3:
+the TPM dictates it). The certified ECC key is still taken first where a TPM
+has both; a TPM whose only certificate is an RSA key's is challenged through
+that key.
 
 **A quote and a certification** are the TPM's bytes, handed on as it
 marshalled them -- for now as the TPM stack parsed and marshals them

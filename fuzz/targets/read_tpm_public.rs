@@ -8,10 +8,14 @@
 //! written again as the very bytes, its Name is its name algorithm's
 //! identifier and digest, and the hardware harness's privacy check, which
 //! reads a key's unique part through the same reader, reads the same key
-//! from it.
+//! from it. A credential made for what reads -- the writer a verifier
+//! challenges an endorsement key with, its seed agreed with an ECC key or
+//! encrypted to an RSA one -- is made or refused, never a panic, and its
+//! two halves read back within the sizes the TPM takes them in.
 //!
 //! Checksums: none.
 
+use atomos_attestation::credential;
 use atomos_attestation::public::{Parameters, Public};
 use atomos_hardware_harness::tpm::identity::read;
 
@@ -31,6 +35,9 @@ fn exercise(data: &[u8]) {
         Parameters::KeyedHash { .. } | Parameters::SymmetricCipher { .. } => None,
     };
     assert_eq!(read(data).ok(), unique);
+    if let Ok(made) = credential::make(&public, &[0x00, 0x0b, 1, 2, 3], &[7; 16]) {
+        assert!(credential::halves(&made.blob, &made.encrypted).is_ok());
+    }
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
