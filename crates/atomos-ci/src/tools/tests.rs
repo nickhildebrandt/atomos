@@ -1134,6 +1134,7 @@ fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
         version: None,
         stages: vec![Stage::Effect],
         written: "effect".to_owned(),
+        used_by: String::new(),
         why: "machines".to_owned(),
     };
     let lacked = lacking(&[device], &[Stage::Effect], &bare);
