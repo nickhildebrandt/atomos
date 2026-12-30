@@ -7,13 +7,20 @@
 # hardware address of its own. Nothing of the host is touched.
 #
 # FLOODS holds one opening a line, `<kind> <port> <from a> <from b>`, with
-# <kind> one of udp, tcp, dhcp, echo and wireguard: a server listens at the
-# port where one is needed (listen.py, the filtering oracle's), `a` floods
-# it with <from a>, then `b` asks <from b> times. Each line printed is
+# <kind> one of udp, tcp, finned, dhcp, echo and wireguard: a server
+# listens at the port where one is needed (listen.py, the filtering
+# oracle's), `a` floods it with <from a>, then `b` asks <from b> times.
+# Each line printed is
 # `<kind>/<port> <a|b> sent: <n> in <seconds> answered: <n>` -- of
 # datagrams, what the ruleset let in to the server's port, counted by the
 # kernel past the ruleset's input chain, whatever the server could take of
-# it meanwhile; else what the client was answered.
+# it meanwhile; else what the client was answered. A tcp line's side then
+# says `tcp/<port> <a|b> established: <n>`: the entries the machine's
+# connection table holds established of the side's connections while the
+# side still holds every one it was not greeted on (tracked.py). A finned
+# line's connections each send their request and their FIN in the
+# handshake's last segment (flood.py's `finned`), the side's kernel kept
+# from resetting the ports its raw socket sends from.
 #
 # A wireguard line's datagrams are handshake initiations. After them the
 # port is WireGuard's own, `vpn` (10.99.0.1) with `b`'s `tunnel`
@@ -82,11 +89,12 @@ $P/nft -f "$1"
 # A line the program "$@" says once it is under way, read from the file it
 # is handed as its last argument -- a pipe this reads from, so that the
 # line is waited for as it is said, never looked for --, within 30 s; its
-# process in `started`.
+# process in `started`, what it prints in the file `said_to` names, where
+# it names one.
 started() {
     told=$(mktemp -u)
     mkfifo "$told"
-    "$@" "$told" > /dev/null &
+    "$@" "$told" > "${said_to:-/dev/null}" &
     started=$!
     said=$(timeout 30 head -n 1 "$told") || said=""
     rm -f "$told"
@@ -126,11 +134,158 @@ settled() {
         sleep 0.05
     done
 }
-printf '%s\n' "$FLOODS" | while read -r kind port from_a from_b; do
+# WireGuard's own device `vpn` (10.99.0.1) at port "$1", with keys made for
+# the occasion, and `b`'s `tunnel` (10.99.0.2) its one peer; the keys'
+# directory in `keys`.
+tunnel_up() {
+    keys=$(mktemp -d)
+    $W genkey > "$keys/machine"
+    $W pubkey < "$keys/machine" > "$keys/machine.public"
+    $W genkey > "$keys/b"
+    $W pubkey < "$keys/b" > "$keys/b.public"
+    $P/ip link add vpn type wireguard
+    $W set vpn listen-port "$1" private-key "$keys/machine" peer "$(cat "$keys/b.public")" allowed-ips 10.99.0.2/32
+    $P/ip addr add 10.99.0.1/24 dev vpn
+    $P/ip link set vpn up
+    b_tunnel "$1"
+}
+# `b`'s `tunnel` made anew, whose first datagram begins a handshake with a
+# timestamp later than any before.
+b_tunnel() {
+    $B $P/ip link del tunnel 2>/dev/null || :
+    $B sh -c "$P/ip link add tunnel type wireguard && $W set tunnel private-key $keys/b peer $(cat "$keys/machine.public") endpoint 192.168.10.1:$1 allowed-ips 10.99.0.1/32 && $P/ip addr add 10.99.0.2/24 dev tunnel && $P/ip link set tunnel up"
+}
+# Whether `b`'s handshake, begun now, completed within four seconds of its
+# first initiation, by the clock: WireGuard sends the next after five
+# (REKEY_TIMEOUT). Asked every 0.2 s: the kernel says no event of a
+# handshake. `completed` or `none`, in `handshake`.
+b_handshake() {
+    $B python3 "$H/flood.py" udp 10.99.0.2 10.99.0.1 9 1 > /dev/null
+    handshake=none
+    deadline=$(($(date +%s%3N) + 4000))
+    until [ "$(date +%s%3N)" -ge "$deadline" ]; do
+        if $B $W show tunnel latest-handshakes | awk '{ exit !($2 > 0) }'; then
+            handshake=completed
+            break
+        fi
+        sleep 0.2
+    done
+}
+tunnel_down() {
+    $B $P/ip link del tunnel
+    $P/ip link del vpn
+    rm -r "$keys"
+}
+# With FORGED set, each opening is asked what a forger sends in `b`'s name
+# does to `b`: `a` sends as 192.168.10.8, b's address, which a's namespace
+# may then bind (flood.py's FLOOD_FORGED, and ip_nonlocal_bind) -- what
+# answers it goes to b. A tcp line: `a` begins <from a> connections as b,
+# then b asks <from b> times; printed as above. A wireguard line: b's
+# tunnel's handshake, which WireGuard answers -- printed `wireguard/<port> b
+# answered: completed|none` --, then a storm of initiations as b for six
+# seconds, b's tunnel begun anew half a second into it -- `wireguard/<port>
+# b handshake: completed|none` --, and then, from b, valid initiations of
+# five peers' keys of b's, more than the port's ceiling, 800 over four
+# seconds -- each key's taken at most fifty times a second, WireGuard's
+# INITIATIONS_PER_SECOND -- (initiate.py): `wireguard/<port> keys sent: <n>
+# in <seconds> answered: <n>`, the handshake responses b received.
+#
+# A guard line, `guard <port> <from a> <from b> <at once>`, asks what a
+# forger who begins more handshakes in b's name than the port's guard lets
+# one address begin does to b: b holds a connection it was greeted on; `a`
+# sends <from a> bare SYNs as b, <at once> of them at once and the rest
+# over three seconds; while they come, b asks <from b> new connections,
+# then sends on the one it holds. Printed: `guard/<port> a sent: <n> in
+# <seconds>`, `guard/<port> b sent: <n> in <seconds> answered: <n>`,
+# `guard/<port> b standing: kept|lost` and `guard/<port> forged: <n>`, what
+# the ruleset's counters of handshakes begun past a guard counted meanwhile.
+if [ -n "${FORGED:-}" ]; then
+    $A sh -c "echo 1 > /proc/sys/net/ipv4/ip_nonlocal_bind"
+fi
+# The handshakes begun past every guard of the ruleset, as its counters
+# `forged.<set>` count them.
+forged_counted() {
+    $P/nft list counters | sed -n '/counter forged\./,/}/s/.*packets \([0-9]*\).*/\1/p' | awk '{ n += $1 } END { print n + 0 }'
+}
+forged() {
+    case "$kind" in
+    tcp)
+        started python3 "$LISTEN" tcp 192.168.10.1 "$port" 30
+        server=$started
+        said=$(FLOOD_FORGED=1 $A python3 "$H/flood.py" tcp 192.168.10.8 192.168.10.1 "$port" "$from_a")
+        echo "tcp/$port a sent: $(printf '%s\n' "$said" | sed -n 's/^sent: //p') answered: $(printf '%s\n' "$said" | sed -n 's/^answered: //p')"
+        said=$($B python3 "$H/flood.py" tcp 192.168.10.8 192.168.10.1 "$port" "$from_b")
+        echo "tcp/$port b sent: $(printf '%s\n' "$said" | sed -n 's/^sent: //p') answered: $(printf '%s\n' "$said" | sed -n 's/^answered: //p')"
+        kill "$server" 2>/dev/null || :
+        wait "$server" 2>/dev/null || :
+        server=""
+        ;;
+    guard)
+        # Each connection kept open by the server, so that b's first stands.
+        started python3 "$LISTEN" held 192.168.10.1 "$port" 30
+        server=$started
+        stood=$(mktemp)
+        said_to=$stood
+        started $B python3 "$H/flood.py" stand 192.168.10.8 192.168.10.1 "$port"
+        standing=$started
+        stormed=$(mktemp)
+        said_to=$stormed
+        before=$(forged_counted)
+        started env FLOOD_FORGED=1 $A python3 "$H/flood.py" syn 192.168.10.8 192.168.10.1 "$port" "$from_a" "$at_once" 3
+        said_to=""
+        storm=$started
+        said=$($B python3 "$H/flood.py" tcp 192.168.10.8 192.168.10.1 "$port" "$from_b")
+        echo "guard/$port b sent: $(printf '%s\n' "$said" | sed -n 's/^sent: //p') answered: $(printf '%s\n' "$said" | sed -n 's/^answered: //p')"
+        kill -s USR1 "$standing"
+        wait "$standing"
+        standing=""
+        echo "guard/$port b $(cat "$stood")"
+        wait "$storm"
+        storm=""
+        echo "guard/$port a sent: $(sed -n 's/^sent: //p' "$stormed")"
+        echo "guard/$port forged: $(($(forged_counted) - before))"
+        rm "$stood" "$stormed"
+        kill "$server" 2>/dev/null || :
+        wait "$server" 2>/dev/null || :
+        server=""
+        ;;
+    wireguard)
+        tunnel_up "$port"
+        b_handshake
+        echo "wireguard/$port b answered: $handshake"
+        b_tunnel "$port"
+        started env FLOOD_FORGED=1 $A python3 "$H/flood.py" wireguard 192.168.10.8 192.168.10.1 "$port" 30000 6
+        storm=$started
+        # The storm half a second ahead, as one already under way when b
+        # begins: a ceiling's burst spent in b's name before b asks.
+        sleep 0.5
+        b_handshake
+        wait "$storm"
+        storm=""
+        echo "wireguard/$port b handshake: $handshake"
+        peers=""
+        for n in 1 2 3 4 5; do
+            $W genkey > "$keys/key$n"
+            $W set vpn peer "$($W pubkey < "$keys/key$n")" allowed-ips "10.99.1.$n/32"
+            peers="$peers $keys/key$n"
+        done
+        said=$($B python3 "$H/initiate.py" 192.168.10.8 192.168.10.1 "$port" "$keys/machine.public" 800 4 $peers)
+        echo "wireguard/$port keys sent: $(printf '%s\n' "$said" | sed -n 's/^sent: //p') answered: $(printf '%s\n' "$said" | sed -n 's/^answered: //p')"
+        tunnel_down
+        ;;
+    esac
+}
+printf '%s\n' "$FLOODS" | while read -r kind port from_a from_b at_once; do
     [ -n "$kind" ] || continue
     server=""
     storm=""
-    trap 'kill ${server:-} ${storm:-} 2>/dev/null || :' EXIT
+    standing=""
+    held=""
+    trap 'kill ${server:-} ${storm:-} ${standing:-} ${held:-} 2>/dev/null || :' EXIT
+    if [ -n "${FORGED:-}" ]; then
+        forged
+        continue
+    fi
     # What came in to the port past the ruleset's input chain, its floods'
     # marks apart, counted after it -- and each flood's mark, as it comes
     # in on either side's port, before the bridge or the ruleset see it --
@@ -155,7 +310,7 @@ RULES
     case "$kind" in
     udp|wireguard) started python3 "$LISTEN" udp 192.168.10.1 "$port" 30; server=$started ;;
     dhcp) started python3 "$LISTEN" udp 0.0.0.0 "$port" 30; server=$started ;;
-    tcp) started python3 "$LISTEN" tcp 192.168.10.1 "$port" 30; server=$started ;;
+    tcp|finned) started python3 "$LISTEN" tcp 192.168.10.1 "$port" 30; server=$started ;;
     esac
     for side in a b; do
         if [ "$side" = a ]; then count=$from_a; ns=$A; source=192.168.10.7; else count=$from_b; ns=$B; source=192.168.10.8; fi
@@ -163,7 +318,33 @@ RULES
         case "$kind" in
         udp) said=$(FLOOD_MARKED=1 $ns python3 "$H/flood.py" udp "$source" 192.168.10.1 "$port" "$count") ;;
         dhcp) said=$(FLOOD_MARKED=1 $ns python3 "$H/flood.py" dhcp wire "$count") ;;
-        tcp) said=$($ns python3 "$H/flood.py" tcp "$source" 192.168.10.1 "$port" "$count") ;;
+        tcp)
+            # Its connections held while the machine's table is asked.
+            held_to=$(mktemp)
+            said_to=$held_to
+            started env FLOOD_HELD=1 $ns python3 "$H/flood.py" tcp "$source" 192.168.10.1 "$port" "$count"
+            said_to=""
+            held=$started
+            established=$(python3 "$H/tracked.py" "$source" "$port")
+            kill -s USR1 "$held"
+            wait "$held"
+            held=""
+            said=$(cat "$held_to")
+            rm "$held_to" ;;
+        finned)
+            # The side's kernel knows no socket of the raw ports, and its
+            # reset to the machine's SYN-ACK would end each connection
+            # before its last segment is sent: kept back.
+            $ns $P/nft -f - <<QUIET
+destroy table ip quiet
+table ip quiet {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		tcp sport 10000-19999 tcp flags & rst == rst drop
+	}
+}
+QUIET
+            said=$($ns python3 "$H/flood.py" finned "$source" 192.168.10.1 "$port" "$count") ;;
         echo) said=$($ns python3 "$H/flood.py" echo "$source" 192.168.10.1 "$count") ;;
         wireguard) said=$(FLOOD_MARKED=1 $ns python3 "$H/flood.py" wireguard "$source" 192.168.10.1 "$port" "$count") ;;
         esac
@@ -177,6 +358,7 @@ RULES
         *) answered=$(printf '%s\n' "$said" | sed -n 's/^answered: //p') ;;
         esac
         echo "$kind/$port $side sent: $sent answered: $answered"
+        [ "$kind" != tcp ] || echo "$kind/$port $side $established"
     done
     if [ -n "$server" ]; then
         kill "$server" 2>/dev/null || true
@@ -184,32 +366,11 @@ RULES
         server=""
     fi
     [ "$kind" = wireguard ] || continue
-    keys=$(mktemp -d)
-    $W genkey > "$keys/machine"
-    $W pubkey < "$keys/machine" > "$keys/machine.public"
-    $W genkey > "$keys/b"
-    $W pubkey < "$keys/b" > "$keys/b.public"
-    $P/ip link add vpn type wireguard
-    $W set vpn listen-port "$port" private-key "$keys/machine" peer "$(cat "$keys/b.public")" allowed-ips 10.99.0.2/32
-    $P/ip addr add 10.99.0.1/24 dev vpn
-    $P/ip link set vpn up
-    $B sh -c "$P/ip link add tunnel type wireguard && $W set tunnel private-key $keys/b peer $(cat "$keys/machine.public") endpoint 192.168.10.1:$port allowed-ips 10.99.0.1/32 && $P/ip addr add 10.99.0.2/24 dev tunnel && $P/ip link set tunnel up"
+    tunnel_up "$port"
     # b begins its handshake once a's storm says it is under way.
     started $A python3 "$H/flood.py" wireguard 192.168.10.7 192.168.10.1 "$port" 3000 3
     storm=$started
-    $B python3 "$H/flood.py" udp 10.99.0.2 10.99.0.1 9 1 > /dev/null
-    # Within four seconds of its first initiation, by the clock: WireGuard
-    # sends the next after five (REKEY_TIMEOUT). Asked every 0.2 s: the
-    # kernel says no event of a handshake.
-    handshake=none
-    deadline=$(($(date +%s%3N) + 4000))
-    until [ "$(date +%s%3N)" -ge "$deadline" ]; do
-        if $B $W show tunnel latest-handshakes | awk '{ exit !($2 > 0) }'; then
-            handshake=completed
-            break
-        fi
-        sleep 0.2
-    done
+    b_handshake
     wait "$storm"
     storm=""
     echo "wireguard/$port b handshake: $handshake"
@@ -224,7 +385,5 @@ RULES
         sleep 0.05
     done
     echo "wireguard/$port b tunnelled: $sent received: $(( $(received) - before ))"
-    $B $P/ip link del tunnel
-    $P/ip link del vpn
-    rm -r "$keys"
+    tunnel_down
 done
