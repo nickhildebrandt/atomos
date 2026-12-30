@@ -420,23 +420,6 @@ msgstr "kohalik sokkel"
 msgid "unknown type"
 msgstr "tundmatu tüüp"
 
-#. xgettext: weeks, days
-msgid "%uw%ud"
-msgstr "%un%up"
-
-#. xgettext: days, hours (0 -> 23)
-msgid "%ud%02uh"
-msgstr "%up%02ut"
-
-#. xgettext: hours (0 -> 23), minutes, seconds
-msgid "%u:%02u:%02u"
-msgstr "%u:%02u:%02u"
-
-#. xgettext: minutes, seconds, centiseconds
-msgid "%u:%02u.%02u"
-msgstr "%u:%02u.%02u"
-
-# Taken from the catalogue of atomos-system-settings, where GNOME's translators translate the same message so.
 msgid "Keyboard Shortcuts"
 msgstr "Kiirklahvid"
 
@@ -844,26 +827,6 @@ msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Lülitu failisüsteemidele"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Today %l∶%M %p"
-msgstr "Täna %l∶%M %p"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Yesterday %l∶%M %p"
-msgstr "Eile %l∶%M %p"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "%a %l∶%M %p"
-msgstr "%a %l∶%M %p"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "%b %d %l∶%M %p"
-msgstr "%d. %b %l∶%M %p"
-
-msgid "%b %d %Y"
-msgstr "%d. %b %Y"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Monitor;System;Process;CPU;Memory;Network;History;Usage;Performance;Task;Manager;Activity;"
 msgstr "Jälgija;Monitor;Süsteem;Protsess;Protsessor;CPU;Mälu;Võrk;Ajalugu;Kasutus;Jõudlus;Ülesanne;Haldur;Tegumihaldur;Tegevus;"

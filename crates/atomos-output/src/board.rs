@@ -435,7 +435,7 @@ pub(crate) mod tests {
             "{screen:?}"
         );
         assert!(
-            screen[0].ends_with(" s"),
+            screen[0].ends_with("\u{a0}s"),
             "the time it has taken: {screen:?}"
         );
         assert!(screen[1].contains("Unpacking chromium ..."), "{screen:?}");

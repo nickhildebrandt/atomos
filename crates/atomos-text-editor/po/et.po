@@ -664,21 +664,6 @@ msgid "A_bout Text Editor"
 msgstr "Tekstiredaktorist _lähemalt"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Umbes %u aasta tagasi"
-msgstr[1] "Umbes %u aastat tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "About a year ago"
-msgstr "Umbes aasta tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "An hour ago"
-msgstr "Tund aega tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear File History?"
 msgstr "Kas tühjendada failiajalugu?"
 
@@ -733,10 +718,6 @@ msgstr "Selle dokumendi väga pikkade ridade esiletõstmine on välja lülitatud
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Selle suure dokumendi esiletõstmine on välja lülitatud"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Just now"
-msgstr "Just praegu"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. translators: the first %u is the line, the second %u the column
@@ -871,10 +852,6 @@ msgid "This action cannot be undone"
 msgstr "Seda toimingut pole võimalik tagasi võtta"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Today"
-msgstr "Täna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Eemalda rea lõpu tühimärgid"
 
@@ -893,10 +870,6 @@ msgstr "Tekstifailide vaatamine ja muutmine"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
-msgid "Yesterday"
-msgstr "Eile"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zoom In"

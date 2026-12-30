@@ -7,8 +7,10 @@
 //! read and evaluated as the C library does ([`plural`]); the apps' lists of
 //! messages not translated yet read ([`pending`]); the desktop's one list of
 //! languages, which every program's `po/LINGUAS` names, and the reader of
-//! such a list ([`languages`]); and the one [`Message`] type the desktop's
-//! code names its messages by, the template's source.
+//! such a list ([`languages`]); the one [`Message`] type the desktop's code
+//! names its messages by, the template's source; and the one lookup of a
+//! message, [`Translation`], a shared library -- the writer of times, the
+//! writer of quantities -- is handed (coretech-r9, R9-1).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -62,6 +64,7 @@ pub mod mo;
 pub mod pending;
 pub mod plural;
 mod reading;
+mod translation;
 mod writing;
 
 pub use ellipsis::{ends_in_ellipsis, without_ellipsis};
@@ -69,6 +72,7 @@ pub use filling::filled;
 pub use locale::lookup_order;
 pub use message::Message;
 pub use reading::{Error, read};
+pub use translation::{English, Translation};
 
 /// The separator GNU gettext puts between a message's context and its
 /// identifier in an MO file's key (`EOT`).

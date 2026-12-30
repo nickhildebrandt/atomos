@@ -119,15 +119,19 @@ impl Look {
     }
 }
 
-/// A duration as a person reads it: `0.4 s`, `42.3 s`, `3 min 07 s`.
+/// A duration as a person reads it, in tenths below a minute and in its
+/// two largest units from there -- `0.4 s`, `42.3 s`, `3 min 7 s`,
+/// `1 h 5 min` --, each number and its unit's symbol joined by a no-break
+/// space: the desktop's and the command line's one writer of a span
+/// (`atomos_time_notation::duration::span`), in the command line's English.
 #[must_use]
 pub fn duration(took: Duration) -> String {
-    let seconds = took.as_secs_f64();
-    if seconds < 60.0 {
-        return format!("{seconds:.1} s");
-    }
-    let whole = took.as_secs();
-    format!("{} min {:02} s", whole / 60, whole % 60)
+    atomos_time_notation::duration::span(
+        took,
+        atomos_time_notation::duration::Precision::Tenths,
+        &atomos_gettext::English,
+        '.',
+    )
 }
 
 /// A span of time as a person reads it at a glance, in its largest unit and
@@ -249,11 +253,11 @@ mod tests {
     use super::{Look, cut, duration, size, span, spread, width};
 
     #[test]
-    fn a_duration_reads_as_seconds_and_then_as_minutes() {
-        assert_eq!(duration(Duration::from_millis(40)), "0.0 s");
-        assert_eq!(duration(Duration::from_millis(4_250)), "4.2 s");
-        assert_eq!(duration(Duration::from_millis(59_940)), "59.9 s");
-        assert_eq!(duration(Duration::from_secs(187)), "3 min 07 s");
+    fn a_duration_reads_in_tenths_of_seconds_and_then_in_minutes_and_seconds() {
+        assert_eq!(duration(Duration::from_millis(40)), "0.0\u{a0}s");
+        assert_eq!(duration(Duration::from_millis(4_250)), "4.2\u{a0}s");
+        assert_eq!(duration(Duration::from_millis(59_940)), "59.9\u{a0}s");
+        assert_eq!(duration(Duration::from_secs(187)), "3\u{a0}min 7\u{a0}s");
     }
 
     /// Verifies: REQ-STATUS-11. Technique: boundary. Oracle: specification.

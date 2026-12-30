@@ -175,10 +175,6 @@ msgstr "Чувства се като %.0f°"
 msgid "Now"
 msgstr "Сега"
 
-#. Translators: this is a time format without date used for AM/PM
-msgid "%l∶%M %p"
-msgstr "%H∶%M"
-
 #. TRANSLATORS: this is the description shown in the overview search
 #. It's the current weather conditions followed by the temperature,
 #. like "Clear sky, 14 °C"
@@ -193,7 +189,7 @@ msgstr "%s / %s"
 
 #. Translators: this is the time format for day and month name according to the current locale
 msgid "%b %e"
-msgstr "%е %b"
+msgstr "%e %b"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: A weather condition, MET Norway's symbol's meaning, shown under the weather's icon and in a search's result

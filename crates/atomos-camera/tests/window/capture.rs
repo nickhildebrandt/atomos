@@ -35,13 +35,16 @@ use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::recording::{self, Recording, Row};
 use atomos_encoding::step::{Kind, Step};
 use atomos_journal::Priority;
+use atomos_system_clock::SystemClock;
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 use super::{
     Answers, BACK, FRONT, TESTED, act, asked_turn, bounds, closed, drained, drawn_and_named, files,
-    fresh_settings, opened, opened_with, part, places, provider, recorded_for, running, said,
-    scratch, streaming, toasted, turn, until,
+    fresh_settings, opened, opened_by, opened_with, part, places, provider, recorded_for, running,
+    said, scratch, streaming, toasted, turn, until,
 };
 
 /// A JPEG at a picture's recommended step.
@@ -87,6 +90,10 @@ pub(crate) fn extension(row: Row) -> &'static str {
 pub(crate) fn capture_tests() -> Vec<Test> {
     let mut tests = vec![
         Test::new("a_picture_is_a_new_jpeg_in_the_pictures_folder", picture),
+        Test::new(
+            "a_capture_is_named_by_the_window_s_clock_in_the_machine_s_zone",
+            named_by_the_clock,
+        ),
         Test::new("a_back_camera_s_picture_is_turned_and_unmirrored", turned),
         Test::new("a_video_is_the_machine_s_best_format_with_sound", video),
         Test::new(
@@ -372,6 +379,36 @@ fn picture() {
     // contrast a sixth less (measurement 0366).
     let kept = contrast(&taken) / contrast(&frame);
     assert!(CONTRAST_KEPT.contains(&kept), "{kept}");
+    closed(&window);
+}
+
+/// Requirement: a capture's file is named by the window's clock, the
+/// desktop's one system clock, in the machine's zone -- never by a reading
+/// of GLib's own (decision 0331; clarity round 56, N56-1). Technique: a
+/// window on a fixed clock in Berlin's zone, a picture taken. Oracle:
+/// upstream's stamp, `%Y-%m-%d %H-%M-%S.%f`, of 09:30:05.012345 UTC on
+/// 2026-12-21, 10:30 in Berlin.
+fn named_by_the_clock() {
+    let root = scratch("clocked-");
+    let berlin = TimeZone::get("Europe/Berlin").unwrap_or_else(|error| panic!("{}", said(&error)));
+    let at: Timestamp = "2026-12-21T09:30:05.012345Z"
+        .parse()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let clock = SystemClock::fixed(at, std::time::Duration::ZERO, berlin, drop);
+    let window = opened_by(
+        places(root.path()),
+        &[FRONT],
+        Answers::Granted,
+        TESTED,
+        &fresh_settings(),
+        clock,
+    );
+    streaming(&window);
+    let path = photographed(&window, &root.path().join("Pictures"));
+    assert_eq!(
+        path.file_name().and_then(|name| name.to_str()),
+        Some("Photo from 2026-12-21 10-30-05.012345.jpeg")
+    );
     closed(&window);
 }
 

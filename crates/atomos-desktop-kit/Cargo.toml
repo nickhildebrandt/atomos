@@ -126,6 +126,9 @@ atomos-syscall-process = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
 # (decision 0120).
 atomos-textdomain = { workspace = true }
+# The desktop's one writer of times, whose words the kit reads in its
+# domain and binds beside the app's (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The version and commit the about dialog shows (decision 0068).
 atomos-version = { workspace = true }
 # The mark of a copied secret, the one constant the compositor reads it
@@ -138,6 +141,9 @@ futures-channel = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
+# The instants and zones a moment is dated in, as the system clock holds
+# them (decision 0331).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

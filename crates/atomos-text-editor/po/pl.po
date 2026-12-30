@@ -567,19 +567,6 @@ msgstr "%u z %u"
 msgid "A_bout Text Editor"
 msgstr "_O aplikacji"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Około %u rok temu"
-msgstr[1] "Około %u lata temu"
-msgstr[2] "Około %u lat temu"
-
-msgid "About a year ago"
-msgstr "Około rok temu"
-
-msgid "An hour ago"
-msgstr "Godzina temu"
-
 msgid "Clear File History?"
 msgstr "Wyczyścić historię plików?"
 
@@ -627,9 +614,6 @@ msgstr "Wyróżnianie jest wyłączone z powodu bardzo długich wierszy tego dok
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Wyróżnianie jest wyłączone dla tego dużego dokumentu"
-
-msgid "Just now"
-msgstr "Przed chwilą"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -745,10 +729,6 @@ msgstr "Są niezapisane dokumenty"
 msgid "This action cannot be undone"
 msgstr "Tego działania nie można cofnąć"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Dzisiaj"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Usuń końcowe białe znaki"
@@ -764,9 +744,6 @@ msgstr "Wyświetlanie i modyfikowanie plików tekstowych"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Wczoraj"
 
 msgid "Zoom In"
 msgstr "Powiększ"

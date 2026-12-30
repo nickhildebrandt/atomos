@@ -307,15 +307,6 @@ msgstr "_24-tunnine"
 msgid "AM / _PM"
 msgstr "EL / _PL"
 
-#. Translators: This is the full date and time format used in 12-hour mode.
-msgid "%e %B %Y, %l:%M %p"
-msgstr "%e. %B %Y, %l:%M %p"
-
-#. Translators: This is the full date and time format used in 24-hour mode.
-msgid "%e %B %Y, %R"
-msgstr "%e. %B %Y, %R"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Automatic _Date &amp; Time"
 msgstr "Aut_omaatne kuupäev ja kellaaeg"
 

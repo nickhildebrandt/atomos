@@ -13,19 +13,19 @@ Dialog AtomosFilesVersionsDialog
                     Generic GtkViewport
                       Group AdwClamp
                         Generic GtkBox
-                          Label GtkLabel "A version is kept once a day. Each stays at least 14 days. The oldest was kept on Sunday, 20 December 2026, 03:00." [named]
+                          Label GtkLabel "A version is kept once a day. Each stays at least 14 days. The oldest was kept on December 20 2026, 02\u{2236}00 (20261220T020000Z)." [named]
                           Group AdwPreferencesGroup
                             Generic GtkBox
                               Generic GtkBox
                                 Generic GtkBox
-                                  Label GtkLabel "Monday, 21 December 2026" [named]
+                                  Label GtkLabel "December 21 2026" [named]
                               Generic GtkBox
                                 List GtkListBox [named] [described]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Kept at 03:00" [named]
-                                        Label GtkLabel "21 bytes \u{b7} Changed 1 Mar 2024" [named]
+                                        Label GtkLabel "Kept at 02\u{2236}00" [named]
+                                        Label GtkLabel "21 bytes \u{b7} Changed March 1 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Save a Copy" [named]
                                           Label GtkLabel "Save a Copy" [named]
@@ -35,14 +35,14 @@ Dialog AtomosFilesVersionsDialog
                             Generic GtkBox
                               Generic GtkBox
                                 Generic GtkBox
-                                  Label GtkLabel "Sunday, 20 December 2026" [named]
+                                  Label GtkLabel "December 20 2026" [named]
                               Generic GtkBox
                                 List GtkListBox [named] [described]
                                   ListItem AdwActionRow [named] [described]
                                     Generic GtkBox
                                       Generic GtkBox
-                                        Label GtkLabel "Kept at 03:00" [named]
-                                        Label GtkLabel "12 bytes \u{b7} Changed 1 Mar 2024" [named]
+                                        Label GtkLabel "Kept at 02\u{2236}00" [named]
+                                        Label GtkLabel "12 bytes \u{b7} Changed March 1 2024" [named]
                                       Generic GtkBox
                                         Button GtkButton "Save a Copy" [named]
                                           Label GtkLabel "Save a Copy" [named]

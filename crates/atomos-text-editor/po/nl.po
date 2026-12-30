@@ -564,18 +564,6 @@ msgstr "%u van %u"
 msgid "A_bout Text Editor"
 msgstr "Ov_er Tekstbewerker"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Ongeveer %u jaar geleden"
-msgstr[1] "Ongeveer %u jaar geleden"
-
-msgid "About a year ago"
-msgstr "Ongeveer een jaar geleden"
-
-msgid "An hour ago"
-msgstr "Een uur geleden"
-
 msgid "Clear File History?"
 msgstr "Bestandsgeschiedenis wissen?"
 
@@ -623,9 +611,6 @@ msgstr "Syntaxismarkering is uitgeschakeld voor de zeer lange regels van dit doc
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Syntaxismarkering is uitgeschakeld voor dit grote document"
-
-msgid "Just now"
-msgstr "Zojuist"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -741,10 +726,6 @@ msgstr "Er zijn nog niet opgeslagen documenten"
 msgid "This action cannot be undone"
 msgstr "Deze actie kan niet ongedaan gemaakt worden"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Vandaag"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Witruimte aan regeleinden verwijderen"
@@ -760,9 +741,6 @@ msgstr "Tekstbestanden bekijken en bewerken"
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Gisteren"
 
 msgid "Zoom In"
 msgstr "Inzoomen"

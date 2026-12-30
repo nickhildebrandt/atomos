@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The messages of atomos-document-scanner, the Document Scanner of the
-//! atomos Desktop: what the scan service refused, the document saved, and
-//! the draft it keeps of a document not saved. What it says as every app
-//! does -- its translations -- is said by [`super::desktop`]'s messages.
+//! atomos Desktop: what the scan service refused, the document saved, the
+//! draft it keeps of a document not saved, and the clock that dates a
+//! document saved (decision 0331). What it says as every app does -- its
+//! translations -- is said by [`super::desktop`]'s messages.
 
 use super::Message;
 use super::declaration::messages;
@@ -89,6 +90,45 @@ messages! {
                       with what the entry says: the work it was doing did \
                       not finish, and the window says so to the person.",
         remedy: "A panic is a defect of atomos: report it with the entry.",
+        finding: None,
+    };
+
+    /// The kernel refused the Document Scanner its clock or a timer on it:
+    /// it does not open, or dates a document saved by a clock that may stay
+    /// in a zone the machine left.
+    DOCUMENT_SCANNER_KERNEL_CLOCK_REFUSED = Message {
+        id: 0x9c56_4358_afb5_4159_975e_d056_980d_ff8f,
+        name: "document-scanner-kernel-clock-refused",
+        subject: "The kernel refused the Document Scanner a clock or a timer",
+        explanation: "The Document Scanner writes into a PDF it saves when it \
+                      was made, read from the desktop's one system clock \
+                      (decision 0331), which watches the kernel's wall clock \
+                      by a timer to learn when the time is set. The kernel \
+                      refused the timer or a reading of a clock, with the \
+                      error the entry says. At the Document Scanner's start it \
+                      does not open; later, a document may be dated by a clock \
+                      that no longer follows the machine's.",
+        remedy: "Start the Document Scanner again. Where it stays, the kernel \
+                 refuses its timers to the session -- a limit of open files \
+                 reached, say: report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The machine's time zone could not be read or watched: the Document
+    /// Scanner keeps the zone it has.
+    DOCUMENT_SCANNER_ZONE_NOT_FOLLOWED = Message {
+        id: 0xe746_faf3_f420_409e_a3e2_2ad4_5827_3730,
+        name: "document-scanner-zone-not-followed",
+        subject: "The Document Scanner could not follow the machine's time zone",
+        explanation: "The Document Scanner dates a PDF it saves in the \
+                      machine's time zone, which it reads again whenever \
+                      /etc/localtime changes. The zone could not be read after \
+                      a change, or the file could not be watched -- the entry \
+                      says which, with the cause. The Document Scanner keeps \
+                      the zone it had; a file not watched leaves every later \
+                      change unseen until it starts again.",
+        remedy: "See that /etc/localtime names a zone of the system's time \
+                 zone database; then start the Document Scanner again.",
         finding: None,
     };
 }

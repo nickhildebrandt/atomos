@@ -100,8 +100,10 @@ atomos-example-operation = { workspace = true }
 atomos-frametrace = { workspace = true }
 # GNU gettext's catalogues, read by the one reader of the format, by
 # which a fold proves that no pick and no pin loses a translation
-# (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
-# that the driver still builds while the product does not.
+# (roadmap M3.342, decision 0105), and the one lookup's English, which a
+# span is said in by the one writer of times (roadmap M22.352, R9-1): a
+# pure leaf of thiserror alone, so that the driver still builds while the
+# product does not.
 atomos-gettext = { workspace = true }
 # Which image a bench's machine runs, by the root hash its command line
 # names as PID 1 reads it: a leaf that depends on nothing, so that the
@@ -151,6 +153,8 @@ atomos-terminal-text = { workspace = true }
 # M0.268). A leaf on the one bounded decoder alone, so that the driver
 # still builds while the product does not.
 atomos-test-world = { workspace = true }
+# A snapshot's age, by the one writer of a duration (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The toolchain's pin, `rust-toolchain.toml`: held by the deps stage before
 # any job starts a program, and read for the release every job's cargo and
 # a refresh of the adopted code run under, by the one reader of the pin.

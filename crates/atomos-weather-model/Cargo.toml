@@ -47,6 +47,9 @@ atomos-matching = { workspace = true }
 # The desktop's places, the Clocks' table moved (decision 0206): the kept
 # places are its identifiers.
 atomos-places = { workspace = true }
+# The desktop's one writer of a time of day, the hours' and the trends'
+# (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # Instants, civil times and a place's zone: a forecast's days are split in
 # the place's own zone (decision 0107).
 jiff = { workspace = true }

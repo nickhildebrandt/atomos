@@ -146,7 +146,7 @@ pictures:
     caption: "System holds no setting itself; each of its rows opens a page of its own."
   - id: settings-datetime
     source: crates/atomos-system-settings/tests/golden/datetime/window.png
-    alt: "The Date & Time page: Automatic Date & Time Synchronised, the date 2026-12-21, 09:30, the time zone Europe/Berlin, and Time Format on 24-hour."
+    alt: "The Date & Time page: Automatic Date & Time Synchronised, the date December 21 2026, 09:30, the time zone Europe/Berlin, and Time Format on 24-hour."
     caption: "The time zone says that the system configuration sets it; Time Format, 24-hour or AM / PM, is the one choice on the page."
   - id: settings-users
     source: crates/atomos-system-settings/tests/golden/users/window.png
@@ -306,7 +306,7 @@ pictures:
     caption: "A coloured stopwatch's name takes its colour and a dot of it, drawn dark enough to read; the others keep the usual text."
   - id: clocks-world-add
     source: crates/atomos-clocks/tests/golden/world-dialog/window.png
-    alt: "The Add World Clock dialog with Tokyo typed in its search field and one result: Tokyo, Japan, with Asia/Tokyo and 8 hours ahead under it."
+    alt: "The Add World Clock dialog with Tokyo typed in its search field and one result: Tokyo, Japan, with Asia/Tokyo and 8 h ahead under it."
     caption: "Each place found names its country, its time zone and how far it is ahead or behind; choosing one adds its clock."
   - id: clocks-world-large
     source: crates/atomos-clocks/tests/golden/world-standalone/window.png
@@ -326,11 +326,11 @@ pictures:
     caption: "A ringing alarm shows its time and name with Stop and Snooze."
   - id: clocks-stopwatch-list
     source: crates/atomos-clocks/tests/golden/stopwatch-paused/window.png
-    alt: "Stopwatch with one row: the name Intervals, the time 00:00:06.0, 2 laps, a dimmed lap button, a blue start button and a delete button."
+    alt: "Stopwatch with one row: the name Intervals, the time 0:06.0, 2 laps, a dimmed lap button, a blue start button and a delete button."
     caption: "A row shows the stopwatch's name, its time and its laps, with its Lap and Start buttons."
   - id: clocks-stopwatch-laps
     source: crates/atomos-clocks/tests/golden/stopwatch-laps/window.png
-    alt: "A stopwatch's page at 00:00:45.0, paused, with reset and start buttons and four laps, newest first: Lap 4 marked Slowest and Lap 3 Fastest."
+    alt: "A stopwatch's page at 0:45.0, paused, with reset and start buttons and four laps, newest first: Lap 4 marked Slowest and Lap 3 Fastest."
     caption: "Lap 4, slower than the lap before, shows its difference in red, and Lap 3, faster, in the accent colour; Lap 1, the first, has no difference."
   - id: clocks-timer-new
     source: crates/atomos-clocks/tests/golden/timer-dialog/window.png
@@ -338,7 +338,7 @@ pictures:
     caption: "Quick Start starts a timer at once; Set Timer, Name and Colour make one of your own, which Start starts."
   - id: clocks-timer-list
     source: crates/atomos-clocks/tests/golden/timer-list/window.png
-    alt: "Three timers: Tea at 00:08:59 of 00:10:00, paused; Bread at 00:58:59 of 01:00:00, running; and Timer at 00:01:30, not started."
+    alt: "Three timers: Tea at 8:59 of 10:00, paused; Bread at 58:59 of 1:00:00, running; and Timer at 1:30, not started."
     caption: "A running timer shows a pause button, a paused one its reset and start buttons, and every row its delete button."
   - id: clocks-alarm-12h
     source: crates/atomos-clocks/tests/golden/alarm-setup-12h/window.png
@@ -398,7 +398,7 @@ pictures:
     caption: "Where no app opens the last capture, a note at the bottom of the window says so."
   - id: sound-recorder-list
     source: crates/atomos-sound-recorder/tests/golden/list/window.png
-    alt: "Sound Recorder listing three recordings, newest first: Interview, 3 days ago; Lecture, last month; Recording 1, last year; each with its length."
+    alt: "Sound Recorder listing three recordings of yesterday, newest first: Interview, Lecture and Recording 1, each with its length."
     caption: "Record is at the left of the header bar, and the search and the main menu at its right."
   - id: sound-recorder-dark
     source: crates/atomos-sound-recorder/tests/golden/dark/window.png
@@ -406,7 +406,7 @@ pictures:
     caption: "The opened recording's waveform is drawn light on dark, and the Record button stays blue."
   - id: sound-recorder-recording
     source: crates/atomos-sound-recorder/tests/golden/recording/window.png
-    alt: "A recording in progress: the waveform fills the left half up to a red line, the time 00:00:11.0 below, and pause, stop and delete buttons."
+    alt: "A recording in progress: the waveform fills the left half up to a red line, the time 0:11.0 below, and pause, stop and delete buttons."
     caption: "The newest sound comes in at the red line in the middle, and the buttons under the time pause, stop and delete the recording."
   - id: sound-recorder-no-microphone
     source: crates/atomos-sound-recorder/tests/golden/no-microphone/window.png
@@ -618,7 +618,7 @@ pictures:
     caption: "Choose Confirm only if one of the two fingerprints is the same as the scanner shows it, every pair of it."
   - id: document-scanner-preferences
     source: crates/atomos-document-scanner/tests/golden/preferences/window.png
-    alt: "Preferences: Scan Sides Both, Page Size Automatic, Delay in Seconds 3, Text Resolution 150 dpi, Image Resolution 300 dpi, and a Compression slider."
+    alt: "Preferences: Scan Sides Both, Page Size Automatic, Delay in Seconds 3 s, Text Resolution 150 dpi, Image Resolution 300 dpi, and a Compression slider."
     caption: "Each setting shows the value it has at first; the resolutions are marked (default). Minimum size and Full detail stand under the slider's ends."
   - id: document-scanner-lossy
     source: crates/atomos-document-scanner/tests/golden/lossy/window.png

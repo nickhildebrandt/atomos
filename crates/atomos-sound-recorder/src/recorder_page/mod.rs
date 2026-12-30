@@ -16,7 +16,8 @@
 mod imp;
 
 use adw::prelude::*;
-use atomos_sound_recorder_model::clock::Clock;
+use atomos_desktop_kit::numbers;
+use atomos_sound_recorder_model::clock;
 use gtk::subclass::prelude::*;
 
 use crate::recorder::{Recorder, Status};
@@ -36,7 +37,7 @@ impl RecorderPage {
         let imp = self.imp();
         recorder
             .bind_property("duration", &*imp.time, "label")
-            .transform_to(|_, duration: u64| Some(Clock::of(duration).markup()))
+            .transform_to(|_, duration: u64| Some(clock::markup(duration, numbers::radix())))
             .sync_create()
             .build();
         recorder

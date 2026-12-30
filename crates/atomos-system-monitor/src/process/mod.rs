@@ -19,7 +19,6 @@ use std::cmp::Ordering;
 use atomos_system_monitor_model::priority;
 use atomos_system_monitor_model::processes::{self, Column, Process as Value};
 use atomos_system_monitor_model::signal::Target;
-use atomos_system_monitor_model::text;
 use glib::subclass::prelude::*;
 
 use crate::dates;
@@ -34,7 +33,7 @@ impl Process {
     /// The item of `value`, its sizes written in `units`, its start as seen
     /// at `now`, where the clock could be read.
     #[must_use]
-    pub fn new(value: Value, units: Units, now: Option<&glib::DateTime>) -> Self {
+    pub fn new(value: Value, units: Units, now: Option<&jiff::ZonedDateTime>) -> Self {
         let item: Self = glib::Object::new();
         item.set_value(value, units, now);
         item
@@ -42,7 +41,7 @@ impl Process {
 
     /// Takes `value`, the same process as the next table has it, and
     /// changes the revision where any column's text changed.
-    pub fn set_value(&self, value: Value, units: Units, now: Option<&glib::DateTime>) {
+    pub fn set_value(&self, value: Value, units: Units, now: Option<&jiff::ZonedDateTime>) {
         let imp = self.imp();
         let texts: Vec<String> = Column::ALL
             .iter()
@@ -63,7 +62,7 @@ impl Process {
 
     /// Writes its texts anew, in `units` and as seen at `now`: nothing
     /// where it was made without its value, as GObject lets any be made.
-    pub fn rewritten(&self, units: Units, now: Option<&glib::DateTime>) {
+    pub fn rewritten(&self, units: Units, now: Option<&jiff::ZonedDateTime>) {
         let value = self.value();
         if let Some(value) = value {
             self.set_value(value, units, now);
@@ -132,7 +131,7 @@ pub fn written(
     value: &Value,
     column: Column,
     units: Units,
-    now: Option<&glib::DateTime>,
+    now: Option<&jiff::ZonedDateTime>,
 ) -> String {
     let known =
         |text: Option<&String>| text.map_or_else(|| messages::NONE.to_owned(), Clone::clone);
@@ -151,7 +150,7 @@ pub fn written(
         Column::WritableMemory => size(value.writable_memory),
         Column::SharedMemory => messages::size(value.shared_memory, units),
         Column::Cpu => messages::percentage(value.cpu),
-        Column::CpuTime => messages::text(&text::duration(value.cpu_time)),
+        Column::CpuTime => messages::cpu_time(value.cpu_time),
         Column::Started => now.map_or_else(
             || messages::NONE.to_owned(),
             |now| dates::started(value.started, now),

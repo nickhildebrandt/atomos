@@ -112,8 +112,8 @@ msgid "Delete"
 msgstr "Slett"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Seek 10s Backward"
-msgstr "Spol 10 s bakover"
+msgid "Seek 10 s Backward"
+msgstr "Spol 10 s bakover"
 
 msgid "Play"
 msgstr "Spill av"
@@ -122,8 +122,8 @@ msgid "Pause"
 msgstr "Pause"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Seek 10s Forward"
-msgstr "Spol 10 s fremover"
+msgid "Seek 10 s Forward"
+msgstr "Spol 10 s fremover"
 
 # Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
 msgid "Export"
@@ -169,43 +169,6 @@ msgstr "Ingen treff"
 msgid "Try a different search"
 msgstr "Prøv et annet søk"
 
-msgid "Yesterday"
-msgstr "I går"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d dag siden"
-msgstr[1] "%d dager siden"
-
-msgid "Last week"
-msgstr "Forrige uke"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d uke siden"
-msgstr[1] "%d uker siden"
-
-msgid "Last month"
-msgstr "Forrige måned"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d måned siden"
-msgstr[1] "%d måneder siden"
-
-msgid "Last year"
-msgstr "I fjor"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d år siden"
-msgstr[1] "%d år siden"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"
 msgstr "Opptak %d"

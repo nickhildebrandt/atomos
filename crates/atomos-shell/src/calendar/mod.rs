@@ -126,7 +126,11 @@ impl Calendar {
                     classes.push("calendar-other-month");
                 }
                 DayItem::new(
-                    &formatted(day.date, &text::DAY_NUMBER),
+                    &atomos_time_notation::pattern::unpadded(
+                        &translation::message(DOMAIN, &text::DAY_NUMBER),
+                        day.date.at(12, 0, 0, 0),
+                        &atomos_desktop_kit::calendar::words(),
+                    ),
                     &formatted(day.date, &text::TODAY_NAME),
                     &classes,
                 )
@@ -169,19 +173,13 @@ fn formatted(date: Date, message: &Message) -> String {
     written(date, &translation::message(DOMAIN, message))
 }
 
-/// `date` at noon, written by GLib's `strftime` with `format`; empty where
-/// GLib cannot hold the date.
+/// `date` at noon, written by the desktop's one writer of times with the
+/// pattern `format`, in the locale's words: a day's number never padded.
 #[must_use]
 pub fn written(date: Date, format: &str) -> String {
-    glib::DateTime::from_local(
-        i32::from(date.year()),
-        i32::from(date.month()),
-        i32::from(date.day()),
-        12,
-        0,
-        0.0,
+    atomos_time_notation::pattern::written(
+        format,
+        date.at(12, 0, 0, 0),
+        &atomos_desktop_kit::calendar::words(),
     )
-    .ok()
-    .and_then(|noon| noon.format(format).ok())
-    .map_or_default(String::from)
 }

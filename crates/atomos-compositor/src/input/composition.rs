@@ -232,17 +232,6 @@ impl ComposeTable {
     }
 }
 
-/// The locale the session's text is typed in, as the C library chooses
-/// the character type's: `LC_ALL`, else `LC_CTYPE`, else `LANG`, the
-/// first set and not empty; `C` where none is.
-#[must_use]
-pub fn session_locale(variable: impl Fn(&str) -> Option<String>) -> String {
-    ["LC_ALL", "LC_CTYPE", "LANG"]
-        .into_iter()
-        .find_map(|name| variable(name).filter(|value| !value.is_empty()))
-        .unwrap_or_else(|| String::from("C"))
-}
-
 /// What the composer made of a key: its `Debug` says how it is handled and
 /// how much it types, never what -- a password's key among them.
 #[derive(Clone, PartialEq, Eq)]

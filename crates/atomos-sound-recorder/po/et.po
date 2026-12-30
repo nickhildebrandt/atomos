@@ -117,8 +117,8 @@ msgid "Delete"
 msgstr "Kustuta"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Seek 10s Backward"
-msgstr "Keri 10 s tagasi"
+msgid "Seek 10 s Backward"
+msgstr "Keri 10 s tagasi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Play"
@@ -129,8 +129,8 @@ msgid "Pause"
 msgstr "Paus"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Seek 10s Forward"
-msgstr "Keri 10 s edasi"
+msgid "Seek 10 s Forward"
+msgstr "Keri 10 s edasi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Export"
@@ -179,50 +179,6 @@ msgstr "Tulemusi ei leitud"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Try a different search"
 msgstr "Proovi teistsugust otsingut"
-
-# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
-msgid "Yesterday"
-msgstr "Eile"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "%d päev tagasi"
-msgstr[1] "%d päeva tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Last week"
-msgstr "Eelmisel nädalal"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "%d nädal tagasi"
-msgstr[1] "%d nädalat tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Last month"
-msgstr "Eelmisel kuul"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "%d kuu tagasi"
-msgstr[1] "%d kuud tagasi"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Last year"
-msgstr "Eelmisel aastal"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "%d aasta tagasi"
-msgstr[1] "%d aastat tagasi"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").

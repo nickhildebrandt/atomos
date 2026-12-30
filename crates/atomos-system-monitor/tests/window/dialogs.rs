@@ -191,7 +191,9 @@ fn properties() {
         );
     }
     assert!(
-        shown.iter().any(|label| label.ends_with("2025")),
+        shown
+            .iter()
+            .any(|label| label.starts_with("March 1 2025, ")),
         "{shown:?}"
     );
     assert_eq!(dialog.banner(), None);
@@ -240,7 +242,7 @@ fn properties_follow() {
     until("the details are read", || !dialog.is_reading());
     let after = labels(&dialog);
     assert_ne!(before, after);
-    assert!(after.iter().any(|label| label == "0:01.80"), "{after:?}");
+    assert!(after.iter().any(|label| label == "1.8\u{a0}s"), "{after:?}");
     // A table that comes while the details are read does not read them twice.
     let table: Vec<Value> = window
         .processes_page()

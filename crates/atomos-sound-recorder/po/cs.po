@@ -102,8 +102,8 @@ msgstr "Přejmenovat"
 msgid "Delete"
 msgstr "Smazat"
 
-msgid "Seek 10s Backward"
-msgstr "Přeskočit 10 s zpět"
+msgid "Seek 10 s Backward"
+msgstr "Přeskočit 10 s zpět"
 
 msgid "Play"
 msgstr "Přehrát"
@@ -111,8 +111,8 @@ msgstr "Přehrát"
 msgid "Pause"
 msgstr "Pozastavit"
 
-msgid "Seek 10s Forward"
-msgstr "Přeskočit 10 s vpřed"
+msgid "Seek 10 s Forward"
+msgstr "Přeskočit 10 s vpřed"
 
 msgid "Export"
 msgstr "Exportovat"
@@ -155,46 +155,6 @@ msgstr "Nenalezeny žádné výsledky"
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Zkuste jiné hledání"
-
-msgid "Yesterday"
-msgstr "Včera"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Před %d dnem"
-msgstr[1] "Před %d dny"
-msgstr[2] "Před %d dny"
-
-msgid "Last week"
-msgstr "Minulý týden"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Před %d týdnem"
-msgstr[1] "Před %d týdny"
-msgstr[2] "Před %d týdny"
-
-msgid "Last month"
-msgstr "Minulý měsíc"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Před %d měsícem"
-msgstr[1] "Před %d měsíci"
-msgstr[2] "Před %d měsíci"
-
-msgid "Last year"
-msgstr "Minulý rok"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Před %d rokem"
-msgstr[1] "Před %d roky"
-msgstr[2] "Před %d lety"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

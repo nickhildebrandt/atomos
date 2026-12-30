@@ -20,15 +20,15 @@ Window AtomosClocksWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Reykjav\u{ed}k" [named]
-                                        Label GtkLabel "08\u{200e}\u{2236}41" [named]
-                                        Label GtkLabel "1 Stunde zur\u{fc}ck" [named]
+                                        Label GtkLabel "08\u{2236}41" [named]
+                                        Label GtkLabel "1\u{a0}h zur\u{fc}ck" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
                                   ListItem AtomosClocksWorldRow
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Berlin" [named]
-                                        Label GtkLabel "09\u{200e}\u{2236}41" [named]
+                                        Label GtkLabel "09\u{2236}41" [named]
                                         Label GtkLabel "Aktuelle Zeitzone" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
@@ -36,8 +36,8 @@ Window AtomosClocksWindow [named]
                                     Generic GtkBox
                                       Generic GtkBox
                                         Label GtkLabel "Tokyo" [named]
-                                        Label GtkLabel "17\u{200e}\u{2236}41" [named]
-                                        Label GtkLabel "8 Stunden voraus" [named]
+                                        Label GtkLabel "17\u{2236}41" [named]
+                                        Label GtkLabel "8\u{a0}h voraus" [named]
                                       Button GtkButton [named]
                                         Presentation GtkImage
                   TabPanel AdwViewStackPage [named]

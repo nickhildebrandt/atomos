@@ -14,5 +14,5 @@ Window AtomosClocksWindow [named]
                       Button GtkButton "S_nooze" [named]
                         Label GtkLabel "S_nooze" [named]
                     Generic GtkBox
-                      Label GtkLabel "09\u{200e}\u{2236}42" [named]
+                      Label GtkLabel "09\u{2236}42" [named]
                       Label GtkLabel "Morning run" [named]

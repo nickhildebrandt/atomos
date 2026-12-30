@@ -1543,7 +1543,7 @@ fn the_budgets_judged_job_finds_each_budget_in_the_record_the_step_keeps() {
     assert!(
         said.all.contains(
             "every absolute budget of ci/budgets.tsv judged within its bound in the last run of \
-             the budgets step, 0 h ago"
+             the budgets step, 0\u{a0}s ago"
         ),
         "{}",
         said.all

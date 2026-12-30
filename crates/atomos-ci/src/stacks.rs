@@ -546,7 +546,7 @@ mod tests {
         });
         assert_eq!(
             said,
-            "the record was cut at its bound of 0.0 s: what it had not read by then is missing\n"
+            "the record was cut at its bound of 0.0\u{a0}s: what it had not read by then is missing\n"
         );
     }
 
@@ -702,7 +702,7 @@ mod tests {
         let said = record(Pid::from_raw(group.cast_signed()), &deadline, &log);
         assert!(
             said.starts_with(
-                "== what it was doing when its deadline of 5 min 00 s (the least it is given) cut \
+                "== what it was doing when its deadline of 5\u{a0}min (the least it is given) cut \
                  it, each process and thread of its group:\n"
             ),
             "{said}"
@@ -721,8 +721,8 @@ mod tests {
         );
         assert_eq!(
             record(None, &deadline, &log),
-            "== what it was doing when its deadline of 5 min 00 s (the least it is given) cut it, \
-             each process and thread of its group:\n\
+            "== what it was doing when its deadline of 5\u{a0}min (the least it is given) cut \
+             it, each process and thread of its group:\n\
              its group is not known: it was started with no ID\n\
              == the last 1 line(s) it had said then:\n  >      Running sleep\n"
         );

@@ -13,10 +13,18 @@
 //! is said on the command line and the program ends. The portal is asked
 //! after the window's first frame, and the cameras' device provider
 //! started then, on a worker thread (R12.4). Upstream forces the dark
-//! style, as a viewfinder is shown best on black; so does the port.
+//! style, as a viewfinder is shown best on black; so does the port. The
+//! window names a capture by the desktop's one system clock (decision
+//! 0331), made before the application in the machine's zone; a machine
+//! whose clock cannot be watched starts no Camera.
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_journal::message::camera::{CAMERA_KERNEL_CLOCK_REFUSED, CAMERA_ZONE_NOT_FOLLOWED};
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::{Journal, Priority};
+use atomos_system_clock::{Event, Fault, SystemClock};
+use jiff::tz::TimeZone;
 
 use crate::devices;
 use crate::keys;
@@ -53,36 +61,162 @@ pub static PROGRAM: Program = Program {
 };
 
 /// Runs the Camera with the process's arguments, and returns its exit code;
-/// `GStreamer` started first, which is what it takes (`atomos_gstreamer`).
+/// `GStreamer` started first, which is what it takes (`atomos_gstreamer`);
+/// 1 where the machine's clock could not be watched ([`watched`]).
 #[must_use]
 pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
-    PROGRAM.run(application)
+    watched(clock(TimeZone::system())).map_or(glib::ExitCode::FAILURE, |clock| {
+        PROGRAM.run(|| application(&clock))
+    })
+}
+
+/// The machine's clock, in `zone` from the start -- the machine's, as the
+/// program read it before its window, so that the first capture is named in
+/// it -- and then in the zone its file names, read again off the main
+/// thread and followed; what it tells said ([`told`]).
+///
+/// # Errors
+///
+/// [`atomos_system_clock::Error::Timer`] where the kernel refuses the
+/// clock's timer.
+pub fn clock(zone: TimeZone) -> Result<SystemClock, atomos_system_clock::Error> {
+    let clock = SystemClock::system(zone, told)?;
+    drop(clock.reread_zone());
+    Ok(clock)
+}
+
+/// The machine's clock the Camera runs by; none, said to the journal,
+/// where it could not be watched.
+#[must_use]
+pub fn watched(clock: Result<SystemClock, atomos_system_clock::Error>) -> Option<SystemClock> {
+    clock
+        .inspect_err(|error| {
+            atomos_journal::say(
+                Priority::Error,
+                &CAMERA_KERNEL_CLOCK_REFUSED,
+                atomos_journal::failure("the clock could not be watched", error),
+            );
+        })
+        .ok()
+}
+
+/// What the Camera's clock tells it: a fault is said to the journal as the
+/// message of what failed, with its cause; a tick, a setting of the time
+/// and a change of zone ask nothing of it, as each capture reads the clock
+/// anew.
+pub fn told(event: Event) {
+    if let Event::Fault(fault) = event {
+        fault_said(&mut atomos_journal::Process, &fault);
+    }
+}
+
+/// Says `fault` of the Camera's clock to `journal` as the message of what
+/// failed, with its cause: a timer or a reading refused and the zone not
+/// followed at a warning, the zone's reader's panic as every app's work's,
+/// at an error -- as Files says its clock's.
+fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
+    let (priority, message) = match fault {
+        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &CAMERA_KERNEL_CLOCK_REFUSED),
+        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &CAMERA_ZONE_NOT_FOLLOWED),
+        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    };
+    journal.say(priority, message, atomos_error::said(fault));
 }
 
 /// The Camera's application: the kit's, which says the version and opens
-/// the settings as it is launched, with the Camera's style and window.
+/// the settings as it is launched, with the Camera's style and window,
+/// which names its captures by `clock`.
 #[must_use]
-pub fn application() -> adw::Application {
+pub fn application(clock: &SystemClock) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
     application.connect_startup(|_| {
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::ForceDark);
     });
-    program::connect_activate(&application, activated);
+    let clock = clock.clone();
+    program::connect_activate(&application, move |application, settings| {
+        activated(application, settings, &clock);
+    });
     application
 }
 
 /// The window, shown again where it is open; made, shown, and the camera
 /// asked for after its first frame where it is not.
-fn activated(application: &adw::Application, settings: &gio::Settings) {
+fn activated(application: &adw::Application, settings: &gio::Settings, clock: &SystemClock) {
     if let Some(window) = application.active_window() {
         window.present();
         return;
     }
-    let window = Window::new(application, settings, Places::of_user(), devices::SESSION);
+    let window = Window::new(
+        application,
+        settings,
+        Places::of_user(),
+        devices::SESSION,
+        clock.clone(),
+    );
     window.present();
     glib::idle_add_local_once(glib::clone!(
         #[weak]
         window,
         move || window.open()
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::message::camera::{CAMERA_KERNEL_CLOCK_REFUSED, CAMERA_ZONE_NOT_FOLLOWED};
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::{Priority, Recording};
+    use atomos_system_clock::Fault;
+
+    use super::fault_said;
+
+    /// Requirement: each fault of the Camera's clock is said as the message
+    /// of what failed, with its cause: a timer or a reading refused and the
+    /// zone not followed at a warning, the zone's reader's panic as every
+    /// app's work's, at an error (decision 0331, clarity round 56, N56-1).
+    /// Technique: one fault of each kind said to a recording. Oracle: the
+    /// Camera's catalogue.
+    #[test]
+    fn each_fault_of_the_clock_is_said_as_the_message_of_what_failed() {
+        let refused = || std::io::Error::from_raw_os_error(22);
+        let unread = || {
+            "no zone"
+                .parse::<jiff::Timestamp>()
+                .expect_err("no instant")
+        };
+        let mut journal = Recording::default();
+        for fault in [
+            Fault::Arm(refused()),
+            Fault::Read(refused()),
+            Fault::Zone(unread()),
+            Fault::Unwatched(glib::Error::new(gio::IOErrorEnum::NotFound, "no file")),
+            Fault::Panicked,
+        ] {
+            fault_said(&mut journal, &fault);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                CAMERA_KERNEL_CLOCK_REFUSED.name,
+                CAMERA_KERNEL_CLOCK_REFUSED.name,
+                CAMERA_ZONE_NOT_FOLLOWED.name,
+                CAMERA_ZONE_NOT_FOLLOWED.name,
+                APP_WORK_PANICKED.name
+            ]
+        );
+        let cause = refused().to_string();
+        for entry in journal.of(&CAMERA_KERNEL_CLOCK_REFUSED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(&cause), "{}", entry.text);
+        }
+        let zone = &journal.of(&CAMERA_ZONE_NOT_FOLLOWED);
+        assert_eq!(zone[0].priority, Priority::Warning);
+        assert!(
+            zone[0].text.contains(&unread().to_string()),
+            "{}",
+            zone[0].text
+        );
+        assert!(zone[1].text.contains("no file"), "{}", zone[1].text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
+    }
 }

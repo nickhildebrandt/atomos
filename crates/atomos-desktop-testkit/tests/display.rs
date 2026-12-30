@@ -1413,6 +1413,21 @@ fn compiled() {
     let read =
         translations::read(&po).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(written, read.mo());
+    // Beside it, as installed, the notation's catalogue of the same
+    // language, where the notation has one.
+    let notation = |locale: &tempfile::TempDir| {
+        locale
+            .path()
+            .join(display::LOCALE)
+            .join(format!("LC_MESSAGES/{}.mo", atomos_time_notation::DOMAIN))
+            .exists()
+    };
+    assert!(notation(&locale), "the notation's German beside the app's");
+    let klingon = directory.path().join("tlh.po");
+    std::fs::copy(&po, &klingon).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let alone = translations::compiled(&klingon, "atomos-testkit-test", directory.path())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!notation(&alone), "the notation has no Klingon");
 }
 
 fn uncompiled() {

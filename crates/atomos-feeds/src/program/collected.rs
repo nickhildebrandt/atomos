@@ -493,7 +493,7 @@ mod tests {
                 "{said}"
             );
             assert!(
-                said.ends_with("; the version fetched 0 hours ago is kept, 4 entries\n"),
+                said.ends_with("; the version fetched 15\u{a0}min ago is kept, 4 entries\n"),
                 "{said}"
             );
             assert_eq!(world.zone(Feed::Collection), zone);
@@ -507,7 +507,7 @@ mod tests {
         let (_, said) = world.run(NOW + 900);
         assert!(
             said.contains(
-                "/: the server answered 500; the version fetched 0 hours ago is kept, 4 entries\n"
+                "/: the server answered 500; the version fetched 15\u{a0}min ago is kept, 4 entries\n"
             ),
             "{said}"
         );
@@ -660,7 +660,7 @@ mod tests {
         let (status, said) = world.run(NOW + 3600);
         assert_eq!(status, RETRY, "{said}");
         assert!(
-            said.contains("the version fetched 1 hours ago is kept, 3 entries"),
+            said.contains("the version fetched 1\u{a0}h ago is kept, 3 entries"),
             "{said}"
         );
         assert!(
@@ -671,7 +671,7 @@ mod tests {
         let (_, said) = world.run(NOW + 7200);
         assert!(
             said.contains(
-                "every indicator of the version fetched 2 hours ago has ended (valid_until), \
+                "every indicator of the version fetched 2\u{a0}h ago has ended (valid_until), \
                  and is withdrawn: it blocks nothing but its canary until a version is fetched \
                  again"
             ),
@@ -844,7 +844,7 @@ mod tests {
         });
         let (_, said) = world.run(NOW);
         assert!(
-            said.contains("asked to be left alone for 2 more minutes"),
+            said.contains("asked to be left alone for 2\u{a0}min more"),
             "{said}"
         );
         std::fs::remove_file(kept::waiting_file(&world.state(), Feed::Collection))

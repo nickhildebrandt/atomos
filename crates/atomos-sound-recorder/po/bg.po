@@ -117,8 +117,8 @@ msgid "Delete"
 msgstr "Изтриване"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Seek 10s Backward"
-msgstr "10 секунди назад"
+msgid "Seek 10 s Backward"
+msgstr "10 секунди назад"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Play"
@@ -129,8 +129,8 @@ msgid "Pause"
 msgstr "Пауза"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Seek 10s Forward"
-msgstr "10 секунди напред"
+msgid "Seek 10 s Forward"
+msgstr "10 секунди напред"
 
 # Taken from the catalogue of atomos-document-scanner, where GNOME's translators translate the same message so.
 msgid "Export"
@@ -179,50 +179,6 @@ msgstr "Няма резултати"
 # Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
 msgid "Try a different search"
 msgstr "Опитайте различно търсене"
-
-# Taken from the catalogue of atomos-clocks, where GNOME's translators translate the same message so.
-msgid "Yesterday"
-msgstr "Вчера"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Преди %d ден"
-msgstr[1] "Преди %d дни"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Last week"
-msgstr "Миналата седмица"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Преди %d седмица"
-msgstr[1] "Преди %d седмици"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Last month"
-msgstr "Миналия месец"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Преди %d месец"
-msgstr[1] "Преди %d месеца"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Last year"
-msgstr "Миналата година"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Преди %d година"
-msgstr[1] "Преди %d години"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").

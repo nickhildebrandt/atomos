@@ -59,6 +59,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The signals that end the agent.
 atomos-syscall-process = { workspace = true }
+# Which locale the messages are in, as the C library resolves the category
+# (the desktop's one resolver).
+atomos-textdomain = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }

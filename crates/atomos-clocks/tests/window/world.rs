@@ -147,7 +147,7 @@ fn drawn() {
     narrowest(&window, "world-clocks");
     assert_eq!(shown(&window), [HONOLULU, UTC, BERLIN, TOKYO]);
     let honolulu = item(&window, HONOLULU);
-    assert_eq!(honolulu.time_label(), "22\u{200e}\u{2236}41");
+    assert_eq!(honolulu.time_label(), "22\u{2236}41");
     assert_eq!(honolulu.day_label(), "Yesterday");
     assert!(
         honolulu.subtitle().starts_with("Yesterday \u{2022} "),
@@ -234,7 +234,7 @@ fn followed() {
     // 21:41 in Berlin, 05:41 the next day in Tokyo.
     clock.advance(MINUTE * 60 * 12);
     bus_drained();
-    assert_eq!(berlin.time_label(), "21\u{200e}\u{2236}41");
+    assert_eq!(berlin.time_label(), "21\u{2236}41");
     assert_eq!(tokyo.day_label(), "Tomorrow");
     assert_eq!(berlin.sun_state(), "night");
     assert!(row.has_css_class("night"));
@@ -243,7 +243,7 @@ fn followed() {
     // The next day in Berlin: the sunrise is that day's.
     clock.advance(MINUTE * 60 * 12);
     bus_drained();
-    assert_eq!(berlin.time_label(), "09\u{200e}\u{2236}41");
+    assert_eq!(berlin.time_label(), "09\u{2236}41");
     assert_ne!(berlin.sunrise_label(), sunrise, "the next day's sunrise");
     // The 12-hour clock writes every time anew.
     clock.set_twelve_hour(true);
@@ -326,7 +326,7 @@ fn searched() {
         .find(|item| item.identifier() == "GB/East and South East England/London")
         .unwrap_or_else(|| panic!("no London of England"));
     assert_eq!(gb.country().as_deref(), Some("United Kingdom"));
-    assert_eq!(gb.description(), "Europe/London \u{2022} 1 hour behind");
+    assert_eq!(gb.description(), "Europe/London \u{2022} 1\u{a0}h behind");
     found_for(&dialog, "Sao Paulo");
     assert!(
         dialog
@@ -361,7 +361,7 @@ fn searched() {
     assert!(
         shown
             .description()
-            .starts_with("Asia/Tokyo \u{2022} 8 hours"),
+            .starts_with("Asia/Tokyo \u{2022} 8\u{a0}h ahead"),
         "{}",
         shown.description()
     );

@@ -31,6 +31,10 @@ pub(crate) fn preferences_tests() -> Vec<Test> {
             labelled,
         ),
         Test::new(
+            "each_page_delay_is_the_span_the_desktop_s_writer_writes",
+            delays_written,
+        ),
+        Test::new(
             "the_preferences_are_shown_over_the_scanner_s_window_alone",
             shown,
         ),
@@ -47,6 +51,31 @@ fn items_offered(row: &adw::ComboRow) -> Vec<String> {
         .filter_map(|position| model.string(position))
         .map(String::from)
         .collect()
+}
+
+/// Each delay between pages, data of the interface definition, is the span
+/// the desktop's one writer of spans writes for its value (roadmap
+/// M22.352): `3 s`, a no-break space before the second's symbol.
+fn delays_written() {
+    let shown = Preferences::new(&fresh_settings());
+    let (row, _) = shown
+        .rows()
+        .into_iter()
+        .find(|(_, key)| *key == keys::PAGE_DELAY)
+        .unwrap_or_else(|| panic!("no delay row"));
+    let written: Vec<String> = DELAYS
+        .iter()
+        .map(|milliseconds| {
+            atomos_time_notation::duration::span(
+                std::time::Duration::from_millis(u64::try_from(*milliseconds).unwrap_or_default()),
+                atomos_time_notation::duration::Precision::Seconds,
+                &atomos_gettext::English,
+                '.',
+            )
+        })
+        .collect();
+    assert_eq!(items_offered(&row), written);
+    assert_eq!(written[1], "3\u{a0}s");
 }
 
 /// Each row's choice is written to its key at once, and a value written

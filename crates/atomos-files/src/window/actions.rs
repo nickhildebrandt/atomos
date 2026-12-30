@@ -215,11 +215,7 @@ fn install_versions(class: &mut <imp::Window as ObjectSubclass>::Class) {
     });
     class.install_action("win.restore-version", None, |window, _, _| {
         if let Some(present) = window.version_shown() {
-            window.save_copies(
-                window.selected_paths(),
-                present.path,
-                present.moment.seconds(),
-            );
+            window.save_copies(window.selected_paths(), present.path, &present.moment);
         }
     });
     class.install_action("win.current-folder", None, |window, _, _| {
@@ -441,10 +437,8 @@ pub(super) fn enabled(window: &Window) {
     if let Some(slot) = &slot {
         let banner = slot.version_banner();
         if let Some(present) = &version {
-            banner.set_title(&filled(
-                messages::AS_IT_WAS,
-                &[&crate::format::kept(present.moment.seconds())],
-            ));
+            let kept = crate::format::kept(&present.moment, &window.clock());
+            banner.set_title(&filled(messages::AS_IT_WAS, &[&kept]));
         }
         banner.set_revealed(in_version);
         slot.trash_banner().set_revealed(trash_holds);

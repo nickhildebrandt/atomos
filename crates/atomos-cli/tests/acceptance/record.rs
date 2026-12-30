@@ -896,14 +896,16 @@ fn each_step_took_what_its_line_said(
     said: &str,
 ) {
     let durations = manifest["durations"].as_array().expect("a list of times");
-    // Each line of a step that ended: its name, and its time last.
-    let lines: Vec<(String, String)> = said
+    // Each line of a step that ended: its name, its time last, and the
+    // line as it was said.
+    let lines: Vec<(String, String, String)> = said
         .lines()
         .filter_map(|line| line.trim_start().strip_prefix("\u{2713} ["))
         .filter_map(|line| line.split_once("] "))
         .map(|(_, line)| {
             // `cached`, `4.8 s` or `3 min 07 s`, as atomos_output::duration
-            // writes it.
+            // writes it, a no-break space between a number and its unit
+            // (roadmap M22.352).
             let words: Vec<&str> = line.split_whitespace().collect();
             let length = match words.as_slice() {
                 [.., "cached"] => 1,
@@ -912,16 +914,16 @@ fn each_step_took_what_its_line_said(
             };
             let time = words[words.len() - length..].join(" ");
             let name = words[..words.len() - length].join(" ");
-            (name, time)
+            (name, time, line.trim_end().to_owned())
         })
-        .take_while(|(name, _)| !name.starts_with("Write build record"))
+        .take_while(|(name, _, _)| !name.starts_with("Write build record"))
         .collect();
     assert_eq!(
         durations.len(),
         lines.len(),
         "a time for every line before the record's:\n{durations:#?}\n{said}"
     );
-    for (timing, (name, time)) in durations.iter().zip(&lines) {
+    for (timing, (name, time, line)) in durations.iter().zip(&lines) {
         assert_eq!(timing["step"], *name, "in the route's order");
         let microseconds = timing["microseconds"].as_u64().expect("a time");
         if time == "cached" {
@@ -929,12 +931,14 @@ fn each_step_took_what_its_line_said(
             continue;
         }
         assert_eq!(timing["outcome"], "ran", "{name}");
-        // The line said the same duration, measured once; the record holds
-        // it to the microsecond, which may round its tenth up.
+        // The line said the same duration, measured once, as the one writer
+        // writes it; the record holds it to the microsecond, which may round
+        // its tenth up.
         assert!(
             [microseconds, microseconds + 1]
                 .map(|micros| atomos_output::duration(std::time::Duration::from_micros(micros)))
-                .contains(time),
+                .iter()
+                .any(|written| line.ends_with(written.as_str())),
             "{name}: {microseconds} microseconds, its line said {time}"
         );
     }

@@ -102,8 +102,8 @@ msgstr "Renommer"
 msgid "Delete"
 msgstr "Supprimer"
 
-msgid "Seek 10s Backward"
-msgstr "Reculer de 10s"
+msgid "Seek 10 s Backward"
+msgstr "Reculer de 10 s"
 
 msgid "Play"
 msgstr "Lire"
@@ -111,8 +111,8 @@ msgstr "Lire"
 msgid "Pause"
 msgstr "Pause"
 
-msgid "Seek 10s Forward"
-msgstr "Avancer de 10s"
+msgid "Seek 10 s Forward"
+msgstr "Avancer de 10 s"
 
 msgid "Export"
 msgstr "Exporter"
@@ -155,42 +155,6 @@ msgstr "Aucun résultat trouvé"
 # Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
 msgid "Try a different search"
 msgstr "Essayez une autre recherche"
-
-msgid "Yesterday"
-msgstr "Hier"
-
-#. Translators: %d is the number of days.
-msgid "%d day ago"
-msgid_plural "%d days ago"
-msgstr[0] "Il y a %d jour"
-msgstr[1] "Il y a %d jours"
-
-msgid "Last week"
-msgstr "La semaine dernière"
-
-#. Translators: %d is the number of weeks.
-msgid "%d week ago"
-msgid_plural "%d weeks ago"
-msgstr[0] "Il y a %d semaine"
-msgstr[1] "Il y a %d semaines"
-
-msgid "Last month"
-msgstr "Le mois dernier"
-
-#. Translators: %d is the number of months.
-msgid "%d month ago"
-msgid_plural "%d months ago"
-msgstr[0] "Il y a %d mois"
-msgstr[1] "Il y a %d mois"
-
-msgid "Last year"
-msgstr "L’année dernière"
-
-#. Translators: %d is the number of years.
-msgid "%d year ago"
-msgid_plural "%d years ago"
-msgstr[0] "Il y a %d an"
-msgstr[1] "Il y a %d ans"
 
 #. Translators: "Recording %d" is the default name assigned to a file created by the application (for example, "Recording 1").
 msgid "Recording %d"

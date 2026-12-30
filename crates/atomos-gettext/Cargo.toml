@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, and the order of the catalogues the C library looks a locale's message up in; and the desktop's one list of languages, with the one reader of a `LINGUAS` list"
+description = "GNU gettext's message catalogues: a PO file read and held complete, the MO file the C library looks a translation up in written and read back, the order of the catalogues the C library looks a locale's message up in, and the one lookup of a message a shared library is handed; and the desktop's one list of languages, with the one reader of a `LINGUAS` list"
 
 [package.metadata.atomos]
 domain = "foundation"

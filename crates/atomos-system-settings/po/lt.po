@@ -267,14 +267,6 @@ msgstr "_24 valandų"
 msgid "AM / _PM"
 msgstr "Diena / _Naktis"
 
-#. Translators: This is the full date and time format used in 12-hour mode.
-msgid "%e %B %Y, %l:%M %p"
-msgstr "%Y %B %d, %l:%M %p"
-
-#. Translators: This is the full date and time format used in 24-hour mode.
-msgid "%e %B %Y, %R"
-msgstr "%Y %B %d, %R"
-
 msgid "Automatic _Date &amp; Time"
 msgstr "Automatinė _data ir laikas"
 

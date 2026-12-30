@@ -1,9 +1,9 @@
 Verify the build at <office>/laptop.efi · 2 steps
- ✓ [1/2] Hold it to <office>/laptop.manifest.json [..] s
+ ✓ [1/2] Hold it to <office>/laptop.manifest.json [..] s
 note: <office>/atomos.project.keys/secure-boot-db.crt is not there: the signatures of the UKI and the boot loader are not checked -- a project's db certificate is in its keys directory, where `atomos init` or `atomos key create secure-boot-db` made it; name the project that built the machine to have them checked
- ✓ [2/2] Hold its UKI to <office>/atomos.project.keys/secure-boot-db.crt [..] s
+ ✓ [2/2] Hold its UKI to <office>/atomos.project.keys/secure-boot-db.crt [..] s
 warning[unbuilt-network-sockets]: laptop was built without its settings, and its image binds -- judged by the configuration as it stands -- the networks lan, wan to no socket: <office>/laptop.settings.yaml binds lan to pci-0000:00:10.0, wan to pci-0000:00:11.0, and atomos Setup writes the file onto laptop's ESP, where nothing reads a network from it until roadmap M8.2 -- installed from this medium, laptop comes up without them. Build laptop with the same file, `atomos build laptop --settings <office>/laptop.settings.yaml`, and write the medium again
 Verify the build at <office>/desk.efi · 2 steps
- ✓ [1/2] Hold it to <office>/desk.manifest.json [..] s
+ ✓ [1/2] Hold it to <office>/desk.manifest.json [..] s
 note: <office>/atomos.project.keys/secure-boot-db.crt is not there: the signatures of the UKI and the boot loader are not checked -- a project's db certificate is in its keys directory, where `atomos init` or `atomos key create secure-boot-db` made it; name the project that built the machine to have them checked
- ✓ [2/2] Hold its UKI to <office>/atomos.project.keys/secure-boot-db.crt [..] s
+ ✓ [2/2] Hold its UKI to <office>/atomos.project.keys/secure-boot-db.crt [..] s

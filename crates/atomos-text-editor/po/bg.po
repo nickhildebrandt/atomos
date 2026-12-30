@@ -567,18 +567,6 @@ msgstr "%u от %u"
 msgid "A_bout Text Editor"
 msgstr "_Относно „Текстов редактор“"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Преди около %u година"
-msgstr[1] "Преди около %u години"
-
-msgid "About a year ago"
-msgstr "Преди около година"
-
-msgid "An hour ago"
-msgstr "Преди около час"
-
 msgid "Clear File History?"
 msgstr "Изчистване на историята на файловете?"
 
@@ -626,9 +614,6 @@ msgstr "Оцветяването е изключено заради много �
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Highlighting is off for this large document"
 msgstr "Оцветяването е изключено за този голям документ"
-
-msgid "Just now"
-msgstr "Сега"
 
 #. translators: the first %u is the line, the second %u the column
 msgid "Ln %u, Col %u"
@@ -744,10 +729,6 @@ msgstr "Има незапазени документи"
 msgid "This action cannot be undone"
 msgstr "Това действие не може да бъде върнато"
 
-# Taken from GNOME's baobab catalogue (main, 529d679d1ffc).
-msgid "Today"
-msgstr "Днес"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Премахване на крайните интервали"
@@ -763,9 +744,6 @@ msgstr "Преглед и редактиране на текстови файл�
 
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
-
-msgid "Yesterday"
-msgstr "Вчера"
 
 msgid "Zoom In"
 msgstr "Увеличаване"

@@ -139,7 +139,7 @@ fn a_person_locked_out_is_shown_the_seconds() {
     let rig = greeter(&daemon);
     rig.choose(0);
     until("the wait is said", || {
-        rig.message() == format!("Too many failed attempts. Try again in 0:{FIRST_WAIT}.")
+        rig.message() == format!("Too many failed attempts. Try again in {FIRST_WAIT}\u{a0}s.")
     });
     assert!(!rig.window.prompt().password_entry().is_sensitive());
     rig.escape();
