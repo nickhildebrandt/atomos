@@ -2,17 +2,9 @@
 
 //! The context: which TPM is asked, and the sessions its commands run in.
 
-use std::str::FromStr as _;
+use atomos_tss2::{Context, Object, SessionKind, Transmission, session};
 
-use tss_esapi::attributes::SessionAttributesBuilder;
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::{KeyHandle, ObjectHandle, PersistentTpmHandle, SessionHandle, TpmHandle};
-use tss_esapi::interface_types::algorithm::HashingAlgorithm;
-use tss_esapi::interface_types::session_handles::AuthSession;
-use tss_esapi::structures::{PcrSelectionListBuilder, PcrSlot, SymmetricDefinition};
-use tss_esapi::tcti_ldr::{DeviceConfig, NetworkTPMConfig, TctiNameConf};
-
-use super::{Error, refused};
+use super::{Error, refused, response};
 
 /// Which TPM is asked. Never taken from the environment: a program says
 /// which, and a machine's program says [`Device::Kernel`].
@@ -33,14 +25,15 @@ impl Device {
     /// The path of the kernel's resource manager.
     pub const KERNEL: &'static str = "/dev/tpmrm0";
 
-    /// The stack's name for it.
-    fn configuration(self) -> Result<TctiNameConf, tss_esapi::Error> {
-        Ok(match self {
-            Self::Kernel => TctiNameConf::Device(DeviceConfig::from_str(Self::KERNEL)?),
-            Self::Emulator { port } => TctiNameConf::Swtpm(NetworkTPMConfig::from_str(&format!(
-                "host=127.0.0.1,port={port}"
-            ))?),
-        })
+    /// The transmission interface tpm2-tss's loader reaches it by.
+    fn transmission(self) -> Transmission {
+        match self {
+            Self::Kernel => Transmission::Device(Self::KERNEL.to_owned()),
+            Self::Emulator { port } => Transmission::Swtpm {
+                host: "127.0.0.1".to_owned(),
+                port,
+            },
+        }
     }
 }
 
@@ -57,7 +50,10 @@ impl std::fmt::Display for Device {
 /// they are sent; a `Tpm` is one process's, never shared between threads.
 pub struct Tpm {
     /// The binding's context.
-    pub(super) context: tss_esapi::Context,
+    pub(super) context: Context,
+    /// What the TPM's answers gave reason to warn of, not yet taken
+    /// ([`Tpm::warnings`]).
+    pub(super) warnings: Vec<String>,
 }
 
 impl std::fmt::Debug for Tpm {
@@ -74,13 +70,21 @@ impl Tpm {
     /// [`Error::Unreached`] where the stack cannot reach it: no such device,
     /// no permission, or no TPM answering there.
     pub fn open(device: Device) -> Result<Self, Error> {
-        let unreached = |why: tss_esapi::Error| Error::Unreached {
+        let context = Context::open(&device.transmission()).map_err(|why| Error::Unreached {
             device: device.to_string(),
-            why: why.to_string(),
-        };
-        let configuration = device.configuration().map_err(unreached)?;
-        let context = tss_esapi::Context::new(configuration).map_err(unreached)?;
-        Ok(Self { context })
+            why: atomos_error::said(&why),
+        })?;
+        Ok(Self {
+            context,
+            warnings: Vec::new(),
+        })
+    }
+
+    /// What the TPM's answers since the last call gave reason to warn of,
+    /// each a line to say -- a capability it did not answer, and the
+    /// least taken in its place --, taken from the context.
+    pub fn warnings(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.warnings)
     }
 
     /// What `pcrs` hold in the SHA-256 bank, in the order asked.
@@ -94,18 +98,12 @@ impl Tpm {
         // One PCR a command: the TPM answers in its own order, at most
         // eight digests at once.
         for &pcr in pcrs {
-            let selection = PcrSelectionListBuilder::new()
-                .with_selection(HashingAlgorithm::Sha256, &[slot(pcr)?])
-                .build()
-                .map_err(|why| refused("TPM2_PCR_Read", why))?;
-            let (_, _, digests) = self
+            slot(pcr)?;
+            let value = self
                 .context
-                .execute_without_session(|context| context.pcr_read(selection))
-                .map_err(|why| refused("TPM2_PCR_Read", why))?;
-            let value = digests
-                .value()
-                .first()
-                .and_then(|digest| <[u8; 32]>::try_from(digest.value()).ok())
+                .pcr_read(super::SHA256_BANK, pcr)
+                .map_err(|why| refused("TPM2_PCR_Read", &why))?
+                .and_then(|digest| <[u8; 32]>::try_from(digest).ok())
                 .ok_or_else(|| Error::Refused {
                     command: "TPM2_PCR_Read",
                     answer: format!("no SHA-256 value for PCR {pcr}: is the bank active?"),
@@ -113,70 +111,6 @@ impl Tpm {
             values.push(value);
         }
         Ok(values)
-    }
-
-    /// The object kept at the persistent `handle`, as a key handle of this
-    /// context.
-    pub(super) fn kept(&mut self, handle: u32) -> Result<KeyHandle, Error> {
-        let persistent = PersistentTpmHandle::new(handle).map_err(|_| {
-            Error::Unfit(format!(
-                "{handle:#010x} is no persistent handle (0x81000000 to 0x81ffffff)"
-            ))
-        })?;
-        let object = self
-            .context
-            .tr_from_tpm_public(TpmHandle::Persistent(persistent))
-            .map_err(|why| match why {
-                tss_esapi::Error::Tss2Error(code)
-                    if code.kind()
-                        == Some(
-                            tss_esapi::constants::response_code::Tss2ResponseCodeKind::Handle,
-                        ) =>
-                {
-                    Error::Empty(handle)
-                }
-                other => refused("TPM2_ReadPublic", other),
-            })?;
-        Ok(KeyHandle::from(object))
-    }
-
-    /// A session of `kind` salted by `parent`'s public key and bound to it,
-    /// its parameters encrypted both ways.
-    pub(super) fn session(
-        &mut self,
-        parent: KeyHandle,
-        kind: SessionType,
-    ) -> Result<AuthSession, Error> {
-        let session = self
-            .context
-            .start_auth_session(
-                Some(parent),
-                Some(ObjectHandle::from(parent)),
-                None,
-                kind,
-                SymmetricDefinition::AES_128_CFB,
-                HashingAlgorithm::Sha256,
-            )
-            .map_err(|why| refused("TPM2_StartAuthSession", why))?
-            .ok_or_else(|| Error::Refused {
-                command: "TPM2_StartAuthSession",
-                answer: "no session was started".to_owned(),
-            })?;
-        let (attributes, mask) = SessionAttributesBuilder::new()
-            .with_decrypt(true)
-            .with_encrypt(true)
-            .build();
-        self.context
-            .tr_sess_set_attributes(session, attributes, mask)
-            .map_err(|why| refused("TPM2_StartAuthSession", why))?;
-        Ok(session)
-    }
-
-    /// `handle` let go of, a transient object or a session: whatever the
-    /// TPM answers, as nothing more can be done with it.
-    pub(super) fn flushed(&mut self, handle: ObjectHandle) {
-        // A handle the TPM no longer holds needs no flush; nothing to say.
-        let _flushed: Result<(), _> = self.context.flush_context(handle);
     }
 
     /// The TPM's own random number generator's next bytes, [`RANDOM`] asked
@@ -193,26 +127,93 @@ impl Tpm {
     ///
     /// [`Error::Refused`] where the TPM does not answer.
     pub fn random(&mut self, parent: u32) -> Result<atomos_secret::Bytes, Error> {
-        let parent = self.kept(parent)?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        let drawn = self
-            .context
-            .execute_with_session(Some(session), |context| context.get_random(RANDOM));
-        self.flushed(SessionHandle::from(session).into());
-        let drawn = drawn.map_err(|why| refused("TPM2_GetRandom", why))?;
-        Ok(atomos_secret::Bytes::from(drawn.value().to_vec()))
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let session = salted(context, &parent, SessionKind::Hmac)?;
+        context
+            .get_random(&[atomos_tss2::Auth::Session(&session)], ASKED)
+            .map_err(|why| refused("TPM2_GetRandom", &why))
     }
+
+    /// The TPM's clock (`TPM2_ReadClock`, TPM 2.0 Part 3, §29.1): the
+    /// milliseconds it was powered since it was cleared, and whether it
+    /// says the clock was saved since it was last reported -- so that it
+    /// cannot have gone back across a shutdown it was not told of.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the TPM does not answer.
+    pub fn clock(&mut self) -> Result<Clock, Error> {
+        let time = self
+            .context
+            .read_clock()
+            .map_err(|why| refused("TPM2_ReadClock", &why))?;
+        Ok(Clock {
+            clock: time.clock,
+            safe: time.safe,
+        })
+    }
+}
+
+/// The TPM's clock, as `TPMS_CLOCK_INFO` says it (TPM 2.0 Part 2, §10.11.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Clock {
+    /// `clock`, in milliseconds; never set back while `safe` holds.
+    pub clock: u64,
+    /// `safe`: whether no clock greater than this one was ever reported.
+    pub safe: bool,
+}
+
+/// The object kept at the persistent `handle`, as a handle of `context`'s,
+/// closed when it is dropped.
+pub(super) fn kept(context: &Context, handle: u32) -> Result<Object<'_>, Error> {
+    if !(0x8100_0000..=0x81ff_ffff).contains(&handle) {
+        return Err(Error::Unfit(format!(
+            "{handle:#010x} is no persistent handle (0x81000000 to 0x81ffffff)"
+        )));
+    }
+    context.tr_from_tpm_public(handle).map_err(|why| {
+        if why.response() == Some(response::HANDLE) {
+            Error::Empty(handle)
+        } else {
+            refused("TPM2_ReadPublic", &why)
+        }
+    })
+}
+
+/// A session of `kind` salted by `parent`'s public key and bound to it,
+/// its parameters encrypted both ways by AES-128 in CFB mode, its digest
+/// SHA-256; flushed when it is dropped.
+pub(super) fn salted<'c>(
+    context: &'c Context,
+    parent: &Object<'_>,
+    kind: SessionKind,
+) -> Result<Object<'c>, Error> {
+    let session = context
+        .start_auth_session(Some(parent), Some(parent), kind, true, super::SHA256_BANK)
+        .map_err(|why| refused("TPM2_StartAuthSession", &why))?;
+    let both = session::DECRYPT | session::ENCRYPT;
+    context
+        .trsess_set_attributes(&session, both, both)
+        .map_err(|why| refused("TPM2_StartAuthSession", &why))?;
+    Ok(session)
 }
 
 /// How many bytes [`Tpm::random`] asks for: a SHA-256 digest's length.
 pub const RANDOM: usize = 32;
 
-/// PCR `pcr` as the binding selects it.
-pub(super) fn slot(pcr: u8) -> Result<PcrSlot, Error> {
-    1u32.checked_shl(u32::from(pcr))
-        .filter(|_| pcr < 24)
-        .and_then(|bit| PcrSlot::try_from(bit).ok())
-        .ok_or_else(|| Error::Unfit(format!("PCR {pcr} is beyond the 24 a TPM has")))
+/// [`RANDOM`] as `TPM2_GetRandom` takes it.
+const ASKED: u16 = 32;
+
+/// PCR `pcr`, where a TPM has it: 0 to 23.
+pub(super) fn slot(pcr: u8) -> Result<u8, Error> {
+    if pcr < 24 {
+        Ok(pcr)
+    } else {
+        Err(Error::Unfit(format!(
+            "PCR {pcr} is beyond the 24 a TPM has"
+        )))
+    }
 }
 
 #[cfg(test)]
@@ -231,9 +232,9 @@ mod tests {
 
     /// Verifies: REQ-TPM-6. Technique: boundary. Oracle: specification.
     #[test]
-    fn a_pcr_is_selected_by_its_bit_and_none_beyond_23_is() {
-        assert_eq!(u32::from(slot(0).expect("PCR 0")), 1);
-        assert_eq!(u32::from(slot(23).expect("PCR 23")), 1 << 23);
+    fn a_pcr_is_one_of_the_24_a_tpm_has_and_none_beyond_23_is() {
+        assert_eq!(slot(0), Ok(0));
+        assert_eq!(slot(23), Ok(23));
         assert_eq!(
             slot(24).expect_err("PCR 24").to_string(),
             "PCR 24 is beyond the 24 a TPM has"
