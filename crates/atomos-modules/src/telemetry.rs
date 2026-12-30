@@ -417,12 +417,14 @@ pub fn status_unit() -> Service {
             watchdog: Some(STATUS_WATCHDOG.to_owned()),
             restart: Restart::Recovering(RECOVERY),
             // What it reads, said here and never in its profile alone
-            // (decision 0411): the time service's record, in the directory
-            // the time service makes, and the kernel's list of power
-            // supplies, each with `-` -- and the device tree their links
-            // lead to, where `AppArmor` judges what is read
-            // ([`crate::subsystem::DEVICE_TREE`]). The root's room is asked
-            // by `statfs(2)`, which opens nothing; it writes nothing.
+            // (decision 0411): the time service's interface, its socket
+            // alone, which it connects to as every program that asks the
+            // clock does -- no file of the service's is read -- and the
+            // kernel's list of power supplies, each with `-` -- and the
+            // device tree their links lead to, where `AppArmor` judges what
+            // is read ([`crate::subsystem::DEVICE_TREE`]). The root's room
+            // is asked by `statfs(2)`, which opens nothing; it writes
+            // nothing.
             readable: atomos_node::status::readings::Places::machine()
                 .read()
                 .iter()

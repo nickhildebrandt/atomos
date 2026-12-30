@@ -121,8 +121,12 @@ const FORM: [&str; 7] = [
 ];
 
 /// What its own `/run` may show the check: the notify socket, and the
-/// time service's directory where something can set the clock.
-const SHOWN: [&str; 2] = ["/run/systemd/notify", "/run/atomos-time"];
+/// time service's interface, its socket's directory, which it asks
+/// whether the clock is set (decision 0207, D-20261224-1329-4).
+const SHOWN: [&str; 2] = [
+    "/run/systemd/notify",
+    "/run/atomos-time/de.ts13.atomos.Time",
+];
 
 /// The command that asks systemd the check's unit's [`FORM`], each
 /// property a line of its own, `Name=value`.
@@ -360,7 +364,8 @@ mod tests {
                         RestrictAddressFamilies=AF_UNIX\nPrivateUsers=yes\n\
                         TemporaryFileSystem=/dev/shm:mode=1777 /run\n\
                         BindReadOnlyPaths=/run/systemd/notify:/run/systemd/notify:rbind \
-                        -/run/atomos-time:/run/atomos-time:rbind\n";
+                        -/run/atomos-time/de.ts13.atomos.Time:\
+                        /run/atomos-time/de.ts13.atomos.Time:rbind\n";
 
     /// Requirement: the check's unit is held to decision 0327's form as
     /// systemd reads it, every drop-in with it, and each way it can be
@@ -373,9 +378,12 @@ mod tests {
     fn the_check_s_form_is_read_as_systemd_says_it_and_each_loss_named() {
         assert_eq!(unheld(HELD), Vec::<String>::new());
         assert_eq!(
-            unheld(&HELD.replace(" -/run/atomos-time:/run/atomos-time:rbind", "")),
+            unheld(&HELD.replace(
+                " -/run/atomos-time/de.ts13.atomos.Time:/run/atomos-time/de.ts13.atomos.Time:rbind",
+                ""
+            )),
             Vec::<String>::new(),
-            "the clock's directory is shown only where the clock can be set"
+            "the time service's interface is shown only where the clock can be set"
         );
         for (from, to, named) in [
             ("Type=notify", "Type=oneshot", "Type=oneshot"),
@@ -397,8 +405,8 @@ mod tests {
                 "TemporaryFileSystem=/dev/shm:mode=1777",
             ),
             (
-                "atomos-time:rbind\n",
-                "atomos-time:rbind /run/systemd/private:/run/systemd/private:rbind\n",
+                "atomos.Time:rbind\n",
+                "atomos.Time:rbind /run/systemd/private:/run/systemd/private:rbind\n",
                 "BindReadOnlyPaths=",
             ),
             (

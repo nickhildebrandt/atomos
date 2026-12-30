@@ -783,10 +783,11 @@ fn a_step_without_what_it_names_is_refused() {
 /// Verifies: M4.9, decision 0411. Technique: model equality with the
 /// program's own places. Oracle: `atomos_node::status::readings::Places`.
 ///
-/// The status agent's unit lets it read what the program opens -- the
-/// time service's record's directory and the kernel's power supplies, each
-/// with `-` -- and the device tree the supplies' links lead to, where its
-/// profile, enforced, judges the read; nothing else.
+/// The status agent's unit lets it reach what the program opens -- the
+/// time service's socket, its interface, and the kernel's power supplies,
+/// each with `-` -- and the device tree the supplies' links lead to, where
+/// its profile, enforced, judges the read; nothing else: no file of the
+/// time service's (the coordinator's ruling on nodestatus, 2027-01-01).
 #[test]
 fn the_status_agent_s_unit_reads_what_the_agent_opens() {
     let read = atomos_node::status::readings::Places::machine().read();
