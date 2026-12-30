@@ -52,8 +52,9 @@ Q-489 keeps out of it, the names annex of an export (M14.33) -- decision
 The document history (Appendix G) is read from the ledger's acts.
 
 **Draft.** The design part of a proposed version is rendered for the
-reviewer, marked as a draft, never signed or stored, so that the four-eyes
-review is a review of the document the release will carry.
+reviewer, marked as a draft, never signed or stored, so that the administrator's
+review before publishing is a review of the document the release will
+carry.
 
 ## 2. Sources
 
@@ -123,7 +124,7 @@ The rows named are examples; every row is in the placement.
 | 10 | Protection matrix | Machine × network × flow class × layer, each present cell naming the test that proved it | ANA, TST | M5.69, M3.47, M21.24, M21.29 | IEC 62443-3-3 SR 5.1-5.2; ISO/IEC 27001 A.8.20-A.8.22 |
 | 11 | Firewall: zones and conduits | The zones-and-conduits figure (IEC 62443-3-2), every allowed flow, exposure to the internet, SYN proxy and limits, NAT, threat feeds, IDS and IPS, DNS allowances | CFG, ANA | M3.28, M4.55, M5.45-M5.79, M21.19, M21.20 | IEC 62443-3-2 ZCR 3, ZCR 6; ISO/IEC 27001 A.8.20-A.8.23; Grundschutz++ firewall rules; (EU) 2024/2690 6.8 |
 | 12 | Services, applications, dependencies | Every service: where, exposed to whom, certificate, data, backup; modules and why present; Kubernetes, VMs, databases, mail, printing; the impact table; the chain application → system → network → room | CFG, ANA | M3.60, M3.107, M3.125 | BSI 300-1 §3.2; BSI 200-2 A.1; (EU) 2024/2690 2.1.2(d) |
-| 13 | Identity, access and rights | Administrators as `Admin #n` (rights, scope, key kind, expiry, fingerprint); recovery key; four eyes; brake; roles; elevation; SSH; Identity (pseudonymous counts, single sign-on, passkeys); device directory | LED, CFG, DIR | M3.34-M3.36, M4.19 | ISO/IEC 27001 A.5.15-A.5.18, A.8.2, A.8.5; NIS2 21(2)(i)(j); IEC 62443 FR 1-2; Grundschutz++ rights inventory |
+| 13 | Identity, access and rights | Administrators as `Admin #n` (rights, scope, key kind, expiry, fingerprint); recovery key; the owners against the project's scale; brake; roles; elevation; SSH; Identity (pseudonymous counts, single sign-on, passkeys); device directory | LED, CFG, DIR | M3.34-M3.36, M4.19 | ISO/IEC 27001 A.5.15-A.5.18, A.8.2, A.8.5; NIS2 21(2)(i)(j); IEC 62443 FR 1-2; Grundschutz++ rights inventory |
 | 14 | User endpoints and workplaces | Images and apps per workplace; disk encryption; screen lock; login and password policy; passkeys; removable media; portals and confinement; kiosk | CFG, SBOM | M6.27-M6.30 | ISO/IEC 27001 A.8.1, A.8.7; (EU) 2024/2690 6.7.2(f) |
 | | **Part III: Trust** | | | | |
 | 15 | Cryptography: policy, keys and certificates | The policy in force and declared exceptions; the key and certificate register (class, holder, algorithm with its post-quantum status, lifetime, rotation, revocation, loss path); the CA hierarchy; Secure Boot keys; update signing; the expiry timeline | KEY, CFG, LED, OBS | M4.12-M4.31, M20.5 | ISO/IEC 27001 A.8.24; (EU) 2024/2690 9.2; NIS2 21(2)(h); IEC 62443-3-3 SR 1.8, 1.9, 4.3; Grundschutz++ public-key directory |
@@ -222,7 +223,7 @@ The next release's chapter 2 shows them as changes since the handover.
 **Further uses.** `--at <checkpoint before an incident>` gives the state
 an attacker found, signed; the technical view is a new administrator's
 orientation; ISO/IEC 27001 7.5.2 and 7.5.3 (identification, review,
-the four-eyes approval of the plan (M9.16), distribution, protection
+the publishing administrator's signed approval of the plan (M9.16), distribution, protection
 against change, retention) are properties of the pipeline, not a
 procedure someone must follow; the organisation's own approval of the
 document stays outside atomos (Appendix J).
@@ -320,7 +321,8 @@ table of them for all of atomos is `atomos_cryptography::signature::Namespace`
   the identifier `urn:atomos:schema:doc:1`; a URN keeps it independent of
   any domain. It is in every archive and in the manual.
 - **Two digests** (Q-358): the design part is known before approval, so
-  its digest goes into the plan the four eyes sign (M9.16); the observed
+  its digest goes into the plan the publishing administrator signs
+  (M9.16); the observed
   part exists only after publication, and its digest is the checkpoint's.
 
 ### 5.5 Long-term readability
@@ -470,7 +472,7 @@ What it shows:
 | G12 | Failure domains | CFG, ANA | Sites, power, quorum groups; single points marked |
 | G13 | Diff overlays | PREV, CFG | Union graphs of G1-G4, G6, G10 |
 | G14 | Emergency decision trees | ANA | One per scenario |
-| G15 | Sequences | the engine's sequence layout | Publishing with four eyes, enrolment, restore |
+| G15 | Sequences | the engine's sequence layout | Publishing, enrolment, restore |
 
 **Aggregation, so that nothing is overloaded.** Figures are hierarchical,
 project → site → network → machine; runtime devices are never single nodes

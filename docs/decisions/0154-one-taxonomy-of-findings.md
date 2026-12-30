@@ -10,7 +10,9 @@ makeshiftcarriers (C1-07/08, 2026-12-25), read by the block mediumsetup on
 2026-12-26 -- `unbuilt-network-sockets` ended by a build given the settings
 until M8.2; the reading the builder's, for review; the coordinator's ruling
 of 2026-12-28 on devicekeypassphrase -- one held entry said alone where its
-facts hold nothing · **Supersedes in part:**
+facts hold nothing; [0418](0418-every-act-on-its-actor-s-permission-alone.md),
+2026-12-27 (no approval between administrators in operation; a recovery
+key's use confirmed by one holder of `full`) · **Supersedes in part:**
 [0042](0042-the-warnings-catalogue.md)'s two flags, `acknowledgeable` and
 `weakens`, and its rule that only a weakening stops the build; the risk
 analysis's weighing of warnings (M3.30, Q-338's "a warning, or an
@@ -51,6 +53,23 @@ that keeps data no hub pulls" became "a machine".
 > alone, and an acknowledgement of it is refused as
 > `acknowledged-but-not-raised`: it would answer nothing, and silence the
 > finding unread the day it holds again.
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): **operation knows no approval
+> between administrators.** The 23:12 ruling's "four eyes in operation are
+> an approval between administrators" is withdrawn: an operational event
+> is recorded, signed and shown, and what closes it is the signed word of
+> one administrator who holds `full`, in the event's own record, naming
+> what was found and why. A recovery key's use is confirmed so, by any one
+> of them, the administrator the use admitted too -- no longer by another
+> admitted independently of it (Decision, "Operational findings leave the
+> acknowledgement system") -- and every other administrator is told of the
+> use, confirmed or not, with who confirmed it. R-121's successor,
+> `sole-owner-at-organisation-scale`, is the warning of too few owners:
+> fewer than two persons holding `full` in a project of the large tier,
+> for continuity and notice ([decision 0097](0097-the-velocity-brake.md)
+> as amended 2026-12-27).
 
 ## Context
 

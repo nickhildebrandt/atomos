@@ -1,6 +1,6 @@
 # 0276 -- Conflicts between what people add and what atomos runs: one judgement over claimed objects, per image
 
-**Date:** 2026-12-22 · **Status:** accepted 2026-12-22 by the owner (voice,
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22 by the owner (voice,
 ~20:19: CD-F1 (a); ~20:21: CD-F5 (b), with CD-F2, CD-F3, CD-F4, CD-F6, CD-F7
 and CD-F8 as recommended; ~20:22: the locked core may grow at the
 coordinator's hand, each addition with its reason in this record; research
@@ -20,7 +20,9 @@ namespaces (adds `control:`, scopes `dbus:`, `listen:` with Unix and abstract
 sockets), Q-398 (activation, CD-F3), [0162](0162-one-software-advisory-step.md) (its list "provided by atomos",
 CD-F7), Q-099 and §11b (their boundary with §11d, CD-F5), M3.60 (module
 `conflicts` derived, not declared), the documented rule of
-`a_port_is_one_thing_s`
+`a_port_is_one_thing_s` · **Amended by:**
+[0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (no four
+eyes on an acknowledgement)
 
 **Amended 2026-12-26 (roadmap M3.167, block conflictalgebra), as built:**
 the judgement of points 2, 3, 6 and 9 is one function of
@@ -111,6 +113,13 @@ stand in the project's lock list (F-B (a)) and the image is held to its
 composition both ways (C-COMPOSITION-11), so a replacement needs both
 mechanisms bent; (4) the TPM's resource manager (`control:device@tpm`),
 because the vault's and the host keys' seals rest on it.
+
+> **Amended 2026-12-27** by [decision
+> 0418](0418-every-act-on-its-actor-s-permission-alone.md) (the owner,
+> voice, about 19:12, D-20261227-1912): CD-F4 (a)'s "Four eyes go through
+> the approval path" is withdrawn: an acknowledgement is one
+> administrator's signed act, as every act is, and no approval path
+> between administrators exists.
 
 ## Context
 
