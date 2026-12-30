@@ -1,0 +1,61 @@
+[package]
+name = "atomos-traffic-synthesis"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Traffic with a known answer, made by atomos's own generator (roadmap M5.255): seeded flows over Ethernet, IPv4 and IPv6, TCP and UDP, with HTTP/1.1, DNS and TLS in them, written as pcap; for each carried rule of the intrusion detection's rule language a flow that must raise it and near misses that each break one of its conditions, and the evasions of the stream, the fragments and HTTP with the verdict the target's policy implies -- the corpus the own engine and Suricata are compared on"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Bodies sent compressed, as a server sends them, by the one writer of
+# gzip (decision 0039).
+atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The one name of gzip and its level, which the writer is asked by, the
+# encoder's and the decoder's one vocabulary (the coordinator's ruling R1
+# of 2026-12-27).
+atomos-archive-methods = { features = ["deflate"], workspace = true }
+# A TLS server's key made from a seed (roadmap M3.186): the same seed, the
+# same bytes.
+atomos-cryptography = { workspace = true }
+# DNS's questions and answers, by the one writer of its wire format
+# (decision 0271).
+atomos-dns = { workspace = true }
+# HTTP/1.1's heads and its framing of a body, by the one writer of HTTP/1.1
+# (decision 0336).
+atomos-http = { workspace = true }
+# The rules whose flows are made, in their one typed form (decision 0402).
+atomos-intrusion-rules = { workspace = true }
+# Every header below the application's and pcap's capture, by the one
+# writer of a packet's headers (decision 0440).
+atomos-packet = { workspace = true }
+# The certificate's one profile that is signed by its own key and keeps
+# its serial, the test world's authority's (decision 0346): the issuer the
+# encoder is asked by.
+atomos-pki = { workspace = true }
+# The workspace's one seeded stream of numbers, SplitMix64 (§5d rule
+# 28): the same seed, the same bytes.
+atomos-syscall-process = { workspace = true }
+# The corpus's manifest, in the one form of the workspace's tables (roadmap
+# M0.296).
+atomos-tsv = { workspace = true }
+# Every refusal an error of the one form (§5d rule 22).
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any flow written reads back as what was asked, and the same seed writes
+# the same bytes (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true
