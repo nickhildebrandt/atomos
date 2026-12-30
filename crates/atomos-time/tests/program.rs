@@ -24,7 +24,7 @@ use atomos_time::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Reques
 use atomos_time_record::{BootMoment, Source, State, Status};
 
 use common::directory::workspace;
-use common::steering::{Model, NANOSECONDS, connected, listening};
+use common::steering::{Model, NANOSECONDS, Record, connected, listening};
 
 /// The one entry `journal` holds, of the message named `name` at
 /// `priority`.
@@ -672,7 +672,12 @@ fn the_steerer_answers_the_owner_of_the_socket_at_its_path_alone() {
             .expect("shut");
         let mut journal = Vec::new();
         let ended = if caller_is_owner {
-            program::steer_handed(&context, Ok(listener), model(), &mut journal)
+            program::steer_handed(
+                &context,
+                Ok(listener),
+                (model(), Box::new(Record::default())),
+                &mut journal,
+            )
         } else {
             let owner = program::owner(&context.socket).expect("the owner");
             let mut steerer = Steerer::new(model(), Bounds::of_the_image(configuration.epoch));
@@ -770,7 +775,12 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
         changes: Vec::new(),
     };
     let ended = |listened, journal: &mut Recording| {
-        program::steer_handed(&context, listened, model(), journal)
+        program::steer_handed(
+            &context,
+            listened,
+            (model(), Box::new(Record::default())),
+            journal,
+        )
     };
     // No configuration: nothing taken.
     let mut journal = Recording::default();
@@ -808,7 +818,17 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
     let mut journal = Recording::default();
     let file = OwnedFd::from(std::fs::File::open(&context.configuration).expect("a file"));
     assert_eq!(ended(Ok(file), &mut journal), ExitCode::FAILURE);
-    the_one(&journal, "time-service-ended", Priority::Error);
+    // The floor taken as it starts, and then no connection.
+    assert_eq!(
+        journal.said(),
+        ["clock-floor-held", "time-service-ended"],
+        "{journal:?}"
+    );
+    assert_eq!(
+        journal.of(&TIME_SERVICE_ENDED)[0].priority,
+        Priority::Error,
+        "{journal:?}"
+    );
 
     // One socket, its file there: a step back before the epoch refused.
     let shut = listener.try_clone().expect("a second descriptor");
@@ -824,6 +844,118 @@ fn the_steerer_takes_its_one_socket_and_the_configuration_s_epoch() {
         atomos_syscall::net::shutdown(&shut, atomos_syscall::net::Shutdown::Both).expect("shut");
         (answer, steering.join().expect("the steerer ends"))
     });
-    assert_eq!(answer, Some(Reply::Refused(Refusal::BeforeTheEpoch)));
+    assert_eq!(answer, Some(Reply::Refused(Refusal::BeforeTheFloor)));
     assert_eq!(ended, ExitCode::FAILURE);
+}
+
+/// The steerer of `context`, started with the TPM's record `record`, asked
+/// `requests` on one connection: its answers, and what it said.
+fn steered_with(
+    context: &Context,
+    record: Record,
+    requests: &[Request],
+) -> (Vec<Option<Reply>>, Recording) {
+    let directory = workspace();
+    let (listener, opened) = listening(directory.path());
+    let mut context = context.clone();
+    context.socket = directory.path().join("steer");
+    let shut = listener.try_clone().expect("a second descriptor");
+    let model = Model {
+        wall: 1_800_000_000 * NANOSECONDS,
+        changes: Vec::new(),
+    };
+    let mut journal = Recording::default();
+    let answers = std::thread::scope(|scope| {
+        let steering = scope.spawn(|| {
+            program::steer_handed(
+                &context,
+                Ok(listener),
+                (model, Box::new(record)),
+                &mut journal,
+            )
+        });
+        let client = connected(&opened);
+        let answers = requests
+            .iter()
+            .map(|request| asked(&client, &request.written()))
+            .collect();
+        drop(client);
+        atomos_syscall::net::shutdown(&shut, atomos_syscall::net::Shutdown::Both).expect("shut");
+        assert_eq!(
+            steering.join().expect("the steerer ends"),
+            ExitCode::FAILURE
+        );
+        answers
+    });
+    (answers, journal)
+}
+
+/// Verifies: REQ-TIME-266, REQ-TIME-269. Technique: decision-table -- the
+/// record holding a time after the image's date, holding none, and
+/// missing. Oracle: specification (decision 0207, *The floor the machine
+/// vouches for*): the steerer takes the floor as it starts and says it,
+/// tells it whoever asks, and refuses a step below it; a record missing is
+/// said, and the image's date alone bounds the clock.
+#[test]
+fn the_steerer_takes_the_floor_the_tpm_s_record_holds_as_it_starts() {
+    let directory = workspace();
+    let context = context(directory.path());
+    let image = 1_765_843_200;
+    let configuration = Configuration {
+        servers: Vec::new(),
+        hypervisor: None,
+        epoch: image,
+    };
+    std::fs::write(&context.configuration, configuration.written()).expect("written");
+    let vouched: i64 = 1_799_000_000;
+    // Back to a day before the time vouched for, from 1_800_000_000.
+    let back = Request::Step((vouched - 86_400 - 1_800_000_000) * NANOSECONDS);
+    for (record, floor, refused, said) in [
+        (
+            Record::holding(Some(vouched.cast_unsigned())),
+            vouched,
+            true,
+            vec![
+                "clock-floor-held",
+                "clock-step-refused",
+                "time-service-ended",
+            ],
+        ),
+        (
+            Record::holding(None),
+            image,
+            false,
+            vec!["clock-floor-held", "clock-stepped", "time-service-ended"],
+        ),
+        (
+            Record::missing(),
+            image,
+            false,
+            vec![
+                "vouched-time-failed",
+                "clock-floor-held",
+                "clock-stepped",
+                "time-service-ended",
+            ],
+        ),
+    ] {
+        let (answers, journal) = steered_with(&context, record, &[Request::Floor, back]);
+        assert_eq!(
+            answers[0],
+            Some(Reply::Applied(Moment::whole(floor))),
+            "{journal:?}"
+        );
+        assert_eq!(
+            answers[1] == Some(Reply::Refused(Refusal::BeforeTheFloor)),
+            refused,
+            "{journal:?}"
+        );
+        assert_eq!(journal.said(), said, "{journal:?}");
+        let held = &journal.of(&atomos_journal::message::time::CLOCK_FLOOR_HELD)[0];
+        assert_eq!(held.priority, Priority::Info);
+        assert!(
+            held.text.contains(&Moment::whole(floor).to_string()),
+            "{held:?}"
+        );
+    }
 }

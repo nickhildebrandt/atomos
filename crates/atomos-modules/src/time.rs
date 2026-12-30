@@ -54,6 +54,13 @@
 //!   certificate is judged at no earlier moment. PID 1 reads the same date
 //!   as it starts, from `/usr/lib/clock-epoch`, and starts no clock before
 //!   it.
+//! - **And so does the latest time the machine vouches for**, where it is
+//!   later (decision 0207, amended 2026-12-29): the steerer keeps the time
+//!   its clock reads, once the quorum set it, in the TPM's record beside
+//!   the minimum version, and takes it as the floor at its next start --
+//!   the one process of the time service given the TPM, in its role
+//!   ([`systemd::TpmRole::ClockFloor`]), with the TPM Software Stack it
+//!   links installed by this module.
 //! - **The last time the clock was known is kept**, where the machine has a
 //!   pool: the time service saves it, in systemd-timesyncd's place and
 //!   format, and raises the clock to it at its next start -- a place of the
@@ -111,7 +118,7 @@ use atomos_time::program::Context;
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Framing, Listening, Service, Serving, Stage};
+use crate::systemd::{self, Framing, Listening, Service, Serving, Stage, TpmRole};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -121,10 +128,28 @@ pub const ID: ModuleId = ModuleId::new("time");
 /// handshake needs.
 const AUTHORITIES: &str = "ca-certificates";
 
+/// Debian's package of the loader of TCTIs, which `atomos-time` is linked
+/// against beside the TPM Software Stack every unit that reaches the TPM
+/// needs ([`systemd::TPM_STACK`]).
+const TCTI_LOADER: &str = "libtss2-tctildr0t64";
+
 /// Debian's Public Suffix List, which `atomos-time` tells a server's
 /// operator by -- the registrable domain its name lies in, whose servers
 /// count as one vote (decision 0207) -- and refuses to start without.
 const SUFFIXES: &str = "publicsuffix";
+
+/// Debian's packages `atomos-time` needs: the authorities, the Public
+/// Suffix List, and the TPM Software Stack it is linked against -- ESAPI,
+/// the response codes, marshalling, the device's TCTI ([`systemd::TPM_STACK`])
+/// and the loader of TCTIs -- through which its steerer keeps the latest
+/// time the machine vouches for: on every machine, as every machine keeps
+/// its clock.
+fn packages() -> impl Iterator<Item = &'static str> {
+    [AUTHORITIES, SUFFIXES]
+        .into_iter()
+        .chain(systemd::TPM_STACK.iter().copied())
+        .chain([TCTI_LOADER])
+}
 
 /// The step's input that names the addresses this machine serves time on,
 /// where it serves any ([`atomos_config::schema::time::served_addresses`]).
@@ -260,10 +285,7 @@ impl Legacy for Time {
             .collect();
         let kept = |summary: String| {
             systemd::Failed::carried(
-                apt::installing(
-                    Step::new(ID, summary, crate::limits::INSTALLS),
-                    [AUTHORITIES, SUFFIXES],
-                ),
+                apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), packages()),
                 config,
             )
             .with("servers", servers.join(" "))
@@ -347,7 +369,7 @@ fn kept_by_the_time_service(
     routers: &str,
     settable: bool,
 ) -> Result<(), Error> {
-    apt::install(build, &Request::of([AUTHORITIES, SUFFIXES])?)?;
+    apt::install(build, &Request::of(packages())?)?;
     let ids = account::install(
         build.image,
         &Account::service(&atomos_config::accounts::TIME_SYNCHRONISER),
@@ -483,31 +505,37 @@ fn image_date(build: &Build<'_>) -> i64 {
 /// records of the clock outlast it in the journal, where the retention
 /// takes them by that number (decision 0295), which a user of the moment
 /// would hand to the next service that starts. `CAP_SYS_TIME` and the
-/// clock's calls, nothing else; no network, local sockets alone; its
-/// configuration, for the image's dates. Its socket is the synchronising
-/// account's, `0600`, and it answers that account alone.
+/// clock's calls; no network, local sockets alone; its configuration, for
+/// the image's dates; and the TPM, in its role
+/// ([`TpmRole::ClockFloor`]), for the latest time the machine vouches for
+/// -- after `tpm2.target`, so that a TPM the firmware names is there when
+/// it reads it, and on a machine whose firmware names none at once. Its
+/// socket is the synchronising account's, `0600`, and it answers that
+/// account alone.
 fn steerer(places: &Context) -> Service {
-    let mut service = Service::declared(ProgramManifest {
-        kind: Kind::Exec,
-        capabilities: vec![Capability::SetClock],
-        restart: Restart::OnceABoot,
-        readable: vec![places.configuration.display().to_string()],
-        private_devices: true,
-        user: User::Fixed(STEERER_ACCOUNT.to_owned()),
-        // One process, one thread, as the broker that wakes the machine is.
-        limits: Limits {
-            memory: Some("32M".to_owned()),
-            tasks: Some(2),
-            ..Limits::default()
-        },
-        ..ProgramManifest::new(
-            STEERER_UNIT.trim_end_matches(".service"),
-            "Set the clock as the time service asks, within the image's bounds",
-        )
-        .program(&atomos_programs::TIME, &["steer"])
-        .reaching(Network::Unix)
-    })
+    let mut service = Service::declared(
+        TpmRole::ClockFloor.granted(ProgramManifest {
+            kind: Kind::Exec,
+            capabilities: vec![Capability::SetClock],
+            restart: Restart::OnceABoot,
+            readable: vec![places.configuration.display().to_string()],
+            user: User::Fixed(STEERER_ACCOUNT.to_owned()),
+            // One process, one thread, as the broker that wakes the machine is.
+            limits: Limits {
+                memory: Some("32M".to_owned()),
+                tasks: Some(2),
+                ..Limits::default()
+            },
+            ..ProgramManifest::new(
+                STEERER_UNIT.trim_end_matches(".service"),
+                "Set the clock as the time service asks, within the image's bounds",
+            )
+            .program(&atomos_programs::TIME, &["steer"])
+            .reaching(Network::Unix)
+        }),
+    )
     .in_layer(Layer::Clock);
+    service.after = vec!["tpm2.target".to_owned()];
     service.listening = Some(Listening {
         path: places.socket.display().to_string(),
         mode: 0o600,

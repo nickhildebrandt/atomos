@@ -107,15 +107,70 @@ pub enum NvIndex {
     /// The count the ledger anchor was begun at (decision 0097, amended
     /// 2026-12-22), recorded beside it.
     AnchorBegun = 0x01A7_0004,
+    /// The latest time the machine vouches for (decision 0207, amended
+    /// 2026-12-29): the time, in seconds since 1970, its clock read once it
+    /// was set and the quorum of its servers held -- the floor no step of
+    /// an unset clock lands below. Past every [`Reserved`] handle.
+    Vouched = 0x01A7_0009,
+}
+
+/// A handle of atomos's that no [`NvIndex`] takes: one a TPM laid before
+/// may still hold, or one another block claims before it lands -- named
+/// here, with whose it is, so that a second claim of it reds the test of
+/// [`NvIndex::ALL`] rather than meets the first in a machine's TPM. A
+/// block that lands its index moves the handle from here into
+/// [`NvIndex`], and a second claim of one there is refused as a duplicate
+/// discriminant (E0081).
+#[repr(u32)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Reserved {
+    /// The vault's former mark that it was sealed in full, no index of
+    /// atomos's since decision 0094's amendment of 2026-12-23, which a TPM
+    /// laid under the staged seal may still hold.
+    FormerVaultMark = 0x01A7_0005,
+    /// The sealer's state of the moment, the block sealermoment's
+    /// (coretech-r61 P3).
+    SealerState = 0x01A7_0006,
+    /// The first of the block sealroot's two (coretech-r64).
+    SealRootFirst = 0x01A7_0007,
+    /// The second of the block sealroot's two (coretech-r64).
+    SealRootSecond = 0x01A7_0008,
+}
+
+impl Reserved {
+    /// Every reserved handle, in their order.
+    pub const ALL: [Self; 4] = [
+        Self::FormerVaultMark,
+        Self::SealerState,
+        Self::SealRootFirst,
+        Self::SealRootSecond,
+    ];
+
+    /// Its handle.
+    #[must_use]
+    pub const fn handle(self) -> u32 {
+        self as u32
+    }
+
+    /// Whose it is: the block that claims it, or what held it before.
+    #[must_use]
+    pub const fn whose(self) -> &'static str {
+        match self {
+            Self::FormerVaultMark => "the vault's former mark (decision 0094, amended 2026-12-23)",
+            Self::SealerState => "the block sealermoment (coretech-r61 P3)",
+            Self::SealRootFirst | Self::SealRootSecond => "the block sealroot (coretech-r64)",
+        }
+    }
 }
 
 impl NvIndex {
     /// Every index, in the order of their handles.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::Minimum,
         Self::Proven,
         Self::LedgerAnchor,
         Self::AnchorBegun,
+        Self::Vouched,
     ];
 
     /// Its handle.
@@ -138,6 +193,7 @@ impl NvIndex {
             Self::Proven => "the record of the last version proven",
             Self::LedgerAnchor => "the velocity brake's ledger anchor",
             Self::AnchorBegun => "the record of the count the ledger anchor was begun at",
+            Self::Vouched => "the record of the latest time the machine vouches for",
         }
     }
 
@@ -151,15 +207,16 @@ impl NvIndex {
     ///   as many as it might have lost.
     /// - The record of the last version proven: written by its policy alone
     ///   and read by its own empty authorization value.
-    /// - The record of the count the anchor was begun at: written and read
-    ///   by its own empty authorization value.
+    /// - The record of the count the anchor was begun at, and the record
+    ///   of the latest time the machine vouches for: written and read by
+    ///   their own empty authorization value.
     #[must_use]
     pub const fn attributes(self) -> u32 {
         use attribute::{AUTHREAD, AUTHWRITE, COUNTER, NO_DA, POLICYWRITE};
         match self {
             Self::Minimum | Self::LedgerAnchor => AUTHWRITE | COUNTER | AUTHREAD | NO_DA,
             Self::Proven => POLICYWRITE | AUTHREAD | NO_DA,
-            Self::AnchorBegun => AUTHWRITE | AUTHREAD | NO_DA,
+            Self::AnchorBegun | Self::Vouched => AUTHWRITE | AUTHREAD | NO_DA,
         }
     }
 
@@ -233,6 +290,8 @@ pub enum Record {
     Proven,
     /// [`NvIndex::AnchorBegun`].
     AnchorBegun,
+    /// [`NvIndex::Vouched`].
+    Vouched,
 }
 
 impl Record {
@@ -242,6 +301,7 @@ impl Record {
         match self {
             Self::Proven => NvIndex::Proven,
             Self::AnchorBegun => NvIndex::AnchorBegun,
+            Self::Vouched => NvIndex::Vouched,
         }
     }
 }
@@ -311,7 +371,7 @@ impl NvPublic {
 
 #[cfg(test)]
 mod tests {
-    use super::{Counter, NvIndex, NvPublic, Record, SHA256, SIZE, attribute};
+    use super::{Counter, NvIndex, NvPublic, Record, Reserved, SHA256, SIZE, attribute};
 
     /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
     #[test]
@@ -334,6 +394,36 @@ mod tests {
         assert_eq!(NvIndex::at(0x0180_0101), None);
     }
 
+    /// Verifies: REQ-TPM-21. Technique: partition -- every reserved handle
+    /// against every index. Oracle: specification: no index takes a handle
+    /// another block claims or a TPM laid before may hold, each reserved
+    /// handle lies in atomos's part of the owner's range, once, and says
+    /// whose it is.
+    #[test]
+    fn no_index_takes_a_handle_reserved_for_another() {
+        for reserved in Reserved::ALL {
+            assert_eq!(
+                NvIndex::at(reserved.handle()),
+                None,
+                "{reserved:?}, {}",
+                reserved.whose()
+            );
+            assert_eq!(reserved.handle() & 0xFFFF_0000, 0x01A7_0000, "{reserved:?}");
+            assert!(!reserved.whose().is_empty(), "{reserved:?}");
+        }
+        let mut handles: Vec<u32> = Reserved::ALL
+            .iter()
+            .map(|reserved| reserved.handle())
+            .collect();
+        handles.dedup();
+        assert_eq!(
+            handles.len(),
+            Reserved::ALL.len(),
+            "ALL holds each once, in order"
+        );
+        assert!(handles.is_sorted());
+    }
+
     /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
     #[test]
     fn the_counters_and_the_records_are_defined_as_decision_0094_says() {
@@ -346,14 +436,17 @@ mod tests {
         // The proven record: policywrite|authread|no_da, ordinary.
         assert_eq!(NvIndex::Proven.attributes(), 0x0204_0008);
         assert!(!NvIndex::Proven.counter() && NvIndex::Proven.policed());
-        // The anchor's begin: authwrite|authread|no_da, ordinary.
-        assert_eq!(NvIndex::AnchorBegun.attributes(), 0x0204_0004);
-        assert!(!NvIndex::AnchorBegun.counter() && !NvIndex::AnchorBegun.policed());
+        // The anchor's begin and the time vouched for:
+        // authwrite|authread|no_da, ordinary.
+        for record in [NvIndex::AnchorBegun, NvIndex::Vouched] {
+            assert_eq!(record.attributes(), 0x0204_0004, "{record}");
+            assert!(!record.counter() && !record.policed(), "{record}");
+        }
         // The typed kinds are exactly the counters and the ordinary ones.
         for counter in [Counter::Minimum, Counter::LedgerAnchor] {
             assert!(counter.index().counter(), "{counter:?}");
         }
-        for record in [Record::Proven, Record::AnchorBegun] {
+        for record in [Record::Proven, Record::AnchorBegun, Record::Vouched] {
             assert!(!record.index().counter(), "{record:?}");
         }
         assert_eq!(

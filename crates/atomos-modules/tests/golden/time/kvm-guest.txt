@@ -91,6 +91,8 @@ profile "atomos-time-steer" {
   owner /var/tmp/** rwkl,
   /dev/shm/ r,
   owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=sys_time
@@ -189,6 +191,7 @@ atomos-time-steer:!:::::::
 Description=Set the clock as the time service asks, within the image's bounds
 StartLimitIntervalSec=infinity
 StartLimitBurst=1
+After=tpm2.target
 Requires=atomos-time-steer.socket
 After=atomos-time-steer.socket
 
@@ -202,6 +205,7 @@ ExecStart=/usr/lib/atomos/atomos-time steer
 Restart=no
 User=atomos-time-steer
 Group=atomos-time-steer
+SupplementaryGroups=tss
 ReadOnlyPaths=/etc/atomos/time.yaml
 MemoryMax=32M
 TasksMax=2
@@ -212,7 +216,7 @@ IPAddressDeny=any
 RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=CAP_SYS_TIME
 AmbientCapabilities=CAP_SYS_TIME
-PrivateDevices=yes
+DeviceAllow=/dev/tpmrm0 rw
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -238,7 +242,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.1
+X-AtomosExposure=1.4
 == /etc/systemd/system/atomos-time-steer.socket  file, 0644, 0:0
 # Written by atomos: the socket of the atomos-time-steer service.
 # Changes here are replaced on the next build; change the configuration instead.
