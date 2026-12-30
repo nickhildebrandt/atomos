@@ -13,6 +13,8 @@ use atomos_camera::messages::{self, translated};
 use atomos_camera_model::capture::State;
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
+use atomos_journal::Priority;
 
 use super::{
     Answers, FRONT, Plugged, Sends, TESTED, asked_turn, closed, drawn_and_named, fresh_settings,
@@ -92,11 +94,14 @@ pub(crate) fn access_tests() -> Vec<Test> {
 }
 
 /// The portal grants the front camera: the provider is handed the remote,
-/// and the viewfinder shows the camera, mirrored as a front camera is.
+/// and the viewfinder shows the camera, mirrored as a front camera is. The
+/// asking was said in the journal as it began, the window's first state.
 fn granted() {
     let root = scratch("granted-");
     let window = opened(places(root.path()), &[FRONT]);
     assert_eq!(window.page(), "camera");
+    let asking = journal::awaited(Sought::Text(&State::Asking.said()));
+    assert_eq!(asking.priority, Priority::Info);
     // The provider was handed the portal's remote: the fake portal's is
     // `/dev/null`, the socket's stand-in.
     let handed = provider::descriptor();
