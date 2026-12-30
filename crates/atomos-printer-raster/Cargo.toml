@@ -20,6 +20,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # What a test says of an error, whole (section 5d rule 39).
 atomos-error = { workspace = true }
+# The workspace's one seeded stream, which the void-and-cluster array's
+# first pattern and the oracles' bands are drawn from (§5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The printer simulator's one reader of both formats, which every stream
 # of the tests is read back by; the goldens, the tier's case count and the
 # programs an oracle runs.

@@ -3993,6 +3993,7 @@ name = "atomos-printer-raster"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-syscall-process",
  "atomos-testkit",
  "proptest",
  "tempfile",
