@@ -8,7 +8,9 @@ design's rows B1 and B7, assigned as M22.35 and M22.41) · **Paragraphs:**
 Q-552 · **Amended by:** [0228](0228-the-d-bus-broker-s-core.md),
 [0342](0342-one-reader-of-desktop-entries.md);
 [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
-2026-12-26: `atomos-dbus` in every atomos program
+2026-12-26: `atomos-dbus` in every atomos program; 2026-12-30 (block
+uidbusasync): non-blocking on atomos's event loop, objects served from
+their descriptions, every call answered
 
 > **Amended 2026-12-26** by
 > [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
@@ -134,6 +136,9 @@ read.
   0162](../measurements/0162-the-broker-s-in-place-body-check.md)).
 - `org.freedesktop.DBus.Peer.GetMachineId` is answered `UnknownMethod`:
   the keyring has no reason to tell a peer the machine's identity.
+  **Amended 2026-12-30** (the coordinator's word on review finding 4 of
+  block uidbusasync): the keyring alone keeps it; every other connection
+  answers it from `/etc/machine-id`, as below.
 
 - **The licence**: atomos's own code, Apache-2.0. It reads `hex`, already
   in the workspace, for the GUID and an address's escapes.
@@ -286,6 +291,102 @@ of their own move onto the source one by one; once the last has, the
 connection hands its descriptor out no more (`AsFd`), and the wrong wait
 cannot be written.
 
+**Amended 2026-12-30** (block uidbusasync, roadmap M22.493, for decision
+0393's programs; the norms-r13 review): **nothing waits, and every call is
+answered.**
+
+- **A connection driven by the loop**: `atomos_dbus::dispatch`, behind the
+  `event-loop` feature, drives a connection to a bus or to a peer as the
+  loop's one source (`waiting::Source`, whose watch now says too whether
+  something waits to be sent, the socket then waited for until it has
+  room). A call returns a handle (`Pending`) at once; its answer comes to
+  a callback on the loop once -- the answer, the refusal, the end of its
+  time, or the end of the connection --, and never after the handle is
+  dropped, which takes the call back (R12.3). A call's time is a timer of
+  the loop, never a wait. Signals come by subscriptions of match rules
+  (`AddMatch`; `RemoveMatch` as the handle is dropped); objects are served
+  from their descriptions; a name's owner is followed by `owner::Followed`
+  (its first answer always told); a remote object's properties are kept
+  (`Cache`: `GetAll`, each `PropertiesChanged` of `GetAll`'s answerer
+  applied in order, a property invalidated read again by `Get`). What is
+  sent is queued and written as far as the socket takes it, the rest when
+  it has room; a turn hands on 64 messages at most. **One way, two
+  drivers**: the framing, the reading, the answer to `Peer`, the judging
+  of whose an answer is, a served object's answers and the owner's
+  follower are the synchronous client's own; only who drives differs.
+  Opening a connection stays synchronous and bounded.
+- **Objects served from their descriptions** (`description`, `served`):
+  an object's interfaces, methods, signals and properties are written once
+  as constants; its `Introspect` document is made once from them, and
+  `served::answer` answers `Introspectable`, `Properties` (`Get`, `GetAll`,
+  `Set`, held to the access and type described; `PropertiesChanged` made
+  by `served::changed`) and every refusal by the specification's names --
+  `UnknownObject`, `UnknownInterface`, `UnknownMethod`, `UnknownProperty`,
+  `PropertyReadOnly`, `InvalidArgs` --, handing the program only a call of
+  a method described, of the arguments described. A refusal's text is made
+  of the description alone, never of what the caller wrote
+  (`served::Refusal` takes nothing else). A description that names
+  `Introspectable`, `Peer` or `Properties` is refused: the crate answers
+  them. A call of a described method refused for its arguments is told
+  to the program (`Implementation::refused`), which does not change its
+  answer: a program that judges, counts or journals every call of its
+  methods -- the realtime grant, whose every refusal is said and held to
+  the rate -- does so for these too. The realtime grant is the first
+  program moved; the other served objects follow by their blocks.
+- **`Peer` is every connection's**: each connection answers
+  `org.freedesktop.DBus.Peer` itself as it reads -- `Ping` returned,
+  `GetMachineId` answered from `/etc/machine-id`, which every process may
+  read (`Failed` where there is none), every other method `UnknownMethod`
+  --, and no program is handed such a call, served or not. A connection
+  whose program keeps the machine's identity
+  (`Connection::keep_machine_identity`) answers `GetMachineId`
+  `UnknownMethod`: the keyring, and any service an app reaches while its
+  sandbox hides that file from the app, where the answer would be a way
+  round the sandbox. Today the app sandbox (roadmap M22.3) is not built
+  and hides nothing, so the keyring alone keeps it; the services an app
+  calls directly by the plans -- the session manager
+  (`org.gnome.SessionManager`), the notifications
+  (`org.freedesktop.Notifications`), the console host
+  (`de.ts13.atomos.ConsoleHost`, for the Console app) and the portal
+  (`org.freedesktop.portal.Desktop`) -- keep it from the day M22.3's
+  profile hides the file; secrets, location, the camera and the person's
+  service manager an app reaches through a portal or not at all. Driven
+  by the loop, which waits for nobody, the answer is queued behind what
+  waits to be sent; a synchronous connection lets it go, counted, where
+  something waits already, as it lets go a refusal (below). A connection
+  that became a monitor of its bus (`BecomeMonitor` answered) answers no
+  call of `Peer`: a monitor sends nothing, and the calls it reads are
+  others' (as libdbus's `dbus-monitor` routes no peer call).
+- **A call let go is answered**: a call that comes while a call waits,
+  past what the connection keeps meanwhile or of a sender
+  `keep_only_from` does not keep, and that waits for a reply is answered
+  at once `org.freedesktop.DBus.Error.LimitsExceeded`, by its serial, and
+  counted apart (`let_go_calls`); where the socket has no room for the
+  refusal it is let go and counted as unanswered -- the waiting call's
+  deadline is never lengthened for it. A probe of the session manager
+  found callers waiting out their timeouts for calls let go this way.
+- **A message of a type no version names** (above 4) is passed over and
+  the stream kept, its declared descriptors closed, as the specification
+  asks of a client ("Message Protocol"); a type 0 is invalid and breaks
+  the stream. The broker refuses both, as before (`message::read`; the
+  client reads by `message::read_any`).
+- **The bus's address is read once** (`address::of`): the system's or the
+  session's, by its variable, else the specification's system socket or
+  `$XDG_RUNTIME_DIR/bus`; the programs that read the variables by hand
+  read them through it -- what the `address` paragraph above says of no
+  variable read holds no more. A byte outside `[-0-9A-Za-z_/.\*]` left
+  unescaped in a value is refused, by where it stands, as libdbus refuses
+  it.
+- **A server judges its peer by atomos-peer**: `PeerConnection::accept`
+  takes the user the kernel names through `atomos_peer::User::of`, the one
+  reading every server of atomos's judges by (decision 0216).
+
+Varlink takes the same shape (decision 0136): `atomos-varlink`'s
+`dispatch` is its non-blocking client on the loop, and its `server` the
+one form of a Varlink service on `atomos-serving`, `org.varlink.service`
+answered from the service's description; the power service is the first
+moved.
+
 ## What checks it
 
 - **Unit and property tests** in every module: the spec's own example
@@ -309,7 +410,17 @@ cannot be written.
   GLib's GDBus (`gdbus`) and libdbus (`dbus-send`), each calling an object
   this crate serves -- answered in the byte order the machine does not use
   -- each signalling it, and each authenticating against this crate's
-  server side directly.
+  server side directly; GDBus and sd-bus reading a described object's
+  document and properties, and libdbus given the addresses this crate's
+  reader refuses for a byte left unescaped.
+- **The loop's driver** (`dispatch`'s own tests, beside the module, as a test target gated on the feature would be run by no stage), on a bus of the test's own:
+  each answer once and none after its handle is dropped, over any choice
+  of calls taken back (a property test), a deadline, a call that returns
+  before any answer exists, served objects and subscriptions, a name and
+  a remote object's properties followed, the bus's end and a connection
+  closed by its program. A flood of 40 calls of 1 MB while a call waits,
+  through the broker (`tests/bus.rs`) and with none between
+  (`tests/refusals.rs`), each answered once.
 - **Fuzz targets**, one per parser: `read_dbus_message`,
   `read_dbus_values`, `read_dbus_names`, `read_dbus_match_rule`,
   `read_dbus_address`, `read_dbus_authentication`. The first campaign on

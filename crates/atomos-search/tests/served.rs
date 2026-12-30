@@ -383,7 +383,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
             standard(atomos_namespace::name!("Other"), "Ping"),
             "UnknownInterface",
         ),
-        (standard(PEER, "GetMachineId"), "UnknownMethod"),
+        (standard(PEER, "Quit"), "UnknownMethod"),
         (asked("Quit", Vec::new()), "UnknownMethod"),
         (
             asked("GetInitialResultSet", vec!["a".into()]),

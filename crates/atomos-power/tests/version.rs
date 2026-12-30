@@ -126,7 +126,7 @@ fn the_program_serves_the_socket_it_is_handed_and_ends_at_sigterm() {
     let listener =
         UnixListener::bind(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let child = in_a_namespace(Stdio::from(OwnedFd::from(listener)));
-    let mut client = Client::connect(&path, LONGEST)
+    let mut client = Client::connect(&path, LONGEST, Timeout::Answer.duration())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let reply = client
         .call(

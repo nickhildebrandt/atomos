@@ -106,6 +106,16 @@ impl Array {
         }
     }
 
+    /// An array of strings, `as`: each an element of the array's own type,
+    /// so that it is always made.
+    #[must_use]
+    pub fn of_strings(strings: Vec<String>) -> Self {
+        Self {
+            element: Type::String,
+            items: strings.into_iter().map(Value::String).collect(),
+        }
+    }
+
     /// A dictionary of strings to strings, `a{ss}`.
     #[must_use]
     pub fn string_dictionary(entries: impl IntoIterator<Item = (String, String)>) -> Self {
@@ -480,6 +490,12 @@ mod tests {
                 .to_string(),
             "an array of y was handed a value of u"
         );
+        let strings = Array::of_strings(vec!["a".to_owned(), String::new()]);
+        assert_eq!(
+            Some(strings),
+            Array::new(Type::String, vec!["a".into(), "".into()]).ok()
+        );
+        assert_eq!(Array::of_strings(Vec::new()).element(), &Type::String);
     }
 
     #[test]

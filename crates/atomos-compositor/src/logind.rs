@@ -86,6 +86,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_dbus::address::Bus;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
@@ -134,6 +135,9 @@ pub enum Error {
     /// The bus could not be reached.
     #[error("the system bus could not be reached")]
     Connect(#[source] connection::Error),
+    /// The system bus's variable holds what is no address's text.
+    #[error("the system bus is not named")]
+    Unnamed(#[source] atomos_dbus::address::Unnamed),
     /// logind refused, or did not answer, what it was asked.
     #[error("logind did not {asked}")]
     Refused {
@@ -382,20 +386,23 @@ impl std::fmt::Debug for Logind {
 
 impl Logind {
     /// The session of this process, controlled: on the bus at `address`,
-    /// or else at the one `DBUS_SYSTEM_BUS_ADDRESS` names -- the D-Bus
-    /// specification's word for the system bus elsewhere, which
-    /// `atomos-dbus` leaves to its caller -- or else on the system bus; the
-    /// session `XDG_SESSION_ID` names, or else the one logind keeps this
-    /// process in.
+    /// or else on the system bus as atomos-dbus finds it for every program
+    /// ([`atomos_dbus::address::of`]) -- at the one
+    /// `DBUS_SYSTEM_BUS_ADDRESS` names, or else where the D-Bus
+    /// Specification puts it, the variable read, and a value that is no
+    /// text refused, even where `address` is given; the session
+    /// `XDG_SESSION_ID` names, or else the one logind keeps this process
+    /// in.
     ///
     /// # Errors
     ///
-    /// When the bus cannot be reached, logind knows no such session or
-    /// refuses its control, or the session is on no seat.
+    /// When the system bus's variable holds what is no text, the bus
+    /// cannot be reached, logind knows no such session or refuses its
+    /// control, or the session is on no seat.
     pub fn connect(address: Option<&str>) -> Result<Self, Error> {
         let named = std::env::var("XDG_SESSION_ID").ok();
-        let system = std::env::var("DBUS_SYSTEM_BUS_ADDRESS").ok();
-        Self::connect_to_session(address.or(system.as_deref()), named.as_deref())
+        let system = atomos_dbus::address::of_the_process(Bus::System).map_err(Error::Unnamed)?;
+        Self::connect_to_session(Some(address.unwrap_or(&system)), named.as_deref())
     }
 
     /// The session named `session`, or, where none is named, the one logind

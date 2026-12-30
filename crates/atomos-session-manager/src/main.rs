@@ -39,7 +39,7 @@ fn main() -> std::process::ExitCode {
 /// until it ends.
 fn served(journal: &mut dyn atomos_journal::Journal) -> Result<Infallible, Ended> {
     let mut service = Places::of(atomos_syscall::process::getuid().as_raw(), |name| {
-        std::env::var(name).ok()
+        std::env::var_os(name)
     })
     .and_then(|places| Service::start(&places, journal))
     .map_err(Ended::Start)?;

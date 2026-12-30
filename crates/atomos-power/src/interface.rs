@@ -17,7 +17,7 @@
 
 use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{self, Call, Message, Reply};
-use atomos_varlink::service::{self, Failure, Interface};
+use atomos_varlink::service::{Failure, Interface};
 
 use crate::gauge::Gauged;
 use crate::machine::Degraded;
@@ -58,11 +58,10 @@ pub const NOT_OFFERED: &str = atomos_namespace::reverse_domain!("Power", "Profil
 /// The error a hold of `balanced` is answered with.
 pub const NOT_HELD: &str = atomos_namespace::reverse_domain!("Power", "ProfileNotHeld");
 
-/// What a call asks.
+/// What a call asks. The service interface's calls are the server
+/// form's to answer (`atomos_varlink::server`), never handed here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
-    /// The service interface's.
-    Service(Call),
     /// `GetState`.
     State,
     /// `Subscribe`: the state, and with `more` each change of it.
@@ -231,34 +230,31 @@ pub fn called(call: &Call) -> Result<Called, Failure> {
     }
     let (interface, method) =
         message::split(&call.method).ok_or_else(|| Failure::MethodNotFound(call.method.clone()))?;
-    let request = if interface == service::INTERFACE {
-        Request::Service(call.clone())
-    } else if interface != INTERFACE {
+    if interface != INTERFACE {
         return Err(Failure::InterfaceNotFound(interface.to_owned()));
-    } else {
-        match method {
-            "GetState" => {
-                parameters(call, &[])?;
-                Request::State
-            }
-            "Subscribe" => {
-                parameters(call, &[])?;
-                Request::Subscribe
-            }
-            "SetProfile" => Request::SetProfile(profile(parameters(call, &["profile"])?)?),
-            "HoldProfile" => {
-                let fields = parameters(call, &["profile", "application", "reason"])?;
-                if !call.more {
-                    return Err(Failure::ExpectedMore);
-                }
-                Request::HoldProfile {
-                    profile: profile(fields)?,
-                    application: text(fields, "application", is_application)?.to_owned(),
-                    reason: text(fields, "reason", is_reason)?.to_owned(),
-                }
-            }
-            _ => return Err(Failure::MethodNotFound(call.method.clone())),
+    }
+    let request = match method {
+        "GetState" => {
+            parameters(call, &[])?;
+            Request::State
         }
+        "Subscribe" => {
+            parameters(call, &[])?;
+            Request::Subscribe
+        }
+        "SetProfile" => Request::SetProfile(profile(parameters(call, &["profile"])?)?),
+        "HoldProfile" => {
+            let fields = parameters(call, &["profile", "application", "reason"])?;
+            if !call.more {
+                return Err(Failure::ExpectedMore);
+            }
+            Request::HoldProfile {
+                profile: profile(fields)?,
+                application: text(fields, "application", is_application)?.to_owned(),
+                reason: text(fields, "reason", is_reason)?.to_owned(),
+            }
+        }
+        _ => return Err(Failure::MethodNotFound(call.method.clone())),
     };
     Ok(Called {
         request,

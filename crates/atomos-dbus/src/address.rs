@@ -9,8 +9,18 @@
 //! order. A value's bytes outside `[-0-9A-Za-z_/.\*]` are written `%` and
 //! two hexadecimal digits, and any byte may be -- percent-encoding, read
 //! and written by atomos's one codec (decision 0366), over D-Bus's own set
-//! of bytes written as themselves. A key is written plainly, once an
-//! address.
+//! of bytes written as themselves. A value holding a byte outside that set
+//! unescaped is refused, naming where it stands, as libdbus refuses it
+//! ("should have been escaped", `dbus_parse_address`); the specification
+//! escapes values alone, so a key is written plainly, once an address, and
+//! a transport is whatever stands before the first `:`.
+//!
+//! The bus a program is in -- the system's or the person's session's --
+//! is named once for every program here ([`of`]): by its variable,
+//! `DBUS_SYSTEM_BUS_ADDRESS` or `DBUS_SESSION_BUS_ADDRESS`, else where the
+//! specification puts the system bus, and the session bus where systemd's
+//! user manager and sd-bus put it, as the specification names no place
+//! for it.
 //!
 //! Departure from libdbus: an escape is written in upper case, `%3D`, as
 //! RFC 3986 section 2.1 asks a producer and the one encoder writes every
@@ -27,12 +37,59 @@ use std::ffi::OsString;
 use std::fmt;
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
+use std::string::FromUtf8Error;
 
 use atomos_uri::percent::{self, Bare};
 
 /// Where the system bus is, unless `DBUS_SYSTEM_BUS_ADDRESS` says
 /// otherwise.
 pub const SYSTEM_BUS: &str = "unix:path=/run/dbus/system_bus_socket";
+
+/// The variable that names the person's runtime directory, where the
+/// session bus is when its own variable names none (the XDG Base
+/// Directory Specification).
+const RUNTIME_DIRECTORY: &str = "XDG_RUNTIME_DIR";
+
+/// A bus a program finds by its environment, as the D-Bus Specification's
+/// "Well-known Message Bus Instances" names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Bus {
+    /// The machine's: where `DBUS_SYSTEM_BUS_ADDRESS` says, else
+    /// [`SYSTEM_BUS`].
+    System,
+    /// The person's session's: where `DBUS_SESSION_BUS_ADDRESS` says, else
+    /// the socket `bus` in the person's runtime directory.
+    Session,
+}
+
+impl Bus {
+    /// The variable that names its address.
+    #[must_use]
+    pub const fn variable(self) -> &'static str {
+        match self {
+            Self::System => "DBUS_SYSTEM_BUS_ADDRESS",
+            Self::Session => "DBUS_SESSION_BUS_ADDRESS",
+        }
+    }
+}
+
+/// Why the environment names no address of a bus.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unnamed {
+    /// The session bus's variable is not set, and no runtime directory --
+    /// an absolute path -- is named either.
+    #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
+    Session,
+    /// The bus's variable holds what is no UTF-8 text, as an address is.
+    #[error("{variable} holds no UTF-8 text")]
+    Text {
+        /// The variable.
+        variable: &'static str,
+        /// Where its value stops being UTF-8.
+        #[source]
+        source: FromUtf8Error,
+    },
+}
 
 /// Why an address could not be read or connected to.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -47,6 +104,21 @@ pub enum Error {
         text: String,
         /// What of the grammar it breaks.
         why: &'static str,
+    },
+    /// A value holds a byte unescaped that the specification has written
+    /// `%` and two hexadecimal digits: one outside
+    /// `[-0-9A-Za-z_/.\*]` and no `%` of an escape.
+    #[error(
+        "{text:?} is no D-Bus address: a value holds the byte {byte:#04x} unescaped at offset \
+         {at}, where it is written `%{byte:02X}`"
+    )]
+    Unescaped {
+        /// The address, the whole list read.
+        text: String,
+        /// The byte.
+        byte: u8,
+        /// Where it stands: its offset in `text`, counted in bytes from 0.
+        at: usize,
     },
     /// A transport atomos does not connect over.
     #[error("the transport {transport:?} is not one atomos connects over: only unix is")]
@@ -83,18 +155,60 @@ pub enum Place {
 /// specification's optionally-escaped bytes, `[-0-9A-Za-z_/.\\*]`.
 const PLAIN: Bare = percent::ALPHANUMERIC.with(b"-_/.\\*");
 
+/// The address of `bus`, as `environment` -- a variable's value by its
+/// name, none where it is not set -- names it: its variable's value
+/// ([`Bus::variable`]) as it stands, which the connection reads as an
+/// address; else, for the system bus, [`SYSTEM_BUS`], where the
+/// specification puts it; else, for the session bus, for which the
+/// specification names no place, the socket `bus` in the person's runtime
+/// directory, `XDG_RUNTIME_DIR`, where systemd's user manager and sd-bus
+/// put it, written as [`Address::of_socket`] writes it. A runtime
+/// directory that is no absolute path is none, as the XDG Base Directory
+/// Specification has it ignored.
+///
+/// # Errors
+///
+/// [`Unnamed::Session`] where nothing names the session bus, and
+/// [`Unnamed::Text`] where the bus's variable holds what is no UTF-8 text.
+pub fn of(bus: Bus, environment: impl Fn(&str) -> Option<OsString>) -> Result<String, Unnamed> {
+    if let Some(value) = environment(bus.variable()) {
+        return String::from_utf8(value.into_vec()).map_err(|source| Unnamed::Text {
+            variable: bus.variable(),
+            source,
+        });
+    }
+    match bus {
+        Bus::System => Ok(SYSTEM_BUS.to_owned()),
+        Bus::Session => environment(RUNTIME_DIRECTORY)
+            .map(PathBuf::from)
+            .filter(|directory| directory.is_absolute())
+            .map(|directory| Address::of_socket(&directory.join("bus")).to_string())
+            .ok_or(Unnamed::Session),
+    }
+}
+
+/// The address of `bus` as the process's own environment names it:
+/// [`of`] that environment.
+///
+/// # Errors
+///
+/// As [`of`].
+pub fn of_the_process(bus: Bus) -> Result<String, Unnamed> {
+    of(bus, |name| std::env::var_os(name))
+}
+
 /// The addresses `text` names, in order: an empty one between two `;`,
 /// or after the last, passed over, as libdbus passes it over.
 ///
 /// # Errors
 ///
-/// [`Error::Empty`] where it names none, and [`Error::Malformed`] where it
-/// breaks the grammar.
+/// [`Error::Empty`] where it names none, [`Error::Malformed`] where it
+/// breaks the grammar, and [`Error::Unescaped`] where a value holds a
+/// byte unescaped that it may hold only escaped.
 pub fn read(text: &str) -> Result<Vec<Address>, Error> {
-    let addresses = text
-        .split(';')
-        .filter(|one| !one.is_empty())
-        .map(|one| Address::read(one, text))
+    let addresses = pieces(text, ';')
+        .filter(|(_, one)| !one.is_empty())
+        .map(|(at, one)| Address::read(one, at, text))
         .collect::<Result<Vec<_>, _>>()?;
     if addresses.is_empty() {
         return Err(Error::Empty);
@@ -102,9 +216,19 @@ pub fn read(text: &str) -> Result<Vec<Address>, Error> {
     Ok(addresses)
 }
 
+/// The pieces of `text` apart by `separator`, each with its offset in
+/// `text`.
+fn pieces(text: &str, separator: char) -> impl Iterator<Item = (usize, &str)> {
+    text.split(separator).scan(0, move |start, piece| {
+        let at = *start;
+        *start = at + piece.len() + separator.len_utf8();
+        Some((at, piece))
+    })
+}
+
 impl Address {
-    /// The one address `one` is, of the list `text`.
-    fn read(one: &str, text: &str) -> Result<Self, Error> {
+    /// The one address `one` is, at the offset `at` of the list `text`.
+    fn read(one: &str, at: usize, text: &str) -> Result<Self, Error> {
         let malformed = |why| Error::Malformed {
             text: text.to_owned(),
             why,
@@ -115,8 +239,9 @@ impl Address {
         if transport.is_empty() {
             return Err(malformed("an address has no transport"));
         }
+        let rest_at = at + transport.len() + 1;
         let mut parameters: Vec<(String, Vec<u8>)> = Vec::new();
-        for pair in rest.split(',').filter(|_| !rest.is_empty()) {
+        for (pair_at, pair) in pieces(rest, ',').filter(|_| !rest.is_empty()) {
             let (key, value) = pair
                 .split_once('=')
                 .ok_or_else(|| malformed("a key has no `=` and value"))?;
@@ -129,6 +254,19 @@ impl Address {
             }
             if parameters.iter().any(|(known, _)| known == key) {
                 return Err(malformed("a key is there twice"));
+            }
+            // A byte outside the plain set stands only escaped, `%` first;
+            // whether two hexadecimal digits follow, the codec judges.
+            if let Some((offset, byte)) = value
+                .bytes()
+                .enumerate()
+                .find(|&(_, byte)| byte != b'%' && !PLAIN.contains(byte))
+            {
+                return Err(Error::Unescaped {
+                    text: text.to_owned(),
+                    byte,
+                    at: rest_at + pair_at + key.len() + 1 + offset,
+                });
             }
             parameters.push((
                 key.to_owned(),
@@ -219,12 +357,141 @@ impl fmt::Display for Address {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::ffi::OsStrExt as _;
+    use std::ffi::OsString;
+    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
     use std::path::PathBuf;
 
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Address, Error, Place, SYSTEM_BUS, read};
+    use super::{Address, Bus, Error, Place, SYSTEM_BUS, Unnamed, of, of_the_process, read};
+
+    /// An environment of `pairs` alone.
+    fn environment(
+        pairs: &'static [(&'static str, &'static str)],
+    ) -> impl Fn(&str) -> Option<OsString> {
+        move |name: &str| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| OsString::from(*value))
+        }
+    }
+
+    /// Verifies: REQ-BUS-166. Technique: partition -- a byte of each kind
+    /// a value holds only escaped: a space, `=` and `:`, which the grammar
+    /// separates by elsewhere, a byte outside ASCII, one after an escape,
+    /// one in a list's second address; and the plain set and escapes,
+    /// read. Oracle: specification -- "Server Addresses", every byte
+    /// outside `[-0-9A-Za-z_/.\*]` escaped; libdbus's refusal of each is
+    /// `peers.rs`'s oracle test.
+    #[test]
+    fn a_byte_a_value_holds_only_escaped_is_refused_where_it_stands() {
+        for (text, byte, at) in [
+            ("unix:path=/nonexistent/a b", b' ', 24),
+            ("unix:path=/nonexistent/a=b", b'=', 24),
+            ("unix:path=/run/a:b", b':', 16),
+            ("unix:path=/run/caf\u{e9}", 0xc3, 18),
+            ("unix:path=/run/a%20b c", b' ', 20),
+            ("unix:path=/a;unix:guid=x,path=/b~", b'~', 32),
+        ] {
+            assert_eq!(
+                read(text),
+                Err(Error::Unescaped {
+                    text: text.to_owned(),
+                    byte,
+                    at
+                }),
+                "{text}"
+            );
+        }
+        let plain = read("unix:path=/a-b_c.d\\e*f/0Z%25").expect("plain and escaped");
+        assert_eq!(plain[0].value("path"), Some(&b"/a-b_c.d\\e*f/0Z%"[..]));
+    }
+
+    /// Technique: partition -- each bus named by its variable or not, the
+    /// runtime directory a path to escape. Oracle: specification -- the
+    /// D-Bus Specification's system bus, and the session bus at `bus` in
+    /// the runtime directory as sd-bus finds it, its value escaped as the
+    /// D-Bus Specification has a value escaped.
+    #[test]
+    fn each_bus_is_named_by_its_variable_else_where_it_is_put() {
+        let named = environment(&[
+            ("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/test/system"),
+            ("DBUS_SESSION_BUS_ADDRESS", "unix:path=/test/session"),
+            ("XDG_RUNTIME_DIR", "/run/user/1000"),
+        ]);
+        assert_eq!(
+            of(Bus::System, &named),
+            Ok("unix:path=/test/system".to_owned())
+        );
+        assert_eq!(
+            of(Bus::Session, &named),
+            Ok("unix:path=/test/session".to_owned())
+        );
+        // Named as it stands: the connection reads it as an address.
+        assert_eq!(
+            of(
+                Bus::Session,
+                environment(&[("DBUS_SESSION_BUS_ADDRESS", "")])
+            ),
+            Ok(String::new())
+        );
+        let runtime = environment(&[("XDG_RUNTIME_DIR", "/run/a user,1")]);
+        assert_eq!(of(Bus::System, &runtime), Ok(SYSTEM_BUS.to_owned()));
+        assert_eq!(
+            of(Bus::Session, &runtime),
+            Ok("unix:path=/run/a%20user%2C1/bus".to_owned())
+        );
+    }
+
+    /// Technique: partition -- no variable and no runtime directory, one
+    /// that is no absolute path, and a value that is no UTF-8 text, of
+    /// each bus. Oracle: specification -- the XDG Base Directory
+    /// Specification ignores a relative directory, and an address is
+    /// text.
+    #[test]
+    fn nothing_naming_the_session_bus_and_a_value_of_no_text_are_refused() {
+        for unnamed in [
+            environment(&[]),
+            environment(&[("XDG_RUNTIME_DIR", "run/user/1000")]),
+            environment(&[("XDG_RUNTIME_DIR", "")]),
+        ] {
+            assert_eq!(of(Bus::Session, unnamed), Err(Unnamed::Session));
+        }
+        assert_eq!(
+            Unnamed::Session.to_string(),
+            "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus"
+        );
+        for bus in [Bus::System, Bus::Session] {
+            let value = b"unix:path=/a\xff".to_vec();
+            let refused =
+                of(bus, |_: &str| Some(OsString::from_vec(value.clone()))).expect_err("no text");
+            assert_eq!(
+                refused,
+                Unnamed::Text {
+                    variable: bus.variable(),
+                    source: String::from_utf8(value).expect_err("no UTF-8"),
+                }
+            );
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "{} holds no UTF-8 text: invalid utf-8 sequence of 1 bytes from index 12",
+                    bus.variable()
+                )
+            );
+        }
+    }
+
+    /// Technique: equivalence -- the process's environment, whatever it
+    /// holds. Oracle: the reader of any environment, handed the
+    /// process's.
+    #[test]
+    fn the_process_s_environment_names_each_bus_as_any_environment_would() {
+        for bus in [Bus::System, Bus::Session] {
+            assert_eq!(of_the_process(bus), of(bus, |name| std::env::var_os(name)));
+        }
+    }
 
     #[test]
     fn the_system_bus_s_address_is_a_path() {
@@ -344,6 +611,11 @@ mod tests {
                 transport: "tcp".to_owned(),
             },
             Error::Place { why: "both" },
+            Error::Unescaped {
+                text: "unix:path=a b".to_owned(),
+                byte: b' ',
+                at: 11,
+            },
         ]
         .iter()
         .map(ToString::to_string)
@@ -355,6 +627,8 @@ mod tests {
                 "\"x\" is no D-Bus address: why",
                 "the transport \"tcp\" is not one atomos connects over: only unix is",
                 "a unix address to connect to names one path or one abstract socket: both",
+                "\"unix:path=a b\" is no D-Bus address: a value holds the byte 0x20 unescaped at \
+                 offset 11, where it is written `%20`",
             ]
         );
     }
@@ -386,6 +660,53 @@ mod tests {
             let read_back = read(&written).expect("written");
             prop_assert_eq!(read_back.len(), 1);
             prop_assert_eq!(read_back[0].place(), Ok(Place::Path(path)));
+        }
+
+        #[test]
+        fn every_address_the_writer_writes_is_read_back(
+            transport in "[a-z]{1,8}",
+            values in proptest::collection::vec(
+                proptest::collection::vec(proptest::prelude::any::<u8>(), 0..16),
+                0..4,
+            ),
+        ) {
+            // Verifies: REQ-BUS-166. Technique: property over every
+            // transport's name, any number of keys and any bytes of their
+            // values, none among them. Oracle: the grammar's reading of
+            // what is written, which refuses a byte left unescaped.
+            let address = Address {
+                transport,
+                parameters: values
+                    .into_iter()
+                    .enumerate()
+                    .map(|(index, value)| (format!("key{index}"), value))
+                    .collect(),
+            };
+            let read_back = read(&address.to_string());
+            prop_assert_eq!(read_back, Ok(vec![address]));
+        }
+
+        #[test]
+        fn a_value_holding_a_byte_outside_the_plain_set_unescaped_is_refused(
+            before in r"[-0-9A-Za-z_/.\\*]{0,12}",
+            outside in r"[^-0-9A-Za-z_/.\\*%,;]",
+            after in "[^,;]{0,8}",
+        ) {
+            // Verifies: REQ-BUS-166. Technique: property over every
+            // character outside the plain set that ends no value -- ASCII
+            // or not, `=` and `:` among them -- after any plain bytes and
+            // before anything. Oracle: specification -- "Server
+            // Addresses": the first such byte refused where it stands.
+            let text = format!("unix:guid=ab,path={before}{outside}{after}");
+            let refused = read(&text);
+            prop_assert_eq!(
+                refused,
+                Err(Error::Unescaped {
+                    byte: outside.bytes().next().expect("a byte"),
+                    at: "unix:guid=ab,path=".len() + before.len(),
+                    text,
+                })
+            );
         }
     }
 }

@@ -13,9 +13,11 @@
 mod common;
 
 use std::cell::RefCell;
+use std::ffi::OsString;
 use std::io::{Read as _, Write as _};
 use std::num::NonZeroU32;
 use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::unix::ffi::OsStringExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -1259,7 +1261,7 @@ fn the_provider_s_places_are_the_session_s_base_directories() {
             pairs
                 .iter()
                 .find(|(key, _)| *key == name)
-                .map(|(_, value)| (*value).to_owned())
+                .map(|(_, value)| OsString::from(*value))
         })
         .map_err(|unplaced| atomos_error::said(&unplaced))
     };
@@ -1302,5 +1304,22 @@ fn the_provider_s_places_are_the_session_s_base_directories() {
             ("XDG_DATA_HOME", "data")
         ]),
         Err("the session names no home (HOME): the provider runs in a person's session".to_owned())
+    );
+    // A bus's address that is no text: refused, not taken for none.
+    assert_eq!(
+        Places::of_the_session(&|name| match name {
+            "XDG_RUNTIME_DIR" => Some(OsString::from("/run/user/1000")),
+            "HOME" => Some(OsString::from("/home/ada")),
+            "DBUS_SESSION_BUS_ADDRESS" => {
+                Some(OsString::from_vec(b"unix:path=/a\xff".to_vec()))
+            }
+            _ => None,
+        })
+        .map_err(|unplaced| atomos_error::said(&unplaced)),
+        Err(
+            "DBUS_SESSION_BUS_ADDRESS holds no UTF-8 text: invalid utf-8 sequence of 1 bytes \
+             from index 12"
+                .to_owned()
+        )
     );
 }

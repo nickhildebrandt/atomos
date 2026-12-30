@@ -22,8 +22,11 @@
 //!   scheduled as they must be, no thread is granted at all.
 //! - The properties `MaxRealtimePriority` (20), `MinNiceLevel` (0) and
 //!   `RTTimeUSecMax` (200000), which a caller reads to bound what it asks
-//!   for and the `RLIMIT_RTTIME` it sets first; `Peer.Ping`; and
-//!   `Introspectable.Introspect`.
+//!   for and the `RLIMIT_RTTIME` it sets first; `Introspectable.Introspect`
+//!   and the properties answered from the interface's one description
+//!   ([`DESCRIBED`], `atomos_dbus::served`), as is every refusal of what
+//!   the object does not have; and `Peer.Ping`, which the connection
+//!   answers itself.
 //!
 //! Every grant and every refusal of the interface's methods is said in the
 //! journal, with the thread, the process, the user and why, each user's
@@ -33,10 +36,10 @@
 //! held or grants are refused, and otherwise waiting with no timer.
 //!
 //! **What a call costs** is bounded by what it is before it is read: a
-//! call's body is decoded only for the arguments the method takes, and
+//! call's body is decoded only where its signature is the method's, and
 //! read in place for the names a property call gives, so that a call of
-//! the bus's largest size costs that size and no more; and what an error
-//! repeats of a call is cut to [`QUOTED`] characters.
+//! the bus's largest size costs that size and no more; and no refusal
+//! repeats what a caller wrote.
 
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::path::PathBuf;
@@ -45,13 +48,11 @@ use std::thread::Builder;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, Connection};
-use atomos_dbus::message::{Argument, Flags, Kind, Message};
-use atomos_dbus::signature::Type;
-use atomos_dbus::specified::{
-    ACCESS_DENIED, INTROSPECTABLE, INVALID_ARGS, PEER, PROPERTIES, PROPERTY_READ_ONLY,
-    UNKNOWN_METHOD, UNKNOWN_PROPERTY,
-};
-use atomos_dbus::value::{Array, Value};
+use atomos_dbus::description::{Access, Argument, Interface, Method, Object, Property};
+use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::served::{self, Failure, Implementation, Outcome};
+use atomos_dbus::specified::{ACCESS_DENIED, INVALID_ARGS};
+use atomos_dbus::value::Value;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::realtime::{
     REALTIME_CALLER_AWAY, REALTIME_CALLER_NOT_ENTITLED, REALTIME_CALLS_LIMITED, REALTIME_GRANTED,
@@ -103,61 +104,53 @@ pub fn policy(account: &str) -> String {
     )
 }
 
-/// The characters of a caller's text an error repeats at most.
-pub const QUOTED: usize = 64;
-
 /// `RequestName`'s flag that refuses to queue behind an owner.
 const DO_NOT_QUEUE: u32 = 4;
 
 /// `RequestName`'s answer of the primary owner.
 const PRIMARY_OWNER: u32 = 1;
 
-/// The interface, as `Introspect` says it.
-const DESCRIBED: &str = r#"<node>
- <interface name="org.freedesktop.RealtimeKit1">
-  <method name="MakeThreadRealtime">
-   <arg name="thread" type="t" direction="in"/>
-   <arg name="priority" type="u" direction="in"/>
-  </method>
-  <method name="MakeThreadRealtimeWithPID">
-   <arg name="process" type="t" direction="in"/>
-   <arg name="thread" type="t" direction="in"/>
-   <arg name="priority" type="u" direction="in"/>
-  </method>
-  <method name="MakeThreadHighPriority">
-   <arg name="thread" type="t" direction="in"/>
-   <arg name="priority" type="i" direction="in"/>
-  </method>
-  <method name="MakeThreadHighPriorityWithPID">
-   <arg name="process" type="t" direction="in"/>
-   <arg name="thread" type="t" direction="in"/>
-   <arg name="priority" type="i" direction="in"/>
-  </method>
-  <property name="MaxRealtimePriority" type="i" access="read"/>
-  <property name="MinNiceLevel" type="i" access="read"/>
-  <property name="RTTimeUSecMax" type="x" access="read"/>
- </interface>
- <interface name="org.freedesktop.DBus.Properties">
-  <method name="Get">
-   <arg name="interface" type="s" direction="in"/>
-   <arg name="name" type="s" direction="in"/>
-   <arg name="value" type="v" direction="out"/>
-  </method>
-  <method name="GetAll">
-   <arg name="interface" type="s" direction="in"/>
-   <arg name="properties" type="a{sv}" direction="out"/>
-  </method>
- </interface>
- <interface name="org.freedesktop.DBus.Introspectable">
-  <method name="Introspect">
-   <arg name="xml" type="s" direction="out"/>
-  </method>
- </interface>
- <interface name="org.freedesktop.DBus.Peer">
-  <method name="Ping"/>
- </interface>
-</node>
-"#;
+/// The interface, described once: what `Introspect` says, and what calls
+/// and properties are held to ([`atomos_dbus::served`]).
+pub const DESCRIBED: Interface = Interface::new(
+    INTERFACE,
+    &[
+        Method::new(
+            "MakeThreadRealtime",
+            &[Argument::new("thread", "t"), Argument::new("priority", "u")],
+            &[],
+        ),
+        Method::new(
+            "MakeThreadRealtimeWithPID",
+            &[
+                Argument::new("process", "t"),
+                Argument::new("thread", "t"),
+                Argument::new("priority", "u"),
+            ],
+            &[],
+        ),
+        Method::new(
+            "MakeThreadHighPriority",
+            &[Argument::new("thread", "t"), Argument::new("priority", "i")],
+            &[],
+        ),
+        Method::new(
+            "MakeThreadHighPriorityWithPID",
+            &[
+                Argument::new("process", "t"),
+                Argument::new("thread", "t"),
+                Argument::new("priority", "i"),
+            ],
+            &[],
+        ),
+    ],
+    &[],
+    &[
+        Property::new("MaxRealtimePriority", "i", Access::Read),
+        Property::new("MinNiceLevel", "i", Access::Read),
+        Property::new("RTTimeUSecMax", "x", Access::Read),
+    ],
+);
 
 /// Why the service ended otherwise than with its bus.
 #[derive(Debug, thiserror::Error)]
@@ -171,6 +164,12 @@ pub enum Error {
     /// An answer could not be made.
     #[error("an answer could not be made")]
     Message(#[from] atomos_dbus::message::Error),
+    /// An answer could not be made of what the grant gave.
+    #[error("an answer could not be made")]
+    Answer(#[from] served::Error),
+    /// The interface's description breaks a rule of D-Bus's.
+    #[error("the interface's description breaks a rule of D-Bus's")]
+    Described(#[from] atomos_dbus::description::Error),
     /// The canary's or the watchdog's thread could not be started.
     #[error("the canary's or the watchdog's thread could not be started")]
     Thread(#[source] std::io::Error),
@@ -357,13 +356,14 @@ fn serving(
         );
     }
     let mut kept = Kept::new(settings.bounds, (guard, duty), unguarded);
+    let object = Object::new(&[&DESCRIBED])?;
     loop {
         // A call is answered; a signal, or nothing within the hour, is
         // passed over, and the service waits on.
         let message = connection.receive(Duration::from_secs(3600))?;
         if let Some(call) = message.filter(|message| message.kind() == Kind::MethodCall) {
-            let answer = answer(connection, settings, &mut kept, &call, journal)?;
-            if !call.flags().contains(Flags::NO_REPLY_EXPECTED) {
+            let answer = answer(connection, settings, &mut kept, &call, journal, &object)?;
+            if let Some(answer) = answer {
                 connection.send(&answer, settings.patience)?;
             }
         }
@@ -414,143 +414,86 @@ enum Asking {
     RaisedNice,
 }
 
-impl Asking {
-    /// What the method `member` of the interface asks for, where it is one
-    /// of its methods.
-    fn of(member: &str) -> Option<Self> {
-        match member {
-            "MakeThreadRealtime" | "MakeThreadRealtimeWithPID" => Some(Self::Realtime),
-            "MakeThreadHighPriority" | "MakeThreadHighPriorityWithPID" => Some(Self::RaisedNice),
-            _ => None,
-        }
-    }
-}
-
 /// A call's arguments that do not read, as its error says it.
 fn invalid(error: impl std::error::Error) -> Refused {
     (INVALID_ARGS, atomos_error::said(&error))
 }
 
-/// The answer to `call`.
+/// The grant as the object's implementation: what its methods ask is
+/// judged, and its properties are the grant's bounds.
+struct Granting<'a, 'settings, 'kept, 'journal> {
+    connection: &'a mut Connection,
+    settings: &'a Settings<'settings>,
+    kept: &'a mut Kept<'kept>,
+    journal: &'a Shared<'journal>,
+}
+
+impl Implementation for Granting<'_, '_, '_, '_> {
+    fn call(&mut self, _: &'static Interface, method: &'static Method, call: &Message) -> Outcome {
+        let asking = if method.name().starts_with("MakeThreadRealtime") {
+            Asking::Realtime
+        } else {
+            Asking::RaisedNice
+        };
+        let Self {
+            connection,
+            settings,
+            kept,
+            journal,
+        } = self;
+        match judged(connection, settings, kept, call, asking, journal) {
+            Ok(body) => Outcome::Returned(body),
+            Err((name, text)) => Outcome::Failed(Failure::new(name, text)),
+        }
+    }
+
+    fn refused(
+        &mut self,
+        _: &'static Interface,
+        _: &'static Method,
+        call: &Message,
+        refusal: &served::Refusal,
+    ) {
+        let Self {
+            connection,
+            settings,
+            kept,
+            journal,
+        } = self;
+        refused_by_the_description(connection, settings, kept, call, refusal, journal);
+    }
+
+    fn property(&self, _: &'static Interface, property: &'static Property) -> Value {
+        // Both bounds are far within the signed types the interface says
+        // them in: 20 and 200000.
+        match property.name() {
+            "MaxRealtimePriority" => Value::Int32(MOST_PRIORITY.cast_signed()),
+            "MinNiceLevel" => Value::Int32(MIN_NICE_LEVEL),
+            _ => Value::Int64(MOST_REALTIME_TIME.cast_signed()),
+        }
+    }
+}
+
+/// The answer to `call`: by the object's description ([`served`]) at the
+/// service's path, its methods judged; refused as to no object elsewhere.
 fn answer(
     connection: &mut Connection,
     settings: &Settings<'_>,
     kept: &mut Kept<'_>,
     call: &Message,
     journal: &Shared<'_>,
-) -> Result<Message, Error> {
-    let on_path = call.path().is_some_and(|path| *path == PATH);
-    let interface = call.interface().map(ToString::to_string);
-    let member = call.member().map_or_default(ToString::to_string);
-    let of = |name: ReverseDomainName| {
-        interface
-            .as_deref()
-            .is_none_or(|interface| interface == name.word())
-    };
-    let signature = call.signature().to_string();
-    let asking = Asking::of(&member).filter(|_| on_path && of(INTERFACE));
-    let answered = match (member.as_str(), asking) {
-        (_, Some(asking)) => judged(connection, settings, kept, call, asking, journal),
-        ("Ping", None) if interface.as_deref() == Some(PEER.word()) => Ok(Vec::new()),
-        ("Introspect", None) if on_path && of(INTROSPECTABLE) => Ok(vec![DESCRIBED.into()]),
-        ("Get", None) if on_path && of(PROPERTIES) => property(call, &signature),
-        ("GetAll", None) if on_path && of(PROPERTIES) => every_property(call, &signature),
-        ("Set", None) if on_path && of(PROPERTIES) => Err((
-            PROPERTY_READ_ONLY,
-            "the service's properties are read alone".to_owned(),
-        )),
-        _ => Err((
-            UNKNOWN_METHOD,
-            format!("there is no method {} here", quoted(&member)),
-        )),
-    };
-    Ok(match answered {
-        Ok(body) => Message::method_return(call)?.with_body(body)?,
-        Err((name, text)) => Message::error(call, name, &text)?,
-    })
-}
-
-/// `text` as an error repeats it: its first [`QUOTED`] characters, quoted.
-fn quoted(text: &str) -> String {
-    format!("{:?}", text.chars().take(QUOTED).collect::<String>())
-}
-
-/// The service's properties, by name.
-fn properties() -> [(&'static str, Value); 3] {
-    [
-        // Both bounds are far within the signed types the interface says
-        // them in: 20 and 200000.
-        (
-            "MaxRealtimePriority",
-            Value::Int32(MOST_PRIORITY.cast_signed()),
-        ),
-        ("MinNiceLevel", Value::Int32(MIN_NICE_LEVEL)),
-        (
-            "RTTimeUSecMax",
-            Value::Int64(MOST_REALTIME_TIME.cast_signed()),
-        ),
-    ]
-}
-
-/// The strings a call's body holds, where its signature is `signature`
-/// and says them alone: read where they are, not decoded.
-fn strings<'a>(
-    call: &'a Message,
-    signature: &str,
-    expected: &str,
-) -> Result<Vec<&'a str>, Refused> {
-    if signature != expected {
-        return Err((
-            INVALID_ARGS,
-            format!(
-                "the call's arguments are {}, not ({expected})",
-                quoted(&format!("({signature})"))
-            ),
-        ));
+    object: &Object,
+) -> Result<Option<Message>, Error> {
+    if call.path().is_none_or(|path| *path != PATH) {
+        return Ok(served::answer_unserved(&[], call)?);
     }
-    Ok((0..expected.len())
-        .filter_map(|index| match call.argument(index) {
-            Some(Argument::Text(text)) => Some(text),
-            _ => None,
-        })
-        .collect())
-}
-
-/// The answer to `Properties.Get`.
-fn property(call: &Message, signature: &str) -> Result<Vec<Value>, Refused> {
-    let asked = strings(call, signature, "ss")?;
-    let [interface, name] = asked.as_slice() else {
-        return Err((INVALID_ARGS, "two names are asked for".to_owned()));
+    let mut granting = Granting {
+        connection,
+        settings,
+        kept,
+        journal,
     };
-    properties()
-        .into_iter()
-        .find(|(known, _)| *interface == INTERFACE.word() && known == name)
-        .map(|(_, value)| vec![Value::Variant(Box::new(value))])
-        .ok_or_else(|| {
-            (
-                UNKNOWN_PROPERTY,
-                format!(
-                    "there is no property {} of {} here",
-                    quoted(name),
-                    quoted(interface)
-                ),
-            )
-        })
-}
-
-/// The answer to `Properties.GetAll`.
-fn every_property(call: &Message, signature: &str) -> Result<Vec<Value>, Refused> {
-    let asked = strings(call, signature, "s")?;
-    let entries = if asked.as_slice() == [INTERFACE.word()] {
-        properties()
-            .into_iter()
-            .map(|(name, value)| (Value::from(name), Value::Variant(Box::new(value))))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let dictionary = Array::dictionary(Type::String, Type::Variant, entries).map_err(invalid)?;
-    Ok(vec![Value::Array(dictionary)])
+    Ok(served::answer(object, &[], call, &mut granting)?.reply)
 }
 
 /// What a `MakeThreadRealtime` call asks: the process it names, if it
@@ -565,41 +508,32 @@ pub struct Asked {
     pub priority: u32,
 }
 
-/// What `call`, its arguments of `signature`, asks: its body decoded only
-/// where `signature` is one of the method's.
+/// What `call`, of `MakeThreadRealtime`'s form or of its `WithPID` form,
+/// asks: its body decoded.
 ///
 /// # Errors
 ///
-/// [`INVALID_ARGS`] for arguments of neither form.
-fn asked(call: &Message, signature: &str) -> Result<Asked, Refused> {
-    let body = match signature {
-        "tu" | "ttu" => call.body().map_err(invalid)?,
-        _ => &[],
-    };
-    match (signature, body) {
-        ("tu", [Value::Uint64(thread), Value::Uint32(priority)]) => Ok(Asked {
+/// [`INVALID_ARGS`] for a body that breaks the wire's rules, or is of
+/// neither form -- which the interface's description refuses before.
+fn asked(call: &Message) -> Result<Asked, Refused> {
+    match call.body().map_err(invalid)? {
+        [Value::Uint64(thread), Value::Uint32(priority)] => Ok(Asked {
             process: None,
             thread: *thread,
             priority: *priority,
         }),
-        (
-            "ttu",
-            [
-                Value::Uint64(process),
-                Value::Uint64(thread),
-                Value::Uint32(priority),
-            ],
-        ) => Ok(Asked {
+        [
+            Value::Uint64(process),
+            Value::Uint64(thread),
+            Value::Uint32(priority),
+        ] => Ok(Asked {
             process: Some(*process),
             thread: *thread,
             priority: *priority,
         }),
         _ => Err((
             INVALID_ARGS,
-            format!(
-                "the call's arguments are {}, not (tu) or (ttu)",
-                quoted(&format!("({signature})"))
-            ),
+            "the call's arguments are of neither form, (tu) nor (ttu)".to_owned(),
         )),
     }
 }
@@ -615,6 +549,65 @@ fn judged(
     asking: Asking,
     journal: &Shared<'_>,
 ) -> Result<Vec<Value>, Refused> {
+    let (uid, pidfd) = caller(connection, settings, kept, call, journal)?;
+    if asking == Asking::RaisedNice {
+        let why = "a raised nice level is not granted: realtime scheduling alone is";
+        said_refused(journal, uid, &format!("refused user {uid}: {why}"));
+        return Err((ACCESS_DENIED, why.to_owned()));
+    }
+    let request = asked(call).inspect_err(|(_, why)| {
+        said_refused(
+            journal,
+            uid,
+            &format!("refused realtime scheduling to user {uid}: {why}"),
+        );
+    })?;
+    realtime(settings, kept, uid, &pidfd, request, journal)
+}
+
+/// A call the interface's description refused -- its arguments of
+/// neither form --, `refusal` its answer: its caller judged and held to
+/// the rate as every call of the interface's is, and the refusal said to
+/// `journal`.
+fn refused_by_the_description(
+    connection: &mut Connection,
+    settings: &Settings<'_>,
+    kept: &mut Kept<'_>,
+    call: &Message,
+    refusal: &served::Refusal,
+    journal: &Shared<'_>,
+) {
+    // A caller refused before is said where it was.
+    if let Ok((uid, _)) = caller(connection, settings, kept, call, journal) {
+        said_refused(
+            journal,
+            uid,
+            &format!(
+                "refused realtime scheduling to user {uid}: {}",
+                refusal.text()
+            ),
+        );
+    }
+}
+
+/// `text`, a refusal of user `uid`'s call, said to `journal`.
+fn said_refused(journal: &Shared<'_>, uid: u32, text: &str) {
+    let user = uid.to_string();
+    journal.locked().record(
+        &Entry::new(Priority::Notice, &REALTIME_REFUSED, text).with(&[(USER, user.as_str())]),
+    );
+}
+
+/// Who made `call`, as the bus says, held to the rate: its user and its
+/// process; refused, and said to `journal`, where the bus cannot tell or
+/// the user asked too often.
+fn caller(
+    connection: &mut Connection,
+    settings: &Settings<'_>,
+    kept: &mut Kept<'_>,
+    call: &Message,
+    journal: &Shared<'_>,
+) -> Result<(u32, OwnedFd), Refused> {
     let (uid, pidfd) = match credentials(connection, call, settings.patience) {
         Ok(told) => told,
         Err(untold) => {
@@ -640,9 +633,8 @@ fn judged(
             return Err((ACCESS_DENIED, why));
         }
     };
-    let user = uid.to_string();
     match kept.rate.admit(uid, Instant::now()) {
-        Admission::Admitted => {}
+        Admission::Admitted => Ok((uid, pidfd)),
         admission => {
             let why = format!(
                 "user {uid} asked more than {} times within {} s",
@@ -650,6 +642,7 @@ fn judged(
                 settings.bounds.window.as_secs()
             );
             if admission == Admission::Refused {
+                let user = uid.to_string();
                 journal.locked().record(
                     &Entry::new(
                         Priority::Notice,
@@ -659,32 +652,9 @@ fn judged(
                     .with(&[(USER, user.as_str())]),
                 );
             }
-            return Err((ACCESS_DENIED, why));
+            Err((ACCESS_DENIED, why))
         }
     }
-    if asking == Asking::RaisedNice {
-        let why = "a raised nice level is not granted: realtime scheduling alone is";
-        journal.locked().record(
-            &Entry::new(
-                Priority::Notice,
-                &REALTIME_REFUSED,
-                &format!("refused user {uid}: {why}"),
-            )
-            .with(&[(USER, user.as_str())]),
-        );
-        return Err((ACCESS_DENIED, why.to_owned()));
-    }
-    let request = asked(call, call.signature().as_ref()).inspect_err(|(_, why)| {
-        journal.locked().record(
-            &Entry::new(
-                Priority::Notice,
-                &REALTIME_REFUSED,
-                &format!("refused realtime scheduling to user {uid}: {why}"),
-            )
-            .with(&[(USER, user.as_str())]),
-        );
-    })?;
-    realtime(settings, kept, uid, &pidfd, request, journal)
 }
 
 /// The answer to `MakeThreadRealtime` and its `WithPID` form, `request`,
@@ -921,9 +891,10 @@ fn sender(call: &Message) -> Result<String, Untold> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_dbus::description::Object;
     use atomos_dbus::message::Message;
 
-    use super::{INTERFACE, INVALID_ARGS, PATH, Untold, asked, property, sender};
+    use super::{DESCRIBED, INVALID_ARGS, PATH, Untold, asked, sender};
 
     /// `call` as a message read off the wire, its body cut short by four
     /// bytes: a body that breaks the wire's rules, which a bus would not
@@ -937,22 +908,63 @@ mod tests {
     }
 
     #[test]
-    fn arguments_that_break_the_wire_s_rules_are_refused_as_invalid() {
-        let get = Message::method_call(PATH, "Get")
-            .and_then(|call| {
-                call.with_body(vec![INTERFACE.word().into(), "MaxRealtimePriority".into()])
-            })
-            .expect("a call");
-        assert_eq!(
-            property(&cut_short(&get), "ss"),
-            Err((INVALID_ARGS, "two names are asked for".to_owned()))
-        );
+    fn arguments_that_break_the_wire_s_rules_or_neither_form_are_refused_as_invalid() {
         let realtime = Message::method_call(PATH, "MakeThreadRealtime")
             .and_then(|call| call.with_body(vec![7_u64.into(), 3_u32.into()]))
             .expect("a call");
-        let refused = asked(&cut_short(&realtime), "tu").expect_err("refused");
+        let refused = asked(&cut_short(&realtime)).expect_err("refused");
         assert_eq!(refused.0, INVALID_ARGS);
         assert!(!refused.1.is_empty(), "{refused:?}");
+        // Neither form: what the description refuses before it is asked.
+        let other = Message::method_call(PATH, "MakeThreadRealtime")
+            .and_then(|call| call.with_body(vec!["7".into()]))
+            .expect("a call");
+        assert_eq!(
+            asked(&other),
+            Err((
+                INVALID_ARGS,
+                "the call's arguments are of neither form, (tu) nor (ttu)".to_owned()
+            ))
+        );
+    }
+
+    /// Verifies: REQ-BUS-163. Technique: example. Oracle: specification --
+    /// the interface as RealtimeKit's own introspection data writes it.
+    #[test]
+    fn the_interface_is_described_as_realtimekit_writes_it() {
+        let object = Object::new(&[&DESCRIBED]).expect("described");
+        let own = &object.document()[object
+            .document()
+            .find("<interface name=\"org.freedesktop.RealtimeKit1\">")
+            .expect("described")..];
+        assert_eq!(
+            own,
+            "<interface name=\"org.freedesktop.RealtimeKit1\">
+  <method name=\"MakeThreadRealtime\">
+   <arg name=\"thread\" type=\"t\" direction=\"in\"/>
+   <arg name=\"priority\" type=\"u\" direction=\"in\"/>
+  </method>
+  <method name=\"MakeThreadRealtimeWithPID\">
+   <arg name=\"process\" type=\"t\" direction=\"in\"/>
+   <arg name=\"thread\" type=\"t\" direction=\"in\"/>
+   <arg name=\"priority\" type=\"u\" direction=\"in\"/>
+  </method>
+  <method name=\"MakeThreadHighPriority\">
+   <arg name=\"thread\" type=\"t\" direction=\"in\"/>
+   <arg name=\"priority\" type=\"i\" direction=\"in\"/>
+  </method>
+  <method name=\"MakeThreadHighPriorityWithPID\">
+   <arg name=\"process\" type=\"t\" direction=\"in\"/>
+   <arg name=\"thread\" type=\"t\" direction=\"in\"/>
+   <arg name=\"priority\" type=\"i\" direction=\"in\"/>
+  </method>
+  <property name=\"MaxRealtimePriority\" type=\"i\" access=\"read\"/>
+  <property name=\"MinNiceLevel\" type=\"i\" access=\"read\"/>
+  <property name=\"RTTimeUSecMax\" type=\"x\" access=\"read\"/>
+ </interface>
+</node>
+"
+        );
     }
 
     #[test]

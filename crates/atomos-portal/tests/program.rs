@@ -146,14 +146,20 @@ fn the_program_without_a_home_says_so_and_ends() {
 
 #[test]
 fn the_program_without_a_session_bus_says_so_and_ends() {
-    let (code, said) = ended(program("").env_remove("DBUS_SESSION_BUS_ADDRESS"));
+    // Neither named nor in a runtime directory.
+    let (code, said) = ended(
+        program("")
+            .env_remove("DBUS_SESSION_BUS_ADDRESS")
+            .env_remove("XDG_RUNTIME_DIR"),
+    );
     assert_eq!(code, Some(1));
     assert!(
         entry(
             &said,
             &PORTAL_ENDED,
             3,
-            "DBUS_SESSION_BUS_ADDRESS is not set"
+            "the session's bus is not named: neither DBUS_SESSION_BUS_ADDRESS nor \
+             XDG_RUNTIME_DIR names the session bus"
         ),
         "{said}"
     );

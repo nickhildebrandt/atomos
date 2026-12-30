@@ -95,7 +95,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
-use atomos_event_loop::{Generic, Interest, LoopHandle, PostAction, Readiness};
+use atomos_event_loop::{Generic, Interest, PostAction, Readiness};
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_serving::{Ended, Served, Serving};
@@ -116,7 +116,7 @@ use crate::policy::{Battery, Policy, Turn};
 use crate::poweroff;
 use crate::profile::Profile;
 use crate::row::{self, Applied, Setting};
-use crate::server::{self, Server};
+use crate::server::{self, Server, Stream};
 use crate::supply::{self, Supply};
 
 /// The service's socket, `de.ts13.atomos.Power`, in its runtime directory.
@@ -753,7 +753,7 @@ impl Service {
     /// by other hands than the service's to a choice that stands for
     /// another profile, that profile chosen, every hold ended and told
     /// through `server`.
-    fn followed(&mut self, server: &mut Server, journal: &mut dyn atomos_journal::Journal) {
+    fn followed(&mut self, server: &mut Server<Power>, journal: &mut dyn atomos_journal::Journal) {
         let Some(choice) = self.platform.as_mut().and_then(Platform::changed) else {
             return;
         };
@@ -904,7 +904,7 @@ impl Service {
 /// the last round.
 struct Power {
     service: Service,
-    server: Server,
+    server: Server<Power>,
     kernel: Kernel,
     /// Whether the kernel announced a supply's change.
     announced: bool,
@@ -921,18 +921,14 @@ impl Power {
     /// One round between two waits: the supplies read where they are due,
     /// the firmware's switch followed, every call that came answered, the
     /// policy's row written where it changed, the new state sent to the
-    /// subscribers and what is queued sent, every line said, and the
+    /// subscribers, every line said, and what is queued sent and the
     /// loop's sources of the connections set as they now are; how long
     /// the next wait may last -- nought where a call waits whole already,
     /// or a hold ended, and else until a source is ready, the boot clock's
     /// timer set for the look while a battery charges or discharges, the
     /// gauge's trust in the rate again, the next write again or the end
     /// of the empty battery's hold or pause.
-    fn round(
-        &mut self,
-        journal: &mut dyn atomos_journal::Journal,
-        handle: &LoopHandle<Self>,
-    ) -> Option<Duration> {
+    fn round(&mut self, journal: &mut dyn atomos_journal::Journal) -> Option<Duration> {
         let Self {
             service, server, ..
         } = self;
@@ -955,21 +951,15 @@ impl Power {
         }
         // A hold whose connection failed as its replies were sent ends,
         // and the next round decides again at once.
-        let mut released = false;
-        for id in server.flush() {
-            released |= service.policy.release(id);
-        }
-        let registrations = server.registrations();
-        let removed = (registrations.left.into_iter()).try_for_each(|token| handle.remove(token));
-        let updated =
-            (registrations.changed.into_iter()).try_for_each(|token| handle.update(token));
+        let flushed = server.flush(&mut service.policy);
+        let released = flushed.as_ref().is_ok_and(|released| *released);
         let longest = if released || server.ready() {
             Some(Duration::ZERO)
         } else {
             service.longest()
         };
         let set = self.kernel.set(longest);
-        let refused = removed.and(updated).map_err(atomos_serving::Error::from);
+        let refused = flushed.map_err(atomos_serving::Error::from);
         self.failed = (self.failed.take())
             .or(refused.err().map(Error::Loop))
             .or(set.err());
@@ -1027,7 +1017,7 @@ pub fn serve(
     };
     let mut power = Power {
         service,
-        server: Server::default(),
+        server: Server::new(serving.handle()),
         kernel,
         announced: false,
         accepting: Vec::new(),
@@ -1048,6 +1038,11 @@ pub fn serve(
             1
         }
     }
+}
+
+/// The form the socket's connections are held on, in the loop's data.
+fn form(power: &mut Power) -> &mut atomos_varlink::server::Server<Power, Stream> {
+    power.server.form()
 }
 
 /// A source that only wakes the loop: the round after it reads what it
@@ -1074,14 +1069,9 @@ fn served(
     let socket = Serving::new(listener, SOCKET, server::caps())
         .map_err(Error::Socket)?
         .reserved_for(server::reserving(power.service.places.peers.clone()));
-    let inner = handle.clone();
     handle
-        .insert_source(socket, move |served, power: &mut Power| match served {
-            Served::Connection(connection) => power.server.admit(connection, |conversation, id| {
-                inner.insert_source(conversation, move |_, power: &mut Power| {
-                    power.server.turn(id)
-                })
-            }),
+        .insert_source(socket, |served, power: &mut Power| match served {
+            Served::Connection(connection) => power.server.admit(connection, form),
             Served::Said(said) => power.accepting.push(said),
         })
         .map_err(atomos_serving::Error::from)?;
@@ -1123,7 +1113,7 @@ fn served(
     let stop = serving.stop();
     let ended = serving.serve(power, supervisor, |power| {
         let wait = (power.failed.is_none())
-            .then(|| power.round(journal, &handle))
+            .then(|| power.round(journal))
             .flatten();
         if power.failed.is_some() {
             stop.stop();

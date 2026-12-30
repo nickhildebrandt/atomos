@@ -947,9 +947,10 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
             format!("the interface {INTERFACE} has no method FlashArea"),
         ),
         (
-            call(PATH, Some(PEER), "GetMachineId", Vec::new()),
+            call(PATH, Some(PEER), "Quit", Vec::new()),
             "org.freedesktop.DBus.Error.UnknownMethod",
-            "the interface org.freedesktop.DBus.Peer has no method GetMachineId".to_owned(),
+            // Answered by the connection itself, which quotes nothing of the call.
+            "the interface org.freedesktop.DBus.Peer has no such method".to_owned(),
         ),
         (
             call(PATH, Some(INTERFACE), SCREEN, vec![Value::from("yes")]),

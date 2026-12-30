@@ -19,6 +19,7 @@ const DOCTYPE: &str = "<!DOCTYPE node PUBLIC \"-//freedesktop//DTD D-BUS Object 
 const STANDARD: &str = concat!(
     "  <interface name=\"org.freedesktop.DBus.Peer\">\n",
     "    <method name=\"Ping\"/>\n",
+    "    <method name=\"GetMachineId\"><arg name=\"machine_uuid\" type=\"s\" direction=\"out\"/></method>\n",
     "  </interface>\n",
     "  <interface name=\"org.freedesktop.DBus.Introspectable\">\n",
     "    <method name=\"Introspect\"><arg name=\"xml\" type=\"s\" direction=\"out\"/></method>\n",

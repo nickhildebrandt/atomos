@@ -193,7 +193,7 @@ impl Socket {
 
     /// A client.
     fn client(&self) -> Client {
-        Client::connect(&self.path, LIMIT).expect("a client")
+        Client::connect(&self.path, LIMIT, Timeout::Answer.duration()).expect("a client")
     }
 
     /// A raw stream to the socket.
@@ -1476,7 +1476,7 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
     drop(server);
     // The socket itself, left behind by a stop.
     let server = Server::bind(&path, Scopes::default()).expect("bound again");
-    let mut client = Client::connect(&path, LIMIT).expect("a client");
+    let mut client = Client::connect(&path, LIMIT, Timeout::Answer.duration()).expect("a client");
     let mut socket = Socket {
         server,
         plan: gateway().into_plan(),
@@ -1656,7 +1656,8 @@ fn a_snapshot_larger_than_the_queue_is_followed_by_its_stream() {
     let mut objects = vec![(lan_key(), lan(false)), (printer_key(), printer())];
     objects.extend((0..20).map(|mark| quarantined(mark, QUEUE / 10)));
     socket.commit(&objects, "quarantined");
-    let mut client = Client::connect(&socket.path, 4 * QUEUE).expect("a client");
+    let mut client =
+        Client::connect(&socket.path, 4 * QUEUE, Timeout::Answer.duration()).expect("a client");
     client
         .send(
             &Call {

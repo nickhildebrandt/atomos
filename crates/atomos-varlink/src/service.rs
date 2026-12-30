@@ -247,6 +247,15 @@ impl Info {
         }
     }
 
+    /// Whether the service serves the interface named `interface`: one of
+    /// its own, never the service interface, which is answered for it.
+    #[must_use]
+    pub fn serves(&self, interface: &str) -> bool {
+        self.interfaces
+            .iter()
+            .any(|served| served.name() == interface)
+    }
+
     /// The answer to `call`, where it calls the service interface; none
     /// where it calls another.
     #[must_use]

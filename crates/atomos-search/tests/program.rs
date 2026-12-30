@@ -91,7 +91,7 @@ fn what_keeps_it_from_serving_is_said_and_it_ends_with_a_failure() {
         (
             Some(home.path()),
             None,
-            "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR is set".to_owned(),
+            "neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus".to_owned(),
         ),
         (
             Some(file.as_path()),

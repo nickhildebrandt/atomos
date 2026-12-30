@@ -305,24 +305,20 @@ fn the_service_says_its_bounds_and_no_other_property() {
             all.entry("RTTimeUSecMax").and_then(Value::variant),
             Some(&Value::Int64(200_000))
         );
-        // Another interface's: none.
-        let none = answered(
-            &mut client,
-            &of_the_properties("GetAll", vec!["org.example.Other".into()]),
-        )
-        .expect("none");
-        assert_eq!(
-            none.first()
-                .and_then(Value::array)
-                .map(|all| all.items().len()),
-            Some(0)
-        );
         let unknown = |name: &str, text: &str| {
             Err((
                 format!("org.freedesktop.DBus.Error.{name}"),
                 text.to_owned(),
             ))
         };
+        // Another interface's: the object has none.
+        assert_eq!(
+            answered(
+                &mut client,
+                &of_the_properties("GetAll", vec!["org.example.Other".into()]),
+            ),
+            unknown("UnknownInterface", "the object has no such interface")
+        );
         assert_eq!(
             answered(
                 &mut client,
@@ -330,7 +326,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
             ),
             unknown(
                 "UnknownProperty",
-                "there is no property \"Users\" of \"org.freedesktop.RealtimeKit1\" here"
+                "the interface org.freedesktop.RealtimeKit1 has no such property"
             )
         );
         assert_eq!(
@@ -338,7 +334,10 @@ fn the_service_says_its_bounds_and_no_other_property() {
                 &mut client,
                 &of_the_properties("Get", vec![INTERFACE.word().into()])
             ),
-            unknown("InvalidArgs", "the call's arguments are \"(s)\", not (ss)")
+            unknown(
+                "InvalidArgs",
+                "Get of org.freedesktop.DBus.Properties takes (ss)"
+            )
         );
         assert_eq!(
             answered(
@@ -354,7 +353,7 @@ fn the_service_says_its_bounds_and_no_other_property() {
             ),
             unknown(
                 "PropertyReadOnly",
-                "the service's properties are read alone"
+                "MinNiceLevel of org.freedesktop.RealtimeKit1 is read alone"
             )
         );
     });
@@ -383,7 +382,10 @@ fn the_service_says_itself_and_answers_nothing_but_its_methods() {
         )
         .expect("described");
         let described = described.first().and_then(Value::string).expect("a text");
-        assert!(described.starts_with("<node>"), "{described}");
+        assert!(
+            described.starts_with("<!DOCTYPE node PUBLIC"),
+            "{described}"
+        );
         assert!(
             described.contains("<method name=\"MakeThreadRealtimeWithPID\">"),
             "{described}"
@@ -394,7 +396,10 @@ fn the_service_says_itself_and_answers_nothing_but_its_methods() {
         );
         assert_eq!(
             answered(&mut client, &of_the_service("ResetAll", Vec::new())),
-            unknown("UnknownMethod", "there is no method \"ResetAll\" here")
+            unknown(
+                "UnknownMethod",
+                "the interface org.freedesktop.RealtimeKit1 has no such method"
+            )
         );
         // A raised nice level is not granted.
         assert_eq!(
@@ -504,11 +509,13 @@ fn a_call_not_granted_is_refused_and_said() {
                 "the call names process 1, not the caller's own, {pid}"
             ))
         );
+        // Refused by the interface's description, its caller judged,
+        // counted and said as every other's.
         assert_eq!(
             asked(vec![numbered.into(), 5_i32.into()]),
             Err((
                 "org.freedesktop.DBus.Error.InvalidArgs".to_owned(),
-                "the call's arguments are \"(ti)\", not (tu) or (ttu)".to_owned()
+                "MakeThreadRealtime of org.freedesktop.RealtimeKit1 takes (tu)".to_owned()
             ))
         );
         // The person no longer at the screen.
@@ -577,6 +584,40 @@ fn a_user_asking_past_the_limit_is_refused_and_said_once() {
     assert_eq!(journal.entries.len(), 26, "{journal:?}");
     drop(sender);
     handle.join().expect("ended");
+}
+
+/// Verifies: REQ-PERM-210, REQ-PERM-211. Technique: boundary -- as many
+/// calls of arguments of neither form as the limit lets a user ask, then
+/// one of the right form. Oracle: specification -- a call the interface's
+/// description refuses is counted and said as every other.
+#[test]
+fn calls_of_neither_form_count_to_the_limit_and_are_said() {
+    let mut bus = DbusDaemon::session("realtime");
+    let machine = Machine::new(1);
+    let kept = Kept::default();
+    let connection = bus.connect();
+    let uid = own_uid();
+    let past = format!("user {uid} asked more than 25 times within 20 s");
+    let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
+        let mut client = bus.connect();
+        let mistyped = of_the_service("MakeThreadRealtime", vec![1_u64.into(), 3_i32.into()]);
+        for _ in 0..25 {
+            assert_eq!(
+                answered(&mut client, &mistyped),
+                Err((
+                    "org.freedesktop.DBus.Error.InvalidArgs".to_owned(),
+                    "MakeThreadRealtime of org.freedesktop.RealtimeKit1 takes (tu)".to_owned()
+                ))
+            );
+        }
+        let ask = of_the_service("MakeThreadRealtime", vec![1_u64.into(), 3_u32.into()]);
+        assert_eq!(answered(&mut client, &ask), denied(&past));
+    });
+    assert!(ended.is_ok(), "{ended:?}");
+    assert_eq!(kept.asked(), Vec::new());
+    let mut said = vec![entry(&REALTIME_REFUSED, Priority::Notice, &[&uid]); 25];
+    said.push(entry(&REALTIME_CALLS_LIMITED, Priority::Notice, &[&uid]));
+    assert_eq!(entries(&journal, &[USER]), said);
 }
 
 #[test]
@@ -863,26 +904,31 @@ fn a_user_holding_the_most_threads_is_refused_another_until_one_ends() {
     second_handle.join().expect("ended");
 }
 
+/// Verifies: REQ-BUS-163. Technique: boundary value analysis -- the
+/// longest member the bus passes, and arguments whose signature is 200
+/// long. Oracle: specification -- a refusal names what the description
+/// names, and nothing the caller wrote.
 #[test]
-fn what_an_error_repeats_of_a_call_is_cut_to_its_first_characters() {
-    // The longest member the bus passes, 255 characters, and arguments
-    // whose signature is 200 long: an error repeats 64 characters of
-    // either, quoted, and no more.
+fn a_refusal_repeats_nothing_a_caller_wrote() {
     let mut bus = DbusDaemon::session("realtime");
     let machine = Machine::new(1);
     let kept = Kept::default();
     let connection = bus.connect();
     let uid = own_uid();
     let member = format!("M{}", "a".repeat(254));
-    let cut = format!("\"({}\"", "u".repeat(63));
-    let invalid = |text: String| Err(("org.freedesktop.DBus.Error.InvalidArgs".to_owned(), text));
+    let invalid = |text: &str| {
+        Err((
+            "org.freedesktop.DBus.Error.InvalidArgs".to_owned(),
+            text.to_owned(),
+        ))
+    };
     let (ended, journal) = served(&mut bus, connection, &machine, &kept, |bus| {
         let mut client = bus.connect();
         assert_eq!(
             answered(&mut client, &of_the_service(&member, Vec::new())),
             Err((
                 "org.freedesktop.DBus.Error.UnknownMethod".to_owned(),
-                format!("there is no method \"M{}\" here", "a".repeat(63))
+                "the interface org.freedesktop.RealtimeKit1 has no such method".to_owned()
             ))
         );
         let many: Vec<Value> = (0..200_u32).map(Value::Uint32).collect();
@@ -891,14 +937,17 @@ fn what_an_error_repeats_of_a_call_is_cut_to_its_first_characters() {
                 &mut client,
                 &of_the_service("MakeThreadRealtime", many.clone())
             ),
-            invalid(format!("the call's arguments are {cut}, not (tu) or (ttu)"))
+            invalid("MakeThreadRealtime of org.freedesktop.RealtimeKit1 takes (tu)")
         );
         assert_eq!(
             answered(&mut client, &of_the_properties("Get", many)),
-            invalid(format!("the call's arguments are {cut}, not (ss)"))
+            invalid("Get of org.freedesktop.DBus.Properties takes (ss)")
         );
     });
     assert!(ended.is_ok(), "{ended:?}");
+    // The method's call refused by the description is said, as every
+    // refusal of the interface's methods is; the unknown method and the
+    // property's call are no call of its methods.
     assert_eq!(
         entries(&journal, &[USER, THREAD]),
         [entry(&REALTIME_REFUSED, Priority::Notice, &[&uid])]

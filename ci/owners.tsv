@@ -688,12 +688,17 @@ crate	tracing	mdbook-core,mdbook-driver,mdbook-html,mdbook-markdown,mdbook-summa
 crate	tracing-core	tracing	-	tracing's core, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
 crate	tracing-attributes	tracing	-	tracing's macros, under the manual's toolchain alone: what the build side says is an entry of atomos-journal (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
 crate	tracing-subscriber	-	-	a listener of tracing's: a person's display and a test's capture hear atomos-journal's events (D-20261227-1953-2, decision 0023 as amended 2026-12-28)
-# §14: atomos is synchronous, with threads; the atomos Desktop's futures run
-# on GLib's own main loop, the one a GTK program is (decision 0103), and
-# atomos speaks D-Bus through its own client, synchronous (decision 0150).
-# So no crate brings an executor of its own: GLib's futures-executor is
-# GLib's alone, and the runtimes and their D-Bus crates are no crate's. An
-# `async fn` with no executor to run it does nothing.
+# §14: atomos is synchronous, with threads and atomos-event-loop; the atomos
+# Desktop's futures run on GLib's own main loop, the one a GTK program is,
+# until the program is ported off GLib (decisions 0103, 0393), and atomos
+# speaks D-Bus through its own client, atomos-dbus: synchronous where a
+# program may wait, and non-blocking on atomos-event-loop where it may not
+# -- a call's answer handed to a callback on the loop by its deadline
+# (decision 0150, amended 2026-12-30). GDBus stays only in the foreign GLib
+# programs of an image; zbus and an async runtime such as tokio are no
+# crate's. So no crate brings an executor of its own: GLib's
+# futures-executor is GLib's alone. An `async fn` with no executor to run it
+# does nothing.
 crate	futures-executor	glib	-	GLib's own executor, which runs the desktop's futures on its main loop (§14, decision 0103)
 crate	futures	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14, decision 0103)
 crate	tokio	-	-	an async runtime: atomos is synchronous, with threads (§14)
@@ -702,8 +707,8 @@ crate	smol	-	-	an async runtime: atomos is synchronous, with threads (§14)
 crate	async-executor	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14)
 crate	async-io	-	-	an async runtime's reactor: atomos is synchronous, with threads (§14)
 crate	pollster	-	-	an executor beside GLib's main loop: atomos is synchronous, with threads (§14)
-crate	zbus	-	-	atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)
-crate	zvariant	-	-	atomos speaks D-Bus through its own client, synchronous (decision 0150, §14)
+crate	zbus	-	-	atomos speaks D-Bus through its own client, atomos-dbus, synchronous or non-blocking on atomos-event-loop (decision 0150, §14)
+crate	zvariant	-	-	atomos speaks D-Bus through its own client, atomos-dbus, synchronous or non-blocking on atomos-event-loop (decision 0150, §14)
 # The one test harness: a target that runs its own tests does so on
 # atomos-test-harness, whose words atomos-arguments reads.
 crate	libtest-mimic	-	-	the one harness of a test target of harness = false is atomos-test-harness, libtest-mimic adopted under atomos's rules (roadmap M3.224): a target on libtest-mimic is refused
