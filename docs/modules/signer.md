@@ -16,7 +16,7 @@ first is the journal's sealer (roadmap M4.123).
 
 | File | Written when | What it says |
 | --- | --- | --- |
-| `/usr/lib/atomos/signer/admitted` | A module asked with admissions | One line per unit and operation it may ask for -- `<unit>.service journal-anchor.create` --, sorted, each once |
+| `/usr/lib/atomos/signer/admitted` | A module asked with admissions | One line per unit and operation it may ask for -- `<unit>.service journal-anchor.sign-boot-start` --, sorted, each once; an operation that makes a key (`*.create`) admitted to `atomos-setup.service`, Setup's installation unit, alone |
 | `/etc/systemd/system/atomos-device-signer.socket` | The same | `/run/atomos-signer/socket`, a `SOCK_SEQPACKET` socket, mode `0666` -- who may ask is the admissions', judged per connection --, listening before `sysinit.target` without systemd's default dependencies, wanted by `sysinit.target` |
 | `/etc/systemd/system/atomos-device-signer.service` | The same | The program, started by its socket's first connection, as `atomos-signer` in the group `tss`, `/dev/tpmrm0` its one device through its TPM role, local sockets alone in a network namespace of its own, after `tpm2.target`, the TPM's device as udev leaves it -- the group `tss`'s -- and systemd's early TPM units, under the whole baseline but `ProtectProc=`, which would hide the processes of the callers it judges (said in the unit as `X-AtomosMachinePIDs=`), the boot it runs handed on as systemd says it (`ATOMOS_BOOT=%b`), since `ProcSubset=pid` hides the kernel's word under `/proc/sys` |
 | `/etc/passwd`, `/etc/group` | The same | The account `atomos-signer`, through [`account`](account.md) |
@@ -75,13 +75,17 @@ None. The signer listens on a Unix socket alone and has no network
 | `crates/atomos-device-signer/tests/signer.rs` | L1 | The partition over caller and operation, and, with a software TPM, the anchor key made, checked and a boot's start signed in the moment |
 | `crates/atomos-device-signer/tests/linked.rs` | L1 | The program links the TPM stack's libraries and OpenSSL's, and no other program does |
 
-| `signer::a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered`, `signer::the_anchor_key_signs_the_boot_s_start_in_the_moment`, `signer::the_anchor_key_is_refused_once_the_moment_has_ended`, `signer::the_tpm_s_device_is_given_to_the_signer_through_its_role` (`crates/atomos-cli/tests/qemu/signer.rs`) | L3 | On a booted machine, under the signer's unit as it ships: a unit admitted to nothing refused by name, the anchor key made and a boot's start signed before `sysinit` is measured, the same key refused after, and `/dev/tpmrm0` given to the signer alone of atomos's units in a role |
+| `signer::a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered`, `signer::the_anchor_key_signs_the_boot_s_start_in_the_moment`, `signer::the_anchor_key_is_refused_once_the_moment_has_ended`, `signer::the_tpm_s_device_is_given_to_the_signer_through_its_role`, `signer::the_attestation_key_quotes_pcr_7_and_11_as_the_boot_measured_them`, `signer::a_key_is_made_for_the_installation_alone_and_another_unit_s_asking_refused`, `signer::no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load` (`crates/atomos-cli/tests/qemu/signer.rs`) | L3 | On a booted machine, under the signer's unit as it ships: a unit admitted to nothing refused by name, the anchor key made by a stand-in of Setup's installation unit and a boot's start signed before `sysinit` is measured, the same key refused after, `/dev/tpmrm0` given to the signer alone of atomos's units in a role, the attestation key made for the installation alone -- another unit asking refused -- and quoting PCR 7 and 11 as the firmware's log and systemd's log of its measurements replay them, each key the signer made kept in the TPM (`fixedTPM`, `fixedParent`), and a key `tpm2_create` made able to leave the TPM refused at load while the same made fixed signs |
 
 No module asks the signer yet, so the QEMU test stands in for one: it runs
 `signer::install` itself on the image's own account files with its
-callers' admissions, installs `LINKS` by the configuration's `packages`,
-and lays what that writes, the signer's program and its callers' units over
-the root at boot (`atomos_test_image::fitting::Laid`).
+callers' admissions, installs `LINKS` -- and `tpm2-tools`, for the keys made
+outside the signer -- by the configuration's `packages`, and lays what that
+writes, the signer's program and its callers' units over the root at boot
+(`atomos_test_image::fitting::Laid`). The caller that has keys made is laid
+as Setup's installation unit (`atomos_signer::admission::INSTALLATION`),
+over the image's own, which starts in Setup alone: the signer's admissions
+let no other unit make a key.
 
 ## Pitfalls
 

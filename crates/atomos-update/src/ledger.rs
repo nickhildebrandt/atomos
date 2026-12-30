@@ -79,8 +79,9 @@ pub const SEED: &str = "EFI/ATOMOS/brake.key";
 /// Where the key that checks them is, as a signed note's verifier key.
 pub const VERIFIER: &str = "EFI/ATOMOS/brake.vkey";
 
-/// The log's origin, its checkpoints' first line, and its key's name.
-pub const ORIGIN: &str = "atomos-brake";
+/// The log's origin, its checkpoints' first line, and its key's name: the
+/// one the TPM's checkpoint key signs under.
+pub const ORIGIN: &str = atomos_tpm::checkpoint::ORIGIN;
 
 /// How the names a key's file is written under begin, beside it, where
 /// the file system has no unnamed file -- FAT has none.

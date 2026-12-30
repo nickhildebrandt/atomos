@@ -21,12 +21,14 @@ use atomos_device_signer::serving::{Served, Signer};
 use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::client::ask;
 use atomos_signer::message;
-use atomos_signer::protocol::{Answer, BootStart, Curve, Operation, Request};
+use atomos_signer::protocol::{Answer, BootStart, CheckpointHead, Curve, Operation, Pcrs, Request};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
 use atomos_tpm::policy::{PolicyKey, policy_pcr};
 
-/// The unit the test's process stands in for, admitted to every operation.
-const CALLER: &str = "atomos-journal-sealer.service";
+/// The unit the test's process stands in for, admitted to every operation:
+/// Setup's installation unit, the one an operation that makes a key is
+/// admitted to.
+const CALLER: &str = atomos_signer::admission::INSTALLATION;
 
 /// This boot, as the kernel would name it to the signer.
 const BOOT: [u8; 16] = [0x5a; 16];
@@ -35,7 +37,7 @@ const BOOT: [u8; 16] = [0x5a; 16];
 /// unit `processes` names.
 struct Fixture {
     _directory: tempfile::TempDir,
-    _tpm: Option<Emulator>,
+    tpm: Option<Emulator>,
     _refusing: Option<std::os::fd::OwnedFd>,
     socket: PathBuf,
     processes: PathBuf,
@@ -128,14 +130,19 @@ impl Fixture {
         });
         let fixture = Self {
             _directory: directory,
-            _tpm: tpm,
+            tpm,
             _refusing: refusing,
             socket,
             processes,
             served,
         };
-        fixture.placed_in("0::/system.slice/atomos-journal-sealer.service");
+        fixture.placed_in(&format!("0::/system.slice/{CALLER}"));
         fixture
+    }
+
+    /// The machine's software TPM, where it has one.
+    fn tpm(&self) -> &Emulator {
+        self.tpm.as_ref().expect("a machine with a TPM")
     }
 
     /// The test's process placed where `cgroup` says, as its
@@ -251,6 +258,275 @@ fn an_admitted_unit_has_the_anchor_key_made_checked_and_a_boot_s_start_signed_in
     assert_eq!(served.message.name, "device-signer-operation-refused");
 }
 
+/// The curve the protocol answers, as a key's.
+fn curve_of(curve: Curve) -> KeyCurve {
+    match curve {
+        Curve::P256 => KeyCurve::P256,
+        Curve::P384 => KeyCurve::P384,
+    }
+}
+
+/// The brake log's verifier key of the public half the signer answered,
+/// as the log's reader holds it: a verifier alone, which signs nothing.
+struct Answered(Vec<u8>);
+
+impl atomos_ledger::key::Signer for Answered {
+    fn name(&self) -> &str {
+        atomos_tpm::checkpoint::ORIGIN
+    }
+
+    fn key(&self) -> Vec<u8> {
+        self.0.clone()
+    }
+
+    fn sign(
+        &mut self,
+        _: atomos_cryptography::signature::Namespace,
+        _: &[u8],
+    ) -> Result<Vec<u8>, atomos_ledger::key::Refused> {
+        Err(atomos_ledger::key::Refused::Device {
+            why: "a verifier signs nothing".to_owned(),
+        })
+    }
+}
+
+/// Verifies: REQ-TPM-32. Technique: scenario. Oracle: reference (the brake
+/// log's reader: `atomos_ledger::checkpoint::verified` of the note of the
+/// checkpoint and the signature, under the public half the signer
+/// answered).
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn an_admitted_unit_has_the_brake_log_s_key_made_and_a_checkpoint_signed_outside_the_moment() {
+    let fixture = Fixture::started(every_operation());
+    let (answer, _) = fixture.asked(&Request::CreateBrakeCheckpoint);
+    let Answer::Created { kept, public } = answer else {
+        panic!("made: {answer:?}");
+    };
+    assert_eq!(public.curve, Curve::P384);
+    // The moment ends; the brake's key signs on, as the log is written
+    // whenever an update is judged.
+    fixture.tpm().extend(11, b"sysinit");
+    let checkpoint = CheckpointHead {
+        size: 9,
+        root: [3; 32],
+        anchored: Some(2),
+        pruned: Some(4),
+    };
+    let (answer, served) = fixture.asked(&Request::SignCheckpoint {
+        kept: kept.clone(),
+        checkpoint,
+    });
+    let Answer::Signed(signature) = answer else {
+        panic!("signed: {answer:?}");
+    };
+    let verifier = atomos_ledger::key::Verifier::of(&Answered(atomos_ledger::key::ecdsa_key(
+        curve_of(public.curve),
+        &public.spki,
+    )))
+    .expect("a verifier");
+    let text = atomos_ledger::checkpoint::Checkpoint {
+        origin: atomos_tpm::checkpoint::ORIGIN.to_owned(),
+        size: checkpoint.size,
+        root: checkpoint.root,
+        anchored: checkpoint.anchored,
+        pruned: checkpoint.pruned,
+    }
+    .text();
+    let note = atomos_ledger::note::Note {
+        text,
+        signatures: vec![atomos_ledger::note::Signature {
+            name: verifier.name().to_owned(),
+            id: verifier.id(),
+            signature,
+        }],
+    }
+    .write();
+    let read = atomos_ledger::checkpoint::verified(
+        &note,
+        atomos_tpm::checkpoint::ORIGIN,
+        std::slice::from_ref(&verifier),
+    )
+    .expect("the brake log's reader takes it");
+    assert_eq!(
+        (read.size, read.root, read.anchored, read.pruned),
+        (9, [3; 32], Some(2), Some(4))
+    );
+    assert!(
+        served
+            .line
+            .ends_with("asked for brake-checkpoint.sign-checkpoint: done"),
+        "{served:?}"
+    );
+}
+
+/// Verifies: REQ-TPM-32, REQ-TPM-5. Technique: partition. Oracle:
+/// specification (TPM 2.0 Part 1 §27.2: an object without `fixedTPM` and
+/// `fixedParent` may be duplicated out of the TPM). The breaker of
+/// `signer:key-not-exported` on a software TPM, as the QEMU claim
+/// `signer::no_key_of_the_signer_s_can_leave_the_tpm_and_one_made_to_is_refused_at_load`
+/// asks it on a booted machine: a key made to the checkpoint key's template
+/// but exportable is refused at load, naming its attributes; the same key
+/// made to the template signs.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_key_made_exportable_is_refused_at_load_and_never_signs() {
+    use atomos_cryptography::tpm::{Device, Template, Tpm, attribute};
+    let fixture = Fixture::started(every_operation());
+    let mut tpm = Tpm::open(Device::Emulator {
+        port: fixture.tpm().port(),
+    })
+    .expect("opened");
+    let parent = atomos_tpm::parent::take(&mut tpm).expect("the storage parent");
+    let made = |attributes: u32, tpm: &mut Tpm| {
+        let pair = tpm
+            .create(
+                parent.handle(),
+                &Template {
+                    attributes,
+                    curve: atomos_cryptography::public_key::Curve::P384,
+                    policy: None,
+                },
+            )
+            .expect("made");
+        [pair.public, pair.wrapped].concat()
+    };
+    let exportable = made(
+        atomos_tpm::checkpoint::ATTRIBUTES & !(attribute::FIXED_TPM | attribute::FIXED_PARENT),
+        &mut tpm,
+    );
+    let kept = made(atomos_tpm::checkpoint::ATTRIBUTES, &mut tpm);
+    drop(tpm);
+    let checkpoint = CheckpointHead {
+        size: 1,
+        root: [1; 32],
+        anchored: None,
+        pruned: None,
+    };
+    let (answer, served) = fixture.asked(&Request::SignCheckpoint {
+        kept: exportable,
+        checkpoint,
+    });
+    let Answer::Refused(why) = answer else {
+        panic!("refused: {answer:?}");
+    };
+    assert!(
+        why.contains("is not the brake log's checkpoint key: its attributes are"),
+        "{why}"
+    );
+    assert_eq!(served.message.name, "device-signer-operation-refused");
+    let (answer, _) = fixture.asked(&Request::SignCheckpoint { kept, checkpoint });
+    assert!(matches!(answer, Answer::Signed(_)), "{answer:?}");
+}
+
+/// Verifies: REQ-TPM-5, REQ-TPM-31, REQ-TPM-32. Technique: partition.
+/// Oracle: specification (each purpose's attributes and policy,
+/// `atomos_tpm::key::ATTRIBUTES`, `atomos_tpm::attestation::ATTRIBUTES`,
+/// `atomos_tpm::checkpoint::ATTRIBUTES`). The right caller with another
+/// purpose's key: each of the three keys, made by the signer itself, handed
+/// to every other purpose's operation that takes a kept key, is refused at
+/// load naming the key it is not -- never signed with, never quoted by.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_key_of_one_purpose_is_refused_by_every_other_purpose_s_operation() {
+    let fixture = Fixture::started(every_operation());
+    let made = |request: &Request| match fixture.asked(request).0 {
+        Answer::Created { kept, .. } | Answer::Attesting { kept, .. } => kept,
+        other => panic!("made: {other:?}"),
+    };
+    let anchor = made(&Request::CreateJournalAnchor);
+    let checkpoint_key = made(&Request::CreateBrakeCheckpoint);
+    let attesting = made(&Request::CreateAttestation);
+    let checkpoint = CheckpointHead {
+        size: 2,
+        root: [2; 32],
+        anchored: None,
+        pruned: None,
+    };
+    let start = BootStart {
+        boot: BOOT,
+        count: 1,
+        epoch_key: b"the epoch's public half".to_vec(),
+    };
+    let quote = |kept: &[u8]| Request::Quote {
+        kept: kept.to_vec(),
+        pcrs: Pcrs::of(&[7]).expect("a selection"),
+        qualifying: vec![0x42; 32],
+    };
+    let sign = |kept: &[u8]| Request::SignCheckpoint {
+        kept: kept.to_vec(),
+        checkpoint,
+    };
+    let anchored = |kept: &[u8]| Request::SignBootStart {
+        kept: kept.to_vec(),
+        start: start.clone(),
+    };
+    for (request, not) in [
+        (sign(&anchor), "the brake log's checkpoint key"),
+        (sign(&attesting), "the brake log's checkpoint key"),
+        (quote(&anchor), "the attestation key"),
+        (quote(&checkpoint_key), "the attestation key"),
+        (anchored(&checkpoint_key), "the journal's anchor key"),
+        (anchored(&attesting), "the journal's anchor key"),
+        (
+            Request::CheckJournalAnchor {
+                kept: attesting.clone(),
+            },
+            "the journal's anchor key",
+        ),
+    ] {
+        let (answer, served) = fixture.asked(&request);
+        let Answer::Refused(why) = answer else {
+            panic!("{} answered: {answer:?}", request.operation());
+        };
+        assert!(
+            why.contains(&format!("the key is not {not}: ")),
+            "{}: {why}",
+            request.operation()
+        );
+        assert_eq!(served.message.name, "device-signer-operation-refused");
+    }
+}
+
+/// Verifies: REQ-TPM-31, REQ-TPM-27. Technique: scenario. Oracle:
+/// specification (TPM 2.0 Part 2 §10.12.12; the one reader of the TPM's
+/// structures).
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn an_admitted_unit_has_the_attestation_key_made_and_pcrs_quoted_over_its_data() {
+    use atomos_attestation::attest::{Attest, Attested, PcrSelection, Signature};
+    use atomos_attestation::public::Public;
+    let fixture = Fixture::started(every_operation());
+    let (answer, _) = fixture.asked(&Request::CreateAttestation);
+    let Answer::Attesting { kept, area } = answer else {
+        panic!("made: {answer:?}");
+    };
+    let area = Public::read_sized(&area).expect("a public area");
+    let (answer, served) = fixture.asked(&Request::Quote {
+        kept,
+        pcrs: Pcrs::of(&[7, 11]).expect("a selection"),
+        qualifying: vec![0x42; 32],
+    });
+    let Answer::Quoted {
+        attested,
+        signature,
+    } = answer
+    else {
+        panic!("quoted: {answer:?}");
+    };
+    let (attest, signed) = Attest::read_sized(&attested).expect("an attestation");
+    let signature = Signature::read(&signature).expect("a signature");
+    assert!(signature.verifies(&area, signed));
+    assert_eq!(attest.extra_data, vec![0x42; 32]);
+    let Attested::Quote { selection, .. } = attest.attested else {
+        panic!("no quote: {:?}", attest.attested);
+    };
+    assert_eq!(selection, [PcrSelection::of(0x000B, &[7, 11])]);
+    assert!(
+        served.line.ends_with("asked for attestation.quote: done"),
+        "{served:?}"
+    );
+}
+
 /// Verifies: REQ-TPM-9. Technique: partition. Oracle: specification.
 /// Over (caller, operation): the admitted unit for its operation, which
 /// reaches the TPM -- here one that does not answer, so that what is judged
@@ -294,11 +570,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
         assert_eq!(served.message.name, "device-signer-caller-refused");
     };
     let check = Request::CheckJournalAnchor { kept: vec![0; 4] };
-    refused(
-        "0::/system.slice/atomos-journal-sealer.service",
-        &check,
-        CALLER,
-    );
+    refused(&format!("0::/system.slice/{CALLER}"), &check, CALLER);
     refused(
         "0::/system.slice/sshd.service",
         &Request::CreateJournalAnchor,
@@ -312,7 +584,7 @@ fn a_caller_is_answered_for_the_operations_its_unit_is_admitted_to_and_refused_b
     // A group below the admitted unit's own -- one a delegating unit made
     // -- is no unit's own: fail closed.
     refused(
-        "0::/system.slice/atomos-journal-sealer.service/payload",
+        &format!("0::/system.slice/{CALLER}/payload"),
         &Request::CreateJournalAnchor,
         "in no unit of the system's manager",
     );

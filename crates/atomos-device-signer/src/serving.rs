@@ -351,11 +351,11 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("admitted");
         assert!(matches!(admissions(&path), Err(Error::Unopened { .. })));
-        std::fs::write(&path, "a.service journal-anchor.create\n").expect("written");
+        std::fs::write(&path, "a.service journal-anchor.check\n").expect("written");
         assert!(
             admissions(&path)
                 .expect("read")
-                .admits("a.service", Operation::CreateJournalAnchor)
+                .admits("a.service", Operation::CheckJournalAnchor)
         );
         std::fs::write(&path, "a.service\n").expect("written");
         let refused = admissions(&path).expect_err("refused");
@@ -365,6 +365,38 @@ mod tests {
                 .starts_with(&format!("{} is no list of admissions: ", path.display())),
             "{refused:?}"
         );
+    }
+
+    /// Verifies: REQ-TPM-33, REQ-TPM-9. Technique: fault-injection.
+    /// Oracle: specification. The breaker of an image that admits a unit
+    /// other than Setup's installation unit to make a key: its list is no
+    /// list, the unit and the operation named, and the signer serves none
+    /// of it; the same line for the installation's unit is read.
+    #[test]
+    fn a_list_admitting_a_key_s_making_to_another_unit_than_the_installation_is_no_list() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("admitted");
+        for operation in [
+            "journal-anchor.create",
+            "brake-checkpoint.create",
+            "attestation.create",
+        ] {
+            std::fs::write(&path, format!("a.service {operation}\n")).expect("written");
+            let refused = admissions(&path).expect_err("refused");
+            assert!(matches!(refused, Error::Unlisted { .. }), "{refused:?}");
+            assert!(
+                atomos_error::said(&refused).ends_with(&format!(
+                    "a.service is admitted to {operation}, which makes a key: only \
+                     atomos-setup.service makes keys, at the installation"
+                )),
+                "{refused:?}"
+            );
+            std::fs::write(&path, format!("atomos-setup.service {operation}\n")).expect("written");
+            assert!(admissions(&path).expect("read").admits(
+                "atomos-setup.service",
+                Operation::named(operation).expect("one")
+            ));
+        }
     }
 
     /// A signer admitting nobody on `listener`, its machine's TPM never

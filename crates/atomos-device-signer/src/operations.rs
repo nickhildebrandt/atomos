@@ -1,6 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The operations of each purpose, done against the TPM.
+//! The operations of each purpose, done against the TPM. Each key is kept
+//! by its caller as the TPM marshalled it, and held to its purpose's kind
+//! and attributes before it is used (`atomos_tpm`): a kept key of one
+//! purpose is refused as another's.
+//!
+//! **The brake log's checkpoint key** (decision 0097): made for Setup's
+//! installation unit alone, which the admissions hold to
+//! (`atomos_signer::admission::INSTALLATION`, D-20261227-1526-11), and
+//! signing the brake log's checkpoints alone, whose note the signer writes
+//! itself from the typed fields ([`atomos_tpm::checkpoint::message`]). No
+//! program asks for it yet: the brake log's move onto it is
+//! 01-brakestateless's (item 4).
+//!
+//! **The attestation key** (roadmap M18.4): made under the storage parent,
+//! and quoting the PCRs asked for over the qualifying data a verifier gave
+//! -- a quote says the TPM's state truly, whoever asked.
 //!
 //! **The journal's anchor key** (roadmap M4.123, requirement R1): made under
 //! the moment of decision 0065 -- the image's PCR-policy key, PCR 7 as it is
@@ -16,8 +31,9 @@ use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_signer::message;
 use atomos_signer::protocol::{Answer, BootStart, Curve, KeyPublic, Request};
 use atomos_tpm::key::{self, KeyBlob};
-use atomos_tpm::parent;
+use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
+use atomos_tpm::{attestation, checkpoint};
 
 /// The image's signature of PCR 11, as `atomos-init` hands it on.
 const SIGNATURE: &str = atomos_init::policy::FILES[0];
@@ -101,23 +117,80 @@ impl Machine {
     ///
     /// The [`Refusal`] the caller is told.
     pub fn done(&self, request: &Request) -> Result<Answer, Refusal> {
-        // What can be refused without the TPM is refused first: another
-        // boot, a kept key that is none, a moment not handed on.
-        let asked = match request {
-            Request::CreateJournalAnchor => Asked::Create,
-            Request::CheckJournalAnchor { kept } => Asked::Check(KeyBlob::read(kept)?),
+        // What can be refused without the TPM is refused first: a kept key
+        // that is none, a message that is none.
+        match request {
+            Request::CreateJournalAnchor => self.anchored(Asked::Create),
+            Request::CheckJournalAnchor { kept } => {
+                self.anchored(Asked::Check(KeyBlob::read(kept)?))
+            }
             Request::SignBootStart { kept, start } => {
+                // Another boot, or a moment not handed on: refused before
+                // the TPM is asked.
                 self.this_boot(start)?;
-                Asked::Sign {
+                self.anchored(Asked::Sign {
                     kept: KeyBlob::read(kept)?,
                     message: message::boot_start(start)?,
                     signature: Self::read(&self.handed(SIGNATURE))?,
-                }
+                })
             }
-        };
-        let policy_key = self.policy_key()?;
+            Request::CreateBrakeCheckpoint => {
+                let (mut tpm, parent) = self.opened()?;
+                let (blob, public) = checkpoint::create(&mut tpm, &parent)?;
+                Ok(Answer::Created {
+                    kept: blob.to_bytes(),
+                    public: answered(public),
+                })
+            }
+            Request::SignCheckpoint { kept, checkpoint } => {
+                let kept = KeyBlob::read(kept)?;
+                let head = checkpoint.checked()?;
+                let message = checkpoint::message(head.size, head.root, head.anchored, head.pruned);
+                let (mut tpm, parent) = self.opened()?;
+                Ok(Answer::Signed(checkpoint::sign(
+                    &mut tpm, &parent, &kept, &message,
+                )?))
+            }
+            Request::CreateAttestation => {
+                let (mut tpm, parent) = self.opened()?;
+                let (blob, _) = attestation::create(&mut tpm, &parent)?;
+                let area = attestation::area(&blob)?
+                    .marshalled_sized()
+                    .map_err(atomos_tpm::Error::from)?;
+                Ok(Answer::Attesting {
+                    kept: blob.to_bytes(),
+                    area,
+                })
+            }
+            Request::Quote {
+                kept,
+                pcrs,
+                qualifying,
+            } => {
+                let kept = KeyBlob::read(kept)?;
+                let (mut tpm, parent) = self.opened()?;
+                let quoted =
+                    attestation::quote(&mut tpm, &parent, &kept, &pcrs.numbers(), qualifying)?;
+                Ok(Answer::Quoted {
+                    attested: quoted.attested,
+                    signature: quoted.signature,
+                })
+            }
+        }
+    }
+
+    /// The TPM opened, and the storage parent taken in it.
+    fn opened(&self) -> Result<(Tpm, StorageParent), Refusal> {
         let mut tpm = Tpm::open(self.device).map_err(atomos_tpm::Error::from)?;
         let parent = parent::take(&mut tpm)?;
+        Ok((tpm, parent))
+    }
+
+    /// An operation of the journal's anchor key done, in the moment the
+    /// image's PCR-policy key binds it to.
+    fn anchored(&self, asked: Asked) -> Result<Answer, Refusal> {
+        let policy_key = self.policy_key()?;
+        let (mut tpm, parent) = self.opened()?;
         let moment = Moment::of(&mut tpm, policy_key)?;
         match asked {
             Asked::Create => {
@@ -224,7 +297,7 @@ fn answered(public: key::Public) -> KeyPublic {
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::tpm::Device;
-    use atomos_signer::protocol::{BootStart, Curve, KeyPublic, Request};
+    use atomos_signer::protocol::{BootStart, CheckpointHead, Curve, KeyPublic, Pcrs, Request};
 
     use super::{Machine, POLICY_KEY, Refusal, SIGNATURE};
 
@@ -267,6 +340,54 @@ mod tests {
     /// Two marshalled halves of one byte each: framed as a kept key is.
     fn framed() -> Vec<u8> {
         vec![0, 1, 0xaa, 0, 1, 0xbb]
+    }
+
+    /// A checkpoint of four leaves, pruned below `pruned` where given.
+    fn head(pruned: Option<u64>) -> CheckpointHead {
+        CheckpointHead {
+            size: 4,
+            root: [7; 32],
+            anchored: Some(3),
+            pruned,
+        }
+    }
+
+    /// Verifies: REQ-TPM-32, REQ-TPM-31, REQ-TPM-5. Technique: partition.
+    /// Oracle: specification. A kept key that is none, and a checkpoint no
+    /// reader of the log takes, are refused before the TPM is asked.
+    #[test]
+    fn a_brake_checkpoint_or_a_quote_that_is_none_is_refused_before_the_tpm_is_asked() {
+        let (machine, _root, _held) = machine(true, true);
+        for request in [
+            Request::SignCheckpoint {
+                kept: vec![0, 9, 1],
+                checkpoint: head(None),
+            },
+            Request::Quote {
+                kept: vec![0, 9, 1],
+                pcrs: Pcrs::of(&[7]).expect("a selection"),
+                qualifying: Vec::new(),
+            },
+        ] {
+            let refused = machine.done(&request).expect_err("refused");
+            assert!(
+                matches!(refused, Refusal::Tpm(atomos_tpm::Error::Unread(_))),
+                "{refused:?}"
+            );
+        }
+        let refused = machine
+            .done(&Request::SignCheckpoint {
+                kept: framed(),
+                checkpoint: head(Some(5)),
+            })
+            .expect_err("refused");
+        assert!(
+            matches!(
+                refused,
+                Refusal::Unsigned(atomos_signer::protocol::Unread::Pruned { pruned: 5, size: 4 })
+            ),
+            "{refused:?}"
+        );
     }
 
     /// Verifies: REQ-TPM-8. Technique: partition. Oracle: specification.
@@ -333,6 +454,17 @@ mod tests {
             Request::CreateJournalAnchor,
             Request::CheckJournalAnchor { kept: framed() },
             sign([0x5a; 16], framed()),
+            Request::CreateBrakeCheckpoint,
+            Request::SignCheckpoint {
+                kept: framed(),
+                checkpoint: head(Some(2)),
+            },
+            Request::CreateAttestation,
+            Request::Quote {
+                kept: framed(),
+                pcrs: Pcrs::of(&[7, 11]).expect("a selection"),
+                qualifying: vec![1; 32],
+            },
         ] {
             let refused = machine.done(&request).expect_err("refused");
             assert!(

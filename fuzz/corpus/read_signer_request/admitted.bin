@@ -1,2 +1,3 @@
-atomos-journal-anchor.service journal-anchor.create
+atomos-journal-anchor.service journal-anchor.check
 atomos-journal-anchor.service journal-anchor.sign-boot-start
+atomos-setup.service journal-anchor.create

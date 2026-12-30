@@ -187,6 +187,15 @@ counter is refused.
   [velocity brake](../../concepts/the-velocity-brake.md), and an ordinary
   index beside it records the count it was begun at, so that a ledger put
   back to an older copy is caught.
+- The keys atomos keeps in the TPM -- the one that anchors the journal at
+  each start, and the attestation key that quotes the PCRs -- are used by
+  one service alone, the device signer. No service that talks to the
+  network opens the TPM: one that is taken over could otherwise ask the
+  TPM to sign whatever it liked, with the machine's own keys. The signer
+  has no network of its own, answers only the services the image names
+  for each kind of signature, and builds what it signs itself, so a
+  service can ask it for a quote, never for a signature over bytes of its
+  choosing.
 - A PIN in the TPM's policy, for a machine that stands where anyone can
   reach it, is decided and planned.
 - `atomos test` gives every machine it starts a virtual TPM, `swtpm`.

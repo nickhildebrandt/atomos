@@ -20,6 +20,7 @@ use atomos_cryptography::public_key::{Curve, ecdsa_verified};
 use atomos_cryptography::tpm::{self, Device, Tpm};
 use atomos_testkit::tpm::{Emulator as SoftwareTpm, Interposed, PARENTS, verified_by_openssl};
 use atomos_tpm::Error;
+use atomos_tpm::checkpoint;
 use atomos_tpm::key::{self, ATTRIBUTES, KeyBlob};
 use atomos_tpm::parent::{self, HANDLE};
 use atomos_tpm::policy::{Moment, SignedPolicy};
@@ -215,6 +216,52 @@ fn tpm_pair(blob: &KeyBlob) -> tpm::KeyPair {
         public: bytes[..public].to_vec(),
         wrapped: bytes[public..].to_vec(),
     }
+}
+
+/// Verifies: REQ-TPM-32. Technique: partition. Oracle: reference (OpenSSL
+/// verifies the signature; TPM 2.0 Part 1 §19.6.4: a key's USER role by
+/// its empty authorization where `userWithAuth` is set).
+///
+/// The brake log's checkpoint key, made under the storage parent, signs a
+/// checkpoint's message with no moment begun -- no PCR measured, no image's
+/// key; a key of its attributes but with a policy is refused as another
+/// key, naming the policy; and a digest of another length than the key's
+/// curve signs is refused before the TPM is asked.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn the_checkpoint_key_signs_with_no_moment_and_a_key_with_a_policy_is_not_it() {
+    let directory = atomos_testkit::shallow::directory("tpm-checkpoint").expect("a directory");
+    let emulator = SoftwareTpm::started(directory.path());
+    emulator.with_parent(PARENTS[0], directory.path());
+    let mut tpm = opened(&emulator);
+    let parent = parent::take(&mut tpm).expect("a parent");
+    let (blob, public) = checkpoint::create(&mut tpm, &parent).expect("made");
+    let message = checkpoint::message(3, [1; 32], Some(2), None);
+    let signature = checkpoint::sign(&mut tpm, &parent, &blob, &message).expect("signed");
+    openssl_verifies(&public, &message, &signature, directory.path());
+    let pair = tpm
+        .create(
+            HANDLE,
+            &tpm::Template {
+                attributes: checkpoint::ATTRIBUTES,
+                curve: public.curve,
+                policy: Some([7; 32]),
+            },
+        )
+        .expect("made");
+    let policied = KeyBlob::read(&[pair.public, pair.wrapped].concat()).expect("a kept key");
+    match checkpoint::sign(&mut tpm, &parent, &policied, &message) {
+        Err(Error::NotTheKey { key, why }) => {
+            assert_eq!(key, "the brake log's checkpoint key");
+            assert_eq!(why, format!("it has the policy {}", "07".repeat(32)));
+        }
+        other => panic!("a key with a policy was to be refused: {other:?}"),
+    }
+    let short = tpm.sign_with_empty_authorization(HANDLE, &tpm_pair(&blob), public.curve, &[0; 20]);
+    assert!(
+        matches!(&short, Err(tpm::Error::Unfit(why)) if why.starts_with("a digest of 20 bytes")),
+        "{short:?}"
+    );
 }
 
 /// Verifies: REQ-TPM-4. Technique: state-transition, partition. Oracle: observation.

@@ -13,6 +13,13 @@
 //! ```text
 //! atomos-journal-sealer.service journal-anchor.sign-boot-start
 //! ```
+//!
+//! **A key is made at the installation alone** (D-20261227-1526-11; the
+//! coordinator's ruling on block tpmsigner's review, 2026-12-30): an
+//! operation that makes a key ([`Operation::creates`]) is admitted to
+//! Setup's installation unit ([`INSTALLATION`]) and to no other, so no image
+//! can let a running machine make one anew; [`Admission::new`] refuses any
+//! other, and so does the reader of a list.
 
 use std::collections::BTreeSet;
 
@@ -20,6 +27,11 @@ use crate::protocol::Operation;
 
 /// Where the image keeps its admissions.
 pub const ADMISSIONS: &str = "/usr/lib/atomos/signer/admitted";
+
+/// Setup's installation unit, which installs the image onto the machine's
+/// disks (`atomos-modules`' `setup`): the one unit an operation that makes
+/// a key is admitted to.
+pub const INSTALLATION: &str = "atomos-setup.service";
 
 /// The longest unit name systemd takes (`UNIT_NAME_MAX`).
 const LONGEST_UNIT: usize = 255;
@@ -43,7 +55,9 @@ impl Admission {
     ///
     /// # Errors
     ///
-    /// [`Refused::Unit`] where `unit` is no service's name systemd takes.
+    /// [`Refused::Unit`] where `unit` is no service's name systemd takes;
+    /// [`Refused::Create`] where `operation` makes a key and `unit` is not
+    /// Setup's installation unit ([`INSTALLATION`]).
     pub fn new(unit: &str, operation: Operation) -> Result<Self, Refused> {
         let named = unit.len() <= LONGEST_UNIT
             && unit.strip_suffix(".service").is_some_and(|stem| {
@@ -54,6 +68,12 @@ impl Admission {
             });
         if !named {
             return Err(Refused::Unit(unit.to_owned()));
+        }
+        if operation.creates() && unit != INSTALLATION {
+            return Err(Refused::Create {
+                unit: unit.to_owned(),
+                operation,
+            });
         }
         Ok(Self {
             unit: unit.to_owned(),
@@ -147,6 +167,17 @@ pub enum Refused {
     /// An operation is none of the signer's.
     #[error("{0:?} is none of the signer's operations")]
     Operation(String),
+    /// An operation that makes a key is admitted to another unit than
+    /// Setup's installation unit.
+    #[error(
+        "{unit} is admitted to {operation}, which makes a key: only {INSTALLATION} makes keys, at the installation"
+    )]
+    Create {
+        /// The unit.
+        unit: String,
+        /// The operation.
+        operation: Operation,
+    },
     /// A line is out of order, or says what one before said.
     #[error("line {0} is out of order or said twice, which no build writes")]
     Order(usize),
@@ -159,26 +190,25 @@ pub enum Refused {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Admission, Admissions, LARGEST, Refused};
+    use super::{Admission, Admissions, INSTALLATION, LARGEST, Refused};
     use crate::protocol::Operation;
 
     /// Verifies: REQ-TPM-9. Technique: partition. Oracle: specification.
     #[test]
     fn a_unit_is_admitted_to_the_operations_its_lines_name_alone() {
         let admissions = Admissions::read(
-            "atomos-journal-sealer.service journal-anchor.create\n\
-             atomos-journal-sealer.service journal-anchor.sign-boot-start\n",
+            "atomos-journal-sealer.service journal-anchor.check\n\
+             atomos-journal-sealer.service journal-anchor.sign-boot-start\n\
+             atomos-setup.service journal-anchor.create\n",
         )
         .expect("read");
         assert!(admissions.admits("atomos-journal-sealer.service", Operation::SignBootStart));
-        assert!(admissions.admits(
+        assert!(admissions.admits(INSTALLATION, Operation::CreateJournalAnchor));
+        assert!(!admissions.admits(
             "atomos-journal-sealer.service",
             Operation::CreateJournalAnchor
         ));
-        assert!(!admissions.admits(
-            "atomos-journal-sealer.service",
-            Operation::CheckJournalAnchor
-        ));
+        assert!(!admissions.admits("atomos-journal-sealer.service", Operation::Quote));
         assert!(!admissions.admits("sshd.service", Operation::SignBootStart));
         assert!(Admissions::read("").expect("empty").is_empty());
     }
@@ -192,7 +222,13 @@ mod tests {
             rows in proptest::collection::vec(("[a-z][a-z0-9-]{0,20}", 0usize..3), 0..8),
         ) {
             let admissions = Admissions::of(rows.iter().map(|(stem, operation)| {
-                Admission::new(&format!("{stem}.service"), Operation::ALL[*operation]).expect("a unit")
+                let operation = Operation::ALL[*operation];
+                let unit = if operation.creates() {
+                    INSTALLATION.to_owned()
+                } else {
+                    format!("{stem}.service")
+                };
+                Admission::new(&unit, operation).expect("a unit")
             }));
             prop_assert_eq!(Admissions::read(&admissions.written()), Ok(admissions));
         }
@@ -213,15 +249,15 @@ mod tests {
         let refused = |text: &str| Admissions::read(text).expect_err("refused");
         assert_eq!(refused("a.service"), Refused::Line(1));
         assert_eq!(
-            refused("a.socket journal-anchor.create\n"),
+            refused("a.socket journal-anchor.check\n"),
             Refused::Unit("a.socket".to_owned())
         );
         assert_eq!(
-            refused(".service journal-anchor.create\n"),
+            refused(".service journal-anchor.check\n"),
             Refused::Unit(".service".to_owned())
         );
         assert_eq!(
-            refused("a/b.service journal-anchor.create\n"),
+            refused("a/b.service journal-anchor.check\n"),
             Refused::Unit("a/b.service".to_owned())
         );
         assert_eq!(
@@ -229,15 +265,15 @@ mod tests {
             Refused::Operation("journal-anchor.sign".to_owned())
         );
         assert_eq!(
-            refused("b.service journal-anchor.create\na.service journal-anchor.create\n"),
+            refused("b.service journal-anchor.check\na.service journal-anchor.check\n"),
             Refused::Order(2)
         );
         assert_eq!(
-            refused("a.service journal-anchor.create\na.service journal-anchor.create\n"),
+            refused("a.service journal-anchor.check\na.service journal-anchor.check\n"),
             Refused::Order(2)
         );
         assert_eq!(
-            refused("a.service journal-anchor.create"),
+            refused("a.service journal-anchor.check"),
             Refused::Unterminated
         );
         assert_eq!(
@@ -248,6 +284,64 @@ mod tests {
         assert_eq!(
             Admission::new(&long, Operation::CreateJournalAnchor),
             Err(Refused::Unit(long.clone()))
+        );
+    }
+
+    /// Verifies: REQ-TPM-33. Technique: partition. Oracle: specification
+    /// (D-20261227-1526-11: keys are made at the installation, never anew
+    /// on a running machine). The breaker: every operation that makes a key,
+    /// admitted to another unit than Setup's installation unit, is refused
+    /// -- by the constructor and by the reader of a list -- naming the unit
+    /// and the operation; the installation unit is admitted to it, and
+    /// every other unit to every operation that makes none.
+    #[test]
+    fn an_operation_that_makes_a_key_is_admitted_to_setup_s_installation_alone() {
+        let creating: Vec<Operation> = Operation::ALL
+            .into_iter()
+            .filter(|operation| operation.creates())
+            .collect();
+        assert_eq!(
+            creating,
+            [
+                Operation::CreateJournalAnchor,
+                Operation::CreateBrakeCheckpoint,
+                Operation::CreateAttestation
+            ]
+        );
+        for operation in Operation::ALL {
+            let other = Admission::new("atomos-certificate.service", operation);
+            if operation.creates() {
+                assert_eq!(
+                    other,
+                    Err(Refused::Create {
+                        unit: "atomos-certificate.service".to_owned(),
+                        operation
+                    })
+                );
+                assert_eq!(
+                    Admissions::read(&format!("atomos-certificate.service {operation}\n")),
+                    Err(Refused::Create {
+                        unit: "atomos-certificate.service".to_owned(),
+                        operation
+                    })
+                );
+            } else {
+                assert!(other.is_ok(), "{operation}");
+            }
+            assert!(
+                Admission::new(INSTALLATION, operation).is_ok(),
+                "{operation}"
+            );
+        }
+        let said = Refused::Create {
+            unit: "atomos-certificate.service".to_owned(),
+            operation: Operation::CreateAttestation,
+        }
+        .to_string();
+        assert_eq!(
+            said,
+            "atomos-certificate.service is admitted to attestation.create, which makes a key: \
+             only atomos-setup.service makes keys, at the installation"
         );
     }
 }
