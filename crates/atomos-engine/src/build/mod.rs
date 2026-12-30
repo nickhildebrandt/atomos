@@ -47,6 +47,7 @@ use crate::manifest::{self, Manifest};
 use crate::material::{self, Material};
 use crate::progress::{self, At, Progress, Shifted, Stages};
 use crate::store::Cache;
+use crate::tmpfiles::set_again;
 use crate::upstream::Asked;
 use crate::{audit, bootstrap, deliver, plan, run, tooling};
 
@@ -1568,6 +1569,25 @@ fn starts_within_their_tasks(config: &Config, file: &str, rootfs: &Rootfs) -> Re
     atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 
+/// The warning of a person's own `found`, which sets a persistent place
+/// again at every start: about its file or unit.
+fn set_again(found: set_again::SetAgain) -> Warning {
+    let at = found
+        .line
+        .map_or_default(|line| format!(", at line {line},"));
+    Warning::held(
+        &warnings::STATE_SET_AGAIN_AT_START,
+        format!("{}{at} {}: {}", found.file, found.said, found.place),
+        format!(
+            "{}{at} sets the state of {}, {}, again at every start: {}. A place that outlives a \
+             start is given its state once, by what makes it, and a departure from it is said, \
+             never put right",
+            found.file, found.place, found.what, found.said
+        ),
+    )
+    .of(found.file)
+}
+
 /// The Debian the image's packages are, out of what `base-files` says in
 /// [`atomos_config::debian::VERSION_FILE`]: the one this atomos builds on,
 /// by its codename, or refused, naming what the file says (round 15's 3.5,
@@ -1703,35 +1723,34 @@ pub(crate) fn init_written(rootfs: &mut Rootfs, init: &[u8]) -> Result<(), Error
 /// give two ways refuses the image, and a component's request a blocked
 /// module leaves inert is said as a note
 /// (`kernel_set::the_run_sets_the_kernel_as_declared`, decision 0276,
-/// roadmap M3.164); what it holds held to what its composition derives:
-/// its accounts and groups, by how its base was laid and the modules that
-/// ran (roadmap M15.108); and the journal's rule held beside it: what it
-/// says of a service of a package the person alone added, which it tells
-/// rather than refuses (CONTRIBUTING section 12d).
+/// roadmap M3.164); nothing in it setting a persistent place of the machine
+/// again at every start (`set_again::nothing_set_again_at_start`); what it
+/// holds held to what its composition derives: its accounts and groups, by
+/// how its base was laid and the modules that ran (roadmap M15.108); and
+/// the journal's rule held beside it: what it says of a service of a
+/// package the person alone added, which it tells rather than refuses
+/// (CONTRIBUTING section 12d). What a person's own file or service sets
+/// again is theirs: a warning each, held until acknowledged.
 fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
-    audit::fit_to_ship(&assembled.rootfs)?;
+    let image = &assembled.rootfs;
+    audit::fit_to_ship(image)?;
     let mut said = crate::kernel_set::the_run_sets_the_kernel_as_declared(
         &assembled.plan,
         &assembled.report,
-        &assembled.rootfs,
+        image,
     )?;
+    let places = crate::tmpfiles::reach::persistent(config, image);
+    let own = set_again::nothing_set_again_at_start(image, &places, &set_again::Own::of(config))?;
     let modules: BTreeSet<&str> = assembled
         .plan
         .steps
         .iter()
         .map(|step| step.module.word())
         .collect();
-    crate::derived::accounts(
-        config,
-        &modules,
-        based(&assembled.report)?,
-        &assembled.rootfs,
-    )?;
+    crate::derived::accounts(config, &modules, based(&assembled.report)?, image)?;
     let asked = audit::Asked::of(config, &assembled.plan);
-    said.extend(audit::every_service_logs_to_the_journal(
-        &assembled.rootfs,
-        &asked,
-    )?);
+    said.extend(audit::every_service_logs_to_the_journal(image, &asked)?);
+    said.extend(own.into_iter().map(set_again));
     Ok(said)
 }
 
