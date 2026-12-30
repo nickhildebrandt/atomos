@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::building::{atomos_build_answered, output};
+use super::building::{atomos_build_answered, output, read_out_of_the_system};
 use crate::common::summary::report_line;
 
 /// What the packages' scripts date is the archive's moment, never the day
@@ -20,21 +20,7 @@ pub(crate) fn every_account_was_made_on_the_archive_s_day(at: &Path) {
         .as_u64()
         .expect("the record names the moment the build stamped");
     let day = (epoch / 86_400).to_string();
-    // The system the build wrote beside the UKI, for its slot (decision
-    // 0061): the squashfs the machine mounts.
-    let file = output(at, "root.raw");
-    let out = atomos_testkit::run::command("/usr/bin/unsquashfs")
-        .args(["-cat"])
-        .arg(&file)
-        .arg("etc/shadow")
-        .output()
-        .expect("unsquashfs runs");
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let shadow = String::from_utf8(out.stdout).expect("text");
+    let shadow = String::from_utf8(read_out_of_the_system(at, "/etc/shadow")).expect("text");
     let dated: Vec<(&str, &str)> = shadow
         .lines()
         .filter_map(|line| {
