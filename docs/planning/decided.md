@@ -1084,12 +1084,26 @@ below says what replaced it.
 - **`PrivateDevices=yes`**, the console, `/dev/dri` and `/dev/input` bound in;
   a claim asks what the processes can actually open (Q-154).
 - **One device vocabulary for the kiosk and for services** (Q-193): `gpu`,
-  `audio`, `microphone`, `camera`, `serial`, `tpm`, `kvm`, `tun`, each
+  `audio`, `microphone`, `camera`, `serial`, `kvm`, `tun`, each
   documented with the device files it opens; the kiosk always has the console
   and input. **Built 2026-12-25** (nativeservices, M3.22) for services, with `gpio`
   added for the GPIO character devices: one table, each word's files, classes
   and group ([services](../modules/services.md#devices)), which the kiosk's
   render-node grant reads too; a `devices` key of the kiosk's waits.
+  **Amended 2026-12-29** (the owner's answer to q193-1, D-20261229-2152-8:
+  "only atomos talks to the TPM: no configuration word gives a service the
+  TPM device, and services receive their keys through atomos"): `tpm` left
+  the list -- the resource manager filters no command, so a service holding
+  it could stop the device's identity or lock out the lockout's own
+  authorization -- and is refused at its line, naming why and the device
+  signer (roadmap M4.69) as the way a service's keys are to come; the TPM is
+  atomos's own units' alone ([services](../modules/services.md#no-service-holds-the-tpm)).
+  **Built 2026-12-30** (tpmword). The answer's second sentence -- "whatever
+  atomos offers for secrets is usable by the services people build on
+  atomos, through the project's YAML or in a fork" -- is not built: no YAML
+  way gives a project's service a key (the signer's purpose for a service's
+  own key) or a secret of the vault; its carrier is the coordinator's to
+  name (roadmap M3.22's amendment of 2026-12-30).
 - **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226). **Built.**
 - **No restart on hotplug** (Q-231): what was there at boot counts; changed
   hardware means a reboot, documented. **Built** with the kiosk's own `/dev`:

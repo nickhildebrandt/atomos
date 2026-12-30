@@ -253,12 +253,14 @@ pub(crate) fn pooled_project_providing(project: &str) -> String {
     format!("{declared}plane: pooled\n")
 }
 
-/// The project's own services the pooled machine serves (M3.22): each of
-/// the first five a probe of the devices its words open, running coreutils'
-/// `dd` once against a device file the test makes or loads after the boot
-/// -- opening it and nothing more (`count=0`) -- and so failing at the boot,
-/// before the file is there, and started again by the test; and `keeper`,
-/// which runs on, whose sandbox the test writes into as its account.
+/// The project's own services the pooled machine serves (M3.22): each but
+/// the last a probe of the devices its words open, running coreutils' `dd`
+/// once against a device file -- one the test makes or loads after the
+/// boot, or the TPM's resource manager, which no service is given --
+/// opening it and nothing more (`count=0`) -- and so failing at the boot,
+/// its file not yet there or refused it, and started again by the test;
+/// and `keeper`, which runs on, whose sandbox the test writes into as its
+/// account.
 ///
 /// - `chip-owned`, granted `gpio`, opens `/dev/gpiochip0`, the group
 ///   `atomos-gpio`'s, `0660`, as udev's rule gives a GPIO chip.
@@ -269,6 +271,12 @@ pub(crate) fn pooled_project_providing(project: &str) -> String {
 /// - `listener`, granted `microphone`, reads a sound card's capture.
 /// - `player`, granted `audio`, reads the same capture: its group refuses it.
 /// - `player-out`, granted `audio`, writes the card's playback.
+/// - `tpm-unowned`, granted `serial` alone -- no word grants the TPM (Q-193
+///   as amended by D-20261229-2152-8) -- opens the TPM's resource manager,
+///   `/dev/tpmrm0`, the group `tss`'s: its group refuses it.
+/// - `tpm-unallowed`, granted `serial` alone, opens `/dev/tpmrm-everybody`,
+///   the resource manager's own number made everybody's: the device policy
+///   refuses it.
 pub(crate) const NATIVE_SERVICES: &str = "
 services:
   - name: chip-owned
@@ -289,6 +297,12 @@ services:
   - name: player-out
     command: [/usr/bin/dd, if=/dev/zero, of=/dev/snd/pcmC0D0p, count=0]
     devices: [audio]
+  - name: tpm-unowned
+    command: [/usr/bin/dd, if=/dev/tpmrm0, of=/dev/null, count=0]
+    devices: [serial]
+  - name: tpm-unallowed
+    command: [/usr/bin/dd, if=/dev/tpmrm-everybody, of=/dev/null, count=0]
+    devices: [serial]
   - name: keeper
     command: [/usr/bin/sleep, infinity]
 ";
