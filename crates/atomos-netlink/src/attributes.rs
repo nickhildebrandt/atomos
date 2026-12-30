@@ -326,11 +326,31 @@ impl Writer {
 
     /// An attribute of `kind` holding what `inner` wrote, flagged as
     /// holding attributes (`NLA_F_NESTED`), as [`Writer::nest`] writes one
-    /// for a writer already filled: its bytes copied from one buffer that
-    /// wipes them into another.
+    /// for a writer already filled: its bytes copied into this one, and
+    /// with them its mark where a secret was written into it.
     pub fn nested(&mut self, kind: u16, inner: &Self) -> &mut Self {
         self.overlong |= inner.overlong;
-        self.put(kind | NESTED, &inner.bytes)
+        if self.header(kind | NESTED, inner.bytes.len()) {
+            self.bytes.extend_from_buffer(&inner.bytes);
+            self.bytes.pad();
+        }
+        self
+    }
+
+    /// An attribute of `kind` holding a key, the one way a secret is
+    /// written: it takes the secret type alone, so a key is never handed
+    /// to [`Writer::put`] as plain bytes, and marks the buffer, which wipes
+    /// from then on what it leaves as it grows and when it goes (decision
+    /// 0156).
+    ///
+    /// ```compile_fail
+    /// // A key is no plain bytes: written by `put`, it does not compile.
+    /// let key = atomos_secret::Key::default();
+    /// atomos_netlink::attributes::Writer::new().put(1, &key);
+    /// ```
+    pub fn secret(&mut self, kind: u16, key: &atomos_secret::Key) -> &mut Self {
+        self.bytes.mark_secret();
+        self.put(kind, key.expose_secret())
     }
 }
 
@@ -342,6 +362,35 @@ mod tests {
         Attribute, Malformed, Overlong, Writer, by_kind, read, string_of, u8_of, u16_of, u32_of,
     };
     use super::{u32_network, u64_network};
+
+    /// Verifies: REQ-NETLINK-32. Technique: equivalence classes. Oracle:
+    /// specification. A key written marks the writer's buffer, a nest of
+    /// it and the writer it is nested into, as wiping; attributes of plain
+    /// bytes alone do not; a buffer that holds a key hands on no plain
+    /// vector of it.
+    #[test]
+    fn a_key_written_marks_the_buffer_as_wiping() {
+        let key = atomos_secret::Key::init_with_mut(|key| key.fill(7));
+        let mut plain = Writer::new();
+        plain.u32(1, 7).put(2, &[7; 32]).nest(3, |nest| {
+            nest.u8(1, 1);
+        });
+        let plain = plain.bytes().expect("written");
+        assert!(!plain.wipes());
+        assert_eq!(plain.into_vec().len(), 56);
+        let mut keyed = Writer::new();
+        keyed.u32(1, 7).nest(3, |nest| {
+            nest.secret(2, &key);
+        });
+        let mut outer = Writer::new();
+        outer.u32(1, 7);
+        outer.nested(4, &keyed);
+        assert!(keyed.bytes().expect("written").wipes());
+        let outer = outer.bytes().expect("written");
+        assert!(outer.wipes());
+        assert_eq!(outer.len(), 60);
+        assert!(outer.into_vec().is_empty());
+    }
 
     /// Verifies: REQ-NETLINK-20. Technique: partition. Oracle: specification.
     /// netlink(7)'s `nlattr`: a length counting the header, the type with

@@ -17,7 +17,9 @@ owner's D-20261224-1434-23: the box's bytes in secret memory, the leaf on
 `atomos-syscall-process`); the secretopen block (2026-12-28, the
 coordinator's split of coretech-r21 D2-32: a credential opened through no
 link and judged by its descriptor, one reader of a key of a fixed length,
-`atomos-secret` on `atomos-syscall-process`)
+`atomos-secret` on `atomos-syscall-process`); the coordinator's ruling of
+2026-12-30 (netlink's buffer wipes a request that carries a key alone,
+[measurement 0551](../measurements/0551-own-netlink-messages-against-the-crates.md))
 
 ## Context
 
@@ -418,3 +420,34 @@ opened; it needs `/proc` in every unit and a second open, for a file only
 the unit's manager can lay in a directory that is the unit's alone.
 `libc`'s constants in `atomos-secret`: a second place the C library's
 numbers are named.
+
+## Amendment of 2026-12-30: netlink wipes a request that carries a key
+
+*The coordinator's ruling of 2026-12-30 on measurement 0551.* Item 3 of
+the amendment of 2026-12-22 asks that a buffer a secret is built into
+leaves no copy of it behind. `atomos-netlink`'s `Buffer` kept that for
+every request: each one moved into a larger buffer and wiped the one it
+left as it grew, and was wiped whole when it went. The secrets a request
+carries are keys -- a WireGuard device's private key, a peer's preshared
+key -- and no route, rule, link or address request carries one.
+
+1. **A request wipes from its first key on.** A buffer is marked once an
+   attribute is written into it through the secret type, and from then on
+   it wipes what it leaves as it grows, growth included, and all of itself
+   when it goes; a buffer whose bytes are copied into another marks that
+   one, so the request a key is framed into is marked too. A request that
+   carries no key grows and goes as any vector does.
+2. **The secret type is the one way to write a key.**
+   `attributes::Writer::secret` takes `atomos_secret::Key` and marks the
+   buffer; the plain writer takes bytes, and a key handed to it does not
+   compile (its breaker, a `compile_fail` example). Nobody can write a
+   key and forget to mark it.
+
+*Why.* The wipe protects keys, not routes and rules: wiping a request that
+holds no secret protects nothing. The wipe made the Network Manager's plan
+slower than the crates it replaced (measurement 0551: two thirds of its
+time went to `zeroize`'s `memset` of each buffer's whole capacity and to
+the copy at every growth), and no program of atomos's may be slower than
+what it replaces. No protection is lost: a key reaches a request only
+through the secret type, which marks the request before it holds the key.
+

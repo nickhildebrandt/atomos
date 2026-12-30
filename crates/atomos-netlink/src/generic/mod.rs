@@ -140,7 +140,7 @@ impl Payload for Generic<Command> {
 
     fn write(&self, bytes: &mut Buffer) {
         bytes.extend_from_slice(&[self.message.code, self.message.version, 0, 0]);
-        bytes.extend_from_slice(&self.message.attributes);
+        bytes.extend_from_buffer(&self.message.attributes);
     }
 }
 
