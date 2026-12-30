@@ -311,3 +311,59 @@ fn follow(service: &Arc<Service>, job: &Job, remote: i32, since: Option<Instant>
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use atomos_http_agent::{Failure, Unread};
+    use atomos_ipp::client::Error;
+
+    use super::{Failed, failed};
+    use crate::jobs::Wait;
+    use crate::printers::{self, Standing};
+
+    /// Verifies: REQ-PRINT-54. Technique: partition. Oracle:
+    /// specification, the wait for a printer that answered nothing
+    /// (`Wait::Unreachable`).
+    ///
+    /// A printer's answer to a job sent that did not come whole -- late,
+    /// or its connection dropped: cut short where the printer reset it, as
+    /// every end of IPPS's TLS without its closure is, and the connection's
+    /// failure where the kernel's probes found the network gone
+    /// (`ETIMEDOUT`) -- is no word of the printer's on the job: the job
+    /// waits for its printer, said in the client's words, and the printer
+    /// stands out of reach. The other class of a body not read, one longer
+    /// than the client takes, is the printer's word, and aborts the job.
+    /// What waits is sent again once the printer answers, as printd does
+    /// today: a printer that took the job before its answer was lost
+    /// prints it twice. Block 02-printonce turns that -- it asks the
+    /// printer before a second sending, else holds the job and tells the
+    /// person -- and this test with it.
+    #[test]
+    fn a_job_whose_answer_came_late_or_whose_connection_dropped_waits_for_its_printer() {
+        // ETIMEDOUT, as the kernel ends a connection its probes found dead.
+        let gone = std::io::Error::from_raw_os_error(110);
+        for unread in [
+            Unread::Late {
+                within: Duration::ZERO,
+            },
+            Unread::CutShort,
+            Unread::Broken(Failure::Connection(gone)),
+        ] {
+            let error = Error::Unread(unread);
+            let said = atomos_error::said(&error);
+            assert!(
+                matches!(failed(&error), Failed::Wait(Wait::Unreachable, why) if why == said),
+                "{said}"
+            );
+            assert_eq!(printers::refused(&error), Standing::Unreachable(said));
+        }
+        let longer = Error::Unread(Unread::Oversized { most: 1 });
+        let said = atomos_error::said(&longer);
+        assert!(
+            matches!(failed(&longer), Failed::Abort(why) if why == said),
+            "{said}"
+        );
+    }
+}

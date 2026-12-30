@@ -23,6 +23,7 @@ use atomos_escl_simulator::{self as simulator, Device, Faults};
 use atomos_http_agent::policy::{self, Policy};
 use atomos_http_agent::{Failure, Step, Unread};
 use atomos_https::Client;
+use atomos_testkit::http::{self, Answer, Asked, Cut, Origin};
 use atomos_testkit::timeout::Timeout;
 
 /// The scan service's policy, over plain HTTP to the simulator.
@@ -879,6 +880,79 @@ fn a_page_cut_off_is_said_truncated() {
         );
         assert!(sink.bytes.len() < 100_000);
     }
+}
+
+/// A scanner of plain HTTP that takes every job at `/eSCL/ScanJobs/1`
+/// and sends ten bytes of each page's hundred, its whole length said, and
+/// then ends the page's connection as `cut` says.
+fn failing_pages(cut: Cut) -> http::Server<impl Origin> {
+    http::Server::start(
+        move |asked: &Asked<'_>| {
+            if asked.request().method() == "POST" {
+                Answer::new(201).with("Location", "/eSCL/ScanJobs/1")
+            } else {
+                Answer::new(200)
+                    .with("Content-Type", "image/jpeg")
+                    .with_body(vec![9; 100])
+                    .cut_after(10, cut)
+            }
+        },
+        http::Settings::closing("a scanner that fails its pages"),
+    )
+}
+
+/// Verifies: REQ-PRINT-19, M0.516. Technique: fault-injection. Oracle:
+/// specification, the one bounded read's word on a body it did not read
+/// (`atomos_http_agent::Unread`), which the client's error carries whole.
+///
+/// A page the scanner holds back past the page's bound is late, said with
+/// that bound, the bytes that came written to the sink; one whose
+/// connection the scanner drops by a reset is broken, the system's reset
+/// beneath -- neither said as a scanner out of reach, nor as one gone.
+#[test]
+fn a_page_held_back_is_late_and_one_whose_connection_is_reset_is_broken() {
+    let within = Duration::from_secs(2);
+    let fetched = |cut, page| {
+        let simulated = failing_pages(cut);
+        let scanner = Scanner::new(plain(), &format!("http://{}/eSCL", simulated.address()))
+            .with_bounds(Timeout::Answer.duration(), page);
+        let job = said(scanner.start(&settings(Input::Platen), &endless()));
+        let mut sink = Kept::default();
+        let error = scanner
+            .next(&job, &mut sink, &endless())
+            .expect_err("unread");
+        (error, sink.bytes.len())
+    };
+    let (late, written) = fetched(Cut::Still, within);
+    assert!(
+        matches!(late, Error::Unread(Unread::Late { within: given }) if given == within),
+        "{}",
+        atomos_error::said(&late)
+    );
+    assert_eq!(written, 10);
+    assert_eq!(
+        atomos_error::said(&late),
+        "the scanner's answer could not be read whole within its bound: the answer had not \
+         arrived whole within 2s"
+    );
+    let (dropped, _) = fetched(Cut::Reset, Timeout::Answer.duration());
+    let told = atomos_error::said(&dropped);
+    let Error::Unread(Unread::Broken(failure)) = dropped else {
+        panic!("not broken: {told}");
+    };
+    assert!(
+        matches!(&failure, Failure::Connection(reset)
+            if reset.kind() == std::io::ErrorKind::ConnectionReset),
+        "{told}"
+    );
+    assert!(!failure.device_gone());
+    assert!(
+        told.starts_with(
+            "the scanner's answer could not be read whole within its bound: the answer could \
+             not be read: the connection failed: "
+        ),
+        "{told}"
+    );
 }
 
 #[test]
