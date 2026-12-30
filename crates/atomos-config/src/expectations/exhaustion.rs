@@ -44,7 +44,7 @@
 //! Floods over the network and parser bombs are the catalogue's next rows
 //! (roadmap M4.89).
 
-use super::layers::{ENDING, MEASURED, bash, judged, none_killed};
+use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
     ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
     reading,
@@ -920,9 +920,7 @@ fn at_journald_s_most(name: &str, journal: &str, attacker: &str) -> String {
          fail \"{journal} is mounted nowhere\"; \
          taken() {{ cleanup; zfs destroy -r {attacker} >/dev/null 2>&1; rm -f \
          \"$journaled/.atomos-attack-journal\"; zpool wait -t free {name}; zpool sync {name}; \
-         zpool sync {name}; }}; trap taken EXIT; trap \
-         'exit 124' \
-         TERM; \
+         zpool sync {name}; }}; {taken}; \
          most={most}; \
          [ -n \"$most\" ] || fail \"journald said no most for the journal it keeps on the pool\"; \
          used=$(zfs get -Hp -o value used {journal}); [ \"$most\" -le \"$used\" ] || dd \
@@ -931,6 +929,7 @@ fn at_journald_s_most(name: &str, journal: &str, attacker: &str) -> String {
          to journald's most, $most bytes: $(zfs get -Hp -o value used,available,reservation \
          {journal} | paste -sd ' ')\"; ",
         most = journald_s_most(),
+        taken = on_every_end("taken", "exit 124", "TERM"),
     )
 }
 

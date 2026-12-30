@@ -979,22 +979,167 @@ fn every_claim_cleans_up_however_it_ends() {
             ran.status
         );
     }
+    // Each end on exit is set the one way, which holds the `TERM` off while
+    // it runs (ESC-23): the prelude's, and every one a claim sets of its
+    // own, which cleans up in it -- but the pool probe's, a single `rm` of
+    // its own file in a subshell run in the background, which sets no
+    // `TERM` trap and so runs it on the `TERM` itself.
+    assert!(
+        prelude.contains("trap 'trap \"\" TERM; cleanup' EXIT; trap 'exit 124' TERM; "),
+        "{prelude}"
+    );
     for claim in &claims {
         let script = script_in(&claims, &claim.id);
         let own = script.strip_prefix(&prelude).unwrap_or_else(|| {
             panic!("{} begins with the prelude", claim.id);
         });
-        for (_, rest) in own.match_indices("trap ").map(|(at, _)| own.split_at(at)) {
-            let mut words = rest.split_whitespace().skip(1);
-            let (Some(name), Some("EXIT;")) = (words.next(), words.next()) else {
+        for (at, _) in own.match_indices(" EXIT; ") {
+            let set = own[..at]
+                .strip_suffix('\'')
+                .and_then(|before| Some(&before[before.rfind("trap '")? + "trap '".len()..]))
+                .unwrap_or_else(|| panic!("{}: its end on exit in words: {own}", claim.id));
+            if set.starts_with("rm -f \"$at/.atomos-attack-probe\" ")
+                && own[..at].contains("probe() { at=$1; trap '")
+            {
                 continue;
-            };
+            }
+            let name = set.strip_prefix("trap \"\" TERM; ").unwrap_or_else(|| {
+                panic!("{}: its end on exit holds the TERM off: {set}", claim.id)
+            });
             assert!(
                 own.contains(&format!("{name}() {{ cleanup;")),
                 "{}: its end on exit, {name}, cleans up",
                 claim.id
             );
         }
+    }
+}
+
+/// What the prelude's `cleanup` did when a `TERM` to the claim's group came
+/// while it waited for the answer of the ask of systemd `cut` -- `thaw`, or
+/// `list-units`, `gone`'s reading of what is left, which first names the
+/// claim's stand-in -- with systemd stood in for in `at`, the workload's
+/// freeze left written and systemd saying it running: the claim run by
+/// `argv` -- its `timeout`, its kill after, its seconds and its shell --
+/// on `script`, and the TERM sent by the stand-in as it is first asked
+/// `cut` -- before it answers, if it lives to -- to the process group the
+/// claim's `timeout` made, as a `timeout` sends its own. How it ended, what
+/// it printed, and what systemd was asked, a line each.
+fn cut_while_cleaning_up(
+    at: &std::path::Path,
+    argv: [&str; 6],
+    cut: &str,
+) -> (std::process::ExitStatus, String, String) {
+    std::fs::create_dir_all(at.join("cgroup/workload.slice")).expect("the workload's group");
+    std::fs::write(at.join("cgroup/workload.slice/cgroup.freeze"), "1\n").expect("its freeze");
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        "#!/bin/sh\necho \"systemctl $*\" >> \"$LOG\"\n\
+         case \" $* \" in *\" $CUT \"*) [ -e \"$AT/cut\" ] && exit 0; : > \"$AT/cut\"; \
+         echo \"$CUT sent the TERM\" >> \"$LOG\"; kill -TERM 0; [ \"$CUT\" != list-units ] \
+         || echo 'atomos-layers-upper.service loaded active running';; \
+         *\" ControlGroup \"*) echo /workload.slice;; *\" FreezerState \"*) echo running;; esac\n",
+        0o755,
+    );
+    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
+    atomos_testkit::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
+    let log = at.join("log");
+    let [timeout, rest @ ..] = argv;
+    let ran = atomos_testkit::run::command(timeout)
+        .args(rest)
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("LOG", &log)
+        .env("AT", at)
+        .env("CUT", cut)
+        .stdin(std::process::Stdio::null())
+        .output()
+        .expect("timeout runs");
+    (
+        ran.status,
+        String::from_utf8_lossy(&ran.stdout).into_owned(),
+        std::fs::read_to_string(&log).unwrap_or_default(),
+    )
+}
+
+#[test]
+fn a_term_while_the_cleanup_reads_an_answer_cuts_that_ask_alone() {
+    // Finding foldtrainmends36-layers-1 (2026-12-30, on build3, 3 of 3):
+    // a `TERM` that came while the cleanup waited for `$(thaw_unit
+    // workload.slice)` killed that subshell -- bash takes a caught signal's
+    // trap back in a subshell, and the cleanup's was `trap : TERM` -- so the
+    // thaw and its check were lost without a word: the workload left
+    // frozen, the claim ended as if only its time had run out. Escape:
+    // ESC-23. Requirement: a `TERM` that comes while the cleanup runs ends
+    // at most the ask of systemd it waits for; the cleanup goes on, checks
+    // what that ask left, and says a freeze still written. Partitions: the
+    // `TERM` during the thaw; during `gone`'s reading of what is left, which
+    // then stops it. Technique: fault-injection -- the claim's own argument
+    // vector and prelude, systemd stood in for by a program that sends the
+    // `TERM` to the claim's process group as it is asked, as `timeout`
+    // sends its own, so that no clock decides when it comes. Oracle:
+    // bash(1)'s traps and the claim's own words for a freeze left.
+    let claims = layered(POOLED);
+    let floor = claims
+        .iter()
+        .find(|claim| claim.id == "layers:floor")
+        .expect("claimed");
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &floor.check else {
+        panic!("{:?}", floor.check);
+    };
+    let [timeout, killed, seconds, shell, flag, script] = argv.as_slice() else {
+        panic!("one script under a timeout: {argv:?}");
+    };
+    let prelude = script
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    for (cut, asked_after) in [
+        // Asked again, the freeze and the thaw, and the freeze then said.
+        (
+            "thaw",
+            "systemctl thaw workload.slice\nsystemctl show -P ControlGroup workload.slice\n",
+        ),
+        // The stand-in named, and stopped with what else is left.
+        (
+            "list-units",
+            "systemctl stop atomos-attack-* atomos-layers-*\n",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let groups = at.join("cgroup");
+        let script = format!(
+            "{}fail nothing held",
+            prelude.replace(
+                "freezer_root=/sys/fs/cgroup;",
+                &format!("freezer_root={};", groups.display())
+            )
+        );
+        let (status, said, asked) =
+            cut_while_cleaning_up(at, [timeout, killed, seconds, shell, flag, &script], cut);
+        let cut_at = asked
+            .find(&format!("{cut} sent the TERM\n"))
+            .unwrap_or_else(|| panic!("{cut}: the TERM came while it was asked: {asked}"));
+        assert!(
+            asked[cut_at..].contains(asked_after),
+            "{cut}: the cleanup went on after the TERM ({status:?}): {asked}"
+        );
+        assert_eq!(status.code(), Some(1), "{cut}: {said}\n{asked}");
+        assert_eq!(
+            said.lines().collect::<Vec<_>>(),
+            [
+                "nothing held",
+                "workload.slice was not thawed: FreezerState running, cgroup.freeze 1"
+            ],
+            "{cut}: {asked}"
+        );
     }
 }
 
@@ -1565,7 +1710,7 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
         script.contains(
             "taken() { cleanup; zfs destroy -r data/atomos-attack >/dev/null 2>&1; rm -f \
              \"$journaled/.atomos-attack-journal\"; zpool wait -t free data; zpool sync data; \
-             zpool sync data; }; trap taken EXIT; trap 'exit 124' TERM;"
+             zpool sync data; }; trap 'trap \"\" TERM; taken' EXIT; trap 'exit 124' TERM;"
         ),
         "{script}"
     );

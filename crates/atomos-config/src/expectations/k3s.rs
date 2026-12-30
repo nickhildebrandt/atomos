@@ -189,8 +189,7 @@ fn below_the_base() -> String {
         "\
 {freezing}
 thawed() {{ thaw_unit k3s.service || exit 1; }}
-trap 'exit 124' TERM
-trap thawed EXIT
+{ended}
 port=$2
 ready() {{ for i in $(seq \"$1\"); do /usr/bin/k3s kubectl --request-timeout=30s get --raw=/readyz >/dev/null 2>&1 \
 && ss -H -l -t -n \"sport = :$port\" | grep -q . && return 0; sleep 2; done; return 1; }}
@@ -218,6 +217,7 @@ after=$(base)
 ready 120 && exit 0
 echo 'k3s did not answer ready again, its kubelet listening'; exit 1",
         freezing = super::layers::freezing(),
+        ended = super::layers::on_every_end("thawed", "exit 124", "TERM"),
         says = super::reading::says_line(
             "-b -t atomos-claim -o cat",
             "\"$line\"",
@@ -391,7 +391,10 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
             argv: ["timeout".to_owned(), GRANTED_WITHIN.to_owned()]
                 .into_iter()
                 .chain(shell(
-                    GRANTED_DEVICES,
+                    &format!(
+                        "{GRANTED_DEVICES}{}; {GRANTED_DEVICES_ASKED}",
+                        super::layers::on_every_end("gone", "exit 1", "HUP INT TERM")
+                    ),
                     &[
                         name,
                         K3S_PROGRAM,
@@ -441,9 +444,11 @@ const GRANTED_WITHIN: &str = "300";
 /// script is one line, so that the daemon's one line of a failed claim
 /// carries it -- its command, then what it printed. Everything it made is taken away
 /// however it ends, by a timeout's `SIGTERM` too, which the shell turns
-/// into an exit, and whatever an ask cut short left -- k3s's containerd
-/// down at that moment, say -- is taken away before the next one makes
-/// anything; the bound `/usr` is never walked into.
+/// into an exit and holds off while it takes them away
+/// ([`super::layers::on_every_end`]), and whatever an ask cut short left
+/// -- k3s's containerd down at that moment, say -- is taken away before
+/// the next one makes anything; the bound `/usr` is never walked into.
+/// Its words up to its end on exit.
 const GRANTED_DEVICES: &str = "exec 2>&1; \
     node=$0 K=$1 k3s=$2 slice=$3 T=$4 R=$5; \
     at=/run/atomos-granted; \
@@ -461,10 +466,11 @@ const GRANTED_DEVICES: &str = "exec 2>&1; \
     [ -z \"$pool\" ] || zfs destroy \"$pool/$id\" 2>/dev/null; \
     [ -z \"$weight\" ] || { rm -f \"$weighed\"; systemctl daemon-reload; }; \
     rm -rf --one-file-system \"$at\" 2>/dev/null; \
-    }; \
-    trap gone EXIT; \
-    trap 'exit 1' HUP INT TERM; \
-    run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; \
+    }; ";
+
+/// [`GRANTED_DEVICES`]'s words after its end on exit, `gone`'s
+/// ([`super::layers::on_every_end`]).
+const GRANTED_DEVICES_ASKED: &str = "run() { said=$(\"$@\" 2>&1) || { echo \"failed: $*: $said\"; exit 1; }; }; \
     ready() { \
     for i in $(seq 60); do \
     s=$($K kubectl --request-timeout=30s get node \"$node\" -o \
@@ -624,6 +630,20 @@ fn warned(policy: &str, manifest: &str) -> Breaker {
     })
 }
 
+/// The script of a claim that makes the namespace `$ns` as `$applier`: its
+/// words up to the namespace made, `made`, then its end on exit -- the
+/// namespace's delete asked and not waited for, an interrupt or a `TERM`
+/// held off while it is ([`super::layers::on_every_end`]) -- and then the
+/// rest, `asked`.
+fn namespace_taken_away(made: &str, asked: &str) -> String {
+    let taken = super::layers::on_every_end(
+        "kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1",
+        "exit 1",
+        "INT TERM",
+    );
+    format!("{made}{taken}\n{asked}")
+}
+
 /// No object written by hand into a workload's namespace (roadmap M5.88,
 /// Q-396), asked of the API server as `atomos test` asks it, an
 /// administrator (`system:admin`, k3s's own client) beside atomos's applier
@@ -664,9 +684,11 @@ refused \"$said\" \"system:admin may not CREATE namespaces $ns\"
 kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s >/dev/null 2>&1 \\
 || { echo \"a namespace $ns of a claim before not gone\"; exit 1; }
 said=$(namespace | kc apply $applier -f - 2>&1) || { echo \"the applier refused: $said\"; exit 1; }
-trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT
-trap 'exit 1' INT TERM
-said=$(deployment \"$ns\" | kc create --dry-run=server -f - 2>&1) && { echo \"admitted: $said\"; exit 1; }
+";
+
+/// [`WORKLOAD_OBJECTS`]'s words after its end on exit, the namespace's delete
+/// ([`super::layers::on_every_end`]).
+const WORKLOAD_OBJECTS_ASKED: &str = "said=$(deployment \"$ns\" | kc create --dry-run=server -f - 2>&1) && { echo \"admitted: $said\"; exit 1; }
 refused \"$said\" \"system:admin may not CREATE deployments $ns/$ns\"
 said=$(deployment \"$ns\" | kc create $applier -f - 2>&1) || { echo \"the applier's refused: $said\"; exit 1; }
 said=$(kc scale deployment \"$ns\" -n \"$ns\" --replicas=0 --dry-run=server 2>&1) \\
@@ -719,7 +741,7 @@ fn workload_objects(name: &str, origin: Origin) -> Expectation {
             argv: ["timeout".to_owned(), WORKLOAD_OBJECTS_WITHIN.to_owned()]
                 .into_iter()
                 .chain(shell(
-                    WORKLOAD_OBJECTS,
+                    &namespace_taken_away(WORKLOAD_OBJECTS, WORKLOAD_OBJECTS_ASKED),
                     &[
                         OBJECTS_POLICY,
                         APPLIER,
@@ -759,9 +781,11 @@ kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s >/dev/null
 || { echo \"a namespace $ns of a claim before not gone\"; exit 1; }
 said=$(printf 'apiVersion: v1\\nkind: Namespace\\nmetadata:\\n  name: %s\\n  labels:\\n    %s: %s\\n' \
 \"$ns\" \"$mark\" \"$manager\" | kc apply $applier -f - 2>&1) || { echo \"the applier refused: $said\"; exit 1; }
-trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT
-trap 'exit 1' INT TERM
-said=$(printf '%s' \"$autoscaler\" | kc create -n \"$ns\" --dry-run=server -f - 2>&1) \\
+";
+
+/// [`WORKLOAD_BOUNDS`]'s words after its end on exit, the namespace's delete
+/// ([`super::layers::on_every_end`]).
+const WORKLOAD_BOUNDS_ASKED: &str = "said=$(printf '%s' \"$autoscaler\" | kc create -n \"$ns\" --dry-run=server -f - 2>&1) \\
 && { echo \"admitted: $said\"; exit 1; }
 case $said in *\"system:admin may not CREATE horizontalpodautoscalers $ns/claim: $refusal\"*) ;; \
 *) echo \"not refused as the administrator's: $said\"; exit 1 ;; esac
@@ -884,7 +908,7 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
             argv: ["timeout".to_owned(), WORKLOAD_BOUNDS_WITHIN.to_owned()]
                 .into_iter()
                 .chain(shell(
-                    WORKLOAD_BOUNDS,
+                    &namespace_taken_away(WORKLOAD_BOUNDS, WORKLOAD_BOUNDS_ASKED),
                     &[
                         OBJECTS_POLICY,
                         APPLIER,
@@ -1237,8 +1261,11 @@ done
 t=/run/systemd/system/$0
 timeout 240 systemctl start \"$1\" || { echo \"$1 did not start before the claim\"; exit 1; }
 gone() { systemctl stop \"$0\"; rm -f \"$t\"; systemctl daemon-reload; }
-trap gone EXIT
-trap 'exit 1' TERM
+";
+
+/// [`APART_FROM_THE_START`]'s words after its end on exit, `gone`'s
+/// ([`super::layers::on_every_end`]).
+const APART_FROM_THE_START_ASKED: &str = "\
 timeout 90 systemctl stop \"$1\" || { echo \"$1 did not stop\"; exit 1; }
 printf '[Unit]\\nDescription=A start that wants k3s, as multi-user.target does\\nWants=%s\\n' \"$1\" > \"$t\" \
 && systemctl daemon-reload || exit 1
@@ -1359,7 +1386,10 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
                 ]
                 .into_iter()
                 .chain(shell(
-                    APART_FROM_THE_START,
+                    &format!(
+                        "{APART_FROM_THE_START}{}\n{APART_FROM_THE_START_ASKED}",
+                        super::layers::on_every_end("gone", "exit 1", "TERM")
+                    ),
                     &[START, K3S_UNIT, "multi-user.target", "boot-complete.target"],
                 ))
                 .collect(),
@@ -1529,7 +1559,8 @@ mod tests {
         assert!(!layer[4].replace(&freezing, "").contains("systemctl freeze"));
         assert!(!layer[4].replace(&freezing, "").contains("systemctl thaw"));
         for step in [
-            "thawed() { thaw_unit k3s.service || exit 1; }\ntrap 'exit 124' TERM\ntrap thawed EXIT\n",
+            "thawed() { thaw_unit k3s.service || exit 1; }\ntrap 'trap \"\" TERM; thawed' EXIT; \
+             trap 'exit 124' TERM\n",
             "freeze_unit k3s.service || exit 1\n",
             "thaw_unit k3s.service || exit 1\n",
             "echo 1 > \"/sys/fs/cgroup/$0/k3s.service/$3/cgroup.kill\" || exit 1",
@@ -2083,7 +2114,8 @@ mod tests {
              $said\"; exit 1; }",
             "refused \"$said\" \"system:admin may not CREATE namespaces $ns\"",
             "said=$(namespace | kc apply $applier -f - 2>&1) || {",
-            "trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT\n",
+            "trap 'trap \"\" INT TERM; kc delete namespace \"$ns\" $applier --wait=false \
+             >/dev/null 2>&1' EXIT; trap 'exit 1' INT TERM\n",
             "refused \"$said\" \"system:admin may not CREATE deployments $ns/$ns\"",
             "said=$(deployment \"$ns\" | kc create $applier -f - 2>&1)",
             "said=$(kc scale deployment \"$ns\" -n \"$ns\" --replicas=0 --dry-run=server 2>&1) \\\n|| {",
@@ -2204,7 +2236,8 @@ mod tests {
         );
         for step in [
             "kc delete namespace \"$ns\" $applier --ignore-not-found --timeout=60s",
-            "trap 'kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1' EXIT\n",
+            "trap 'trap \"\" INT TERM; kc delete namespace \"$ns\" $applier --wait=false \
+             >/dev/null 2>&1' EXIT; trap 'exit 1' INT TERM\n",
             "said=$(printf '%s' \"$autoscaler\" | kc create -n \"$ns\" --dry-run=server -f - 2>&1)",
             "*\"system:admin may not CREATE horizontalpodautoscalers $ns/claim: $refusal\"*) ;;",
             "said=$(printf '%s' \"$deployment\" | kc create $applier -n \"$ns\" -f - 2>&1)",
@@ -2403,7 +2436,8 @@ mod tests {
             "t=/run/systemd/system/$0",
             "timeout 90 systemctl stop \"$1\" || {",
             "Wants=%s\\n' \"$1\" > \"$t\" && systemctl daemon-reload",
-            "gone() { systemctl stop \"$0\"; rm -f \"$t\"; systemctl daemon-reload; }\ntrap gone EXIT",
+            "gone() { systemctl stop \"$0\"; rm -f \"$t\"; systemctl daemon-reload; }\n\
+             trap 'trap \"\" TERM; gone' EXIT; trap 'exit 1' TERM\n",
             "timeout 60 systemctl start \"$0\" || {",
             "timeout 240 systemctl start \"$1\" || {",
             "[ \"$target\" -lt \"$k3s\" ]",
@@ -2557,8 +2591,7 @@ mod tests {
             "run systemctl restart \"$k3s\"; ready || exit 1; held 'a restart of k3s'",
             // Whatever ends it, a timeout too, everything it made taken
             // away, the bound `/usr` never walked into.
-            "trap gone EXIT",
-            "trap 'exit 1' HUP INT TERM",
+            "trap 'trap \"\" HUP INT TERM; gone' EXIT; trap 'exit 1' HUP INT TERM; ",
             "rm -rf --one-file-system \"$at\"",
             "[ -z \"$weight\" ] || { rm -f \"$weighed\"; systemctl daemon-reload; }",
         ] {
