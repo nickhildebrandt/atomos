@@ -95,13 +95,13 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::hardware::{Hardware, SUPPLICANT_ACCOUNT, SUPPLICANT_BUS_NAME, chosen};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
-use atomos_modulekit::effects::Place;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{AddressFamily, Capability};
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd;
 use crate::systemfile::{self, SystemFile};
@@ -368,7 +368,9 @@ const INTEL_VIDEO: &[&str] = &[
 
 /// Install and configure what a category needs, its video decoding among
 /// it; a wireless card told `country`, which it needs and nothing else
-/// does.
+/// does. The users its daemons run as are the module's declaration's
+/// ([`Drivers`]'s `declare`), which the accounts' composer makes; what is
+/// laid here names them alone.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
 /// hardware a machine has is something a configuration says, not something
@@ -387,7 +389,7 @@ pub fn support(
     if hardware.is_empty() {
         return Ok(());
     }
-    let country = if hardware.contains(&Hardware::Wifi) {
+    let country = if wireless_card(hardware) {
         Some(country.ok_or_else(|| {
             Error::Unsupported {
                 module: ID,
@@ -454,6 +456,9 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
         SUPPLICANT.unit,
         "a wireless network is joined through it, which NetworkManager asks for as it starts",
     )?;
+    // Its own user, which the module declares and its hardening runs it as
+    // with the two capabilities it keeps, given the name on the bus; its
+    // group stays Debian's `netdev`, its control sockets'.
     systemd::harden(build.image, &SUPPLICANT)?;
     systemd::change(
         build.image,
@@ -483,13 +488,6 @@ fn wireless(build: &mut Build<'_>, country: &Country) -> Result<(), Error> {
             reload_cleared: true,
             logs: None,
         },
-    )?;
-    // Its own user, which its hardening runs it as with the two capabilities
-    // it keeps, given the name on the bus; its group stays Debian's
-    // `netdev`, its control sockets'.
-    account::install(
-        build.image,
-        &Account::service(&atomos_config::accounts::SUPPLICANT),
     )?;
     systemfile::install_value(
         build.image,
@@ -552,6 +550,14 @@ fn free_for(driver: Hardware) -> &'static [&'static str] {
     }
 }
 
+/// Whether a machine with `hardware` has a wireless card: what its
+/// country is told to, and its supplicant run as a user of its own -- the
+/// one condition of the step's country and of the supplicant's account
+/// (roadmap M3.207).
+fn wireless_card(hardware: &[Hardware]) -> bool {
+    hardware.contains(&Hardware::Wifi)
+}
+
 /// A category's video decoding: drivers Debian builds with codecs under
 /// patent pools in them.
 fn codecs_for(driver: Hardware) -> &'static [&'static str] {
@@ -576,7 +582,7 @@ impl Module for Drivers {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn package_units(&self) -> &'static [&'static str] {
@@ -613,7 +619,7 @@ impl Legacy for Drivers {
         // The system bus's policies the step writes, each compiled here by
         // the bus's own compiler, so that the plan fails where the build
         // would (`bus::compiled_policy`).
-        if categories.contains(&Hardware::Wifi) {
+        if wireless_card(&categories) {
             crate::bus::compiled_policy(ID, SUPPLICANT_POLICY, &supplicant_policy(RADIO_DRIVERS))?;
         }
 
@@ -622,12 +628,7 @@ impl Legacy for Drivers {
         // moved (§13); and with it the reason the image's file says, which
         // names no line, so that a line moved in the project file rebuilds
         // nothing.
-        if categories.contains(&Hardware::Wifi) {
-            // The four account files it reads to choose the supplicant's
-            // ids and writes its lines into.
-            let step = account::DATABASES.iter().fold(step, |step, file| {
-                step.reads(Place::path(file)).writes(Place::path(file))
-            });
+        if wireless_card(&categories) {
             let country = atomos_config::country::of(config);
             return Ok(vec![
                 step.with(COUNTRY, country.code)
@@ -635,6 +636,16 @@ impl Legacy for Drivers {
             ]);
         }
         Ok(vec![step])
+    }
+
+    /// The account the daemon of the categories chosen runs as: the
+    /// supplicant's with a wireless card -- where the step lays the daemon
+    /// (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if wireless_card(&chosen(&config.hardware)) {
+            account::service(out, &atomos_config::accounts::SUPPLICANT)?;
+        }
+        Ok(())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {

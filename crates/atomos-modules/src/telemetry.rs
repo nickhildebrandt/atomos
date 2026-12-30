@@ -94,13 +94,14 @@ use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{
     AUTHORITY, Account as Owner, METRICS_UNIT, Provider, SECURITY_AUTHORITY, SECURITY_UNIT,
-    STATUS_UNIT, UNIT, entry, provider, providers,
+    STATUS_UNIT, Telemetry as Block, UNIT, entry, provider, providers,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::{BUFFER, CURSOR};
 use atomos_http::coding::Coding;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -113,8 +114,9 @@ use atomos_program_manifest::{
     Restart, Root, Shown, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
+use atomos_yaml::Spanned;
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, Accepting, Address, Answers, Framing, Listening, Service, Stage};
 use crate::systemfile::{self, SystemFile};
@@ -214,10 +216,6 @@ const RECOVERY: Recovery = Recovery {
 /// takes it for hung: it says one at every round, at least every half of
 /// this, and a round reads local files alone.
 const STATUS_WATCHDOG: &str = "2min";
-
-/// The input of the libraries' step that makes the shipper's account
-/// too, where the machine ships its journal.
-const ACCOUNT: &str = "account";
 
 /// The input naming a step's part, where it is not the shipper's: the
 /// status agent's ([`STATUS_PART`]).
@@ -510,7 +508,7 @@ impl Module for Telemetry {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     /// `atomos-node`, every machine's.
@@ -536,6 +534,18 @@ impl Module for Telemetry {
     }
 }
 
+/// The telemetry block of a machine that ships its journal: a project that
+/// names a receiver, a machine whose vault opens at boot -- nothing else
+/// would give the program its certificate -- and no class's device;
+/// elsewhere nothing of it is written, and the warning `unbuilt-telemetry`
+/// says so. The one condition of the steps and of the shipper's account.
+fn shipped(config: &Config) -> Option<&Spanned<Block>> {
+    config
+        .telemetry
+        .as_ref()
+        .filter(|_| config.ships_its_journal())
+}
+
 impl Legacy for Telemetry {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         // On every machine: the libraries, in a step of their own, which
@@ -558,15 +568,7 @@ impl Legacy for Telemetry {
         for place in systemd::written_by(&status_unit()) {
             status = status.writes(place);
         }
-        // A project that names a receiver, a machine whose vault opens at
-        // boot -- nothing else would give the program its certificate --
-        // and no class's device: elsewhere nothing of the shipper is
-        // written, and the warning `unbuilt-telemetry` says so.
-        let Some(telemetry) = config
-            .telemetry
-            .as_ref()
-            .filter(|_| config.ships_its_journal())
-        else {
+        let Some(telemetry) = shipped(config) else {
             return Ok(vec![libraries, status]);
         };
         let to = &telemetry.value.to;
@@ -628,27 +630,25 @@ impl Legacy for Telemetry {
                 }
             }
         }
-        // The shipper's account made with the libraries, whose files their
-        // step declares it writes.
         Ok(vec![
-            libraries
-                .declared("telemetry.to", at(to))
-                .with(ACCOUNT, CURSOR.user),
+            libraries.declared("telemetry.to", at(to)),
             status,
             step,
         ])
     }
 
+    /// The shipper's account, where the steps ship the journal: its
+    /// cursor is the account's (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if shipped(config).is_some() {
+            account::service(out, &atomos_config::accounts::JOURNAL_SHIPPER)?;
+        }
+        Ok(())
+    }
+
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if !step.installs.is_empty() {
-            apt::install(build, &Request::declared(step)?)?;
-            if step.inputs.contains_key(ACCOUNT) {
-                account::install(
-                    build.image,
-                    &Account::service(&atomos_config::accounts::JOURNAL_SHIPPER),
-                )?;
-            }
-            return Ok(());
+            return apt::install(build, &Request::declared(step)?);
         }
         if step.inputs.get(PART).map(String::as_str) == Some(STATUS_PART) {
             return systemd::install(build.image, ID, &status_unit());

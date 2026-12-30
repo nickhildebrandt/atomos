@@ -38,6 +38,7 @@ use atomos_config::schema::networks::{Network, Role, Served};
 use atomos_config::schema::{Config, at};
 use atomos_interface_name::InterfaceName;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -47,7 +48,7 @@ use atomos_objects::KernelDirectory;
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
 use crate::unbound::{self, Listener, Neighbour, Resolvers, Root, Upstream};
-use crate::{apt, networkmanager, subsystem, systemd};
+use crate::{account, apt, networkmanager, subsystem, systemd};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("networks");
@@ -406,6 +407,16 @@ fn read_asked(said: &str) -> Option<Vec<atomos_config::schema::dns::ProjectResol
             _ => None,
         })
         .collect()
+}
+
+/// Whether the machine's own resolver serves DNS over TLS through its
+/// front (`unbound::FRONT_UNIT`, Q-634): a resolver of its own runs, and
+/// the DNS of networks it runs is served -- the condition of the
+/// resolver's step's [`SERVED_OVER_TLS`] ([`of_the_project`]) and of the
+/// front's account (roadmap M3.207).
+fn front_served(config: &Config) -> bool {
+    matches!(config.resolution(), Resolution::Local(_))
+        && atomos_config::schema::dns::served_names(config).is_some()
 }
 
 /// The resolver's `step`, told the zones of the project's names it asks
@@ -1379,6 +1390,19 @@ impl Module for Networks {
 }
 
 impl Legacy for Networks {
+    /// The atomos Network Manager's account, where it owns the machine's
+    /// links ([`Module::runs`]'s condition): the account its unit runs as,
+    /// which the accounts' composer makes (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if self.runs(config, &atomos_programs::NETWORK_MANAGER) {
+            account::service(out, &atomos_config::accounts::NETWORK_MANAGER)?;
+        }
+        if front_served(config) {
+            account::service(out, &atomos_config::accounts::RESOLVER_FRONT)?;
+        }
+        Ok(())
+    }
+
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let mut steps: Vec<Step> = Vec::new();
 

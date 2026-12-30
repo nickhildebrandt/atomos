@@ -77,17 +77,19 @@ use atomos_config::schema::services::{
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_objects::Name;
 use atomos_program_manifest::{
     AddressFamily, Alone, Capability, Directories, Executes, Kind, Network, ProgramManifest,
     Restart, Root, Stopped, User,
 };
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::exposure::Exposure;
 use crate::systemd::{self, DIRECTORY, PACKAGED, Service, Stage};
@@ -117,7 +119,7 @@ impl Module for Services {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -159,17 +161,31 @@ impl Legacy for Services {
                 .with(INSTALLS, package)
             })
             .collect();
-        steps.extend(own_groups(config));
+        steps.extend(own_groups(config)?);
         steps.extend(credentials(config));
         // Each started only where its state's dataset and what it reads
         // are mounted, where a key opens them (Q-499).
-        steps.extend(
-            config
-                .services
-                .iter()
-                .map(|service| systemd::Keyed::carried(step(service), config)),
-        );
+        for service in &config.services {
+            steps.push(systemd::Keyed::carried(step(service)?, config));
+        }
         Ok(steps)
+    }
+
+    /// Each service's account, which owns what it keeps (§12b), in the
+    /// order the file declares the services -- but none where its project
+    /// granted it root, which owns it then; and each group atomos gives a
+    /// device a service is granted, where the step that writes their rules
+    /// is planned (`granted`, roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        for service in config.services.iter().filter(|service| !service.as_root()) {
+            account::of_project_service(out, &service.name.value)?;
+        }
+        if let Some(granted) = granted(config) {
+            for (group, _) in devices::own_groups(granted) {
+                account::group(out, group)?;
+            }
+        }
+        Ok(())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -196,11 +212,6 @@ impl Legacy for Services {
         nothing_of_a_package_s_is_its_own(build.image, name)?;
         nothing_it_keeps_is_the_image_s(build.image, name, &described.granted.kept)?;
         its_devices_groups_are_the_image_s(build.image, name, &described.granted.devices)?;
-        // Its own account, which owns what it keeps (§12b) -- but where its
-        // project granted it root, which owns it then.
-        if !described.granted.root {
-            account::install(build.image, &Account::declared_service(name))?;
-        }
         // The links to what it keeps of what its program makes outside its
         // state directory: each where the program insists on it, laid by
         // the image, the place it leads to the state directory's.
@@ -331,7 +342,7 @@ pub fn exposures(config: &Config) -> Result<Vec<Exposed>, Error> {
         .services
         .iter()
         .map(|service| {
-            let granted = described(&step(service))?;
+            let granted = described(&step(service)?)?;
             let mut ungranted = granted.clone();
             ungranted.granted = Granted {
                 devices: Vec::new(),
@@ -449,24 +460,33 @@ impl Kept {
 }
 
 /// The step that writes a service's unit: what it reads in the image -- a
-/// package's unit and directory of the service's name, which it refuses --
-/// and the unit and the link that enables it, which it writes.
-fn step(service: &Declared) -> Step {
+/// package's unit and directory of the service's name, which it refuses,
+/// and the groups its devices' files are of -- and the unit and the link
+/// that enables it, which it writes.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the vocabulary refuses a group's name.
+fn step(service: &Declared) -> Result<Step, Error> {
     let name = &service.name.value;
     let unit = service.unit();
     let mut ports: Vec<String> = service.ports().map(|(port, _)| port.written()).collect();
     ports.sort();
-    // Its account, written into the account files, where it reads the
-    // groups its devices' files are of: after the step that makes those
-    // atomos makes ([`own_groups`]).
-    let step = account::DATABASES.iter().fold(
-        crate::systemd::presets::deciding(Step::new(
-            ID,
-            format!("Run the service {name}"),
-            crate::limits::WRITES,
-        )),
-        |step, file| step.reads(Place::path(file)).writes(Place::path(file)),
-    );
+    // The groups its devices' files are of, whose identifiers it reads in
+    // the image: after the accounts' composer, which makes those atomos
+    // gives devices (its `declare`).
+    let mut step = crate::systemd::presets::deciding(Step::new(
+        ID,
+        format!("Run the service {name}"),
+        crate::limits::WRITES,
+    ));
+    for word in &service.devices {
+        for group in word.value.grant().groups {
+            let group =
+                Name::read(group).map_err(Error::vocabulary(ID, "a device's group's name"))?;
+            step = step.reading_group(&group);
+        }
+    }
     let step = service.kept().fold(step, |step, kept| {
         // The link where the program insists on its path, and what the
         // image has there, which the link may not replace.
@@ -531,7 +551,7 @@ fn step(service: &Declared) -> Step {
                 .collect::<Vec<_>>()
                 .join(" "),
         );
-    with_what_it_is_granted(step, service)
+    Ok(with_what_it_is_granted(step, service))
 }
 
 /// What its project grants a service beyond the baseline -- its
@@ -625,11 +645,11 @@ fn credentials(config: &Config) -> Option<Step> {
     )
 }
 
-/// The step that gives devices the groups atomos makes for them, where a
-/// service is granted a word that needs one ([`devices::own_groups`]):
-/// each group, and the one file of udev's rules that gives them their
-/// files. None where no service is granted such a word.
-fn own_groups(config: &Config) -> Option<Step> {
+/// The words the services are granted, each once, where one needs a group
+/// atomos gives devices ([`devices::own_groups`]): none where no service
+/// is granted such a word. The one condition of the step that writes
+/// their rules and of the groups' declarations.
+fn granted(config: &Config) -> Option<Vec<Word>> {
     let mut granted: Vec<Word> = config
         .services
         .iter()
@@ -638,7 +658,18 @@ fn own_groups(config: &Config) -> Option<Step> {
     granted.sort();
     granted.dedup();
     devices::rules(granted.iter().copied())?;
-    let step = Step::new(
+    Some(granted)
+}
+
+/// The step that gives devices the groups atomos declares for them, where
+/// a service is granted a word that needs one ([`granted`]): the one file
+/// of udev's rules that gives the groups their files. None where no
+/// service is granted such a word.
+fn own_groups(config: &Config) -> Result<Option<Step>, Error> {
+    let Some(granted) = granted(config) else {
+        return Ok(None);
+    };
+    let mut step = Step::new(
         ID,
         "Give the devices the services are granted the groups atomos makes for them",
         crate::limits::WRITES,
@@ -652,18 +683,20 @@ fn own_groups(config: &Config) -> Option<Step> {
             .collect::<Vec<_>>()
             .join(" "),
     );
-    // The account files, which each group is written into.
-    Some(account::DATABASES.iter().fold(step, |step, file| {
-        step.reads(Place::path(file)).writes(Place::path(file))
-    }))
+    // The groups the rules name, as the accounts' composer made them: what
+    // the step reads of the image, and nothing else, so that it comes after
+    // the composer and waits for no other step (roadmap M3.207).
+    for (group, _) in devices::own_groups(granted) {
+        let group = Name::read(group).map_err(Error::vocabulary(ID, "a device's group's name"))?;
+        step = step.reading_group(&group);
+    }
+    Ok(Some(step))
 }
 
-/// Make each group the granted words need, a group alone and no account,
-/// and write the rules that give them their files.
+/// Write the rules that give the groups the granted words need their
+/// files: each a group alone and no account, which the module declares
+/// and the accounts' composer makes ([`Legacy::declare`]).
 fn give_the_devices_groups(build: &mut Build<'_>, granted: &[Word]) -> Result<(), Error> {
-    for (group, _) in devices::own_groups(granted.iter().copied()) {
-        account::install_group(build.image, group)?;
-    }
     let Some(rules) = devices::rules(granted.iter().copied()) else {
         return Ok(());
     };
@@ -720,30 +753,33 @@ struct Granted {
 
 /// Each group a service's devices belong to is one the image has: a unit
 /// that joins a group nobody made does not start, and udev gives the files
-/// no group it does not have. Refused at the build, naming the word.
+/// no group it does not have. Read once the accounts' composer has made
+/// the groups atomos gives devices; refused at the build, naming the word.
+///
+/// # Errors
+///
+/// [`Error::Accounts`] where the image's account databases do not read;
+/// [`Error::Unsupported`] for a group the image has not got.
 fn its_devices_groups_are_the_image_s(
     image: &Rootfs,
     name: &str,
     devices: &[Word],
 ) -> Result<(), Error> {
-    let missing = devices.iter().find_map(|word| {
-        word.grant()
-            .groups
-            .iter()
-            .find(|group| account::gid(image, group).is_none())
-            .map(|group| (word, group))
-    });
-    let Some((word, group)) = missing else {
-        return Ok(());
-    };
-    Err(Error::Unsupported {
-        module: ID,
-        problem: format!(
-            "the service {name} is granted {word}, whose files are the group {group}'s, and the \
-             image has no group {group}: nothing gives the files to it, and the service could \
-             not join it"
-        ),
-    })
+    for word in devices {
+        for group in word.grant().groups {
+            if account::gid(image, group)?.is_none() {
+                return Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "the service {name} is granted {word}, whose files are the group \
+                         {group}'s, and the image has no group {group}: nothing gives the files \
+                         to it, and the service could not join it"
+                    ),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The unit a service runs under, each grant beyond the baseline with why.
