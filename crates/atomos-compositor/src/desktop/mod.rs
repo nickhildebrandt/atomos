@@ -2553,22 +2553,10 @@ impl Desktop {
             self.changed = self.changed.max(Changed::Pixels);
         }
     }
-
-    /// Whether `buffer`, committed to `surface`, unmaps a window that
-    /// showed a buffer.
-    fn unmaps(&self, surface: &WlSurface, buffer: Option<&BufferAssignment>) -> bool {
-        matches!(buffer, Some(BufferAssignment::Removed))
-            && self
-                .window_of(surface)
-                .is_some_and(|index| self.windows[index].location.is_some())
-    }
 }
 
 impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
-        // A cursor rectangle a field held aside for this commit applies
-        // with it (text-input version 2).
-        self.text_surface_committed(surface);
         // A surface is always the compositor's own here: the module calls
         // this for its own surfaces alone.
         let (buffer, releases, damage, scale, callbacks, feedback) = with_state(surface, |state| {
@@ -2598,7 +2586,10 @@ impl CompositorHandler for Desktop {
         self.commit_drawing(surface);
         // This commit unmaps a window that showed a buffer: Mutter answers
         // the commit after it, not this one.
-        let unmapping = self.unmaps(surface, buffer.as_ref());
+        let unmapping = matches!(buffer, Some(BufferAssignment::Removed))
+            && self
+                .window_of(surface)
+                .is_some_and(|index| self.windows[index].location.is_some());
         let drew = matches!(buffer, Some(BufferAssignment::New(_)));
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;

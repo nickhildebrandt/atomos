@@ -5,8 +5,7 @@
 //! method such as fcitx5 does on `zwp_input_method_v2` -- it takes the
 //! keyboard when a field is activated, hands the seat's keymap to a
 //! virtual keyboard, types back every key it does not take, and turns one
-//! key into text of its own, and makes a popup for its candidates -- and
-//! tells the test everything it was told.
+//! key into text of its own -- and tells the test everything it was told.
 
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
@@ -18,16 +17,11 @@ use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_gr
 };
 use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
-use atomos_wayland_protocols::input_method::client::zwp_input_popup_surface_v2::{
-    self, ZwpInputPopupSurfaceV2,
-};
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
-use wayland_client::protocol::wl_compositor::WlCompositor;
 use wayland_client::protocol::wl_keyboard::KeyState;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
 use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{Connection, Dispatch, QueueHandle, WEnum};
 
 /// The key the tests' input method turns into text: J.
@@ -97,21 +91,12 @@ pub(crate) enum Told {
     Deactivated,
     /// The field's surrounding text.
     Surrounding(String),
-    /// The field's content type: its hint's bits and its purpose, as the
-    /// protocol numbers them.
-    ContentType {
-        /// The hint's bits.
-        hint: u32,
-        /// The purpose.
-        purpose: u32,
-    },
+    /// The field's purpose, as the protocol numbers it.
+    Purpose(u32),
     /// A key of its keyboard grab: its code, and whether it went down.
     Key(u32, bool),
     /// It was the second input method of the seat.
     Unavailable,
-    /// Where its popup was told the field's text lies, in the popup's
-    /// coordinates: x, y, width and height.
-    Area(i32, i32, i32, i32),
 }
 
 /// The stub input method's state in its thread.
@@ -127,10 +112,6 @@ struct Stub {
     seat: Option<WlSeat>,
     manager: Option<ZwpInputMethodManagerV2>,
     keyboards: Option<ZwpVirtualKeyboardManagerV1>,
-    compositor: Option<WlCompositor>,
-    /// Its popup, made once it and the compositor are bound, with its
-    /// surface.
-    popup: Option<(WlSurface, ZwpInputPopupSurfaceV2)>,
     dones: u32,
     /// The presses it was handed and has not answered: their keys and
     /// times.
@@ -196,8 +177,6 @@ pub(crate) fn started_answering(
             seat: None,
             manager: None,
             keyboards: None,
-            compositor: None,
-            popup: None,
             dones: 0,
             pressed: Vec::new(),
             typed: false,
@@ -215,22 +194,16 @@ pub(crate) fn started_answering(
 }
 
 impl Stub {
-    /// The input method made once its seat and manager are bound, and its
-    /// popup once the compositor is too.
+    /// The input method made once its seat and manager are bound.
     fn begin(&mut self, handle: &QueueHandle<Self>) {
-        if self.input_method.is_none()
-            && let (Some(seat), Some(manager), Some(keyboards)) =
-                (&self.seat, &self.manager, &self.keyboards)
+        if self.input_method.is_some() {
+            return;
+        }
+        if let (Some(seat), Some(manager), Some(keyboards)) =
+            (&self.seat, &self.manager, &self.keyboards)
         {
             self.input_method = Some(manager.get_input_method(seat, handle, ()));
             self.keyboard = Some(keyboards.create_virtual_keyboard(seat, handle, ()));
-        }
-        if self.popup.is_none()
-            && let (Some(method), Some(compositor)) = (&self.input_method, &self.compositor)
-        {
-            let surface = compositor.create_surface(handle, ());
-            let popup = method.get_input_popup_surface(&surface, handle, ());
-            self.popup = Some((surface, popup));
         }
     }
 }
@@ -256,7 +229,6 @@ impl Dispatch<WlRegistry, ()> for Stub {
                 "zwp_virtual_keyboard_manager_v1" => {
                     state.keyboards = Some(registry.bind(name, 1, handle, ()));
                 }
-                "wl_compositor" => state.compositor = Some(registry.bind(name, 1, handle, ())),
                 _ => {}
             }
             state.begin(handle);
@@ -294,10 +266,9 @@ impl Dispatch<ZwpInputMethodV2, ()> for Stub {
             zwp_input_method_v2::Event::SurroundingText { text, .. } => {
                 Some(Told::Surrounding(String::from(text)))
             }
-            zwp_input_method_v2::Event::ContentType { hint, purpose } => Some(Told::ContentType {
-                hint: u32::from(hint),
-                purpose: u32::from(purpose),
-            }),
+            zwp_input_method_v2::Event::ContentType { purpose, .. } => {
+                Some(Told::Purpose(u32::from(purpose)))
+            }
             zwp_input_method_v2::Event::Done => {
                 state.dones += 1;
                 if state.answering == Answering::Regrabs && state.handed {
@@ -448,28 +419,7 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Stub {
     }
 }
 
-impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Stub {
-    fn event(
-        state: &mut Self,
-        _popup: &ZwpInputPopupSurfaceV2,
-        event: zwp_input_popup_surface_v2::Event,
-        _data: &(),
-        _connection: &Connection,
-        _handle: &QueueHandle<Self>,
-    ) {
-        let zwp_input_popup_surface_v2::Event::TextInputRectangle {
-            x,
-            y,
-            width,
-            height,
-        } = event;
-        let _sent = state.told.send(Told::Area(x, y, width, height));
-    }
-}
-
 wayland_client::delegate_noop!(Stub: ignore WlSeat);
-wayland_client::delegate_noop!(Stub: ignore WlSurface);
-wayland_client::delegate_noop!(Stub: WlCompositor);
 wayland_client::delegate_noop!(Stub: ZwpInputMethodManagerV2);
 wayland_client::delegate_noop!(Stub: ZwpVirtualKeyboardManagerV1);
 wayland_client::delegate_noop!(Stub: ZwpVirtualKeyboardV1);
