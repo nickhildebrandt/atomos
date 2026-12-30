@@ -67,7 +67,12 @@ usage error, `128 + n` the run ended by signal `n`. A stage of the shell
 script, and a job of the driver's own run as `cargo xtask job <id>`, still
 tell the driver their skips by their own exit 2 and the file
 `ATOMOS_CI_SKIPS`, between the driver and the job alone: no run of the
-driver exits 2 for a skip.
+driver exits 2 for a skip. A job that passed short of all it does -- the
+flakes stage its budget cut, rows that had no round -- says so in one line
+in the file `ATOMOS_CI_NOTE` the driver hands every job: its row of the
+summary reads "passed: " and that line, and its end in the run's events
+carries it as `note`, so that nobody reads it as a whole pass. A note is no
+skip and no failure: the run's exit is as it would be without it.
 
 ## The first answer
 
