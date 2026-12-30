@@ -542,6 +542,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-error",
  "atomos-giac",
+ "atomos-shell-model",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
