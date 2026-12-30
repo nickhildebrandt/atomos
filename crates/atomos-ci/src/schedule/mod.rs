@@ -154,11 +154,6 @@ pub enum Place {
     /// for its signature and lays the signed release out (decision 0115 as
     /// amended 2026-12-28).
     ReleaseVm,
-    /// The owner's signing computer, which holds his one release key, a
-    /// file whose security he looks after (D-20261223-0652-2,
-    /// D-20261227-1526-9), loaded as the signer's credential; no machine
-    /// reaches it or fetches for it.
-    SigningComputer,
     /// QA's guard VM, `atomos-build22`: paid as it goes and never evicted,
     /// where a night's guard waits for a queued landing row
     /// (D-20261229-1656's release).
@@ -177,11 +172,9 @@ impl Place {
     pub fn machine(self) -> Option<&'static str> {
         match self {
             Self::ReleaseVm | Self::GuardVm => self.said().split('`').nth(1),
-            Self::GateMachines
-            | Self::RouterVm
-            | Self::IdleBuildMachines
-            | Self::SigningComputer
-            | Self::LandingPool => None,
+            Self::GateMachines | Self::RouterVm | Self::IdleBuildMachines | Self::LandingPool => {
+                None
+            }
         }
     }
 
@@ -197,9 +190,6 @@ impl Place {
                  first; each machine its own share `<i>/<n>`"
             }
             Self::ReleaseVm => "the release VM, `atomos-build4`",
-            Self::SigningComputer => {
-                "the owner's signing computer, which holds his one release key, a file he looks after"
-            }
             Self::GuardVm => "QA's guard VM, `atomos-build22`",
             Self::LandingPool => {
                 "a VM of the landing pool, at the lowest priority (the queue's runs first)"
@@ -476,12 +466,12 @@ pub const JOBS_READ: Job = Job {
 pub const RELEASE_BUILD: Job = Job {
     name: "release-build",
     title: "Release build",
-    does: "in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14)",
+    does: "in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named, and the claims it answered read from its records, written beside the list and recorded by the statement; a commit built already is not built again (roadmap M2.14)",
     work: Work::Lane(
         "cargo xtask build release --environment reference --tested-by <run> --into ~/.local/state/atomos-release/builds <commit>",
     ),
     schedule: Schedule::Upon("after each green stage-3 run, as its last step"),
-    needs: "stage 3's checkout and the programs it tested",
+    needs: "stage 3's checkout, the programs it tested and the run's records in its target directory",
     place: Place::ReleaseVm,
     units: None,
 };
@@ -492,37 +482,22 @@ pub const RELEASE_BUILD: Job = Job {
 pub const RELEASE_SIGNATURE: Job = Job {
     name: "release-signature",
     title: "Release signature",
-    does: "the release build checked against its commit and held to the publication's precondition, its request -- `SHA256SUMS`, `provenance.json`, the commit -- written into the outbox for the owner to carry to his signing computer; a later run takes the answer he carries back, has the commit's `atomos-release-signer verify` check it against `docs/release-key.pem`, and lays the signed release out whole in the outbox's `release/`, which the owner copies as it is to the web space; ends 4 while the answer is not there",
+    does: "the release build checked against its commit and held to the publication's precondition, its request -- `SHA256SUMS`, `provenance.json`, the run's `claims`, the commit -- written into the outbox for the owner to copy to his own computer, where he signs it himself by `atomos-release-signer sign`; a later run takes the answer he copies back, has the commit's `atomos-release-signer verify` check it against `docs/release-key.pem`, and lays the signed release out whole in the outbox's `release/`, which the owner copies as it is to the web space; ends 4 while the answer is not there",
     work: Work::Lane(
         "cargo xtask __release request <commit> <build> ~/.local/state/atomos-release/outbox",
     ),
     schedule: Schedule::Upon(
         "once the release build of a candidate is there, and again until its answer is laid out",
     ),
-    needs: "the owner, who carries the request to the signing computer and its answer back",
+    needs: "the owner, who signs each version himself: he copies the request to his own computer, signs it there by his command, and copies its answer back (D-20261229-1147-8)",
     place: Place::ReleaseVm,
-    units: None,
-};
-
-/// The release signer, on the owner's signing computer (decision 0115 as
-/// amended on 2026-12-28).
-pub const RELEASE_SIGNER: Job = Job {
-    name: "release-signer",
-    title: "Release signer",
-    does: "the request the owner carried moved into the exchange directory whole, signed by `atomos-release-signer` as its unit runs it, or refused, saying why, and taken up again after a stop (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); the answer is the owner's to carry back",
-    work: Work::Lane(
-        "atomos-release-signer sign /var/lib/atomos-release-sign /etc/atomos/release-key",
-    ),
-    schedule: Schedule::Upon("when the owner moves a request into its exchange directory"),
-    needs: "the release key, a file the owner keeps, loaded as the signer's credential; the signer's program and units, laid by the owner (docs/releases.md)",
-    place: Place::SigningComputer,
     units: None,
 };
 
 /// Every scheduled job, in the order the table says them: the one list the
 /// table, the units and the command line's choice of a job are written
 /// from.
-pub const JOBS: [&Job; 14] = [
+pub const JOBS: [&Job; 13] = [
     &FUZZING,
     &MUTATION,
     &AFTER_LANDING,
@@ -536,7 +511,6 @@ pub const JOBS: [&Job; 14] = [
     &JOBS_READ,
     &RELEASE_BUILD,
     &RELEASE_SIGNATURE,
-    &RELEASE_SIGNER,
 ];
 
 /// A job named on the command line, by its name: `schedule run fuzzing`.

@@ -22,7 +22,8 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::checks::CHECKS;
-use crate::exchange::{COMMIT, REFUSED};
+use crate::claims::CLAIMS;
+use crate::exchange::COMMIT;
 use crate::sums::{Digest, Entry, SUMS, Sums, valid_name};
 
 /// The statement's type: in-toto's statement, v1.
@@ -160,7 +161,9 @@ pub struct Definition {
     /// What the builder chose: the time every file is dated, the
     /// toolchain, and the surroundings it built in.
     pub internal_parameters: Internal,
-    /// The commit, as Git names it, and the lock list's SHA-256.
+    /// The commit, as Git names it, the lock list's SHA-256 and, of the
+    /// release VM's build, the SHA-256 of the claims its tested run
+    /// answered ([`CLAIMS`]).
     pub resolved_dependencies: Vec<Dependency>,
 }
 
@@ -192,14 +195,15 @@ pub struct Internal {
     pub tested_by: Option<String>,
 }
 
-/// A resolved dependency: the commit, or the lock list.
+/// A resolved dependency: the commit, the lock list, or the claims the
+/// tested run answered.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dependency {
     /// The commit's URI, `git+atomos@<commit>`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub uri: Option<String>,
-    /// The lock list's name, [`LOCK`].
+    /// The lock list's name, [`LOCK`], or the claims', [`CLAIMS`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Its digest.
@@ -267,6 +271,9 @@ pub struct Made {
     pub surroundings: Vec<String>,
     /// The stage-3 run that tested what was packaged, where it was.
     pub tested_by: Option<String>,
+    /// The SHA-256 of the claims that run answered, as the build wrote them
+    /// beside its list ([`CLAIMS`]), where it was tested.
+    pub claims: Option<Digest>,
     /// The builder's host name.
     pub host: String,
     /// The build's own ID.
@@ -306,7 +313,7 @@ impl Statement {
                         surroundings: made.surroundings.clone(),
                         tested_by: made.tested_by.clone(),
                     },
-                    resolved_dependencies: vec![
+                    resolved_dependencies: [
                         Dependency {
                             uri: Some(format!("git+atomos@{}", made.commit)),
                             name: None,
@@ -315,15 +322,11 @@ impl Statement {
                                 sha256: None,
                             },
                         },
-                        Dependency {
-                            uri: None,
-                            name: Some(LOCK.to_owned()),
-                            digest: DependencyDigest {
-                                git_commit: None,
-                                sha256: Some(made.lock.as_str().to_owned()),
-                            },
-                        },
-                    ],
+                        file(LOCK, &made.lock),
+                    ]
+                    .into_iter()
+                    .chain(made.claims.as_ref().map(|claims| file(CLAIMS, claims)))
+                    .collect(),
                 },
                 run_details: RunDetails {
                     builder: Builder {
@@ -372,11 +375,23 @@ impl Statement {
     /// The lock list's SHA-256 it names.
     #[must_use]
     pub fn lock(&self) -> Option<&str> {
+        self.file(LOCK)
+    }
+
+    /// The SHA-256 of the claims its tested run answered, as it records
+    /// them: the release VM's build's, which wrote them beside its list.
+    #[must_use]
+    pub fn claims(&self) -> Option<&str> {
+        self.file(CLAIMS)
+    }
+
+    /// The SHA-256 of the file `name` among its resolved dependencies.
+    fn file(&self, name: &str) -> Option<&str> {
         self.predicate
             .build_definition
             .resolved_dependencies
             .iter()
-            .find(|dependency| dependency.name.as_deref() == Some(LOCK))
+            .find(|dependency| dependency.name.as_deref() == Some(name))
             .and_then(|dependency| dependency.digest.sha256.as_deref())
     }
 
@@ -410,6 +425,18 @@ impl Statement {
             .build_definition
             .internal_parameters
             .environment
+    }
+}
+
+/// A file among a statement's resolved dependencies: its name and SHA-256.
+fn file(name: &str, digest: &Digest) -> Dependency {
+    Dependency {
+        uri: None,
+        name: Some(name.to_owned()),
+        digest: DependencyDigest {
+            git_commit: None,
+            sha256: Some(digest.as_str().to_owned()),
+        },
     }
 }
 
@@ -605,15 +632,16 @@ pub fn released(sums: Sums, statement: Statement, commit: &str) -> Result<Releas
 }
 
 /// Whether `name` is one the release lays beside its artefacts, or the
-/// exchange's answer holds -- the list, `CHECKS.txt`, a signature, a
-/// statement, the commit answered, a refusal -- so that no artefact can
-/// stand in for one of them where the release is laid out.
+/// exchange's request or answer holds -- the list, `CHECKS.txt`, a
+/// signature, a statement, the commit answered, the tested run's claims --
+/// so that no artefact can stand in for one of them where the release is
+/// laid out or its build carried.
 #[must_use]
 pub fn reserved(name: &str) -> bool {
     // The names are compared as written, as the web space serves them: a
     // name differing in case is another file.
     let extension = name.rsplit_once('.').map(|(_, extension)| extension);
-    [SUMS, CHECKS, STATEMENT_FILE, COMMIT, REFUSED].contains(&name)
+    [SUMS, CHECKS, STATEMENT_FILE, COMMIT, CLAIMS].contains(&name)
         || extension == Some("sig")
         || (name.starts_with("provenance.") && extension == Some("json"))
 }
@@ -695,6 +723,7 @@ mod tests {
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
     const L: &str = "3333333333333333333333333333333333333333333333333333333333333333";
+    const C: &str = "4444444444444444444444444444444444444444444444444444444444444444";
     const RUN: &str = "stage3-run-1";
 
     fn entries() -> Vec<Entry> {
@@ -718,6 +747,7 @@ mod tests {
             environment: if release { "reference" } else { "changed" }.to_owned(),
             surroundings: vec!["CARGO_BUILD_JOBS=4".to_owned()],
             tested_by: release.then(|| RUN.to_owned()),
+            claims: release.then(|| Digest::of_text(C).expect("a digest")),
             host: host.to_owned(),
             invocation: "build".to_owned(),
             times: (
@@ -761,7 +791,18 @@ mod tests {
         assert_eq!(read, statement);
         assert_eq!(read.commit(), COMMIT);
         assert_eq!(read.lock(), Some(L));
+        assert_eq!(read.claims(), Some(C));
         assert_eq!(read.builder(), "urn:atomos:builder:atomos-build4");
+        // Among the resolved dependencies, by its file's name and SHA-256,
+        // as in-toto's resource descriptors name a file.
+        let claims = &read.predicate.build_definition.resolved_dependencies[2];
+        assert_eq!(claims.name.as_deref(), Some("claims"));
+        assert_eq!(claims.digest.sha256.as_deref(), Some(C));
+        // A rebuild, tested by no run, records no claims.
+        assert_eq!(
+            Statement::of(&made("atomos-build2"), &entries()).claims(),
+            None
+        );
         assert!(statement.written().ends_with("}\n"));
         assert!(
             statement
@@ -833,7 +874,8 @@ mod tests {
     /// Verifies: REQ-SIGN-218. Technique: partition -- an artefact's name:
     /// each name the laid-out release or the answer holds beside the
     /// artefacts (the list, CHECKS.txt, a signature, a statement, the
-    /// commit, a refusal), and names beside them that are none. Oracle:
+    /// commit, the tested run's claims), and names beside them that are
+    /// none. Oracle:
     /// docs/releases.md, "What a release holds".
     #[test]
     fn an_artefact_named_as_a_file_beside_the_artefacts_is_refused() {
@@ -854,7 +896,7 @@ mod tests {
             "provenance.json",
             "provenance.atomos-build4.json",
             "commit",
-            "refused",
+            "claims",
         ] {
             assert_eq!(
                 named(name).map(|_| ()),
@@ -870,6 +912,7 @@ mod tests {
             "SHA256SUMS.txt",
             "provenance.json.gz",
             "signatures",
+            "claims.txt",
         ] {
             assert!(named(name).is_ok(), "{name}");
         }
