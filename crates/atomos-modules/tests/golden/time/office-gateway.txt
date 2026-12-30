@@ -125,6 +125,9 @@ profile "atomos-time-steer" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-time mr,
+  # RuntimeDirectory=atomos-time-steer
+  /run/atomos-time-steer/ rwkl,
+  /run/atomos-time-steer/** rwkl,
   # ReadOnlyPaths=/etc/atomos/time.yaml
   /etc/atomos/time.yaml r,
   /etc/atomos/time.yaml/ r,
@@ -339,8 +342,7 @@ WantedBy=sockets.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Set the clock as the time service asks, within the image's bounds
-StartLimitIntervalSec=infinity
-StartLimitBurst=1
+StartLimitIntervalSec=0
 Requires=atomos-time-steer.socket
 After=atomos-time-steer.socket
 
@@ -351,9 +353,15 @@ StandardInput=socket
 StandardOutput=journal
 StandardError=journal
 ExecStart=/usr/lib/atomos/atomos-time steer
-Restart=no
+Restart=on-failure
+RestartSec=100ms
+RestartSteps=3
+RestartMaxDelaySec=5s
 User=atomos-time-steer
 Group=atomos-time-steer
+RuntimeDirectory=atomos-time-steer
+RuntimeDirectoryPreserve=yes
+RuntimeDirectoryMode=0700
 ReadOnlyPaths=/etc/atomos/time.yaml
 MemoryMax=32M
 TasksMax=2
@@ -442,7 +450,7 @@ Slice=base-network.slice
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/atomos-time wait 180
-Restart=no
+Restart=on-failure
 SuccessExitStatus=3
 DynamicUser=yes
 TimeoutStartSec=200s

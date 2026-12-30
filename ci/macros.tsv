@@ -12,6 +12,7 @@
 # columns:	path	macros	why
 # subjects:	path: path
 crates/atomos-camera/tests/common/decoder.rs	1	repetition: the tests' decoder for each way a graphics processor's fails, one type each, since GStreamer keeps one factory per type
+crates/atomos-cli/tests/qemu/aged.rs	1	repetition: a test for each image of the example library living its long run, written with its row of the one table of images, which the release tier runs each night
 crates/atomos-cli/tests/qemu/warmed.rs	1	repetition: a test for each example built from a checkout, written with its row of the one table of how each is built, which the release tier's test builds again
 crates/atomos-config/src/block.rs	1	repetition: each block of a machine's configuration, one type each with its key, its module and the seal, written once as a table
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
