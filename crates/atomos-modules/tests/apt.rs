@@ -19,9 +19,10 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use atomos_engine::sandbox::{PROGRAM_LINE, PROGRAM_WROTE};
 use atomos_error::said;
 use atomos_journal::Priority;
-use atomos_journal::message::build::{FILE_ATTRIBUTE_LEFT_OUT, PROGRAM_WROTE};
+use atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT;
 use atomos_test_harness::{Failed, Threads, Trial};
 
 mod common;
@@ -1249,8 +1250,14 @@ fn the_trigger_reads_the_switch(
     // tcpdump brings a manual page, so its install sets the trigger off.
     let installed = install_of(entries, sandbox, &["tcpdump"]);
     let triggered: Vec<String> = log
-        .of(&PROGRAM_WROTE)
+        .debug(PROGRAM_WROTE)
         .into_iter()
+        .filter_map(|fields| {
+            fields
+                .into_iter()
+                .find(|(name, _)| name == PROGRAM_LINE.word())
+                .map(|(_, line)| line)
+        })
         .filter(|line| line.contains("man-db") || line.contains("database"))
         .collect();
     match installed {

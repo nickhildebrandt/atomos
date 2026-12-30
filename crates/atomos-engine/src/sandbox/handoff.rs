@@ -9,7 +9,7 @@
 //! run is ([`Shape`]), which every part reads from what it was handed and
 //! from nothing beside it.
 
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 use super::Error;
@@ -239,6 +239,28 @@ pub(super) fn handed_on<'a>(
         written?;
     }
     Ok(status)
+}
+
+/// The inside told on `told_here`, the build's end of the pair of sockets
+/// that is its standard input, whether to go on (`go`) -- whatever
+/// happened, it waits for a byte: a sandbox that is never told to go on is
+/// a process that never ends -- and then handed its commands, `encoded`:
+/// an inside told not to go on reads none of them, and is gone, which is no
+/// failure of the telling. The socket, which the caller holds until the
+/// inside has ended, and whether the telling reached it: what an inside
+/// told to go on that could not be spoken to failed at ([`super::Step::Told`]).
+pub(super) fn told_to_go_on(
+    told_here: std::os::fd::OwnedFd,
+    go: bool,
+    encoded: &[u8],
+) -> (std::os::unix::net::UnixStream, bool) {
+    let mut told = std::os::unix::net::UnixStream::from(told_here);
+    let byte: &[u8] = if go { b"g" } else { b"n" };
+    let spoken = told
+        .write_all(byte)
+        .and_then(|()| framed(&mut told, encoded))
+        .is_ok();
+    (told, spoken)
 }
 
 #[cfg(test)]

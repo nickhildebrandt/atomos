@@ -37,11 +37,27 @@ use atomos_cache::roots::Anchor;
 use atomos_cache::usage::{Reference, Usage};
 use atomos_cryptography::digest::{Framed, content, framed};
 use atomos_image::squashfs::{Compressor, Uncompressed};
+use atomos_journal::entry::FieldName;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_oci::digest::Digest;
 
 use crate::keys::Key;
 use crate::layer;
+
+/// The debug line of a downloaded file read from the store: its digest
+/// ([`DIGEST`]).
+pub(crate) const STORED_FILE_READ: &str = "a file read from the store";
+
+/// The debug line of a file fetched for the store: its digest
+/// ([`DIGEST`]), how many bytes ([`BYTES`](crate::run::BYTES)), and
+/// whether the store kept it ([`FILE_KEPT`]).
+const STORED_FILE_FETCHED: &str = "a file fetched";
+
+/// A file's digest.
+pub(crate) const DIGEST: FieldName = FieldName::new("ATOMOS_DIGEST");
+
+/// Whether the store kept a file: `true` or `false`.
+const FILE_KEPT: FieldName = FieldName::new("ATOMOS_FILE_KEPT");
 
 /// Where a build looks first and leaves its results.
 ///
@@ -920,8 +936,8 @@ impl Cache {
         if let Some(bytes) = self.kept_file(kept, digest, length) {
             atomos_journal::event!(
                 Debug,
-                &atomos_journal::message::build::STORED_FILE_READ,
-                "{digest}: from the store"
+                fields = &[(DIGEST, digest.to_string().as_str())],
+                STORED_FILE_READ
             );
             return Ok(Downloaded {
                 bytes,
@@ -938,10 +954,12 @@ impl Cache {
         let unkept = self.keep_file(kept, digest, &bytes).err();
         atomos_journal::event!(
             Debug,
-            &atomos_journal::message::build::STORED_FILE_FETCHED,
-            "{digest}: fetched, {} bytes, {}",
-            bytes.len(),
-            if unkept.is_none() { "kept" } else { "not kept" }
+            fields = &[
+                (DIGEST, digest.to_string().as_str()),
+                (crate::run::BYTES, bytes.len().to_string().as_str()),
+                (FILE_KEPT, unkept.is_none().to_string().as_str()),
+            ],
+            STORED_FILE_FETCHED
         );
         Ok(Downloaded { bytes, unkept })
     }

@@ -19,7 +19,9 @@ use atomos_uri::Reference;
 use super::controller::Ending;
 use super::files::{self, Lock};
 use super::range::{self, Answer, Asked};
-use super::{CHUNK, Error, Inner, Outcome, RETRY_AFTER_MOST, Task, Wanted, attempt};
+use super::{
+    BYTES, CHUNK, Error, Inner, Outcome, RANGE, RETRY_AFTER_MOST, TOOK, Task, URL, Wanted, attempt,
+};
 use crate::client::body_budget_at;
 
 /// Why a small file's transfer ended.
@@ -172,12 +174,8 @@ impl Inner {
             Ok(arrived) => arrived,
             Err(outcome) => return outcome,
         };
-        let range = if ranged && !whole {
-            format!(" (bytes {from}-{})", task.span.end - 1)
-        } else {
-            String::new()
-        };
-        done(&task.url, arrived, started.elapsed(), &range);
+        let range = (ranged && !whole).then(|| format!("{from}-{}", task.span.end - 1));
+        done(&task.url, arrived, started.elapsed(), range.as_deref());
         // A range of several is held to the file's hash once they are
         // joined; a file of one range, or one answered whole, now.
         if task.ranged && !whole {
@@ -392,7 +390,7 @@ impl Inner {
             }
         }
         let body = self.read_whole(host, url, response, limit)?;
-        done(url, body.len(), started.elapsed(), "");
+        done(url, body.len(), started.elapsed(), None);
         Ok(body)
     }
 
@@ -487,14 +485,24 @@ impl Paced {
     }
 }
 
+/// What the fetcher says at debug of a GET done: its address ([`URL`]),
+/// the bytes that came ([`BYTES`]), the time they took ([`TOOK`]) and the
+/// range asked, `from-to`, or `whole` ([`RANGE`]).
+pub(super) const TRANSFER_DONE: &str = "a transfer done";
+
 /// A GET of `url` done: `arrived` bytes in `took`, of the `range` asked,
-/// where one was -- said (`transfer-done`), the one place the fetcher says
-/// so, of a range, a whole file or an answer read whole.
-fn done(url: &str, arrived: impl std::fmt::Display, took: Duration, range: &str) {
+/// where one was -- said ([`TRANSFER_DONE`]), the one place the fetcher
+/// says so, of a range, a whole file or an answer read whole.
+fn done(url: &str, arrived: impl std::fmt::Display, took: Duration, range: Option<&str>) {
     atomos_journal::event!(
         Debug,
-        &atomos_journal::message::build::TRANSFER_DONE,
-        "GET {url}: {arrived} bytes in {took:.1?}{range}"
+        fields = &[
+            (URL, url),
+            (BYTES, arrived.to_string().as_str()),
+            (TOOK, format!("{took:.1?}").as_str()),
+            (RANGE, range.unwrap_or("whole")),
+        ],
+        TRANSFER_DONE
     );
 }
 
@@ -627,16 +635,16 @@ mod tests {
     use std::sync::atomic::AtomicBool;
 
     use atomos_http_agent::{Failure, Step};
-    use atomos_journal::message::build::{
-        HOST_CONNECTIONS_CHANGED, HOST_RANGES_NOT_RELIED_ON, TRANSFER_BEGUN_ANEW,
-    };
     use atomos_testkit::hosted::{Fault, Hosted};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
     use super::super::files::{self, Hashed, Lock};
     use super::super::range::Span;
-    use super::super::{CHUNK, Error, Inner, Outcome, REDIRECTS, Task, Wanted, host_of};
+    use super::super::{
+        CHUNK, Error, HOST_CONNECTIONS_CHANGED, HOST_RANGES_NOT_RELIED_ON, Inner, Outcome,
+        REDIRECTS, TRANSFER_BEGUN_ANEW, Task, Wanted, host_of,
+    };
     use super::{Again, Paced, client, failure, redirected, verdict};
     use crate::client::BODY_AT_LEAST;
 
@@ -1065,23 +1073,24 @@ mod tests {
         let entry = &state.files[&wanted.sha256];
         assert!(entry.refetched && !entry.resumed, "fetched anew, once");
         drop(state);
-        // Every line but a change of the host's connections, by its message.
-        let said: Vec<(Option<&str>, String)> = log
+        // Every line but a change of the host's connections, by its debug
+        // line's text, with its fields.
+        let said: Vec<(String, Vec<(String, String)>)> = log
             .said()
             .into_iter()
-            .filter(|line| !line.is(&HOST_CONNECTIONS_CHANGED))
-            .map(|line| (line.identity.map(|message| message.name), line.text))
+            .filter(|line| !line.is_debug(HOST_CONNECTIONS_CHANGED))
+            .map(|line| (line.text, line.fields))
             .collect();
         assert_eq!(
             said,
             [
                 (
-                    Some(HOST_RANGES_NOT_RELIED_ON.name),
-                    format!("{host}: its ranges are not to be relied on; whole files from now")
+                    HOST_RANGES_NOT_RELIED_ON.to_owned(),
+                    vec![("ATOMOS_HOST".to_owned(), host)]
                 ),
                 (
-                    Some(TRANSFER_BEGUN_ANEW.name),
-                    format!("{URL}: an earlier transfer's bytes were not its own; anew")
+                    TRANSFER_BEGUN_ANEW.to_owned(),
+                    vec![("ATOMOS_URL".to_owned(), URL.to_owned())]
                 ),
             ]
         );
