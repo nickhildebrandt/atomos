@@ -399,6 +399,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-update-reboot.service` | the machine's | updates | with `atomos-update-trial-restart.target` | a version on trial whose boot did not complete starts again once the trial left its reason, never once its unit is counted done |
 | `atomos-update-receive@.service` | the machine's | updates | by its socket, an instance for each connection |  |
 | `atomos-update-report@.service` | the machine's | updates | by its socket, an instance for each connection |  |
+| `atomos-update-restart.service` | the machine's | updates | when another unit or a program asks for it |  |
 | `atomos-vault-opened.service` | the machine's | keyring | at every boot, `multi-user.target` | what needs a secret of the vault is held back at every start until the vault is open |
 | `atomos-wake.service` | the machine's | desktop | by its socket |  |
 | `atomos-zfs-arc.service` | the machine's | storage | at every boot, `local-fs.target` | the ARC is held to its share before any pool is read |

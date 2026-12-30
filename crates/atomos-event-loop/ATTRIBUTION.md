@@ -91,6 +91,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `calloop:src/sys.rs` -> `src/token.rs` -- its token types
 - `calloop:src/token.rs` -> `src/token.rs` -- the token laid out on 64 bits on every target; the exhaustion of a registration's parts an error, not a panic
 - own -> `src/duplex.rs` -- a connected socket read and written by its holder, after `src/sources/generic.rs`'s shape, whose end changes the interest in room to write at once (decision 0381)
+- own -> `src/wall.rs` -- a moment of the wall clock on a `CLOCK_REALTIME` timerfd cancelled as the clock is set, its source on the crate's `Generic` as the ping's is, usable without a loop too (decision 0149 §4, as amended 2026-12-29)
 
 ## Upstream's tests
 

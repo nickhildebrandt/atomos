@@ -25,9 +25,11 @@ atomos-brake = { workspace = true }
 # The manifest's hashes: the policy's SHA-256 (§4, decision 0074); and the
 # TPM, through its module `tpm`, the one place atomos's code talks to one.
 atomos-cryptography = { features = ["tpm"], workspace = true }
-# NetworkManager asked over the system bus, through atomos's own client
-# (decision 0150), for the boot's check of the version's own networks: a
-# profile loaded, a device's state and the reason it is in it.
+# The system bus, through atomos's own client (decision 0150): NetworkManager
+# asked for the boot's check of the version's own networks (a profile loaded,
+# a device's state and the reason it is in it); and logind read for the
+# restart (M9.63): whether a person's session is there and a block inhibitor
+# held, and its changes, logind asked for nothing.
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # A server of a cluster restarted into a version only while the other
@@ -35,6 +37,9 @@ atomos-error = { workspace = true }
 # asked of its own member by the one reader of etcd (roadmap M5.244,
 # decision 0148 amended 2026-12-26).
 atomos-etcd = { workspace = true }
+# The restart's waits (M9.63) -- the bus, the reasons' directory and a
+# timer of the wall clock -- on the one event loop (decision 0149).
+atomos-event-loop = { workspace = true }
 # What a version needs of a machine's hardware and what this machine has,
 # and the one comparison of the two (Q-318): a leaf.
 atomos-hardware = { workspace = true }
@@ -56,9 +61,10 @@ atomos-metrics = { workspace = true }
 # admission, the rejoin and the renewal hand etcd's waits, and a test
 # moves by the pauses alone.
 atomos-monotonic = { workspace = true }
-# NetworkManager's interfaces, named as freedesktop.org's (decision 0319),
-# which the boot's check of the version's own networks asks; and, in the
-# tests, NetworkManager's name, which the test's stand-in of it holds.
+# NetworkManager's and logind's interfaces, named as freedesktop.org's
+# (decision 0319), which the boot's check of the version's own networks
+# and the restart (M9.63) ask; and, in the tests, the names the test's
+# stand-ins of them hold.
 atomos-namespace = { workspace = true }
 # What the unit each of its parts runs in held at most, read from the
 # group the one reader of a process's group names, and said as the part
@@ -96,6 +102,8 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # The manifest's hashes, written as hexadecimal (decision 0053).
 hex = { workspace = true }
+# A version's deadline, and the moment the restart waits for (M9.63).
+jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

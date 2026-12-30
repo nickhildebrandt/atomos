@@ -29,7 +29,7 @@
 //! ([`Error::Ended`]), so that the timers due in the failed one are never
 //! silently lost.
 //!
-//! Six sources are here:
+//! Seven sources are here:
 //!
 //! - [`Generic`]: a descriptor waited for until it is ready for its
 //!   [`Interest`] -- something to read, room to write, both, or its hang-up
@@ -49,7 +49,12 @@
 //!   between two dispatches, and the source gone once every [`Ping`] is;
 //! - [`Channel`]: values sent from any thread through a [`channel`] of a
 //!   bound, woken by a ping -- a send into a full channel refused and the
-//!   value handed back, never waited for.
+//!   value handed back, never waited for;
+//! - [`WallTimerSource`]: a [`WallTimer`]'s, a moment of the wall clock on
+//!   a `CLOCK_REALTIME` timerfd of its own, due once the clock reads it and
+//!   woken besides whenever the clock is set while it is armed -- each
+//!   told as a [`WallWake`] -- and usable without a loop too: its
+//!   descriptor waited on and read by its owner.
 //!
 //! ```
 //! use std::time::Duration;
@@ -82,6 +87,7 @@ mod signals;
 mod source;
 mod timer;
 mod token;
+mod wall;
 
 pub use channel::{Channel, Received, Refused, Sender, channel};
 pub use duplex::{Duplex, DuplexSource};
@@ -94,3 +100,4 @@ pub use signals::Signals;
 pub use source::{EventSource, PostAction};
 pub use timer::{TimeoutAction, Timer};
 pub use token::{RegistrationToken, Token, TokenFactory};
+pub use wall::{WallTimer, WallTimerSource, WallWake};

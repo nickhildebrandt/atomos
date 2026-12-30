@@ -113,12 +113,34 @@ pub const REPORTED_AT: &str = "/run/atomos-update/report";
 /// and no trial: `atomos_update::program::REFUSED`.
 pub const TAKE_REFUSED: u8 = 3;
 
+/// The unit that waits for the moment the machine starts again where a
+/// push's writer left a reason to in [`RESTART`] (M9.63): the
+/// `OnSuccess=` of each writer, started on a condition of systemd's alone,
+/// that a reason is there. It runs `atomos-update restart` as
+/// [`RESTART_ACCOUNT`], which decides when and never whether -- as a
+/// person's session in front of the machine and logind's block inhibitors
+/// allow, within the deadline of a version marked security-critical, at
+/// once where nobody is and nothing holds it -- and ends in success at that
+/// moment alone, whereupon it starts [`REBOOT`], on a server of a site's
+/// cluster [`ADMISSION`] first. Every other end is a failure, which starts
+/// nothing.
+pub const RESTARTER: &str = "atomos-update-restart.service";
+
+/// The account [`RESTARTER`] runs as (M9.63): a service account, no
+/// password, no home, no shell, and no capability, which reads logind's
+/// sessions and inhibitors on the system bus -- as no root, which could ask
+/// systemd's manager there for anything; and not a user of the moment,
+/// whose connection Debian's system bus closes as it opens (as
+/// [`NETWORKS_ACCOUNT`] found).
+pub const RESTART_ACCOUNT: &str = "atomos-restart";
+
 /// The unit that starts the machine again where the updater left a reason
-/// to in [`RESTART`] (decisions 0067 and 0098): the `OnSuccess=` of each
-/// writer, and wanted by [`TRIAL_RESTART`] for [`FALLBACK`]'s reason, with
-/// no command of its own -- systemd starts the machine again as it succeeds
-/// (`SuccessAction=reboot`) -- and started on a condition of systemd's
-/// alone, that a reason is there. A command of
+/// to in [`RESTART`] (decisions 0067 and 0098): the `OnSuccess=` of
+/// [`RESTARTER`] -- on a server of a site's cluster of [`ADMISSION`] --
+/// once the moment came, and wanted by [`TRIAL_RESTART`] for
+/// [`FALLBACK`]'s reason, with no command of its own -- systemd starts the
+/// machine again as it succeeds (`SuccessAction=reboot`) -- and started on
+/// a condition of systemd's alone, that a reason is there. A command of
 /// its own that decided, or an `ExecCondition=`, would end it in success
 /// whatever it said, and start the machine again for a push refused
 /// (measurement 0234, systemd 257: a unit skipped by its
@@ -130,7 +152,8 @@ pub const REBOOT: &str = "atomos-update-reboot.service";
 /// (`atomos_update::machine::RESTART`): the runtime directory of the units
 /// that decide it -- each writer, where it wrote a version, and
 /// [`FALLBACK`], where the version on trial falls back -- each reason a
-/// file of its own, read by [`REBOOT`]'s condition. Of `/run`, so that a
+/// file of its own, read by [`RESTARTER`]'s and [`REBOOT`]'s conditions and
+/// by [`RESTARTER`] itself. Of `/run`, so that a
 /// reason lasts the boot it was left in and no longer.
 pub const RESTART: &str = "/run/atomos-update-restart";
 

@@ -288,6 +288,8 @@ clap_complete = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
+# The moment a version is published, its deadline counted from (M9.63).
+jiff = { workspace = true }
 # `atomos doctor --json`: the answer's envelope, the command's own, around
 # what atomos-hardware says of the machine (decision 0099).
 serde = { features = ["derive"], workspace = true }
