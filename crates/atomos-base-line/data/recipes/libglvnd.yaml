@@ -60,6 +60,9 @@ build:
         value: "false"
         verified_in: ["meson_options.txt:51-56", "src/meson.build:42-44"]
         reason: {row: M24.17}
+inputs:
+  - run: ninja
+    verified_in: ["meson.build:24-28"]
 profile:
   # Tuning row (M24.55): meson's release configuration, the plan's
   # buildtype release; basebuildplan section 5.2 names no measurement for

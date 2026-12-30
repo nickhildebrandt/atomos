@@ -28,7 +28,9 @@
 //! as the System Monitor and the tests read it (§5d rule 28); the ticks its
 //! processors spent, `/proc/stat`, read by their one reader
 //! ([`processor_ticks`]), which `atomos test` and the CI's driver share;
-//! and secret
+//! the cores a process may use, counted once for the CI's driver and the
+//! engine's job server ([`machine`]), and the GNU make jobserver a process
+//! is handed, as its environment names it ([`jobserver`]); and secret
 //! memory, which the kernel itself does not map, with the size of a page
 //! ([`memory`]) -- beneath atomos-secret as well, which keeps every secret
 //! in it (decision 0156, its amendment of 2026-12-27); and the one
@@ -54,8 +56,10 @@
 pub mod control_group;
 mod errno;
 pub mod file;
+pub mod jobserver;
 pub mod limit;
 pub mod locked;
+pub mod machine;
 pub mod mapping;
 pub mod meminfo;
 pub mod memory;
