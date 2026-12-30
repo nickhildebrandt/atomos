@@ -22,7 +22,7 @@ use atomos_syscall_process::replacement::{self, Existing, Name};
 use atomos_update::manifest::{Declared, Held, Manifest};
 use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey};
 
-use common::{PHRASE, Workspace, opened, run, run_as, says_whole};
+use common::{PHRASE, Workspace, moved, opened, run, run_as, says_whole};
 
 /// A project made by `atomos init` in a directory of this test's own,
 /// administered by `ada`, whose key is the test's, with its recovery key in
@@ -695,11 +695,6 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
         ],
         "not the project's recovery key",
     );
-}
-
-/// `from` moved to `to`, where nothing is.
-fn moved(from: &Path, to: &Path) {
-    replacement::moved(Name::path(from), Name::path(to), Existing::Refused).expect("moved");
 }
 
 #[test]

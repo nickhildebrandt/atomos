@@ -23,6 +23,13 @@ use atomos_testkit::network_namespace::Resolver;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
+/// `from` moved to `to`, where nothing is: a name moved by its moved
+/// (§5d rule 52).
+pub(crate) fn moved(from: &Path, to: &Path) {
+    use atomos_syscall_process::replacement::{self, Existing, Name};
+    replacement::moved(Name::path(from), Name::path(to), Existing::Refused).expect("moved");
+}
+
 /// The resolvers of the network of a target's own whose program asks the
 /// resolvers its configuration names (CONTRIBUTING §5d rule 33,
 /// `atomos_testkit::network_namespace`): those the documentation's and the

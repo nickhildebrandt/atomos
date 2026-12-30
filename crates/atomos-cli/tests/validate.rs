@@ -872,7 +872,7 @@ fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_fil
         assert!(
             whole.contains(
                 "atomos.project.keys/ca-root.crt is not the one certificate the build writes of \
-                 the internal CA's root"
+                 the project's CA root"
             ) && whole.contains("`atomos key rotate ca-root`"),
             "{arguments:?}: {whole}"
         );

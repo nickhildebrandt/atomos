@@ -1645,7 +1645,10 @@ mod tests {
             .extended_key_usage()
             .expect("it decodes")
             .expect("it has the extension");
-        let named: Vec<Nid> = purposes.iter().map(|purpose| purpose.nid()).collect();
+        let named: Vec<Nid> = purposes
+            .iter()
+            .map(super::super::asn1::Asn1ObjectRef::nid)
+            .collect();
         assert_eq!(named, [Nid::SERVER_AUTH, Nid::CLIENT_AUTH]);
         assert!(crate::error::ErrorStack::get().errors().is_empty());
     }

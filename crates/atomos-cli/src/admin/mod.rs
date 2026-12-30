@@ -1688,6 +1688,7 @@ mod tests {
 
     #[test]
     fn every_kind_of_entry_is_said_with_how_it_is_made_anew() {
+        use atomos_vault::compartment::Compartment;
         // As the project's machines derive them, whatever their entries are
         // called.
         let derived = |command: Option<&str>| ("a key".to_owned(), command.map(str::to_owned));
@@ -1731,7 +1732,6 @@ mod tests {
                 && stale.contains("`atomos vault delete wireguard_old`"),
             "{stale}"
         );
-        use atomos_vault::compartment::Compartment;
         assert!(
             super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
                 .contains("gw's own vault and the passphrase it opens with")
@@ -1752,7 +1752,10 @@ mod tests {
         let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
         let mut vault = atomos_vault::project::Vault::create(&[key.public().expect("public")])
             .expect("a vault");
-        assert!(super::rows_to_rotate(&vault, &rotations).is_empty());
+        assert_eq!(
+            super::rows_to_rotate(&vault, &rotations),
+            Vec::<[String; 2]>::new()
+        );
         let mut body = atomos_vault::compartment::Body::default();
         body.put("passphrase", b"p").expect("put");
         vault

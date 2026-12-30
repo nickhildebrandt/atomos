@@ -1652,6 +1652,24 @@ mod tests {
         users
     }
 
+    /// The project of `example` copied into a directory of the test's own,
+    /// with a vault of its own anchored to it, and the key that opens it.
+    fn an_example_s_vault(example: &Path) -> (tempfile::TempDir, std::path::PathBuf, PrivateKey) {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-derived-example-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        copied(example, at.path());
+        let project = at.path().join(atomos_config::project::FILE);
+        let key = PrivateKey::generate().expect("a key");
+        let mut vault = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+        vault
+            .anchored(&crate::vault::anchor_now(&project).expect("an anchor"))
+            .expect("anchored");
+        crate::vault::write_project(&crate::vault::beside(&project), &vault).expect("written");
+        (at, project, key)
+    }
+
     #[test]
     fn every_example_machine_s_vault_holds_intermediates_for_nts_alone_and_never_the_root() {
         // Technique: exhaustive over the example projects (C-DOCS-2's
@@ -1670,19 +1688,7 @@ mod tests {
             .collect::<Vec<_>>();
         names.sort();
         for example in names {
-            let at = tempfile::Builder::new()
-                .prefix("atomos-derived-example-")
-                .tempdir()
-                .expect("a directory of the test's own");
-            copied(&example, at.path());
-            let project = at.path().join(atomos_config::project::FILE);
-            let key = PrivateKey::generate().expect("a key");
-            let mut vault =
-                project::Vault::create(&[key.public().expect("public")]).expect("a vault");
-            vault
-                .anchored(&crate::vault::anchor_now(&project).expect("an anchor"))
-                .expect("anchored");
-            crate::vault::write_project(&crate::vault::beside(&project), &vault).expect("written");
+            let (_at, project, key) = an_example_s_vault(&example);
             let asking = Asking::holding(key.clone());
             let read = crate::reading::resolution(&project).unwrap_or_else(|error| {
                 panic!(
