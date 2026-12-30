@@ -212,12 +212,17 @@ impl Pin {
 }
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 4] = [
+pub const SETTINGS: [&str; 5] = [
     "subordinate-ids",
     "pipewire-session",
     "perf-events",
     "dirty-ceiling",
+    "ptrace-scope",
 ];
+
+/// Yama's scope of `ptrace(2)`, which the setting `ptrace-scope` sets to 1
+/// on a gate host: a process traces its descendants alone.
+const PTRACE_SCOPE: &str = "/proc/sys/kernel/yama/ptrace_scope";
 
 /// The one row of memory the list may name: the room for the biggest single
 /// guest a tier boots beside what the host keeps
@@ -602,6 +607,9 @@ pub struct Host {
     /// What `/proc/sys/vm/dirty_bytes` and
     /// `/proc/sys/vm/dirty_background_bytes` say, in that order.
     pub writeback: [String; 2],
+    /// What Yama's `/proc/sys/kernel/yama/ptrace_scope` says: empty where
+    /// the kernel has no Yama.
+    pub ptrace_scope: String,
     /// What [`MEMORY`]'s files say, in their order: what the host keeps
     /// beside its guests is read from them.
     pub memory: [String; 4],
@@ -680,6 +688,7 @@ impl Host {
                 .map(|runtime| PathBuf::from(runtime).join(SESSION_DAEMON_SOCKET))
                 .filter(|socket| listening(&text(UNIX_SOCKETS), socket)),
             writeback: WRITEBACK.map(|file| text(file).trim().to_owned()),
+            ptrace_scope: text(PTRACE_SCOPE).trim().to_owned(),
             memory: MEMORY.map(text),
             page: atomos_syscall_process::memory::page_size()
                 .ok()
@@ -852,6 +861,10 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
         // ceiling and where writing begins: neither a share of the memory
         // that falls with it as a tier's guests fill the host.
         Kind::Setting if tool.name == "dirty-ceiling" => unbounded_writeback(host),
+        // A gate host's runs trace their own descendants alone: the verdict
+        // of a run is the exit of its runner, which no process the run
+        // starts may steer (attack-r14-1).
+        Kind::Setting if tool.name == "ptrace-scope" => wide_ptrace(host),
         // perf-events: a setting of measurements done by hand, which no
         // stage asks for (`by-hand`).
         Kind::Setting => None,
@@ -937,6 +950,29 @@ fn short_of_memory(host: &Host) -> Option<String> {
             room::gibibytes(kept.working),
         )
     })
+}
+
+/// What `host` says where it is a gate host whose processes may trace
+/// more than their own descendants (the setting `ptrace-scope`): Yama's
+/// scope below 1, or no Yama to read; none for another machine.
+fn wide_ptrace(host: &Host) -> Option<String> {
+    if !host.gate_host
+        || host
+            .ptrace_scope
+            .parse::<u8>()
+            .is_ok_and(|scope| scope >= 1)
+    {
+        return None;
+    }
+    let said = if host.ptrace_scope.is_empty() {
+        format!("{PTRACE_SCOPE} cannot be read: the kernel has no Yama")
+    } else {
+        format!("{PTRACE_SCOPE} says {:?}", host.ptrace_scope)
+    };
+    Some(format!(
+        "this machine is a gate host (its group {GATE_HOST_GROUP}), and a process of a run may \
+         trace another than its own descendants: {said}"
+    ))
 }
 
 /// What `host` says where it bounds the data waiting to be written back by
