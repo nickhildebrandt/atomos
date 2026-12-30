@@ -169,6 +169,119 @@ fn vale_is_installed_at_the_version_the_list_pins() {
     assert_eq!(row.version.as_deref(), Some(pinned));
 }
 
+/// Verifies: REQ-CI-676. Technique: syntax. Oracle: specification -- the
+/// root's script builds `ProVerif` at the version the list's row pins, from
+/// its maker's HTTPS address, held to a SHA-256 of 64 hexadecimal digits:
+/// fetched, then checked, the script ended where the check fails, and only
+/// then unpacked, built and installed, in that order.
+#[test]
+fn proverif_is_built_at_the_version_the_list_pins_and_held_to_its_digest() {
+    let script = std::fs::read_to_string(HOST_SETUP).expect("read");
+    let assigned = |name: &str| {
+        script
+            .lines()
+            .find_map(|line| line.trim().strip_prefix(&format!("{name}=")))
+            .unwrap_or_else(|| panic!("ci/host-setup.sh assigns {name}"))
+            .to_owned()
+    };
+    let row = listed()
+        .into_iter()
+        .find(|tool| tool.name == "proverif")
+        .expect("proverif is listed");
+    assert_eq!(row.kind, Kind::Program);
+    assert_eq!(
+        row.version.as_deref(),
+        Some(assigned("proverif_version").as_str())
+    );
+    let digest = assigned("proverif_sha256");
+    assert!(
+        digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()),
+        "{digest}"
+    );
+    assert_eq!(
+        assigned("proverif_url"),
+        "\"https://bblanche.gitlabpages.inria.fr/proverif/proverif${proverif_version}.tar.gz\""
+    );
+    let block = script
+        .split_once("if named proverif; then")
+        .and_then(|(_, after)| after.split_once("\nfi\n"))
+        .map(|(block, _)| block)
+        .expect("ci/host-setup.sh has a block for the row proverif");
+    let steps = [
+        "-- curl ",
+        "| sha256sum --check --status; then",
+        "exit 1",
+        "-- tar --extract",
+        "-- ./build -nointeract",
+        "install -D --mode 0755",
+    ];
+    // Each step found after the one before it: the order of the steps.
+    let mut after = 0;
+    for step in steps {
+        let found = block[after..]
+            .find(step)
+            .unwrap_or_else(|| panic!("the block runs {step:?} after its step before"));
+        after += found + step.len();
+    }
+}
+
+/// Verifies: REQ-CI-676. Technique: syntax. Oracle: specification -- each
+/// program the root's script installs by a block of its own (`if named
+/// <row>; then`) is named where the list's header and the page say what
+/// that script installs, and in the row of `curl`, which fetches it.
+#[test]
+fn every_program_the_root_s_script_installs_is_named_where_the_list_and_the_page_say_so() {
+    let script = std::fs::read_to_string(HOST_SETUP).expect("read");
+    let list = std::fs::read_to_string(LIST).expect("read");
+    let page = std::fs::read_to_string(PAGE).expect("read");
+    // The words between `from` and the first `to` after it, of `text`,
+    // lower-cased.
+    let between = |text: &str, from: &str, to: &str| {
+        let (_, after) = text
+            .split_once(from)
+            .unwrap_or_else(|| panic!("{from:?} is said"));
+        let (said, _) = after
+            .split_once(to)
+            .unwrap_or_else(|| panic!("{to:?} follows {from:?}"));
+        said.replace(['#', '\n'], " ").to_lowercase()
+    };
+    let header = between(&list, "installs what it lacks --", "as root");
+    let setup = between(&page, "installs what the machine lacks", "as root");
+    let rows = listed();
+    let curl = rows
+        .iter()
+        .find(|tool| tool.name == "curl")
+        .expect("curl is listed")
+        .why
+        .to_lowercase();
+    let installed: Vec<&Tool> = rows
+        .iter()
+        .filter(|tool| {
+            tool.kind == Kind::Program && script.contains(&format!("if named {}; then", tool.name))
+        })
+        .collect();
+    assert_eq!(
+        installed
+            .iter()
+            .map(|tool| tool.name.as_str())
+            .collect::<Vec<_>>(),
+        ["vale", "proverif"]
+    );
+    for tool in installed {
+        for (where_said, said) in [
+            ("the list's header", &header),
+            ("the page", &setup),
+            ("the row curl", &curl),
+        ] {
+            assert!(
+                said.contains(&tool.name),
+                "{where_said} does not name {}: {said}",
+                tool.name
+            );
+        }
+    }
+}
+
 #[test]
 fn the_root_s_script_installs_the_list_s_packages_and_no_list_of_its_own() {
     let script = std::fs::read_to_string(HOST_SETUP).expect("read");
@@ -179,7 +292,9 @@ fn the_root_s_script_installs_the_list_s_packages_and_no_list_of_its_own() {
     // No package of the list is installed by a command of the script's own:
     // no line outside its comments names one, but as what the script asks
     // of it -- whether it is a row named (`named`), or installed
-    // (`installed`, dpkg's word).
+    // (`installed`, dpkg's word) -- or as a program it runs as the person
+    // (`runuser -u "$who" -- curl`, ProVerif's fetch), which uses the
+    // package and installs nothing.
     let words: Vec<&str> = script
         .lines()
         .filter(|line| !line.trim_start().starts_with('#'))
@@ -192,6 +307,7 @@ fn the_root_s_script_installs_the_list_s_packages_and_no_list_of_its_own() {
         at.checked_sub(1)
             .and_then(|before| words.get(before))
             .is_some_and(|before| ["named", "installed"].contains(before))
+            || (at >= 4 && words[at - 4..at] == ["runuser", "-u", "\"$who\"", "--"])
     };
     for tool in listed().iter().filter(|tool| tool.kind == Kind::Package) {
         let named = words
