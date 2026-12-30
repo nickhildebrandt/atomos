@@ -66,6 +66,10 @@ pub struct Judgement {
     /// The failed tests that are the base's red, each said with its
     /// evidence: said and counted, the job failed all the same.
     pub foreign: Vec<String>,
+    /// Each program the run never started, by its names, its test none:
+    /// none of its tests ran, so none passed or failed
+    /// ([`super::Verdict::not_started`]).
+    pub not_started: Vec<Failed>,
 }
 
 /// A test whose failure fails its job, by its names alone: what a reader
@@ -82,6 +86,15 @@ pub struct Failed {
     /// Its name, as libtest says it (`---- <test> stdout ----`); none for
     /// a program that failed naming no test.
     pub test: Option<String>,
+}
+
+impl Failed {
+    /// Its program as a reader names it: its package and its program,
+    /// `-` for a package the log does not say.
+    #[must_use]
+    pub fn program_named(&self) -> String {
+        format!("{} {}", self.krate.as_deref().unwrap_or("-"), self.program)
+    }
 }
 
 /// What the judging was asked.
@@ -255,6 +268,7 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
         quarantined: verdict.quarantined.clone(),
         failed: verdict.failed(),
         foreign: verdict.foreign.clone(),
+        not_started: verdict.not_started.clone(),
     })
     .map_err(std::io::Error::other)
     .and_then(|bytes| std::fs::write(path, bytes))
@@ -388,9 +402,23 @@ fn said(verdict: &Verdict, unhonoured: Option<&str>) -> String {
         .collect();
     let based = asked.iter().fold(0.0, |took, test| took + test.based_for);
     let mut lines = vec![format!(
-        "the job's tests judged: {} named, {} run again in {took:.1} s (decision 0259 \u{a7}9){}{}",
+        "the job's tests judged: {} named, {} run again in {took:.1} s (decision 0259 \u{a7}9){}{}{}",
         verdict.tests.len(),
         again.len(),
+        if verdict.not_started.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; {} program(s) not started, none of their tests passed or failed: {}",
+                verdict.not_started.len(),
+                verdict
+                    .not_started
+                    .iter()
+                    .map(Failed::program_named)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        },
         verdict
             .quarantined
             .as_ref()
@@ -765,6 +793,7 @@ echo 'test closes ... ok'
                     quarantined: None,
                     found: true,
                     foreign: Vec::new(),
+                    not_started: Vec::new(),
                 },
                 None
             ),
@@ -781,6 +810,7 @@ echo 'test closes ... ok'
                     quarantined: None,
                     found: false,
                     foreign: Vec::new(),
+                    not_started: Vec::new(),
                 },
                 None
             ),
@@ -810,6 +840,7 @@ echo 'test closes ... ok'
                     test: Some("closes".to_owned()),
                 }],
                 foreign: Vec::new(),
+                not_started: Vec::new(),
             })
         );
     }
@@ -862,7 +893,52 @@ exit 101
             .expect("written");
         assert_eq!(
             text,
-            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes"}],"foreign":[]}"#
+            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes"}],"foreign":[],"not_started":[]}"#
+        );
+    }
+
+    /// Verifies: REQ-CI-6193. Technique: scenario through the task -- a
+    /// stage cut at a bound while a program waited behind a long one, never
+    /// started. Oracle: the rule that a test not run is neither passed nor
+    /// failed -- the verdict file and the judging's line name the program
+    /// as not started, by its crate and program, and no test of it.
+    #[test]
+    fn a_program_the_run_never_started_is_said_as_not_started() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(&root).expect("made");
+        let program = directory.path().join("window-0123456789abcdef");
+        atomos_testkit::executable::write(&program, BROKEN, 0o755);
+        let run = failed_run(directory.path(), &program, "");
+        std::fs::write(
+            run.join("affected-legacy.log"),
+            format!(
+                "     Running /w/deps/model-01\ntest every_rule ... ok\n\nDEADLINE: tests was ended with the steps run beside it, past their bound of 3600 s together: no program of it was running then; 1 of its 2 program(s) not started\n     Running {program}\n(not started: the run was ended first)\n  FAIL  tests ran past a bound\n  1 finding(s) in stage affected\n",
+                program = program.display()
+            ),
+        )
+        .expect("written");
+        let (status, written) = task(&root, &run);
+        assert_eq!(status, format!("{:?}", ExitCode::SUCCESS));
+        let written = written.expect("written");
+        let not_started = [Failed {
+            krate: Some("atomos-files".to_owned()),
+            program: "window".to_owned(),
+            test: None,
+        }];
+        assert_eq!(written.not_started, not_started);
+        assert!(written.failed.is_empty(), "{:?}", written.failed);
+        let verdict = Verdict {
+            tests: Vec::new(),
+            quarantined: None,
+            found: true,
+            foreign: Vec::new(),
+            not_started: not_started.to_vec(),
+        };
+        assert_eq!(
+            super::said(&verdict, None),
+            "the job's tests judged: 0 named, 0 run again in 0.0 s (decision 0259 \u{a7}9); 1 \
+             program(s) not started, none of their tests passed or failed: atomos-files window"
         );
     }
 
@@ -896,6 +972,7 @@ exit 101
             quarantined: None,
             found: true,
             foreign: vec!["atomos-files window closes: the base's".to_owned()],
+            not_started: Vec::new(),
         };
         assert_eq!(
             super::said(&verdict, None),

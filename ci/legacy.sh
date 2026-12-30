@@ -5519,6 +5519,12 @@ stage_coverage() {
     check_property_names || return
     coverage_skips
     local -a without_properties=("${COVERAGE_SKIPS[@]}")
+    # A model check's exhaustive exploration and its drawn schedules run a
+    # share of their cases here, on one thread: what coverage needs of them
+    # is the lines they reach, and the build's counters, which every thread
+    # adds to, make each thread more a cost than a help (measurement 0537).
+    # Every other stage of tests runs every case.
+    note "a model check runs a drawn share of its cases here, on one thread, the first case each planted fault fails kept (atomos_testkit::simulation, COVERAGE_SHARE); every other stage of tests runs every case"
 
     # One build and one run of the fixed tests, its lines exported. A test
     # that fails fails the measurement, and is said by name rather than as a
