@@ -284,3 +284,8 @@ crates/atomos-migrate/src/executor/course.rs	a unit's stage derived from the pla
 crates/atomos-migrate/src/executor/mod.rs	the executor's step, wait, halt and release for every unit, each effect fenced by the plan and the lease (M16.7)
 crates/atomos-migrate/src/contract/decision.rs	the consequence each kind of a rollout's wait ends with, declared once (M16.7)
 crates/atomos-migrate/src/contract/effect.rs	the one judgement of a fenced effect's plan, lease and precondition every store makes (M16.7)
+
+# A router pair's takeover (decision 0151): which member holds the pair's
+# addresses, decided on the partner's life signs -- a mistake leaves both
+# members active or neither, silently.
+crates/atomos-vrrp/src/router.rs	Which member of a router pair holds its addresses, decided on the partner's life signs (RFC 9568's state machine, decision 0151): a silent mistake makes both members active, or neither
