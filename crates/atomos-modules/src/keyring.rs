@@ -163,7 +163,9 @@ impl Legacy for Keyring {
         // Where the TPM opens it, decision 0065's barrier, one file of one
         // writer: laid by the SSH step where the host key is sealed too.
         if way == Unlock::Tpm && !config.seals_its_host_key() {
-            libraries = libraries.with(BARRIER_INPUT, "laid here");
+            // With where the halt its failure makes says why.
+            libraries =
+                systemd::Halted::carried(libraries.with(BARRIER_INPUT, "laid here"), config);
         }
         let mut steps = vec![libraries];
         // Its units, for the way the vault opens at boot.
@@ -173,6 +175,7 @@ impl Legacy for Keyring {
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
         let keyboard = config.keyboard.value.as_str();
+        let halted = systemd::Halted::of(config);
         let mut units = systemd::Failed::carried(
             Step::new(
                 ID,
@@ -197,6 +200,11 @@ impl Legacy for Keyring {
         if let Some(pool) = early {
             units = units.with(EARLY_POOL, pool);
         }
+        // Where a unit of its halts the machine -- the early key's, the
+        // barrier before the pools --, with where the halt says why.
+        if halts(early, device_vault) {
+            units = systemd::Halted::carried(units, config);
+        }
         // The layout a person types the passphrase in, which the question
         // names.
         if way == Unlock::Passphrase {
@@ -204,7 +212,7 @@ impl Legacy for Keyring {
                 .declared("keyboard", at(&config.keyboard))
                 .with(KEYBOARD, keyboard);
         }
-        for service in services(way, device_vault, early, failed, keyboard) {
+        for service in services(way, device_vault, early, halted, failed, keyboard) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -255,6 +263,12 @@ impl Legacy for Keyring {
             _ => None,
         };
         let early = step.inputs.get(EARLY_POOL).map(String::as_str);
+        // Read where a unit of its halts the machine; elsewhere none says it.
+        let halted = if halts(early, device_vault) {
+            systemd::Halted::declared(step)?
+        } else {
+            systemd::Halted::OnItsConsoles
+        };
         let failed = systemd::Failed::declared(step)?;
         let keyboard = match (way, step.inputs.get(KEYBOARD)) {
             (Unlock::Passphrase, Some(keyboard)) => keyboard.as_str(),
@@ -268,7 +282,7 @@ impl Legacy for Keyring {
             }
             (Unlock::Hypervisor | Unlock::Tpm, _) => "",
         };
-        for service in services(way, device_vault, early, failed, keyboard) {
+        for service in services(way, device_vault, early, halted, failed, keyboard) {
             systemd::install(build.image, ID, &service)?;
         }
         if way == Unlock::Passphrase {
@@ -354,6 +368,14 @@ const SERIAL_AGENT: &str = atomos_config::expectations::SERIAL_PASSWORD_AGENT;
 /// login, and stops the console's as it starts.
 const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
+/// Whether a unit of the keyring's halts the machine as it fails: the early
+/// key's, where the first pool -- `early` -- is encrypted, and the barrier
+/// before the pools, on a machine with a pool -- `device_vault`, where the
+/// device vault is kept (roadmap M4.60).
+fn halts(early: Option<&str>, device_vault: Option<&str>) -> bool {
+    early.is_some() || device_vault.is_some()
+}
+
 /// The units that run the keyring for a vault that opens `way`: the
 /// keyring's, keeping the device vault where it is kept -- on the pool
 /// `device_vault` -- with the unit that tells the keyring what that pool's
@@ -362,9 +384,10 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 /// the first pool -- `early` -- is encrypted, and wherever the TPM opens the
 /// vault, which then opens its seal, before any pool is read, and hands the
 /// keyring the unlock key (REQ-VAULT-117); the barrier before the pools, on a
-/// machine with a pool (roadmap M4.60); and the serial line's password agent,
-/// where a person types the passphrase -- in the layout `keyboard`, which the
-/// question names.
+/// machine with a pool (roadmap M4.60); each unit of them whose failure
+/// halts the machine with where the halt says why, as `halted` says; and the
+/// serial line's password agent, where a person types the passphrase -- in
+/// the layout `keyboard`, which the question names.
 ///
 /// None of the vault's own units starts in atomos Setup, which runs no
 /// keyring and no vault (decision 0260 point 4), nor the early unit, a unit
@@ -382,6 +405,7 @@ fn services(
     way: Unlock,
     device_vault: Option<&str>,
     early: Option<&str>,
+    halted: systemd::Halted,
     failed: systemd::Failed,
     keyboard: &str,
 ) -> Vec<Service> {
@@ -396,10 +420,10 @@ fn services(
         service.conditions.push(systemd::outside_setup());
     }
     if early.is_some() || way == Unlock::Tpm {
-        services.push(early_unit(way, early, keyboard));
+        services.push(early_unit(way, early, keyboard, halted));
     }
     if device_vault.is_some() {
-        services.push(barrier(way));
+        services.push(barrier(way, halted));
     }
     if way == Unlock::Passphrase {
         services.push(serial_agent());
@@ -810,8 +834,9 @@ fn gated(service: &mut Service) {
 /// encrypted or not. On the passphrase's and the hypervisor's ways nothing
 /// of the vault is sealed to the moment, and it starts once its pool is
 /// imported: a pool that is not there asks nobody for a passphrase, nor
-/// holds a key for nothing.
-fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str) -> Service {
+/// holds a key for nothing. Where an early key is derived its failure halts
+/// the machine, which says why as `halted` says.
+fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str, halted: systemd::Halted) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut arguments = asking_under(way, keyboard);
     arguments.extend(["early", way.word()]);
@@ -876,6 +901,8 @@ fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str) -> Service {
     // vault's mount --, the encrypted journal's among them, whose key this
     // unit gave before: nothing of the early key is cut short so.
     service.bound_to = vec![KEYRING_UNIT.to_owned()];
+    // Where its failure halts the machine, where the halt says why.
+    service.halted = pool.map(|_| halted);
     service
 }
 
@@ -908,8 +935,9 @@ fn early_unit(way: Unlock, pool: Option<&str>, keyboard: &str) -> Service {
 /// fails this unit. Where systemd's stub did not measure the image there is
 /// no moment to end (`ConditionSecurity=measured-uki`, as the service's
 /// socket has). Root's ([`Root::Barrier`]): the service answers root alone.
-/// Never in atomos Setup, where no pool is read.
-fn barrier(way: Unlock) -> Service {
+/// Never in atomos Setup, where no pool is read. Its failure halts the
+/// machine, which says why as `halted` says (decision 0269 point 3).
+fn barrier(way: Unlock, halted: systemd::Halted) -> Service {
     // The method's parameters as one JSON object, written by the one JSON
     // (decision 0007 as amended): `{"pcr":11,"text":"atomos-pools"}`.
     let extension = atomos_json::json!({"pcr": 11, "text": POOLS_PHASE}).to_string();
@@ -957,6 +985,8 @@ fn barrier(way: Unlock) -> Service {
         ("ConditionSecurity".to_owned(), "measured-uki".to_owned()),
         systemd::outside_setup(),
     ];
+    // Its failure halts the machine, which says why as `halted` says.
+    service.halted = Some(halted);
     service
 }
 
@@ -1104,8 +1134,19 @@ mod tests {
             for (holder, case) in [
                 (keyring(way, false, LAYOUT), Root::Vault),
                 (keyring(way, true, LAYOUT), Root::Vault),
-                (early_unit(way, Some("data"), LAYOUT), Root::EarlyKey),
-                (early_unit(way, None, LAYOUT), Root::EarlyKey),
+                (
+                    early_unit(
+                        way,
+                        Some("data"),
+                        LAYOUT,
+                        crate::systemd::Halted::OnItsConsoles,
+                    ),
+                    Root::EarlyKey,
+                ),
+                (
+                    early_unit(way, None, LAYOUT, crate::systemd::Halted::OnItsConsoles),
+                    Root::EarlyKey,
+                ),
             ] {
                 let own = shown(&holder.program);
                 assert!(
@@ -1125,12 +1166,13 @@ mod tests {
         assert_eq!(held(Root::EarlyKey, Unlock::Tpm), policy);
     }
 
-    /// The units `services(way, device_vault, early, failed, LAYOUT)` names -- the
+    /// The units `services(way, device_vault, early, halted, failed, LAYOUT)` names -- the
     /// device vault, where it is kept, on the pool `data` -- installed
     /// into an empty image, and the serial line's agent's path unit where a
     /// person types the passphrase, as the step writes them: the vault's
     /// gate failing said, as on a machine no administrator signs versions
-    /// for, unless `falls_back`.
+    /// for, unless `falls_back`; the early key's halt said on the machine's
+    /// consoles, as on a machine without a desktop.
     fn installed_failing(
         way: Unlock,
         device_vault: bool,
@@ -1143,7 +1185,14 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, device_vault.then_some("data"), early, failed, LAYOUT) {
+        for service in services(
+            way,
+            device_vault.then_some("data"),
+            early,
+            crate::systemd::Halted::OnItsConsoles,
+            failed,
+            LAYOUT,
+        ) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -2122,7 +2171,12 @@ mod tests {
                 "{way:?}"
             );
         }
-        assert_eq!(barrier(Unlock::Tpm).program.name, "atomos-pcrphase-pools");
+        assert_eq!(
+            barrier(Unlock::Tpm, crate::systemd::Halted::OnItsConsoles)
+                .program
+                .name,
+            "atomos-pcrphase-pools"
+        );
     }
 
     /// Requirement: Q-499, roadmap M7.34 and the coordinator's ruling of
