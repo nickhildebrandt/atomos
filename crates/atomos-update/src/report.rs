@@ -17,6 +17,7 @@
 //! minimum 2026-12-13
 //! admission none
 //! rejoin none
+//! pending 20261220t1200z deadline none
 //! ```
 //!
 //! The project and the machine the image was built for, which the
@@ -33,7 +34,12 @@
 //! version written stands, and its look once it started again (roadmap
 //! M5.244, [`Admission`], [`Rejoin`]) -- `none` on a machine of no cluster,
 //! and what the cluster said after a word such as `held` one quoted value
-//! (`Foreign::quoted`), which reads back whole.
+//! (`Foreign::quoted`), which reads back whole;
+//! and the version written and not yet run (M9.63) -- `pending none` where
+//! there is none -- with the deadline its manifest signs ([`Pending`]):
+//! `none` for a version not marked security-critical, whose restart waits
+//! for a person in front of the machine or an inhibitor as long as they
+//! hold it ([`crate::restart`]).
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -45,6 +51,8 @@ use std::fmt::Write as _;
 
 use atomos_terminal_text::{Foreign, unquoted};
 use atomos_vault::administrator::Day;
+
+use crate::deadline::Deadline;
 
 /// The report's first line: what it is, by its name alone -- no number of
 /// a form, as none is written before 1.0 (Q-535).
@@ -234,6 +242,44 @@ pub struct Report {
     /// How its look once it started again stands, on a server of a
     /// cluster.
     pub rejoin: Rejoin,
+    /// The version written and not yet run: none where there is none.
+    pub pending: Option<Pending>,
+}
+
+/// A version written and not yet run (M9.63).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    /// The version.
+    pub version: String,
+    /// When it must be running, as its manifest signs it: none for a
+    /// version not marked security-critical.
+    pub deadline: Option<Deadline>,
+}
+
+impl Pending {
+    /// Its line's value: `<version> deadline <moment>|none`.
+    fn text(&self) -> String {
+        format!(
+            "{} deadline {}",
+            self.version,
+            crate::deadline::said(self.deadline)
+        )
+    }
+
+    /// The value `text` says, written as [`Pending::text`] writes it.
+    fn read(text: &str) -> Option<Self> {
+        let words: Vec<&str> = text.split(' ').collect();
+        let [version, "deadline", deadline] = words.as_slice() else {
+            return None;
+        };
+        if !atomos_update_interface::is_version(version) {
+            return None;
+        }
+        Some(Self {
+            version: (*version).to_owned(),
+            deadline: crate::deadline::read(deadline)?,
+        })
+    }
 }
 
 impl Report {
@@ -256,6 +302,13 @@ impl Report {
         );
         let _ = writeln!(text, "admission {}", self.admission.value());
         let _ = writeln!(text, "rejoin {}", self.rejoin.value());
+        let _ = writeln!(
+            text,
+            "pending {}",
+            self.pending
+                .as_ref()
+                .map_or_else(|| "none".to_owned(), Pending::text)
+        );
         text
     }
 
@@ -368,7 +421,17 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
          short>`",
     )?;
     let rejoin = Rejoin::read(rejoin).ok_or(refused)?;
-    if lines.len() > 9 {
+    let (pending, refused) = line(
+        10,
+        "pending",
+        "the version written and not yet run, `pending none` or `pending <version> deadline \
+         <moment>|none`",
+    )?;
+    let pending = match pending {
+        "none" => None,
+        written => Some(Pending::read(written).ok_or(refused)?),
+    };
+    if lines.len() > 10 {
         return Err(Error::Longer);
     }
     Ok(Report {
@@ -380,12 +443,14 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
         minimum,
         admission,
         rejoin,
+        pending,
     })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Admission, Boot, Error, FIRST_LINE, Rejoin, Report, read};
+    use super::{Admission, Boot, Error, FIRST_LINE, Pending, Rejoin, Report, read};
+    use crate::deadline::Deadline;
 
     fn report() -> Report {
         Report {
@@ -397,6 +462,17 @@ mod tests {
             minimum: Some("2026-12-13".parse().expect("a day")),
             admission: Admission::None,
             rejoin: Rejoin::None,
+            pending: None,
+        }
+    }
+
+    /// A version written, marked security-critical.
+    fn pending() -> Pending {
+        Pending {
+            version: "20261220t1200z".to_owned(),
+            deadline: Some(Deadline {
+                at: jiff::Timestamp::constant(1_798_372_800, 0),
+            }),
         }
     }
 
@@ -407,7 +483,8 @@ mod tests {
             written,
             format!(
                 "atomos-report\nproject office\nmachine gw\nversion 20261213t1200z\n\
-                 root-hash {}\nboot good\nminimum 2026-12-13\nadmission none\nrejoin none\n",
+                 root-hash {}\nboot good\nminimum 2026-12-13\nadmission none\nrejoin none\n\
+                 pending none\n",
                 "ab".repeat(32)
             )
         );
@@ -419,7 +496,9 @@ mod tests {
         };
         let text = unsettled.text();
         assert!(
-            text.ends_with("boot on-trial\nminimum unread\nadmission none\nrejoin none\n"),
+            text.ends_with(
+                "boot on-trial\nminimum unread\nadmission none\nrejoin none\npending none\n"
+            ),
             "{text}"
         );
         assert_eq!(read(text.as_bytes()), Ok(unsettled));
@@ -520,6 +599,71 @@ mod tests {
     }
 
     #[test]
+    fn a_version_written_and_not_yet_run_is_said_with_its_deadline_or_none() {
+        // Requirement: M9.63 reading 5 -- the pending version and its
+        // deadline in the machine's report. Technique: equivalence
+        // partitioning over the class -- a deadline, none -- read back;
+        // oracle: the line's one way of being written.
+        let critical = Report {
+            pending: Some(pending()),
+            ..report()
+        };
+        let text = critical.text();
+        assert!(
+            text.ends_with("pending 20261220t1200z deadline 20261227t1200z\n"),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(critical));
+        let unhurried = Report {
+            pending: Some(Pending {
+                deadline: None,
+                ..pending()
+            }),
+            ..report()
+        };
+        let text = unhurried.text();
+        assert!(
+            text.ends_with("pending 20261220t1200z deadline none\n"),
+            "{text}"
+        );
+        assert_eq!(read(text.as_bytes()), Ok(unhurried));
+    }
+
+    #[test]
+    fn a_pending_version_is_read_only_in_its_one_way_of_being_written() {
+        // Technique: equivalence partitioning over the ways a value of the
+        // line is not the one spelling; oracle: the line's grammar.
+        let written = Report {
+            pending: Some(pending()),
+            ..report()
+        }
+        .text();
+        let refused = |from: &str, to: &str| {
+            let changed = written.replacen(from, to, 1);
+            assert_ne!(changed, written, "{from:?} is in the report");
+            read(changed.as_bytes()).expect_err("refused")
+        };
+        for (from, to) in [
+            ("pending 20261220t1200z", "pending yesterday"),
+            ("deadline 20261227t1200z", "deadline 2026-12-27"),
+            ("20261227t1200z", "20261227t1200z ordinary"),
+            ("20261227t1200z", "None"),
+            ("20261227t1200z", "20261227t1200z restarts session"),
+            (" deadline", " deadlines"),
+        ] {
+            assert_eq!(
+                refused(from, to),
+                Error::Line {
+                    line: 10,
+                    expected: "the version written and not yet run, `pending none` or `pending \
+                               <version> deadline <moment>|none`"
+                },
+                "{to}"
+            );
+        }
+    }
+
+    #[test]
     fn the_next_hop_waits_for_its_version_marked_good() {
         assert!(report().settled_on("20261213t1200z"));
         assert!(!report().settled_on("20261214t1200z"));
@@ -554,6 +698,8 @@ mod tests {
         assert_eq!(refused("2026-12-13\n", "2026-12-13"), 7);
         assert_eq!(refused("admission none", "admission no"), 8);
         assert_eq!(refused("rejoin none", "rejoin whole again"), 9);
+        assert_eq!(refused("pending none", "pending nothing"), 10);
+        assert_eq!(refused("pending none\n", "pending none"), 10);
         let said = read(format!("{written}more\n").as_bytes()).expect_err("longer");
         assert_eq!(said, Error::Longer);
         assert_eq!(
