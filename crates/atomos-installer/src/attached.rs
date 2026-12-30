@@ -17,6 +17,16 @@
 //! deadline, said before it is waited for, has passed ([`found`]). Watched
 //! as files, never on udev's netlink group: a program of root's opens no
 //! socket of any family but a local one its case argues (CONTRIBUTING 12b).
+//!
+//! A serial no disk has by then is refused in one sentence, the one atomos
+//! Setup and `atomos install` both say (`unattached`): with the place in
+//! the settings file that names it -- its line and column, as the
+//! settings' one reader places it -- and every disk attached that udev
+//! names by a serial, each by the one description of a disk, its serial
+//! and size among it, and whether it could be meant: free to be written
+//! over, as the admission's own exclusive open finds it, named for another
+//! serial, or in use -- what a person corrects a mistyped serial by
+//! (realuse-r4-3).
 
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
@@ -27,7 +37,9 @@ use atomos_output::Output;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 
+use crate::device::Holding;
 use crate::error::{Error, Said as _};
+use crate::installation::Settings;
 use crate::serial::Sources;
 
 /// Where the kernel puts a node for each device it finds.
@@ -109,18 +121,42 @@ impl Records for Udev {
 /// each time a wait needs one.
 pub type Watch<'w> = dyn FnMut() -> Result<Box<dyn Records>, Error> + 'w;
 
-/// The disk of each of `serials` attached, as `sources` find it
-/// ([`crate::serial::found`]): found at once, or once the kernel or udev
+/// What asks whether something holds a disk: the admission's exclusive
+/// open ([`crate::device::holding`]), or a test's stand-in for the
+/// kernel's answer.
+pub type Asking<'a> = dyn Fn(&Path) -> Holding + 'a;
+
+/// What an installation looks for among the disks attached: the serials
+/// of its settings no disk was named for, the settings that name them,
+/// and the disks the front end named for the others (`atomos install
+/// --disk <serial>=<path>`).
+#[derive(Debug, Clone, Copy)]
+pub struct Wanted<'a> {
+    /// The settings that name the disks: where they were read, and their
+    /// text, which places each serial.
+    pub settings: Settings<'a>,
+    /// The serials looked for.
+    pub serials: &'a [&'a str],
+    /// The disks named for the settings' other serials, each by the path
+    /// the front end named it at.
+    pub named: &'a BTreeMap<String, PathBuf>,
+}
+
+/// The disk of each serial `wanted` looks for attached, as `sources` find
+/// it ([`crate::serial::found`]): found at once, or once the kernel or udev
 /// reports a block device that is it -- `waiting` said once, before the
 /// first wait, which `watching` sees, for `within` at most.
 ///
 /// # Errors
 ///
 /// A serial two disks have; a serial no disk has once `within` has
-/// passed; what cannot be read or waited for.
+/// passed, said with where the settings name it and every disk attached,
+/// each as `holding` finds whether something holds it -- the admission's
+/// exclusive open, [`crate::device::holding`] (`unattached`); what cannot
+/// be read or waited for.
 pub fn found(
-    sources: &Sources<'_>,
-    serials: &[&str],
+    (sources, holding): (&Sources<'_>, &Asking<'_>),
+    wanted: &Wanted<'_>,
     (within, watching): (Duration, &mut Watch<'_>),
     waiting: &mut dyn FnMut(&[&str]) -> Result<(), Error>,
     output: &Output,
@@ -130,7 +166,7 @@ pub fn found(
     loop {
         let mut found = BTreeMap::new();
         let mut missing = Vec::new();
-        for serial in serials {
+        for serial in wanted.serials {
             match crate::serial::found(serial, sources)? {
                 Some(disk) => {
                     found.insert((*serial).to_owned(), disk);
@@ -163,15 +199,169 @@ pub fn found(
             continue;
         };
         if left.is_zero() {
-            return Err(Error::new(format!(
-                "no disk attached has the serial {}, as udev's links name a disk by its serial \
-                 ({}), and none was attached within {} s: nothing has been written",
-                missing.join(", "),
-                sources.by_id.display(),
-                within.as_secs()
-            )));
+            return Err(unattached(
+                (wanted, &missing),
+                (&found, sources, holding),
+                within,
+            ));
         }
         seen.waited(left)?;
+    }
+}
+
+/// The refusal of the serials `missing` that `wanted` looks for, which no
+/// disk attached has once `within` has passed: one sentence, whichever
+/// front end installs. It says each serial with the place the settings
+/// name it at (`placed`), that nothing has been written, and every disk
+/// attached that a link of udev's in `sources` names by a serial
+/// ([`crate::serial::linked`]), each as a person is told of a disk
+/// (`Offered`) and in one of four kinds: free to be written over, as
+/// `holding` finds -- the disks that could be meant, with the step to
+/// take; named for another serial, `found` or by the front end; in use,
+/// which no installation writes over -- the medium atomos Setup runs
+/// from, the system `atomos install` runs on, a disk under LUKS, a RAID or
+/// a ZFS pool; or not opened, with why. Where udev's links cannot be read,
+/// the serials and their places are said all the same, and why the disks
+/// are not.
+fn unattached(
+    (wanted, missing): (&Wanted<'_>, &[&str]),
+    (found, sources, holding): (&BTreeMap<String, PathBuf>, &Sources<'_>, &Asking<'_>),
+    within: Duration,
+) -> Error {
+    let serials: Vec<String> = missing
+        .iter()
+        .map(|serial| format!("{serial} (at {})", placed(wanted.settings, serial)))
+        .collect();
+    let said = format!(
+        "no disk attached has the serial{} {}, as udev's links name a disk by its serial ({}), \
+         and none was attached within {} s: nothing has been written",
+        if missing.len() == 1 { "" } else { "s" },
+        serials.join(", "),
+        sources.by_id.display(),
+        within.as_secs()
+    );
+    let linked = match crate::serial::linked(sources) {
+        Ok(linked) => linked,
+        Err(error) => {
+            return Error::because(
+                format!("{said} -- and which disks are attached cannot be said"),
+                error,
+            );
+        }
+    };
+    // Each disk once, by the serial the front end named or found it for.
+    let taken: Vec<(PathBuf, &str)> = wanted
+        .named
+        .iter()
+        .filter_map(|(serial, disk)| Some((disk.canonicalize().ok()?, serial.as_str())))
+        .chain(
+            found
+                .iter()
+                .map(|(serial, disk)| (disk.clone(), serial.as_str())),
+        )
+        .collect();
+    let (mut free, mut named, mut held, mut unopened) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (disk, links) in linked {
+        let sys = crate::serial::kernel_directory(&disk, sources);
+        if let Some((_, serial)) = taken.iter().find(|(taken, _)| *taken == disk) {
+            let offered = Offered::read(disk, links, sys.as_deref());
+            named.push(format!("{offered}, the disk of {serial}"));
+            continue;
+        }
+        let holds = holding(&disk);
+        let offered = Offered::read(disk, links, sys.as_deref());
+        match holds {
+            Holding::Free => free.push(offered.to_string()),
+            Holding::Held => held.push(offered.to_string()),
+            Holding::Unopened(why) => {
+                unopened.push(format!("{offered}, which could not be opened ({why})"));
+            }
+        }
+    }
+    let attached = match free.as_slice() {
+        [] => "no disk attached that udev names by a serial is free to be written over".to_owned(),
+        [one] => format!(
+            "the one disk attached that udev names by a serial and that is free to be written \
+             over is {one}: if it is the disk meant, correct the serial in the settings to its \
+             own"
+        ),
+        more => format!(
+            "the {} disks attached that udev names by a serial and that are free to be written \
+             over are {}: where one is the disk meant, correct the serial in the settings to its \
+             own",
+            more.len(),
+            more.join("; ")
+        ),
+    };
+    let others = [
+        ("named for another serial of the settings", named),
+        ("in use, and so never written over", held),
+        ("not opened, and so not known to be free", unopened),
+    ]
+    .into_iter()
+    .filter(|(_, disks)| !disks.is_empty())
+    .map(|(kind, disks)| format!("; {kind}: {}", disks.join("; ")))
+    .collect::<Vec<_>>()
+    .concat();
+    Error::new(format!("{said} -- {attached}{others}"))
+}
+
+/// Where `settings` name the disk `serial`: their file, and the line and
+/// column of the serial in it ([`atomos_settings::Settings::disk_written_at`])
+/// -- `path:line:column`, as a refusal of the settings names a place in
+/// them ([`crate::installation::settings_parsed`]) -- or the file alone
+/// where the text does not place it.
+fn placed(settings: Settings<'_>, serial: &str) -> String {
+    atomos_settings::Settings::disk_written_at(settings.text, serial).map_or_else(
+        || settings.at.display().to_string(),
+        |(line, column)| format!("{}:{line}:{column}", settings.at.display()),
+    )
+}
+
+/// A disk attached that a refusal offers as one the settings could mean:
+/// its path; the kernel's name and the one description of a disk
+/// ([`crate::device::told`]) -- what it is, its size and its serial --
+/// with whether that names it by a serial of its own; and udev's links by
+/// a serial that lead to it, said where the description shows no serial of
+/// the disk's own (a disk behind a USB bridge that udev asks itself) or
+/// cannot be read (a file standing for a disk).
+#[derive(Debug)]
+struct Offered {
+    /// Where the links lead.
+    path: PathBuf,
+    /// The kernel's name and the one description, and whether it shows the
+    /// disk's own serial: none where its directory cannot be read.
+    told: Option<(String, bool)>,
+    /// The names of udev's links by a serial that lead to it.
+    links: Vec<String>,
+}
+
+impl Offered {
+    /// The disk at `path`, which udev's links `links` name by a serial,
+    /// read in its directory of the kernel's, `sys`.
+    fn read(path: PathBuf, links: Vec<String>, sys: Option<&Path>) -> Self {
+        let told = sys.and_then(|sys| {
+            let read = atomos_hardware::disk::one(Path::new("/"), sys).ok()?;
+            let own = matches!(read.identity, atomos_hardware::disk::Identity::Serial(_));
+            Some((
+                crate::device::told(&read.name, &crate::device::said(&read, sys)),
+                own,
+            ))
+        });
+        Self { path, told, links }
+    }
+}
+
+impl std::fmt::Display for Offered {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let path = self.path.display();
+        let links = self.links.join(", ");
+        match &self.told {
+            Some((told, true)) => write!(formatter, "{path} ({told})"),
+            Some((told, false)) => write!(formatter, "{path} ({told}), which udev names {links}"),
+            None => write!(formatter, "{path}, which udev names {links}"),
+        }
     }
 }
 
@@ -183,8 +373,10 @@ mod tests {
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{RECORDED_WITHIN, Records, found};
+    use super::{Asking, RECORDED_WITHIN, Records, Wanted, found};
+    use crate::device::Holding;
     use crate::error::Error;
+    use crate::installation::Settings;
     use crate::serial::Sources;
 
     /// The disk `name` under `root`'s `/dev`, a file, and where `link` is
@@ -237,12 +429,20 @@ mod tests {
             devices: &devices,
         };
         let sda = disk(&root, "sda", Some("ata-CT250_S1"));
+        // Each disk a file here, which the admission's exclusive open opens.
+        let holding = &crate::device::holding;
+        let none = BTreeMap::new();
+        let wanted = |serials: &'static [&'static str]| Wanted {
+            settings: settings(),
+            serials,
+            named: &none,
+        };
         let output = atomos_output::Output::new(false);
         let mut watched = 0;
         let mut waited_for: Vec<String> = Vec::new();
         let at_once = found(
-            &sources,
-            &["S1"],
+            (&sources, holding),
+            &wanted(&["S1"]),
             (RECORDED_WITHIN, &mut || unreachable_watch()),
             &mut |_| unreachable_waiting(),
             &output,
@@ -250,8 +450,8 @@ mod tests {
         .expect("found at once");
         assert_eq!(at_once, BTreeMap::from([("S1".to_owned(), sda)]));
         let late = found(
-            &sources,
-            &["S1", "S2"],
+            (&sources, holding),
+            &wanted(&["S1", "S2"]),
             (RECORDED_WITHIN, &mut || {
                 watched += 1;
                 Ok(Box::new(Attaching {
@@ -275,8 +475,8 @@ mod tests {
             (1, &["S2".to_owned()][..])
         );
         let never = found(
-            &sources,
-            &["S3"],
+            (&sources, holding),
+            &wanted(&["S3"]),
             (Duration::ZERO, &mut || {
                 Ok(Box::new(Attaching {
                     root: root.clone(),
@@ -287,18 +487,32 @@ mod tests {
             &output,
         )
         .expect_err("never attached");
+        // Where the settings name it, and the two disks attached, neither
+        // of which the kernel describes here: each by udev's links.
         assert_eq!(
             atomos_error::said(&never),
             format!(
-                "no disk attached has the serial S3, as udev's links name a disk by its serial \
-                 ({}), and none was attached within 0 s: nothing has been written",
-                by_id.display()
+                "no disk attached has the serial S3 (at /settings.yml:4:21), as udev's links name \
+                 a disk by its serial ({}), and none was attached within 0 s: nothing has been \
+                 written -- the 2 disks attached that udev names by a serial and that are free \
+                 to be written over are {}, which udev names ata-CT250_S1; {}, which udev names \
+                 usb-Vendor_Stick_S2-0:0: where one is the disk meant, correct the serial in the \
+                 settings to its own",
+                by_id.display(),
+                root.join("dev/sda")
+                    .canonicalize()
+                    .expect("there")
+                    .display(),
+                root.join("dev/sdb")
+                    .canonicalize()
+                    .expect("there")
+                    .display()
             )
         );
         disk(&root, "sdc", Some("virtio-S1"));
         let two = found(
-            &sources,
-            &["S1"],
+            (&sources, holding),
+            &wanted(&["S1"]),
             (RECORDED_WITHIN, &mut || unreachable_watch()),
             &mut |_| unreachable_waiting(),
             &output,
@@ -345,8 +559,12 @@ mod tests {
             devices: &devices,
         };
         let refused = found(
-            &sources,
-            &["ZC1A2B3C"],
+            (&sources, &crate::device::holding),
+            &Wanted {
+                settings: settings(),
+                serials: &["ZC1A2B3C"],
+                named: &BTreeMap::new(),
+            },
             (RECORDED_WITHIN, &mut || unreachable_watch()),
             &mut |_| unreachable_waiting(),
             &atomos_output::Output::new(false),
@@ -361,6 +579,296 @@ mod tests {
         );
         assert!(crate::serial::renamed("5000c50015ea71ac", &sources).is_none());
         assert!(crate::serial::renamed("ZC1A2B3D", &sources).is_none());
+    }
+
+    /// The settings the tests install by: a machine's pool on the disks S1,
+    /// S2 and S3, the line that names them the fourth.
+    fn settings() -> Settings<'static> {
+        Settings {
+            at: Path::new("/settings.yml"),
+            text: "hostname: box\npools:\n  - pool: data\n    disks: [S1, S2, S3]\n",
+        }
+    }
+
+    /// A virtio disk `name`, of the kernel's `numbers`, whose serial is
+    /// `serial` where it shows one, attached under `root` as Linux 6.12
+    /// and udev lay one out: its directory of a gibibyte under
+    /// `sys/devices`, the kernel's link to it by its numbers in
+    /// `sys/dev/block`, its node in `/dev` and udev's link `link` to it:
+    /// the node.
+    fn virtio(
+        root: &Path,
+        (name, numbers): (&str, &str),
+        serial: Option<&str>,
+        link: &str,
+    ) -> PathBuf {
+        let device = root
+            .join("sys/devices/pci0000:00/0000:00:05.0")
+            .join(format!("virtio-{name}"));
+        let block = device.join("block").join(name);
+        std::fs::create_dir_all(&block).expect("made");
+        std::fs::create_dir_all(root.join("sys/bus/virtio")).expect("made");
+        std::fs::create_dir_all(root.join("sys/dev/block")).expect("made");
+        std::os::unix::fs::symlink(root.join("sys/bus/virtio"), device.join("subsystem"))
+            .expect("a link");
+        std::fs::write(device.join("vendor"), b"0x1af4\n").expect("written");
+        std::fs::write(block.join("size"), b"2097152\n").expect("written");
+        std::fs::write(block.join("removable"), b"0\n").expect("written");
+        std::fs::write(block.join("dev"), format!("{numbers}\n")).expect("written");
+        if let Some(serial) = serial {
+            std::fs::write(block.join("serial"), format!("{serial}\n")).expect("written");
+        }
+        std::os::unix::fs::symlink(&device, block.join("device")).expect("a link");
+        std::os::unix::fs::symlink(&block, root.join("sys/dev/block").join(numbers))
+            .expect("a link");
+        disk(root, name, Some(link))
+    }
+
+    /// What `serials` of the settings `written` are refused with, the
+    /// disks `named` for others, where the disks attached under `root` are
+    /// all there will be, each held as `holding` says.
+    fn refused(
+        root: &Path,
+        written: &str,
+        (serials, named): (&[&str], &BTreeMap<String, PathBuf>),
+        holding: &Asking<'_>,
+    ) -> String {
+        let (by_id, devices) = (
+            root.join(crate::serial::BY_ID.trim_start_matches('/')),
+            root.join("sys/dev/block"),
+        );
+        let refused = found(
+            (
+                &Sources {
+                    by_id: &by_id,
+                    devices: &devices,
+                },
+                holding,
+            ),
+            &Wanted {
+                settings: Settings {
+                    at: Path::new("/media/settings.yml"),
+                    text: written,
+                },
+                serials,
+                named,
+            },
+            (Duration::ZERO, &mut || {
+                Ok(Box::new(Attaching {
+                    root: root.to_path_buf(),
+                    disk: None,
+                }))
+            }),
+            &mut |_| Ok(()),
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("never attached");
+        atomos_error::said(&refused)
+    }
+
+    /// Verifies: M8.64. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_serial_no_disk_has_is_refused_with_its_line_and_every_disk_attached_by_its_kind() {
+        // Requirement: a mistyped serial is refused naming where the
+        // settings name it and every disk attached, its serial and its size
+        // by the one description of a disk, each as free to be written
+        // over, named for another serial, in use or not opened -- one
+        // sentence for atomos Setup and `atomos install` (setupserials;
+        // realuse-r4-3; the coordinator's ruling on its review, 1 (a)).
+        // Technique: partition over the disks attached -- none; one free,
+        // another serial named; one found for another serial; two missing
+        // beside a disk held and one not opened, one disk named by a link
+        // alone; one named for another serial by the front end. Oracle: the
+        // sentence written out, the columns counted by hand; whether a disk
+        // is held stands in for the kernel's answer, which the QEMU cases
+        // ask of it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let settings = |serials: &str| {
+            format!("hostname: box\npools:\n  - pool: data\n    disks: [{serials}]\n")
+        };
+        let none = BTreeMap::new();
+        let free = |_: &Path| Holding::Free;
+        let wait = "as udev's links name a disk by its serial";
+        let by_id = root.join("dev/disk/by-id");
+        // None attached: udev has made no link by a serial.
+        assert_eq!(
+            refused(
+                root,
+                &settings("FAMILY-NVME-2"),
+                (&["FAMILY-NVME-2"], &none),
+                &free
+            ),
+            format!(
+                "no disk attached has the serial FAMILY-NVME-2 (at /media/settings.yml:4:13), \
+                 {wait} ({}), and none was attached within 0 s: nothing has been written -- no \
+                 disk attached that udev names by a serial is free to be written over",
+                by_id.display()
+            )
+        );
+        // One attached, another named: both serials, the line, the size.
+        let vda = virtio(
+            root,
+            ("vda", "252:0"),
+            Some("FAMILY-NVME-1"),
+            "virtio-FAMILY-NVME-1",
+        );
+        let one = format!("{} (vda: 1.0 GiB, serial FAMILY-NVME-1)", vda.display());
+        assert_eq!(
+            refused(
+                root,
+                &settings("FAMILY-NVME-2"),
+                (&["FAMILY-NVME-2"], &none),
+                &free
+            ),
+            format!(
+                "no disk attached has the serial FAMILY-NVME-2 (at /media/settings.yml:4:13), \
+                 {wait} ({}), and none was attached within 0 s: nothing has been written -- the \
+                 one disk attached that udev names by a serial and that is free to be written \
+                 over is {one}: if it is the disk meant, correct the serial in the settings to \
+                 its own",
+                by_id.display()
+            )
+        );
+        // That disk found for another serial: said as that serial's.
+        assert_eq!(
+            refused(
+                root,
+                &settings("FAMILY-NVME-1, S9"),
+                (&["FAMILY-NVME-1", "S9"], &none),
+                &free
+            ),
+            format!(
+                "no disk attached has the serial S9 (at /media/settings.yml:4:28), {wait} ({}), \
+                 and none was attached within 0 s: nothing has been written -- no disk attached \
+                 that udev names by a serial is free to be written over; named for another \
+                 serial of the settings: {one}, the disk of FAMILY-NVME-1",
+                by_id.display()
+            )
+        );
+    }
+
+    /// Verifies: M8.64. Technique: partition. Oracle: specification.
+    #[test]
+    fn serials_no_disk_has_are_refused_beside_disks_held_not_opened_and_named_by_a_link() {
+        // Requirement: as above -- a disk held is said in use, one not
+        // opened with why, one without a serial of its own by udev's link,
+        // and one the front end named for another serial as that serial's
+        // (setupserials review, findings 1 (a) and 2 (a)). Technique:
+        // partition over the kinds a disk not found is said as. Oracle: the
+        // sentence written out, the columns counted by hand; whether a disk
+        // is held stands in for the kernel's answer, which the QEMU cases
+        // ask of it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let settings = |serials: &str| {
+            format!("hostname: box\npools:\n  - pool: data\n    disks: [{serials}]\n")
+        };
+        let none = BTreeMap::new();
+        let wait = "as udev's links name a disk by its serial";
+        let by_id = root.join("dev/disk/by-id");
+        let vda = virtio(
+            root,
+            ("vda", "252:0"),
+            Some("FAMILY-NVME-1"),
+            "virtio-FAMILY-NVME-1",
+        );
+        let one = format!("{} (vda: 1.0 GiB, serial FAMILY-NVME-1)", vda.display());
+        // Two missing; a second disk, whose kernel shows no serial of its
+        // own -- a disk behind a USB bridge udev asks itself -- told by the
+        // link that names it; a third held -- a partition of it mounted, a
+        // LUKS or a pool over it -- and a fourth that could not be opened;
+        // a serial the text does not place, by the file alone.
+        let vdb = virtio(root, ("vdb", "252:16"), None, "usb-ASMT_2115_S7-0:0");
+        let vdc = virtio(root, ("vdc", "252:32"), Some("STICK-1"), "virtio-STICK-1");
+        let vdd = virtio(root, ("vdd", "252:48"), Some("LOCKED-1"), "virtio-LOCKED-1");
+        let holding = |disk: &Path| {
+            if disk == vdc {
+                Holding::Held
+            } else if disk == vdd {
+                Holding::Unopened("Permission denied (os error 13)".to_owned())
+            } else {
+                Holding::Free
+            }
+        };
+        assert_eq!(
+            refused(root, &settings("S8"), (&["S8", "S9"], &none), &holding),
+            format!(
+                "no disk attached has the serials S8 (at /media/settings.yml:4:13), S9 (at \
+                 /media/settings.yml), {wait} ({}), and none was attached within 0 s: nothing has \
+                 been written -- the 2 disks attached that udev names by a serial and that are \
+                 free to be written over are {one}; {} (vdb: 1.0 GiB), which udev names \
+                 usb-ASMT_2115_S7-0:0: where one is the disk meant, correct the serial in the \
+                 settings to its own; in use, and so never written over: {} (vdc: 1.0 GiB, serial \
+                 STICK-1); not opened, and so not known to be free: {} (vdd: 1.0 GiB, serial \
+                 LOCKED-1), which could not be opened (Permission denied (os error 13))",
+                by_id.display(),
+                vdb.display(),
+                vdc.display(),
+                vdd.display()
+            )
+        );
+        // The second disk named for S8 by the front end, by a link to it:
+        // said as S8's, never offered for S9.
+        let named = BTreeMap::from([("S8".to_owned(), by_id.join("usb-ASMT_2115_S7-0:0"))]);
+        let said = refused(root, &settings("S8, S9"), (&["S9"], &named), &holding);
+        assert!(
+            said.starts_with(&format!(
+                "no disk attached has the serial S9 (at /media/settings.yml:4:17), {wait} ({}), \
+                 and none was attached within 0 s: nothing has been written -- the one disk \
+                 attached that udev names by a serial and that is free to be written over is \
+                 {one}: if it is the disk meant, correct the serial in the settings to its own; \
+                 named for another serial of the settings: {} (vdb: 1.0 GiB), which udev names \
+                 usb-ASMT_2115_S7-0:0, the disk of S8; in use",
+                by_id.display(),
+                vdb.display()
+            )),
+            "{said}"
+        );
+    }
+
+    /// Verifies: M8.64. Technique: example. Oracle: specification.
+    #[test]
+    fn a_refusal_whose_disks_cannot_be_read_still_says_each_serial_and_its_line() {
+        // Requirement: the missing serial and its place are what a person
+        // corrects the settings by, so they are said even where udev's links
+        // cannot be read to say the disks (setupserials review, finding 3).
+        // Technique: example, the links' directory a file. Oracle: the
+        // sentence, and the system's error beneath it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let by_id = directory.path().join("by-id");
+        std::fs::write(&by_id, b"").expect("a file where the links would be");
+        let refused = super::unattached(
+            (
+                &Wanted {
+                    settings: settings(),
+                    serials: &["S3"],
+                    named: &BTreeMap::new(),
+                },
+                &["S3"],
+            ),
+            (
+                &BTreeMap::new(),
+                &Sources {
+                    by_id: &by_id,
+                    devices: directory.path(),
+                },
+                &crate::device::holding,
+            ),
+            Duration::ZERO,
+        );
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(&format!(
+                "no disk attached has the serial S3 (at /settings.yml:4:21), as udev's links name \
+                 a disk by its serial ({}), and none was attached within 0 s: nothing has been \
+                 written -- and which disks are attached cannot be said: {} cannot be read, so \
+                 no disk is found by its serial",
+                by_id.display(),
+                by_id.display()
+            )),
+            "{said}"
+        );
     }
 
     /// What a search that finds every disk at once never asks for.
@@ -423,6 +931,98 @@ mod tests {
             atomos_error::said(&missing).contains("udev's links by serial"),
             "{}",
             atomos_error::said(&missing)
+        );
+    }
+
+    /// The variable the pooled machine hands the disks in by, a space
+    /// between: udev's link by a serial to a disk of a ZFS pool imported
+    /// there, then one to a disk beside it that holds nothing anybody keeps
+    /// (atomos-cli's QEMU case, `installer_s_refusal_held_where_zfs_is`).
+    const POOLED: &str = "ATOMOS_INSTALLER_POOLED";
+
+    /// Verifies: M8.64. Technique: example. Oracle: observation.
+    #[test]
+    fn a_disk_of_an_imported_pool_is_said_in_use_and_one_beside_it_free() {
+        // Requirement: the refusal of a serial no disk has offers only a
+        // disk the admission would write over, as the admission's exclusive
+        // open finds it -- a disk under a ZFS pool, whose device file
+        // systems in the mount table never name, said in use (setupserials
+        // review, finding 1; the coordinator's ruling, 1 (a): QEMU case "an
+        // atomos pool"). Technique: example, on the pooled machine, where
+        // `/dev/zfs` is: a pool imported on one disk handed, the other
+        // free. Oracle: observation -- the kernel's own answer, said in the
+        // sentence. Where no disks are handed, ZFS is not here to be asked:
+        // the test returns at once once it held that `/dev/zfs` is not
+        // there either -- or it fails, saying how to hand them.
+        let Some(handed) = std::env::var_os(POOLED) else {
+            assert!(
+                !Path::new("/dev/zfs").exists(),
+                "this machine has ZFS: hand udev's link to a disk of a pool imported here and \
+                 one to a disk beside it that is free, a space between, in {POOLED}"
+            );
+            return;
+        };
+        let handed = handed.to_string_lossy().into_owned();
+        let (pooled, beside) = handed
+            .split_once(' ')
+            .expect("two links handed, a space between");
+        let at = |link: &str| {
+            let disk = Path::new(link)
+                .canonicalize()
+                .expect("a disk the link leads to");
+            let serial = link
+                .rsplit_once("virtio-")
+                .map(|(_, serial)| serial.to_owned())
+                .expect("a link by a virtio disk's serial");
+            (disk, serial)
+        };
+        let ((pooled, its), (beside, free)) = (at(pooled), at(beside));
+        let settings = Settings {
+            at: Path::new("/root/settings.yml"),
+            text: "hostname: box\npools:\n  - pool: data\n    disks: [MISTYPED-1]\n",
+        };
+        let refused = found(
+            (&Sources::this(), &crate::device::holding),
+            &Wanted {
+                settings,
+                serials: &["MISTYPED-1"],
+                named: &BTreeMap::new(),
+            },
+            (Duration::ZERO, &mut || {
+                Ok(Box::new(Attaching {
+                    root: PathBuf::from("/"),
+                    disk: None,
+                }))
+            }),
+            &mut |_| Ok(()),
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("never attached");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with(
+                "no disk attached has the serial MISTYPED-1 (at /root/settings.yml:4:13), as \
+                 udev's links name a disk by its serial (/dev/disk/by-id), and none was \
+                 attached within 0 s: nothing has been written -- "
+            ),
+            "{said}"
+        );
+        let in_use = "; in use, and so never written over: ";
+        assert!(said.contains(in_use), "no disk said in use: {said}");
+        let (offered, held) = said.split_once(in_use).unwrap_or_default();
+        // The pool's disk the one held; the disk beside it offered as free.
+        assert!(
+            held.starts_with(&format!("{} (", pooled.display()))
+                && held.contains(&format!("serial {its})"))
+                && !held.contains(';'),
+            "{said}"
+        );
+        assert!(
+            offered.contains("free to be written over")
+                && offered.contains(&format!("{} (", beside.display()))
+                && offered.contains(&format!("serial {free})"))
+                && !offered.contains(&format!("{} (", pooled.display())),
+            "{said}"
         );
     }
 }

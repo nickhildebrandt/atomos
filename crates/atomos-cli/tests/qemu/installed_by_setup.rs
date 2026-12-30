@@ -834,6 +834,66 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
     }
 }
 
+/// Verifies: M8.64. Technique: breaker. Oracle: observation.
+#[test]
+fn atomos_setup_refuses_a_serial_no_disk_has_naming_its_line_and_the_disk_attached() {
+    // realuse-r4-3 (setupserials): the medium chosen for `box`, whose
+    // settings name the disk TEST-DISK-1, beside a blank disk whose serial
+    // is TEST-DISK-2 -- a serial mistyped -- refuses once its wait has
+    // passed, saying where the settings name the serial and the disk that
+    // is attached by the one description of a disk, its serial and size
+    // among it, writes nothing and says the way out. Technique: breaker.
+    // Oracle: Setup's sentence as its journal says it on the console --
+    // the settings' place counted in the fixture (its line 13, the serial
+    // at column 13), on the medium's ESP where Setup reads them -- and the
+    // disk read back blank. Whether a person sees it on the screen is
+    // 01-consolepolicy's claim.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
+    let at = workspace();
+    let (project, medium, _) = medium(&at);
+    let keys = machine_keys(&project, "box");
+    let db = project_keys(&project.join(atomos_config::project::FILE));
+    let (overlay, entry, _) =
+        started_into_setup(&at, &medium, |tested| signed_with((&db, &keys), tested));
+    let target = at.join("target.raw");
+    std::fs::File::create(&target)
+        .and_then(|file| file.set_len(24 << 30))
+        .expect("a blank disk of twenty-four gibibytes");
+    let run = at.join("setup");
+    std::fs::create_dir_all(&run).expect("a directory for the start");
+    let machine = booted_into_setup(
+        &run,
+        (&db, &[]),
+        &entry,
+        vec![
+            booted_from(&overlay),
+            Disk {
+                serial: Some(serial_number("TEST-DISK-2")),
+                ..named_by_its_serial(&target, machine::Format::Raw)
+            },
+        ],
+    );
+    let said = the_way_out_last(&machine);
+    eprintln!("{said}");
+    for words in [
+        "no disk attached has the serial TEST-DISK-1 (at /efi/EFI/atomos/box/settings.yml:13:13), \
+         as udev's links name a disk by its serial (/dev/disk/by-id), and none was attached \
+         within 60 s: nothing has been written -- the one disk attached that udev names by a \
+         serial and that is free to be written over is /dev/sda (sda: QEMU HARDDISK, 24.0 GiB, \
+         serial TEST-DISK-2): if it is the disk meant, correct the serial in the settings to its \
+         own",
+        WAY_OUT,
+    ] {
+        assert!(said.contains(words), "{words:?} not said:\n{said}");
+    }
+    drop(machine);
+    assert!(blank(&target), "the disk was written");
+}
+
 #[test]
 fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out() {
     let _machines = qemu::declared(Machines::of(
