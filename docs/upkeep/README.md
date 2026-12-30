@@ -105,14 +105,14 @@ then made `manual` with a dated item (decision 0412 point 4). Every other
 item becomes a brief whose text is its kind's runbook with the record's
 points filled in, carried out by a lane and judged by the same gates as
 any change. The roll is the block autoroll, on the commands of the block
-devaudit (`cargo xtask component show` and `update`); until it lands
+devaudit (the commands `component show` and `update` it gives `cargo xtask`); until it lands
 every item is a brief.
 
 ## Where the clock judges
 
 A date is judged in one place for each kind of fact. Whether the pin of
 the Rust toolchain is current is judged where work lands (`cargo xtask
-fold check`) and in the release tier, never in a block's stages, whose
+validate fold`) and in the release tier, never in a block's stages, whose
 verdict must not change because the world did (CONTRIBUTING §2). The days
 of the CI's lists are judged today by C-LISTS-1 in stage 1, and a row of
 `ci/obsolete.tsv` past its day by the contract stage's job
@@ -167,7 +167,7 @@ queue holds until its condition).
 | a project's own `due` findings and upgrade path | projectdues |
 | how far behind the newest version, and since when, in every dashboard (roadmap M7.13) | dashboardpages |
 | how the supply chain of the ordinary dependencies is secured (D-20261227-2012-4) | dependencypolicy |
-| the commands the roll stands on, `cargo xtask component show` and `update` | devaudit |
+| the commands the roll stands on, `component show` and `update` of `cargo xtask` | devaudit |
 | a recipe's bump, its reverse closure and the emergency wave | patchpipeline (roadmap M24.12) |
 | the map of an adopted crate's upstream names | adoptedrecord |
 | the toolchain snapshot taking Rust's manifest only with its signature | snapshotsigned |

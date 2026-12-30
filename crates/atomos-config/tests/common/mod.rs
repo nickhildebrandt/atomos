@@ -70,7 +70,7 @@ pub(crate) fn pinned() -> PathBuf {
     root.filter(|root| root.join("usr/bin").is_dir())
         .unwrap_or_else(|| {
             panic!(
-                "{} names no root laid out: run `cargo xtask oracles lay` and name what it answers",
+                "{} names no root laid out: run `cargo xtask build oracles` and name what it answers",
                 atomos_testkit::oracle::ENVIRONMENT
             )
         })

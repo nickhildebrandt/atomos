@@ -124,7 +124,7 @@ fn judged_against(
     // change, read from Git's objects and judged by the rules over a
     // change, which share no reading with the rules over the tree: the job
     // takes the clock of the longer of the two, not of both.
-    // The rules' job is a process of its own (`cargo xtask job
+    // The rules' job is a process of its own (`cargo xtask __job
     // <stage>/rules`, `crate::plan::Work::is_own`), which ends as they do:
     // what they read -- every file's tokens and syntax tree -- is left to it
     // to give back whole, never freed a piece at a time, which cost the
@@ -705,13 +705,13 @@ mod tests {
     /// The registry of generated files, which C-GENERATED-1 reads: a row
     /// for each file of the browser's seam protocol [`linted`] holds.
     const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n\
-        crates/atomos-web-protocol/src/generated/\tcargo xtask generate web-protocol\t\
+        crates/atomos-web-protocol/src/generated/\tcargo xtask build generated web-protocol\t\
         crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's Rust\n\
-        engine/web/protocol/protocol.h\tcargo xtask generate web-protocol\t\
+        engine/web/protocol/protocol.h\tcargo xtask build generated web-protocol\t\
         crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
-        engine/web/protocol/protocol.cc\tcargo xtask generate web-protocol\t\
+        engine/web/protocol/protocol.cc\tcargo xtask build generated web-protocol\t\
         crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++\n\
-        engine/web/protocol/protocol_unittest.cc\tcargo xtask generate web-protocol\t\
+        engine/web/protocol/protocol_unittest.cc\tcargo xtask build generated web-protocol\t\
         crates/atomos-web-protocol/protocol.cddl\tthe seam protocol's C++ tests\n";
 
     /// The roadmap, its row M0.8 planned.
@@ -1005,7 +1005,7 @@ mod tests {
             shown.first().copied(),
             Some(
                 format!(
-                    "  FIX   cargo xtask fix {path} writes what these rules ask; the patch it \
+                    "  FIX   cargo xtask format {path} writes what these rules ask; the patch it \
                      writes, for git apply in the repository's root:"
                 )
                 .as_str()

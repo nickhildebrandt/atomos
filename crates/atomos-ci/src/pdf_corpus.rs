@@ -13,15 +13,16 @@
 //! 0515), while the bound the bytes give a lay at the slowest line the
 //! fetch scheduler waits out is near seven hours -- longer than
 //! the stage the network suite runs in may take. So the lay is a job of its
-//! own, as the acceptance tests' recipes are (`recipes warm`):
+//! own, as the acceptance tests' recipes are (`__recipes warm`), a hidden
+//! command of the driver's that the stage's script asks ([`PDF_CORPUS`]):
 //!
-//! - **`pdf-corpus readers`** says the workspace's crates whose tests read
+//! - **`__corpus list`** says the workspace's crates whose tests read
 //!   the corpus: those whose tests take `atomos-pdf-lab`, which pins it, as
 //!   Cargo says their manifests -- never a list -- one a line. Where Cargo
 //!   cannot be asked, it fails, saying why, and so does the stage.
-//! - **`pdf-corpus lay <history> <kept> [<tier>]`** lays the tier's files
+//! - **`__corpus lay HISTORY KEPT [TIER]`** lays the tier's files
 //!   into `pdf-corpus` in the target directory as Cargo states it, by
-//!   `cargo xtask pdf-lab lay`, within [`BOUNDS`]: the lay is told its
+//!   `cargo xtask setup corpus`, within [`BOUNDS`]: the lay is told its
 //!   share, so that where the line is slower than the job's deadline allows
 //!   it says where it stood, and the next run goes on where it stopped,
 //!   before the job is ended at the whole. What the lay says goes to the
@@ -35,16 +36,20 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Argument, Arity, Command, Invocation, Kind, Operand};
 use atomos_output::Output;
 
 use crate::deps::metadata;
+use crate::model::Tier;
 use crate::process::Program;
+use crate::task::grammar::TASK_EXITS;
+use crate::task::{Misread, operand, operands};
 
 /// The name the job's runs are kept under in its history.
 pub const NAME: &str = "pdf-corpus";
 
-/// The store's place in the target directory, where `cargo xtask pdf-lab
-/// lay` lays it by default too.
+/// The store's place in the target directory, where `cargo xtask setup
+/// corpus` lays it by default too.
 pub const STORE: &str = "pdf-corpus";
 
 /// The crate that pins the corpus: a crate whose tests take it reads it.
@@ -83,12 +88,97 @@ pub const BOUNDS: Bounds = Bounds {
     ending: Duration::from_mins(5),
 };
 
+/// `__corpus list`: the crates whose tests read the corpus.
+pub static READERS: Command = Command {
+    exits: TASK_EXITS,
+    ..Command::named(
+        "list",
+        "Name the workspace's crates whose tests read the PDF corpus",
+    )
+};
+
+/// `__corpus lay`: the tier's files laid before the tests that read
+/// them.
+pub static LAY: Command = Command {
+    operands: &[
+        Operand::new(
+            Argument::new("HISTORY", Kind::Path),
+            Arity::One,
+            "the history the job's time is kept in",
+        ),
+        Operand::new(
+            Argument::new("KEPT", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the tier the time is kept under",
+        ),
+        Operand::new(
+            Argument::choice::<Tier>("TIER"),
+            Arity::Optional,
+            "the tier whose files are laid: none lays the sample",
+        ),
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "lay",
+        "Lay the PDF corpus's files of a tier within the job's deadline",
+    )
+};
+
+/// `__corpus`: what the stage's script asks before the corpus gates.
+pub static PDF_CORPUS: Command = Command {
+    shown: false,
+    commands: &[&READERS, &LAY],
+    ..Command::named(
+        "__corpus",
+        "Name the PDF corpus's readers, and lay it before them",
+    )
+};
+
+/// What the job is asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Asked {
+    /// The crates whose tests read the corpus.
+    Readers,
+    /// The corpus laid.
+    Lay {
+        /// The history its time is written down in.
+        history: PathBuf,
+        /// The tier the time is kept under.
+        kept: String,
+        /// The tier whose files are laid: none lays the sample.
+        tier: Option<Tier>,
+    },
+}
+
+/// What the command line `invocation` asks of the job.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub fn asked(invocation: &Invocation) -> Result<Asked, Misread> {
+    if std::ptr::eq(invocation.command(), &raw const READERS) {
+        return Ok(Asked::Readers);
+    }
+    Ok(Asked::Lay {
+        history: operand(invocation, 0)?,
+        kept: operand(invocation, 1)?,
+        tier: operands(invocation, 2)?.into_iter().next(),
+    })
+}
+
+/// `cargo xtask __corpus list|lay`, as `invocation` asks, Cargo
+/// being `cargo`: what the process exits with.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    Ok(main(&asked(invocation)?, &Program::cargo(), output))
+}
+
 /// What the job could not do.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// It was asked for something else.
-    #[error("pdf-corpus takes `readers` or `lay <history> <kept> [<tier>]`")]
-    Usage,
     /// The working directory could not be read.
     #[error("the working directory could not be read")]
     Here(#[source] std::io::Error),
@@ -120,13 +210,13 @@ pub enum Error {
     Unkept(#[source] crate::history::Error),
 }
 
-/// `pdf-corpus readers` or `pdf-corpus lay <history> <kept> [<tier>]`,
-/// Cargo being `cargo`: what the process exits with.
-pub fn main(arguments: &[String], cargo: &Program, output: &Output) -> ExitCode {
+/// What `asked` asks of the repository the job runs in done, Cargo being
+/// `cargo`: what the process exits with.
+pub fn main(asked: &Asked, cargo: &Program, output: &Output) -> ExitCode {
     let done = std::env::current_dir()
         .map_err(Error::Here)
         .and_then(|here| crate::repository::root(&here).map_err(Error::Unplaced))
-        .and_then(|root| asked(arguments, (&root, cargo), output));
+        .and_then(|root| done(asked, (&root, cargo), output));
     match done {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -136,35 +226,33 @@ pub fn main(arguments: &[String], cargo: &Program, output: &Output) -> ExitCode 
     }
 }
 
-/// What `arguments` ask of the repository at `root`, done by `cargo`.
-fn asked(
-    arguments: &[String],
-    (root, cargo): (&Path, &Program),
-    output: &Output,
-) -> Result<(), Error> {
-    match arguments {
-        [verb] if verb == "readers" => {
+/// What `asked` asks of the repository at `root`, done by `cargo`.
+fn done(asked: &Asked, (root, cargo): (&Path, &Program), output: &Output) -> Result<(), Error> {
+    match asked {
+        Asked::Readers => {
             for reader in readers(root, cargo)? {
                 output.answer(&format!("{reader}\n"));
             }
             Ok(())
         }
-        [verb, history, kept, tier @ ..] if verb == "lay" && tier.len() <= 1 => {
-            let tier = tier.first().map(String::as_str);
+        Asked::Lay {
+            history,
+            kept,
+            tier,
+        } => {
             let into = laid(
                 &Setting {
                     root,
                     cargo,
-                    history: Path::new(history),
+                    history,
                     kept,
-                    tier,
+                    tier: *tier,
                 },
                 BOUNDS,
             )?;
             output.answer(&format!("{}\n", into.display()));
             Ok(())
         }
-        _ => Err(Error::Usage),
     }
 }
 
@@ -201,7 +289,7 @@ pub struct Setting<'a> {
     /// The tier the time is kept under.
     pub kept: &'a str,
     /// The tier whose files are laid: none lays the sample.
-    pub tier: Option<&'a str>,
+    pub tier: Option<Tier>,
 }
 
 /// The files of `setting`'s tier laid into [`STORE`] in the target
@@ -222,11 +310,16 @@ pub fn laid(setting: &Setting<'_>, bounds: Bounds) -> Result<PathBuf, Error> {
     let lay = setting
         .cargo
         .clone()
-        .args(["xtask", "pdf-lab", "lay", "--into"])
+        .args(["xtask", "setup", "corpus", "--into"])
         .arg(&into)
         .arg("--within")
         .arg(bounds.laying.as_secs().to_string())
-        .args(setting.tier.into_iter().flat_map(|tier| ["--tier", tier]))
+        .args(
+            setting
+                .tier
+                .into_iter()
+                .flat_map(|tier| ["--tier", tier.word()]),
+        )
         .env("CARGO_TARGET_DIR", &target)
         .current_dir(setting.root);
     let unrun = |source| Error::Unrun {
@@ -251,13 +344,37 @@ pub fn laid(setting: &Setting<'_>, bounds: Bounds) -> Result<PathBuf, Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::path::Path;
+    use std::path::PathBuf;
     use std::time::Duration;
 
+    use atomos_arguments::{Environment, Refusal};
     use atomos_output::Output;
 
-    use super::{BOUNDS, Bounds, Error, NAME, STORE, Setting, asked, laid, main, readers};
+    use super::{
+        Asked, BOUNDS, Bounds, Error, NAME, STORE, Setting, asked, done, laid, main, readers,
+    };
+    use crate::model::Tier;
     use crate::process::Program;
+
+    /// `line`'s words, the program's name left out, read by the driver's
+    /// tree: what the reader refuses, or what the job is asked.
+    fn read(line: &str) -> Result<Asked, Refusal> {
+        let words: Vec<OsString> = line.split(' ').map(OsString::from).collect();
+        match atomos_arguments::read(
+            &crate::task::grammar::PROGRAM,
+            &words,
+            &Environment::default(),
+        ) {
+            Ok(atomos_arguments::Asked::Run(invocation)) => Ok(asked(&invocation).expect(line)),
+            Ok(other) => panic!("{line}: {other:?}"),
+            Err(error) => {
+                assert_eq!(error.status, crate::task::USAGE, "{line}");
+                Err(error.refusal)
+            }
+        }
+    }
 
     /// A Cargo of the test's own in `directory`: asked `metadata`, it
     /// answers a workspace of three members whose target directory is
@@ -315,12 +432,12 @@ mod tests {
         let cargo = cargo(directory.path());
         assert_eq!(readers(directory.path(), &cargo).expect("said"), ["reads"]);
         let (output, kept) = Output::kept(false);
-        assert!(asked(&["readers".to_owned()], (directory.path(), &cargo), &output).is_ok());
+        assert!(done(&Asked::Readers, (directory.path(), &cargo), &output).is_ok());
         assert_eq!(kept.answered(), "reads\n");
         // Through the task, in the repository the tests run in.
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            main(&["readers".to_owned()], &cargo, &output),
+            main(&Asked::Readers, &cargo, &output),
             std::process::ExitCode::SUCCESS
         );
         assert_eq!(kept.answered(), "reads\n");
@@ -330,7 +447,7 @@ mod tests {
         // Through the task: it fails, saying why.
         let (output, kept) = Output::kept(false);
         assert_eq!(
-            main(&["readers".to_owned()], &cargo, &output),
+            main(&Asked::Readers, &cargo, &output),
             std::process::ExitCode::FAILURE
         );
         assert!(
@@ -353,9 +470,12 @@ mod tests {
         let history = directory.path().join("history.tsv");
         let target = directory.path().join("target");
         let (output, kept) = Output::kept(false);
-        let arguments =
-            ["lay", &history.display().to_string(), "release", "release"].map(str::to_owned);
-        asked(&arguments, (directory.path(), &cargo), &output).expect("laid");
+        let task = Asked::Lay {
+            history: history.clone(),
+            kept: "release".to_owned(),
+            tier: Some(Tier::Release),
+        };
+        done(&task, (directory.path(), &cargo), &output).expect("laid");
         assert_eq!(
             kept.answered(),
             format!("{}\n", target.join(STORE).display())
@@ -364,7 +484,7 @@ mod tests {
         assert_eq!(
             lay,
             format!(
-                "xtask\npdf-lab\nlay\n--into\n{}\n--within\n{}\n--tier\nrelease\nCARGO_TARGET_DIR={}\n",
+                "xtask\nsetup\ncorpus\n--into\n{}\n--within\n{}\n--tier\nrelease\nCARGO_TARGET_DIR={}\n",
                 target.join(STORE).display(),
                 BOUNDS.laying.as_secs(),
                 target.display()
@@ -406,7 +526,6 @@ mod tests {
                 .count(),
             rows
         );
-        assert!(asked(&["lay".to_owned()], (directory.path(), &cargo), &output).is_err());
     }
 
     /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: the job's
@@ -423,7 +542,7 @@ mod tests {
             cargo: &cargo,
             history: &history,
             kept: "release",
-            tier: Some("release"),
+            tier: Some(Tier::Release),
         };
         let none = Bounds {
             building: Duration::ZERO,
@@ -448,29 +567,48 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PDF-247. Technique: partition. Oracle: the job's
-    /// definition -- anything but its two verbs is refused, saying how to
-    /// ask.
+    /// Verifies: REQ-PDF-247, CLI-006. Technique: partition -- each
+    /// command, its operands each given, missing and one too many, a tier
+    /// of no tier's word, a verb of none, and the former spelling. Oracle:
+    /// the job's definition as its tree declares it -- a refusal at the
+    /// usage status, 3.
     #[test]
-    fn anything_else_is_refused_saying_how_to_ask() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let cargo = cargo(directory.path());
-        for arguments in [
-            &[][..],
-            &["lay", "h"][..],
-            &["lay", "h", "k", "t", "x"][..],
-            &["more"][..],
-        ] {
-            let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
-            let (output, kept) = Output::kept(false);
-            assert_eq!(
-                main(&arguments, &cargo, &output),
-                std::process::ExitCode::FAILURE
-            );
+    fn the_command_line_is_read_or_refused() {
+        assert_eq!(read("__corpus list"), Ok(Asked::Readers));
+        assert_eq!(
+            read("__corpus lay h release release"),
+            Ok(Asked::Lay {
+                history: PathBuf::from("h"),
+                kept: "release".to_owned(),
+                tier: Some(Tier::Release),
+            })
+        );
+        assert_eq!(
+            read("__corpus lay h none"),
+            Ok(Asked::Lay {
+                history: PathBuf::from("h"),
+                kept: "none".to_owned(),
+                tier: None,
+            })
+        );
+        assert_eq!(read("__corpus"), Err(Refusal::MissingCommand));
+        assert_eq!(read("__corpus lay h"), Err(Refusal::MissingOperand("KEPT")));
+        assert_eq!(
+            read("__corpus lay h k release x"),
+            Err(Refusal::ExtraOperand("x".into()))
+        );
+        assert_eq!(
+            read("__corpus list x"),
+            Err(Refusal::ExtraOperand("x".into()))
+        );
+        assert!(matches!(
+            read("__corpus lay h k sample"),
+            Err(Refusal::InvalidArgument { of, .. }) if of == "TIER"
+        ));
+        for line in ["__corpus more", "pdf-corpus readers"] {
             assert!(
-                kept.status().contains("pdf-corpus takes `readers`"),
-                "{}",
-                kept.status()
+                matches!(read(line), Err(Refusal::UnknownCommand { .. })),
+                "{line}"
             );
         }
     }

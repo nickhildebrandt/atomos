@@ -23,9 +23,9 @@ atomos release (D-20261222-2140).
   week, said by the same job; a pinned release its upstream yanked fails
   the `deps` stage at once (`yanked = "deny"` in `deny.toml`).
 - **An advisory**: a new RustSec advisory in the snapshot stages 1 and 2
-  judge against (`cargo-deny`; for adopted code `cargo xtask adopted
+  judge against (`cargo-deny`; for adopted code `cargo xtask __adopted
   advisories . <report.json>` over cargo audit's report on the lock
-  `cargo xtask adopted lock .` writes), or a
+  `cargo xtask __adopted lock .` writes), or a
   change in a followed file or changelog that speaks of security
   (measurement 0178), which makes the item urgent.
 - **A new stable Rust release**, as the machine's toolchain snapshot says
@@ -93,7 +93,7 @@ atomos release (D-20261222-2140).
    dependency's update is a commit of its own (CONTRIBUTING §2, §4).
 2. Where the crate is a direct dependency, its row of
    `ci/dependencies.tsv` judges the locked version (C-DEPS-1): change its
-   judged version and its health, then `cargo xtask generate
+   judged version and its health, then `cargo xtask build generated
    dependencies` writes [the dependency tables](../dependencies.md).
 3. Read the diff of both locks: every package the update adds is a
    dependency change with its reason (CONTRIBUTING §4).
@@ -124,9 +124,9 @@ atomos release (D-20261222-2140).
 ### A generated crate or file
 
 1. Run the command `ci/generated.tsv` names for its files: `cargo xtask
-   generate <name>`, or for a table of a published source its generator
+   build generated <name>`, or for a table of a published source its generator
    with the new release, and raise the row's `source:` to it.
-2. `cargo xtask generate --check <name>` passes, and the generated file
+2. `cargo xtask validate generated <name>` passes, and the generated file
    names the release beside its table (§5d rule 7).
 
 ### A recipe of the base line
@@ -153,7 +153,7 @@ steps the block snapshotsigned makes needless are marked.
    that changes `rust-toolchain.toml`'s `channel`, the workspace's
    `rust-version` in `Cargo.toml`, and what the release forces besides --
    the locks written anew without moving a package, the resolved features
-   (`cargo xtask features regenerate` writes
+   (`cargo xtask build features` writes
    `crates/atomos-epoch/data/resolved-features.tsv`), Clippy's
    configuration, the coverage's gaps (CONTRIBUTING §2, `FORCED`). A lint
    the new release brings is mended in commits of their own on the line
@@ -163,7 +163,7 @@ steps the block snapshotsigned makes needless are marked.
    the candidate toolchain Rust publishes before the release, installed
    in a toolchain home of the trial's own after its signature and the
    hashes of its components were checked; `develop` with the pin through
-   the feature tier (`cargo xtask ci --tier feature`), the effect stage,
+   the feature tier (`cargo xtask test`), the effect stage,
    the fuzz targets' build and the address sanitizer's run; the trial's
    directories removed by their paths afterwards. *This trial by hand is
    a stopgap (2026-12-23), ended by the block rustrelease: a job of the
@@ -187,7 +187,7 @@ steps the block snapshotsigned makes needless are marked.
    rustrelease compares the hashes in its one act.*
 5. **Then the snapshot is refreshed** on each machine that runs stages 1
    and 2 (`cargo xtask schedule run toolchain-snapshot`), its timer
-   started again, and `cargo xtask schedule check toolchain-snapshot`
+   started again, and `cargo xtask validate schedule toolchain-snapshot`
    run; a machine that restarts brings its timer back, and is checked
    again. Only then does a tree pinned to the new release run there, since
    the gate tools install a tree's pinned toolchain by themselves.
@@ -195,7 +195,7 @@ steps the block snapshotsigned makes needless are marked.
    effect stage end 0 on the very commit; a red only by a cause proven
    foreign, with its capture, is the coordinator's to judge.
 7. **After the landing** every line and lane moves onto the pin and runs
-   `cargo xtask features regenerate`; the new release's Clippy judges
+   `cargo xtask build features`; the new release's Clippy judges
    them. A tree still on the old release may finish the stages it runs
    until its machine's snapshot of the old release is older than a day,
    after which its `contract` stage is red; no stage 2 is started on it in
@@ -264,17 +264,17 @@ second key, and the way is quick (D-20261222-2237).
 ## Checks after
 
 - `cargo check --locked --all-targets`, then stage 1 and stage 2
-  (`cargo xtask ci`, `cargo xtask ci --tier feature`), each exit 0 on the
+  (`cargo xtask validate`, `cargo xtask test`), each exit 0 on the
   tree; a check that changed a lock is red (`--locked`).
 - The `deps` stage: the licences and advisories over both locks
   (cargo-deny, cargo-audit), the dependency rows (C-DEPS-1), the
   declarations of origin (C-ORIGIN-1).
-- `cargo xtask adopted unjudged . <index>` (`<index>` the advisory
+- `cargo xtask __adopted unjudged . <index>` (`<index>` the advisory
   snapshot's registry) names, version by version, what the
   advisory snapshot could not judge: each is a skip, never a pass.
 - For a parser changed: `cd fuzz && cargo build --locked`, and its
   targets run.
-- For the toolchain: `cargo xtask fold check --onto <stack> <commit>` at
+- For the toolchain: `cargo xtask validate fold --onto <stack> <commit>` at
   the landing, the release tier's `contract` in stage 3.
 - The watch closes the item at its next run, when the version followed is
   the one found.
@@ -321,18 +321,19 @@ migrations](../build/migrations.md)).
   last read.
 - An item falls overdue: the journal says it once, with its deadline.
 - Stages 1 and 2 fail on an advisory, or on a snapshot older than a day:
-  the advisory snapshot's timer has stopped (`cargo xtask schedule check
-  advisory-snapshot`).
-- `cargo xtask fold check` says the pin "must have moved" by a day: the
+  the advisory snapshot's timer has stopped (`cargo xtask validate
+  schedule advisory-snapshot`).
+- `cargo xtask validate fold` says the pin "must have moved" by a day: the
   toolchain is due.
 - A gate machine's toolchain snapshot names the new release before the
   pin moved: its timer ran by itself (step 3 of the toolchain).
 - C-ORIGIN-1 fails: the manifest, `ci/adopted/<upstream>.sha256` and its
   `.units` do not hold to each other, or a unit is not recorded.
-- `cargo xtask adopted compare . <upstream> <release.sha256>` says `FAIL`:
-  a kept file is not as the upstream has it at that release (`sha256sum`
-  over the upstream's tree writes `<release.sha256>`); the upstream watch
-  holds the same files to each release.
+- `cargo xtask component verify --upstream <upstream> --checksums
+  <release.sha256>` says `FAIL`: a kept file is not as the upstream has it
+  at that release (`sha256sum` over the upstream's tree writes
+  `<release.sha256>`); the upstream watch holds the same files to each
+  release.
 
 ## Deadlines
 

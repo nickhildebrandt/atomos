@@ -145,7 +145,7 @@ the release itself, and it publishes nothing unless all of this holds:
 
 - **The programs are the ones tested.** The image programs and the
   command line are the very files stage 3's effect stage built and tested:
-  asked for again by the same command (`cargo xtask release programs
+  asked for again by the same command (`cargo xtask build programs
   --unchanged`), cargo has nothing to build.
 - **They say what they are.** `atomos --version` names the release's
   version and the commit it was built from, and that commit is the one
@@ -183,7 +183,7 @@ the release itself, and it publishes nothing unless all of this holds:
 
 Beside these, and holding nothing back, the release step names what the
 commit cites of a standard that may have moved on (CONTRIBUTING §7a rule
-2): `cargo xtask release request` reads the commit's table of cited
+2): `cargo xtask __release request` reads the commit's table of cited
 standards (`docs/specification/sources.md`, "Cited standards") and names
 every row replaced, with the roadmap row that moves its citations, every
 row of an older edition followed until a roadmap row moves it, and every

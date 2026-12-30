@@ -48,22 +48,22 @@ automatically by default (Q-620).
 2. The release VM's host check passed: a run its host check refused is
    unjudged, never green.
 3. The release set is a root of the epoch generator: until it is,
-   `release request` holds the signature and ends with 2 (decision 0159's
+   `__release request` holds the signature and ends with 2 (decision 0159's
    gap, [the releases page](../releases.md)).
 4. The release tier's `contract` judged the Rust pin current
    (CONTRIBUTING §2).
 
 ## Steps
 
-1. **Stage 3**: `cargo xtask ci --tier release` on the release VM, on the
+1. **Stage 3**: `cargo xtask publish` on the release VM, on the
    newest `develop`.
-2. **The build**: `cargo xtask release build --environment reference
-   --tested-by <run> <commit> ~/.local/state/atomos-release/builds`
+2. **The build**: `cargo xtask build release --environment reference
+   --tested-by <run> --into ~/.local/state/atomos-release/builds <commit>`
    packages the programs stage 3 tested, compiling nothing; a commit built
    already is not built again.
-3. **The signature**: `cargo xtask release request <commit> <build>
+3. **The signature**: `cargo xtask __release request <commit> <build>
    /var/lib/atomos-release-sign` hands the build's `SHA256SUMS` and its
-   statement to the signer, which `cargo xtask release sign` answers
+   statement to the signer, which `cargo xtask __release sign` answers
    through its path unit; the lane checks every signature against the
    public halves in `docs/`.
 4. **The publication**: the signed release is put on the ordinary web
@@ -172,7 +172,7 @@ the slot before (decision 0067).
   home beside its log.
 - Runs unjudged: the release VM's host check refused them, and no stage 3
   was judged at all.
-- `release request` ends with 2: the signature is held, the epoch
+- `__release request` ends with 2: the signature is held, the epoch
   generator's root missing.
 - A request the signer never took gives way to the next; the lane removes
   the signer's answers.

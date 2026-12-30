@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The PDF corpus's job of the driver's own (`cargo xtask pdf-corpus`,
+//! The PDF corpus's job of the driver's own (`cargo xtask __corpus`,
 //! `atomos_ci::pdf_corpus`, REQ-PDF-247), end to end through the driver's
 //! program over this workspace: the crates whose tests read the corpus said
-//! as Cargo says their manifests, and anything else refused saying how to
-//! ask. Technique: scenario tests over the requirement; the oracle is the
+//! as Cargo says their manifests, and anything else refused as a usage
+//! error. Technique: scenario tests over the requirement; the oracle is the
 //! job's definition.
 
 mod common;
@@ -22,7 +22,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 fn asked(arguments: &[&str]) -> Said {
     Said::from(
         Run::new(PROGRAM)
-            .args(["pdf-corpus"])
+            .args(["__corpus"])
             .args(arguments)
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .timeout(Timeout::Start)
@@ -39,7 +39,7 @@ fn asked(arguments: &[&str]) -> Said {
 /// dependency, none of them.
 #[test]
 fn the_workspace_s_readers_of_the_corpus_are_said_one_a_line() {
-    let said = asked(&["readers"]);
+    let said = asked(&["list"]);
     assert_eq!(said.code, Some(0), "{}", said.all());
     let readers: Vec<&str> = said.output.lines().collect();
     assert!(readers.contains(&"atomos-pdf-syntax"), "{readers:?}");
@@ -47,19 +47,19 @@ fn the_workspace_s_readers_of_the_corpus_are_said_one_a_line() {
     assert!(!readers.contains(&"atomos-pdf-lab"), "{readers:?}");
 }
 
-/// Verifies: REQ-PDF-247. Technique: partition. Oracle: the job's
-/// definition -- a verb it does not know is refused, exit 1, saying the two
-/// it takes.
+/// Verifies: REQ-PDF-247, CLI-006. Technique: partition. Oracle: the
+/// job's tree -- a verb it does not know is refused as the reader refuses
+/// any word it does not take, at the usage status, 3, nothing run.
 #[test]
-fn anything_but_its_verbs_is_refused_saying_how_to_ask() {
+fn anything_but_its_verbs_is_refused_as_a_usage_error() {
     let said = asked(&["fetch"]);
-    assert_eq!(said.code, Some(1), "{}", said.all());
+    assert_eq!(said.code, Some(3), "{}", said.all());
     assert!(
-        said.errors
-            .contains("pdf-corpus takes `readers` or `lay <history> <kept> [<tier>]`"),
+        said.errors.contains("unknown command 'fetch'"),
         "{}",
         said.all()
     );
+    assert!(said.output.is_empty(), "{}", said.all());
 }
 
 /// Verifies: REQ-PDF-247. Technique: scenario, the job run by the driver's
@@ -93,7 +93,7 @@ fn a_lay_s_notes_reach_the_job_s_errors_and_its_place_alone_is_answered() {
     let history = directory.path().join("history.tsv");
     let said = Said::from(
         Run::new(PROGRAM)
-            .args(["pdf-corpus", "lay"])
+            .args(["__corpus", "lay"])
             .args([&history])
             .args(["release", "release"])
             .env("CARGO", &cargo)

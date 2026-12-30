@@ -3,9 +3,10 @@
 //! Every `atomos` command the README shows is one the command line takes
 //! (CONTRIBUTING §8, the owner's of 2026-12-17: the front door kept
 //! current, always), each read by the one reader of a Markdown page's
-//! commands, `common::command_lines::shown_on_page` -- a block's typed
-//! whole, the prose's a name -- and held to the parser the program parses
-//! with, `atomos_cli::command_line::command`.
+//! commands, `atomos_conformance::command_line::shown::shown_on_page` -- a
+//! block's typed whole, the prose's a name -- and held to the parser the
+//! program parses with, `atomos_cli::command_line::command`
+//! (`common::command_lines::refused`).
 //! - **The steps a new Debian 13 runs** are the blocks this reader sees
 //!   under a `<!-- debian-13: <step> -->` line, each a `sh` block, and as
 //!   many as the README has such lines: ci/readme.py, which writes them for
@@ -28,7 +29,9 @@ mod common;
 
 use std::path::Path;
 
-use common::command_lines::{Shown, refused, shown_on_page};
+use atomos_conformance::command_line::shown::{Shown, shown_on_page};
+
+use common::command_lines::{ATOMOS, refused};
 use common::manual::{Block, blocks_of};
 
 /// The README, by the path ci/affected.py reads to run this test again
@@ -77,7 +80,7 @@ fn steps(text: &str) -> (Vec<Block>, Vec<String>) {
 #[test]
 fn every_atomos_command_the_readme_shows_is_one_the_command_line_takes() {
     let text = readme();
-    let commands = shown_on_page("README.md", &text);
+    let commands = shown_on_page("README.md", &text, ATOMOS);
     let wrong: Vec<String> = commands.iter().filter_map(refused).collect();
     println!(
         "{} commands of the README held to the grammar, {} of them typed whole",
@@ -106,10 +109,11 @@ fn the_readme_builds_the_programs_by_the_one_entry_point() {
         .iter()
         .find(|block| block.said_above.as_deref() == Some(format!("{STEP} build").as_str()))
         .expect("the README's build step");
-    let commands: Vec<Vec<String>> = common::command_lines::lines_run(&build.text, false)
-        .into_iter()
-        .flat_map(|(_, line)| common::command_lines::commands_of(&line))
-        .collect();
+    let commands: Vec<Vec<String>> =
+        atomos_conformance::command_line::shown::lines_run(&build.text, false)
+            .into_iter()
+            .flat_map(|(_, line)| atomos_conformance::command_line::shown::commands_of(&line))
+            .collect();
     let entry: Vec<String> = atomos_programs::BUILT_BY
         .split(' ')
         .map(str::to_owned)
@@ -139,9 +143,9 @@ const RUN_FROM: [&str; 2] = ["ci/", "target/release/"];
 /// each at its line of the README: every logical line, its continuations
 /// joined, read as a shell reads it; a command whose program is none the
 /// step may run ([`RUN`], [`RUN_FROM`]) -- an option on a line of its own,
-/// where a line's `\` was lost --, and a `cargo xtask release programs`
-/// whose words after `programs` the command's own reader refuses
-/// (`atomos_programs::built_by::read`).
+/// where a line's `\` was lost --, and a `cargo xtask build programs`
+/// whose words after `programs` the command's own flags refuse, read by the
+/// one reader of command lines (`atomos_programs::built_by::read`).
 fn misrun(block: &Block) -> Vec<String> {
     let begins: usize = block
         .at
@@ -151,9 +155,9 @@ fn misrun(block: &Block) -> Vec<String> {
         .expect("a block's place ends in its line");
     let entry: Vec<&str> = atomos_programs::BUILT_BY.split(' ').collect();
     let mut wrong = Vec::new();
-    for (offset, line) in common::command_lines::lines_run(&block.text, false) {
+    for (offset, line) in atomos_conformance::command_line::shown::lines_run(&block.text, false) {
         let at = format!("README.md:{}", begins + 1 + offset);
-        for words in common::command_lines::commands_of(&line) {
+        for words in atomos_conformance::command_line::shown::commands_of(&line) {
             let run = match words.as_slice() {
                 [sudo, rest @ ..] if sudo == "sudo" => rest,
                 all => all,
@@ -178,9 +182,9 @@ fn misrun(block: &Block) -> Vec<String> {
                 && atomos_programs::built_by::read(&run[entry.len()..]).is_none()
             {
                 wrong.push(format!(
-                    "{at}: `{}` is refused: usage: cargo xtask release {}",
+                    "{at}: `{}` is refused: see `{} --help`",
                     run.join(" "),
-                    atomos_programs::built_by::USAGE
+                    atomos_programs::BUILT_BY
                 ));
             }
         }
@@ -204,16 +208,16 @@ fn every_command_a_new_machine_runs_is_one_its_step_means() {
 ///
 /// A stray option line, a lost `\` and a word the one build refuses are
 /// each refused at their line (readmebuild, 2026-12-29: three `-p` lines
-/// under `cargo xtask release programs` ran as commands of their own),
+/// under the build of the programs ran as commands of their own),
 /// beside the forms a step takes: a class each, one representative.
 #[test]
 fn a_stray_option_line_a_lost_continuation_and_a_refused_word_are_refused_at_their_line() {
     let page = "# A\n\n<!-- debian-13: build -->\n```sh\n\
                 sudo apt install git\n\
                 cd atomos && git log -1\n\
-                cargo xtask release programs \\\n    --tested\n\
-                cargo xtask release programs\n    -p atomos-node \\\n    -p atomos-power\n\
-                cargo xtask release programs -p atomos-node\n\
+                cargo xtask build programs \\\n    --tested\n\
+                cargo xtask build programs\n    -p atomos-node \\\n    -p atomos-power\n\
+                cargo xtask build programs -p atomos-node\n\
                 ci/release-package.sh --compile target/debian\n\
                 target/release/atomos --version # a comment\n\
                 sudo\n\
@@ -229,9 +233,9 @@ fn a_stray_option_line_a_lost_continuation_and_a_refused_word_are_refused_at_the
         [
             format!("README.md:10: `-p` {lost}"),
             format!(
-                "README.md:12: `cargo xtask release programs -p atomos-node` is refused: usage: \
-                 cargo xtask release {}",
-                atomos_programs::built_by::USAGE
+                "README.md:12: `cargo xtask build programs -p atomos-node` is refused: see `{} \
+                 --help`",
+                atomos_programs::BUILT_BY
             ),
             "README.md:15: `sudo` runs nothing".to_owned(),
             format!("README.md:16: `rm` {lost}"),
@@ -244,44 +248,6 @@ fn every_step_a_new_machine_runs_is_a_block_this_reader_sees() {
     let (marked, wrong) = steps(&readme());
     assert!(!marked.is_empty(), "the README marks no step");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-}
-
-#[test]
-fn a_command_is_read_from_blocks_and_prose_alike() {
-    let text = "# A\n\nRun `atomos publish` or `atomos --nonsense`, not `ls`.\n\n\
-                ```sh\nmkdir x && cd x\nsudo atomos init --administrator ada # a comment\n\
-                target/release/atomos \\\n    --version\n$ atomos build | tee log\n```\n";
-    let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_owned).collect() };
-    assert_eq!(
-        shown_on_page("README.md", text),
-        [
-            Shown {
-                at: "README.md:7".to_owned(),
-                words: words("atomos init --administrator ada"),
-                whole: true,
-            },
-            Shown {
-                at: "README.md:8".to_owned(),
-                words: words("atomos --version"),
-                whole: true,
-            },
-            Shown {
-                at: "README.md:10".to_owned(),
-                words: words("atomos build"),
-                whole: true,
-            },
-            Shown {
-                at: "README.md:3".to_owned(),
-                words: words("atomos publish"),
-                whole: false,
-            },
-            Shown {
-                at: "README.md:3".to_owned(),
-                words: words("atomos --nonsense"),
-                whole: false,
-            },
-        ]
-    );
 }
 
 #[test]

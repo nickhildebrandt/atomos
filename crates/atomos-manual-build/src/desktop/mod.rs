@@ -23,7 +23,7 @@
 //!   `usr/share/icons/hicolor`;
 //! - its **settings schema** at [`SCHEMAS`], which GLib reads from
 //!   there by `GSETTINGS_SCHEMA_DIR`; the release's one build of its
-//!   programs (`cargo xtask release programs`, atomos-ci's
+//!   programs (`cargo xtask build programs`, atomos-ci's
 //!   `release::programs`) compiles them beside, where it finds them in the
 //!   tree, as the one program the bundle needs is GLib's compiler (§3);
 //! - its **D-Bus activation file**, `data/<id>.service`, where the session
@@ -138,7 +138,7 @@ const DATA: u32 = 0o644;
 /// The file of `po/` that names the languages an app ships.
 const LINGUAS: &str = "LINGUAS";
 
-/// `cargo xtask desktop build`: the bundle of the workspace at `workspace`,
+/// `cargo xtask build desktop`: the bundle of the workspace at `workspace`,
 /// its programs from `target`, cargo's target directory, each from its
 /// profile's directory, written into `into` -- emptied first where it is
 /// empty, absent, or within `target`, and refused otherwise.

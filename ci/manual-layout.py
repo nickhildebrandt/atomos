@@ -3,7 +3,7 @@
 
     python3 -I ci/manual-layout.py <built manual> [--screenshots <directory>] [--measure]
 
-A built manual -- `cargo xtask manual check` leaves one in
+A built manual -- `cargo xtask validate manual` leaves one in
 <target>/manual/check/first -- is opened in Chromium, headless, driven over
 the DevTools protocol on a pipe, with nothing but the Python standard
 library and no network. What is checked is what atomos adds to mdBook, and
@@ -437,7 +437,7 @@ def main():
             fail(f"an argument it does not know: {argument}")
     for page in PAGES:
         if not (built / page).is_file():
-            fail(f"{built / page} is not there: name the directory `cargo xtask manual` built into")
+            fail(f"{built / page} is not there: name the directory `cargo xtask build manual` built into")
 
     faults = []
     checked = 0

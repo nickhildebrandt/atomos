@@ -356,7 +356,7 @@ pub struct Setting {
     pub environment: Vec<(String, String)>,
     /// The jobserver the build draws its cores from: none where it is the
     /// one this process was handed in its environment, which every program
-    /// it starts inherits -- the run's, as `cargo xtask job replay/corpus` runs it.
+    /// it starts inherits -- the run's, as `cargo xtask __job replay/corpus` runs it.
     pub jobserver: Option<jobserver::Client>,
     /// Set once the job is asked to end.
     pub stop: Arc<AtomicBool>,

@@ -17,7 +17,7 @@
 //! - **Its words read against it.** `manual/pictures.lock` holds, for each
 //!   picture, the SHA-256 of the pixels its alt text and caption were last
 //!   read against, and of its source's bytes then, as `cargo xtask manual
-//!   pin` writes it (`atomos_manual_pictures`, the one reading of the list
+//!   update` writes it (`atomos_manual_pictures`, the one reading of the list
 //!   and the lock). A picture whose pixels changed since fails the build,
 //!   naming it, until its words are read against it again and pinned: a
 //!   window that changed while the words describing it did not is the
@@ -346,23 +346,23 @@ fn unpinned(pictures: &BTreeMap<String, Picture>, pinned: &BTreeMap<String, Pin>
             Some(_) => faults.push(format!(
                 "{LIST}: the picture {id}, {source}, changed since its alt text and caption were \
                  read against it: look at it, mend what its words no longer say, then run `cargo \
-                 xtask manual pin`"
+                 xtask manual update`"
             )),
             None => faults.push(format!(
                 "{LIST}: the picture {id}'s words were never read against it: look at {source}, \
-                 then run `cargo xtask manual pin`"
+                 then run `cargo xtask manual update`"
             )),
         }
     }
     for id in pinned.keys().filter(|id| !pictures.contains_key(*id)) {
         faults.push(format!(
-            "{LOCK} pins {id}, which {LIST} does not name: run `cargo xtask manual pin`"
+            "{LOCK} pins {id}, which {LIST} does not name: run `cargo xtask manual update`"
         ));
     }
     faults
 }
 
-/// `pictures.lock` as `cargo xtask manual pin` writes it: every picture of
+/// `pictures.lock` as `cargo xtask manual update` writes it: every picture of
 /// `pictures`, by its id, with the SHA-256 of its pixels and of its
 /// source's bytes ([`atomos_manual_pictures::lock`]).
 pub(super) fn lock(pictures: &BTreeMap<String, Picture>) -> String {
@@ -577,7 +577,7 @@ pub(crate) mod tests {
             [format!(
                 "{LIST}: the picture app-main, crates/app/tests/golden/main/window.png, changed \
                  since its alt text and caption were read against it: look at it, mend what its \
-                 words no longer say, then run `cargo xtask manual pin`"
+                 words no longer say, then run `cargo xtask manual update`"
             )]
         );
         assert!(
@@ -605,10 +605,10 @@ pub(crate) mod tests {
             [
                 format!(
                     "{LIST}: the picture app-main's words were never read against it: look at \
-                     crates/app/tests/golden/main/window.png, then run `cargo xtask manual pin`"
+                     crates/app/tests/golden/main/window.png, then run `cargo xtask manual update`"
                 ),
                 format!(
-                    "{LOCK} pins gone, which {LIST} does not name: run `cargo xtask manual pin`"
+                    "{LOCK} pins gone, which {LIST} does not name: run `cargo xtask manual update`"
                 ),
             ]
         );

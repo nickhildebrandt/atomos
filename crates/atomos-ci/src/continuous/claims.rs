@@ -10,7 +10,7 @@
 //! its own in the directory `ATOMOS_CI_CLAIMS` names, `claim-<ID>`,
 //! holding its process's ID and the moment the kernel started it, taken
 //! before its first job and removed when it ends ([`Claim`]). The job's
-//! side is `cargo xtask continuous yield <claims>`, which a path unit starts
+//! side is `cargo xtask __mutation yield <claims>`, which a path unit starts
 //! at every change of the directory (docs/ci.md, "Mutation"): while a
 //! claim is held -- its process alive, and the process the kernel started
 //! at that moment, not another that took its ID since -- the job's slice

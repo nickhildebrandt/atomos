@@ -1,64 +1,65 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask hardware`: the hardware test harness driven from the
+//! `cargo xtask machine`: the hardware test harness driven from the
 //! developer's machine (roadmap M22.33, decision 0263) -- every tool of the
-//! project lives in the CI folder.
+//! project lives in the CI folder. Its commands are declared here in the
+//! tree of `cargo xtask` ([`crate::task::grammar`]).
 //!
-//! `run` asks the machine under test one claim. It copies the harness's
-//! program -- `atomos-hardware-harness`, which links the product the
-//! driver does not, built on a build machine and named with `--program`:
-//! the driver builds nothing, as nothing is built where it runs -- over
-//! SSH into the machine's `/run/atomos-hardware-harness/`, where it stays
-//! until the machine's next boot empties that memory file system; starts it
-//! there as a transient unit of root's whose output goes to files beside
-//! it, so that no connection carries a claim that sleeps the machine; looks
-//! at the unit with short, fresh connections until it ended, a look the
-//! machine does not answer -- asleep, its link coming back -- tolerated
-//! until the claim's time is up; reads the record it said ([`record`]),
-//! takes the unit and its two files away, and keeps the record in the
-//! machine's trend file with when, on which boot of which image, by which
-//! harness and with which status the program ended, and what drew the
-//! machine's frames: the renderer the session's compositor last named in
-//! that boot's journal, or `unknown`. A claim that judges a GPU's frames --
-//! a pointer's or a touchpad's way to the screen -- fails where they were
-//! drawn in software, and a figure of one is invalid where nothing named
-//! the renderer ([`record::judged`]).
+//! `machine verify` asks the machine under test one claim. It copies the
+//! harness's program -- `atomos-hardware-harness`, which links the product
+//! the driver does not, built on a build machine and named with
+//! `--harness`: the driver builds nothing, as nothing is built where it
+//! runs -- over SSH into the machine's `/run/atomos-hardware-harness/`,
+//! where it stays until the machine's next boot empties that memory file
+//! system; starts it there as a transient unit of root's whose output goes
+//! to files beside it, so that no connection carries a claim that sleeps
+//! the machine; looks at the unit with short, fresh connections until it
+//! ended, a look the machine does not answer -- asleep, its link coming
+//! back -- tolerated until the claim's time is up; reads the record it said
+//! ([`record`]), takes the unit and its two files away, and keeps the
+//! record in the machine's trend file with when, on which boot of which
+//! image, by which harness and with which status the program ended, and
+//! what drew the machine's frames: the renderer the session's compositor
+//! last named in that boot's journal, or `unknown`. A claim that judges a
+//! GPU's frames -- a pointer's or a touchpad's way to the screen -- fails
+//! where they were drawn in software, and a figure of one is invalid where
+//! nothing named the renderer ([`record::judged`]).
 //!
-//! `reboot` is the claim the driver asks itself, because the harness does
-//! not outlive it: the machine restarted -- the reason written to its
-//! journal first -- comes back within its time, answers with the same host
-//! key (decisions 0033 and 0065: sealed to its TPM, so that it survives a
-//! reboot) and runs
-//! the same image, which it can prove only where both boots name their
-//! verity root hash; runtime files under `/run/` named with `--restore`,
-//! which a reboot takes away, are written back after it, and each unit a
-//! drop-in among them belongs to restarted once. A machine that came back
-//! with another host key is asked nothing more, and the record says which
-//! files were not written back.
+//! `machine restart` is the claim the driver asks itself, because the
+//! harness does not outlive it: the machine restarted -- the reason written
+//! to its journal first -- comes back within its time, answers with the
+//! same host key (decisions 0033 and 0065: sealed to its TPM, so that it
+//! survives a reboot) and runs the same image, which it can prove only
+//! where both boots name their verity root hash; runtime files under
+//! `/run/` named with `--restore`, which a reboot takes away, are written
+//! back after it, and each unit a drop-in among them belongs to restarted
+//! once. A machine that came back with another host key is asked nothing
+//! more, and the record says which files were not written back.
 //!
-//! `reboot --rollback` is the rollback through the machine's own boot
-//! counting (Q-320, M9.19): before the restart the harness arms a trial --
-//! the running UKI under a counted entry with one parameter more, which
-//! atomos-init refuses (decision 0102), so the machine starts again by
-//! itself and systemd-boot falls back to the version it ran -- and after
+//! `machine restart --rollback` is the rollback through the machine's own
+//! boot counting (Q-320, M9.19): before the restart the harness arms a
+//! trial -- the running UKI under a counted entry with one parameter more,
+//! which atomos-init refuses (decision 0102), so the machine starts again
+//! by itself and systemd-boot falls back to the version it ran -- and after
 //! it the harness judges that the trial was started once and the machine
-//! came back, uncounted, on that version, and takes the trial away. A
-//! trial the harness does not arm -- Secure Boot on, a boot already
-//! counted, the loader's ESP not on the disk the machine runs from -- is
-//! the record, and nothing restarts.
+//! came back, uncounted, on that version, and takes the trial away. A trial
+//! the harness does not arm -- Secure Boot on, a boot already counted, the
+//! loader's ESP not on the disk the machine runs from -- is the record, and
+//! nothing restarts.
 //!
-//! `capture` asks the harness's `capture <topic>` ([`capture`]): what the
-//! machine's hardware is, written into an archive the harness's privacy
-//! check passed, pulled into the developer's private archive and taken
-//! away on the machine.
+//! `machine show` asks the harness's `capture <topic>` ([`capture`]): what
+//! the machine's hardware is, written into an archive the harness's privacy
+//! check passed, pulled into the developer's private archive and taken away
+//! on the machine.
 //!
-//! `compare` holds one desktop's trend against another's ([`compare`]):
+//! `trend verify` holds one desktop's trend against another's ([`compare`]):
 //! atomos against GNOME's frozen records, figure by figure, by the rule
 //! measurement 0337 fixed before the first run.
 //!
-//! Exit: 0 the claim held or was recorded, 1 it failed, 2 it was unmet --
-//! a skip, as the CI's 2 is -- 3 a usage error, and 75 (`EX_TEMPFAIL`) the
-//! machine could not be reached or the measure was invalid: run it again.
+//! Exit: 0 the claim held or was recorded, 1 it failed, 2 it was not
+//! applicable -- a skip, as the CI's 2 is -- 3 a usage error, and 75
+//! (`EX_TEMPFAIL`) the machine could not be reached or the measure was
+//! invalid: run it again.
 
 pub mod capture;
 pub mod combined;
@@ -67,103 +68,261 @@ pub mod headless;
 pub mod record;
 pub mod remote;
 
+use std::ffi::OsStr;
+use std::num::NonZeroU32;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{
+    Argument, Arity, Command, Exit, Flag, FromArgument, Invocation, Kind, Operand, Relation,
+    Unreadable,
+};
 use atomos_output::Output;
 
+use self::capture::Topic;
 use self::record::{Measure, Record, Row, Unit, Verdict};
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
 use crate::continuous::tables::Second;
 use crate::process::{self, Said};
+use crate::task::grammar::{DONE, DRY_RUN, FAILED, PARTLY, USAGE, WITHIN};
+use crate::task::{self, Misread};
 
-/// What `cargo xtask hardware help` says.
-pub const USAGE: &str = "\
-usage: cargo xtask hardware <command> ...
+/// What every command of `machine` exits with: 0 held or recorded, 1
+/// failed, 2 not applicable (a skip), 3 the command line refused, 75 the machine
+/// unreachable or the measure invalid.
+static EXITS: &[&Exit] = &[
+    &DONE,
+    &FAILED,
+    &PARTLY,
+    &USAGE,
+    &crate::task::grammar::AGAIN,
+];
 
-commands:
-  run --machine <user@host> --program <file> [--known-hosts <file>] [--trend <file>]
-      [--within <seconds>] <claim> [--cycles <n>] [--seconds <n>] [--samples <n>]
-      [--app <app>]
-                     one claim asked of the machine under test: the harness's program
-                     (built on a build machine, named with --program) copied into the
-                     machine's /run, started there as a unit of root's, looked at until
-                     it ended -- within what its numbers size unless --within says --
-                     and its record kept in the trend
-  reboot --machine <user@host> --reason <text> [--known-hosts <file>] [--trend <file>]
-      [--within <seconds>] [--restore <path>]... [--rollback --program <file>]
-                     the machine restarted, the reason in its journal: back within its
-                     time (600 s unless --within says), with the same host key and image;
-                     each runtime file named with --restore written back after it, and
-                     the unit a drop-in among them belongs to restarted; with --rollback,
-                     a version that cannot start put on trial first through the machine's
-                     own boot counting, and the machine back on the version it ran (900 s)
-  capture --machine <user@host> --program <file> [--known-hosts <file>] [--trend <file>]
-      [--archive <directory>] [--within <seconds>] <topic> [--samples <n>] [--cycles <n>]
-      [--seconds <n>]
-                     what the machine's hardware is, captured by the harness into an
-                     archive its privacy check found no identifier of the machine in,
-                     pulled into the private archive (--archive, or the machine's state:
-                     a directory of yours alone, never inside a Git repository) as a file
-                     of mode 0600, and taken away on the machine
-  compare --reference <trend> --candidate <trend> [--again <trend>]
-                     one desktop's records held against another's -- atomos against
-                     GNOME's frozen ones -- figure by figure: the Hodges-Lehmann estimate
-                     and its exact 99 % interval against each figure's least change
-                     (raised to the candidate's own noise, from a second trend of its
-                     image, --again): better, equal within noise, worse or undecided;
-                     a figure one trend lacks is said not comparable
-  headless --machine <user@host> [--known-hosts <file>] [--trend <file>]
-                     the compositor started headless on the machine, a unit of root's
-                     until it serves: held where it names the GPU's render node it draws
-                     on and serves DMA-BUF buffers at version 5 on that node; then stopped,
-                     and its record kept in the trend
-  help               this
+/// `--host`: the machine under test, as SSH reaches it -- no machine of a
+/// project, which the common table's `-m/--machine` names (CLI-036).
+static HOST: Flag = Flag::long("host", "the machine under test, as SSH names it: USER@HOST")
+    .takes(Argument::new("DESTINATION", Kind::Text).read_as::<Destination>());
 
-claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
-        touchpad-latency, gestures, clicks, overview, window-switcher, files-resize,
-        files-resize-reference (GNOME Files, opened by its operator over the folder
-        the claim lays out; --samples: their runs, given 70 s each and fifteen
-        minutes besides unless --within says), typed-at-once and clicked-at-once
-        (Super, then the app's name and Return at a fast typist's pace, or its dock
-        item clicked, with no pause: run once after each start; --app: files or
-        weather, files where none is), app-motion, click-after-drag, lid, camera,
-        camera-path (the Camera opened in the person's session, its first picture
-        and frames, its modes switched; --seconds watched, 10 unless said),
-        camera-record (a video of --seconds, 20 unless said, recorded and removed;
-        its playing waits for a player), sound, wifi, idle-memory, idle-lit,
-        idle-blanked, attack-surface,
-        app-memory (each app's memory alone on the GPU against its budget,
-        --samples: the most starts of each app cold and warm, 15 to 45), storm,
-        seal-opening (how this start opened what the TPM seals: run once after
-        each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
-        --samples MiB, and read back past the cache), undriven-graphics (an NVIDIA card no
-        driver takes asleep and cut from its power), and rollback, which judges a trial
-        reboot --rollback left on the machine and takes it away; the firmware's and the
-        TPM's: boot-authority, unlock-policy, tpm-parameters
-topics: firmware, display, frames (--samples: each latency claim's motions,
-        --cycles: each animation's and each app step's runs), input, power, kms,
-        suspend (--cycles, --seconds: the suspend claim's), gestures (--seconds
-        recorded while a person at the machine follows the script, said here
-        before it starts, then as the recording starts and ends), tpm, variables,
-        sound, camera, wifi, bluetooth, devices, kdf
-a test machine alone: app-motion, click-after-drag and capture frames start the
-        person's apps anew, and are refused (2) on a machine without the mark
-        /var/lib/atomos-hardware-harness/test-machine; a claim that acts in the
-        session first waits for 30 minutes without a person's input, which its
-        time, named or sized, has on top
-the trend: --trend, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/trend.jsonl
-the captures: --archive, or $XDG_STATE_HOME/atomos-ci/hardware/<host>/captures/
+/// `--harness`: the harness's program, built on a build machine.
+static HARNESS: Flag = Flag::long(
+    "harness",
+    "the harness's program, built on a build machine, copied to the machine",
+)
+.takes(Argument::new("FILE", Kind::Path));
 
-exit: 0 held or recorded, 1 failed, 2 not applicable (a skip), 3 usage,
-      75 the machine unreachable or the measure invalid: run again;
-      compare: 0 no figure worse, 1 a figure worse, 65 a trend of mixed images,
-      74 a trend unreadable
-";
+/// `--known-hosts`: the file SSH holds the machine's host key to.
+static KNOWN_HOSTS: Flag = Flag::long(
+    "known-hosts",
+    "the known hosts file SSH holds the machine's host key to",
+)
+.takes(Argument::new("FILE", Kind::Path));
 
-/// A usage error's status, as every task of the driver's.
-pub const USAGE_STATUS: u8 = crate::task::USAGE;
+/// `--trend`: the file the record is kept in.
+static TREND: Flag = Flag::long(
+    "trend",
+    "the trend the record is kept in, where not $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl",
+)
+.takes(Argument::new("FILE", Kind::Path));
+
+/// `--cycles`: the cycles a claim runs.
+static CYCLES: Flag = Flag::long("cycles", "the cycles a claim runs, at most 10000")
+    .takes(Argument::new("COUNT", Kind::Number).read_as::<NonZeroU32>());
+
+/// `--seconds`: how long each cycle or recording measures.
+static SECONDS: Flag = Flag::long(
+    "seconds",
+    "how long each cycle or recording measures, in seconds, at most 86400",
+)
+.takes(Argument::new("COUNT", Kind::Number).read_as::<NonZeroU32>());
+
+/// `--samples`: the inputs a claim injects.
+static SAMPLES: Flag = Flag::long("samples", "the inputs a claim injects, at most 100000")
+    .takes(Argument::new("COUNT", Kind::Number).read_as::<NonZeroU32>());
+
+/// `--app`: the app the at-once claims open.
+static APP: Flag = Flag::long(
+    "app",
+    "the app typed-at-once and clicked-at-once open at once after Super, files where none is",
+)
+.takes(Argument::new("APP", Kind::Choice(&APP_CHOICES)).read_as::<App>());
+
+/// `--reason`: why the machine restarts.
+static REASON: Flag = Flag::long(
+    "reason",
+    "why the machine restarts, written to its journal first",
+)
+.takes(Argument::new("TEXT", Kind::Text).read_as::<String>());
+
+/// `--restore`: a runtime file written back after the restart.
+static RESTORE: Flag = Flag::long(
+    "restore",
+    "a runtime file under /run/ written back after the restart, the unit a drop-in belongs to \
+     restarted",
+)
+.takes(Argument::new("PATH", Kind::Path).read_as::<Restorable>())
+.repeated();
+
+/// `--rollback`: the restart a rollback through the machine's own boot
+/// counting.
+static ROLLBACK_FLAG: Flag = Flag::long(
+    "rollback",
+    "put a version that cannot start on trial first, and judge the machine back on the version \
+     it ran",
+);
+
+/// `--archive`: the private archive's directory.
+static ARCHIVE: Flag = Flag::long(
+    "archive",
+    "the private archive, a directory of yours alone outside every Git repository, where not \
+     $XDG_STATE_HOME/atomos-ci/hardware/HOST/captures/",
+)
+.takes(Argument::new("DIRECTORY", Kind::Path));
+
+/// The claims as the command line chooses among them: the words of
+/// [`CLAIMS`], the one list of the claims the controller asks, so that a
+/// new claim needs no line of the grammar's.
+static CLAIM_CHOICES: [&[&str]; CLAIMS.len()] = crate::task::grammar::choices(&CLAIMS);
+
+/// The apps as the command line chooses among them: the words of
+/// [`APPS`].
+static APP_CHOICES: [&[&str]; APPS.len()] = crate::task::grammar::choices(&APPS);
+
+/// The topics as the command line chooses among them: the words of
+/// [`capture::TOPICS`].
+static TOPIC_CHOICES: [&[&str]; capture::TOPICS.len()] =
+    crate::task::grammar::choices(&capture::TOPICS);
+
+/// `machine verify`: one claim asked of the machine under test.
+pub static MACHINE_VERIFY: Command = Command {
+    description: "The harness's program is copied into the machine's /run, started there as a \
+                  unit of root's, looked at until it ended -- within what its numbers size \
+                  unless --within says -- and its record kept in the trend. For app-memory, \
+                  which holds each app's memory alone on the GPU against its budget, --samples \
+                  is the most starts of each app cold and warm, 15 to 45; files-resize resizes \
+                  Files' window a step a refresh, and files-resize-reference GNOME Files', \
+                  opened by its operator over the folder the claim lays out, and for both \
+                  --samples is their runs, given 70 seconds each and fifteen minutes besides \
+                  unless --within says. typed-at-once and clicked-at-once press Super, then \
+                  type the app's name and Return at a fast typist's pace, or click its dock \
+                  item, with no pause: ask them once after each start; --app names the app, \
+                  files or weather, files where none is. app-motion and click-after-drag \
+                  measure the apps' own motions. camera-path opens the Camera in the \
+                  person's session, takes its first picture and frames and switches its \
+                  modes, watched for --seconds, 10 unless said; camera-record records a \
+                  video of --seconds, 20 unless said, and removes it, its playing waiting \
+                  for a player. A claim that starts the person's apps anew \
+                  -- app-motion, click-after-drag -- is refused (2) on a machine without the \
+                  mark /var/lib/atomos-hardware-harness/test-machine, and one that acts in \
+                  the session first waits for 30 minutes without a person's input, on top \
+                  of its time. seal-opening says how this start opened what the TPM \
+                  seals: ask it once after each start. restore-rate writes a scratch file of \
+                  /srv/work for --seconds, at most --samples MiB, and reads it back past the \
+                  cache. undriven-graphics holds an NVIDIA card no driver takes asleep and \
+                  cut from its power. boot-authority, unlock-policy and tpm-parameters are \
+                  the firmware's and the TPM's. The claim rollback judges a trial machine restart --rollback left on the machine and \
+                  takes it away.",
+    flags: &[
+        &HOST,
+        &HARNESS,
+        &KNOWN_HOSTS,
+        &TREND,
+        &WITHIN,
+        &CYCLES,
+        &SECONDS,
+        &SAMPLES,
+        &APP,
+    ],
+    operands: &[Operand::new(
+        Argument::new("CLAIM", Kind::Choice(&CLAIM_CHOICES)).read_as::<Claim>(),
+        Arity::One,
+        "the claim asked",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&HOST]),
+        Relation::AtLeastOne(&[&HARNESS]),
+    ],
+    exits: EXITS,
+    ..Command::named("verify", "Ask one claim of the machine under test")
+};
+
+/// `machine restart`: the machine restarted, the reason in its journal.
+pub static MACHINE_RESTART: Command = Command {
+    description: "The machine is back within its time (600 seconds unless --within says), \
+                  with the same host key and image; each runtime file named with --restore is \
+                  written back after it. With --rollback, a version that cannot start is put \
+                  on trial first through the machine's own boot counting, and the machine is \
+                  judged back on the version it ran (900 seconds). With -n the machine is \
+                  looked at and each runtime file read, and every step said, none done.",
+    flags: &[
+        &DRY_RUN,
+        &HOST,
+        &REASON,
+        &KNOWN_HOSTS,
+        &TREND,
+        &WITHIN,
+        &RESTORE,
+        &ROLLBACK_FLAG,
+        &HARNESS,
+    ],
+    relations: &[
+        Relation::AtLeastOne(&[&HOST]),
+        Relation::AtLeastOne(&[&REASON]),
+        Relation::Requires(&ROLLBACK_FLAG, &HARNESS),
+        Relation::Requires(&HARNESS, &ROLLBACK_FLAG),
+    ],
+    exits: EXITS,
+    reach: atomos_arguments::Reach::Beyond,
+    ..Command::named(
+        "restart",
+        "Restart the machine under test, the reason in its journal",
+    )
+};
+
+/// `machine show`: what the machine's hardware is, captured.
+pub static MACHINE_SHOW: Command = Command {
+    description: "The harness captures the topic into an archive its privacy check found no \
+                  identifier of the machine in; it is pulled into the private archive as a file \
+                  of mode 0600 and taken away on the machine. frames takes --samples (each \
+                  latency claim's motions) and --cycles (each animation's and each app \
+                  step's runs), suspend \
+                  --cycles and --seconds, gestures the --seconds recorded while a person at the \
+                  machine follows the script said before it starts; the other topics none. \
+                  frames starts the person's apps anew, and is refused (2) on a machine \
+                  without the mark /var/lib/atomos-hardware-harness/test-machine.",
+    flags: &[
+        &HOST,
+        &HARNESS,
+        &KNOWN_HOSTS,
+        &TREND,
+        &ARCHIVE,
+        &WITHIN,
+        &SAMPLES,
+        &CYCLES,
+        &SECONDS,
+    ],
+    operands: &[Operand::new(
+        Argument::new("TOPIC", Kind::Choice(&TOPIC_CHOICES)).read_as::<Topic>(),
+        Arity::One,
+        "what of the machine's hardware is captured",
+    )],
+    relations: &[
+        Relation::AtLeastOne(&[&HOST]),
+        Relation::AtLeastOne(&[&HARNESS]),
+    ],
+    exits: EXITS,
+    ..Command::named(
+        "show",
+        "Capture what the machine's hardware is into a private archive",
+    )
+};
+
+/// The noun `machine`.
+pub static MACHINE: Command = Command {
+    commands: &[&MACHINE_VERIFY, &MACHINE_RESTART, &MACHINE_SHOW],
+    ..Command::named("machine", "A machine under test, asked over SSH")
+};
 
 /// The status of a run the machine could not be reached for: to be run
 /// again.
@@ -483,7 +642,7 @@ impl Numbers {
     }
 }
 
-/// `run`: one claim asked of the machine.
+/// `machine verify`: one claim asked of the machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     /// The machine.
@@ -500,7 +659,7 @@ pub struct Run {
     pub within: Option<Duration>,
 }
 
-/// `reboot`: the machine restarted.
+/// `machine restart`: the machine restarted.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reboot {
     /// The machine.
@@ -517,13 +676,13 @@ pub struct Reboot {
     /// For `--rollback`, the harness's program, which arms the trial
     /// before the restart and judges it after.
     pub rollback: Option<PathBuf>,
+    /// With `--dry-run`: rehearsed, every look made and nothing done.
+    pub rehearsal: bool,
 }
 
-/// A command line of `cargo xtask hardware`, read.
+/// A command of `cargo xtask machine`, `trend` or `compositor`, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Task {
-    /// The usage.
-    Help,
     /// One claim asked.
     Run(Run),
     /// The machine restarted.
@@ -536,27 +695,12 @@ pub enum Task {
     Headless(headless::Headless),
 }
 
-/// Why a command line does not read: a usage error.
+/// Why a command line the tree took is refused all the same: what the
+/// harness's bounds and a claim's or a topic's numbers say, which the tree
+/// cannot.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// No command.
-    #[error("hardware names no command (run, reboot, capture, compare, headless or help)")]
-    NoCommand,
-    /// A command that is none.
-    #[error("unknown hardware command: {0}")]
-    Command(String),
-    /// A word the command does not take, or takes once.
-    #[error("hardware {command} does not take {word}")]
-    Word {
-        /// The command.
-        command: &'static str,
-        /// The word.
-        word: String,
-    },
-    /// An option with nothing after it.
-    #[error("{0} names nothing")]
-    NoValue(String),
-    /// An option whose value is no whole number from 1 to its most.
+    /// A number above the most the harness takes.
     #[error("{option} takes a whole number from 1 to {most}, not {value}")]
     Number {
         /// The option.
@@ -571,35 +715,13 @@ pub enum Error {
         "suspend takes --seconds of at least {LEAST_SLEEP}, not {0}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
     )]
     Short(u32),
-    /// What the command must be given, missing.
-    #[error("hardware {command} needs {what}")]
-    Missing {
-        /// The command.
-        command: &'static str,
-        /// What it needs.
-        what: &'static str,
-    },
-    /// An app the at-once claims do not open.
-    #[error("--app takes files or weather, and was given {0:?}")]
-    App(String),
     /// `--app` given to a claim that opens no app.
     #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
     AppUntaken(&'static str),
-    /// A claim the harness does not ask.
+    /// A number a topic does not take: `frames` and `suspend` take the
+    /// numbers of the claims they run, `gestures` the seconds it records.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
-    )]
-    Claim(String),
-    /// A topic the harness does not capture.
-    #[error(
-        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
-    )]
-    Topic(String),
-    /// A number a capture's topic does not take: `frames` and `suspend`
-    /// take the numbers of the claims they run, `gestures` the seconds it
-    /// records.
-    #[error(
-        "capture {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other captures none)"
+        "the topic {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other topics none)"
     )]
     Untaken {
         /// The topic.
@@ -607,289 +729,220 @@ pub enum Error {
         /// The option.
         option: &'static str,
     },
-    /// A machine SSH could take for an option, or one no file can be
-    /// named by.
-    #[error("{0:?} is no machine: a user@host or a host, not beginning with -, without / or space")]
-    Machine(String),
-    /// A file to restore that is no runtime file of the machine's.
-    #[error("{0:?} is no file to restore: a runtime file under /run/, without .. or a line end")]
-    Restore(String),
+    /// A reason of white space alone.
+    #[error("--reason is blank: the machine's journal is given a reason that is not")]
+    Blank,
+    /// The tree and the reading disagree: a fault of the program.
+    #[error(transparent)]
+    Misread(#[from] Misread),
 }
 
-/// The options of `command` with a value, and the option each value goes
-/// to: the words read in order.
-struct Options<'a> {
-    command: &'static str,
-    words: std::slice::Iter<'a, String>,
-}
+/// A machine as SSH reaches it, held where the command line is read: none
+/// SSH would take for an option, and none that could not name the trend's
+/// directory.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Destination(pub String);
 
-impl<'a> Options<'a> {
-    /// The value after `option`.
-    fn value(&mut self, option: &str) -> Result<&'a String, Error> {
-        self.words
-            .next()
-            .ok_or_else(|| Error::NoValue(option.to_owned()))
-    }
-
-    /// The whole number from 1 to `most` after `option`, set once.
-    fn number(&mut self, option: &str, most: u32, slot: &mut Option<u32>) -> Result<(), Error> {
-        let value = self.value(option)?;
-        let number = value
-            .parse::<u32>()
-            .ok()
-            .filter(|number| (1..=most).contains(number))
-            .ok_or_else(|| Error::Number {
-                option: option.to_owned(),
-                most,
-                value: value.clone(),
-            })?;
-        self.once(option, slot, number)
-    }
-
-    /// `value` put in `slot`, which `option` sets once.
-    fn once<T>(&self, option: &str, slot: &mut Option<T>, value: T) -> Result<(), Error> {
-        if slot.replace(value).is_some() {
-            return Err(Error::Word {
-                command: self.command,
-                word: option.to_owned(),
-            });
+impl FromArgument for Destination {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        let destination = String::from_argument(word)?;
+        let host = destination
+            .rsplit_once('@')
+            .map_or(destination.as_str(), |(_, host)| host);
+        if destination.starts_with('-')
+            || host.is_empty()
+            || host == "."
+            || host == ".."
+            || destination
+                .chars()
+                .any(|character| character == '/' || character.is_whitespace())
+        {
+            return Err(Unreadable::because(
+                "no machine: a user@host or a host, not beginning with -, without / or space",
+            ));
         }
-        Ok(())
+        Ok(Self(destination))
     }
 }
 
-/// `destination` as a machine SSH reaches: refused where SSH would take it
-/// for an option, or where it could not name the trend's directory.
-fn machine(destination: &str) -> Result<String, Error> {
-    let host = destination
-        .rsplit_once('@')
-        .map_or(destination, |(_, host)| host);
-    if destination.starts_with('-')
-        || host.is_empty()
-        || host == "."
-        || host == ".."
-        || destination
-            .chars()
-            .any(|character| character == '/' || character.is_whitespace())
-    {
-        return Err(Error::Machine(destination.to_owned()));
+/// A file `--restore` may write back, held where the command line is read:
+/// a runtime file, under `/run/`, which a reboot takes away -- never a file
+/// the image or the machine's disks hold -- named without `..` or a line
+/// end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Restorable(pub String);
+
+impl FromArgument for Restorable {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        let path = String::from_argument(word)?;
+        let restorable = path.strip_prefix("/run/").is_some_and(|rest| {
+            !rest.is_empty() && !rest.contains('\n') && rest.split('/').all(|part| part != "..")
+        });
+        if !restorable {
+            return Err(Unreadable::because(
+                "no file to restore: a runtime file under /run/, without .. or a line end",
+            ));
+        }
+        Ok(Self(path))
     }
-    Ok(destination.to_owned())
 }
 
-/// Whether `path` is a file `--restore` may write back: a runtime file,
-/// under `/run/`, which a reboot takes away -- never a file the image or
-/// the machine's disks hold -- named without `..` or a line end.
-fn restorable(path: &str) -> bool {
-    path.strip_prefix("/run/").is_some_and(|rest| {
-        !rest.is_empty() && !rest.contains('\n') && rest.split('/').all(|part| part != "..")
-    })
+/// A claim the harness asks, by its word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Claim(pub &'static str);
+
+impl FromArgument for Claim {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        whole(word, &CLAIMS).map(Self)
+    }
 }
 
-/// The words after `hardware` read.
+/// An app the at-once claims open, by its word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct App(pub &'static str);
+
+impl FromArgument for App {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        whole(word, &APPS).map(Self)
+    }
+}
+
+/// The whole word of `words` that `word` is, as it stands in the list.
 ///
 /// # Errors
 ///
-/// A usage error, named.
-pub fn read(arguments: &[String]) -> Result<Task, Error> {
-    let Some((command, rest)) = arguments.split_first() else {
-        return Err(Error::NoCommand);
-    };
-    match command.as_str() {
-        "help" | "--help" | "-h" => match rest.first() {
-            None => Ok(Task::Help),
-            Some(word) => Err(Error::Word {
-                command: "help",
-                word: word.clone(),
-            }),
-        },
-        "run" => read_run(rest).map(Task::Run),
-        "reboot" => read_reboot(rest).map(Task::Reboot),
-        "capture" => capture::read(rest).map(Task::Capture),
-        "compare" => compare::read(rest).map(Task::Compare),
-        "headless" => headless::read(rest).map(Task::Headless),
-        other => Err(Error::Command(other.to_owned())),
+/// [`Unreadable`] where it is none of them: the reader made a prefix whole
+/// already, so a word it took is always one.
+fn whole(word: &OsStr, words: &'static [&'static str]) -> Result<&'static str, Unreadable> {
+    words
+        .iter()
+        .find(|known| known.as_bytes() == word.as_bytes())
+        .copied()
+        .ok_or_else(|| Unreadable::because("not one of the words"))
+}
+
+/// The number `flag` was given, held to `most`.
+///
+/// # Errors
+///
+/// [`Error::Number`] above it; [`Error::Misread`], a fault of the tree.
+fn bounded(invocation: &Invocation, flag: &'static Flag, most: u32) -> Result<Option<u32>, Error> {
+    match task::optional::<NonZeroU32>(invocation, flag)? {
+        Some(number) if number.get() > most => Err(Error::Number {
+            option: flag.spelled(),
+            most,
+            value: number.to_string(),
+        }),
+        given => Ok(given.map(NonZeroU32::get)),
     }
 }
 
-/// `run`'s words read.
-fn read_run(rest: &[String]) -> Result<Run, Error> {
-    let mut options = Options {
-        command: "run",
-        words: rest.iter(),
+/// The numbers of a claim or a topic, each held to the harness's bound.
+///
+/// # Errors
+///
+/// [`Error::Number`], [`Error::Misread`].
+fn numbers_of(invocation: &Invocation) -> Result<Numbers, Error> {
+    Ok(Numbers {
+        cycles: bounded(invocation, &CYCLES, MOST_CYCLES)?,
+        seconds: bounded(invocation, &SECONDS, MOST_SECONDS)?,
+        samples: bounded(invocation, &SAMPLES, MOST_SAMPLES)?,
+        app: None,
+    })
+}
+
+/// The sleep of `asked` -- the claim or the topic `suspend` -- held to
+/// [`LEAST_SLEEP`].
+///
+/// # Errors
+///
+/// [`Error::Short`].
+fn slept(asked: &str, numbers: &Numbers) -> Result<(), Error> {
+    match numbers.seconds {
+        Some(given) if asked == SUSPEND && given < LEAST_SLEEP => Err(Error::Short(given)),
+        _ => Ok(()),
+    }
+}
+
+/// The task `invocation` names: one of `machine`'s commands, `trend
+/// verify` or `compositor verify`.
+///
+/// # Errors
+///
+/// [`Error`]: a number above the harness's bound, a sleep too short, a
+/// number the topic does not take, a blank reason, or a fault of the tree.
+pub fn task_of(invocation: &Invocation) -> Result<Task, Error> {
+    let command = invocation.command();
+    if std::ptr::eq(command, &raw const compare::VERIFY) {
+        return Ok(Task::Compare(compare::asked(invocation)?));
+    }
+    let remote = Remote {
+        destination: task::required::<Destination>(invocation, &HOST)?.0,
+        known_hosts: task::optional(invocation, &KNOWN_HOSTS)?,
     };
-    let (mut destination, mut known_hosts, mut program, mut trend) = (None, None, None, None);
-    let mut claim: Option<&'static str> = None;
-    let mut numbers = Numbers::default();
-    let mut within: Option<u32> = None;
-    while let Some(word) = options.words.next() {
-        match word.as_str() {
-            "--machine" => {
-                let value = machine(options.value(word)?)?;
-                options.once(word, &mut destination, value)?;
-            }
-            "--known-hosts" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut known_hosts, value)?;
-            }
-            "--program" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut program, value)?;
-            }
-            "--trend" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut trend, value)?;
-            }
-            "--cycles" => options.number(word, MOST_CYCLES, &mut numbers.cycles)?,
-            "--seconds" => options.number(word, MOST_SECONDS, &mut numbers.seconds)?,
-            "--samples" => options.number(word, MOST_SAMPLES, &mut numbers.samples)?,
-            "--app" => {
-                let value = options.value(word)?;
-                let app = APPS
-                    .into_iter()
-                    .find(|known| *known == value.as_str())
-                    .ok_or_else(|| Error::App(value.clone()))?;
-                options.once(word, &mut numbers.app, app)?;
-            }
-            "--within" => options.number(word, MOST_WITHIN, &mut within)?,
-            other if other.starts_with('-') || claim.is_some() => {
-                return Err(Error::Word {
-                    command: "run",
-                    word: other.to_owned(),
-                });
-            }
-            other => {
-                claim = Some(
-                    CLAIMS
-                        .into_iter()
-                        .find(|known| *known == other)
-                        .ok_or_else(|| Error::Claim(other.to_owned()))?,
-                );
-            }
+    let trend = task::optional(invocation, &TREND)?;
+    if std::ptr::eq(command, &raw const headless::VERIFY) {
+        return Ok(Task::Headless(headless::Headless { remote, trend }));
+    }
+    let within = bounded(invocation, &WITHIN, MOST_WITHIN)?
+        .map(|seconds| Duration::from_secs(seconds.into()));
+    if std::ptr::eq(command, &raw const MACHINE_RESTART) {
+        let reason: String = task::required(invocation, &REASON)?;
+        if reason.trim().is_empty() {
+            return Err(Error::Blank);
         }
+        let rollback = if invocation.flag(&ROLLBACK_FLAG) {
+            Some(task::required::<PathBuf>(invocation, &HARNESS)?)
+        } else {
+            None
+        };
+        let rolling = if rollback.is_some() {
+            ROLLING_BACK
+        } else {
+            REBOOTING
+        };
+        return Ok(Task::Reboot(Reboot {
+            remote,
+            reason,
+            trend,
+            within: within.unwrap_or(rolling),
+            restore: task::every::<Restorable>(invocation, &RESTORE)?
+                .into_iter()
+                .map(|restorable| restorable.0)
+                .collect(),
+            rollback,
+            rehearsal: invocation.flag(&DRY_RUN),
+        }));
     }
-    let destination = destination.ok_or(Error::Missing {
-        command: "run",
-        what: "--machine",
-    })?;
-    let program = program.ok_or(Error::Missing {
-        command: "run",
-        what: "--program, the harness's program built on a build machine",
-    })?;
-    let claim = claim.ok_or(Error::Missing {
-        command: "run",
-        what: "a claim",
-    })?;
-    if let (SUSPEND, Some(given)) = (claim, numbers.seconds)
-        && given < LEAST_SLEEP
-    {
-        return Err(Error::Short(given));
+    let program: PathBuf = task::required(invocation, &HARNESS)?;
+    let numbers = numbers_of(invocation)?;
+    if std::ptr::eq(command, &raw const MACHINE_SHOW) {
+        let Topic(topic) = task::operand(invocation, 0)?;
+        capture::held(topic, &numbers)?;
+        return Ok(Task::Capture(capture::Capture {
+            remote,
+            program,
+            trend,
+            archive: task::optional(invocation, &ARCHIVE)?,
+            topic,
+            numbers,
+            within,
+        }));
     }
-    if numbers.app.is_some() && !AT_ONCE.contains(&claim) {
+    let Claim(claim) = task::operand(invocation, 0)?;
+    slept(claim, &numbers)?;
+    let app = task::optional::<App>(invocation, &APP)?.map(|App(app)| app);
+    if app.is_some() && !AT_ONCE.contains(&claim) {
         return Err(Error::AppUntaken(claim));
     }
-    Ok(Run {
-        remote: Remote {
-            destination,
-            known_hosts,
-        },
+    Ok(Task::Run(Run {
+        remote,
         program,
         trend,
         claim,
-        numbers,
-        within: within.map(|seconds| Duration::from_secs(seconds.into())),
-    })
-}
-
-/// `reboot`'s words read.
-fn read_reboot(rest: &[String]) -> Result<Reboot, Error> {
-    let mut options = Options {
-        command: "reboot",
-        words: rest.iter(),
-    };
-    let (mut destination, mut known_hosts, mut trend, mut reason) = (None, None, None, None);
-    let mut within: Option<u32> = None;
-    let mut restore = Vec::new();
-    let (mut rollback, mut program) = (false, None);
-    while let Some(word) = options.words.next() {
-        match word.as_str() {
-            "--machine" => {
-                let value = machine(options.value(word)?)?;
-                options.once(word, &mut destination, value)?;
-            }
-            "--known-hosts" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut known_hosts, value)?;
-            }
-            "--trend" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut trend, value)?;
-            }
-            "--reason" => {
-                let value = options.value(word)?.clone();
-                options.once(word, &mut reason, value)?;
-            }
-            "--within" => options.number(word, MOST_WITHIN, &mut within)?,
-            "--rollback" if !rollback => rollback = true,
-            "--program" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut program, value)?;
-            }
-            "--restore" => {
-                let value = options.value(word)?;
-                if !restorable(value) {
-                    return Err(Error::Restore(value.clone()));
-                }
-                restore.push(value.clone());
-            }
-            other => {
-                return Err(Error::Word {
-                    command: "reboot",
-                    word: other.to_owned(),
-                });
-            }
-        }
-    }
-    let rollback = match (rollback, program) {
-        (true, Some(program)) => Some(program),
-        (true, None) => {
-            return Err(Error::Missing {
-                command: "reboot",
-                what: "--program with --rollback, the harness's program built on a build machine",
-            });
-        }
-        (false, Some(_)) => {
-            return Err(Error::Word {
-                command: "reboot",
-                word: "--program without --rollback".to_owned(),
-            });
-        }
-        (false, None) => None,
-    };
-    let rolling = if rollback.is_some() {
-        ROLLING_BACK
-    } else {
-        REBOOTING
-    };
-    Ok(Reboot {
-        remote: Remote {
-            destination: destination.ok_or(Error::Missing {
-                command: "reboot",
-                what: "--machine",
-            })?,
-            known_hosts,
-        },
-        reason: reason
-            .filter(|reason| !reason.trim().is_empty())
-            .ok_or(Error::Missing {
-                command: "reboot",
-                what: "--reason, a reason that is not blank",
-            })?,
-        trend,
-        within: within.map_or(rolling, |seconds| Duration::from_secs(seconds.into())),
-        restore,
-        rollback,
-    })
+        numbers: Numbers { app, ..numbers },
+        within,
+    }))
 }
 
 /// Why a run stopped before its claim had a record.
@@ -1271,7 +1324,7 @@ pub fn resize_within(samples: Option<u32>) -> Duration {
         .saturating_add(RESIZE_BESIDES)
 }
 
-/// `run`'s claim asked of the machine: the trend's row.
+/// The claim of `run` (`machine verify`) asked of the machine: the trend's row.
 fn asked(run: &Run) -> Result<Row, Fault> {
     asked_of(
         &run.remote,
@@ -1528,7 +1581,7 @@ fn combined_status(runs: &atomos_statistics::Runs, output: &Output) -> u8 {
     }
 }
 
-/// `run` asked: its status.
+/// `run` (`machine verify`) asked: its status.
 fn ran(run: &Run, output: &Output) -> u8 {
     match asked(run) {
         Ok(row) => kept(row, run.trend.as_deref(), run.remote.host(), output),
@@ -1699,7 +1752,7 @@ fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Record {
             if verdict == Verdict::Invalid {
                 evidence.push(
                     "the trial's entry may still be on the machine's ESP \
-                     (loader/entries/atomos-rollback-trial+*.conf): `run rollback` judges it \
+                     (loader/entries/atomos-rollback-trial+*.conf): `machine verify rollback` judges it \
                      and takes it away"
                         .to_owned(),
                 );
@@ -1707,7 +1760,7 @@ fn withdrawn(reboot: &Reboot, program: &Path, fault: &Fault) -> Record {
         }
         Err(again) => evidence.push(format!(
             "the trial's entry may still be on the machine's ESP \
-             (loader/entries/atomos-rollback-trial+*.conf): `run rollback` judges it and \
+             (loader/entries/atomos-rollback-trial+*.conf): `machine verify rollback` judges it and \
              takes it away once the machine is reached: {}",
             atomos_error::said(&again)
         )),
@@ -1837,7 +1890,7 @@ fn not_back(
     if reboot.rollback.is_some() {
         evidence.push(
             "the trial's entry may still be on the machine's ESP \
-             (loader/entries/atomos-rollback-trial+*.conf): `run rollback` judges it \
+             (loader/entries/atomos-rollback-trial+*.conf): `machine verify rollback` judges it \
              and takes it away once the machine is reached"
                 .to_owned(),
         );
@@ -1891,7 +1944,7 @@ fn came_back(
             Err(fault) => {
                 verdict = Verdict::Failed;
                 evidence.push(format!(
-                    "the trial was not judged, and its entry may still be on the machine's ESP (`run rollback` judges it and takes it away): {}",
+                    "the trial was not judged, and its entry may still be on the machine's ESP (`machine verify rollback` judges it and takes it away): {}",
                     atomos_error::said(&fault)
                 ));
             }
@@ -1900,8 +1953,78 @@ fn came_back(
     (verdict, judged_measures)
 }
 
-/// `reboot` made: its status.
+/// What `reboot` would do, said and not done (`machine restart
+/// --dry-run`, CLI-060): every look it makes made -- the machine asked who
+/// it is, each runtime file it writes back read -- then each step it would
+/// take ([`rehearsal`]). Nothing is written to the machine, armed or
+/// restarted, and no record is kept.
+///
+/// # Errors
+///
+/// What a look met: the machine unreachable, its key refused, a file not
+/// read.
+fn rehearsing(reboot: &Reboot) -> Result<Vec<String>, Fault> {
+    let remote = &reboot.remote;
+    let before = identity(remote, CONNECT, STEP)?;
+    for path in &reboot.restore {
+        step(remote, CONNECT, &["cat", path], None, STEP)?;
+    }
+    Ok(rehearsal(reboot, &before))
+}
+
+/// The steps of `reboot` of the machine found in `before`, a line each, in
+/// the order it takes them.
+fn rehearsal(reboot: &Reboot, before: &Identity) -> Vec<String> {
+    let machine = &reboot.remote.destination;
+    let mut said = vec![format!(
+        "{machine} answers in boot {}, image {}",
+        before.boot,
+        before.image.as_deref().unwrap_or("unnamed")
+    )];
+    let word = if let Some(program) = &reboot.rollback {
+        said.push(format!(
+            "would arm a trial of a version that cannot start, by {}",
+            program.display()
+        ));
+        "rollback"
+    } else {
+        "reboot"
+    };
+    said.push(format!(
+        "would write to its journal: {word}: {}",
+        reboot.reason
+    ));
+    said.push(format!(
+        "would restart it and wait {} seconds for it to answer in another boot",
+        reboot.within.as_secs()
+    ));
+    for path in &reboot.restore {
+        said.push(format!("would write {path} back"));
+    }
+    if reboot.rollback.is_some() {
+        said.push("would judge the trial by the version it came back on".to_owned());
+    }
+    said.push("would keep the restart's record in its trend".to_owned());
+    said
+}
+
+/// `reboot` (`machine restart`) made, or with `--dry-run` rehearsed: its
+/// status.
 fn rebooted(reboot: &Reboot, output: &Output) -> u8 {
+    if reboot.rehearsal {
+        return match rehearsing(reboot) {
+            Ok(said) => {
+                for line in said {
+                    output.answer(&format!("{line}\n"));
+                }
+                0
+            }
+            Err(fault) => {
+                output.error(&atomos_error::said(&fault));
+                fault.status()
+            }
+        };
+    }
     match rebooting(reboot) {
         Ok(row) => kept(row, reboot.trend.as_deref(), reboot.remote.host(), output),
         Err(fault) => {
@@ -1911,884 +2034,32 @@ fn rebooted(reboot: &Reboot, output: &Output) -> u8 {
     }
 }
 
-/// `cargo xtask hardware`, given the words after `hardware`: its status.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    ExitCode::from(match read(arguments) {
-        Ok(Task::Help) => {
-            output.answer(USAGE);
-            0
-        }
-        Ok(Task::Run(run)) => ran(&run, output),
-        Ok(Task::Reboot(reboot)) => rebooted(&reboot, output),
-        Ok(Task::Capture(capture)) => capture::made(&capture, output),
-        Ok(Task::Compare(comparison)) => compare::made(&comparison, output),
-        Ok(Task::Headless(headless)) => headless::made(&headless, output),
+/// A command of `machine`, as the tree read it, said on `output`, the
+/// program's one display: its status. What the tree cannot say -- the
+/// harness's bounds, a claim's or a topic's numbers, a blank reason -- is
+/// refused here with the usage status, before anything is asked of a
+/// machine.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    let asked = match task_of(invocation) {
+        Ok(asked) => asked,
+        Err(Error::Misread(error)) => return Err(error),
         Err(error) => {
-            output.error(&atomos_error::said(&error));
-            output.relayed(USAGE);
-            USAGE_STATUS
+            output.error(&format!(
+                "{}: {}",
+                task::path_of(invocation),
+                atomos_error::said(&error)
+            ));
+            return Ok(ExitCode::from(task::USAGE));
         }
-    })
+    };
+    Ok(ExitCode::from(match asked {
+        Task::Run(run) => ran(&run, output),
+        Task::Reboot(reboot) => rebooted(&reboot, output),
+        Task::Capture(capture) => capture::made(&capture, output),
+        Task::Compare(comparison) => compare::made(&comparison, output),
+        Task::Headless(headless) => headless::made(&headless, output),
+    }))
 }
 
 #[cfg(test)]
-mod tests {
-    use std::path::PathBuf;
-    use std::time::Duration;
-
-    use proptest::prelude::*;
-
-    use super::remote::Remote;
-    use super::{
-        CLAIMS, Error, Fault, MARK, Numbers, QUIET, RESIZE_CLAIMS, Reboot, Run, Task, now, read,
-        resize_within, within,
-    };
-    use crate::continuous::tables::Second;
-
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
-    }
-
-    fn laptop() -> Remote {
-        Remote {
-            destination: "root@192.0.2.7".to_owned(),
-            known_hosts: None,
-        }
-    }
-
-    /// A row of a latency claim on `image`, undecided, keeping the
-    /// evidence `against_within` and `against_above`.
-    fn latency_row(image: &str, against_within: i64, against_above: i64) -> super::Row {
-        use super::record::{Measure, Record, Unit, Verdict};
-        let measure = |name: &str, value| Measure {
-            name: name.to_owned(),
-            value,
-            unit: Unit::PerMille,
-        };
-        super::Row {
-            time: "2026-12-24T17:00:00Z".to_owned(),
-            machine: "root@192.0.2.7".to_owned(),
-            boot: "boot".to_owned(),
-            image: Some(image.to_owned()),
-            harness: Some("atomos-hardware-harness 0.1.0".to_owned()),
-            status: Some(75),
-            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/card0, on the GPU".to_owned(),
-            record: Record {
-                claim: "pointer-latency".to_owned(),
-                requirements: Vec::new(),
-                verdict: Verdict::Undecided,
-                measures: vec![
-                    measure(super::combined::EVIDENCE_AGAINST_WITHIN, against_within),
-                    measure(super::combined::EVIDENCE_AGAINST_ABOVE, against_above),
-                ],
-                evidence: Vec::new(),
-            },
-        }
-    }
-
-    /// Verifies: REQ-CI-661. Technique: scenario (a first run, a second
-    /// on the same image, one on another, a trend that does not read).
-    /// Oracle: specification -- an undecided run ends 75, to be run again;
-    /// its evidence and the run's before it on the image decide together;
-    /// a broken trend is said, not read in part.
-    #[test]
-    fn a_claim_s_runs_kept_in_the_trend_are_combined_on_their_image() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let trend = directory.path().join("trend.jsonl");
-        let (output, _kept) = atomos_output::Output::kept(false);
-        let keep = |row: super::Row| super::kept(row, Some(&trend), "192.0.2.7", &output);
-        assert_eq!(keep(latency_row("aaaa", -500, 2_000)), 75);
-        assert_eq!(keep(latency_row("bbbb", -500, 2_000)), 75);
-        assert_eq!(keep(latency_row("aaaa", -500, 2_000)), 0);
-        assert_eq!(keep(latency_row("bbbb", 5_000, -4_000)), 1);
-        let rows = std::fs::read_to_string(&trend).expect("the trend");
-        assert_eq!(rows.lines().count(), 4);
-        std::fs::write(&trend, "not a row\n").expect("written");
-        assert_eq!(keep(latency_row("aaaa", 0, 0)), 1);
-        assert_eq!(
-            std::fs::read_to_string(&trend).expect("the trend"),
-            "not a row\n",
-            "nothing kept over a trend that does not read"
-        );
-        assert_eq!(
-            Fault::TrendMalformed {
-                path: trend.clone(),
-                line: 1
-            }
-            .to_string(),
-            format!("line 1 of the trend {} is no row", trend.display())
-        );
-        let unreadable = directory.path().join("a-directory");
-        std::fs::create_dir(&unreadable).expect("made");
-        assert_eq!(
-            super::kept(
-                latency_row("aaaa", 0, 0),
-                Some(&unreadable),
-                "192.0.2.7",
-                &output
-            ),
-            1
-        );
-    }
-
-    #[test]
-    fn help_is_asked_three_ways_and_takes_nothing_after_it() {
-        for asked in ["help", "--help", "-h"] {
-            assert_eq!(read(&words(asked)), Ok(Task::Help));
-        }
-        assert_eq!(
-            read(&words("help run")),
-            Err(Error::Word {
-                command: "help",
-                word: "run".to_owned()
-            })
-        );
-        assert_eq!(read(&[]), Err(Error::NoCommand));
-        assert_eq!(
-            read(&words("rollback")),
-            Err(Error::Command("rollback".to_owned()))
-        );
-    }
-
-    /// Verifies: M22.738. Technique: decision-table. Oracle: specification.
-    ///
-    /// `--app` names the app the at-once claims open, one of the
-    /// harness's, and is handed to it; no other claim takes it.
-    #[test]
-    fn an_at_once_claim_takes_its_app_and_hands_it_on() {
-        let Ok(Task::Run(run)) = read(&words(
-            "run typed-at-once --machine root@192.0.2.7 --program /p --app weather",
-        )) else {
-            panic!("the run reads");
-        };
-        assert_eq!(run.claim, "typed-at-once");
-        assert_eq!(run.numbers.app, Some("weather"));
-        assert_eq!(run.numbers.options(), ["--app", "weather"]);
-        assert_eq!(
-            read(&words(
-                "run clicked-at-once --machine root@192.0.2.7 --program /p --app clocks"
-            )),
-            Err(Error::App("clocks".to_owned()))
-        );
-        assert_eq!(
-            read(&words(
-                "run overview --machine root@192.0.2.7 --program /p --app files"
-            )),
-            Err(Error::AppUntaken("overview"))
-        );
-    }
-
-    #[test]
-    fn a_run_names_its_machine_and_one_claim_with_its_numbers() {
-        assert_eq!(
-            read(&words(
-                "run suspend --machine root@192.0.2.7 --cycles 5 --seconds 20 --known-hosts /k \
-                 --program /p --trend /t --within 90"
-            )),
-            Ok(Task::Run(Run {
-                remote: Remote {
-                    destination: "root@192.0.2.7".to_owned(),
-                    known_hosts: Some(PathBuf::from("/k")),
-                },
-                program: PathBuf::from("/p"),
-                trend: Some(PathBuf::from("/t")),
-                claim: "suspend",
-                numbers: Numbers {
-                    cycles: Some(5),
-                    seconds: Some(20),
-                    samples: None,
-                    app: None,
-                },
-                within: Some(Duration::from_secs(90)),
-            }))
-        );
-        for claim in CLAIMS {
-            let read_back = read(&words(&format!(
-                "run --machine laptop --program /p {claim}"
-            )));
-            assert!(
-                matches!(read_back, Ok(Task::Run(Run { claim: read, .. })) if read == claim),
-                "{claim}"
-            );
-        }
-    }
-
-    /// A resize claim is given its runs at their cost, not two seconds a
-    /// sample: seventy seconds a run, ten where `--samples` says nothing,
-    /// and fifteen minutes besides; `--within` still says it alone.
-    #[test]
-    fn a_resize_claim_is_given_its_runs_at_their_cost() {
-        for claim in RESIZE_CLAIMS {
-            assert!(CLAIMS.contains(&claim), "{claim}");
-            let resize = |line: &str| match read(&words(line)) {
-                Ok(Task::Run(run)) => within(&run),
-                other => panic!("{other:?}"),
-            };
-            // Ten runs of 70 s and fifteen minutes besides.
-            assert_eq!(
-                resize(&format!("run --machine laptop --program /p {claim}"))
-                    .map(|within| within.as_secs()),
-                Some(15 * 60 + 10 * 70)
-            );
-            assert_eq!(
-                resize(&format!(
-                    "run --machine laptop --program /p {claim} --samples 30"
-                ))
-                .map(|within| within.as_secs()),
-                Some(15 * 60 + 30 * 70)
-            );
-            assert_eq!(
-                resize(&format!(
-                    "run --machine laptop --program /p {claim} --within 90"
-                ))
-                .map(|within| within.as_secs()),
-                Some(90)
-            );
-        }
-        let plain = read(&words("run --machine laptop --program /p camera"));
-        let Ok(Task::Run(plain)) = plain else {
-            panic!("{plain:?}");
-        };
-        assert_eq!(within(&plain), None);
-        assert_eq!(
-            resize_within(Some(u32::MAX)).as_secs(),
-            70 * u64::from(u32::MAX) + 15 * 60
-        );
-    }
-
-    #[test]
-    fn a_run_that_does_not_read_is_said_why() {
-        let refused = |line: &str| read(&words(line)).expect_err(line);
-        assert_eq!(
-            refused("run camera"),
-            Error::Missing {
-                command: "run",
-                what: "--machine"
-            }
-        );
-        assert_eq!(
-            refused("run --machine laptop camera"),
-            Error::Missing {
-                command: "run",
-                what: "--program, the harness's program built on a build machine"
-            }
-        );
-        assert_eq!(
-            refused("run --machine laptop --program /p"),
-            Error::Missing {
-                command: "run",
-                what: "a claim"
-            }
-        );
-        assert_eq!(
-            refused("run --machine laptop hibernate"),
-            Error::Claim("hibernate".to_owned())
-        );
-        assert_eq!(
-            refused("run --machine laptop camera gpu"),
-            Error::Word {
-                command: "run",
-                word: "gpu".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine laptop camera --verbose"),
-            Error::Word {
-                command: "run",
-                word: "--verbose".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine laptop --machine other camera"),
-            Error::Word {
-                command: "run",
-                word: "--machine".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine"),
-            Error::NoValue("--machine".to_owned())
-        );
-        assert_eq!(
-            refused("run --machine laptop camera --cycles 0"),
-            Error::Number {
-                option: "--cycles".to_owned(),
-                most: 10_000,
-                value: "0".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine laptop camera --seconds 2 --seconds 3"),
-            Error::Word {
-                command: "run",
-                word: "--seconds".to_owned()
-            }
-        );
-        for wrong in ["-oProxyCommand=x", "root@", "a/b", "root@..", "."] {
-            assert_eq!(
-                read(&["run".to_owned(), "--machine".to_owned(), wrong.to_owned()]),
-                Err(Error::Machine(wrong.to_owned())),
-                "{wrong}"
-            );
-        }
-        assert_eq!(
-            refused("run --machine laptop camera --samples x").to_string(),
-            "--samples takes a whole number from 1 to 100000, not x"
-        );
-    }
-
-    /// The harness's own bounds and the suspend claim's least sleep,
-    /// refused before a machine is asked: a number the program would refuse
-    /// is a usage error here, not a run that fails on the machine.
-    #[test]
-    fn a_run_is_held_to_the_harness_s_bounds_before_a_machine_is_asked() {
-        let refused = |line: &str| read(&words(line)).expect_err(line);
-        for (option, most) in [
-            ("--cycles", 10_000),
-            ("--seconds", 86_400),
-            ("--samples", 100_000),
-            ("--within", 604_800),
-        ] {
-            let over = most + 1;
-            assert_eq!(
-                refused(&format!("run --machine laptop camera {option} {over}")),
-                Error::Number {
-                    option: option.to_owned(),
-                    most,
-                    value: over.to_string()
-                }
-            );
-        }
-        for (claim, option, most) in [
-            ("suspend", "--cycles", 10_000),
-            ("power", "--seconds", 86_400),
-            ("gpu", "--samples", 100_000),
-            ("camera", "--within", 604_800),
-        ] {
-            assert!(
-                read(&words(&format!(
-                    "run --machine laptop --program /p {claim} {option} {most}"
-                )))
-                .is_ok()
-            );
-        }
-        assert_eq!(
-            refused("run --machine laptop --program /p suspend --seconds 9"),
-            Error::Short(9)
-        );
-        assert_eq!(
-            Error::Short(2).to_string(),
-            "suspend takes --seconds of at least 10, not 2: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
-        );
-        assert!(
-            read(&words(
-                "run --machine laptop --program /p suspend --seconds 10"
-            ))
-            .is_ok()
-        );
-        assert!(read(&words("run --machine laptop --program /p lid --seconds 2")).is_ok());
-    }
-
-    /// Verifies: REQ-ARG-17. Technique: partition -- every claim the
-    /// controller asks, the rollback's trial among them, plain and, for the
-    /// claims that open an app, with each app, and the gestures' script.
-    /// Oracle: specification (the words the controller writes; the
-    /// harness's own tests read the golden by its tree).
-    #[test]
-    fn every_start_line_of_the_harness_is_held_for_its_tree() {
-        let mut starts = Vec::new();
-        let apps = |claim: &str| {
-            let mut each = vec![None];
-            if super::AT_ONCE.contains(&claim) {
-                each.extend(super::APPS.map(Some));
-            }
-            each
-        };
-        for claim in CLAIMS.into_iter().chain([super::TRIAL]) {
-            for app in apps(claim) {
-                let numbers = Numbers {
-                    app,
-                    ..Numbers::default()
-                };
-                starts.push(super::started_with(&[claim], &numbers));
-            }
-        }
-        starts.push(super::started_with(
-            &["script"],
-            &Numbers {
-                seconds: Some(60),
-                ..Numbers::default()
-            },
-        ));
-        super::held_by_the_harness("claims", &starts);
-    }
-
-    #[test]
-    fn a_reboot_names_its_machine_and_why_and_what_it_restores() {
-        let mut line = words(
-            "reboot --machine root@192.0.2.7 --within 90 --trend /t --known-hosts /k \
-             --restore /run/a.conf --restore /run/b.conf --reason",
-        );
-        line.push("the GPU's hand fix, a second time".to_owned());
-        assert_eq!(
-            read(&line),
-            Ok(Task::Reboot(Reboot {
-                remote: Remote {
-                    destination: "root@192.0.2.7".to_owned(),
-                    known_hosts: Some(PathBuf::from("/k")),
-                },
-                reason: "the GPU's hand fix, a second time".to_owned(),
-                trend: Some(PathBuf::from("/t")),
-                within: Duration::from_secs(90),
-                restore: vec!["/run/a.conf".to_owned(), "/run/b.conf".to_owned()],
-                rollback: None,
-            }))
-        );
-        let plain = read(&words("reboot --machine laptop --reason test")).expect("read");
-        assert!(
-            matches!(plain, Task::Reboot(Reboot { within, .. }) if within == Duration::from_mins(10))
-        );
-    }
-
-    #[test]
-    fn a_reboot_that_does_not_read_is_said_why() {
-        let refused = |line: &str| read(&words(line)).expect_err(line);
-        assert_eq!(
-            refused("reboot --machine laptop"),
-            Error::Missing {
-                command: "reboot",
-                what: "--reason, a reason that is not blank"
-            }
-        );
-        assert_eq!(
-            read(&["reboot", "--machine", "laptop", "--reason", " "].map(str::to_owned)),
-            Err(Error::Missing {
-                command: "reboot",
-                what: "--reason, a reason that is not blank"
-            })
-        );
-        assert_eq!(
-            refused("reboot --reason test"),
-            Error::Missing {
-                command: "reboot",
-                what: "--machine"
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine laptop --reason a camera"),
-            Error::Word {
-                command: "reboot",
-                word: "camera".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine laptop --reason a --reason b"),
-            Error::Word {
-                command: "reboot",
-                word: "--reason".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine a --machine b --reason a"),
-            Error::Word {
-                command: "reboot",
-                word: "--machine".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine a --known-hosts /k --known-hosts /l --reason a"),
-            Error::Word {
-                command: "reboot",
-                word: "--known-hosts".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine a --trend /t --trend /u --reason a"),
-            Error::Word {
-                command: "reboot",
-                word: "--trend".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine a --trend /t --trend /u camera"),
-            Error::Word {
-                command: "run",
-                word: "--trend".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine a --program /t --program /u camera"),
-            Error::Word {
-                command: "run",
-                word: "--program".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("run --machine a --known-hosts /t --known-hosts /u camera"),
-            Error::Word {
-                command: "run",
-                word: "--known-hosts".to_owned()
-            }
-        );
-    }
-
-    /// The controller's bounds are the harness program's own, as the
-    /// harness keeps them in its `data/bounds`.
-    #[test]
-    fn the_bounds_are_the_harness_program_s() {
-        let written = include_str!("../../../atomos-hardware-harness/data/bounds");
-        let bound = |name: &str| {
-            written
-                .lines()
-                .filter(|line| !line.starts_with('#'))
-                .find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'))
-                .and_then(|value| value.parse::<u32>().ok())
-        };
-        assert_eq!(bound("most-cycles"), Some(super::MOST_CYCLES));
-        assert_eq!(bound("most-seconds"), Some(super::MOST_SECONDS));
-        assert_eq!(bound("most-samples"), Some(super::MOST_SAMPLES));
-        assert_eq!(bound("least-sleep"), Some(super::LEAST_SLEEP));
-        assert_eq!(bound("idle-seconds"), Some(super::IDLE_SECONDS));
-        assert_eq!(bound("idle-blanking"), Some(super::IDLE_BLANKING));
-        assert_eq!(bound("idle-settling"), Some(super::IDLE_SETTLING));
-    }
-
-    /// Technique: equivalence classes. Oracle: measurement 0337 -- no look
-    /// at a resting machine while it rests, and its time its longest wait
-    /// for blanking with its rest.
-    #[test]
-    fn a_resting_claim_is_looked_at_after_its_rest_and_once_a_minute() {
-        use super::{
-            IDLE_BLANKING, IDLE_SECONDS, IDLE_SETTLING, Looks, POLL, RESTING_GRACE, RESTING_POLL,
-            looks,
-        };
-        let seconds = |count: u32| Duration::from_secs(u64::from(count));
-        let lit = seconds(IDLE_SECONDS + IDLE_SETTLING) + RESTING_POLL;
-        assert_eq!(
-            looks("idle-lit", &Numbers::default(), None),
-            Looks {
-                quiet: lit,
-                every: RESTING_POLL,
-                within: lit + RESTING_GRACE,
-            }
-        );
-        // A blanked run waits for blanking first: no look before the
-        // longest wait and its rest have passed.
-        let blanked = lit + seconds(IDLE_BLANKING);
-        assert_eq!(
-            looks("idle-blanked", &Numbers::default(), None).quiet,
-            blanked
-        );
-        let short = Numbers {
-            seconds: Some(1),
-            ..Numbers::default()
-        };
-        let given = RESTING_GRACE;
-        assert_eq!(
-            looks("idle-lit", &short, Some(given)),
-            Looks {
-                quiet: seconds(1 + IDLE_SETTLING) + RESTING_POLL,
-                every: RESTING_POLL,
-                within: given,
-            }
-        );
-        assert_eq!(
-            looks("power", &short, None),
-            Looks {
-                quiet: Duration::ZERO,
-                every: POLL,
-                within: short.within(),
-            }
-        );
-    }
-
-    #[test]
-    fn compare_is_read_and_made_through_the_command() {
-        assert_eq!(
-            read(&words("compare --reference g.jsonl --candidate a.jsonl")),
-            Ok(Task::Compare(super::compare::Comparison {
-                reference: PathBuf::from("g.jsonl"),
-                candidate: PathBuf::from("a.jsonl"),
-                again: None,
-            }))
-        );
-        let directory = tempfile::tempdir().expect("a directory");
-        let missing = directory.path().join("none.jsonl");
-        let line = format!(
-            "compare --reference {} --candidate {}",
-            missing.display(),
-            missing.display()
-        );
-        let (output, kept) = atomos_output::Output::kept(false);
-        assert_eq!(
-            format!("{:?}", super::main(&words(&line), &output)),
-            format!("{:?}", std::process::ExitCode::from(super::compare::UNREAD))
-        );
-        assert!(
-            kept.status().contains(&format!(
-                "error: {} could not be read: No such file or directory (os error 2)\n",
-                missing.display()
-            )),
-            "{}",
-            kept.status()
-        );
-    }
-
-    #[test]
-    fn a_rollback_names_the_program_that_arms_and_judges_its_trial() {
-        let read_back = read(&words(
-            "reboot --machine laptop --reason trial --rollback --program /p",
-        ))
-        .expect("read");
-        assert!(matches!(
-            read_back,
-            Task::Reboot(Reboot { rollback: Some(ref program), within, .. })
-                if *program == std::path::Path::new("/p") && within == Duration::from_mins(15)
-        ));
-        let refused = |line: &str| read(&words(line)).expect_err(line);
-        assert_eq!(
-            refused("reboot --machine laptop --reason trial --rollback"),
-            Error::Missing {
-                command: "reboot",
-                what: "--program with --rollback, the harness's program built on a build machine"
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine laptop --reason trial --program /p"),
-            Error::Word {
-                command: "reboot",
-                word: "--program without --rollback".to_owned()
-            }
-        );
-        assert_eq!(
-            refused("reboot --machine laptop --reason trial --rollback --rollback --program /p"),
-            Error::Word {
-                command: "reboot",
-                word: "--rollback".to_owned()
-            }
-        );
-    }
-
-    #[test]
-    fn a_rollback_holds_only_where_the_machine_came_back_and_its_trial_was_judged_held() {
-        use super::joined;
-        use super::record::Verdict;
-        assert_eq!(joined(Verdict::Held, Verdict::Held), Verdict::Held);
-        assert_eq!(joined(Verdict::Failed, Verdict::Held), Verdict::Failed);
-        assert_eq!(joined(Verdict::Held, Verdict::Failed), Verdict::Failed);
-        assert_eq!(joined(Verdict::Held, Verdict::Unmet), Verdict::Failed);
-        assert_eq!(joined(Verdict::Held, Verdict::Invalid), Verdict::Invalid);
-        assert_eq!(joined(Verdict::Failed, Verdict::Invalid), Verdict::Failed);
-    }
-
-    #[test]
-    fn only_a_runtime_file_is_restored() {
-        for wrong in [
-            "run/a.conf",
-            "/boot/efi/EFI/a.efi",
-            "/run/",
-            "/run/../etc/a",
-            "/run/a/../../b",
-        ] {
-            assert_eq!(
-                read(
-                    &[
-                        "reboot",
-                        "--machine",
-                        "laptop",
-                        "--reason",
-                        "a",
-                        "--restore",
-                        wrong
-                    ]
-                    .map(str::to_owned)
-                ),
-                Err(Error::Restore(wrong.to_owned())),
-                "{wrong}"
-            );
-        }
-        assert_eq!(
-            Error::Restore("/etc/a".to_owned()).to_string(),
-            "\"/etc/a\" is no file to restore: a runtime file under /run/, without .. or a line end"
-        );
-    }
-
-    #[test]
-    fn a_claim_s_numbers_go_on_as_the_harness_s_options_and_size_its_time() {
-        let numbers = Numbers {
-            cycles: Some(200),
-            seconds: Some(15),
-            samples: None,
-            app: None,
-        };
-        assert_eq!(numbers.options(), ["--cycles", "200", "--seconds", "15"]);
-        assert_eq!(numbers.within(), Duration::from_mins(10 + 200 * 75 / 60));
-        assert_eq!(Numbers::default().options(), Vec::<String>::new());
-        // Three cycles of sixty seconds where none are named: the suspend
-        // claim's own default, which covers idle-memory's 300 s at rest
-        // and the ten minutes every claim is given beside it.
-        assert_eq!(Numbers::default().within(), Duration::from_mins(16));
-        let sampled = Numbers {
-            samples: Some(100),
-            ..Numbers::default()
-        };
-        assert_eq!(sampled.within(), Duration::from_secs(1160));
-        // `run suspend --seconds 600`: three cycles of ten minutes and more.
-        let long = Numbers {
-            seconds: Some(600),
-            ..Numbers::default()
-        };
-        assert_eq!(long.within(), Duration::from_mins(43));
-        let most = Numbers {
-            cycles: Some(u32::MAX),
-            seconds: Some(u32::MAX),
-            samples: Some(u32::MAX),
-            app: None,
-        };
-        assert_eq!(most.within(), Duration::from_secs(u64::MAX));
-        // Every start app-memory's series may take, and no more than its
-        // most; another claim as it was.
-        // 600 s, and 30 s for each of twenty series' forty-five starts.
-        assert_eq!(
-            Numbers::default().within_for("app-memory").as_secs(),
-            600 + 20 * 45 * 30
-        );
-        assert_eq!(sampled.within_for("app-memory").as_secs(), 27_600);
-        let few = Numbers {
-            samples: Some(3),
-            ..Numbers::default()
-        };
-        // Fewer than rule 45's first look are raised to it.
-        assert_eq!(few.within_for("app-memory").as_secs(), 600 + 20 * 15 * 30);
-        assert_eq!(long.within_for("suspend"), long.within());
-    }
-
-    /// The mark, the wait and which claims act in the session or start the
-    /// apps anew are the harness program's own, as its `data/guards` says
-    /// them; what starts the apps anew is asked of a test machine alone,
-    /// and what acts in the session is given the wait for a quiet seat on
-    /// top of its time, named or sized.
-    #[test]
-    fn what_starts_the_apps_is_for_a_marked_machine_and_what_acts_waits_for_quiet() {
-        let written = include_str!("../../../atomos-hardware-harness/data/guards");
-        let value = |name: &str| {
-            written
-                .lines()
-                .filter(|line| !line.starts_with('#'))
-                .find_map(|line| line.strip_prefix(name)?.strip_prefix('\t'))
-        };
-        assert_eq!(value("mark"), Some(MARK));
-        assert_eq!(
-            value("quiet-minutes").and_then(|minutes| minutes.parse::<u64>().ok()),
-            Some(QUIET.as_secs() / 60)
-        );
-        // Each claim by its word, and `capture frames` as its record names
-        // it.
-        let words = |held: fn(&[&str]) -> bool| {
-            CLAIMS
-                .into_iter()
-                .filter(|claim| held(&[claim]))
-                .map(str::to_owned)
-                .chain(
-                    super::capture::TOPICS
-                        .into_iter()
-                        .filter(|topic| held(&["capture", topic]))
-                        .map(|topic| format!("capture-{topic}")),
-                )
-                .collect::<Vec<_>>()
-                .join(" ")
-        };
-        assert_eq!(
-            value("acting").map(str::to_owned),
-            Some(words(super::acts_in_the_session))
-        );
-        assert_eq!(
-            value("restarting").map(str::to_owned),
-            Some(words(super::starts_apps_anew))
-        );
-        // Sixteen minutes of no numbers, and the thirty of a quiet seat.
-        let sized = Numbers::default().within();
-        assert_eq!(
-            super::given(&["app-motion"], sized),
-            Duration::from_mins(46)
-        );
-        assert_eq!(super::given(&["power"], sized), Duration::from_mins(16));
-        let named = Duration::from_secs(90);
-        assert_eq!(super::given(&["app-motion"], named), named + QUIET);
-        assert_eq!(super::given(&["power"], named), named);
-        let unmarked = Fault::Unmarked {
-            machine: laptop().destination,
-            asked: "capture frames".to_owned(),
-        };
-        assert_eq!(unmarked.status(), 2);
-        // The look at the mark: held where it is there, refused where
-        // `test` says it is not, and a look that failed said as it failed;
-        // the claims that start no app are not looked for (the run's own
-        // test, atomos-xtask's tests/hardware.rs).
-        let refused = |status| Fault::Refused {
-            machine: laptop().destination,
-            command: format!("test -e {MARK}"),
-            status,
-            said: String::new(),
-        };
-        let machine = laptop().destination;
-        assert!(super::held_to_the_mark(&["app-motion"], &machine, Ok(Vec::new())).is_ok());
-        assert!(matches!(
-            super::held_to_the_mark(&["capture", "frames"], &machine, Err(refused(1))),
-            Err(Fault::Unmarked { .. })
-        ));
-        assert!(matches!(
-            super::held_to_the_mark(&["click-after-drag"], &machine, Err(refused(255))),
-            Err(Fault::Refused { status: 255, .. })
-        ));
-
-        assert_eq!(
-            atomos_error::said(&unmarked),
-            "root@192.0.2.7 carries no test machine's mark, /var/lib/atomos-hardware-harness/test-machine: capture frames starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
-        );
-    }
-
-    #[test]
-    fn only_an_unreachable_machine_is_run_again() {
-        let unreachable = Fault::Unreachable {
-            machine: laptop().destination,
-            said: "Connection timed out".to_owned(),
-        };
-        assert_eq!(unreachable.status(), 75);
-        let homeless = Fault::Homeless(atomos_directories::Error::Homeless(
-            atomos_directories::Base::State,
-        ));
-        assert_eq!(homeless.status(), 1);
-        assert_eq!(
-            unreachable.to_string(),
-            "root@192.0.2.7 could not be reached: Connection timed out"
-        );
-    }
-
-    proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn a_run_read_from_any_words_names_a_claim_the_harness_asks(
-            line in proptest::collection::vec("[a-z0-9@./-]{0,14}", 0..8)
-        ) {
-            if let Ok(Task::Run(run)) = read(&line) {
-                prop_assert!(CLAIMS.contains(&run.claim));
-                prop_assert!(!run.remote.destination.starts_with('-'));
-            }
-        }
-    }
-
-    /// Verifies: REQ-CI-6090. Technique: property. Oracle: relation (the
-    /// clock read before and after). The time a trend's row is written with
-    /// is a second of UTC as the CI writes one, read back as itself, no
-    /// earlier than the second the clock was in before and no later than
-    /// the one after.
-    #[test]
-    fn a_row_s_time_is_the_second_the_clock_is_in() {
-        let before = Second::now();
-        let written = now();
-        let after = Second::now();
-        let read = Second::read(&written).expect("a second as the CI writes one");
-        assert!(before <= read && read <= after, "{written}");
-    }
-}
+pub(super) mod tests;

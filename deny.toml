@@ -108,7 +108,7 @@ allow-wildcard-paths = true
 # protocols -- and the format table's (ci/formats.tsv, CONTRIBUTING.md §4,
 # C-FORMATS-1): each library of a data format refused to every crate but
 # the format's owner. The list below is generated from both.
-# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines
+# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines
 deny = [
     # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
     # 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a
@@ -254,7 +254,7 @@ deny = [
     # calls no row above refuses.
     { crate = "nix", reason = "a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200)" },
     # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
-    # generated once, by `cargo xtask generate wayland`, into the files
+    # generated once, by `cargo xtask build generated wayland`, into the files
     # atomos-wayland-protocols checks in -- never at build time by a macro, which
     # no reader of the repository can read and no review sees change.
     # wayland-client runs the scanner for its own core modules inside itself;

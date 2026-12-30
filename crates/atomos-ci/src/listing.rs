@@ -241,51 +241,44 @@ pub fn gating<'listing>(
     asked(Asked::Gating, listed, ignored)
 }
 
-/// What a stage asks `cargo xtask gating` for of a test program.
+/// What a stage asks `cargo xtask __gating` for of a test program, as the
+/// command's tree read its words (`atomos_ci::task::grammar::GATING`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Request<'words> {
+pub struct Request {
     /// Which of its tests.
     pub asked: Asked,
     /// The module whose tests alone are asked for, where one is.
     pub module: Option<&'static str>,
     /// The tests asked for by their names beside the module's.
     pub named: Vec<&'static str>,
-    /// The file of the program's `--ignored` listing.
-    pub ignored: &'words str,
 }
 
-/// The request of `gating`'s arguments: `<ignored>`, the tests not
-/// ignored; `--ignored <ignored>`, the ignored; `--measured <package>
-/// <target> <ignored>`, the measurements stage's of `package`'s target
-/// `target`, the ignored of the module [`MEASURED`] and those [`named`]
-/// names. None for any other, a flag where a word stands among them.
-#[must_use]
-pub fn request(arguments: &[String]) -> Option<Request<'_>> {
-    let word = |word: &String| !word.starts_with('-');
-    let (asked, module, named, ignored) = match arguments {
-        // A file, never a flag: `gating --ignored` names none.
-        [ignored] if word(ignored) => (Asked::Gating, None, Vec::new(), ignored),
-        [flag, ignored] if flag == "--ignored" && word(ignored) => {
-            (Asked::Ignored, None, Vec::new(), ignored)
+impl Request {
+    /// The tests not ignored, or with `ignored` the ignored alone.
+    #[must_use]
+    pub fn listed(ignored: bool) -> Self {
+        Self {
+            asked: if ignored {
+                Asked::Ignored
+            } else {
+                Asked::Gating
+            },
+            module: None,
+            named: Vec::new(),
         }
-        [flag, package, target, ignored]
-            if flag == "--measured" && word(package) && word(target) && word(ignored) =>
-        {
-            (
-                Asked::Ignored,
-                Some(MEASURED),
-                named(package, target),
-                ignored,
-            )
+    }
+
+    /// The measurements stage's of `package`'s target `target`
+    /// (`--measurements --package <package> --test <target>`): the ignored of
+    /// the module [`MEASURED`] and those [`named`] names.
+    #[must_use]
+    pub fn measured(package: &str, target: &str) -> Self {
+        Self {
+            asked: Asked::Ignored,
+            module: Some(MEASURED),
+            named: named(package, target),
         }
-        _ => return None,
-    };
-    Some(Request {
-        asked,
-        module,
-        named,
-        ignored: ignored.as_str(),
-    })
+    }
 }
 
 /// The tests `request` asks for of a program, from `listed`, its whole
@@ -298,7 +291,7 @@ pub fn request(arguments: &[String]) -> Option<Request<'_>> {
 /// As [`asked`] and [`in_module`], and [`Unlisted::NamedUnlisted`] for a
 /// test named that is not among those asked for.
 pub fn chosen<'listing>(
-    request: &Request<'_>,
+    request: &Request,
     listed: &'listing str,
     ignored: &str,
 ) -> Result<Vec<&'listing str>, Unlisted> {
@@ -324,7 +317,7 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Asked, MEASURED, NAMED, Unlisted, asked, chosen, gating, in_module, named, request, tests,
+        Asked, MEASURED, NAMED, Request, Unlisted, asked, chosen, gating, in_module, named, tests,
     };
 
     /// What a program of libtest's lists of three tests, the second ignored,
@@ -451,11 +444,6 @@ mod tests {
         );
     }
 
-    /// The words `gating` is given, as the shell hands them.
-    fn words(words: &[&str]) -> Vec<String> {
-        words.iter().map(|word| (*word).to_owned()).collect()
-    }
-
     /// The lines of a terse listing of `names`, each a test.
     fn listing<'name>(names: impl IntoIterator<Item = &'name str>) -> String {
         names.into_iter().fold(String::new(), |mut listed, name| {
@@ -509,61 +497,27 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-TEST-369. Technique: partition over `gating`'s words
-    /// (the tests not ignored, the ignored, a module's, the measurements
-    /// stage's of a target the list names and of one it does not) and over
-    /// where a flag stands for a word. Oracle: specification (the
-    /// command's usage).
+    /// Verifies: REQ-TEST-369. Technique: partition over `__gating`'s
+    /// requests (the tests not ignored, the ignored, the measurements
+    /// stage's of a target the list names and of one it does not). Oracle:
+    /// specification (the command's help).
     #[test]
-    fn gating_s_words_are_read_as_one_request_each_and_any_other_refused() {
-        let read = |said: &[&str]| {
-            request(&words(said)).map(|asked| {
-                (
-                    asked.asked,
-                    asked.module.map(str::to_owned),
-                    asked.named,
-                    asked.ignored.to_owned(),
-                )
-            })
-        };
-        let file = || "ignored".to_owned();
+    fn each_of_gating_s_requests_asks_for_its_own_tests() {
+        let read = |asked: Request| (asked.asked, asked.module.map(str::to_owned), asked.named);
+        assert_eq!(read(Request::listed(false)), (Asked::Gating, None, vec![]));
+        assert_eq!(read(Request::listed(true)), (Asked::Ignored, None, vec![]));
         assert_eq!(
-            read(&["ignored"]),
-            Some((Asked::Gating, None, vec![], file()))
-        );
-        assert_eq!(
-            read(&["--ignored", "ignored"]),
-            Some((Asked::Ignored, None, vec![], file()))
-        );
-        assert_eq!(
-            read(&["--measured", "atomos-cli", "qemu", "ignored"]),
-            Some((
+            read(Request::measured("atomos-cli", "qemu")),
+            (
                 Asked::Ignored,
                 Some(MEASURED.to_owned()),
                 NAMED.iter().map(|row| row.test).collect(),
-                file()
-            ))
+            )
         );
         assert_eq!(
-            read(&["--measured", "atomos-cli", "variants_booted", "ignored"]),
-            Some((Asked::Ignored, Some(MEASURED.to_owned()), vec![], file()))
+            read(Request::measured("atomos-cli", "variants_booted")),
+            (Asked::Ignored, Some(MEASURED.to_owned()), vec![])
         );
-        for refused in [
-            &[][..],
-            &["--ignored"],
-            &["-x"],
-            &["--ignored", "-x"],
-            &["--module", "m", "ignored"],
-            &["--ignored", "--module", "m", "ignored"],
-            &["--measured", "atomos-cli", "qemu"],
-            &["--measured", "-p", "qemu", "ignored"],
-            &["--measured", "atomos-cli", "-t", "ignored"],
-            &["--measured", "atomos-cli", "qemu", "-x"],
-            &["--measure", "atomos-cli", "qemu", "ignored"],
-            &["--ignored", "--measured", "atomos-cli", "qemu", "ignored"],
-        ] {
-            assert_eq!(read(refused), None, "{refused:?}");
-        }
     }
 
     /// Verifies: REQ-TEST-369. Technique: partition over the crates and
@@ -601,15 +555,13 @@ mod tests {
             .chain([wait]),
         );
         let ignored = listing([quad9].into_iter().chain(named_tests.clone()).chain([wait]));
-        let stage_s = words(&["--measured", "atomos-cli", "qemu", "ignored"]);
-        let measured = request(&stage_s).expect("the stage's request");
+        let measured = Request::measured("atomos-cli", "qemu");
         assert_eq!(
             chosen(&measured, &listed, &ignored),
             Ok([quad9].into_iter().chain(named_tests).collect::<Vec<_>>())
         );
         // A target the list names none of: its module's alone.
-        let elsewhere_s = words(&["--measured", "atomos-cli", "elsewhere", "ignored"]);
-        let elsewhere = request(&elsewhere_s).expect("the stage's request");
+        let elsewhere = Request::measured("atomos-cli", "elsewhere");
         assert_eq!(chosen(&elsewhere, &listed, &ignored), Ok(vec![quad9]));
         // The module that holds none is refused, the named tests beside it
         // or not.
@@ -630,16 +582,12 @@ mod tests {
             })
         );
         // The other requests choose as they did.
-        for (said, expected) in [
-            (&["ignored"][..], gating(LISTED, IGNORED)),
-            (
-                &["--ignored", "ignored"][..],
-                asked(Asked::Ignored, LISTED, IGNORED),
-            ),
+        for (ignored, expected) in [
+            (false, gating(LISTED, IGNORED)),
+            (true, asked(Asked::Ignored, LISTED, IGNORED)),
         ] {
-            let other_s = words(said);
-            let other = request(&other_s).expect("a request");
-            assert_eq!(chosen(&other, LISTED, IGNORED), expected, "{said:?}");
+            let other = Request::listed(ignored);
+            assert_eq!(chosen(&other, LISTED, IGNORED), expected, "{ignored}");
         }
     }
 
@@ -650,8 +598,7 @@ mod tests {
     /// stage without it.
     #[test]
     fn a_named_test_its_program_does_not_list_as_ignored_is_refused_by_its_name() {
-        let stage_s = words(&["--measured", "atomos-cli", "qemu", "ignored"]);
-        let measured = request(&stage_s).expect("the stage's request");
+        let measured = Request::measured("atomos-cli", "qemu");
         let quad9 = "real_world::a_router_asks_the_real_quad9";
         for row in NAMED {
             let (test, renamed) = (row.test, format!("{}_renamed", row.test));

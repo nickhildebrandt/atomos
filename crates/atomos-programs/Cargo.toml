@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one reader of command lines, a leaf every program with a command
+# line links, by which the words of the one build of the programs are
+# declared and read (`built_by`, decision 0318; M3.221).
+atomos-arguments = { workspace = true }
 # The namespace an app's identifier is built from in the generated table
 # (decision 0319): a leaf.
 atomos-namespace = { workspace = true }

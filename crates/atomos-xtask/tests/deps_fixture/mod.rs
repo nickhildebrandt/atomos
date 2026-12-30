@@ -47,8 +47,8 @@ pub(crate) fn deny() -> String {
         .map(|id| format!("\"{id}\""))
         .collect();
     format!(
-        "[licenses]\nallow = [{}]\n\n[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` \
-         -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
+        "[licenses]\nallow = [{}]\n\n[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask \
+         format` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
         listed.join(", ")
     )
 }
@@ -268,7 +268,7 @@ fn hardware(root: &Path) {
 fn features(root: &Path) {
     std::fs::create_dir_all(root.join("crates/atomos-epoch/data")).expect("made");
     let said = Run::new(PROGRAM)
-        .args(["features", "regenerate"])
+        .args(["build", "features"])
         .current_dir(root)
         .timeout(Timeout::Start)
         .output()

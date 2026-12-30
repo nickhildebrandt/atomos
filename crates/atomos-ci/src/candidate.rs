@@ -560,7 +560,7 @@ fn under(
     let mut started = setting
         .driver
         .clone()
-        .args(["ci", "--tier", tier.word()])
+        .arg(tier.verb())
         .current_dir(&setting.root)
         .env("RUSTUP_HOME", home.join("rustup"))
         .env("RUSTUP_TOOLCHAIN", &candidate.version)
@@ -780,7 +780,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         );
         assert!(
             log.contains(&format!(
-                "driver ci --tier feature in {}: RUSTUP_HOME={} RUSTUP_TOOLCHAIN=1.101.0 \
+                "driver test in {}: RUSTUP_HOME={} RUSTUP_TOOLCHAIN=1.101.0 \
                  CARGO={} RUSTC={} RUSTDOC={} CARGO_TARGET_DIR={} ATOMOS_CI_BUILD_BASE={} \
                  ATOMOS_CI_HISTORY={}\n1.100.1 2026-12-08\n1.100.1-x86_64-unknown-linux-gnu\n\
                  1.101.0-x86_64-unknown-linux-gnu\n",
@@ -863,7 +863,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         assert!(
             fixture
                 .failed(&unstarted)
-                .contains("ci --tier feature could not be started: "),
+                .contains("test could not be started: "),
         );
     }
 
@@ -1059,7 +1059,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             ..fixture.setting(&[("ATOMOS_FIXTURE_EXIT", "2")])
         };
         let (outcome, log) = fixture.ran(&release);
-        assert!(log.contains("driver ci --tier release in "), "{log}");
+        assert!(log.contains("driver publish in "), "{log}");
         assert_eq!(
             outcome,
             Outcome::Skipped(vec![

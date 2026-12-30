@@ -235,8 +235,8 @@ icons the about dialog shows:
 1. **Measure start-up and memory** against the upstream program, on the
    same machine and in the same way (rules R16.1). Record it in
    `docs/measurements/`.
-2. **Run the gates** and read their exit codes: `cargo xtask ci --tier
-   feature`, all of it, as CONTRIBUTING §9 and §10 require before
+2. **Run the gates** and read their exit codes: `cargo xtask
+   test`, all of it, as CONTRIBUTING §9 and §10 require before
    `develop` moves -- `format`, `lint`, `contract`, `deps`, `docs`,
    `docbuild`, `coverage`, `affected` and `secrets` among its stages --
    and the fuzz targets built with `--locked` and run briefly. Run clippy

@@ -74,7 +74,7 @@ files in a directory named for it under
 `crates/atomos-modules/tests/golden/`, written with
 `ATOMOS_BLESS=1` and read back on every run. Its claims are proven on a
 running machine by the QEMU tests. The stages of the pipeline run them all:
-`cargo xtask ci` for the first stage, `--tier feature` for the second.
+`cargo xtask validate` for the first stage, `cargo xtask test` for the second.
 
 A module that adds a step to every image changes the step counts the
 golden files and some transcripts show; blessing them again records the new
@@ -99,7 +99,7 @@ new version, build and mend what the compiler and the tests name.
 ## Verify
 
 `atomos validate --plan` on a project that uses your module lists the
-module's steps in its plan, and `cargo xtask ci --tier feature` exits 0 on
+module's steps in its plan, and `cargo xtask test` exits 0 on
 your branch.
 
 ## Related

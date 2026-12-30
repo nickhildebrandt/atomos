@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask ci land-verdict <tree> <onto> <run>...` as the landing asks it
-//! (decision 0424 point 1): the runs' evidence read from their
+//! `cargo xtask landing verify --tree TREE --onto COMMIT RUN...` as the
+//! landing asks it (decision 0424 point 1): the runs' evidence read from their
 //! directories as `vm-gate.sh` brings them home, and one exit code -- 0
 //! proven, 2 proven with every failure classified, 1 not proven, 3 asked
 //! wrongly.
@@ -19,11 +19,12 @@ use crate::common::Said;
 /// The tree the runs ran, as `git rev-parse <commit>^{tree}` names it.
 const TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-/// The verdict asked over `arguments` in the repository at `repository`.
-fn land_verdict(repository: &Path, arguments: &[&str]) -> Said {
+/// The verdict asked over `arguments`, the words after `landing verify`, in
+/// the repository at `repository`.
+fn landing_verified(repository: &Path, arguments: &[&str]) -> Said {
     Said::from(
         Run::new(PROGRAM)
-            .args(["ci", "land-verdict"].iter().chain(arguments))
+            .args(["landing", "verify"].iter().chain(arguments))
             .current_dir(repository)
             .timeout(Timeout::Start)
             .output()
@@ -112,9 +113,13 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
     let home = directory.path();
     let repository = home.join("repository");
     let onto = landed_onto(&repository);
-    let verdict = |arguments: &[&str]| land_verdict(&repository, arguments);
+    let verdict = |tree: &str, onto: &str, runs: &[&str]| {
+        let mut words = vec!["--tree", tree, "--onto", onto];
+        words.extend_from_slice(runs);
+        landing_verified(&repository, &words)
+    };
     let green = landing_run(home, "green", &onto, (r#""outcome":"passed""#, 0));
-    let said = verdict(&[TREE, &onto, &green]);
+    let said = verdict(TREE, &onto, &[&green]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
         said.output
@@ -130,7 +135,7 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
             2,
         ),
     );
-    let said = verdict(&[TREE, &onto, &held]);
+    let said = verdict(TREE, &onto, &[&held]);
     assert_eq!(said.code, Some(2), "{said:?}");
     assert!(
         said.output.contains(&format!(
@@ -144,7 +149,7 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
         &onto,
         (r#""outcome":"failed","why":"status 1""#, 1),
     );
-    let said = verdict(&[TREE, &onto, &red]);
+    let said = verdict(TREE, &onto, &[&red]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output.contains(&format!(
@@ -165,7 +170,7 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
         "1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a",
         (r#""outcome":"passed""#, 0),
     );
-    let said = verdict(&[TREE, &onto, &after]);
+    let said = verdict(TREE, &onto, &[&after]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output
@@ -173,29 +178,41 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
         "{said:?}"
     );
     // Another tree than the runs': not proven.
-    let said = verdict(&["0000000000000000000000000000000000000000", &onto, &green]);
+    let said = verdict("0000000000000000000000000000000000000000", &onto, &[&green]);
     assert_eq!(said.code, Some(1), "{said:?}");
     // A place that holds no run: said, and not proven.
-    let said = verdict(&[TREE, &onto, &green, "/nonexistent/atomos-run"]);
+    let said = verdict(TREE, &onto, &[&green, "/nonexistent/atomos-run"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output.contains("red: /nonexistent/atomos-run: "),
         "{said:?}"
     );
-    for misused in [
-        &[][..],
-        &[TREE],
-        &[TREE, &green],
-        &[TREE, &onto],
-        &["HEAD^{tree}", &onto, &green],
-        &[TREE, "develop", &green],
+    // Asked wrongly: what is missing refused by the reader, a tree or a
+    // commit that is no object's full name by the verdict.
+    let (onto, green) = (onto.as_str(), green.as_str());
+    let misnamed = "landing verify takes the tree Git names";
+    for (misused, refused) in [
+        (&[][..], "cargo xtask: missing run operand"),
+        (
+            &["--tree", TREE, "--onto", onto][..],
+            "cargo xtask: missing run operand",
+        ),
+        (
+            &["--onto", onto, green][..],
+            "cargo xtask: missing option '--tree'",
+        ),
+        (
+            &["--tree", TREE, green][..],
+            "cargo xtask: missing option '--onto'",
+        ),
+        (
+            &["--tree", "HEAD^{tree}", "--onto", onto, green][..],
+            misnamed,
+        ),
+        (&["--tree", TREE, "--onto", "develop", green][..], misnamed),
     ] {
-        let said = verdict(misused);
+        let said = landing_verified(&repository, misused);
         assert_eq!(said.code, Some(3), "{misused:?}: {said:?}");
-        assert!(
-            said.errors
-                .contains("land-verdict takes the tree Git names"),
-            "{said:?}"
-        );
+        assert!(said.errors.contains(refused), "{misused:?}: {said:?}");
     }
 }

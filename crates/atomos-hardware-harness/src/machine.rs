@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// The harness's own directory on the machine, where `cargo xtask
-/// hardware` copies its program: a memory file system the next boot
+/// machine` copies its program: a memory file system the next boot
 /// empties, which only root reads. What a claim or a capture keeps is
 /// written there.
 pub const DIRECTORY: &str = "/run/atomos-hardware-harness";

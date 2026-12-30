@@ -14,7 +14,7 @@ taken in, restructured and cut down, as decision 0149 records. calloop is named 
 only; the code is atomos's own, held to atomos's whole standard, and
 compatible with nothing upstream.
 
-Upstream is watched: the CI driver (`cargo xtask adopted`) fails the `deps`
+Upstream is watched: the CI driver (`cargo xtask __adopted`) fails the `deps`
 stage where an advisory names the version followed, and a newer calloop
 release that changes a file named under `## Files` is a work item of the
 watch. The crate's origin is declared in its manifest's

@@ -286,7 +286,7 @@ pub const APPROVED: &[Approved] = &[
         mirrors: false,
         need: Need::Build,
         allows: Allowance::ClassicalKeyAgreement,
-        fetched: "GovDocs1's archive of the PDF engine's corpus (`cargo xtask pdf-lab lay`): a \
+        fetched: "GovDocs1's archive of the PDF engine's corpus (`cargo xtask setup corpus`): a \
                   redirect onward to Digital Corpora's own bucket, \
                   digitalcorpora.s3.amazonaws.com, which agrees X25519MLKEM768 and serves the \
                   bytes",
@@ -303,7 +303,7 @@ pub const APPROVED: &[Approved] = &[
         need: Need::Build,
         allows: Allowance::ClassicalKeyAgreement,
         fetched: "the pages of the Altona Test Suite the European Color Initiative publishes, \
-                  which the PDF engine's corpus reads (`cargo xtask pdf-lab lay`); no other \
+                  which the PDF engine's corpus reads (`cargo xtask setup corpus`); no other \
                   host of the ECI's serves them",
         held: "the SHA-256 digest and the size the PDF engine's corpus table pins \
                (crates/atomos-pdf-lab/data/corpus.tsv)",

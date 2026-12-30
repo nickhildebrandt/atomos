@@ -482,7 +482,11 @@ fn a_new_project_s_agents_md_is_the_manual_s_copy_and_names_commands_the_command
         & 0o777;
     assert_eq!(mode, 0o644, "read by whoever reads the project");
     atomos_testkit::golden::held(AGENTS_COPY, &written);
-    let named = common::command_lines::shown_on_page("AGENTS.md", &written);
+    let named = atomos_conformance::command_line::shown::shown_on_page(
+        "AGENTS.md",
+        &written,
+        common::command_lines::ATOMOS,
+    );
     let wrong: Vec<String> = named
         .iter()
         .filter_map(common::command_lines::refused)

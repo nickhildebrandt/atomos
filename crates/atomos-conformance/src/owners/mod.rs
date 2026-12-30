@@ -12,7 +12,7 @@
 //! cargo-deny refuses the crate over the resolved dependency graph -- the
 //! `deny` list of `deny.toml`'s `[bans]`. Each such refusal is a row of one
 //! table, `ci/owners.tsv`: what is refused, the places it is granted to,
-//! and why. `cargo xtask fix` writes both files' entries from it
+//! and why. `cargo xtask format` writes both files' entries from it
 //! ([`fixed`]), between a line [`BEGIN`] and a line [`END`]; this rule
 //! holds them to it.
 //!
@@ -117,7 +117,7 @@ pub const CLIPPY: &str = "clippy.toml";
 pub const DENY: &str = "deny.toml";
 
 /// The line before the entries the table generates, in either file.
-pub const BEGIN: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the \
+pub const BEGIN: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the \
                          table, never these lines";
 
 /// The line after them.
@@ -624,7 +624,7 @@ pub fn written(file: &str, entries: &str) -> Option<String> {
     Some(said)
 }
 
-/// What `cargo xtask fix` writes of the owner table: each generated
+/// What `cargo xtask format` writes of the owner table: each generated
 /// file whose entries are not what the table generates, with its text
 /// mended, and what it cannot mend.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -687,7 +687,7 @@ fn regionless(path: &str) -> Finding {
         message: format!(
             "holds no one region of the owner table's entries, a line \"{BEGIN}\" and, below \
              it, a line \"{END}\": put the two lines where the entries belong, then run cargo \
-             xtask fix"
+             xtask format"
         ),
     }
 }
@@ -741,13 +741,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     message: if path == DENY {
                         format!(
                             "is not what {TABLE} and {} generate: change the tables, never the \
-                             entries, and run cargo xtask fix",
+                             entries, and run cargo xtask format",
                             crate::formats::TABLE
                         )
                     } else {
                         format!(
                             "is not what {TABLE} generates: change the table, never the \
-                             entries, and run cargo xtask fix"
+                             entries, and run cargo xtask format"
                         )
                     },
                 }),
@@ -1175,10 +1175,10 @@ const OTHER_COLUMNS: &str = "# kind: data\n# columns:\tkind\titem\towners\twhy\n
 
 /// What [`PASSING_TABLE`] generates in `clippy.toml`, below a line of the
 /// file's own.
-const PASSING_CLIPPY: &str = "doc-valid-idents = [\"OpenPGP\"]\n\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    # The one way.\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = [\n    { path = \"log::warn\", reason = \"the catalogue\", allow-invalid = true },\n]\n# END ci/owners.tsv\n";
+const PASSING_CLIPPY: &str = "doc-valid-idents = [\"OpenPGP\"]\n\n# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = [\n    # The one way.\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = [\n    { path = \"log::warn\", reason = \"the catalogue\", allow-invalid = true },\n]\n# END ci/owners.tsv\n";
 
 /// What [`PASSING_TABLE`] generates in `deny.toml`, within `[bans]`.
-const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndeny = [\n    { crate = \"zbus\", reason = \"the own client\" },\n    { crate = \"zeroize\", wrappers = [\"atomos-secret\", \"atomos-beta\"], reason = \"one secret type\" },\n]\n# END ci/owners.tsv\n";
+const PASSING_DENY: &str = "[bans]\nwildcards = \"deny\"\n# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndeny = [\n    { crate = \"zbus\", reason = \"the own client\" },\n    { crate = \"zeroize\", wrappers = [\"atomos-secret\", \"atomos-beta\"], reason = \"one secret type\" },\n]\n# END ci/owners.tsv\n";
 
 /// A table that grants the tester's machine `Command::new`, the launcher
 /// and the supervisor `pidfd_spawn`, and no file `libc::system`.
@@ -1186,7 +1186,7 @@ const STARTING_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\treso
 
 /// What [`STARTING_TABLE`] generates in `clippy.toml`; its crates are
 /// [`PASSING_TABLE`]'s, and generate [`PASSING_DENY`].
-const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the machine's programs\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+const STARTING_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::process::Command::new\", reason = \"the machine's programs\" },\n    { path = \"libc::system\", reason = \"a shell\", allow-invalid = true },\n    { path = \"atomos_syscall::spawn::pidfd_spawn\", reason = \"the helpers and the components\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// The tester's machine (\u{a7}15.9).
 const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
@@ -1245,7 +1245,7 @@ const GRANTED: &str =
 const LEDGER_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n# The table's own.\n\n# The one way.\nmethod\tstd::process::Command::new\tcrates/atomos-alpha/src/run.rs\teverywhere\tone way to start a program\nmacro\tlog::warn\t-\twhere-depended\tthe catalogue\ncrate\tzbus\t-\t-\tthe own client\ncrate\tzeroize\tatomos-secret,atomos-beta\t-\tone secret type\nmethod\tstd::thread::sleep\tci/pauses.tsv:path\teverywhere\ta pause waits for an event\n";
 
 /// What [`LEDGER_TABLE`] generates in `clippy.toml`.
-const LEDGER_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    # The one way.\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = [\n    { path = \"log::warn\", reason = \"the catalogue\", allow-invalid = true },\n]\n# END ci/owners.tsv\n";
+const LEDGER_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = [\n    # The one way.\n    { path = \"std::process::Command::new\", reason = \"one way to start a program\" },\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = [\n    { path = \"log::warn\", reason = \"the catalogue\", allow-invalid = true },\n]\n# END ci/owners.tsv\n";
 
 /// The ledger [`LEDGER_TABLE`] grants by.
 const LEDGER: &str = "ci/pauses.tsv";
@@ -1265,10 +1265,10 @@ const WAITED: &str = "fn settled() {\n    #[expect(clippy::disallowed_methods, r
 const TYPES_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\ntype\tgtk4::Stack\tcrates/atomos-alpha/src/window/imp.rs\twhere-depended\ta template's stack\ntype\tlibadwaita::ViewStack\tcrates/atomos-beta/src/window/imp.rs\twhere-depended\ta template's stack\ntype\tglib::object::SendWeakRef\tcrates/atomos-desktop-kit/src/worker.rs\twhere-depended\ta worker holds no GObject\n";
 
 /// What [`TYPES_TABLE`] generates in `clippy.toml`.
-const TYPES_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = []\n\ndisallowed-types = [\n    { path = \"gtk4::Stack\", reason = \"a template's stack\", allow-invalid = true },\n    { path = \"libadwaita::ViewStack\", reason = \"a template's stack\", allow-invalid = true },\n    { path = \"glib::object::SendWeakRef\", reason = \"a worker holds no GObject\", allow-invalid = true },\n]\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+const TYPES_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = []\n\ndisallowed-types = [\n    { path = \"gtk4::Stack\", reason = \"a template's stack\", allow-invalid = true },\n    { path = \"libadwaita::ViewStack\", reason = \"a template's stack\", allow-invalid = true },\n    { path = \"glib::object::SendWeakRef\", reason = \"a worker holds no GObject\", allow-invalid = true },\n]\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// What [`TYPES_TABLE`], which refuses no crate, generates in `deny.toml`.
-const TYPES_DENY: &str = "[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n";
+const TYPES_DENY: &str = "[bans]\n# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n";
 
 /// A workspace that names `gtk4` `gtk` and `libadwaita` `adw`.
 const TYPES_ROOT: &str = "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.dependencies]\ngtk = { package = \"gtk4\", version = \"0.11\" }\nadw = { package = \"libadwaita\", version = \"0.9\" }\nglib = \"0.22\"\n";
@@ -1302,7 +1302,7 @@ const TYPES_ALPHA_OWN: &str = "//! The window's subclass.\n\n#![expect(clippy::d
 const CODECS_TABLE: &str = "# kind: data\n# columns:\tkind\titem\towners\tresolves\twhy\n\nmethod\tflate2::write::GzEncoder::new\tcrates/atomos-archive-encoder/src/lib.rs\twhere-depended\tencoded by the one encoder\nmethod\tliblzma::decode_all\t-\twhere-depended\tdecoded by the one decoder\n";
 
 /// What [`CODECS_TABLE`] generates in `clippy.toml`.
-const CODECS_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"flate2::write::GzEncoder::new\", reason = \"encoded by the one encoder\", allow-invalid = true },\n    { path = \"liblzma::decode_all\", reason = \"decoded by the one decoder\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
+const CODECS_CLIPPY: &str = "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"flate2::write::GzEncoder::new\", reason = \"encoded by the one encoder\", allow-invalid = true },\n    { path = \"liblzma::decode_all\", reason = \"decoded by the one decoder\", allow-invalid = true },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n";
 
 /// The encoder's file.
 const CODECS_ENCODER: &str = "crates/atomos-archive-encoder/src/lib.rs";
@@ -1398,7 +1398,7 @@ pub(crate) const RULE: Rule = Rule {
                 (TABLE, PASSING_TABLE),
                 (
                     CLIPPY,
-                    "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::env::temp_dir\", reason = \"by hand\" },\n]\n# END ci/owners.tsv\n",
+                    "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::env::temp_dir\", reason = \"by hand\" },\n]\n# END ci/owners.tsv\n",
                 ),
                 (DENY, PASSING_DENY),
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
@@ -1686,11 +1686,11 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     CLIPPY,
-                    "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n",
+                    "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndisallowed-methods = [\n    { path = \"std::thread::sleep\", reason = \"a pause waits for an event\" },\n]\n\ndisallowed-types = []\n\ndisallowed-macros = []\n# END ci/owners.tsv\n",
                 ),
                 (
                     DENY,
-                    "# BEGIN ci/owners.tsv: written by `cargo xtask fix` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
+                    "# BEGIN ci/owners.tsv: written by `cargo xtask format` -- change the table, never these lines\ndeny = [\n]\n# END ci/owners.tsv\n",
                 ),
                 ("ci/polls.tsv", PAUSES),
                 (WAITING, WAITED),

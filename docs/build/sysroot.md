@@ -57,7 +57,7 @@ link usr/lib/x86_64-linux-gnu/libzfs.so libzfs.so.7.0.0
 ```
 
 The reader is strict, and a fuzz target (`read_sysroot_pin`) holds it to
-that. The pin is written by `cargo xtask sysroot pin` and never edited by
+that. The pin is written by `cargo xtask sysroot update` and never edited by
 hand.
 
 The environments the components are built in are pinned too, by
@@ -69,24 +69,25 @@ A laying holds the build to it, so two machines lay the same bytes.
 ## How it is laid
 
 ```console
-$ cargo xtask sysroot lay      # laid where it is not its pins; else left as it is
-$ cargo xtask sysroot check    # says whether it is its pins; lays nothing (atomos-sysroot-check)
-$ cargo xtask sysroot pin      # builds anew, writes the pins and the lock list, lays
+$ cargo xtask build sysroot      # laid where it is not its pins; else left as it is
+$ cargo xtask validate sysroot   # says whether it is its pins; lays nothing (atomos-sysroot-check)
+$ cargo xtask sysroot update     # builds anew, writes the pins and the lock list, lays
 ```
 
 No one runs these by hand. The commands that need the sysroot lay it
 themselves:
 
 - **`cargo xtask setup`** checks it, and lays it where it is not its pins,
-  with the host's tools, for every stage that compiles; `cargo xtask setup
-  --check` only checks it.
-- **`cargo xtask ci`** does the same before the first job of a stage that
-  compiles, on every machine, the gates' VMs among them, and before the
-  first job of a run whose `deps` stage generates a binding of the
-  sysroot's again -- where the change moved what that binding is
-  generated from. The job itself only asks the sysroot: a laying's build
-  in a job's time would make stage 1's `deps` slow enough to be run again
-  (decision 0358), and would take the processor from the jobs beside it
+  with the host's tools, for every stage that compiles; `cargo xtask
+  doctor` only checks it.
+- **`cargo xtask validate`**, **`test`** and **`publish`** do the same
+  before the first job of a stage that compiles, on every machine, the
+  gates' VMs among them, and before the first job of a run whose `deps`
+  stage generates a binding of the sysroot's again -- where the change
+  moved what that binding is generated from. The job itself only asks
+  the sysroot: a laying's build in a job's time would make stage 1's
+  `deps` slow enough to be run again (decision 0358), and would take the
+  processor from the jobs beside it
   ([measurement 0531](../measurements/0531-stage-one-on-a-large-fold.md)).
   The run holds the check to 30 minutes and the laying to 60, and keeps
   what they spent of the processor and the clock as a line of its own in
@@ -94,10 +95,10 @@ themselves:
   job's and never counted against stage 1's bound. A sysroot that cannot
   be laid, or a program past its deadline, starts no job. A sysroot the
   job still finds not its pins fails it, naming the run's laying at fault.
-- **`cargo xtask binding`** holds it the same way, within the same
+- **`cargo xtask build binding`** holds it the same way, within the same
   deadlines, before it writes a binding of the sysroot's, and writes
   nothing over one it could not lay.
-- **`cargo xtask release build`**: a rebuild lays its checkout's own
+- **`cargo xtask build release`**: a rebuild lays its checkout's own
   sysroot first, in the same surroundings, before it compiles. It never
   inherits the caller's `ATOMOS_SYSROOT`, so the commit's own pins decide.
 
@@ -125,7 +126,7 @@ refusal names the first file that differs, says so, and says that the
 recipe needs mending before it is pinned anew. Different bytes made under
 another key mean that the recipe, the code of its module included, has
 changed since the pin was made: the pin is of an older recipe, and the
-refusal names both keys and says that `cargo xtask sysroot pin` makes it
+refusal names both keys and says that `cargo xtask sysroot update` makes it
 anew. The pin's own bytes made under another key are laid: the key moves
 with every change of the code the recipe's module reaches, a moved
 comment included, and the bytes only with what the build reads. The
@@ -176,7 +177,7 @@ takes the host's (the breaker).
 `atomos-zfs` is the one crate that links OpenZFS's libraries
 (`links = "zfs"`), and the program `atomos-pools` links them through it;
 the build side -- `atomos-cli`, `atomos-engine`, `atomos-image`, and
-`atomos-manual-build`, which `cargo xtask sysroot lay` itself builds --
+`atomos-manual-build`, which `cargo xtask build sysroot` itself builds --
 links `atomos-pools-model`, the program's half that links no ZFS, so that
 laying the sysroot never needs the sysroot.
 
@@ -250,7 +251,7 @@ carries it is left open in roadmap M22.768.
 The interface is the base SDK's (roadmap M24.8). A further library is a
 further component: a name, the release its recipe builds, and the recipe,
 whose result is the facility's step an image installs. `cargo xtask
-sysroot pin` writes its pin beside OpenZFS's and its environment into the
+sysroot update` writes its pin beside OpenZFS's and its environment into the
 lock list under `sysroot-<component>`, and its crates name it in `link`.
 Nothing already laid is rebuilt: a component laid as its pin is carried
 over into the new sysroot as it is, and each has its own key in the

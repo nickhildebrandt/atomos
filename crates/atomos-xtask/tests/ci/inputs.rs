@@ -21,7 +21,7 @@ fn a_writer_mode_of_the_caller_s_reaches_no_job_and_a_planted_difference_still_f
         let fixture = Fixture::new(TOOLS);
         fixture.write("ci/golden.txt", "kept\n");
         fixture.told(&[("JUDGES", "clippy")]);
-        let said = fixture.xtask(&["ci", "clippy"], &[(name, value)]);
+        let said = fixture.xtask(&["test", "clippy"], &[(name, value)]);
         assert_eq!(said.code, Some(1), "{name}={value:?}: {said:?}");
         let all = said.all();
         assert!(all.contains("FAIL  clippy: the golden differs"), "{all}");
@@ -48,7 +48,7 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
     let fixture = Fixture::new(TOOLS);
     fixture.told(&[("LISTS", "clippy")]);
     let said = fixture.xtask(
-        &["ci", "clippy"],
+        &["test", "clippy"],
         &[
             ("ATOMOS_PROPTEST_CASES", "16"),
             ("ATOMOS_CACHE_SIZE", "80GB"),
@@ -112,32 +112,30 @@ fn the_list_of_gaps_is_written_by_the_coverage_stage_named_alone_and_by_no_gate(
     let fixture = Fixture::new(TOOLS);
     fixture.write("ci/golden.txt", "kept\n");
     fixture.told(&[("JUDGES", "coverage")]);
-    let plan = fixture.xtask(&["ci", "--plan", "coverage", "--write-gaps"], &[]);
+    let plan = fixture.xtask(&["build", "coverage-gaps", "-n"], &[]);
     assert_eq!(plan.code, Some(0), "{plan:?}");
     assert!(
         plan.output
             .contains("ATOMOS_COVERAGE_GAPS=write bash ci/legacy.sh coverage"),
         "{plan:?}"
     );
-    let said = fixture.xtask(&["ci", "coverage", "--write-gaps"], &[]);
+    let said = fixture.xtask(&["build", "coverage-gaps"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         std::fs::read_to_string(fixture.root().join("ci/golden.txt")).expect("read"),
         "made\n"
     );
+    // The coverage stage's list is written by its own command alone, which
+    // takes no stage and no tier: anything else is refused by the reader.
     for refused in [
-        &["ci", "--write-gaps", "--tier", "feature"][..],
-        &["ci", "--write-gaps", "--tier", "feature", "coverage"],
-        &["ci", "--write-gaps", "coverage", "deps"],
-        &["ci", "--write-gaps"],
-        &["ci", "commit", "message", "--write-gaps"],
+        &["build", "coverage-gaps", "--tier", "feature"][..],
+        &["build", "coverage-gaps", "deps"],
+        &["test", "--message", "message", "commit", "--write-gaps"],
     ] {
         let said = fixture.xtask(refused, &[]);
         assert_eq!(said.code, Some(3), "{refused:?}: {said:?}");
         assert!(
-            said.errors.contains(
-                "--write-gaps writes the list of gaps from the coverage stage named alone"
-            ),
+            said.errors.contains("--help' for more information."),
             "{said:?}"
         );
     }

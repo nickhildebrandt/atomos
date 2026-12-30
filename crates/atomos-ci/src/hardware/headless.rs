@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask hardware headless`: the compositor started headless on the
+//! `cargo xtask compositor verify`: the compositor started headless on the
 //! machine under test names the GPU's render node it draws on, and serves
 //! its clients DMA-BUF buffers with feedback on that node, so that Mesa's
 //! Wayland clients draw on the same GPU (roadmap M22.467, a claim of
@@ -21,13 +21,39 @@
 
 use std::path::PathBuf;
 
+use atomos_arguments::{Command, Relation};
 use atomos_output::Output;
 
 use super::record::{Measure, Record, Row, Unit, Verdict};
 use super::remote::{CONNECT, Remote};
 use super::{
-    DIRECTORY, Error, Fault, Options, STEP, cleared, identity, kept, machine, now, renderer_of,
-    step,
+    DIRECTORY, EXITS, Fault, HOST, KNOWN_HOSTS, STEP, TREND, cleared, identity, kept, now,
+    renderer_of, step,
+};
+
+/// `compositor verify`: the compositor started headless on the machine
+/// under test, held to the render node it names.
+pub static VERIFY: Command = Command {
+    description: "The compositor is started headless on the machine, a unit of root's until it \
+                  serves: held where it names the GPU's render node it draws on and serves \
+                  DMA-BUF buffers at version 5 on that node; then stopped, and its record kept \
+                  in the trend.",
+    flags: &[&HOST, &KNOWN_HOSTS, &TREND],
+    relations: &[Relation::AtLeastOne(&[&HOST])],
+    exits: EXITS,
+    ..Command::named(
+        "verify",
+        "Hold the headless compositor to the render node it draws on",
+    )
+};
+
+/// The noun `compositor`.
+pub static NOUN: Command = Command {
+    commands: &[&VERIFY],
+    ..Command::named(
+        "compositor",
+        "The compositor of a machine under test, started headless",
+    )
 };
 
 /// The claim's word, in the trend.
@@ -56,58 +82,13 @@ pub const SERVED: &str = "DMA-BUF buffers are ";
 /// The DRM major number, a render node's: `renderD128` is 226:128.
 const DRM_MAJOR: u32 = 226;
 
-/// `headless`: the claim asked of one machine.
+/// `compositor verify`: the claim asked of one machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Headless {
     /// The machine.
     pub remote: Remote,
     /// The trend file, where not the machine's default.
     pub trend: Option<PathBuf>,
-}
-
-/// `headless`'s words read.
-///
-/// # Errors
-///
-/// A usage error, named.
-pub fn read(rest: &[String]) -> Result<Headless, Error> {
-    let mut options = Options {
-        command: "headless",
-        words: rest.iter(),
-    };
-    let (mut destination, mut known_hosts, mut trend) = (None, None, None);
-    while let Some(word) = options.words.next() {
-        match word.as_str() {
-            "--machine" => {
-                let value = machine(options.value(word)?)?;
-                options.once(word, &mut destination, value)?;
-            }
-            "--known-hosts" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut known_hosts, value)?;
-            }
-            "--trend" => {
-                let value = PathBuf::from(options.value(word)?);
-                options.once(word, &mut trend, value)?;
-            }
-            other => {
-                return Err(Error::Word {
-                    command: "headless",
-                    word: other.to_owned(),
-                });
-            }
-        }
-    }
-    Ok(Headless {
-        remote: Remote {
-            destination: destination.ok_or(Error::Missing {
-                command: "headless",
-                what: "--machine",
-            })?,
-            known_hosts,
-        },
-        trend,
-    })
 }
 
 /// The files the compositor's output and errors go to, beside the
@@ -269,7 +250,8 @@ fn asked(headless: &Headless) -> Result<Row, Fault> {
     })
 }
 
-/// `headless` asked and its row kept: the status the run ends with.
+/// `compositor verify` asked and its row kept: the status the run ends
+/// with.
 #[must_use]
 pub fn made(headless: &Headless, output: &Output) -> u8 {
     match asked(headless) {
@@ -290,13 +272,17 @@ pub fn made(headless: &Headless, output: &Output) -> u8 {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{CLAIM, Headless, files, judged, read, started};
-    use crate::hardware::Error;
+    use super::{CLAIM, Headless, files, judged, started};
+    use crate::hardware::Task;
     use crate::hardware::record::{Measure, Unit, Verdict};
     use crate::hardware::remote::Remote;
+    use crate::hardware::tests::{Read, read};
 
-    fn words(line: &str) -> Vec<String> {
-        line.split_whitespace().map(str::to_owned).collect()
+    /// `compositor verify` with `words` after it.
+    fn verify(words: &str) -> Read {
+        let mut line = vec!["compositor", "verify"];
+        line.extend(words.split_whitespace());
+        read(&line)
     }
 
     /// What the compositor says headless on the test laptop's Iris Xe,
@@ -408,47 +394,28 @@ mod tests {
         );
     }
 
-    /// Verifies: M22.467. Technique: partition. Oracle: specification.
+    /// Verifies: M22.467, REQ-ARG-6, the tree of `cargo xtask compositor
+    /// verify`. Technique: partition. Oracle: specification.
     #[test]
     fn headless_names_its_machine_and_takes_nothing_else() {
         assert_eq!(
-            read(&words(
-                "--machine root@192.0.2.7 --known-hosts hosts --trend trend.jsonl"
-            )),
-            Ok(Headless {
+            verify("--host root@192.0.2.7 --known-hosts hosts --trend trend.jsonl"),
+            Read::Task(Task::Headless(Headless {
                 remote: Remote {
                     destination: "root@192.0.2.7".to_owned(),
                     known_hosts: Some(PathBuf::from("hosts")),
                 },
                 trend: Some(PathBuf::from("trend.jsonl")),
-            })
+            }))
         );
-        assert_eq!(
-            read(&[]),
-            Err(Error::Missing {
-                command: "headless",
-                what: "--machine"
-            })
-        );
-        for refused in ["--program harness", "gpu", "--machine a --machine b"] {
-            assert!(
-                matches!(
-                    read(&words(refused)),
-                    Err(Error::Word {
-                        command: "headless",
-                        ..
-                    })
-                ),
-                "{refused}"
-            );
+        for refused in [
+            "",
+            "--harness harness --host a",
+            "--host a gpu",
+            "--host -oProxyCommand=x",
+            "--host a --trend",
+        ] {
+            assert!(matches!(verify(refused), Read::Refused(_)), "{refused}");
         }
-        assert_eq!(
-            read(&words("--machine -oProxyCommand=x")),
-            Err(Error::Machine("-oProxyCommand=x".to_owned()))
-        );
-        assert_eq!(
-            read(&words("--trend")),
-            Err(Error::NoValue("--trend".to_owned()))
-        );
     }
 }
