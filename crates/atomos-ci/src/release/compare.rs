@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Two builds' lists of sums compared byte for byte: `cargo xtask release
-//! compare`, the tool that shows whether two builds of one commit made the
+//! verify`, the tool that shows whether two builds of one commit made the
 //! same bytes -- a rebuild in surroundings changed on purpose (Q-328), or
 //! another build of the commit beside the release's. A release is built
 //! once and signed as that one build (decision 0115 as amended on

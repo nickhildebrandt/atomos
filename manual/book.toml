@@ -1,5 +1,5 @@
-# The atomos Manual (decision 0070): built by `cargo xtask manual build`,
-# checked by `cargo xtask manual check`. mdBook reads this file; the task
+# The atomos Manual (decision 0070): built by `cargo xtask build manual`,
+# checked by `cargo xtask validate manual`. mdBook reads this file; the task
 # refuses one that names a preprocessor or a renderer of its own, which mdBook
 # would start as a program (§3).
 

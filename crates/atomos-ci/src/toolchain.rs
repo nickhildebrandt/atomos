@@ -8,7 +8,7 @@
 //! run red by; and of 2026-12-24 11:50, decision 3). Two places ask it, by
 //! one judgement ([`currency`]):
 //!
-//! - **The landing**, `cargo xtask fold check` after each block picked
+//! - **The landing**, `cargo xtask validate fold` after each block picked
 //!   onto the stack ([`landed`]): the pin is no lower than the stack's,
 //!   and current -- so that a lowered or stale pin never lands;
 //! - **the release tier**'s job ([`run`]), which refreshes the snapshot

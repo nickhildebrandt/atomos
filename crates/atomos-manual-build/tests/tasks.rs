@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The manual's and the oracles' program as `cargo xtask` runs it: the program, its exit status and what
-//! it says.
+//! The manual's and the oracles' program as `cargo xtask` runs it: the
+//! program, its exit status and what it says -- its command line read by
+//! the tree of `cargo xtask`, which declares its commands beside the
+//! driver's own.
 
 use std::path::Path;
 
@@ -14,7 +16,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-manual-build");
 const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 
 /// Verifies: REQ-DOCS-271. Technique: scenario (the manual built where
-/// asked, from the working directory, as `cargo xtask manual` builds it;
+/// asked, from the working directory, as `cargo xtask build manual` builds it;
 /// its first tutorial's page read as its reader's browser shows it).
 /// Oracle: the built pages, and the golden
 /// [`first_tutorial_s_validate_transcripts`] holds them to.
@@ -25,7 +27,7 @@ fn the_manual_is_built_where_asked_and_shows_its_transcripts_as_the_terminal_sho
         .expect("a directory of the test's own");
     let program = laid_out(directory.path());
     let ran = Run::new(&program)
-        .args(["manual", "build", "--into", "html"])
+        .args(["build", "manual", "--into", "html"])
         .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
@@ -45,7 +47,7 @@ fn the_manual_is_never_built_over_its_own_sources() {
     // it a build would make.
     for into in ["..", ".", "src", "out"] {
         let ran = Run::new(PROGRAM)
-            .args(["manual", "build", "--into", into])
+            .args(["build", "manual", "--into", into])
             .current_dir(MANUAL)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -110,7 +112,7 @@ fn the_manual_is_built_into_a_target_directory_without_a_tag() {
         .expect("a directory of the test's own");
     let program = laid_out(directory.path());
     let ran = Run::new(&program)
-        .args(["manual", "build"])
+        .args(["build", "manual"])
         .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
@@ -135,7 +137,7 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
     std::fs::create_dir(&mine).expect("made");
     std::fs::write(mine.join("notes.txt"), "mine").expect("written");
     let ran = Run::new(&program)
-        .args(["manual", "build", "--into", "mine"])
+        .args(["build", "manual", "--into", "mine"])
         .env_remove("CARGO_TARGET_DIR")
         .current_dir(directory.path())
         .output()
@@ -151,7 +153,7 @@ fn nothing_is_emptied_outside_the_target_directory_cargo_states() {
     // A program not in the target directory CARGO_TARGET_DIR names builds
     // nothing anywhere.
     let ran = Run::new(&program)
-        .args(["manual", "build"])
+        .args(["build", "manual"])
         .env("CARGO_TARGET_DIR", "mine")
         .current_dir(directory.path())
         .output()
@@ -279,8 +281,8 @@ fn the_oracles_are_laid_out_from_the_machine_s_mirror_and_the_path_said() {
         Run::new(PROGRAM)
             .env(atomos_engine::mirror::race::VARIABLE, &mirror)
             .args([
+                "build".as_ref(),
                 "oracles".as_ref(),
-                "lay".as_ref(),
                 "--lock".as_ref(),
                 lock.as_os_str(),
             ])
@@ -333,10 +335,11 @@ fn a_release_of_rust_is_refused_by_the_task_unless_its_project_signed_it() {
     let verify = |manifest: &Path, signature: &Path| {
         Run::new(PROGRAM)
             .args([
-                "rust".as_ref(),
+                "rust-release".as_ref(),
                 "verify".as_ref(),
-                manifest.as_os_str(),
+                "--signature".as_ref(),
                 signature.as_os_str(),
+                manifest.as_os_str(),
             ])
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -377,6 +380,71 @@ fn a_release_of_rust_is_refused_by_the_task_unless_its_project_signed_it() {
     );
 }
 
+/// Verifies: CLI-001, CLI-006. Technique: partition, the help of the
+/// root, of a noun and of a verb, and the version. Oracle: specification
+/// (decision 0285: the help written from the one tree, on standard output,
+/// exit 0; decision 0068: the version said as every program says it, the
+/// statement in brackets after the name and the version).
+#[test]
+fn the_help_and_the_version_are_the_tree_s_of_cargo_xtask() {
+    let said = |words: &[&str]| {
+        let ran = Run::new(PROGRAM)
+            .args(words)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(ran.status.code(), Some(0), "{words:?}");
+        String::from_utf8_lossy(&ran.stdout).into_owned()
+    };
+    let root = said(&["--help"]);
+    assert!(root.contains("cargo xtask"), "{root}");
+    assert!(root.contains("manual"), "{root}");
+    let verify = said(&["validate", "manual", "--help"]);
+    assert!(verify.contains("--pages"), "{verify}");
+    let site = said(&["site", "--help"]);
+    assert!(site.contains("update"), "{site}");
+    let version = said(&["--version"]);
+    assert!(
+        version.starts_with(&format!("cargo xtask {} (", env!("CARGO_PKG_VERSION")))
+            && version.ends_with(")\n"),
+        "{version}"
+    );
+}
+
+/// Verifies: CLI-001, CLI-041, decision 0082. Technique: partition, a
+/// former spelling, a flag of no command, a command of the driver's own and
+/// `--json`. Oracle: specification (a refusal exits with the usage status 3,
+/// a former spelling refused as any unknown word and nothing warned of as
+/// former; the driver's own command is refused, exit 1, said; `--json`,
+/// which no task answers yet, fails with 1, as cargo xtask's commands do).
+#[test]
+fn a_command_line_this_program_does_not_run_is_refused_and_said() {
+    let ran = |words: &[&str]| {
+        Run::new(PROGRAM)
+            .args(words)
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let former = ran(&["manual", "check"]);
+    assert_eq!(former.status.code(), Some(3));
+    let said = String::from_utf8_lossy(&former.stderr);
+    assert!(
+        said.starts_with("cargo xtask: unknown command 'check'"),
+        "{said}"
+    );
+    assert!(!said.contains("decision 0082"), "{said}");
+    let unknown = ran(&["build", "manual", "--nowhere"]);
+    assert_eq!(unknown.status.code(), Some(3));
+    let own = ran(&["stage", "list"]);
+    assert_eq!(own.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&own.stderr);
+    assert!(
+        said.contains("cargo xtask stage list is a command of the CI's driver"),
+        "{said}"
+    );
+    let json = ran(&["--json", "build", "manual"]);
+    assert_eq!(json.status.code(), Some(1));
+}
+
 #[test]
 fn a_laid_sysroot_is_left_as_it_is_and_a_stale_one_needs_a_store_to_be_laid() {
     // Requirement: a laid sysroot is not laid again, and asks for no store;
@@ -391,7 +459,7 @@ fn a_laid_sysroot_is_left_as_it_is_and_a_stale_one_needs_a_store_to_be_laid() {
     let said = |ran: &std::process::Output| String::from_utf8_lossy(&ran.stderr).into_owned();
     let laying = || {
         Run::new(PROGRAM)
-            .args(["sysroot", "lay"])
+            .args(["build", "sysroot"])
             .current_dir(MANUAL)
             .env_remove("HOME")
             .env_remove("XDG_CACHE_HOME")

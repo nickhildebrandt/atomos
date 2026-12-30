@@ -1003,18 +1003,23 @@ fn a_tree_whose_driver_starts_no_stage_is_unjudged_and_judged_again() {
     );
     std::fs::remove_file(repository.join(".cargo/config.toml")).expect("removed");
     let unstarted = committed(&repository, "notes", "no driver\n");
-    let ended = super::main(
+    let ended = xtask(
         &[
-            "run".to_owned(),
-            places.repository.display().to_string(),
-            places.record.display().to_string(),
-            places.spool.display().to_string(),
-            places.target.display().to_string(),
+            "__after-landing",
+            "run",
+            "--repository",
+            &places.repository.display().to_string(),
+            "--develop",
+            &places.record.display().to_string(),
+            "--spool",
+            &places.spool.display().to_string(),
+            "--into",
+            &places.target.display().to_string(),
         ],
         &output,
     );
     assert_eq!(
-        format!("{ended:?}"),
+        ended,
         format!("{:?}", std::process::ExitCode::from(75)),
         "{}",
         attention_of(&places)
@@ -1271,6 +1276,14 @@ fn a_stage_and_a_build_are_judged_once_each_way() {
     assert!(matches!(build.judge("x", &tree), Probed::Unjudged(why) if why.contains("bound")));
 }
 
+/// `words` after `cargo xtask`, read by its tree and run through
+/// `output`: what it exits with, as the test compares it.
+fn xtask(words: &[&str], output: &atomos_output::Output) -> String {
+    let mut line = vec![std::ffi::OsString::from("cargo xtask")];
+    line.extend(words.iter().map(std::ffi::OsString::from));
+    format!("{:?}", crate::task::dispatch(line, output))
+}
+
 /// Verifies: the runner's tasks read their words, and the overdue
 /// check says a late move with exit 4. Technique: partition of the
 /// command lines. Oracle: the task's usage.
@@ -1280,11 +1293,13 @@ fn the_runner_s_tasks_read_their_words() {
     let (output, _said) = atomos_output::Output::kept(false);
     let exit = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
     let record = directory.path().display().to_string();
-    // Named by the driver's task table, as `cargo xtask after-landing` is.
+    // Named by the driver's tree, as `cargo xtask __after-landing` is:
+    // a step and its places, each required.
+    assert_eq!(xtask(&["__after-landing"], &output), exit(3));
     assert_eq!(
-        format!(
-            "{:?}",
-            crate::task::dispatch(["xtask", super::TASK].map(Into::into).to_vec(), &output)
+        xtask(
+            &["__after-landing", "overdue", "--develop", &record],
+            &output
         ),
         exit(3)
     );
@@ -1294,16 +1309,19 @@ fn the_runner_s_tasks_read_their_words() {
     // A move written just now: not late.
     std::fs::write(spool.join("1"), "top\n").expect("written");
     let spool = spool.display().to_string();
-    assert_eq!(
-        format!(
-            "{:?}",
-            super::main(
-                &["overdue".to_owned(), record.clone(), spool.clone()],
-                &output
-            )
-        ),
-        exit(0)
-    );
+    let overdue = |more: &[&str]| {
+        let mut words: Vec<&str> = vec![
+            "__after-landing",
+            "overdue",
+            "--develop",
+            &record,
+            "--spool",
+            &spool,
+        ];
+        words.extend(more);
+        xtask(&words, &output)
+    };
+    assert_eq!(overdue(&[]), exit(0));
     std::fs::write(
         directory.path().join(BATCHES),
         format!(
@@ -1314,18 +1332,7 @@ fn the_runner_s_tasks_read_their_words() {
     .expect("written");
     let attention = directory.path().join("attention.log");
     assert_eq!(
-        format!(
-            "{:?}",
-            super::main(
-                &[
-                    "overdue".to_owned(),
-                    record.clone(),
-                    spool.clone(),
-                    attention.display().to_string()
-                ],
-                &output
-            )
-        ),
+        overdue(&["--attention", &attention.display().to_string()]),
         exit(4)
     );
     assert!(
@@ -1334,35 +1341,17 @@ fn the_runner_s_tasks_read_their_words() {
             .contains("no run of the after-landing tier judged it")
     );
     std::fs::write(directory.path().join(super::record::RUNS), "other\n").expect("written");
-    assert_eq!(
-        format!(
-            "{:?}",
-            super::main(
-                &["overdue".to_owned(), record.clone(), spool.clone()],
-                &output
-            )
-        ),
-        exit(1)
-    );
+    assert_eq!(overdue(&[]), exit(1));
     std::fs::remove_file(directory.path().join(super::record::RUNS)).expect("removed");
     std::fs::write(directory.path().join(BATCHES), "other\n").expect("written");
-    assert_eq!(
-        format!(
-            "{:?}",
-            super::main(
-                &["overdue".to_owned(), record.clone(), spool.clone()],
-                &output
-            )
-        ),
-        exit(1)
-    );
+    assert_eq!(overdue(&[]), exit(1));
 }
 
 /// Verifies: the bisect's unit reads its words: with nothing queued it
-/// is idle and ends 0, with too few words its usage, with trees that
-/// cannot be made its error; and the bisect's words after `cargo xtask
-/// ci bisect` too few, its usage. Technique: partition of the command
-/// lines. Oracle: the task's usage.
+/// is idle and ends 0, with a place missing its usage, with trees that
+/// cannot be made its error; and `cargo xtask __bisect` with a place
+/// missing, its usage. Technique: partition of the command lines.
+/// Oracle: the task's usage.
 #[test]
 fn the_bisect_s_unit_reads_its_words() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -1374,32 +1363,37 @@ fn the_bisect_s_unit_reads_its_words() {
     let spool = spool.display().to_string();
     // The bisect's unit with nothing queued: idle, exit 0; and its words.
     let target = directory.path().join("target").display().to_string();
-    let unit = |words: &[&str]| {
-        let mut all = vec!["bisect".to_owned()];
-        all.extend(words.iter().map(|word| (*word).to_owned()));
-        format!("{:?}", super::main(&all, &output))
+    let unit = |repository: &str, into: &str| {
+        xtask(
+            &[
+                "__after-landing",
+                "bisect",
+                "--repository",
+                repository,
+                "--develop",
+                &record,
+                "--spool",
+                &spool,
+                "--into",
+                into,
+            ],
+            &output,
+        )
     };
-    assert_eq!(unit(&[&record, &record, &spool, &target]), exit(0));
-    assert_eq!(unit(&[&record]), exit(3));
-    // Trees that cannot be made: the unit's error.
-    let file = directory.path().join("a file");
-    std::fs::write(&file, "").expect("written");
+    assert_eq!(unit(&record, &target), exit(0));
     assert_eq!(
-        unit(&[&record, &record, &spool, &file.display().to_string()]),
-        exit(1)
-    );
-    // The bisect's words after `cargo xtask ci bisect`, as the driver's
-    // task table hands them: too few, its usage.
-    assert_eq!(
-        format!(
-            "{:?}",
-            crate::task::dispatch(
-                ["xtask", "ci", "bisect", "x"].map(Into::into).to_vec(),
-                &output
-            )
+        xtask(
+            &["__after-landing", "bisect", "--repository", &record],
+            &output
         ),
         exit(3)
     );
+    // Trees that cannot be made: the unit's error.
+    let file = directory.path().join("a file");
+    std::fs::write(&file, "").expect("written");
+    assert_eq!(unit(&record, &file.display().to_string()), exit(1));
+    // `cargo xtask __bisect` with its places missing: its usage.
+    assert_eq!(xtask(&["__bisect", "x", "--good", "a"], &output), exit(3));
 }
 
 /// Verifies: the one bisect engine's command reads its words and
@@ -1419,10 +1413,23 @@ fn the_bisect_s_command_bisects_nothing_it_cannot() {
     std::fs::create_dir_all(&repository).expect("made");
     let good = workspace(&repository);
     let target = directory.path().join("target").display().to_string();
-    let bisected = |words: [&str; 6]| {
-        format!(
-            "{:?}",
-            super::bisect_task(&words.map(str::to_owned), &output)
+    let bisected = |[test, good, bad, repository, record, target]: [&str; 6]| {
+        xtask(
+            &[
+                "__bisect",
+                test,
+                "--good",
+                good,
+                "--bad",
+                bad,
+                "--repository",
+                repository,
+                "--develop",
+                record,
+                "--into",
+                target,
+            ],
+            &output,
         )
     };
     let at = repository.display().to_string();
@@ -1447,19 +1454,20 @@ fn the_bisect_s_command_bisects_nothing_it_cannot() {
     );
     // A spool that is not there: the run's error.
     assert_eq!(
-        format!(
-            "{:?}",
-            super::main(
-                &[
-                    "run",
-                    at.as_str(),
-                    record.as_str(),
-                    gone.as_str(),
-                    target.as_str()
-                ]
-                .map(str::to_owned),
-                &output
-            )
+        xtask(
+            &[
+                "__after-landing",
+                "run",
+                "--repository",
+                &at,
+                "--develop",
+                &record,
+                "--spool",
+                &gone,
+                "--into",
+                &target,
+            ],
+            &output
         ),
         exit(1)
     );

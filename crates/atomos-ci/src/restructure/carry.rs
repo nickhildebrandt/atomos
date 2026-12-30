@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A branch begun before the move, carried over it by the move's own
-//! transform (`cargo xtask restructure carry`; roadmap M3.228,
+//! transform (`cargo xtask build branch`; roadmap M3.228,
 //! decemberplan §3.4 item 3), never by Git's rename detection, which loses
 //! a branch far behind, leaves a new folder of a moved crate behind and
 //! cannot see a leaf module made a folder.

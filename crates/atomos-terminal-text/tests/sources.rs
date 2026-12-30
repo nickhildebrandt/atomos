@@ -8,7 +8,7 @@
 //! is generated from, and held to the SHA-256 recorded for it as held.
 //! Each but `emoji-data.txt` is held byte for byte as published -- its
 //! published digest its held one, which proves it offline; `emoji-data.txt`
-//! is what `cargo xtask unicode` made of the published file after checking
+//! is what `cargo xtask build unicode` made of the published file after checking
 //! its published digest, without the comments after its lines' data
 //! (`atomos_conformance::character_database::held`), and no more than that
 //! can be seen of it here: no line of data with a comment.

@@ -29,7 +29,7 @@ fn a_job_reaches_no_bus_and_no_journal_of_the_machine_or_the_person() {
     let (session, session_address) = listening("session");
     fixture.told(&[("BUS", "clippy")]);
     let said = fixture.xtask(
-        &["ci", "clippy"],
+        &["test", "clippy"],
         &[
             ("DBUS_SYSTEM_BUS_ADDRESS", &system_address),
             ("DBUS_SESSION_BUS_ADDRESS", &session_address),

@@ -327,7 +327,7 @@ fn names(directory: &Path) -> Vec<String> {
 
 /// The file of a machine's history the guard keeps a row of each of its
 /// runs in, beside its stages' times ([`crate::history`], its one reader
-/// and writer), which `cargo xtask schedule check steps-compared` reads
+/// and writer), which `cargo xtask validate schedule steps-compared` reads
 /// ([`checked`]).
 pub const RECORD: &str = "steps-compared.tsv";
 

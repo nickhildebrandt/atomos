@@ -26,8 +26,8 @@
 //!   ISO 32000-2 Annex D's tables as hayro took them.
 //!
 //! The tables are written into `src/tables/glyphs/`, `encodings.rs` and
-//! `metrics/` when `ATOMOS_BLESS=1` is set (`cargo xtask bless
-//! atomos-pdf-font tables`); otherwise the test fails where a file is not
+//! `metrics/` when `ATOMOS_BLESS=1` is set (`cargo xtask build golden
+//! --package atomos-pdf-font --test tables`); otherwise the test fails where a file is not
 //! what the sources make, so that no row stands that its source does not
 //! give.
 

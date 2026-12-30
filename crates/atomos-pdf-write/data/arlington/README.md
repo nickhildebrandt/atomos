@@ -9,7 +9,7 @@ repository's own, at the same commit.
 
 Every file is kept, and every column: the table the crate compiles in,
 `data/arlington.rs`, is written from them by `tests/model.rs` under
-`ATOMOS_BLESS=1` (`cargo xtask bless atomos-pdf-write model`), and the
+`ATOMOS_BLESS=1` (`cargo xtask build golden --package atomos-pdf-write --test model`), and the
 crate's unit tests hold every row of every file to an entry of that table.
 A newer commit of the model is taken by replacing the directory whole and
 blessing again.

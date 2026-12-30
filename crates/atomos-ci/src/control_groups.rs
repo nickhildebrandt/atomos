@@ -45,7 +45,7 @@
 //!
 //! A test's program is born in its group under `tests/`: the run
 //! ([`crate::admission`]) starts the driver for it, which enters the group
-//! ([`enter`]) and becomes the program (`control-groups exec`), so that
+//! ([`enter`]) and becomes the program (`__control-groups enter`), so that
 //! everything it starts is born there; the programs it runs to their end
 //! through atomos-testkit's run module move themselves to its group under
 //! `builds/` before they run, so that all they start is born there too;
@@ -88,7 +88,7 @@
 //! VMs' tools give each run one).
 //!
 //! The stage's shell asks the driver for the run (`cargo xtask
-//! control-groups scope`, [`scope_asked`]), which asks the user's service
+//! __control-groups scope`, [`SCOPE`], [`scope_asked`]), which asks the user's service
 //! manager for the scope by `systemd-run --user --scope` (the words of
 //! [`crate::plan::DELEGATED_SCOPE`]) and becomes it: the manager makes the
 //! scope, delegated, in the slice the asking driver runs in
@@ -96,7 +96,7 @@
 //! asked without it, the manager made it in its `app.slice`, outside every
 //! bound of the run (atomos-build12 and atomos-build23, 2026-12-26) -- and
 //! starts the driver in it once the scope is active, which lays the tree
-//! ([`lay`]) and runs the tests (`control-groups laid`,
+//! ([`lay`]) and runs the tests (`__control-groups laid`, [`LAID`],
 //! [`crate::admission`]). Nothing is written outside the scope the run was
 //! delegated: the tree is laid only in a scope named for a run
 //! ([`SCOPE_PREFIX`]) that holds the driver.
@@ -108,6 +108,7 @@
 //! `io.cost` off). What a test's machines wait for on them is measured and
 //! said on a red (atomos-testkit's `contention`).
 
+use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::num::NonZeroUsize;
@@ -115,7 +116,160 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
+use atomos_arguments::{Argument, Arity, Command, Exit, Invocation, Kind, Operand, Order};
 use atomos_output::Output;
+
+use crate::task::grammar::{self, DONE, FAILED, TASK_EXITS, UNSTARTED, USAGE};
+use crate::task::{Misread, operand, operands};
+
+/// The processors a run of acceptance tests is given, the operand of
+/// `scope` and `laid`.
+const PROCESSORS: Operand = Operand::new(
+    Argument::new("PROCESSORS", Kind::Number).read_as::<NonZeroUsize>(),
+    Arity::One,
+    "the processors the run is given, at least one, which the builds' ceiling is drawn from",
+);
+
+/// `__acceptance`'s words after its scope, which `scope` and `laid` hand
+/// on ([`crate::admission::ACCEPTANCE`]): what each test held.
+const MEMORY: Operand = Operand::new(
+    Argument::new("MEMORY", Kind::Path),
+    Arity::One,
+    "the history of what each test held",
+);
+
+/// The tier the history keeps the runs under.
+const TIER: Operand = Operand::new(
+    Argument::new("TIER", Kind::Text).read_as::<String>(),
+    Arity::One,
+    "the tier the history keeps the runs under",
+);
+
+/// How many tests may run at once.
+const JOBS: Operand = Operand::new(
+    Argument::new("JOBS", Kind::Number).read_as::<usize>(),
+    Arity::One,
+    "how many tests may run at once",
+);
+
+/// The run's directory.
+const DIRECTORY: Operand = Operand::new(
+    Argument::new("DIRECTORY", Kind::Path),
+    Arity::One,
+    "the run's directory",
+);
+
+/// The test program.
+const BINARY: Operand = Operand::new(
+    Argument::new("BINARY", Kind::Path),
+    Arity::One,
+    "the test program",
+);
+
+/// Where each test's result is written.
+const RESULTS: Operand = Operand::new(
+    Argument::new("RESULTS", Kind::Path),
+    Arity::One,
+    "where each test's result is written",
+);
+
+/// `__control-groups scope`: the run asked for in a delegated scope of its
+/// own.
+pub static SCOPE: Command = Command {
+    description: "Asks the user's service manager for the scope UNIT, delegated, in the slice \
+                  the driver runs in and weighed by JOBS, and becomes it there as \
+                  __control-groups laid, handed the same words: the run of acceptance tests \
+                  in a scope of its own. Its status is the run's.",
+    flags: &[&grammar::IGNORED],
+    operands: &[
+        Operand::new(
+            Argument::new("UNIT", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the scope's unit, without .scope, a run's: atomos-acceptance-<shell>-<n>",
+        ),
+        PROCESSORS,
+        MEMORY,
+        TIER,
+        JOBS,
+        DIRECTORY,
+        BINARY,
+        RESULTS,
+    ],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "scope",
+        "Run acceptance tests in a delegated scope of their own",
+    )
+};
+
+/// `__control-groups laid`: the run's tree laid in its scope, and the run.
+pub static LAID: Command = Command {
+    description: "Lays the control groups of a run of acceptance tests in the scope of the \
+                  user's service manager the driver runs in, which must be a run's and \
+                  delegated: the driver moved into its runner/ group, the tests' and the \
+                  builds' groups made, weighed, and the builds held below the ceiling of a \
+                  machine of PROCESSORS; then runs the tests as __acceptance, handed the \
+                  scope. Its status is the run's.",
+    flags: &[&grammar::IGNORED],
+    operands: &[PROCESSORS, MEMORY, TIER, JOBS, DIRECTORY, BINARY, RESULTS],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "laid",
+        "Lay a run's control groups and run its tests in them",
+    )
+};
+
+/// Where the program `__control-groups enter` was to become could not be
+/// run.
+pub static UNRUN_EXIT: Exit = Exit {
+    status: UNRUN,
+    meaning: "if the program could not be run, the driver left in its group",
+};
+
+/// `__control-groups enter`: a test's program born in its groups.
+pub static ENTER: Command = Command {
+    description: "Makes the groups of TEST under tests/ and builds/ of the run laid in SCOPE, \
+                  enters the first and becomes PROGRAM, given its arguments and every variable \
+                  the driver was, and told its builds' group in ATOMOS_ACCEPTANCE_BUILDS: \
+                  everything it starts is born in its groups. Its status is the program's; \
+                  the driver's own only where it could not.",
+    order: Order::RequireOrder,
+    operands: &[
+        Operand::new(
+            Argument::new("SCOPE", Kind::Path),
+            Arity::One,
+            "the run's scope, as __control-groups laid laid it",
+        ),
+        Operand::new(
+            Argument::new("TEST", Kind::Text).read_as::<String>(),
+            Arity::One,
+            "the test, by its name, which names its groups",
+        ),
+        Operand::new(
+            Argument::new("PROGRAM", Kind::Path),
+            Arity::One,
+            "the test's program, which the driver becomes",
+        ),
+        Operand::new(
+            Argument::new("ARGUMENT", Kind::Text),
+            Arity::Any,
+            "what the program is given, word for word",
+        ),
+    ],
+    exits: &[&DONE, &FAILED, &USAGE, &UNSTARTED, &UNRUN_EXIT],
+    ..Command::named("enter", "Bear a test's program in its control groups")
+};
+
+/// `__control-groups`: the control groups of a run of acceptance tests, as
+/// the stage asks.
+pub static CONTROL_GROUPS: Command = Command {
+    shown: false,
+    commands: &[&SCOPE, &LAID, &ENTER],
+    ..Command::named(
+        "__control-groups",
+        "Run acceptance tests in control groups of their own",
+    )
+};
 
 /// How every scope a run is laid in is named, by the stage's shell: its
 /// unit is `atomos-acceptance-<shell>-<n>.scope`, the shell's process ID
@@ -233,12 +387,6 @@ pub enum Error {
     /// A word that names no process.
     #[error("{word:?} is no process's ID")]
     Unparsed {
-        /// The word.
-        word: String,
-    },
-    /// A word that names no count of processors.
-    #[error("{word:?} is no count of processors")]
-    Uncounted {
         /// The word.
         word: String,
     },
@@ -427,7 +575,7 @@ pub fn weight(jobs: usize) -> usize {
 /// (`systemd-run --user --scope`, [`crate::plan::DELEGATED_SCOPE`]): the
 /// unit `<unit>.scope`, delegated, in the slice the driver runs in, weighed
 /// by [`weight`], left to the manager to collect once it ends, and the
-/// driver started in it once it is active -- `control-groups laid
+/// driver started in it once it is active -- `__control-groups laid
 /// <processors>` with `acceptance`'s words, `<memory> <tier> <jobs>
 /// <directory> <binary> <results> [--ignored]` -- handed the caller's
 /// variables whole, as the shell started it before.
@@ -435,8 +583,8 @@ pub fn weight(jobs: usize) -> usize {
 pub fn scope_asked(
     driver: &Path,
     (unit, jobs): (&str, usize),
-    processors: &str,
-    acceptance: &[&str],
+    processors: NonZeroUsize,
+    acceptance: &[String],
 ) -> crate::process::Program {
     let [manager, words @ ..] = crate::plan::DELEGATED_SCOPE;
     crate::process::Program::new(manager)
@@ -445,7 +593,8 @@ pub fn scope_asked(
         .arg(format!("--property=CPUWeight={}", weight(jobs)))
         .arg("--")
         .arg(driver)
-        .args(["control-groups", "laid", processors])
+        .args(["__control-groups", "laid"])
+        .arg(processors.to_string())
         .args(acceptance)
         .with_the_caller_s_variables()
 }
@@ -540,81 +689,203 @@ pub fn processes(group: &Path) -> Result<Vec<u32>, Error> {
     Ok(found)
 }
 
-/// `cargo xtask control-groups <scope|laid|exec> ...`: the stage's shell's
-/// step and the run's, each said in what it answers or why it failed.
-pub fn main(arguments: &[String], output: &Output) -> ExitCode {
-    answered(
-        (&Hierarchy::system(), std::process::id()),
-        arguments,
-        output,
-        &crate::admission::main,
-    )
+/// A command of `__control-groups`, as the tree read it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Task {
+    /// `scope UNIT PROCESSORS MEMORY TIER JOBS DIRECTORY BINARY RESULTS
+    /// [--ignored]`.
+    Scope {
+        /// The scope's unit, without its ending.
+        unit: String,
+        /// The processors the run is given.
+        processors: NonZeroUsize,
+        /// The run's words of `__acceptance`, its scope aside.
+        acceptance: Acceptance,
+    },
+    /// `laid PROCESSORS MEMORY TIER JOBS DIRECTORY BINARY RESULTS
+    /// [--ignored]`.
+    Laid {
+        /// The processors the run is given.
+        processors: NonZeroUsize,
+        /// The run's words of `__acceptance`, its scope aside.
+        acceptance: Acceptance,
+    },
+    /// `enter SCOPE TEST PROGRAM [ARGUMENT...]`.
+    Enter {
+        /// The run's scope.
+        scope: PathBuf,
+        /// The test.
+        test: String,
+        /// The program the driver becomes.
+        program: OsString,
+        /// What it is given.
+        arguments: Vec<OsString>,
+    },
 }
 
-/// [`main`] in `hierarchy`, the driver's own process `own`, the run laid
-/// handed to `accepted` -- [`crate::admission::main`] -- with its words.
+/// What a run of `__acceptance` is asked, its scope aside: what `scope`
+/// and `laid` hand on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Acceptance {
+    /// The history of what each test held.
+    memory: PathBuf,
+    /// The tier the history keeps the runs under.
+    tier: String,
+    /// How many tests may run at once.
+    jobs: usize,
+    /// The run's directory.
+    directory: PathBuf,
+    /// The test program.
+    binary: PathBuf,
+    /// Where each test's result is written.
+    results: PathBuf,
+    /// The ignored tests alone.
+    ignored: bool,
+}
+
+impl Acceptance {
+    /// The words read from `invocation`'s operands from `first` on, and
+    /// its `--ignored`.
+    fn read(invocation: &Invocation, first: usize) -> Result<Self, Misread> {
+        Ok(Self {
+            memory: operand(invocation, first)?,
+            tier: operand(invocation, first + 1)?,
+            jobs: operand(invocation, first + 2)?,
+            directory: operand(invocation, first + 3)?,
+            binary: operand(invocation, first + 4)?,
+            results: operand(invocation, first + 5)?,
+            ignored: invocation.flag(&grammar::IGNORED),
+        })
+    }
+
+    /// Its words as `laid` takes them after the processors.
+    fn words(&self) -> Vec<String> {
+        let mut words = vec![
+            self.memory.display().to_string(),
+            self.tier.clone(),
+            self.jobs.to_string(),
+            self.directory.display().to_string(),
+            self.binary.display().to_string(),
+            self.results.display().to_string(),
+        ];
+        if self.ignored {
+            words.push("--ignored".to_owned());
+        }
+        words
+    }
+
+    /// What `__acceptance` is asked of the run laid in `scope`.
+    fn asked(&self, scope: &Path) -> crate::admission::Asked {
+        crate::admission::Asked {
+            memory: self.memory.clone(),
+            tier: self.tier.clone(),
+            jobs: self.jobs,
+            scope: scope.display().to_string(),
+            directory: self.directory.clone(),
+            binary: self.binary.clone(),
+            results: self.results.clone(),
+            ignored: self.ignored,
+        }
+    }
+}
+
+/// The command `invocation` names, read.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+fn asked(invocation: &Invocation) -> Result<Task, Misread> {
+    let command = invocation.command();
+    Ok(if std::ptr::eq(command, &raw const SCOPE) {
+        Task::Scope {
+            unit: operand(invocation, 0)?,
+            processors: operand(invocation, 1)?,
+            acceptance: Acceptance::read(invocation, 2)?,
+        }
+    } else if std::ptr::eq(command, &raw const LAID) {
+        Task::Laid {
+            processors: operand(invocation, 0)?,
+            acceptance: Acceptance::read(invocation, 1)?,
+        }
+    } else {
+        Task::Enter {
+            scope: operand(invocation, 0)?,
+            test: operand(invocation, 1)?,
+            program: operand(invocation, 2)?,
+            arguments: operands(invocation, 3)?,
+        }
+    })
+}
+
+/// `cargo xtask __control-groups scope`, `laid` and `enter`: the stage's
+/// step and the run's, each said on `output` in what it answers or why it
+/// failed.
+///
+/// # Errors
+///
+/// [`Misread`]: the tree and this reading disagree.
+pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, Misread> {
+    Ok(answered(
+        (&Hierarchy::system(), std::process::id()),
+        asked(invocation)?,
+        output,
+        &crate::admission::acceptance,
+    ))
+}
+
+/// `asked` done in `hierarchy`, the driver's own process `own`, the run
+/// laid handed to `accepted` -- [`crate::admission::acceptance`].
 fn answered(
     (hierarchy, own): (&Hierarchy, u32),
-    arguments: &[String],
+    asked: Task,
     output: &Output,
-    accepted: &dyn Fn(&[String], &Output) -> ExitCode,
+    accepted: &dyn Fn(&crate::admission::Asked, &Output) -> ExitCode,
 ) -> ExitCode {
-    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
     let failed = |error: &dyn std::error::Error| {
         output.error(&atomos_error::said(error));
         ExitCode::FAILURE
     };
-    let misused = || {
-        output.error(USAGE);
-        ExitCode::from(crate::task::USAGE)
-    };
-    match words.as_slice() {
-        ["scope", unit, processors, acceptance @ ..] if unit.starts_with(SCOPE_PREFIX) => {
-            let Some(jobs) = jobs_of(acceptance) else {
-                return misused();
-            };
+    match asked {
+        Task::Scope {
+            unit,
+            processors,
+            acceptance,
+        } => {
+            if !unit.starts_with(SCOPE_PREFIX) {
+                output.error(&format!(
+                    "__control-groups scope: {unit} is no scope of a run of acceptance tests, \
+                     whose unit begins {SCOPE_PREFIX}"
+                ));
+                return ExitCode::from(crate::task::USAGE);
+            }
             // The driver's own program; where the kernel cannot say it, none,
             // which systemd-run refuses, saying so, as it refuses any other.
             let driver = std::env::current_exe().unwrap_or_default();
-            failed(&scope_asked(&driver, (*unit, jobs), processors, acceptance).replace())
+            failed(
+                &scope_asked(
+                    &driver,
+                    (&unit, acceptance.jobs),
+                    processors,
+                    &acceptance.words(),
+                )
+                .replace(),
+            )
         }
-        ["laid", processors, acceptance @ ..] if jobs_of(acceptance).is_some() => {
-            match counted(processors).and_then(|processors| lay(hierarchy, own, processors)) {
-                Ok(scope) => accepted(&handed(acceptance, &scope), output),
-                Err(error) => failed(&error),
-            }
-        }
-        ["exec", scope, test, "--", program, rest @ ..] => {
-            born(output, (Path::new(scope), test, own), program, rest)
-        }
-        _ => misused(),
+        Task::Laid {
+            processors,
+            acceptance,
+        } => match lay(hierarchy, own, processors) {
+            Ok(scope) => accepted(&acceptance.asked(&scope), output),
+            Err(error) => failed(&error),
+        },
+        Task::Enter {
+            scope,
+            test,
+            program,
+            arguments,
+        } => born(output, (&scope, &test, own), &program, &arguments),
     }
 }
-
-/// The count of tests at once of `acceptance`'s words, `<memory> <tier>
-/// <jobs> <directory> <binary> <results> [--ignored]`: `None` for words
-/// out of that form, which ask no scope and lay no tree before acceptance
-/// would refuse them.
-fn jobs_of(acceptance: &[&str]) -> Option<usize> {
-    match acceptance {
-        [_, _, jobs, _, _, _] | [_, _, jobs, _, _, _, "--ignored"] => jobs.parse().ok(),
-        _ => None,
-    }
-}
-
-/// Acceptance's words, `acceptance`, with the scope laid, `scope`, in their
-/// fourth place: `<memory> <tier> <jobs> <scope> <directory> <binary>
-/// <results> [--ignored]` ([`crate::admission::USAGE`]).
-fn handed(acceptance: &[&str], scope: &Path) -> Vec<String> {
-    let (before, after) = acceptance.split_at(3.min(acceptance.len()));
-    (before.iter().map(|word| (*word).to_owned()))
-        .chain([scope.display().to_string()])
-        .chain(after.iter().map(|word| (*word).to_owned()))
-        .collect()
-}
-
-/// What a misused `control-groups` says.
-pub const USAGE: &str = "control-groups takes scope <unit> <processors> <memory> <tier> <jobs> <directory> <binary> <results> [--ignored], the run asked for in a delegated scope of its own; laid <processors> and the same words of acceptance's, the run in it; or exec <scope> <test> -- <program> [<argument>...]: the control groups of a run of acceptance tests";
 
 /// `program`, given `arguments`, born in the group of `test` under
 /// [`TESTS`] of the run laid in `scope`: the driver, `own`, enters the
@@ -625,13 +896,13 @@ pub const USAGE: &str = "control-groups takes scope <unit> <processors> <memory>
 /// its case in ([`crate::admission::CASE`]) among them, and what cargo
 /// tells a program and the loader's path ([`crate::admission::handed_on`])
 /// -- as the test would be started without a group. Answers only where it
-/// could not: 2 where the group could not be entered, 127 where the
-/// program could not be run.
+/// could not: [`UNENTERED`] where the group could not be entered,
+/// [`UNRUN`] where the program could not be run.
 fn born(
     output: &Output,
     (scope, test, own): (&Path, &str, u32),
-    program: &str,
-    arguments: &[&str],
+    program: &OsStr,
+    arguments: &[OsString],
 ) -> ExitCode {
     match enter(scope, test, own) {
         Ok(builds) => {
@@ -652,25 +923,19 @@ fn born(
     }
 }
 
-/// What `control-groups exec` ends with where its group could not be
-/// entered.
-pub const UNENTERED: u8 = 2;
+/// What `__control-groups enter` ends with where its group could not be
+/// entered: the status of a test program never started, one status of one
+/// meaning in the program's table (CLI-007), which the base's 2 -- passed
+/// in part -- was not.
+pub const UNENTERED: u8 = crate::programs::stage::NOT_STARTED;
 
-/// What `control-groups exec` ends with where its program could not be
+/// What `__control-groups enter` ends with where its program could not be
 /// run: a shell's for a program it cannot run.
 pub const UNRUN: u8 = 127;
 
-/// A process's ID as a command line or a list of a group's processes
-/// names it.
+/// A process's ID as a list of a group's processes names it.
 fn pid(word: &str) -> Result<u32, Error> {
     word.parse().map_err(|_| Error::Unparsed {
-        word: word.to_owned(),
-    })
-}
-
-/// A count of processors as a command line names it.
-fn counted(word: &str) -> Result<NonZeroUsize, Error> {
-    word.parse().map_err(|_| Error::Uncounted {
         word: word.to_owned(),
     })
 }
@@ -746,17 +1011,55 @@ fn moved(group: &Path, pid: u32) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
     use std::num::NonZeroUsize;
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
     use std::time::Duration;
 
+    use atomos_arguments::{Asked, Environment, Refusal};
     use atomos_error::said;
 
     use super::{
-        BUILDS, BUILDS_WEIGHT, Error, Hierarchy, LOOKED_EVERY, RUNNER, Setting, TESTS,
-        TESTS_WEIGHT, answered, end, enter, lay, main, moved, scope_asked, settings, weight,
+        Acceptance, BUILDS, BUILDS_WEIGHT, Error, Hierarchy, LOOKED_EVERY, RUNNER, Setting, TESTS,
+        TESTS_WEIGHT, Task, answered, asked, end, enter, lay, moved, scope_asked, settings, weight,
     };
+    use crate::task::grammar::PROGRAM;
+
+    /// `words`, after the program's name, read by the tree of `cargo
+    /// xtask`: the command this module's handler reads of them, or the
+    /// refusal.
+    fn read_words(words: &[&str]) -> Result<Task, Refusal> {
+        let words: Vec<OsString> = words.iter().map(OsString::from).collect();
+        match atomos_arguments::read(&PROGRAM, &words, &Environment::default()) {
+            Ok(Asked::Run(invocation)) => {
+                Ok(asked(&invocation)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))))
+            }
+            Ok(other) => panic!("{words:?} asked {other:?}"),
+            Err(error) => {
+                assert_eq!(error.status, PROGRAM.usage, "{words:?}");
+                Err(error.refusal)
+            }
+        }
+    }
+
+    /// The words of `__acceptance` a run hands on, its scope aside, and
+    /// what they read as.
+    const ACCEPTANCE: [&str; 6] = ["memory.tsv", "commit", "3", "dir", "bin", "out"];
+
+    /// [`ACCEPTANCE`] read, `ignored` or not.
+    fn acceptance(ignored: bool) -> Acceptance {
+        Acceptance {
+            memory: "memory.tsv".into(),
+            tier: "commit".to_owned(),
+            jobs: 3,
+            directory: "dir".into(),
+            binary: "bin".into(),
+            results: "out".into(),
+            ignored,
+        }
+    }
 
     /// The scope a run is laid in, under the mount, as the user's service
     /// manager names it.
@@ -1041,28 +1344,127 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-CI-492, CLI-006. Technique: example (each command's
+    /// words, with and without `--ignored`) and partition (a count of
+    /// processors that is none, nought, too few words, a former spelling).
+    /// Oracle: specification -- the tree reads `scope`, `laid` and `enter`
+    /// as their statics declare them, and refuses the rest at the usage
+    /// status.
+    #[test]
+    fn each_command_reads_its_words_by_the_tree() {
+        for ignored in [false, true] {
+            let with = |words: &[&str]| {
+                let mut words = words.to_vec();
+                words.extend(ACCEPTANCE);
+                if ignored {
+                    words.push("--ignored");
+                }
+                read_words(&words).expect("read")
+            };
+            assert_eq!(
+                with(&["__control-groups", "scope", "atomos-acceptance-7-1", "64"]),
+                Task::Scope {
+                    unit: "atomos-acceptance-7-1".to_owned(),
+                    processors: PROCESSORS,
+                    acceptance: acceptance(ignored),
+                }
+            );
+            assert_eq!(
+                with(&["__control-groups", "laid", "64"]),
+                Task::Laid {
+                    processors: PROCESSORS,
+                    acceptance: acceptance(ignored),
+                }
+            );
+            assert_eq!(acceptance(ignored).words().len(), 6 + usize::from(ignored));
+        }
+        assert_eq!(
+            read_words(&[
+                "__control-groups",
+                "enter",
+                "/s",
+                "a_test",
+                "/bin/true",
+                "--flag",
+                "x"
+            ]),
+            Ok(Task::Enter {
+                scope: "/s".into(),
+                test: "a_test".to_owned(),
+                program: "/bin/true".into(),
+                arguments: vec!["--flag".into(), "x".into()],
+            })
+        );
+        for refused in [
+            &[
+                "__control-groups",
+                "laid",
+                "none",
+                "m",
+                "commit",
+                "3",
+                "d",
+                "b",
+                "r",
+            ][..],
+            &[
+                "__control-groups",
+                "laid",
+                "0",
+                "m",
+                "commit",
+                "3",
+                "d",
+                "b",
+                "r",
+            ],
+            &[
+                "__control-groups",
+                "laid",
+                "64",
+                "m",
+                "commit",
+                "many",
+                "d",
+                "b",
+                "r",
+            ],
+            &["__control-groups", "laid", "64", "m", "commit"],
+            &["__control-groups", "scope", "atomos-acceptance-1-1", "64"],
+            &["__control-groups", "enter", "/s", "a_test"],
+            &["__control-groups"],
+            &["control-groups", "laid", "64"],
+            &["setup", "control-groups"],
+        ] {
+            assert!(read_words(refused).is_err(), "{refused:?}");
+        }
+    }
+
     /// Verifies: REQ-CI-492. Technique: example (acceptance's words with
     /// and without `--ignored`). Oracle: specification -- `laid` lays the
     /// tree with the driver in its leaf and hands acceptance its words with
-    /// the scope in their fourth place (`crate::admission::USAGE`).
+    /// the scope laid.
     #[test]
     fn the_command_line_lays_the_run_and_hands_it_on() {
-        let acceptance = ["memory.tsv", "commit", "3", "dir", "bin", "out"];
-        for ignored in [&[][..], &["--ignored"][..]] {
+        for ignored in [false, true] {
             let stand = Stand::new();
             let (output, _) = atomos_output::Output::kept(false);
-            let handed = std::cell::RefCell::new(Vec::new());
-            let accepted = |words: &[String], _: &atomos_output::Output| {
-                handed.replace(words.to_vec());
+            let handed = std::cell::RefCell::new(None);
+            let accepted = |asked: &crate::admission::Asked, _: &atomos_output::Output| {
+                handed.replace(Some((
+                    asked.scope.clone(),
+                    asked.memory.clone(),
+                    asked.jobs,
+                    asked.ignored,
+                )));
                 ExitCode::from(7)
             };
-            let asked: Vec<String> = (["laid", "64"].iter())
-                .chain(&acceptance)
-                .chain(ignored)
-                .map(|word| (*word).to_owned())
-                .collect();
+            let laid = Task::Laid {
+                processors: PROCESSORS,
+                acceptance: acceptance(ignored),
+            };
             assert_eq!(
-                answered((&stand.hierarchy(), DRIVER), &asked, &output, &accepted),
+                answered((&stand.hierarchy(), DRIVER), laid, &output, &accepted),
                 ExitCode::from(7),
                 "acceptance's own status"
             );
@@ -1072,117 +1474,61 @@ mod tests {
                 format!("{DRIVER}\n")
             );
             assert_eq!(read(&scope.join(BUILDS).join("cpu.max")), "4800000 100000");
-            let place = scope.display().to_string();
-            let expected: Vec<&str> = (["memory.tsv", "commit", "3", place.as_str()].iter())
-                .chain(&["dir", "bin", "out"])
-                .chain(ignored)
-                .copied()
-                .collect();
-            assert_eq!(handed.into_inner(), expected);
+            assert_eq!(
+                handed.into_inner(),
+                Some((
+                    scope.display().to_string(),
+                    PathBuf::from("memory.tsv"),
+                    3,
+                    ignored
+                ))
+            );
         }
     }
 
-    /// Verifies: REQ-CI-492. Technique: partition (a count of processors
-    /// that is none, nought, a scope that is no run's, a unit named for no
-    /// run, acceptance's words too few, one too many or of no count of
-    /// jobs). Oracle: specification -- what cannot be laid is said and runs
-    /// nothing; a command line out of its form says what it takes, and
-    /// asks the service manager for no scope.
+    /// Verifies: REQ-CI-492. Technique: partition (a scope that is no
+    /// run's, a unit named for no run). Oracle: specification -- what
+    /// cannot be laid is said and runs nothing; a unit named for no run
+    /// asks the service manager for no scope and is refused at the usage
+    /// status.
     #[test]
     fn the_command_line_says_why_it_laid_nothing() {
-        let stand = Stand::new();
-        let words = |words: &[&str]| {
-            words
-                .iter()
-                .map(|word| (*word).to_owned())
-                .collect::<Vec<_>>()
-        };
-        // `exec` becomes another program in this process, which std's
-        // exec leaves with SIGPIPE's default even where it fails: a test of
-        // the driver as a program of its own holds it
-        // (atomos-xtask's tests/ci.rs), as it holds `scope`.
         let (output, kept) = atomos_output::Output::kept(false);
-        let place = stand.scope().display().to_string();
-        assert_eq!(
-            main(
-                &words(&["exec", &place, "a_test", "no-such-program"]),
-                &output
-            ),
-            ExitCode::from(crate::task::USAGE)
-        );
-        let acceptance = ["memory.tsv", "commit", "3", "dir", "bin", "out"];
         // Acceptance's stand-in says 7, so that a failure is the lay's.
-        let accepted = |_: &[String], _: &atomos_output::Output| ExitCode::from(7);
-        assert_eq!(accepted(&[], &output), ExitCode::from(7));
-        for unlaid in [
-            [&["laid", "none"][..], &acceptance[..]].concat(),
-            [&["laid", "0"][..], &acceptance[..]].concat(),
-        ] {
-            assert_eq!(
-                answered(
-                    (&stand.hierarchy(), DRIVER),
-                    &words(&unlaid),
-                    &output,
-                    &accepted
-                ),
-                ExitCode::FAILURE,
-                "{unlaid:?}"
-            );
-        }
+        let accepted = |_: &crate::admission::Asked, _: &atomos_output::Output| ExitCode::from(7);
         // This test's own process lies in no run's scope.
         assert_eq!(
-            main(
-                &words(&[&["laid", "64"][..], &acceptance[..]].concat()),
-                &output
+            answered(
+                (&Hierarchy::system(), std::process::id()),
+                Task::Laid {
+                    processors: PROCESSORS,
+                    acceptance: acceptance(false),
+                },
+                &output,
+                &accepted
             ),
             ExitCode::FAILURE
         );
-        let foreign = [&["scope", "sshd", "64"][..], &acceptance[..]].concat();
-        let jobless = ["memory.tsv", "commit", "many", "dir", "bin", "out"];
-        let unjobbed = [&["scope", "atomos-acceptance-1-1", "64"][..], &jobless[..]].concat();
-        let unignored = [&["laid", "64"][..], &acceptance[..], &["--all"][..]].concat();
-        let short = [&["laid", "64"][..], &acceptance[..5]].concat();
-        for misused in [
-            &["laid", "64", "memory.tsv", "commit"][..],
-            &foreign,
-            &unjobbed,
-            &unignored,
-            &short,
-            &[
-                "scope",
-                "atomos-acceptance-1-1",
-                "64",
-                "memory.tsv",
-                "commit",
-            ],
-            &[
-                "scope",
-                "atomos-acceptance-1-1",
-                "64",
-                "memory.tsv",
-                "commit",
-                "many",
-            ],
-            &["lay"],
-            &[],
-        ] {
-            assert_eq!(
-                main(&words(misused), &output),
-                ExitCode::from(crate::task::USAGE),
-                "{misused:?}"
-            );
-        }
-        let shown = kept.status();
-        assert!(
-            shown.contains("error: \"none\" is no count of processors\n"),
-            "{shown}"
+        assert_eq!(
+            answered(
+                (&Hierarchy::system(), std::process::id()),
+                Task::Scope {
+                    unit: "sshd".to_owned(),
+                    processors: PROCESSORS,
+                    acceptance: acceptance(false),
+                },
+                &output,
+                &accepted
+            ),
+            ExitCode::from(crate::task::USAGE)
         );
+        let shown = kept.status();
         assert!(
             shown.contains("is no scope of a run of acceptance tests"),
             "{shown}"
         );
         assert!(
-            shown.ends_with(&format!("error: {}\n", super::USAGE)),
+            shown.contains("sshd is no scope of a run of acceptance tests, whose unit begins atomos-acceptance-"),
             "{shown}"
         );
     }
@@ -1201,23 +1547,15 @@ mod tests {
         let asked = scope_asked(
             Path::new("/bin/atomos-xtask"),
             ("atomos-acceptance-7-1", 3),
-            "64",
-            &[
-                "memory.tsv",
-                "commit",
-                "3",
-                "dir",
-                "bin",
-                "out",
-                "--ignored",
-            ],
+            PROCESSORS,
+            &acceptance(true).words(),
         )
         .said();
         assert_eq!(
             asked,
             "systemd-run --user --scope --slice-inherit --quiet --collect --property=Delegate=yes \
              --unit=atomos-acceptance-7-1.scope --property=CPUWeight=300 -- /bin/atomos-xtask \
-             control-groups laid 64 memory.tsv commit 3 dir bin out --ignored"
+             __control-groups laid 64 memory.tsv commit 3 dir bin out --ignored"
         );
         assert!(!asked.contains("--slice="), "{asked}");
         assert_eq!(
