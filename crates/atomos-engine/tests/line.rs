@@ -307,7 +307,15 @@ fn run_line(
     cache: &Cache,
     builder: &Builder<'_>,
 ) -> Result<line::Built, Failure> {
-    run_line_releasing(written, cache, builder, &|_| Ok(Vec::new()))
+    run_line_releasing(written, cache, builder, &|_| Ok(releasing(Vec::new())))
+}
+
+/// `files`, a recipe's releases, none held to a tag's tree.
+fn releasing(files: Vec<(String, Vec<u8>)>) -> line::Releases {
+    line::Releases {
+        files,
+        tagged: Vec::new(),
+    }
 }
 
 /// The line run on `cache`, built by `builder`, each recipe's releases as
@@ -367,6 +375,63 @@ fn the_line_has_one_plan() {
         .expect("the line is a graph")
         .text();
     atomos_testkit::golden::held(golden(), text);
+}
+
+/// Verifies: M24.86. Technique: state-transition. Oracle: specification.
+/// The record of each release's file held to its tag's tree is kept with
+/// the result of the recipe whose build unpacked it -- the toolchain's of
+/// each pass's release, once -- and given back with the result where it is
+/// kept: built, then kept in a store whose recipes are served only; the
+/// records as the line says those handed in.
+#[test]
+fn the_records_of_a_recipe_s_releases_held_to_their_tag_s_trees_are_kept_with_its_result() {
+    let written = written();
+    let directory = tempfile::tempdir().expect("a directory");
+    let released = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
+        let file = format!("{}.tar.gz", recipe.name);
+        Ok(line::Releases {
+            files: vec![(file.clone(), b"own".to_vec())],
+            tagged: vec![(
+                file,
+                atomos_engine::tagged::Record::Absent(format!("{} keeps no git", recipe.name)),
+            )],
+        })
+    };
+    let built = run_line_releasing(
+        &written,
+        &cache(directory.path()),
+        &Builder::new(&written.recipes),
+        &released,
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    let curl = Item::Recipe("curl".to_owned());
+    assert_eq!(
+        built[&curl].tagged,
+        "curl.tar.gz\n  no tag's tree: curl keeps no git\n"
+    );
+    let toolchain = &built[&Item::Toolchain].tagged;
+    for name in ["binutils", "gcc", "glibc"] {
+        assert_eq!(
+            toolchain.matches(&format!("{name}.tar.gz\n")).count(),
+            1,
+            "{name}'s release, once: {toolchain}"
+        );
+    }
+
+    std::fs::write(directory.path().join(RECIPES_SERVED_ONLY), b"").expect("the flag");
+    let unfetched = |_: &Recipe| -> Result<line::Releases, Unmade> {
+        panic!("a release fetched for a result the store keeps")
+    };
+    let kept = run_line_releasing(
+        &written,
+        &cache(directory.path()),
+        &Builder::new(&written.recipes),
+        &unfetched,
+    )
+    .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
+    for (item, made) in &kept {
+        assert_eq!(made.tagged, built[item].tagged, "{item}: kept with it");
+    }
 }
 
 /// Roadmap M24.4 and decision 0300 (requirement: the release's graph and
@@ -562,7 +627,7 @@ fn a_kernel_given_no_certificate_is_refused_unkeyed_by_name() {
         &uncertified,
         &cache(directory.path()),
         &builder,
-        &|_| Ok(Vec::new()),
+        &|_| Ok(releasing(Vec::new())),
     );
     match ran {
         Err(Failure::Unkeyed(atomos_recipe::key::Unkeyed::Uncertified { recipe })) => {
@@ -639,7 +704,7 @@ fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests
         &recertified,
         &cache(directory.path()),
         &Builder::new(&written.recipes),
-        &|_| Ok(Vec::new()),
+        &|_| Ok(releasing(Vec::new())),
     )
     .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
     let (first, second) = (keys(&built), keys(&again));
@@ -680,7 +745,7 @@ fn a_kernel_whose_configuration_the_line_lacks_is_refused_before_its_releases() 
             .lock()
             .expect("the record")
             .push(recipe.name.to_string());
-        Ok(Vec::new())
+        Ok(releasing(Vec::new()))
     };
     match run_line_releasing(&unconfigured, &cache(directory.path()), &builder, &fetching) {
         Err(Failure::Unmade { item, cause }) => {
@@ -772,10 +837,10 @@ fn each_build_is_handed_its_releases_and_its_inputs_where_they_are_read() {
     let directory = tempfile::tempdir().expect("a directory");
     let builder = Builder::new(&written.recipes);
     let released = |recipe: &Recipe| -> Result<line::Releases, Unmade> {
-        Ok(vec![
+        Ok(releasing(vec![
             (format!("{}.tar.gz", recipe.name), b"own".to_vec()),
             ("beside.tar.xz".to_owned(), b"beside".to_vec()),
-        ])
+        ]))
     };
     run_line_releasing(&written, &cache(directory.path()), &builder, &released)
         .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));

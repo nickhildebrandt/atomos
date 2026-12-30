@@ -72,3 +72,18 @@ outputs:
       mode: "0644"
     - file: /usr/lib/pkgconfig/LLVMSPIRVLib.pc
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# v23.1.4, a lightweight tag; the source is the forge's archive of the
+# tag, its export: held to it without a second fetch (atomos's reader,
+# 2026-12-29). tree is the tag's commit's tree, whose directory SWHID
+# the record prints; export_tree is git's tree of the export. The tag's
+# object names the commit and the commit that tree (tests/recipes.rs's
+# pinning measurement, 2026-12-29).
+tag_tree:
+  object: 0a86eddc08bf94fd7336ec4cb486aa29d27ca54b
+  commit: 0a86eddc08bf94fd7336ec4cb486aa29d27ca54b
+  tree: d761e185c6dfdd970a52e278e57dcef6d45200f7
+  export_tree: d761e185c6dfdd970a52e278e57dcef6d45200f7
+  url: https://github.com/KhronosGroup/SPIRV-LLVM-Translator/archive/refs/tags/v23.1.4.tar.gz
+  content: 069f5485be3f40d4144c8a6db9df78420f57b7f161aa132a96f5dd53d853a67f

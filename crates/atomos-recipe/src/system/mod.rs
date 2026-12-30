@@ -432,7 +432,7 @@ impl TryFrom<String> for Recorded {
 /// path a build is given is read as one of its options (`-toolexec=/x`,
 /// `cp -R`'s `-o`; k3srecipe review, finding 4) -- zstd's `lib`,
 /// libcap-ng's `NEWS`, a Go build's embedded `pkg/deploy/embed`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "Word")]
 pub struct ReleasePath(Word);
 
@@ -1789,6 +1789,12 @@ pub struct Beside {
     pub licence: super::Licensed,
     /// Its release, pinned and authenticated.
     pub source: Source,
+    /// The tree its tag names, which its file is held to, as the recipe's
+    /// own release's is ([`crate::tag_tree`]): for every source that is a
+    /// release's file. It regenerates and removes nothing: the release is
+    /// unpacked beside the recipe's own as it is.
+    #[serde(default)]
+    pub tag_tree: Option<crate::tag_tree::TagTree>,
     /// Where the project's documentation says so.
     pub verified_in: Citations,
 }

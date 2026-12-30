@@ -151,3 +151,80 @@ outputs:
     # --disable-docs leaves out only the specification. Never shipped,
     # documentation being on the web only (D-20261223-0309).
     - directory: /usr/share/doc/libvorbis-1.3.7
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v1.3.7 (Xiph's mirror). The tarball adds
+# 33 files to it (atomos's reader, 2026-12-30), make dist's build files.
+# Its build makes no build file anew before it builds (no bootstrap):
+# each generated file it reads is trusted by its SHA-256 until row
+# M24.87 makes it from the tag (the coordinator, 2026-12-30 16:25, on
+# tarballtagwired's note of 16:00), and each other one is an exception,
+# each for the reason beside it.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export (git and atomos's
+# reader on atomos-build21, 2026-12-30).
+tag_tree:
+  object: 0c55fa38933fd4bdb7db7c298b27e7bf2f2c5e98
+  commit: 0657aee69dec8508a0011f47f3b69d7538e9d262
+  tree: e6597151dc3515ea14235bb34846ef3f2e628ecf
+  export_tree: e6597151dc3515ea14235bb34846ef3f2e628ecf
+  url: https://github.com/xiph/vorbis/archive/refs/tags/v1.3.7.tar.gz
+  content: cf012029398533b52f0a7ef76ef67a7909aca4ee0e0ef38ed5a6acf2cc4652e5
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: compile, sha256: 1b643a22784ba0da62eb09bccb5f4da476f7e5aa2250b2fa488538564539b11e}
+        - {path: depcomp, sha256: b31b449b11f40156b18d2e2a989d78ca3f89be0b96ca0a160455b3299b82d2e6}
+        - {path: install-sh, sha256: c2fd71953b47c19c62db69cbf739504aca8b47a40dbdc8c83bbc4cc7664a1779}
+        - {path: missing, sha256: 7b3b653a3b256dec2d25ffaa12ce557dcade2b8fe57c969b3e53f025a5a806a4}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: config.h.in, sha256: 377f43212d1bb5fece516b827b9a9820b991288c2ca4c4f3fac18eda20c52d17}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: config.guess, sha256: 19c12bb2ca19e68724c2854ed0512469518df19b0710cc2011a5ca540810979c}
+        - {path: config.sub, sha256: f7197ddfb309e86d5fbd7d3b440a5ababfbd4aac1e1f53b492e28e54db58b222}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: ltmain.sh, sha256: bafefe593e3893f2b9b3fb0cf545c9f56c90296c6945e7fd6b5943d6c615f567}
+        - {path: m4/libtool.m4, sha256: 1451e63710701b5f00a668f3a79b435015ef2e63547f0ad0ce8c8c062d53b599}
+        - {path: m4/ltoptions.m4, sha256: e77ebba8361b36f14b4d0927173a034b98c5d05049697a9ded84d85eb99a7990}
+        - {path: m4/ltsugar.m4, sha256: 5a6735cda60e0ba0d1b706c0ef648f5d096298da46daefd9cdecdb6a0f4584d3}
+        - {path: m4/ltversion.m4, sha256: a27b754709de61575197bf5a980696c98ae49da3f92f0de8ee7f42dd543b7465}
+        - {path: "m4/lt~obsolete.m4", sha256: 26fa3285c35dd6ab00ed1e466ba92a17e4655e01897731ec18a587a4cf5e4f8d}
+    - why: "made by GNU Autoconf from configure.ac beside it (its header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 6ea0eb76f8c2996c59ed9a5b67d3215a610cd4bcda7a68c09c4f66b5ab82605b}
+    - why: "made by aclocal 1.16.2 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: 732853010a0c74d8e0386e46cd9fdd746f2222a108037995df8055ebd54a9fc4}
+    - why: "made by automake 1.16.2 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 93026bb36469f70bdfd92ddb64dce37c96d3a04fc178fa091fc4b832bdca6a5f}
+        - {path: doc/Makefile.in, sha256: 798cc838aaf1809ad151b8cd71543be53b66f14eea0fb3e81b62ab5212e9ade3}
+        - {path: doc/libvorbis/Makefile.in, sha256: bd090c62334eed6f4e7dd34e445840721f1d1816cc4cefffb6e2504f0233bcd7}
+        - {path: doc/vorbisenc/Makefile.in, sha256: fb9d08def6ee339b0f4f1a8ec29f85e8f0b6aa17fbb2bf748aba0698759c6e9b}
+        - {path: doc/vorbisfile/Makefile.in, sha256: dfa87837c53741016d6e1ae2cd63011c3ecbf1ebfb9f9834202962b278b0a75d}
+        - {path: examples/Makefile.in, sha256: 03307225d3bca00eeef4ef3301b81b4136c1324d1d412be1876fc9b4ef64d2cd}
+        - {path: include/Makefile.in, sha256: 5c06097e23e13554a95305e9c5fd75d50924f01a6acdb0bd726f8563cbd49f43}
+        - {path: include/vorbis/Makefile.in, sha256: 6f6f0b8ad701fe560ea0fd9feec53cc21eeacf2d16d292ffdf418d7d9de225eb}
+        - {path: lib/Makefile.in, sha256: 4b13840535f6791cc7117b5090065898c625deda1dbc38f298fb1814c6d2af67}
+        - {path: lib/books/Makefile.in, sha256: 0048992f16b87389c1b8ba36bc61447fa4e8df64918e69adc2c903ce0d2ca433}
+        - {path: lib/books/coupled/Makefile.in, sha256: 5cb014237d85af938b15d42f4ea504ee109c47e8cf6eb6d68a7b0332057e4f4b}
+        - {path: lib/books/floor/Makefile.in, sha256: 2f7aa58ea14e51be127c0b481fafb2c2b569c0761a66473a34acee6d3a652d37}
+        - {path: lib/books/uncoupled/Makefile.in, sha256: 1d2f3d9d867d3d8011601741bdade68f4a3957c7c57be44a4927fb0ff611c2dc}
+        - {path: lib/modes/Makefile.in, sha256: 3dcc83a11ffc0ee1c559d8b15d7d798df107aec8bcb91d0fdda649922ef3ad8e}
+        - {path: m4/Makefile.in, sha256: 2ab56204517f0ff45ea7d01acf61a264cffec3178481a5565d9c2590310f40a7}
+        - {path: test/Makefile.in, sha256: dd9b5ad8d929ae945ec648241581ee4b50a5f8f689521067eeb5d3a0564158d2}
+        - {path: vq/Makefile.in, sha256: 77d04584cde6250b8a3c6cc286c6c5c8f429fffd4469795d33523842cd2bca3d}
+  exceptions:
+    - reason: "an RPM package description configure writes from the .spec.in beside it; no step of the build reads it"
+      files:
+        - libvorbis.spec

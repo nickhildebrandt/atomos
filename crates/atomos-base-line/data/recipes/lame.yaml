@@ -122,3 +122,9 @@ outputs:
     - directory: /usr/share/doc/lame
     - file: /usr/share/man/man1/lame.1
       mode: "0644"
+
+# The tree its tag names (roadmap M24.86): LAME keeps its history in
+# Subversion (svn.code.sf.net/p/lame/svn), and its release names no git
+# tag, object or tree.
+tag_tree:
+  absent: "LAME's repository is Subversion (https://svn.code.sf.net/p/lame/svn/), not git: its release 4.1 names no git tag, object or tree; checked 2026-12-30"

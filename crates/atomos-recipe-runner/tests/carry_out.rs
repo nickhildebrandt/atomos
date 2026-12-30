@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use atomos_archive::tar::{Format, Header, Kind, Writer};
 use atomos_archive_encoder::Method;
 use atomos_archive_methods::{Bzip2, Gzip, Xz, Zstd};
-use atomos_recipe::plan::{CRATES, SOURCE, Step};
+use atomos_recipe::plan::{CRATES, Removal, SOURCE, Step};
 use atomos_recipe::system::Configuration;
 use atomos_recipe::value::{Sha256, Word};
 use atomos_recipe_runner::{
@@ -577,6 +577,46 @@ fn the_first_failed_step_ends_the_build() {
         other => panic!("{other:?}"),
     }
     assert_eq!(asked.len(), 2, "nothing after the failed step starts");
+}
+
+/// Verifies: M24.86. Technique: partition. Oracle: observation.
+/// The files of the release the plan removes before the build -- those the
+/// bootstrap makes anew, and those the build needs not -- are gone before
+/// the next step, a link as itself and never what it names: a file of each
+/// reason and a link, as the file system then holds them.
+#[test]
+fn the_files_a_plan_removes_are_gone_and_a_link_as_itself() {
+    let root = root(&[]);
+    let at = |path| below(root.path(), path);
+    std::fs::create_dir_all(at("/source/contrib")).expect("a release's directory");
+    std::fs::write(at("/source/configure"), b"#!/bin/sh\n").expect("a script");
+    std::fs::write(at("/source/contrib/helper.sh"), b"#!/bin/sh\n").expect("a helper");
+    std::fs::write(at("/source/README"), b"kept").expect("a file kept");
+    std::os::unix::fs::symlink("../README", at("/source/contrib/link")).expect("a link");
+    let steps = [
+        Step::Remove {
+            why: Removal::Regenerated,
+            paths: words(&["/source/configure"]),
+        },
+        Step::Remove {
+            why: Removal::Unneeded,
+            paths: words(&["/source/contrib/helper.sh", "/source/contrib/link"]),
+        },
+    ];
+    let (asked, ended) = carried(root.path(), &order(None, &steps), succeeded);
+    ended.expect("every step is taken");
+    assert_eq!(asked, Vec::<Asked>::new());
+    for removed in [
+        "/source/configure",
+        "/source/contrib/helper.sh",
+        "/source/contrib/link",
+    ] {
+        assert!(
+            std::fs::symlink_metadata(at(removed)).is_err(),
+            "{removed} is removed"
+        );
+    }
+    assert_eq!(std::fs::read(at("/source/README")).expect("kept"), b"kept");
 }
 
 /// Requirement: the steps carried out in Rust do as the plan says -- a
@@ -1397,7 +1437,8 @@ fn a_configuring_script_is_held_to_taking_every_option() {
 /// Requirement: a step whose file cannot be laid, or whose program cannot
 /// be started, ends the build, named for what failed, with the path or the
 /// start that failed (roadmap M24.4; clarity round 22, A22-11). Technique:
-/// equivalence partitioning -- a file made where no directory is, a
+/// equivalence partitioning -- a file of the release removed that the
+/// release lacks (roadmap M24.86), a file made where no directory is, a
 /// directory to make where a file is, a file that is the root itself, a
 /// file installed that the build did not leave, a door that cannot start
 /// the program. Oracle: the cause's kind, its paths and its sentence.
@@ -1408,6 +1449,16 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
     std::fs::write(below(root.path(), "/source/README"), b"a file").expect("a file");
     let at = |path: &str| below(root.path(), path);
     let cases = [
+        (
+            Step::Remove {
+                why: Removal::Unneeded,
+                paths: words(&["/source/aclocal.m4"]),
+            },
+            format!(
+                "{} could not be removed",
+                at("/source/aclocal.m4").display()
+            ),
+        ),
         (
             Step::Create {
                 path: "/nowhere/ChangeLog".to_owned(),
@@ -1455,6 +1506,9 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
         match ended {
             Err(Failed::Step { cause, .. }) => {
                 let kind = match (&steps[0], &cause) {
+                    (Step::Remove { .. }, Cause::Unremoved { path, .. }) => {
+                        *path == at("/source/aclocal.m4")
+                    }
                     (Step::Create { .. }, Cause::Unwritten { path, .. }) => {
                         *path == at("/nowhere/ChangeLog")
                     }

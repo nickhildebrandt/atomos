@@ -1146,6 +1146,7 @@ dependencies = [
  "atomos-append",
  "atomos-archive",
  "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-archive-manager-model",
  "atomos-archive-methods",
  "atomos-archive-read",

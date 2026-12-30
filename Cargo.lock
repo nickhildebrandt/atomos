@@ -1694,6 +1694,7 @@ dependencies = [
  "atomos-dns",
  "atomos-ecosystem",
  "atomos-elf",
+ "atomos-engine",
  "atomos-epoch",
  "atomos-error",
  "atomos-graph",

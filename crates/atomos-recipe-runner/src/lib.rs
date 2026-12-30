@@ -23,8 +23,9 @@
 //! - a program ([`Step::Run`], [`Step::Capture`]) is started by its path
 //!   with the plan's variables and no other ([`variables`]), no shell, in
 //!   the step's directory -- by the sandbox, whose door it is ([`Start`]);
-//! - every other step is carried out here, in Rust: a file made empty or
-//!   written, a file the build left installed, a link made, a configuring
+//! - every other step is carried out here, in Rust: a file of the release
+//!   removed, a file made empty or written, a file the build left
+//!   installed, a link made, a configuring
 //!   script held to taking every option asked, the build system's record
 //!   held to every switch asked and kept as the recipe's effective switches
 //!   ([`SWITCHES`]), the configuration's log held to every run-check having
@@ -264,6 +265,16 @@ pub enum Cause {
     /// A file of the step could not be made or written.
     #[error("{} could not be written", path.display())]
     Unwritten {
+        /// The file.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        cause: std::io::Error,
+    },
+    /// A file of the release the plan removes could not be removed -- one
+    /// the release lacks among them.
+    #[error("{} could not be removed", path.display())]
+    Unremoved {
         /// The file.
         path: PathBuf,
         /// What the system said.
@@ -517,6 +528,14 @@ fn taken(
             std::fs::write(&file, text).map_err(unwritten(&file))
         }
         Step::Accepts { script, options } => Ok(options::taken(&read(&at(script))?, options)?),
+        // A file the release adds or changes against its tag's tree goes as
+        // it lies, a link itself and never what it names; one the plan
+        // names and the release lacks ends the build, as the recipe's
+        // account of the release then holds no longer.
+        Step::Remove { paths, .. } => paths.iter().try_for_each(|path| {
+            let file = at(path);
+            std::fs::remove_file(&file).map_err(|cause| Cause::Unremoved { path: file, cause })
+        }),
         Step::Create { path } => created(&at(path), path),
         Step::Write { path, lines } => {
             let file = made_for(root, path)?;

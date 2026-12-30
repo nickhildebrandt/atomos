@@ -138,3 +138,18 @@ outputs:
       mode: "0644"
     - file: /usr/share/wayland/wayland.xml
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# 1.26.0, an annotated tag; the release (meson dist) is the tag's export
+# file for file, and the export is the commit's own tree (atomos's
+# reader, 2026-12-29). tree is the tag's commit's tree, whose directory
+# SWHID the record prints; export_tree is git's tree of the export. The
+# tag's object names the commit and the commit that tree
+# (tests/recipes.rs's pinning measurement, 2026-12-29).
+tag_tree:
+  object: 5f430e41167dd359b70fb5e9f584ba2dc058e4cc
+  commit: 87cc8a8728a923fc57938faa81ba0e74f34ecdc7
+  tree: a2fad3737670213aea19322e7166da34555ac653
+  export_tree: a2fad3737670213aea19322e7166da34555ac653
+  url: https://gitlab.freedesktop.org/wayland/wayland/-/archive/1.26.0/wayland-1.26.0.tar.gz
+  content: 1aa5783ad0dd87ebea7a9d344546bfc6a9e1d4f4b933580bc60458f20cfdb890

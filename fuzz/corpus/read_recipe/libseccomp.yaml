@@ -158,3 +158,80 @@ outputs:
       mode: "0644"
     - file: /usr/share/man/man3/seccomp_version.3
       mode: "0644"
+
+# The tree its tag names, which the release is held to (roadmap M24.86):
+# GitHub's archive of the tag v2.6.2.
+# The tarball adds 26 files to it (atomos's reader, 2026-12-27). Its build
+# makes no build file anew before it builds (no bootstrap): each file
+# the build reads is trusted by its SHA-256 until row M24.87 makes it
+# from the tag, and each other one is an exception (documentation the
+# image does not hold), each for the reason beside it, checked against
+# the tag's own files on atomos-build13.
+# tree is the tag's commit's tree, whose directory SWHID the record
+# prints; export_tree is git's tree of the export. The tag's object
+# names the commit and the commit that tree (tests/recipes.rs's pinning
+# measurement, 2026-12-27).
+tag_tree:
+  object: 3a988efc60b8edf266c343e0ce1c487741430448
+  commit: 72d90906ebcc6a2706868d58404e10a3086ed142
+  tree: 4949d2601aa416ee38d5279f7e9e00bcc24705e9
+  export_tree: 4949d2601aa416ee38d5279f7e9e00bcc24705e9
+  url: https://github.com/seccomp/libseccomp/archive/refs/tags/v2.6.2.tar.gz
+  content: a962dbe2c978e12b6ebc254a5ae134adb158fe00cdcbdd7f00a036bbc3531984
+  trusted:
+    - why: "auxiliary scripts autoreconf --install copies from automake (scriptversion headers of automake's compile, depcomp, install-sh, missing and the like)"
+      row: M24.87
+      files:
+        - {path: build-aux/ar-lib, sha256: 84416b321e061e716c917c0f733079c050781588d0381d7dfb6cc9aefd7b0f37}
+        - {path: build-aux/compile, sha256: c207b390aac6323062b982214a6c63448e53e6911107993abe96f35fe7a30a18}
+        - {path: build-aux/depcomp, sha256: e44b49f71b265788187993090027193a6cd2b4718f9aa7be34412f537bce6873}
+        - {path: build-aux/install-sh, sha256: d7ce1df62966c7dff1f92e30eeff0b092831a06070e501988ba65aa6cc072581}
+        - {path: build-aux/missing, sha256: a9865db4f39574ff128c0312c367f070d20f81847817021ecce95fd70a610c9d}
+    - why: "config header template made by autoheader from configure.ac (first line says so)"
+      row: M24.87
+      files:
+        - {path: configure.h.in, sha256: 1755dceffb5cd7086c128d6e3fe82ea1b2dbb30eb2d5478cbd2a3f4d5c8a5aee}
+    - why: "config.guess and config.sub of the GNU config project, which autoreconf --install copies (timestamp headers)"
+      row: M24.87
+      files:
+        - {path: build-aux/config.guess, sha256: dd77cffa2da278b35842be6cbe90bb50250c57222be371aaf708a6181a8f88b2}
+        - {path: build-aux/config.sub, sha256: 2c791c75de04f1fab3d81ed9ca7a8bdfea7848bb2e680ec7bcc1e8449f4e4b14}
+    - why: "files libtoolize copies (ltmain.sh of GNU libtool 2.4.7 and the libtool.m4 and lt*.m4 macros, by their headers)"
+      row: M24.87
+      files:
+        - {path: build-aux/ltmain.sh, sha256: 081520d00d2d90421cd2756efd0e28aae8fb64f76c3f431270a12f1d646897f5}
+        - {path: m4/libtool.m4, sha256: a0d44f9e9c469b70be2eb28b6f127c8fa5d771d60fa5ea31bf0f5e98ce184cdf}
+        - {path: m4/ltoptions.m4, sha256: f3d4ed0426501308028dd7690cf343cb280479d637a2ebee6c289ec2e708df3b}
+        - {path: m4/ltsugar.m4, sha256: 0896f153a5a40546566028a4272642ae291532f3e65c25fcae950c8812b8c265}
+        - {path: m4/ltversion.m4, sha256: 2a6baf40b64f34234e0b76c7ff62b01a1f6bbf60089f4f74506b49f800ffaf9e}
+        - {path: "m4/lt~obsolete.m4", sha256: 8533006830e1ea9625fc5e4c060e653eedf9d5464a9b2f5f494244ee272e2e2f}
+    - why: "made by aclocal 1.16.5 from configure.ac and the m4 macros it calls (first line says so)"
+      row: M24.87
+      files:
+        - {path: aclocal.m4, sha256: faf56a552024b7b1920e64c125b32514dd9cd1ca47ff24ee5dd36e1a4f3877e1}
+    - why: "made by autoconf 2.72 from configure.ac beside it (header says so)"
+      row: M24.87
+      files:
+        - {path: configure, sha256: 73ccd8241816a5bba6d5eb24dcad4804fd0bb3e06ff0954694390c9d217b7885}
+    - why: "made by automake 1.16.5 from the Makefile.am beside it (first line says so)"
+      row: M24.87
+      files:
+        - {path: Makefile.in, sha256: 42517379c5f02ccbb4f20e5e628c3a6d3740b9c36012555967dff42eea972f83}
+        - {path: doc/Makefile.in, sha256: 4cf208e8901f0b0c63364149e1bd38943175baaacc1a1a468b63b693c680ef5f}
+        - {path: include/Makefile.in, sha256: 318a4af41f1128fad2e9f498cd8aabf58ba3ccd937946641e98544ca31fc22e4}
+        - {path: src/Makefile.in, sha256: 4ce440cad0d5ec9f3b2492c33ce024c2271ba230270aaa3af800669f34d46212}
+        - {path: src/python/Makefile.in, sha256: df61e9d47ac5e07628d0bf4691044e046dec28355e808c698a048da35126151e}
+        - {path: tests/Makefile.in, sha256: 10df7bec3fb9cabcd31cb98633534e722fbb0bce2e8753d09f917b8196693da2}
+        - {path: tools/Makefile.in, sha256: e8ac014e5ff5de084bda3da758ddfcccef55859aa530f0828a6fa22e6f10f022}
+    - why: "made by configure from the .in beside it (only @VAR@ lines differ)"
+      row: M24.87
+      files:
+        - {path: include/seccomp.h, sha256: 85958fb9dc2c384f52a0df731037f16fb7d7aa20c73d9a11144a8c83ee17548a}
+    - why: "made by gperf 3.1 from src/syscalls.perf (src/Makefile.am rule; header says so)"
+      row: M24.87
+      files:
+        - {path: src/syscalls.perf.c, sha256: da6bbc583a1867fa101486a020c370bbe77397cae70c2ec738e3f5f52ae00f9e}
+    - why: "made by src/arch-gperf-generate from syscalls.csv and syscalls.perf.template (src/Makefile.am rule)"
+      row: M24.87
+      files:
+        - {path: src/syscalls.perf, sha256: d6b6d9df17f48ae08e82db0f48ffa7bd4051a285fc987c32827b8dfbcdaaf4af}
