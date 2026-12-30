@@ -359,7 +359,9 @@ pub struct Exchange {
     /// When the server did what a client waits on, in order, each from its
     /// start to its end: the request heard (an instant), then each write of
     /// its answer -- the head and the body at once, or the head and each
-    /// piece of a paced body. What a test holds a client's reading of the
+    /// piece of a paced body, the last of them where the client's end
+    /// refused it, gone or reset: until it began, the server sent nothing,
+    /// whatever held it up. What a test holds a client's reading of the
     /// server's pace against: from one write's start to the next one's end
     /// is the longest silence a client of it can have met, whatever held
     /// the server up.
@@ -874,7 +876,8 @@ fn shut(open: &Open) {
 
 /// `head` and `body` written to `stream` and flushed: at once, or the body
 /// at no more than `pace` bytes a second; `wrote` told of each write, from
-/// its start to its end ([`Exchange::writes`]).
+/// its start to its end -- a paced one its client's end refused as well
+/// ([`Exchange::writes`]).
 fn send(
     stream: &mut impl Write,
     mut head: Vec<u8>,
@@ -890,13 +893,17 @@ fn send(
         wrote(begun..Instant::now());
         return Ok(());
     };
+    // Each write told whether its client's end took it or not: the server
+    // stood silent until it began it, whoever then refused it.
     let begun = Instant::now();
-    stream.write_all(&head)?;
+    let written = stream.write_all(&head);
     wrote(begun..Instant::now());
+    written?;
     for chunk in body.chunks((rate / 20).max(1)) {
         let begun = Instant::now();
-        stream.write_all(chunk)?;
+        let written = stream.write_all(chunk);
         wrote(begun..Instant::now());
+        written?;
         let (sent, rate) = (
             u32::try_from(chunk.len()).unwrap_or(u32::MAX),
             u32::try_from(rate).unwrap_or(u32::MAX).max(1),

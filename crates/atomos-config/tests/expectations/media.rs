@@ -270,15 +270,23 @@ fn asked_of(states: &[&str], active: &[(&str, &str)]) -> (bool, String, usize) {
     for (unit, state) in active {
         let _ = writeln!(units, "  '{unit}') echo '{state}' ;;");
     }
-    // `systemctl --user`, as the manager answers: each state asked takes
-    // the first line off, the last kept, and an empty one is said on
-    // standard error alone; any other question refused.
+    // `systemctl --user`, as the manager answers: the n-th time a state is
+    // asked, the n-th line, the last kept, and an empty one said on
+    // standard error alone; any other question refused. By the shell's own
+    // words alone, which start no process: the claim asks a hundred and one
+    // times, and five of the eight processes each asking started were the
+    // stand-in's (`head`, `wc`, `sed` and two command substitutions) -- 0.7 s
+    // of a processor for the whole test, 0.35 s without them (a build
+    // machine, 2026-12-29), which a processor shared a hundred ways (the
+    // flakes job's starved row, 2026-12-28) stretches a hundredfold.
     let fake = format!(
         "#!/bin/sh\n\
          [ \"$1\" = --user ] || {{ echo \"not the person's manager: $*\" >&2; exit 2; }}\n\
          case \"$2 $3 $4\" in\n\
-         'is-system-running --wait ') echo asked >> {asked}; state=$(head -n 1 {states}); \
-         [ $(wc -l < {states}) -gt 1 ] && sed -i 1d {states}; \
+         'is-system-running --wait ') echo asked >> {asked}; times=0; \
+         while read -r _; do times=$((times + 1)); done < {asked}; line=0; state=; \
+         while [ \"$line\" -lt \"$times\" ] && IFS= read -r next; do state=$next; \
+         line=$((line + 1)); done < {states}; \
          if [ -z \"$state\" ]; then echo 'Failed to connect to bus' >&2; exit 1; fi; \
          echo \"$state\"; [ \"$state\" = running ] ;;\n\
          'show -P ActiveState') case \"$5\" in\n{units}  *) echo inactive ;;\n  esac ;;\n\
