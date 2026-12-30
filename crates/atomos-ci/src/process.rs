@@ -333,7 +333,7 @@ pub enum Error {
 impl Error {
     /// The error of a wait for `program`, the program and its arguments,
     /// that the kernel refused.
-    fn unwaited(program: String) -> impl FnOnce(std::io::Error) -> Self {
+    pub(crate) fn unwaited(program: String) -> impl FnOnce(std::io::Error) -> Self {
         move |source| Self::Wait { program, source }
     }
 
@@ -345,6 +345,12 @@ impl Error {
     #[must_use]
     pub const fn asked(&self) -> bool {
         matches!(self, Self::Interrupted { .. } | Self::Stopped { .. })
+    }
+
+    /// The error of `program`, the program and its arguments, that could
+    /// not be started: what it needed before it could be refused.
+    pub(crate) fn unstarted(program: String) -> impl FnOnce(std::io::Error) -> Self {
+        move |source| Self::Start { program, source }
     }
 }
 
@@ -2128,6 +2134,23 @@ mod tests {
             said.status,
             String::from_utf8_lossy(&said.stdout),
             String::from_utf8_lossy(&said.stderr)
+        );
+    }
+
+    /// Verifies: REQ-CI-6186. Requirement: a program whose file for what it
+    /// says could not be made is said as one that could not be started,
+    /// with why (`crate::sysroot::held`). Technique: error guessing, a full
+    /// file system. Oracle: the error's kind and its words.
+    #[test]
+    fn a_program_whose_log_could_not_be_made_is_said_unstarted() {
+        let error = Error::unstarted("cargo run --quiet".to_owned())(std::io::Error::from(
+            std::io::ErrorKind::StorageFull,
+        ));
+        let said = atomos_error::said(&error);
+        assert!(matches!(error, Error::Start { .. }), "{said}");
+        assert!(
+            said.starts_with("cargo run --quiet could not be started: "),
+            "{said}"
         );
     }
 

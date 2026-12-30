@@ -109,6 +109,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
             },
             opening: &atomos_ci::evidence::Opening::of(&planned, "-", None),
             record: None,
+            sysroot: None,
         },
     )
     .expect("run")
