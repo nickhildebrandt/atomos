@@ -1035,7 +1035,9 @@ directives, two its case's (`Exception::ChangeFeed`) and one its
 program's: an account of its own,
 `atomos-search-feed`, never root, whose one capability is `CAP_SYS_ADMIN`,
 ambient and bounding, which alone may mark a whole file system
-(`FAN_MARK_FILESYSTEM`) and which it gives up once the mark is made;
+(`FAN_MARK_FILESYSTEM`): effective for the group's creation and its marks
+alone, every call of the person's read with none effective (M22.774), and
+given up once the mark is made;
 `fanotify_init` and `fanotify_mark` allowed beyond `@system-service`
 (systemd puts both in `@privileged`); `ProtectHome=read-only` instead of
 `yes`, so that it opens each home's mount point where the mount table names
