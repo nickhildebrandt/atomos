@@ -30,12 +30,12 @@ use core::hash::{Hash, Hasher};
 use core::ops::Deref;
 use std::sync::Arc;
 
-use atomos_budget::{Budget, Exhausted};
+use atomos_budget::{Budget, Exhausted, HeldVec};
 
 use crate::filter::ascii_hex::decode_hex_digit;
-use crate::held::{HeldVec, shared};
+use crate::held::shared;
 use crate::object::Origin;
-use crate::reader::Reader;
+use crate::reader::SyntaxReader;
 use crate::trivia::is_regular_character;
 
 /// A name, compared by its value.
@@ -58,7 +58,7 @@ impl<'a> Name<'a> {
     }
 
     /// The name at `reader`, its escapes decoded, held of `origin`'s budget.
-    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+    pub(crate) fn read(reader: &mut SyntaxReader<'a>, origin: Origin<'a>) -> Option<Self> {
         match Self::decoded(read_text(reader)?, origin.budget()) {
             Ok(name) => Some(name),
             Err(exhausted) => {
@@ -79,7 +79,7 @@ impl<'a> Name<'a> {
             return Ok(Self::new(text));
         }
         let mut value = HeldVec::with_capacity(budget, text.len())?;
-        let mut reader = Reader::new(text);
+        let mut reader = SyntaxReader::new(text);
         while let Some(byte) = reader.read_byte() {
             let escaped = match reader.peek_bytes(2) {
                 Some(&[high, low]) if byte == b'#' => {
@@ -167,7 +167,7 @@ impl Display for Name<'_> {
 
 /// The text of the name at `reader`: the regular characters after its
 /// solidus, escapes undecoded.
-pub(crate) fn read_text<'a>(reader: &mut Reader<'a>) -> Option<&'a [u8]> {
+pub(crate) fn read_text<'a>(reader: &mut SyntaxReader<'a>) -> Option<&'a [u8]> {
     reader.forward_tag(b"/")?;
     reader.span(|reader| {
         reader.forward_while(is_regular_character);
