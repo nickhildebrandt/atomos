@@ -481,18 +481,18 @@ const MACHINE: &str = "networks:\n  - network: lan\n    role: provider\nusers:\n
 
 /// A test's directory, with the project of `gw`, which runs its plane,
 /// its one administrator `nick` of `key`, and the db key under `keys`.
-pub(super) struct Project {
+pub(crate) struct Project {
     _directory: tempfile::TempDir,
     pub(super) at: PathBuf,
-    pub(super) key: PrivateKey,
-    pub(super) administrators: Vec<Administrator>,
+    pub(crate) key: PrivateKey,
+    pub(crate) administrators: Vec<Administrator>,
 }
 
 impl Project {
     /// A project of one machine, `gw`, nick's key good from today
     /// for 300 days: what each test begins with, here and in
     /// `following`'s tests.
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let today = Day::today();
         Self::with_days(today, today.days_later(300))
     }
@@ -545,7 +545,7 @@ impl Project {
     /// The project's file changed as `change` says, what it holds
     /// beside kept: nick's key renewed, another administrator admitted
     /// beside nick, or the brake's limits changed.
-    fn changed(&mut self, change: Change) {
+    pub(super) fn changed(&mut self, change: Change) {
         let file = self.at.join("atomos.project.yaml");
         let text = std::fs::read_to_string(&file).expect("the project");
         let [nick] =
@@ -592,7 +592,7 @@ impl Project {
 
     /// The machine `gw` as the command line names it, by its file: what
     /// a publication is asked for, here and in `following`'s tests.
-    pub(super) fn place(&self) -> reading::Place {
+    pub(crate) fn place(&self) -> reading::Place {
         let [place] = <[reading::Place; 1]>::try_from(
             reading::places(Some(&self.at.join("gw.atomos.yaml"))).expect("read"),
         )
@@ -619,7 +619,7 @@ impl Project {
     }
 
     /// The project's file, beside which the brake's record is kept.
-    pub(super) fn file(&self) -> PathBuf {
+    pub(crate) fn file(&self) -> PathBuf {
         self.at.join("atomos.project.yaml")
     }
 
@@ -629,7 +629,7 @@ impl Project {
     /// UKI whose command line names the two and whose `.osrel` says its
     /// version and the digest of what the project declares, it and its
     /// boot loader signed by the db key.
-    pub(super) fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
+    pub(crate) fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
         use crate::testing::enrolling::tests::{an_image, an_image_released};
         let system: Vec<u8> = (0..4 * 4096u32)
             .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
@@ -774,7 +774,7 @@ fn decided(
 /// The register beside `project`'s file, its one administrator the
 /// project's key, gw admitted and its standing decided by each of
 /// `kinds` in turn, at `now`.
-fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
+pub(super) fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
     use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role};
     use atomos_register::identity::{Id, Subject};
     let root = crate::register::directory(&project.file());
@@ -1357,7 +1357,7 @@ fn what_a_machine_runs_in_the_field_follows_each_publication_it_settled_on_and_n
 /// What a project changes between a barrier's build and the next
 /// version's: each a line of the declaration the build digests.
 #[derive(Debug, Clone, Copy)]
-enum Change {
+pub(super) enum Change {
     /// nick's key renewed: a later expiry.
     Renewed,
     /// Another administrator admitted beside nick.
@@ -2527,7 +2527,7 @@ impl Link for Answering {
 /// it in place: the manifest published kept beside as the one before,
 /// the one held back put in its place, and `approval` beside it, named
 /// by its statement. Answers the statement.
-fn approved_in(store: &Path, approval: &[u8]) -> [u8; 32] {
+pub(super) fn approved_in(store: &Path, approval: &[u8]) -> [u8; 32] {
     let planned = std::fs::read(store.join(super::store::PLANNED)).expect("held back");
     let statement = atomos_cryptography::digest::content(&planned);
     super::store::kept_before(store).expect("kept before");
