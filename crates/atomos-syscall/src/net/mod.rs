@@ -508,6 +508,7 @@ pub fn shutdown(socket: impl AsFd, how: Shutdown) -> Result<(), Errno> {
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
+    use std::time::Duration;
 
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop_assert_eq, proptest};
@@ -645,6 +646,41 @@ mod tests {
             super::recvmsg(&receiver, &mut buffer, RecvFlags::DONTWAIT).map(|got| got.length),
             Err(Errno::AGAIN)
         );
+    }
+
+    /// State transition of a connect that waits on a full queue: the
+    /// listener's accept makes room, and the kernel wakes the connect,
+    /// which connects (oracle: `unix(7)`, a waiting connect is woken as
+    /// the queue has room; one never woken ends at its bound with
+    /// `EAGAIN`).
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_bounded_connect_is_woken_as_the_listener_accepts() {
+        let address = SocketAddrUnix::new_abstract_name(
+            format!("connect-woken-{}", std::process::id()).as_bytes(),
+        )
+        .expect("an abstract address");
+        let listener =
+            super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        super::bind(&listener, &address).expect("bound");
+        super::listen(&listener, 0).expect("listening");
+        let first = super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        sockopt::connect_within(&first, &address, Duration::from_nanos(1)).expect("room for one");
+        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let waiting = std::thread::spawn(move || {
+            let second =
+                super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+            crate::io::retry_on_intr(|| sockopt::connect_within(&second, &address, bound))
+        });
+        // Accepted while the second waits, or before it asks: either way
+        // the queue has room for it.
+        let accepted = crate::io::retry_on_intr(|| super::accept(&listener)).expect("accepted");
+        // A connect never woken would say `EAGAIN` at its bound.
+        assert_eq!(waiting.join().expect("the connect ended"), Ok(()));
+        drop((accepted, first));
     }
 
     #[test]
