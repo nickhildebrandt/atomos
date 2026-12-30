@@ -38,6 +38,11 @@ atomos-cryptography = { workspace = true }
 # The keys of the Retry tokens' seal and of the reset tokens' MAC, wiped
 # when they go (decision 0156).
 atomos-secret = { workspace = true }
+# The workspace's one seeded stream, which a connection's and an
+# endpoint's draws -- a reserved transport parameter, a grease value, a
+# connection ID's length -- are made from, seeded by the cryptography's
+# randomness (decision 0382; CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # The buffers a datagram and a stream's data are shared in without a copy,
 # as quinn-proto hands them (the adoption's record).
 bytes = { workspace = true }
@@ -57,7 +62,6 @@ tinyvec = { workspace = true }
 atomos-error = { workspace = true }
 # The network test target's wait for its sockets or its next timer, poll(2).
 atomos-syscall = { workspace = true }
-atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the network of the network target.
 atomos-testkit = { workspace = true }

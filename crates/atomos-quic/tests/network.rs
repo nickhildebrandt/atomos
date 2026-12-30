@@ -20,7 +20,6 @@ use std::process::{Child, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::quic::{Side as Role, Version};
-use atomos_cryptography::random::Seeded;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_quic::link::{Received, Transport};
 use atomos_quic::prefilter::{Budgets, Dropped};
@@ -30,6 +29,7 @@ use atomos_quic::{
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::random::Seeded;
 use atomos_testkit::network_namespace::Test;
 use atomos_testkit::timeout::Timeout;
 use bytes::BytesMut;
