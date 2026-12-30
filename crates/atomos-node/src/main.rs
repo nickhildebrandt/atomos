@@ -11,8 +11,10 @@
 //! ([`atomos_node::overlap::program`]); on a member of a site's cluster,
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
 //! and `atomos-node cluster-join` says how k3s joins
-//! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
-//! its pods send from ([`atomos_node::pods`]). Its command line is read by
+//! ([`atomos_node::cluster`]), `atomos-node cluster-pods` the addresses
+//! its pods send from ([`atomos_node::pods`]), and `atomos-node
+//! cluster-tasks` each pod that reaches its bound of tasks
+//! ([`atomos_node::pod_tasks`]). Its command line is read by
 //! its tree ([`atomos_node::command_line`]): it answers `--help` and
 //! `--version`, and refuses any other word with status 2.
 
@@ -62,6 +64,11 @@ fn run(invocation: &Invocation) -> ExitCode {
         Some(Role::ClusterAuthorities) => cluster_authorities(),
         Some(Role::ClusterJoin(told)) => cluster_join(&told),
         Some(Role::ClusterPods(range, wait)) => cluster_pods(range, wait),
+        Some(Role::ClusterTasks(group, logs)) => exit(atomos_node::pod_tasks::watched(
+            &group,
+            &logs,
+            &mut atomos_journal::Process,
+        )),
     }
 }
 

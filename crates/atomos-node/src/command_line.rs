@@ -15,13 +15,16 @@
 //!   carries ([`crate::overlap::program`]);
 //! - `cluster-authorities`, `cluster-join founder|member [ADDRESS]...`,
 //!   `cluster-pods RANGE SECONDS`: what a member of a site's cluster does
-//!   around k3s's start ([`crate::cluster`], [`crate::pods`]).
+//!   around k3s's start ([`crate::cluster`], [`crate::pods`]);
+//! - `cluster-tasks GROUP LOGS`: the pods of a member watched for one
+//!   that reaches its bound of tasks ([`crate::pod_tasks`]).
 //!
 //! [`role`] reads an invocation of the tree as the [`Role`] the program
 //! runs.
 
 use std::ffi::OsStr;
 use std::net::Ipv4Addr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use atomos_arguments::{
@@ -47,7 +50,8 @@ static ROOT: Command = Command {
     description: "The agent every machine runs: it ships the machine's journal and the metrics \
                   of atomos's own programs, and on a member of a site's cluster lays the \
                   cluster's authorities down, says how k3s joins and the addresses its pods \
-                  send from. Its units start each command; what it says goes to the journal.",
+                  send from, and says each pod that reaches its bound of tasks. Its units \
+                  start each command; what it says goes to the journal.",
     commands: &[
         &SHIP_JOURNAL,
         &SHIP_METRICS,
@@ -56,6 +60,7 @@ static ROOT: Command = Command {
         &CLUSTER_AUTHORITIES,
         &CLUSTER_JOIN,
         &CLUSTER_PODS,
+        &CLUSTER_TASKS,
     ],
     exits: &EXITS,
     ..Command::named("atomos-node", "Ship the machine's journal and metrics")
@@ -189,6 +194,30 @@ pub static CLUSTER_PODS: Command = Command {
     )
 };
 
+/// `cluster-tasks GROUP LOGS`.
+pub static CLUSTER_TASKS: Command = Command {
+    description: "Watches the pods' group of this member's kubelet for a pod refused a task at \
+                  its bound, and says each such pod, by its name where the kubelet's \
+                  directory of logs names it, for as long as the machine runs.",
+    operands: &[
+        Operand::new(
+            Argument::new("GROUP", Kind::Text),
+            Arity::One,
+            "the pods' control group, as a path under /sys/fs/cgroup",
+        ),
+        Operand::new(
+            Argument::new("LOGS", Kind::Text),
+            Arity::One,
+            "the kubelet's directory of the pods' logs",
+        ),
+    ],
+    exits: &EXITS,
+    ..Command::named(
+        "cluster-tasks",
+        "Say each pod that reaches its bound of tasks",
+    )
+};
+
 /// What the program runs, as its command line says.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Role {
@@ -206,6 +235,9 @@ pub enum Role {
     ClusterJoin(Told),
     /// `cluster-pods`: the pods' range, and how long flannel is waited for.
     ClusterPods(Network, Duration),
+    /// `cluster-tasks`: the pods' group, and the kubelet's directory of
+    /// their logs.
+    ClusterTasks(PathBuf, PathBuf),
 }
 
 /// The role `invocation` asks for; none where it names no command of the
@@ -234,6 +266,13 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
         let range = invocation.operand::<Network>(0).ok()?.into_iter().next()?;
         let seconds = invocation.operand::<u64>(1).ok()?.into_iter().next()?;
         Some(Role::ClusterPods(range, Duration::from_secs(seconds)))
+    } else if std::ptr::eq(command, &raw const CLUSTER_TASKS) {
+        let group = invocation.operand::<String>(0).ok()?.into_iter().next()?;
+        let logs = invocation.operand::<String>(1).ok()?.into_iter().next()?;
+        Some(Role::ClusterTasks(
+            PathBuf::from(group),
+            PathBuf::from(logs),
+        ))
     } else {
         None
     }
@@ -273,7 +312,7 @@ mod tests {
     fn every_command_is_reached_with_its_operands() {
         let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
         let range = |text| Network::read(text).unwrap_or_else(|| panic!("{text}"));
-        let cases: [(&[&str], Role); 9] = [
+        let cases: [(&[&str], Role); 10] = [
             (&["ship-journal"], Role::ShipJournal),
             (&["ship-metrics"], Role::ShipMetrics),
             (&["observe-isolation"], Role::ObserveIsolation),
@@ -301,6 +340,13 @@ mod tests {
                 &["cluster-pods", "10.42.1.5/16", "0"],
                 Role::ClusterPods(range("10.42.0.0/16"), Duration::ZERO),
             ),
+            (
+                &["cluster-tasks", "kubepods.slice", "/var/log/pods"],
+                Role::ClusterTasks(
+                    std::path::PathBuf::from("kubepods.slice"),
+                    std::path::PathBuf::from("/var/log/pods"),
+                ),
+            ),
         ];
         for (words, expected) in cases {
             assert_eq!(played(words), Ok(Some(expected)), "{words:?}");
@@ -314,7 +360,7 @@ mod tests {
     /// as `atomos-arguments` words them).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 14] = [
+        let cases: [(&[&str], &str); 16] = [
             (&[], "missing command"),
             (&["upload"], "unknown command 'upload'"),
             (
@@ -348,6 +394,11 @@ mod tests {
                 &["cluster-pods", "10.42.0.0/16", "+5"],
                 "invalid argument '+5' for 'SECONDS': not a decimal number",
             ),
+            (&["cluster-tasks", "kubepods.slice"], "missing logs operand"),
+            (
+                &["cluster-tasks", "kubepods.slice", "/var/log/pods", "now"],
+                "extra operand 'now'",
+            ),
         ];
         for (words, why) in cases {
             let refused = played(words).err();
@@ -378,6 +429,10 @@ mod tests {
         );
         assert_eq!(
             role(&of(vec![COMMAND_LINE.root, &super::CLUSTER_PODS])),
+            None
+        );
+        assert_eq!(
+            role(&of(vec![COMMAND_LINE.root, &super::CLUSTER_TASKS])),
             None
         );
         let ranged = Invocation {
