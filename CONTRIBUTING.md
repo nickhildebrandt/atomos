@@ -8645,7 +8645,10 @@ grammar
 
 ## §7 Tests
 
-**No module without tests. No merge without a green pipeline. No exceptions.**
+**No module without tests. No merge without a green pipeline.** Until 1.0 a
+red may stand on develop only where it is not the change's own and has a dated
+row with an owner in the list of open reds (D-20261229-0221); a release never
+stands on one.
 
 ### The level hierarchy
 
