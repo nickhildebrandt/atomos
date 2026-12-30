@@ -218,6 +218,15 @@ impl Sample {
         rounded(self.median())
     }
 
+    /// The lower quantile at `level` to the nearest whole unit, likewise:
+    /// a sample of integers' own value -- of an even count at a half, the
+    /// lower middle one, as a median that must be one of the values takes
+    /// it (the hardware harness's frame periods).
+    #[must_use]
+    pub fn lower_quantile_rounded(&self, level: Level) -> i64 {
+        rounded(self.lower_quantile(level))
+    }
+
     /// The upper quantile at `level` to the nearest whole unit, likewise:
     /// a sample of integers' own value.
     #[must_use]
@@ -475,6 +484,9 @@ mod tests {
         assert_eq!(four.upper_quantile(Level::MEDIAN), 30.0);
         assert_eq!(four.upper_quantile_rounded(Level::MEDIAN), 30);
         assert_eq!(four.lower_quantile(Level::MEDIAN), 20.0);
+        assert_eq!(four.lower_quantile_rounded(Level::MEDIAN), 20);
+        let periods = Sample::of_integers(&[33_366_667, 33_366_666]).expect("values");
+        assert_eq!(periods.lower_quantile_rounded(Level::MEDIAN), 33_366_666);
         let two = Sample::new(&[2.5, -1.0]).expect("values");
         assert_eq!(two.lower_quantile(Level::MEDIAN), -1.0);
         assert_eq!(two.upper_quantile(Level::MEDIAN), 2.5);

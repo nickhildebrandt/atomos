@@ -84,6 +84,8 @@ pub enum Unit {
     Millicelsius,
     /// Thousandths of a whole.
     PerMille,
+    /// Thousandths of a frame a second, as a frame rate is counted.
+    Millihertz,
     /// A count of things or events.
     Count,
     /// Bytes, as a capture's archive is measured.
@@ -101,6 +103,7 @@ impl Unit {
             Self::Milliwatts => "milliwatts",
             Self::Millicelsius => "millicelsius",
             Self::PerMille => "per-mille",
+            Self::Millihertz => "millihertz",
             Self::Count => "count",
             Self::Bytes => "bytes",
         }
@@ -244,6 +247,7 @@ mod tests {
             Unit::Milliwatts,
             Unit::Millicelsius,
             Unit::PerMille,
+            Unit::Millihertz,
             Unit::Count,
             Unit::Bytes,
         ] {

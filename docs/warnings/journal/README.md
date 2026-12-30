@@ -49,6 +49,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`camera-shutter-sound-not-played`](#camera-shutter-sound-not-played) | `atomos-camera` | The Camera's shutter sound could not be played |
 | [`camera-video-encoder-chosen`](#camera-video-encoder-chosen) | `atomos-camera` | The format and encoder a video is recorded with |
 | [`camera-video-encoder-failed`](#camera-video-encoder-failed) | `atomos-camera` | A video's encoder failed, so the next one records it |
+| [`camera-frames-counted`](#camera-frames-counted) | `atomos-camera` | The Camera counted the frames its camera sent |
 | [`camera-capture-failed`](#camera-capture-failed) | `atomos-camera` | A picture could not be taken, or a video not recorded |
 | [`camera-not-handed-on`](#camera-not-handed-on) | `atomos-camera` | The Camera could not open a capture or a link in another app |
 | [`camera-code-not-copied`](#camera-code-not-copied) | `atomos-camera` | The Camera could not copy a code's secret to the clipboard |
@@ -1381,6 +1382,18 @@ The Camera tries the encoders the machine has in order, the graphics processor's
 ### What to do
 
 Nothing, for the person: the video is recorded. Where it happens on every video, report the entry, with the graphics driver, to atomos.
+
+## camera-frames-counted
+
+**The Camera counted the frames its camera sent.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=37ff8ced080e43a8938554521272085b`
+
+### What it says
+
+As the person changes the mode, the Camera says how many frames the camera sent the viewfinder since it began streaming; as a video ends, how many frames the camera sent the video and how many of them reached its encoder. A frame sent that did not reach it was dropped on its way, the encoder busy with an earlier one. A reader of the journal -- the hardware harness's camera claims -- holds the counts against the frames the screen showed and the frames the video holds.
+
+### What to do
+
+Nothing, where every frame sent reached its end. Where a video's encoder was handed fewer frames than the camera sent, the machine is too slow for the encoder the journal names: report the entries, with that encoder, to atomos.
 
 ## camera-capture-failed
 

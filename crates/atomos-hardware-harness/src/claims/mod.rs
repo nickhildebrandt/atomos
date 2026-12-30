@@ -11,6 +11,7 @@ pub mod animation;
 pub mod app_memory;
 pub mod boot_authority;
 pub mod camera;
+pub mod camera_app;
 pub mod clicks;
 pub mod cursor;
 pub mod gestures;
@@ -69,6 +70,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::FilesResizeReference => resize::run(resize::Resize::Reference, machine, settings),
         Claim::Lid => lid::run(machine, settings),
         Claim::Camera => camera::run(machine, settings),
+        Claim::CameraPath => camera_app::run(camera_app::Use::Path, machine, settings),
+        Claim::CameraRecord => camera_app::run(camera_app::Use::Record, machine, settings),
         Claim::Sound => sound::run(machine, settings),
         Claim::Wifi => wifi::run(machine, settings),
         Claim::IdleMemory => memory::run(machine, settings),
@@ -115,6 +118,8 @@ mod tests {
             (Claim::FilesResizeReference, include_str!("resize.rs")),
             (Claim::Lid, include_str!("lid.rs")),
             (Claim::Camera, include_str!("camera.rs")),
+            (Claim::CameraPath, include_str!("camera_app/mod.rs")),
+            (Claim::CameraRecord, include_str!("camera_app/mod.rs")),
             (Claim::Sound, include_str!("sound.rs")),
             (Claim::Wifi, include_str!("wifi.rs")),
             (Claim::IdleMemory, include_str!("memory.rs")),
