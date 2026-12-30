@@ -193,6 +193,10 @@ pub enum Work {
     /// built for its target and run, their reports judged
     /// ([`crate::sanitizers`]).
     Sanitizer(crate::sanitizers::selection::Sanitizer),
+    /// What each sanitizer's job builds checked for its target, where the
+    /// change touches what such a build is made by
+    /// ([`crate::sanitizers::checked`]).
+    SanitizerTargets,
 }
 
 impl Work {
@@ -396,7 +400,7 @@ impl Job {
                         }))
             }
             Work::Commits { arguments } => arguments.is_empty(),
-            Work::Secrets | Work::Binding | Work::Obsolete => true,
+            Work::Secrets | Work::Binding | Work::Obsolete | Work::SanitizerTargets => true,
             Work::Legacy { .. } => matches!(
                 self.stage,
                 Stage::Affected | Stage::Mechanism | Stage::Coverage
@@ -496,6 +500,13 @@ impl Job {
                 "the tests and fuzz targets its decision table chooses, built for {} and run, \
                  their reports judged",
                 sanitizer.target()
+            ),
+            Work::SanitizerTargets => format!(
+                "where a manifest, a build script, a lock, Cargo's configuration or the \
+                 toolchain's pin changed since the base, the crates each sanitizer's job tests \
+                 and the fuzz targets checked for its target, {} and {}",
+                crate::sanitizers::selection::Sanitizer::Address.target(),
+                crate::sanitizers::selection::Sanitizer::Thread.target()
             ),
         };
         format!(
@@ -1001,12 +1012,23 @@ fn jobs_of(
         // reach (WAYLAND_PANICS), two crates checked, and the script's lints
         // of the workspace after it, in the same directory. The crates first:
         // they are done in seconds, so that a failure of the script's ends a
-        // stage whose every job has ended, and its time is kept.
+        // stage whose every job has ended, and its time is kept. Beside them,
+        // the sanitizers' targets checked where the change touches what
+        // their builds are made by, in the sanitizers' own directory, a
+        // configuration of its own (crate::sanitizers::checked).
         Stage::Clippy => {
             let need = needed.without_own();
             let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
             vec![
                 job("wayland-panics", Work::Cargo { arguments: panics }, need),
+                job(
+                    "sanitizer-targets",
+                    Work::SanitizerTargets,
+                    Need {
+                        build: Some(crate::sanitizers::BUILD),
+                        ..need
+                    },
+                ),
                 legacy(arguments),
             ]
         }
@@ -1292,6 +1314,50 @@ mod tests {
         assert_eq!(planned.kept, Some(Tier::Commit));
         assert_eq!(planned.left_out.len(), 19);
         assert_eq!(planned.left_out.last(), Some(&Stage::Sanitizers));
+    }
+
+    /// Verifies: REQ-CI-6198. Technique: equivalence partitioning by tier --
+    /// stage 1, the feature tier, the release tier. Oracle: specification
+    /// (assurance-a1-2) -- stages 2 and 3 check the sanitizers' targets in
+    /// the clippy stage, in their jobs' directory, judging the change since
+    /// its base, by the driver's own program; stage 1 does not.
+    #[test]
+    fn stages_2_and_3_check_the_sanitizers_targets_where_the_change_could_break_them() {
+        let large = machine(64, 128);
+        for tier in [Tier::Commit, Tier::Feature, Tier::Release] {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &large,
+                Inputs::default(),
+            );
+            let targets = planned
+                .jobs
+                .iter()
+                .find(|job| job.id() == "clippy/sanitizer-targets");
+            let Some(targets) = targets else {
+                assert_eq!(tier, Tier::Commit, "planned in {tier:?}");
+                continue;
+            };
+            assert_eq!(targets.work, Work::SanitizerTargets);
+            assert_eq!(
+                targets.does(),
+                "where a manifest, a build script, a lock, Cargo's configuration or the \
+                 toolchain's pin changed since the base, the crates each sanitizer's job tests \
+                 and the fuzz targets checked for its target, x86_64-unknown-linux-gnuasan and \
+                 x86_64-unknown-linux-gnutsan, the driver's own program: cargo xtask job \
+                 clippy/sanitizer-targets"
+            );
+            assert_eq!(targets.need.build, Some(crate::sanitizers::BUILD));
+            assert_eq!(targets.need.tests, Tests::None);
+            assert!(targets.work.is_own() && targets.compares(tier));
+        }
+        assert_eq!(
+            own("clippy/sanitizer-targets", &[]),
+            Some(Work::SanitizerTargets)
+        );
     }
 
     /// Verifies: REQ-CI-8, REQ-CI-9. Technique: equivalence partitioning by
@@ -1664,6 +1730,7 @@ mod tests {
         };
         let release = [
             "affected/legacy",
+            "clippy/sanitizer-targets",
             "commit/messages",
             "contract/obsolete",
             "coverage/legacy",
@@ -2023,6 +2090,11 @@ mod tests {
         assert_eq!(
             line("clippy/wayland-panics"),
             "1 core, 8 GiB, builds in target; named",
+            "{planned}"
+        );
+        assert_eq!(
+            line("clippy/sanitizer-targets"),
+            "1 core, 8 GiB, builds in target/sanitizers; named",
             "{planned}"
         );
     }

@@ -1199,6 +1199,23 @@ fn claimed(output: &Output) -> Option<crate::continuous::claims::Claim> {
     })
 }
 
+/// Each sanitizer's own target, checked in the repository at `root`, its
+/// log `log`, where the change since the base the run was given (`base`)
+/// touches what its build is made by ([`crate::sanitizers::checked`]).
+fn sanitizer_targets_job(root: &Path, log: std::fs::File, base: Option<&str>) -> Outcome {
+    crate::sanitizers::checked::run(
+        root,
+        log,
+        base,
+        &|sanitizer| crate::sanitizers::Setting::of(sanitizer, root, None),
+        &crate::candidate::builds(
+            root,
+            std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+        )
+        .join(crate::sanitizers::BUILD),
+    )
+}
+
 /// The mutation job in the repository at `root`, its log `log`, within the
 /// run `within`: cargo-mutants on the cores the allotment granted the job,
 /// the gate's record, where the gate names one, its verdicts written with
@@ -2288,6 +2305,7 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             crate::sanitizers::BOUNDS,
         ),
         Work::Mutation => mutation_job(root, log, within, unset()),
+        Work::SanitizerTargets => sanitizer_targets_job(root, log, base),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
