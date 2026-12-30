@@ -9,10 +9,11 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::directory::Directory;
+use atomos_qemu::launch::Launched;
 use atomos_qemu::machine::{
     Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, End, Format, Handed,
-    Identity, Iommu, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
-    mebibytes,
+    Identity, Iommu, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, TESTD_PORT,
+    Written, mebibytes,
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
@@ -20,18 +21,81 @@ use atomos_secret::SecretBox;
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    ASKED, Asked, By, Emulator, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched,
-    said_last,
+    ASKED, Asked, By, Lines, Machine, Opened, READ_AFTER, Running, Typing, Watched, answered,
 };
 
-/// A process to stand for a machine's TPM, its state named in `at`.
-fn stand_in_tpm(at: &Path) -> Emulator {
-    Emulator {
-        process: atomos_testkit::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs"),
-        tpm: atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name"),
+/// A process to stand for QEMU, which runs until it is stopped.
+fn sleeping() -> std::process::Child {
+    atomos_testkit::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("sleep runs")
+}
+
+/// The lines of a stand-in machine ([`stand_in`]): the log it is read by,
+/// the socket its passphrase is typed on and the one its daemon is asked
+/// on, where it has them, and its hypervisor's socket.
+struct StandIn {
+    serial: PathBuf,
+    typed: Option<PathBuf>,
+    asked: Option<PathBuf>,
+    monitor: PathBuf,
+}
+
+impl StandIn {
+    /// Read on `serial`, with no line typed or asked on, its hypervisor's
+    /// socket `gw.qmp.sock` in `at`.
+    fn read_on(at: &Path, serial: PathBuf) -> Self {
+        Self {
+            serial,
+            typed: None,
+            asked: None,
+            monitor: at.join("gw.qmp.sock"),
+        }
+    }
+}
+
+/// The machine `gw` launched in `at` as far as a test launches one, with
+/// `lines`: `qemu`, a process of the test's own, standing for QEMU, and
+/// no TPM to stop.
+fn stand_in(qemu: std::process::Child, at: &Path, lines: StandIn) -> Launched {
+    let tpm = Tpm::named(at, "gw.tpm").expect("a name");
+    let described = atomos_qemu::machine::Machine {
+        serial: match lines.typed {
+            Some(socket) => Serial::Socket {
+                socket,
+                log: lines.serial,
+                listens: true,
+            },
+            None => Serial::Logged { log: lines.serial },
+        },
+        harness_line: None,
+        monitor: lines.monitor,
+        ports: lines
+            .asked
+            .into_iter()
+            .map(|socket| Port {
+                name: TESTD_PORT.to_owned(),
+                end: End::Socket(socket),
+            })
+            .collect(),
+        ..gateway(&FIRMWARE).described(at, at, &at.join("gw.vars.fd"), &tpm)
+    };
+    Launched::adopted(qemu, &described, &at.join("qemu.log")).expect("adopted")
+}
+
+/// A running machine `gw` in `at` whose QEMU is `launched`.
+fn running_as(at: &Path, launched: Launched) -> Running {
+    Running {
+        transcript: (transcript_beside(launched.serial()), 0),
+        name: "gw".to_owned(),
+        qmp: at.join("gw.qmp.sock"),
+        launched,
+        typing: None,
+        clock: super::Clock::Real,
+        sealing: false,
+        ordered: std::cell::RefCell::new(Vec::new()),
+        secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
     }
 }
 
@@ -125,25 +189,7 @@ fn transcribed(serial: &Path, text: &str) -> Result<(), std::io::Error> {
 /// daemon's lines to the transcript beside it ([`said_on`]): a process
 /// stands for QEMU, another for its TPM.
 pub(in crate::testing) fn running_on_a_stand_in(at: &Path, serial: PathBuf) -> Running {
-    Running {
-        transcript: (transcript_beside(&serial), 0),
-        name: "gw".to_owned(),
-        directory: Directory::open(at).expect("the run's directory"),
-        guest: atomos_testkit::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs"),
-        tpm: stand_in_tpm(at),
-        serial,
-        errors: at.join("qemu.log"),
-        qmp: at.join("qmp.sock"),
-        typing: None,
-        asked: None,
-        clock: super::Clock::Real,
-        sealing: false,
-        ordered: std::cell::RefCell::new(Vec::new()),
-        secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
-    }
+    running_as(at, stand_in(sleeping(), at, StandIn::read_on(at, serial)))
 }
 
 /// A stand-in machine's log at `path`, opened to append to as its
@@ -189,8 +235,17 @@ pub(in crate::testing) fn answering_on_a_stand_in(
             heard
         })
     };
-    let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
+    let running = running_as(
+        at,
+        stand_in(
+            sleeping(),
+            at,
+            StandIn {
+                asked: Some(socket),
+                ..StandIn::read_on(at, serial)
+            },
+        ),
+    );
     (running, daemon)
 }
 
@@ -519,46 +574,26 @@ fn placed_and_captured(described: &atomos_qemu::machine::Machine) {
     );
 }
 
-#[test]
-fn qemu_is_started_in_the_run_s_directory_told_what_the_machine_is() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let run = deep_run(&temporary);
-    let tpm = Tpm::named(&run, "gw.tpm").expect("a name");
-    let described = gateway(&FIRMWARE).described(&run, &run, &run.join("gw.vars.fd"), &tpm);
-    let log = || std::fs::File::create(run.join("gw.qemu.log")).expect("its log");
-    let qemu = super::qemu(&described, log()).expect("told");
-    assert_eq!(qemu.get_program(), atomos_qemu::machine::QEMU);
-    // In the run's directory, which its sockets are named in.
-    assert_eq!(qemu.get_current_dir(), Some(run.as_path()));
-    let told: Vec<String> = qemu
-        .get_args()
-        .map(|argument| argument.to_string_lossy().into_owned())
-        .collect();
-    assert_eq!(told, described.arguments().expect("told"));
-    assert!(
-        told.contains(&"socket,id=monitor,path=gw.qmp.sock,server=on,wait=off".to_owned()),
-        "{told:?}"
-    );
-    // A socket outside its directory: no QEMU, and why.
-    let elsewhere = atomos_qemu::machine::Machine {
-        monitor: temporary.path().join("qmp.sock"),
-        ..described
-    };
-    let refused = super::qemu(&elsewhere, log()).expect_err("outside");
-    assert!(
-        atomos_error::said(&refused).starts_with("the socket "),
-        "{}",
-        atomos_error::said(&refused)
-    );
-}
-
-/// A machine running in `at` as [`running_on_a_stand_in`] has it, its
-/// hypervisor's socket outside the directory it was started in: one
-/// whose hypervisor is never asked.
-pub(in crate::testing) fn unaskable(at: &Path) -> Running {
-    let mut running = running_on_a_stand_in(at, at.join("serial.log"));
-    running.qmp = PathBuf::from("/elsewhere/qmp.sock");
-    running
+/// A machine running in `at` as [`running_on_a_stand_in`] has it, whose
+/// hypervisor hangs up on each of the first `times` that ask it, unasked:
+/// one that cannot be asked. The thread that hangs up ends with them.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+pub(in crate::testing) fn unaskable(
+    at: &Path,
+    times: usize,
+) -> (Running, std::thread::JoinHandle<()>) {
+    let running = running_on_a_stand_in(at, at.join("serial.log"));
+    let listener =
+        std::os::unix::net::UnixListener::bind(running.launched.monitor()).expect("bound");
+    let hanging_up = std::thread::spawn(move || {
+        for _ in 0..times {
+            drop(listener.accept().expect("asked"));
+        }
+    });
+    (running, hanging_up)
 }
 
 #[test]
@@ -657,21 +692,28 @@ fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every
 }
 
 #[test]
-fn a_hypervisor_whose_socket_has_no_address_is_not_asked_saying_whose() {
+fn a_hypervisor_that_cannot_be_asked_is_not_asked_saying_whose() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let at = temporary.path();
-    // Its QMP socket outside the directory it was started in.
-    let running = unaskable(at);
+    // Its QMP hangs up on whoever asks.
+    let (running, hanging_up) = unaskable(at, 4);
     for refused in [
         running.cable(0, false),
         running.reset(),
         running.paused(true),
         running.reboots_in_place(true),
     ] {
-        let said = atomos_error::said(refused.expect_err("no address").as_ref());
-        assert!(said.starts_with("gw's hypervisor: "), "{said}");
-        assert!(said.contains("/elsewhere/qmp.sock is not in"), "{said}");
+        let said = atomos_error::said(refused.expect_err("hung up on").as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "gw's hypervisor at {}: QMP",
+                at.join("gw.qmp.sock").display()
+            )),
+            "{said}"
+        );
     }
+    assert!(running.ordered.borrow().is_empty(), "nothing ordered");
+    hanging_up.join().expect("hung up");
     drop(running);
 }
 
@@ -683,13 +725,22 @@ fn a_hypervisor_whose_socket_has_no_address_is_not_asked_saying_whose() {
 fn a_hypervisor_that_does_not_answer_is_said_by_its_socket_s_own_path() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = deep_run(&temporary);
-    let mut running = running_on_a_stand_in(&run, run.join("serial.log"));
-    running.qmp = run.join(format!("{}.qmp.sock", longest_name()));
+    let qmp = run.join(format!("{}.qmp.sock", longest_name()));
+    let mut running = running_as(
+        &run,
+        stand_in(
+            sleeping(),
+            &run,
+            StandIn {
+                monitor: qmp.clone(),
+                ..StandIn::read_on(&run, run.join("serial.log"))
+            },
+        ),
+    );
+    running.qmp = qmp;
     // A QMP that hangs up on whoever connects.
-    let listener = std::os::unix::net::UnixListener::bind(
-        running.directory.address(&running.qmp).expect("an address"),
-    )
-    .expect("bound");
+    let listener =
+        std::os::unix::net::UnixListener::bind(running.launched.monitor()).expect("bound");
     let hanging_up = std::thread::spawn(move || drop(listener.accept()));
     let said = atomos_error::said(running.reset().expect_err("hung up on").as_ref());
     assert!(
@@ -724,7 +775,6 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
     .expect("written");
     let mut running = running_on_a_stand_in(&run, serial.clone());
     running.sealing = true;
-    running.qmp = run.join("gw.qmp.sock");
     let said = running
         .until_console("its line", Timeout::Answer.duration(), |said| {
             said.contains(&installed)
@@ -733,10 +783,8 @@ fn a_reboot_ends_it_again_once_the_start_after_the_stand_in_for_setup_is_under_w
     assert!(said.contains(&installed));
     assert!(running.sealing, "still to start again");
     // The start after it: told over QMP that a reboot ends it again, once.
-    let listener = std::os::unix::net::UnixListener::bind(
-        running.directory.address(&running.qmp).expect("an address"),
-    )
-    .expect("bound");
+    let listener =
+        std::os::unix::net::UnixListener::bind(running.launched.monitor()).expect("bound");
     let qemu = std::thread::spawn(move || {
         let (stream, _) = listener.accept().expect("connected");
         let mut writer = stream.try_clone().expect("cloned");
@@ -798,7 +846,10 @@ fn a_machine_whose_slots_clash_is_not_started() {
         .start(temporary.path(), temporary.path())
         .expect_err("two cards in one slot")
         .to_string();
-    assert_eq!(refused, "gw: card 0 and card 1 are both bound to slot 0x10");
+    assert_eq!(
+        refused,
+        "gw: the machine cannot be told to QEMU: card 0 and card 1 are both bound to slot 0x10"
+    );
 }
 
 /// Verifies: REQ-TESTIMAGE-14. Technique: partition. Oracle: a virtual
@@ -814,19 +865,11 @@ fn a_machine_is_read_on_its_serial_console_where_its_image_names_one() {
     let run = Path::new("/run");
     let described = machine.described(run, run, Path::new("/run/gw.vars.fd"), &tpm);
     let read = PathBuf::from("/run/gw.serial.log");
-    let logged = Serial::Logged { log: read.clone() };
+    let logged = Serial::Logged { log: read };
     assert_eq!(
         (&described.serial, &described.harness_line),
         (&logged, &None)
     );
-    assert_eq!(machine.read_and_typed(run, logged), (read.clone(), None));
-    let socket = PathBuf::from("/run/gw.own-line.sock");
-    let typed_at = Serial::Socket {
-        socket: socket.clone(),
-        log: PathBuf::from("/run/gw.own-line.serial.log"),
-        listens: true,
-    };
-    assert_eq!(machine.read_and_typed(run, typed_at), (read, Some(socket)));
 }
 
 #[test]
@@ -917,22 +960,18 @@ fn a_vault_s_passphrase_is_a_credential_from_a_file_or_typed_at_its_console() {
         &tpm,
     );
     assert_eq!(opened_at_none.reboot, Reboot::Ends);
-    // Typed where its console is a socket, and nowhere else.
-    let socket = || Some(PathBuf::from("/run/gw.own-line.sock"));
-    let typing = super::Typing::at(Some(opened(By::Typed(&line))), socket()).expect("typed");
-    assert_eq!(
-        (typing.socket.as_path(), typing.answered, typing.asked),
-        (Path::new("/run/gw.own-line.sock"), 0, None)
-    );
+    // Typed where it is typed at its console -- whose line is then a
+    // socket QEMU listens on (below) -- and nowhere else.
+    let typing = super::Typing::at(Some(opened(By::Typed(&line)))).expect("typed");
+    assert_eq!((typing.answered, typing.asked), (0, None));
     assert_eq!(typing.line.expose_secret(), "the run's passphrase");
-    assert!(super::Typing::at(Some(opened(By::Typed(&line))), None).is_none());
     let file = Path::new("/run/vault.credential");
     for vault in [
         Some(opened(By::Tpm)),
         Some(opened(By::Credential(file))),
         None,
     ] {
-        assert!(super::Typing::at(vault, socket()).is_none(), "{vault:?}");
+        assert!(super::Typing::at(vault).is_none(), "{vault:?}");
     }
     assert_eq!(
         sealed.credentials,
@@ -985,32 +1024,24 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
     let listener =
         std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
             .expect("the serial line");
-    let mut running = Running {
-        name: "gw".to_owned(),
-        directory,
-        // A process to stand for QEMU, stopped when the machine is.
-        guest: atomos_testkit::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs"),
-        tpm: stand_in_tpm(at),
-        serial: at.join("serial.log"),
-        transcript: (at.join("gw.transcript"), 0),
-        errors: at.join("qemu.log"),
-        qmp: at.join("qmp.sock"),
-        typing: Some(Typing {
-            socket,
-            stream: None,
-            line: SecretBox::new(Box::from("abc123")),
-            answered: 0,
-            asked: None,
-        }),
+    drop(directory);
+    // A process to stand for QEMU, stopped when the machine is.
+    let mut running = running_as(
+        at,
+        stand_in(
+            sleeping(),
+            at,
+            StandIn {
+                typed: Some(socket),
+                ..StandIn::read_on(at, at.join("serial.log"))
+            },
+        ),
+    );
+    running.typing = Some(Typing {
+        line: SecretBox::new(Box::from("abc123")),
+        answered: 0,
         asked: None,
-        clock: super::Clock::Real,
-        sealing: false,
-        ordered: std::cell::RefCell::new(Vec::new()),
-        secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
-    };
+    });
     let once = format!("booting\n{ASKED}\n");
     // What is typed is told no one.
     let told = format!("{running:?}");
@@ -1018,14 +1049,27 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
         told.contains("Typing") && !told.contains("abc123"),
         "{told}"
     );
-    running.answer(&once).expect("nothing typed yet");
+    let answer = |running: &mut Running, said: &str| {
+        answered(running.typing.as_mut(), &running.launched, said)
+    };
+    let due = answer(&mut running, &once).expect("nothing typed yet");
+    let asked = running
+        .typing
+        .as_ref()
+        .and_then(|typing| typing.asked)
+        .expect("a question waiting");
+    assert_eq!(due, Some(asked + READ_AFTER), "looked at again then");
     asked_a_while_ago(&mut running);
-    running.answer(&once).expect("typed");
-    running.answer(&once).expect("not again");
+    assert_eq!(answer(&mut running, &once).expect("typed"), None);
+    assert_eq!(answer(&mut running, &once).expect("not again"), None);
     let twice = format!("{once}that passphrase does not open the vault\n{ASKED}\n");
-    running.answer(&twice).expect("nothing typed yet");
+    assert!(
+        answer(&mut running, &twice)
+            .expect("nothing typed yet")
+            .is_some()
+    );
     asked_a_while_ago(&mut running);
-    running.answer(&twice).expect("typed again");
+    answer(&mut running, &twice).expect("typed again");
     let (mut line, _) = listener.accept().expect("connected");
     // As much as was typed: the line stays open, as QEMU's does, while
     // the machine runs.
@@ -1083,8 +1127,17 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         .expect("answered");
         asked
     });
-    let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
+    let mut running = running_as(
+        at,
+        stand_in(
+            sleeping(),
+            at,
+            StandIn {
+                asked: Some(socket),
+                ..StandIn::read_on(at, serial)
+            },
+        ),
+    );
     let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
@@ -1235,25 +1288,28 @@ fn a_watch_is_woken_by_what_its_machine_says_and_by_qemu_s_end_never_by_its_pati
     saying.join().expect("the writer").expect("written");
     assert_eq!(said, "TESTD summary 0 answered\n");
     let began = std::time::Instant::now();
-    let deadline = began + Timeout::Boot.duration();
-    assert_eq!(running.typed_by(deadline), deadline, "nothing to type");
-    running.typing = Some(Typing {
-        socket: at.join("own-line.sock"),
-        stream: None,
+    assert_eq!(
+        answered(None, &running.launched, ASKED).expect("nothing to type"),
+        None,
+        "nothing to type"
+    );
+    let mut typing = Typing {
         line: SecretBox::new(Box::from("abc123")),
         answered: 0,
         asked: Some(began),
-    });
-    assert_eq!(running.typed_by(deadline), began + READ_AFTER);
-    assert_eq!(running.typed_by(began), began, "the deadline first");
-    running.typing = None;
+    };
+    assert_eq!(
+        answered(Some(&mut typing), &running.launched, ASKED).expect("not yet typed"),
+        Some(began + READ_AFTER),
+        "looked at again when it is to be typed"
+    );
     // A QEMU that ends while it is waited on: its pidfd ends the wait.
-    running.guest.kill().expect("stopped");
-    running.guest.wait().expect("waited for");
-    running.guest = atomos_testkit::run::command("sleep")
+    let quick = atomos_testkit::run::command("sleep")
         .arg("0.2")
         .spawn()
         .expect("sleep runs");
+    drop(running);
+    let mut running = running_as(at, stand_in(quick, at, StandIn::read_on(at, serial)));
     let stopped = running
         .until("its next round", Timeout::Boot.duration(), |_| false)
         .expect_err("QEMU ended")
@@ -1308,8 +1364,7 @@ fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words
     );
     // QEMU ended inside record 2: the wait is red, and says so.
     std::fs::write(&transcript, format!("{first}2 13 TESTD summ")).expect("written");
-    running.guest.kill().expect("stopped");
-    running.guest.wait().expect("waited for");
+    running.launched.stopped();
     let stopped = running
         .watched(
             super::Of::Transcript,
@@ -1504,153 +1559,6 @@ fn a_reboot_that_never_comes_back_ends_the_wait_at_its_bound() {
 }
 
 #[test]
-fn every_machine_starts_on_a_fresh_tpm_of_its_own_gone_with_it() {
-    // swtpm, which the mechanism and coverage stages require
-    // (ci/host-setup.sh installs it), as every machine's TPM. A shallow
-    // directory (§5d rule 31): the test connects to its socket by its
-    // path.
-    let temporary =
-        atomos_testkit::shallow::directory("tpm").expect("a directory of the test's own");
-    let at = temporary.path();
-    let firmware = super::Firmware::enforcing_unread(b"the store".to_vec());
-    let named = |name| Machine {
-        name,
-        ..gateway(&firmware)
-    };
-    let machine = named("gw");
-    // What a start of the same machine before left of its TPM: a
-    // machine's TPM is as fresh as its disk at every start.
-    let state = at.join("gw.tpm");
-    let earlier = b"an earlier start's".as_slice();
-    std::fs::create_dir_all(&state).expect("made");
-    std::fs::write(state.join("tpm2-00.permall"), earlier).expect("written");
-    let super::Readied {
-        variables,
-        mut emulator,
-    } = machine.readied(at).expect("readied");
-    assert_eq!(variables, at.join("gw.vars.fd"));
-    assert_eq!(std::fs::read(&variables).expect("written"), b"the store");
-    // Manufactured afresh: its own seeds and endorsement keys, nothing
-    // an earlier start left, certified by the run's authority.
-    let seeds = std::fs::read(state.join("tpm2-00.permall")).expect("manufactured");
-    assert_ne!(seeds, earlier, "nothing an earlier start left");
-    let said = std::fs::read_to_string(at.join("gw.tpm.log")).expect("what it says");
-    for manufactured in [
-        "Successfully created EK certificate locally.",
-        "Successfully created platform certificate locally.",
-        "Successfully activated PCR banks sha256,sha384 among ",
-        "Successfully authored TPM state.",
-    ] {
-        assert!(said.contains(manufactured), "{manufactured:?} in:\n{said}");
-    }
-    let authority = at.join("tpm-manufacturer/issuercert.pem");
-    let certified_by = std::fs::read(&authority).expect("the run's authority");
-    assert!(
-        std::os::unix::net::UnixStream::connect(at.join("gw.tpm.sock")).is_ok(),
-        "swtpm takes connections"
-    );
-    assert_eq!(emulator.tpm.state(), state);
-    assert!(emulator.process.try_wait().expect("asked").is_none());
-    // Another machine of the run: a TPM of its own, made by the same
-    // authority.
-    let neighbour = named("files").readied(at).expect("readied");
-    let theirs = std::fs::read(at.join("files.tpm/tpm2-00.permall")).expect("manufactured");
-    assert_ne!(theirs, seeds, "one TPM's seeds are another's");
-    assert_eq!(
-        std::fs::read(&authority).expect("kept"),
-        certified_by,
-        "one authority a run"
-    );
-    drop(neighbour);
-    let pid = emulator.process.id();
-    drop(emulator);
-    assert!(
-        !state.exists() && !at.join("gw.tpm.sock").exists(),
-        "its state gone with it"
-    );
-    // Stopped and waited for: no process of its number left.
-    assert!(
-        !Path::new(&format!("/proc/{pid}")).exists(),
-        "swtpm stopped"
-    );
-    // Where its TPM cannot be started, said as its TPM's: its state a
-    // file, which is no directory to take away.
-    std::fs::write(&state, b"").expect("written");
-    let refused = machine.readied(at).expect_err("no TPM");
-    let said = atomos_error::said(refused.as_ref());
-    assert!(
-        said.starts_with("starting gw's TPM: making its state in "),
-        "{said}"
-    );
-    std::fs::remove_file(&state).expect("removed");
-    // Where its variables cannot be written, nothing is started.
-    let nowhere = at.join("missing");
-    let refused = machine.readied(&nowhere).expect_err("no directory");
-    let said = atomos_error::said(refused.as_ref());
-    assert!(said.contains("writing the firmware's variables"), "{said}");
-    // A machine whose name no TPM can take is refused, saying so.
-    let refused = Machine {
-        name: "g,w",
-        ..machine
-    }
-    .readied(at)
-    .expect_err("no TPM can be called that");
-    let said = atomos_error::said(refused.as_ref());
-    assert!(
-        said.contains("a TPM cannot be called \"g,w.tpm\""),
-        "{said}"
-    );
-}
-
-#[test]
-fn a_tpm_whose_state_cannot_be_made_manufactured_or_said_is_not_started() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let at = temporary.path();
-    let tpm = || atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name");
-    let said = |refused: anyhow::Error| atomos_error::said(refused.as_ref());
-    // Its state a file, which is no directory to take away.
-    std::fs::write(at.join("gw.tpm"), b"").expect("written");
-    let refused = super::emulated(tpm()).expect_err("no state");
-    assert!(said(refused).starts_with("making its state in "));
-    std::fs::remove_file(at.join("gw.tpm")).expect("removed");
-    // A directory where its log would be.
-    std::fs::create_dir(at.join("gw.tpm.log")).expect("made");
-    let refused = super::emulated(tpm()).expect_err("no log");
-    assert!(said(refused).starts_with("creating "));
-    let refused =
-        super::manufactured(&tpm(), Timeout::Answer.duration()).expect_err("no log to add to");
-    assert!(said(refused).starts_with("opening "));
-    std::fs::remove_dir(at.join("gw.tpm.log")).expect("removed");
-    // A name so long that even its directory's descriptor leaves its
-    // socket no address: its state made and manufactured -- swtpm is
-    // told names -- and its socket refused, said.
-    let long = format!("{}.tpm", "n".repeat(95));
-    let refused =
-        said(super::emulated(Tpm::named(at, &long).expect("a name")).expect_err("no socket"));
-    assert!(refused.starts_with("listening on "), "{refused}");
-    assert!(
-        refused.contains("and a socket's address holds 107"),
-        "{refused}"
-    );
-    assert!(
-        at.join(&long).join("tpm2-00.permall").is_file(),
-        "manufactured"
-    );
-    // No state readied for it: swtpm_setup refuses, in its words.
-    std::fs::remove_dir_all(at.join("gw.tpm")).expect("removed");
-    let refused = said(
-        super::manufactured(&tpm(), Timeout::Answer.duration()).expect_err("nowhere to make it"),
-    );
-    assert!(
-        refused.starts_with(&format!(
-            "/usr/bin/swtpm_setup manufacturing {}: it ended (exit status: 1)\n",
-            at.join("gw.tpm").display()
-        )),
-        "{refused}"
-    );
-}
-
-#[test]
 fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_its_tpm() {
     // A run under a cache whose path alone is longer than a socket's
     // address holds, and a machine of the project's beside the image
@@ -1682,24 +1590,23 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
         )],
         ..gateway(&firmware)
     };
-    // Its TPM manufactured, and swtpm started on its socket.
-    let super::Readied {
-        variables,
-        mut emulator,
-    } = machine.readied(&beside).expect("readied");
-    assert!(emulator.process.try_wait().expect("asked").is_none());
+    // Its TPM's socket bound, as its launch binds it for swtpm, however
+    // deep it lies.
+    let emulated = Tpm::named(&beside, &format!("{name}.tpm")).expect("a name");
+    let listening = emulated.listening().expect("bound");
     let directory = Directory::open(&run).expect("the run's directory");
-    let tpm = emulator.tpm.socket();
+    let tpm = emulated.socket();
     assert!(tpm.as_os_str().len() > atomos_qemu::directory::ADDRESS_LENGTH);
     assert!(
         std::os::unix::net::UnixStream::connect(directory.address(&tpm).expect("an address"))
             .is_ok(),
-        "swtpm takes connections"
+        "the TPM's socket takes connections"
     );
+    drop(listening);
     // QEMU, started in the run's directory, told each socket by its name
     // there, the longest well within what an address holds; and each
     // reached from here through the directory's descriptor.
-    let described = machine.described(&run, &beside, &variables, &emulator.tpm);
+    let described = machine.described(&run, &beside, &beside.join("vars.fd"), &emulated);
     let told = described.arguments().expect("told");
     let sockets = [
         described.monitor.clone(),
@@ -1741,8 +1648,6 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
     gateway(&firmware)
         .timekept(&run, &described)
         .expect("nothing to answer");
-    emulator.stopped();
-    assert!(!emulator.tpm.state().exists(), "its state gone with it");
 }
 
 #[test]
@@ -1756,8 +1661,12 @@ fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let at = temporary.path();
     let tpm = atomos_qemu::tpm::Tpm::named(at, "gw.tpm").expect("a name");
-    tpm.readied().expect("readied");
-    super::manufactured(&tpm, Timeout::Answer.duration()).expect("manufactured");
+    atomos_qemu::launch::manufactured(
+        &tpm,
+        atomos_qemu::launch::Life::Fresh,
+        &atomos_qemu::launch::Wall(Timeout::Answer.duration()),
+    )
+    .expect("manufactured");
     let served = atomos_testkit::qemu::Served::of(&tpm);
     // The image's tpm2-tools, Debian's pinned (decision 0077).
     let asked = |tool: &str, arguments: &[&str]| {
@@ -1809,99 +1718,16 @@ fn every_machine_s_tpm_is_manufactured_as_a_pc_s_by_what_tpm2_tools_ask() {
 }
 
 #[test]
-fn a_program_that_ends_badly_is_said_with_its_words_and_one_that_ends_well_is_not() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let log = temporary.path().join("gw.tpm.log");
-    let started = |script: &str| {
-        atomos_testkit::run::command("sh")
-            .args(["-c", script])
-            .stderr(std::fs::File::create(&log).expect("the log"))
-            .spawn()
-            .expect("sh runs")
-    };
-    let refused = super::ended(
-        Ok(started("echo 'Error: the state is not there' >&2; exit 1")),
-        &log,
-        Timeout::Answer.duration(),
-    )
-    .expect_err("it ended badly")
-    .to_string();
-    assert!(
-        refused.starts_with("it ended (exit status: 1)\n"),
-        "{refused}"
-    );
-    assert!(
-        refused.contains("Error: the state is not there"),
-        "{refused}"
-    );
-    assert!(
-        super::ended(Ok(started("true")), &log, Timeout::Answer.duration()).is_ok(),
-        "it ended well"
-    );
-    // And one that never started: said so, with why.
-    let never = atomos_testkit::run::command(temporary.path().join("nothing")).spawn();
-    let refused = atomos_error::said(
-        super::ended(never, &log, Timeout::Answer.duration())
-            .expect_err("not started")
-            .as_ref(),
-    );
-    assert!(
-        refused.starts_with("starting it: ") && refused.contains("No such file"),
-        "{refused}"
-    );
-}
-
-#[test]
-fn a_program_that_does_not_end_is_stopped_once_its_patience_is_spent() {
-    let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let program = atomos_testkit::run::command("sleep")
-        .arg("60")
-        .spawn()
-        .expect("sleep runs");
-    let pid = program.id();
-    let refused = super::ended(
-        Ok(program),
-        &temporary.path().join("nothing.log"),
-        std::time::Duration::ZERO,
-    )
-    .expect_err("it did not end")
-    .to_string();
-    assert_eq!(refused, "it did not end in 0.0 s");
-    assert!(
-        !Path::new(&format!("/proc/{pid}")).exists(),
-        "stopped and waited for"
-    );
-}
-
-#[test]
-fn a_machine_stopped_takes_its_tpm_with_it() {
+fn a_machine_dropped_is_stopped_and_waited_for() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let at = temporary.path();
     let running = running_on_a_stand_in(at, at.join("serial.log"));
-    let state = running.tpm.tpm.state();
-    std::fs::create_dir_all(&state).expect("its state");
-    let (guest, tpm) = (running.guest.id(), running.tpm.process.id());
+    let qemu = running.launched.pid();
     drop(running);
-    for pid in [guest, tpm] {
-        assert!(
-            !Path::new(&format!("/proc/{pid}")).exists(),
-            "{pid} stopped and waited for"
-        );
-    }
-    assert!(!state.exists(), "its TPM's state taken away");
-}
-
-#[test]
-fn what_was_said_last_is_its_last_lines_and_nothing_when_nothing_was() {
-    assert_eq!(said_last("", "it said last"), "");
-    assert_eq!(said_last("\n \n", "it said last"), "");
-    let many = (0..30)
-        .map(|line| format!("line {line}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let last = said_last(&many, "it said last");
-    assert!(last.starts_with("\nit said last:\n  line 15\n"), "{last}");
-    assert!(last.ends_with("line 29"));
+    assert!(
+        !Path::new(&format!("/proc/{qemu}")).exists(),
+        "{qemu} stopped and waited for"
+    );
 }
 
 #[test]
@@ -1952,25 +1778,19 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
             heard
         })
     };
-    let mut running = Running {
-        name: "gw".to_owned(),
-        directory,
-        guest: atomos_testkit::run::command("sleep")
-            .arg("60")
-            .spawn()
-            .expect("sleep runs"),
-        tpm: stand_in_tpm(at),
-        serial,
-        transcript: (transcript, 0),
-        errors: at.join("qemu.log"),
-        qmp: at.join("qmp.sock"),
-        typing: None,
-        asked: Some((socket, None)),
-        clock: super::Clock::Real,
-        sealing: false,
-        ordered: std::cell::RefCell::new(Vec::new()),
-        secure_boot: (Verdict::Enabled, at.join("gw.vars.fd")),
-    };
+    drop(directory);
+    let mut running = running_as(
+        at,
+        stand_in(
+            sleeping(),
+            at,
+            StandIn {
+                asked: Some(socket),
+                ..StandIn::read_on(at, serial)
+            },
+        ),
+    );
+    assert_eq!(running.transcript.0, transcript);
     let answer = running
         .told("break a:b", Timeout::Answer.duration(), |line| {
             line.contains("TESTD broke a:b")
@@ -2020,8 +1840,17 @@ fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
             heard
         })
     };
-    let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
+    let mut running = running_as(
+        at,
+        stand_in(
+            sleeping(),
+            at,
+            StandIn {
+                asked: Some(socket),
+                ..StandIn::read_on(at, serial)
+            },
+        ),
+    );
     let asked: &mut dyn Asked = &mut running;
     asked.tell("ask").expect("said");
     let round = asked

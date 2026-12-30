@@ -33,7 +33,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use super::unheard::{HALTED, cut_short};
+use atomos_qemu::serial::HALTED;
+
 use super::{Cut, Machine, Said, Unheard, plain};
 
 /// A durable step of an act, as the console shows it: a line of the
@@ -193,6 +194,27 @@ impl Following {
     }
 }
 
+/// How often a wait for the moment of a cut hears what the machine said,
+/// for the test's record: the grain its phases are dated by.
+const HEARD_EVERY: Duration = Duration::from_millis(200);
+
+/// How a wait for the moment of a cut ends without it, where it ends now:
+/// QEMU `ended`, after which nothing more is said; the machine halted --
+/// `whole`, its whole lines, hold [`HALTED`] -- which says nothing more
+/// while QEMU goes on running it; or the `deadline`, `patience` after the
+/// wait began, passed. None while it goes on.
+fn cut_short(ended: bool, whole: &str, deadline: Instant, patience: Duration) -> Option<Cut> {
+    if ended {
+        Some(Cut::Ended)
+    } else if whole.contains(HALTED) {
+        Some(Cut::Halted)
+    } else if Instant::now() > deadline {
+        Some(Cut::Patience(patience))
+    } else {
+        None
+    }
+}
+
 impl Machine {
     /// Where its console ends now: what a cut is asked from, so that a
     /// step said before -- of an act done before, or of a start before --
@@ -204,7 +226,7 @@ impl Machine {
     #[must_use]
     pub fn console_mark(&self) -> Mark {
         Mark {
-            console: std::fs::metadata(&self.serial)
+            console: std::fs::metadata(self.launched.serial())
                 .expect("the console's file is asked its length")
                 .len(),
             transcript: self.transcript().len(),
@@ -219,8 +241,8 @@ impl Machine {
     /// Where its console's file cannot be read.
     #[must_use]
     pub fn said_since(&self, mark: Mark) -> String {
-        let mut following =
-            Following::of(&self.serial, mark.console).expect("the console's file is read");
+        let mut following = Following::of(self.launched.serial(), mark.console)
+            .expect("the console's file is read");
         let mut said = Vec::new();
         following
             .file
@@ -262,9 +284,9 @@ impl Machine {
     #[must_use]
     #[track_caller]
     pub fn cut_at(&self, moment: &Moment<'_>, since: Mark, patience: Duration) -> Reached {
-        let _waiting = crate::evidence::waiting(&self.serial);
-        let mut following =
-            Following::of(&self.serial, since.console).expect("the console's file is read");
+        let _waiting = crate::evidence::waiting(self.launched.serial());
+        let mut following = Following::of(self.launched.serial(), since.console)
+            .expect("the console's file is read");
         let mut reading = Reading::default();
         let (mut due, mut cut) = (false, None);
         let deadline = Instant::now() + patience;
@@ -274,8 +296,8 @@ impl Machine {
         while !due && cut.is_none() {
             let left = deadline.saturating_duration_since(Instant::now());
             crate::watched::until(
-                self.serial.parent().unwrap_or(Path::new("/")),
-                left.min(super::HEARD_EVERY),
+                self.launched.serial().parent().unwrap_or(Path::new("/")),
+                left.min(HEARD_EVERY),
                 || {
                     // Asked before it is read: what QEMU said before it
                     // ended is all in the file.
@@ -288,7 +310,7 @@ impl Machine {
                     due || cut.is_some()
                 },
             );
-            crate::evidence::heard(&self.serial);
+            crate::evidence::heard(self.launched.serial());
         }
         if !due {
             let unheard = Unheard {

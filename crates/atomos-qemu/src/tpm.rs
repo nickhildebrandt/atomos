@@ -217,7 +217,9 @@ impl Tpm {
     /// a tool rather than by a machine -- `tpm2-tools` through
     /// [`Self::served_by`]: already started up, as a machine's firmware
     /// starts it up, its commands on one socket and its control on the
-    /// other, each a name it binds in its directory.
+    /// other, each listened on already ([`Self::served_listening`]) and
+    /// handed to it, the commands' as its standard input and the control's
+    /// as its standard output: no path is told to `swtpm`.
     #[must_use]
     pub fn served(&self) -> [String; 10] {
         [
@@ -228,14 +230,14 @@ impl Tpm {
             "--tpmstate".to_owned(),
             format!("dir={}", self.name),
             "--server".to_owned(),
-            format!("type=unixio,path={}", self.served_name()),
+            "type=unixio,fd=0".to_owned(),
             "--ctrl".to_owned(),
-            format!("type=unixio,path={}.ctrl", self.served_name()),
+            "type=unixio,fd=1".to_owned(),
         ]
     }
 
-    /// The sockets [`Self::served`] binds, the commands' then the
-    /// control's, which a tool is ready to ask once both are there.
+    /// The sockets of [`Self::served`], the commands' then the control's,
+    /// named in its directory for a tool to ask.
     #[must_use]
     pub fn served_sockets(&self) -> [PathBuf; 2] {
         [
@@ -277,6 +279,25 @@ impl Tpm {
         absent(std::fs::remove_file(self.socket()))?;
         let directory = Directory::open(&self.directory)?;
         UnixListener::bind(directory.address(&self.socket())?)
+    }
+
+    /// The sockets of [`Self::served`] bound and listened on -- ones a
+    /// served TPM left before taken away first -- the commands' then the
+    /// control's, for `swtpm` to be handed as its standard input and its
+    /// standard output: a tool can ask the moment `swtpm` is started, with
+    /// no wait for it to listen.
+    ///
+    /// # Errors
+    ///
+    /// Where either cannot be bound, or its directory not opened.
+    pub fn served_listening(&self) -> Result<[UnixListener; 2], std::io::Error> {
+        let directory = Directory::open(&self.directory)?;
+        let bound = |socket: PathBuf| {
+            absent(std::fs::remove_file(&socket))?;
+            UnixListener::bind(directory.address(&socket)?)
+        };
+        let [commands, control] = self.served_sockets();
+        Ok([bound(commands)?, bound(control)?])
     }
 
     /// Taken away, state, socket and the commands it recorded, where a
@@ -555,9 +576,9 @@ mod tests {
                 "--tpmstate",
                 "dir=tpm",
                 "--server",
-                "type=unixio,path=tpm.served",
+                "type=unixio,fd=0",
                 "--ctrl",
-                "type=unixio,path=tpm.served.ctrl"
+                "type=unixio,fd=1"
             ]
         );
         assert_eq!(
@@ -584,6 +605,26 @@ mod tests {
             refused.starts_with("a TPM cannot be called \"a,b\""),
             "{refused}"
         );
+    }
+
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_served_tpm_s_sockets_are_listened_on_afresh_before_it_starts() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let tpm = Tpm::named(temporary.path(), "tpm").expect("a name");
+        let [commands, control] = tpm.served_sockets();
+        std::fs::write(&control, b"left behind").expect("written");
+        let listening = tpm.served_listening().expect("listening");
+        // Connected to at once, each: what a tool finds the moment swtpm
+        // starts, on the socket it is handed for each.
+        for (socket, listener) in [commands, control].iter().zip(&listening) {
+            let connected = std::os::unix::net::UnixStream::connect(socket);
+            assert!(connected.is_ok(), "{}: {connected:?}", socket.display());
+            assert!(listener.accept().is_ok(), "{}", socket.display());
+        }
     }
 
     #[test]
@@ -763,7 +804,6 @@ mod tests {
             // alone.
             for (option, commas) in [
                 ("dir=", 0),
-                ("type=unixio,path=", 1),
                 ("type=unixio,fd=", 1),
                 ("not-need-init,", 1),
                 ("file=", 1),
