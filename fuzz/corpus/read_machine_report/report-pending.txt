@@ -1,0 +1,10 @@
+atomos-report
+project office
+machine gw
+version 20261213t1200z
+root-hash 5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a
+boot good
+minimum 2026-12-13
+admission none
+rejoin none
+pending 20261220t1200z deadline none

@@ -161,6 +161,7 @@ mod tests {
                 created: "2026-12-01".parse().expect("a day"),
                 expires: "2027-12-01".parse().expect("a day"),
             }]),
+            deadline: None,
         }
     }
 
