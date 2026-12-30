@@ -524,10 +524,10 @@ enough (the honest limits, stated as such).
   (M22.252).
 - **The manual** explains environments in
   [Development environments](../../manual/src/concepts/development-environments.md)
-  and shows the steps in
-  [Run a program in a development environment](../../manual/src/guides/environments/run-a-program-in-an-environment.md);
-  its command lines become executed transcripts once envrunner builds the
-  command.
+  and shows the steps in the guide *Run a program in a development
+  environment*, which left the manual on 2026-12-29 (taskpages; its text
+  is in git at 246ed522347) and comes back with envrunner, its command
+  lines executed transcripts then.
 - **IPE and nested user namespaces.** [Q-578](../QUESTIONS.md#settled)
   keeps IPE on routers and appliances, and
   [Q-579](../QUESTIONS.md#settled) lets Chromium's profile alone create
