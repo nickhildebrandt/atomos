@@ -20,7 +20,10 @@ use atomos_netlink::attributes::Overlong;
 use atomos_netlink::ethtool::{self, Device};
 use atomos_netlink::generic::Command;
 use atomos_netlink::nl80211;
-use atomos_netlink::route::{address_family, route_message, rule_message, set_inet};
+use atomos_netlink::route::{
+    add_vlans, address_family, bridge_options, remove_vlans, route_message, rule_message,
+    set_bridge, set_bridge_port, set_inet,
+};
 use atomos_network_plan::{BondMode, Country, MacvlanMode};
 use netlink_packet_core::{NLM_F_CREATE, NLM_F_EXCL, NLM_F_REPLACE};
 use netlink_packet_route::RouteNetlinkMessage;
@@ -88,6 +91,17 @@ pub(crate) fn of(action: &Action) -> Result<Request, Overlong> {
             let wanted = BTreeMap::from([(offload.word().to_owned(), *on)]);
             Request::Ethtool(ethtool::set_features(Device::Index(link.index), &wanted)?)
         }
+        Action::Filter {
+            bridge,
+            vlan_filtering,
+            link_local_learning,
+        } => route(
+            set_bridge(bridge.index, *vlan_filtering, *link_local_learning),
+            0,
+        ),
+        Action::Flag { link, flags } => route(set_bridge_port(link.index, flags), 0),
+        Action::Vlans { link, vlans, own } => route(add_vlans(link.index, vlans, *own), 0),
+        Action::Unvlan { link, vids, own } => route(remove_vlans(link.index, vids, *own), 0),
         Action::Country(country) => {
             // The plan's country, two capital letters: a code nl80211 takes.
             let code = nl80211::Country::new(country.code()).unwrap_or(nl80211::Country::WORLD);
@@ -164,11 +178,20 @@ fn created(name: &str, made: &Made) -> LinkMessage {
             ])),
             Some(*parent),
         ),
-        Made::Bridge { vlan_filtering } => (
+        // No port VLAN a port is given as it joins (`default_pvid` 0): a
+        // port of a bridge that filters carries nothing until its VLANs
+        // are written, before it is up.
+        Made::Bridge {
+            vlan_filtering,
+            link_local_learning,
+        } => (
             InfoKind::Bridge,
-            Some(InfoData::Bridge(vec![InfoBridge::VlanFiltering(
-                *vlan_filtering,
-            )])),
+            Some(InfoData::Bridge(
+                bridge_options(*vlan_filtering, *link_local_learning)
+                    .into_iter()
+                    .chain([InfoBridge::VlanDefaultPvid(0)])
+                    .collect(),
+            )),
             None,
         ),
         Made::Dummy => (InfoKind::Dummy, None, None),
@@ -265,7 +288,7 @@ fn address_message(index: u32, local: Prefix) -> AddressMessage {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::iter;
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
@@ -273,8 +296,8 @@ mod tests {
     use atomos_netlink::ethtool::{self, Device};
     use atomos_netlink::nl80211;
     use atomos_netlink::route::{
-        Congestion, InetSetting, KernelAddress, KernelKind, KernelRoute, KernelRule, Observed,
-        ObservedRule, UNICAST, set_inet,
+        BridgePort, Congestion, InetSetting, KernelAddress, KernelKind, KernelRoute, KernelRule,
+        Observed, ObservedRule, UNICAST, VlanMembership, port_vlans, set_inet,
     };
     use atomos_network_plan::{BondMode, Country, MacvlanMode};
     use netlink_packet_core::{
@@ -284,7 +307,8 @@ mod tests {
         AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
     };
     use netlink_packet_route::link::{
-        InfoData, InfoMacVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage, MacVlanFlags,
+        InfoBridge, InfoData, InfoMacVlan, LinkAttribute, LinkFlags, LinkInfo, LinkMessage,
+        MacVlanFlags,
     };
     use netlink_packet_route::route::{RouteAttribute, RouteScope, RouteType};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
@@ -351,9 +375,11 @@ mod tests {
             (
                 Made::Bridge {
                     vlan_filtering: true,
+                    link_local_learning: false,
                 },
                 KernelKind::Bridge {
                     vlan_filtering: Some(true),
+                    link_local_learning: Some(false),
                 },
                 None,
             ),
@@ -417,6 +443,103 @@ mod tests {
             assert_eq!(link.kind, kind, "{made}");
             assert_eq!(link.parent, parent, "{made}");
             assert!(!link.up, "{made} is made down");
+        }
+    }
+
+    /// Verifies: REQ-NET-850. Technique: partition. Oracle: specification
+    /// (the bridge's `br_changelink`, `br_setport` and `br_afspec`).
+    /// A bridge is made with no port VLAN its ports are given as they join
+    /// (`IFLA_BR_VLAN_DEFAULT_PVID` 0); its options -- its filtering and its
+    /// link-local learning --, a port's flags and a VLAN of a port's or the
+    /// bridge's own are each one message of the route family, with no flag,
+    /// read back as written.
+    #[test]
+    fn a_bridge_s_filtering_a_port_s_flags_and_a_vlan_are_each_one_message() {
+        let (made, _) = routed(&Action::Create {
+            name: "lab".to_owned(),
+            made: Made::Bridge {
+                vlan_filtering: true,
+                link_local_learning: false,
+            },
+        });
+        let RouteNetlinkMessage::NewLink(made) = made else {
+            panic!("RTM_NEWLINK");
+        };
+        assert!(made.attributes.iter().any(|attribute| matches!(
+            attribute,
+            LinkAttribute::LinkInfo(infos) if infos.iter().any(|info| matches!(
+                info,
+                LinkInfo::Data(InfoData::Bridge(data))
+                    if data.contains(&InfoBridge::VlanDefaultPvid(0))
+            ))
+        )));
+        let (filter, flags) = routed(&Action::Filter {
+            bridge: subject(4, "lab"),
+            vlan_filtering: true,
+            link_local_learning: false,
+        });
+        assert_eq!(flags, 0);
+        let RouteNetlinkMessage::NewLink(mut filter) = wire(filter) else {
+            panic!("RTM_NEWLINK");
+        };
+        assert_eq!(filter.header.index, 4);
+        filter
+            .attributes
+            .push(LinkAttribute::IfName("lab".to_owned()));
+        assert_eq!(
+            atomos_netlink::route::link(&filter).expect("a link").kind,
+            KernelKind::Bridge {
+                vlan_filtering: Some(true),
+                link_local_learning: Some(false),
+            }
+        );
+        let isolated = BridgePort {
+            isolated: Some(true),
+            ..BridgePort::default()
+        };
+        let (flagged, flags) = routed(&Action::Flag {
+            link: subject(5, "lab_port"),
+            flags: isolated,
+        });
+        assert_eq!(flags, 0);
+        let RouteNetlinkMessage::NewLink(mut flagged) = wire(flagged) else {
+            panic!("RTM_NEWLINK");
+        };
+        flagged
+            .attributes
+            .push(LinkAttribute::IfName("lab_port".to_owned()));
+        assert_eq!(
+            atomos_netlink::route::link(&flagged).expect("a link").port,
+            Some(isolated)
+        );
+        let pvid = VlanMembership {
+            pvid: true,
+            untagged: true,
+        };
+        let table = BTreeMap::from([(30, pvid), (31, VlanMembership::default())]);
+        for own in [false, true] {
+            let (vlans, flags) = routed(&Action::Vlans {
+                link: subject(5, "lab_port"),
+                vlans: table.clone(),
+                own,
+            });
+            assert_eq!(flags, 0);
+            let RouteNetlinkMessage::SetLink(message) = wire(vlans) else {
+                panic!("RTM_SETLINK");
+            };
+            let said = port_vlans(&message).expect("read").expect("a port's");
+            assert_eq!((said.index, said.vlans), (5, table.clone()));
+            let (unvlan, flags) = routed(&Action::Unvlan {
+                link: subject(5, "lab_port"),
+                vids: BTreeSet::from([1, 30]),
+                own,
+            });
+            assert_eq!(flags, 0);
+            let RouteNetlinkMessage::DelLink(message) = wire(unvlan) else {
+                panic!("RTM_DELLINK");
+            };
+            let said = port_vlans(&message).expect("read").expect("a port's");
+            assert_eq!(said.vlans.keys().copied().collect::<Vec<_>>(), [1, 30]);
         }
     }
 

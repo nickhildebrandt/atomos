@@ -28,9 +28,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::str::FromStr;
 
 use atomos_ip_address::{Family, Prefix};
-use atomos_netlink::route::{Congestion, InetSetting};
+use atomos_netlink::route::{BridgePort, Congestion, InetSetting, VlanMembership};
 use atomos_network_plan::{
-    Addressing, Country, InterfaceName, LinkKind, Network, OrderedPlan, Plan, held_metric,
+    Addressing, Country, InterfaceName, LinkKind, Network, OrderedPlan, Plan, Port, PortFlag,
+    Vlans, held_metric,
 };
 
 use crate::hosting::reply::{Neighbour, NeighbourKey};
@@ -224,6 +225,102 @@ pub struct Intended {
     /// (layer U): none of a kind no one asked about, whose radios are left
     /// as the kernel has them.
     pub radios: Vec<IntendedRadio>,
+    /// Each bridge's filtering by VLAN ([`bridges`]).
+    pub filtering: Vec<IntendedFiltering>,
+    /// Each bridge's port's flags ([`bridges`]).
+    pub ports: Vec<IntendedPort>,
+    /// The VLANs of each port of a bridge that filters by them, and of each
+    /// such bridge itself ([`bridges`]).
+    pub vlans: Vec<IntendedVlans>,
+}
+
+/// A bridge's filtering of its ports' frames by VLAN, to be on or off.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IntendedFiltering {
+    /// The bridge.
+    pub bridge: InterfaceName,
+    /// Whether it is to filter by VLAN.
+    pub vlan_filtering: bool,
+    /// Whether it is to learn the source of a link-local frame.
+    pub link_local_learning: bool,
+}
+
+/// The flags of a bridge's port to be: those on, every other off.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IntendedPort {
+    /// The port.
+    pub link: InterfaceName,
+    /// The bridge it is a port of.
+    pub bridge: InterfaceName,
+    /// The flags to be on.
+    pub on: BTreeSet<PortFlag>,
+    /// The most multicast groups it joins, nought for no bound.
+    pub multicast_groups_most: u32,
+}
+
+impl IntendedPort {
+    /// Its flags, as the kernel says a port's: every one of them.
+    #[must_use]
+    pub fn flags(&self) -> BridgePort {
+        let on = |flag: PortFlag| Some(self.on.contains(&flag));
+        BridgePort {
+            learning: on(PortFlag::Learning),
+            unicast_flood: on(PortFlag::UnicastFlood),
+            multicast_flood: on(PortFlag::MulticastFlood),
+            broadcast_flood: on(PortFlag::BroadcastFlood),
+            isolated: on(PortFlag::Isolated),
+            locked: on(PortFlag::Locked),
+            mab: on(PortFlag::Mab),
+            neighbour_suppression: on(PortFlag::NeighbourSuppression),
+            multicast_groups_most: Some(self.multicast_groups_most),
+            fast_leave: on(PortFlag::FastLeave),
+        }
+    }
+}
+
+/// The VLANs of a bridge's port, or of the bridge itself, to be: those
+/// alone, each as said.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct IntendedVlans {
+    /// The port, or the bridge.
+    pub link: InterfaceName,
+    /// The bridge: the link itself for the bridge's own VLANs.
+    pub bridge: InterfaceName,
+    /// Its VLANs.
+    pub vlans: Vlans,
+}
+
+impl IntendedVlans {
+    /// Whether they are the bridge's own.
+    #[must_use]
+    pub fn own(&self) -> bool {
+        self.link == self.bridge
+    }
+
+    /// Its VLANs, as the kernel says a port's: the untagged one its port
+    /// VLAN, leaving it untagged; each tagged one neither.
+    #[must_use]
+    pub fn table(&self) -> BTreeMap<u16, VlanMembership> {
+        self.vlans
+            .untagged
+            .map(|id| {
+                (
+                    id.number(),
+                    VlanMembership {
+                        pvid: true,
+                        untagged: true,
+                    },
+                )
+            })
+            .into_iter()
+            .chain(
+                self.vlans
+                    .tagged
+                    .iter()
+                    .map(|id| (id.number(), VlanMembership::default())),
+            )
+            .collect()
+    }
 }
 
 /// A setting of a link's IPv4 configuration to be: the kernel's
@@ -412,22 +509,18 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
         .congestion_controls
         .contains(&WAY_OUT_CONGESTION)
         .then_some(WAY_OUT_CONGESTION);
+    let (filtering, ports, vlans) = bridges(plan);
     let mut intended = Intended {
+        filtering,
+        ports,
+        vlans,
         settings: settings(plan, &links),
         offloads: offloads(plan, &links),
         country: plan.country,
         radios: radios(profiles),
         links,
         contained: facts.contained,
-        held: learnt_networks(plan)
-            .filter(|(network, _)| {
-                facts.awaited.contains(&network.name) && !facts.leases.contains_key(&network.name)
-            })
-            .map(|(network, table)| Held {
-                link: network.link.clone(),
-                table,
-            })
-            .collect(),
+        held: held(plan, facts),
         addresses: plan
             .addresses
             .iter()
@@ -508,6 +601,21 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
     }
     intended.routes.extend(taken);
     intended
+}
+
+/// What the kernel holds of each learnt network's last lease that stays
+/// until its engine tells the lease: of a network awaited, and not leased
+/// yet.
+fn held(plan: &Plan, facts: &Facts) -> Vec<Held> {
+    learnt_networks(plan)
+        .filter(|(network, _)| {
+            facts.awaited.contains(&network.name) && !facts.leases.contains_key(&network.name)
+        })
+        .map(|(network, table)| Held {
+            link: network.link.clone(),
+            table,
+        })
+        .collect()
 }
 
 /// Whether a way out of `plan` is on the link `link`: its default route is
@@ -789,6 +897,74 @@ pub fn offloads(plan: &Plan, links: &[IntendedLink]) -> Vec<IntendedOffload> {
                 .map(move |offload| off(link, offload))
         })
         .collect()
+}
+
+/// Each bridge of the plan as it is to be (research atomos-network-manager,
+/// sections 4.5 and 4.9, T3): its filtering by VLAN as declared; where it
+/// filters, its own VLANs and each port's -- a port the plan sets nothing
+/// of carrying none, so that it carries nothing --; and each port's flags,
+/// a port the plan sets nothing of keeping those it joined with
+/// ([`Port::joined`]). The plan's links alone: a card a person joins is
+/// no bridge's port.
+#[must_use]
+pub fn bridges(
+    plan: &Plan,
+) -> (
+    Vec<IntendedFiltering>,
+    Vec<IntendedPort>,
+    Vec<IntendedVlans>,
+) {
+    let mut filtering = Vec::new();
+    let mut ports = Vec::new();
+    let mut tables = Vec::new();
+    for bridge in &plan.links {
+        let LinkKind::Bridge {
+            vlan_filtering,
+            link_local_learning,
+            vlans,
+            ports: set,
+        } = &bridge.kind
+        else {
+            continue;
+        };
+        filtering.push(IntendedFiltering {
+            bridge: bridge.name.clone(),
+            vlan_filtering: *vlan_filtering,
+            link_local_learning: *link_local_learning,
+        });
+        if *vlan_filtering {
+            tables.push(IntendedVlans {
+                link: bridge.name.clone(),
+                bridge: bridge.name.clone(),
+                vlans: vlans.clone(),
+            });
+        }
+        for member in plan
+            .links
+            .iter()
+            .filter(|link| link.master.as_ref() == Some(&bridge.name))
+        {
+            let port = set
+                .iter()
+                .find(|port| port.link == member.name)
+                .cloned()
+                .unwrap_or_else(|| Port::joined(member.name.clone()));
+            if *vlan_filtering {
+                tables.push(IntendedVlans {
+                    link: port.link.clone(),
+                    bridge: bridge.name.clone(),
+                    vlans: port.vlans,
+                });
+            }
+            ports.push(IntendedPort {
+                link: port.link,
+                bridge: bridge.name.clone(),
+                on: port.on,
+                multicast_groups_most: port.multicast_groups_most,
+            });
+        }
+    }
+    (filtering, ports, tables)
 }
 
 /// The soft blocks of the radios the layers ask for, one per kind a word

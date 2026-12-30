@@ -18,12 +18,18 @@
 
 mod common;
 
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::os::fd::BorrowedFd;
 use std::os::unix::net::UnixDatagram;
 use std::time::Duration;
 
 use atomos_ip_address::Family;
+use atomos_journal::Recorded;
+use atomos_journal::message::network_manager::{
+    self, NETWORK_MANAGER_DEPARTED, NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_WRITE_REFUSED,
+    NETWORK_MANAGER_WRITTEN,
+};
 use atomos_journal::notify::Told;
 use atomos_json::{Value, json};
 use atomos_netlink::route::{KernelKind, Observed};
@@ -85,9 +91,84 @@ fn the_service_is_ready_once_and_alive_at_every_half_of_its_watchdog() {
     // Converged, the loop waits for an announcement or the watchdog alone.
     assert_eq!(heard.longest, [Some(Duration::from_secs(5)); 2]);
     assert!(
-        journal.starts_with("<6>atomos-network-manager: making the bond lan\n"),
+        journal.starts_with("<6>[network-manager-written] making the bond lan\n"),
         "{journal}"
     );
+}
+
+/// The fields of `entry`, by their names.
+fn fields_of(entry: &Recorded) -> BTreeMap<&str, &str> {
+    entry
+        .fields
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect()
+}
+
+/// Verifies: REQ-NET-851. Technique: scenario. Oracle: specification
+/// (research section 4.12: one `MESSAGE_ID` a kind of decision, the
+/// fields that place it; roadmap M21.4).
+/// The gateway's first pass, a write refused, and a link changed by hand:
+/// each decision said as an instance of the catalogue's message of its
+/// kind, every message of the service's own named for it; a write with the
+/// network and link it is about, its phase, the generation and what
+/// started the pass; a refusal of a rule with no link, in the phase of
+/// routes. That every entry of every test of the loop is the catalogue's,
+/// with fields of a closed set alone, is the oracle `Around` holds each
+/// run to ([`common::catalogued`]).
+#[test]
+fn every_decision_is_said_as_the_catalogue_s_message_of_its_kind() {
+    for message in network_manager::MESSAGES {
+        assert!(
+            message.name.starts_with("network-manager-"),
+            "{}",
+            message.name
+        );
+    }
+    let mut around = Around::default();
+    let mut fake = refusing();
+    around.ran(&mut fake, 1);
+    let made = around
+        .recorded
+        .of(&NETWORK_MANAGER_WRITTEN)
+        .into_iter()
+        .find(|entry| entry.text == "making the bond lan")
+        .expect("the bond made");
+    let generation = around.model.generation.to_string();
+    assert_eq!(
+        fields_of(made),
+        BTreeMap::from([
+            ("ATOMOS_NETWORK", "lan"),
+            ("ATOMOS_LINK", "lan"),
+            ("ATOMOS_GENERATION", generation.as_str()),
+            ("ATOMOS_PHASE", "create"),
+            ("ATOMOS_CAUSE", "start"),
+        ])
+    );
+    let refused = around.recorded.of(&NETWORK_MANAGER_WRITE_REFUSED);
+    assert_eq!(refused.len(), 1, "{refused:?}");
+    assert_eq!(
+        fields_of(refused[0]),
+        BTreeMap::from([
+            ("ATOMOS_GENERATION", generation.as_str()),
+            ("ATOMOS_PHASE", "route"),
+            ("ATOMOS_CAUSE", "start"),
+        ])
+    );
+    // By hand: the bond set down -- a departure, said with its link and
+    // the network on it as the next pass finds it.
+    fake.refusing.clear();
+    around.ran(&mut fake, 2);
+    if let Some(lan) = fake.held.links.iter_mut().find(|link| link.name == "lan") {
+        lan.up = false;
+    }
+    around.ran(&mut fake, 2);
+    let departed = around.recorded.of(&NETWORK_MANAGER_DEPARTED);
+    assert_eq!(departed.len(), 1, "{:?}", around.recorded.said());
+    let fields = fields_of(departed[0]);
+    assert_eq!(fields.get("ATOMOS_LINK"), Some(&"lan"));
+    assert_eq!(fields.get("ATOMOS_NETWORK"), Some(&"lan"));
+    assert!(fields.contains_key("ATOMOS_CAUSE"), "{fields:?}");
 }
 
 /// The tests' kernel, refusing the gateway's rule: a pass never converges.
@@ -156,7 +237,7 @@ fn a_card_not_there_is_said_and_keeps_nothing_else_from_being_ready() {
     assert_eq!(
         journal
             .matches(
-                "<2>atomos-network-manager: the card lab_port is not there, and a network the \
+                "<2>[network-manager-card-missing] the card lab_port is not there, and a network the \
                  machine serves is on it: the hardware brought no card of that name\n"
             )
             .count(),
@@ -184,9 +265,9 @@ fn a_finding_is_said_once_by_its_weight() {
     });
     let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut Told::default(), 3);
     for said in [
-        "<4>atomos-network-manager: the driver of uplink cannot turn the offload rx-gro-list off, \
+        "<4>[network-manager-finding] the driver of uplink cannot turn the offload rx-gro-list off, \
          and it is left on\n",
-        "<5>atomos-network-manager: the plan names no country: the kernel's regulatory domain, 00, \
+        "<5>[network-manager-finding] the plan names no country: the kernel's regulatory domain, 00, \
          is left as it is (00 is the world's, the most restrictive)\n",
     ] {
         assert_eq!(journal.matches(said).count(), 1, "{said}{journal}");
@@ -198,7 +279,7 @@ fn a_card_no_served_network_is_on_is_said_at_notice() {
     let mut fake = Fake::with_cards(&["lan_a", "lan_b", "lab_port"]);
     let (_, journal) = ran(&mut fake, &mut Heard::default(), &mut Told::default(), 2);
     assert!(
-        journal.contains("<5>atomos-network-manager: not there: the card uplink\n"),
+        journal.contains("<5>[network-manager-card-missing] not there: the card uplink\n"),
         "{journal}"
     );
     assert!(!journal.contains("<2>"), "{journal}");
@@ -260,13 +341,13 @@ fn a_card_that_comes_after_the_service_is_ready_is_made_and_its_coming_said() {
         ]
     );
     let critical = journal
-        .find("<2>atomos-network-manager: the card lab_port is not there")
+        .find("<2>[network-manager-card-missing] the card lab_port is not there")
         .unwrap_or_else(|| panic!("{journal}"));
     let came = journal
-        .find("<5>atomos-network-manager: the card lab_port came\n")
+        .find("<5>[network-manager-card-came] the card lab_port came\n")
         .unwrap_or_else(|| panic!("{journal}"));
     let made = journal
-        .find("<6>atomos-network-manager: making lab_port a member of lab\n")
+        .find("<6>[network-manager-written] making lab_port a member of lab\n")
         .unwrap_or_else(|| panic!("{journal}"));
     assert!(critical < made && critical < came, "{journal}");
     assert_eq!(journal.matches("lab_port is not there").count(), 1);
@@ -351,7 +432,7 @@ fn what_a_wait_found_to_warn_of_is_said_at_warning() {
     let (_, journal) = ran(&mut fake, &mut heard, &mut Told::default(), 2);
     assert_eq!(
         journal
-            .matches("<4>atomos-network-manager: udev said something odd\n")
+            .matches("<4>[network-manager-card-event-unread] udev said something odd\n")
             .count(),
         1,
         "{journal}"
@@ -431,7 +512,7 @@ fn an_unreadable_answer_refuses_the_look_and_is_counted() {
     for count in 1..=2 {
         assert!(
             journal.contains(&format!(
-                "<3>atomos-network-manager: the kernel could not be read (unreadable answers \
+                "<3>[network-manager-kernel-unread] the kernel could not be read (unreadable answers \
                  since the start: {count}): the kernel's answer cannot be read as netlink messages \
                  of its family\n"
             )),
@@ -468,7 +549,7 @@ fn a_refusal_and_a_conflict_are_said_once_each() {
     assert_eq!(
         journal
             .matches(
-                "<3>atomos-network-manager: the kernel refused adding the rule of priority \
+                "<3>[network-manager-write-refused] the kernel refused adding the rule of priority \
                  1001: Input/output error (os error 5)\n"
             )
             .count(),
@@ -477,7 +558,7 @@ fn a_refusal_and_a_conflict_are_said_once_each() {
     );
     assert_eq!(
         journal
-            .matches("<4>atomos-network-manager: the link iot is declared")
+            .matches("<4>[network-manager-conflict] the link iot is declared")
             .count(),
         1,
         "{journal}"
@@ -497,7 +578,7 @@ fn an_unreadable_kernel_is_said_and_looked_at_again_ever_later() {
     assert_eq!(code, 0);
     assert_eq!(
         journal,
-        "<3>atomos-network-manager: the kernel could not be read: the netlink socket failed: \
+        "<3>[network-manager-kernel-unread] the kernel could not be read: the netlink socket failed: \
          Input/output error (os error 5)\n"
             .repeat(3)
     );
@@ -518,7 +599,7 @@ fn announcements_that_cannot_be_waited_for_end_the_service() {
     assert_eq!(code, 1);
     assert!(
         journal.ends_with(
-            "<3>atomos-network-manager: the kernel's announcements cannot be waited for, and \
+            "<3>[network-manager-stopped] the kernel's announcements cannot be waited for, and \
              the network is no longer kept: the netlink socket failed: Bad file \
              descriptor (os error 9)\n"
         ),
@@ -715,7 +796,7 @@ fn a_model_that_cannot_be_kept_is_said_and_its_lineage_ends() {
     let (_, journal) = around.ran(&mut fake, 1);
     assert!(
         journal.contains(&format!(
-            "<4>atomos-network-manager: the model of generation {} could not be kept for a \
+            "<4>[network-manager-model-not-kept] the model of generation {} could not be kept for a \
              restart: No space left on device (os error 28)\n",
             around.model.generation
         )),
@@ -746,7 +827,7 @@ fn a_model_that_cannot_be_kept_is_said_and_its_lineage_ends() {
     let (_, journal) = around.ran(&mut fake, 1);
     assert!(
         journal.contains(&format!(
-            "<3>atomos-network-manager: no new lineage can be drawn, so the one after {} is \
+            "<3>[network-manager-lineage] no new lineage can be drawn, so the one after {} is \
              taken: Function not implemented (os error 38)\n",
             lineage(1)
         )),
@@ -810,7 +891,7 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
     let generation = around.model.generation;
     assert!(
         format!("{journal}{journal_after}").contains(&format!(
-            "<4>atomos-network-manager: the firewall's writer has not acknowledged generation \
+            "<4>[network-manager-barrier-unacknowledged] the firewall's writer has not acknowledged generation \
              {generation} within 5s: nothing is loosened and nothing new goes up until it does\n"
         )),
         "{journal}{journal_after}"
@@ -898,7 +979,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     assert_eq!(
         String::from_utf8(journal).expect("words"),
         format!(
-            "<3>atomos-network-manager: the network plan {} cannot be read: No such file or \
+            "<3>[network-manager-plan-unread] the network plan {} cannot be read: No such file or \
              directory (os error 2)\n",
             path.display()
         )
@@ -918,7 +999,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     let journal = String::from_utf8(journal).expect("words");
     assert!(
         journal.starts_with(
-            "<3>atomos-network-manager: the network plan is not one: it is no JSON of a plan's \
+            "<3>[network-manager-plan-unread] the network plan is not one: it is no JSON of a plan's \
              form: missing field `machine`"
         ),
         "{journal}"
@@ -950,7 +1031,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     );
     assert_eq!(
         String::from_utf8(journal).expect("words"),
-        "<3>atomos-network-manager: the network plan's links go round: one is on two, two is on \
+        "<3>[network-manager-plan-unread] the network plan's links go round: one is on two, two is on \
          one. The kernel makes no such link\n"
     );
 }
@@ -1007,7 +1088,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
     );
     assert_eq!(
         String::from_utf8(journal).expect("words"),
-        "<3>atomos-network-manager: no lineage can be drawn for the model: Function not \
+        "<3>[network-manager-lineage] no lineage can be drawn for the model: Function not \
          implemented (os error 38)\n"
     );
 }
@@ -1053,8 +1134,8 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     assert_eq!(
         String::from_utf8(journal).expect("words"),
         format!(
-            "<3>atomos-network-manager: the accounts atomos-firewall, atomos-respond share uid \
-             961: none of them is granted its scope\n<3>atomos-network-manager: the model's \
+            "<3>[network-manager-shared-uid] the accounts atomos-firewall, atomos-respond share uid \
+             961: none of them is granted its scope\n<3>[network-manager-socket-unbound] the model's \
              socket {} cannot be bound: No such file or directory (os error 2)\n",
             socket.display()
         )
@@ -1096,7 +1177,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
     );
     assert_eq!(
         String::from_utf8(journal).expect("words"),
-        "<3>atomos-network-manager: no lineage can be drawn for the model: Function not \
+        "<3>[network-manager-lineage] no lineage can be drawn for the model: Function not \
          implemented (os error 38)\n"
     );
 }
@@ -1134,7 +1215,7 @@ fn what_the_socket_s_connections_did_is_said() {
     let (_, journal) = around.ran(&mut fake, 1);
     assert!(
         journal.contains(
-            "<5>atomos-network-manager: the connection of tester was ended: a message could not \
+            "<5>[network-manager-connection-ended] the connection of tester was ended: a message could not \
              be read: the message is JSON, but no object\n"
         ),
         "{journal}"
@@ -1176,7 +1257,7 @@ fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_wri
     assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
     assert_eq!(
         journal,
-        "<4>atomos-network-manager: the link lab departs from the plan by another's hand, and is \
+        "<4>[network-manager-departed] the link lab departs from the plan by another's hand, and is \
          left as it is until the service starts again: the link lab is to be up, and is down; \
          waiting with it: the route to 2001:db8:9::/48 for its link lab\n"
     );
@@ -1197,7 +1278,7 @@ fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_wri
     let (_, journal) = around.ran(&mut fake, 1);
     assert_eq!(
         journal,
-        "<5>atomos-network-manager: the link lab no longer departs from the plan: the kernel \
+        "<5>[network-manager-departure-ended] the link lab no longer departs from the plan: the kernel \
          holds it as planned again\n"
     );
     assert_eq!(
@@ -1254,8 +1335,8 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
     assert_eq!(
         journal.lines().collect::<Vec<_>>(),
         [
-            "<6>atomos-network-manager: adding the address 2001:db8:5::1/64 to lab",
-            "<6>atomos-network-manager: adding the route to 2001:db8:9::/48 in table 254 by lab",
+            "<6>[network-manager-written] adding the address 2001:db8:5::1/64 to lab",
+            "<6>[network-manager-written] adding the route to 2001:db8:9::/48 in table 254 by lab",
         ]
     );
     assert_eq!(
@@ -1375,7 +1456,7 @@ fn a_write_the_directory_refuses_is_said_and_the_profile_held_all_the_same() {
     assert_eq!(code, 0);
     assert!(
         journal.contains(&format!(
-            "<4>atomos-network-manager: the profile \"Cafe\" of uid 1000 is held, but cannot be \
+            "<4>[network-manager-profile-not-kept] the profile \"Cafe\" of uid 1000 is held, but cannot be \
              kept in its directory past the service's end: the profiles' directory {}",
             gone.display()
         )),
@@ -1460,9 +1541,16 @@ fn an_engine_s_neighbour_reaches_the_model_and_its_subscribers_and_leaves_with_i
     assert_eq!(around.heard.longest[0], Some(PACE));
     assert!(
         journal.contains(
-            "<4>atomos-network-manager: the engine of uplink ended -- its connection ended"
+            "<4>[network-manager-engine-ended] the engine of uplink ended -- its connection ended"
         ),
         "{journal}"
+    );
+    // Said with the link it is about, and the network on it.
+    let ended = around.recorded.of(&NETWORK_MANAGER_ENGINE_ENDED);
+    assert_eq!(ended.len(), 1, "{:?}", around.recorded.said());
+    assert_eq!(
+        fields_of(ended[0]),
+        BTreeMap::from([("ATOMOS_NETWORK", "uplink"), ("ATOMOS_LINK", "uplink")])
     );
     let gone = subscriber
         .receive(Timeout::Answer.duration())
@@ -1669,7 +1757,7 @@ fn the_kernel_s_congestion_controls_are_read_at_the_start_and_a_missing_bbr_said
     assert_eq!(found, ["cubic", "reno"]);
     assert_eq!(
         said,
-        "<4>atomos-network-manager: the kernel has no bbr among its TCP congestion controls \
+        "<4>[network-manager-congestion] the kernel has no bbr among its TCP congestion controls \
          (reno cubic): the ways out's default routes keep the kernel's default\n"
     );
     // Not there, and no way out: nothing to name it on, nothing said.
@@ -1687,7 +1775,7 @@ fn the_kernel_s_congestion_controls_are_read_at_the_start_and_a_missing_bbr_said
     assert_eq!(found, Vec::<String>::new());
     assert_eq!(
         said,
-        "<4>atomos-network-manager: the kernel's TCP congestion controls <path> cannot be read: \
+        "<4>[network-manager-congestion] the kernel's TCP congestion controls <path> cannot be read: \
          No such file or directory (os error 2); no route names one\n"
     );
     // Unreadable with no way out: nothing would name one, nothing said.

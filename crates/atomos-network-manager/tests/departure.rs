@@ -812,6 +812,7 @@ fn a_bond_made_again_by_hand_as_a_bridge_is_a_departure_never_a_conflict() {
         "lan",
         KernelKind::Bridge {
             vlan_filtering: Some(false),
+            link_local_learning: Some(true),
         },
         None,
     );
@@ -820,7 +821,7 @@ fn a_bond_made_again_by_hand_as_a_bridge_is_a_departure_never_a_conflict() {
     assert_eq!(
         pass.begun[0].departed[0].to_string(),
         "the link lan is to be there, and is made again as another (Bridge { vlan_filtering: \
-         Some(false) })"
+         Some(false), link_local_learning: Some(true) })"
     );
     quiet(&mut fake, &mut reconciler, 2);
 }
@@ -998,6 +999,9 @@ fn every_object_of_the_plan_is_planned() {
             + wanted.offloads.len()
             + usize::from(wanted.country.is_some())
             + wanted.radios.len()
+            + wanted.filtering.len()
+            + wanted.ports.len()
+            + wanted.vlans.len()
     );
     assert!(
         every

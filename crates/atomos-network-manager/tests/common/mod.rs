@@ -30,14 +30,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_ip_address::{Family, Prefix};
+use atomos_journal::entry::Entry;
 use atomos_journal::notify::Told;
+use atomos_journal::{Journal, Recording};
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Moved, Now as _};
 use atomos_netlink::OperationalState;
 use atomos_netlink::ethtool::{Bit, Bitset, Card as EthtoolCard, Features};
 use atomos_netlink::route::{
-    InetConfiguration, InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute, Observed,
-    ObservedRule, UNICAST,
+    BridgePort, InetConfiguration, InetSetting, KernelAddress, KernelKind, KernelLink, KernelRoute,
+    Observed, ObservedRule, PortVlans, UNICAST, VlanMembership,
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::engine::slot::Slot;
@@ -51,7 +53,7 @@ use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::profile::store::Profiles;
-use atomos_network_manager::program::{Keeper, Surroundings, Waiting, run};
+use atomos_network_manager::program::{FIELDS, Keeper, Surroundings, Waiting, run};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::{Asked, Asking, Server};
@@ -59,7 +61,7 @@ use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::rfkill;
 use atomos_network_plan::{
     Address, Addressing, BondMode, InterfaceName, Link, LinkKind, MacvlanMode, Network,
-    OrderedPlan, Place, Plan, Route, Rule, SecretReference, VlanId, WayOut, read,
+    OrderedPlan, Place, Plan, Route, Rule, SecretReference, VlanId, Vlans, WayOut, read,
 };
 use atomos_secret::Key;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -124,6 +126,33 @@ pub(crate) fn ran(program: &str, arguments: &[&str]) -> String {
 /// `ip` with `arguments`, which has to succeed; what it wrote.
 pub(crate) fn ip(arguments: &[&str]) -> String {
     ran("ip", arguments)
+}
+
+/// What `bridge -json vlan show dev <name>` says of a link's VLANs, each by
+/// id, ranges said as each of their VLANs.
+pub(crate) fn bridge_says(name: &str) -> BTreeMap<u16, VlanMembership> {
+    let said: Vec<Value> =
+        atomos_json::from_str(&ran("bridge", &["-json", "vlan", "show", "dev", name]))
+            .expect("bridge's JSON");
+    let mut vlans = BTreeMap::new();
+    for entry in said
+        .iter()
+        .flat_map(|link| link["vlans"].as_array().cloned().unwrap_or_default())
+    {
+        let first = u16::try_from(entry["vlan"].as_u64().expect("a VLAN")).expect("an id");
+        let last = entry["vlanEnd"]
+            .as_u64()
+            .map_or(first, |last| u16::try_from(last).expect("an id"));
+        let flags: Vec<&str> = entry["flags"].as_array().map_or_else(Vec::new, |flags| {
+            flags.iter().filter_map(Value::as_str).collect()
+        });
+        let membership = VlanMembership {
+            pvid: flags.contains(&"PVID"),
+            untagged: flags.contains(&"Egress Untagged"),
+        };
+        vlans.extend((first..=last).map(|vid| (vid, membership)));
+    }
+    vlans
 }
 
 /// What `ip -json` says to `arguments`.
@@ -284,6 +313,11 @@ pub(crate) struct Fake {
     /// The kind of radios whose driver refuses a soft block, keeping its
     /// switches as they were.
     pub(crate) refusing_blocks: Option<rfkill::Kind>,
+    /// The bridges made with no default port VLAN, by index: the
+    /// reconciler's (`IFLA_BR_VLAN_DEFAULT_PVID` 0). Every other gives a
+    /// port that joins it VLAN 1 as its port VLAN, untagged, as the
+    /// kernel's default does.
+    pub(crate) unvlanned: BTreeSet<u32>,
 }
 
 /// An atomos machine's IPv4 configuration of a link the kernel makes: the
@@ -305,8 +339,23 @@ fn refused(what: &Action, errno: i32) -> Error {
     }
 }
 
+/// The flags a port has as it joins a bridge (`new_nbp`): it learns, every
+/// kind of frame floods to it, nothing else, and no bound on its groups.
+pub(crate) const JOINED: BridgePort = BridgePort {
+    learning: Some(true),
+    unicast_flood: Some(true),
+    multicast_flood: Some(true),
+    broadcast_flood: Some(true),
+    isolated: Some(false),
+    locked: Some(false),
+    mab: Some(false),
+    neighbour_suppression: Some(false),
+    multicast_groups_most: Some(0),
+    fast_leave: Some(false),
+};
+
 /// `EEXIST`, `ENODEV`, `EPERM`, `ENETDOWN`, `ESRCH`, `EADDRNOTAVAIL`,
-/// `ENOENT`, `EIO`.
+/// `ENOENT`, `EIO`, `EINVAL`, `EOPNOTSUPP`.
 const EEXIST: i32 = 17;
 const ENODEV: i32 = 19;
 const EPERM: i32 = 1;
@@ -315,6 +364,8 @@ const ESRCH: i32 = 3;
 const EADDRNOTAVAIL: i32 = 99;
 const ENOENT: i32 = 2;
 const EIO: i32 = 5;
+const EINVAL: i32 = 22;
+const EOPNOTSUPP: i32 = 95;
 
 impl Fake {
     /// A kernel with the loopback link, down, and these cards, down.
@@ -371,9 +422,13 @@ impl Fake {
         let (kind, parent) = match made {
             Made::Bond { mode } => (KernelKind::Bond { mode: Some(*mode) }, None),
             Made::Vlan { parent, id } => (KernelKind::Vlan { id: *id }, Some(*parent)),
-            Made::Bridge { vlan_filtering } => (
+            Made::Bridge {
+                vlan_filtering,
+                link_local_learning,
+            } => (
                 KernelKind::Bridge {
                     vlan_filtering: Some(*vlan_filtering),
+                    link_local_learning: Some(*link_local_learning),
                 },
                 None,
             ),
@@ -386,7 +441,10 @@ impl Fake {
         if parent.is_some_and(|parent| self.held.indexed(parent).is_none()) {
             return Err(refused(action, ENODEV));
         }
-        self.add(name, kind, parent);
+        let index = self.add(name, kind, parent);
+        if matches!(made, Made::Bridge { .. }) {
+            self.unvlanned.insert(index);
+        }
         Ok(())
     }
 
@@ -408,11 +466,146 @@ impl Fake {
             // A bond opens the card it takes (`bond_enslave`).
             opened = matches!(found.kind, KernelKind::Bond { .. });
         }
-        if let Some(link) = self.link_mut(link) {
-            link.master = master;
-            link.up |= opened;
+        let bridged = master
+            .and_then(|master| self.held.indexed(master))
+            .is_some_and(|master| matches!(master.kind, KernelKind::Bridge { .. }));
+        if let Some(found) = self.link_mut(link) {
+            found.master = master;
+            found.up |= opened;
+            // A port joins a bridge with the flags `new_nbp` gives it.
+            found.port = bridged.then_some(JOINED);
+        }
+        self.held.vlans.retain(|port| port.index != link);
+        // And with no VLAN where the bridge gives none -- the reconciler's
+        // --, VLAN 1 untagged as its port VLAN where it does.
+        if bridged && master.is_some_and(|master| !self.unvlanned.contains(&master)) {
+            self.held.vlans.push(PortVlans {
+                index: link,
+                vlans: BTreeMap::from([(
+                    1,
+                    VlanMembership {
+                        pvid: true,
+                        untagged: true,
+                    },
+                )]),
+            });
         }
         Ok(())
+    }
+
+    /// A bridge's options set -- its filtering by VLAN, its learning of
+    /// link-local sources --: refused of a link that is none.
+    fn filter(
+        &mut self,
+        action: &Action,
+        bridge: u32,
+        (filtering, learning): (bool, bool),
+    ) -> Result<(), Error> {
+        let found = self
+            .link_mut(bridge)
+            .ok_or_else(|| refused(action, ENODEV))?;
+        let KernelKind::Bridge {
+            vlan_filtering,
+            link_local_learning,
+        } = &mut found.kind
+        else {
+            return Err(refused(action, EOPNOTSUPP));
+        };
+        *vlan_filtering = Some(filtering);
+        *link_local_learning = Some(learning);
+        Ok(())
+    }
+
+    /// A port's flags set, each said: refused of a link that is no bridge's
+    /// port, and where a port would learn sources as locked without being
+    /// locked and learning (`br_setport`).
+    fn flag(&mut self, action: &Action, link: u32, flags: &BridgePort) -> Result<(), Error> {
+        let found = self.link_mut(link).ok_or_else(|| refused(action, ENODEV))?;
+        let Some(port) = &mut found.port else {
+            return Err(refused(action, EOPNOTSUPP));
+        };
+        let mut set = *port;
+        let take = |field: &mut Option<bool>, value: Option<bool>| {
+            if value.is_some() {
+                *field = value;
+            }
+        };
+        take(&mut set.learning, flags.learning);
+        take(&mut set.unicast_flood, flags.unicast_flood);
+        take(&mut set.multicast_flood, flags.multicast_flood);
+        take(&mut set.broadcast_flood, flags.broadcast_flood);
+        take(&mut set.isolated, flags.isolated);
+        take(&mut set.locked, flags.locked);
+        take(&mut set.mab, flags.mab);
+        take(&mut set.neighbour_suppression, flags.neighbour_suppression);
+        take(&mut set.fast_leave, flags.fast_leave);
+        if flags.multicast_groups_most.is_some() {
+            set.multicast_groups_most = flags.multicast_groups_most;
+        }
+        if set.mab == Some(true) && (set.locked != Some(true) || set.learning != Some(true)) {
+            return Err(refused(action, EINVAL));
+        }
+        *port = set;
+        Ok(())
+    }
+
+    /// VLANs of a port -- or of a bridge's own -- made as each says: one
+    /// that is the port VLAN takes that from any other. Refused of a link
+    /// that is no bridge's port, or no bridge for its own.
+    fn vlans(
+        &mut self,
+        action: &Action,
+        link: u32,
+        vlans: &BTreeMap<u16, VlanMembership>,
+        own: bool,
+    ) -> Result<(), Error> {
+        let found = self
+            .held
+            .indexed(link)
+            .ok_or_else(|| refused(action, ENODEV))?;
+        let fits = if own {
+            matches!(found.kind, KernelKind::Bridge { .. })
+        } else {
+            found.port.is_some()
+        };
+        if !fits {
+            return Err(refused(action, EOPNOTSUPP));
+        }
+        let mut table = self.held.vlans_of(link);
+        for (vid, membership) in vlans {
+            if membership.pvid {
+                for other in table.values_mut() {
+                    other.pvid = false;
+                }
+            }
+            table.insert(*vid, *membership);
+        }
+        self.tabled(link, table);
+        Ok(())
+    }
+
+    /// VLANs a port -- or a bridge's own -- is taken out of, in order: one
+    /// it is no member of refused (`ENOENT`), those before it taken.
+    fn unvlan(&mut self, action: &Action, link: u32, vids: &BTreeSet<u16>) -> Result<(), Error> {
+        let mut table = self.held.vlans_of(link);
+        let mut outcome = Ok(());
+        for vid in vids {
+            if table.remove(vid).is_none() {
+                outcome = Err(refused(action, ENOENT));
+                break;
+            }
+        }
+        self.tabled(link, table);
+        outcome
+    }
+
+    /// The VLANs of the link of `index` held as `table`.
+    fn tabled(&mut self, index: u32, table: BTreeMap<u16, VlanMembership>) {
+        self.held.vlans.retain(|port| port.index != index);
+        self.held.vlans.push(PortVlans {
+            index,
+            vlans: table,
+        });
     }
 
     fn add_address(&mut self, action: &Action, link: u32, local: Prefix) -> Result<(), Error> {
@@ -614,6 +807,18 @@ impl Fake {
             | Action::Offload { .. }
             | Action::Country(_)
             | Action::Radios { .. } => self.beside(action),
+            Action::Filter {
+                bridge,
+                vlan_filtering,
+                link_local_learning,
+            } => self.filter(
+                action,
+                bridge.index,
+                (*vlan_filtering, *link_local_learning),
+            ),
+            Action::Flag { link, flags } => self.flag(action, link.index, flags),
+            Action::Vlans { link, vlans, own } => self.vlans(action, link.index, vlans, *own),
+            Action::Unvlan { link, vids, .. } => self.unvlan(action, link.index, vids),
             Action::AddRoute(route, _) => self.add_route(action, *route, false),
             Action::ReplaceRoute(route, _) => self.add_route(action, *route, true),
             Action::DeleteRoute(route) => {
@@ -934,6 +1139,65 @@ pub(crate) fn kept_memfd(bytes: &[u8]) -> std::os::fd::OwnedFd {
     )
 }
 
+/// A journal that keeps each entry both as the journal's stream says it
+/// and by its message, as a test reads it.
+#[derive(Debug, Default)]
+pub(crate) struct Both {
+    /// As the stream says them.
+    pub(crate) text: Vec<u8>,
+    /// By their messages.
+    pub(crate) recording: Recording,
+}
+
+impl Journal for Both {
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.text.record(entry);
+        self.recording.record(entry);
+    }
+}
+
+/// The oracle of the service's journal (research section 4.12, roadmap
+/// M21.4; REQ-NET-851): every entry `recording` holds is an instance of a
+/// message of the image's one catalogue, and every field of its own is one
+/// of the service's [`FIELDS`], its value a name of a link, a number, or a
+/// word of a closed set -- never a sentence or a secret, whatever the entry
+/// is about (research section 4.12, amended 2026-12-30).
+pub(crate) fn catalogued(recording: &Recording) {
+    let phases = [
+        "create", "protect", "address", "up", "down", "route", "withdraw",
+    ];
+    let causes = [
+        "start", "outside", "retry", "verdict", "request", "profile", "expiry",
+    ];
+    for entry in &recording.entries {
+        let message = entry
+            .message
+            .unwrap_or_else(|| panic!("an entry of no message: {entry:?}"));
+        assert!(
+            atomos_journal::message::all().any(|(_, catalogued)| catalogued == message),
+            "{} is not in the catalogue",
+            message.name
+        );
+        for (field, value) in &entry.fields {
+            let held = match field.as_str() {
+                "ATOMOS_NETWORK" | "ATOMOS_LINK" | "ATOMOS_ENGINE" => {
+                    InterfaceName::try_from(value.clone()).is_ok()
+                }
+                "ATOMOS_UID" => value.parse::<u32>().is_ok(),
+                "ATOMOS_GENERATION" => value.parse::<u64>().is_ok(),
+                "ATOMOS_PHASE" => phases.contains(&value.as_str()),
+                "ATOMOS_CAUSE" => causes.contains(&value.as_str()),
+                _ => false,
+            };
+            assert!(
+                held && FIELDS.iter().any(|name| name.word() == field),
+                "{} says {field}={value}",
+                message.name
+            );
+        }
+    }
+}
+
 /// A link's name.
 pub(crate) fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
@@ -998,6 +1262,9 @@ fn links() -> Vec<Link> {
             "lab",
             LinkKind::Bridge {
                 vlan_filtering: true,
+                link_local_learning: true,
+                vlans: Vlans::default(),
+                ports: Vec::new(),
             },
             None,
         ),
@@ -1282,6 +1549,8 @@ pub(crate) struct Around {
     pub(crate) engines: Engines,
     pub(crate) _directory: tempfile::TempDir,
     pub(crate) socket: std::path::PathBuf,
+    /// Every entry the loop said, by its message, since the start.
+    pub(crate) recorded: Recording,
 }
 
 impl Around {
@@ -1305,6 +1574,7 @@ impl Around {
             engines: Engines::new(Box::new(Hosting::default()), []),
             _directory: directory,
             socket,
+            recorded: Recording::default(),
         }
     }
 
@@ -1321,7 +1591,7 @@ impl Around {
         waiting: Option<&mut dyn Waiting>,
         rounds: u64,
     ) -> (u8, String) {
-        let mut journal = Vec::new();
+        let mut journal = Both::default();
         let mut around = Surroundings {
             kernel,
             waiting: waiting.unwrap_or(&mut self.heard),
@@ -1339,7 +1609,9 @@ impl Around {
             &mut journal,
             Some(rounds),
         );
-        (code, String::from_utf8(journal).expect("words"))
+        catalogued(&journal.recording);
+        self.recorded.entries.extend(journal.recording.entries);
+        (code, String::from_utf8(journal.text).expect("words"))
     }
 
     /// A client of the socket.

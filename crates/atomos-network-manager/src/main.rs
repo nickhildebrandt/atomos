@@ -17,6 +17,7 @@
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::message::network_manager::NETWORK_MANAGER_START_REFUSED;
 use atomos_journal::notify::{Systemd, inherited};
 use atomos_network_manager::engine::{serve, slot};
 use atomos_network_manager::program::{Places, say};
@@ -47,11 +48,12 @@ fn main() -> ExitCode {
         .inspect_err(|error| {
             say(
                 &mut atomos_journal::Process,
-                Priority::Warning,
+                (Priority::Warning, &NETWORK_MANAGER_START_REFUSED),
                 format!(
                     "what systemd handed it could not be taken, and what it keeps is not known: {}",
                     atomos_error::said(error)
                 ),
+                &[],
             );
         })
         .ok();
@@ -61,11 +63,12 @@ fn main() -> ExitCode {
         _ => {
             say(
                 &mut atomos_journal::Process,
-                Priority::Error,
+                (Priority::Error, &NETWORK_MANAGER_START_REFUSED),
                 format!(
                     "it takes no argument but engine and --version, and was given {}",
                     arguments.join(" ")
                 ),
+                &[],
             );
             ExitCode::from(2)
         }

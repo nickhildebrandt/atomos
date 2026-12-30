@@ -15,7 +15,7 @@
 //! choice. A bond's or a macvlan link's mode is said in the plan's words,
 //! so that a mode the plan has no word for reads as unsaid.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::{Family, Prefix};
@@ -24,10 +24,10 @@ use netlink_packet_route::address::{
     AddressAttribute, AddressFlags, AddressHeaderFlags, AddressMessage,
 };
 use netlink_packet_route::link::{
-    AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags,
-    InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan,
-    InfoPortData, InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags,
-    LinkInfo, LinkMessage, MacVlanMode, State,
+    AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeBooleanOptionFlags, BridgeBooleanOptions,
+    BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags, InetDevConf, InfoBond, InfoBridge,
+    InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan,
+    InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkMessage, MacVlanMode, State,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -69,6 +69,13 @@ pub struct Observed {
     pub routes: Vec<KernelRoute>,
     /// Every routing rule, of both families.
     pub rules: Vec<ObservedRule>,
+    /// The VLANs of every bridge's port, and of each bridge itself, that is
+    /// a member of any: what the bridge family's dump says
+    /// ([`bridge_vlans`], [`port_vlans`]), each link once -- the dump says
+    /// a port twice whose driver answers it as well (its own
+    /// `ndo_bridge_getlink`), and its reader keeps the VLANs the bridge's
+    /// message says. A port that is a member of none is not said.
+    pub vlans: Vec<PortVlans>,
 }
 
 impl Observed {
@@ -82,6 +89,16 @@ impl Observed {
     #[must_use]
     pub fn indexed(&self, index: u32) -> Option<&KernelLink> {
         self.links.iter().find(|link| link.index == index)
+    }
+
+    /// The VLANs the link of this index is a member of, as a bridge's port
+    /// or as a bridge itself: none where the dump said it of none.
+    #[must_use]
+    pub fn vlans_of(&self, index: u32) -> BTreeMap<u16, VlanMembership> {
+        self.vlans
+            .iter()
+            .find(|port| port.index == index)
+            .map_or_else(BTreeMap::new, |port| port.vlans.clone())
     }
 }
 
@@ -322,6 +339,51 @@ impl BridgePort {
     }
 }
 
+/// The request that makes the bridge of index `index` filter its ports'
+/// frames by VLAN, or not (`vlan_filtering`), and learns the source of a
+/// link-local frame, or not (`link_local_learning`), leaving the rest as it
+/// is: `RTM_NEWLINK` of an existing link with its kind and
+/// [`bridge_options`], as `ip link set ... type bridge vlan_filtering ...
+/// no_linklocal_learn ...` asks it -- `RTM_SETLINK` does not read a link's
+/// information. Sent without `NLM_F_CREATE`.
+#[must_use]
+pub fn set_bridge(
+    index: u32,
+    vlan_filtering: bool,
+    link_local_learning: bool,
+) -> RouteNetlinkMessage {
+    let mut message = LinkMessage::default();
+    message.header.index = index;
+    message.attributes.push(LinkAttribute::LinkInfo(vec![
+        LinkInfo::Kind(InfoKind::Bridge),
+        LinkInfo::Data(InfoData::Bridge(bridge_options(
+            vlan_filtering,
+            link_local_learning,
+        ))),
+    ]));
+    RouteNetlinkMessage::NewLink(message)
+}
+
+/// A bridge's options the reconciler writes, as its data says them:
+/// `IFLA_BR_VLAN_FILTERING`, and `IFLA_BR_MULTI_BOOLOPT` with
+/// `BR_BOOLOPT_NO_LL_LEARN` alone in its mask -- every other boolean option
+/// left as it is.
+#[must_use]
+pub fn bridge_options(vlan_filtering: bool, link_local_learning: bool) -> Vec<InfoBridge> {
+    let no_learning = BridgeBooleanOptionFlags::NoLinkLocalLearn;
+    vec![
+        InfoBridge::VlanFiltering(vlan_filtering),
+        InfoBridge::MultiBoolOpt(BridgeBooleanOptions {
+            value: if link_local_learning {
+                BridgeBooleanOptionFlags::empty()
+            } else {
+                no_learning
+            },
+            mask: no_learning,
+        }),
+    ]
+}
+
 /// The request that sets the flags `port` says of the bridge port of
 /// index `index`, leaving the rest as they are: `RTM_NEWLINK` of an
 /// existing link with its port's data (`IFLA_INFO_SLAVE_DATA`), as `ip
@@ -468,28 +530,33 @@ pub fn port_vlans(message: &LinkMessage) -> Result<Option<PortVlans>, Malformed>
 }
 
 /// The request that makes the link of index `index` -- a bridge's port, or
-/// the bridge itself, where `own` -- a member of the VLAN `vid` as
-/// `membership` says (`RTM_SETLINK` of the bridge family with
-/// `IFLA_BRIDGE_VLAN_INFO`, as `bridge vlan add` asks it); a member already
-/// is made one as said.
+/// the bridge itself, where `own` -- a member of each VLAN of `vlans` as it
+/// says (`RTM_SETLINK` of the bridge family with one
+/// `IFLA_BRIDGE_VLAN_INFO` a VLAN, as `bridge vlan add` asks each); a
+/// member already is made one as said. The kernel takes them in order, and
+/// one it refuses leaves those before it taken (`br_afspec`).
 #[must_use]
-pub fn add_vlan(
+pub fn add_vlans(
     index: u32,
-    vid: u16,
-    membership: VlanMembership,
+    vlans: &BTreeMap<u16, VlanMembership>,
     own: bool,
 ) -> RouteNetlinkMessage {
-    let mut flags = BridgeVlanInfoFlags::empty();
-    flags.set(BridgeVlanInfoFlags::Pvid, membership.pvid);
-    flags.set(BridgeVlanInfoFlags::Untagged, membership.untagged);
-    RouteNetlinkMessage::SetLink(vlan_message(index, vid, flags, own))
+    let infos = vlans.iter().map(|(vid, membership)| {
+        let mut flags = BridgeVlanInfoFlags::empty();
+        flags.set(BridgeVlanInfoFlags::Pvid, membership.pvid);
+        flags.set(BridgeVlanInfoFlags::Untagged, membership.untagged);
+        (*vid, flags)
+    });
+    RouteNetlinkMessage::SetLink(vlan_message(index, infos, own))
 }
 
-/// The request that takes the link of index `index` out of the VLAN `vid`
-/// (`RTM_DELLINK` of the bridge family, as `bridge vlan del` asks it).
+/// The request that takes the link of index `index` out of each VLAN of
+/// `vids` (`RTM_DELLINK` of the bridge family, one `IFLA_BRIDGE_VLAN_INFO`
+/// a VLAN, as `bridge vlan del` asks each).
 #[must_use]
-pub fn remove_vlan(index: u32, vid: u16, own: bool) -> RouteNetlinkMessage {
-    RouteNetlinkMessage::DelLink(vlan_message(index, vid, BridgeVlanInfoFlags::empty(), own))
+pub fn remove_vlans(index: u32, vids: &BTreeSet<u16>, own: bool) -> RouteNetlinkMessage {
+    let infos = vids.iter().map(|vid| (*vid, BridgeVlanInfoFlags::empty()));
+    RouteNetlinkMessage::DelLink(vlan_message(index, infos, own))
 }
 
 /// The request that makes the link `name`, a VXLAN device of network
@@ -528,10 +595,15 @@ pub fn remove_link(name: &str) -> RouteNetlinkMessage {
     RouteNetlinkMessage::DelLink(message)
 }
 
-/// A link message of the bridge family about one VLAN of a link: to the
-/// bridge's own VLANs where `own` (`BRIDGE_FLAGS_SELF`), else the port's,
-/// which its bridge keeps (`BRIDGE_FLAGS_MASTER`, the kernel's default).
-fn vlan_message(index: u32, vid: u16, flags: BridgeVlanInfoFlags, own: bool) -> LinkMessage {
+/// A link message of the bridge family about VLANs of a link, each with
+/// its flags: to the bridge's own VLANs where `own` (`BRIDGE_FLAGS_SELF`),
+/// else the port's, which its bridge keeps (`BRIDGE_FLAGS_MASTER`, the
+/// kernel's default).
+fn vlan_message(
+    index: u32,
+    infos: impl Iterator<Item = (u16, BridgeVlanInfoFlags)>,
+    own: bool,
+) -> LinkMessage {
     let mut message = LinkMessage::default();
     message.header.interface_family = AddressFamily::Bridge;
     message.header.index = index;
@@ -539,7 +611,7 @@ fn vlan_message(index: u32, vid: u16, flags: BridgeVlanInfoFlags, own: bool) -> 
     if own {
         specs.push(AfSpecBridge::Flags(BridgeFlag::LowerDev));
     }
-    specs.push(AfSpecBridge::VlanInfo(BridgeVlanInfo { flags, vid }));
+    specs.extend(infos.map(|(vid, flags)| AfSpecBridge::VlanInfo(BridgeVlanInfo { flags, vid })));
     message.attributes.push(LinkAttribute::AfSpecBridge(specs));
     message
 }
@@ -674,6 +746,9 @@ pub enum KernelKind {
     Bridge {
         /// Whether it filters by VLAN.
         vlan_filtering: Option<bool>,
+        /// Whether it learns the source of a link-local frame
+        /// (`01:80:c2:00:00:0X`): `BR_BOOLOPT_NO_LL_LEARN` off.
+        link_local_learning: Option<bool>,
     },
     /// A dummy link.
     Dummy,
@@ -923,9 +998,14 @@ pub fn link_in(message: &RouteNetlinkMessage) -> Option<KernelLink> {
     }
 }
 
-/// A link: every link the kernel has, named.
+/// A link: every link the kernel has, named. A message of the bridge
+/// family is none: it says a port's VLANs ([`port_vlans`]), and nothing of
+/// the link's kind, which a link's own message says.
 #[must_use]
 pub fn link(message: &LinkMessage) -> Option<KernelLink> {
+    if message.header.interface_family == AddressFamily::Bridge {
+        return None;
+    }
     let mut name = None;
     let mut master = None;
     let mut parent = None;
@@ -1037,15 +1117,32 @@ fn kind_of(infos: &[LinkInfo]) -> KernelKind {
                 _ => 0,
             },
         },
-        (Some(InfoKind::Bridge), data) => KernelKind::Bridge {
-            vlan_filtering: match data {
-                Some(InfoData::Bridge(bridge)) => bridge.iter().find_map(|info| match info {
+        (Some(InfoKind::Bridge), data) => {
+            let bridge = match data {
+                Some(InfoData::Bridge(bridge)) => bridge.as_slice(),
+                _ => &[],
+            };
+            KernelKind::Bridge {
+                vlan_filtering: bridge.iter().find_map(|info| match info {
                     InfoBridge::VlanFiltering(filtering) => Some(*filtering),
                     _ => None,
                 }),
-                _ => None,
-            },
-        },
+                link_local_learning: bridge.iter().find_map(|info| match info {
+                    InfoBridge::MultiBoolOpt(options)
+                        if options
+                            .mask
+                            .contains(BridgeBooleanOptionFlags::NoLinkLocalLearn) =>
+                    {
+                        Some(
+                            !options
+                                .value
+                                .contains(BridgeBooleanOptionFlags::NoLinkLocalLearn),
+                        )
+                    }
+                    _ => None,
+                }),
+            }
+        }
         (Some(InfoKind::Dummy), _) => KernelKind::Dummy,
         (Some(InfoKind::MacVlan), data) => KernelKind::Macvlan {
             mode: match data {

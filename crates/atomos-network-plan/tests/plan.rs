@@ -9,13 +9,17 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_ip_address::Family;
 use atomos_network_plan::{
     Address, Addressing, Authentication, BondMode, Country, Error, InterfaceName, Link, LinkKind,
-    MacvlanMode, Network, Peer, Place, Plan, Renewal, Route, Rule, SecretReference, Session, Span,
-    Veto, VlanId, VrrpGroup, WORLD, WayOut, Wlan, Work, read,
+    MacvlanMode, Network, Peer, Place, Plan, Port, PortFlag, Renewal, Route, Rule, SecretReference,
+    Session, Span, Veto, VlanId, Vlans, VrrpGroup, WORLD, WayOut, Wlan, Work, read,
 };
 use proptest::prelude::{any, proptest};
 
 fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
+}
+
+fn vlan(id: u16) -> VlanId {
+    VlanId::try_from(id).expect("a VLAN id")
 }
 
 fn entry(text: &str) -> SecretReference {
@@ -84,6 +88,20 @@ fn links() -> Vec<Link> {
             "lab",
             LinkKind::Bridge {
                 vlan_filtering: true,
+                link_local_learning: false,
+                vlans: Vlans {
+                    untagged: None,
+                    tagged: vec![vlan(30)],
+                },
+                ports: vec![Port {
+                    link: name("lab_port"),
+                    vlans: Vlans {
+                        untagged: Some(vlan(30)),
+                        tagged: vec![vlan(31)],
+                    },
+                    on: [PortFlag::Learning, PortFlag::Isolated].into(),
+                    multicast_groups_most: 64,
+                }],
             },
         ),
         port,
@@ -490,6 +508,201 @@ fn a_member_of_the_wrong_kind_or_of_no_bond_or_bridge_is_refused() {
         }
         read(plan.json().as_bytes()).expect("a bridge's port");
     }
+}
+
+/// The gateway's plan refused for what `change` does to its bridge `lab`:
+/// whether it filters by VLAN, its own VLANs and its ports.
+fn bridge_refused(change: impl FnOnce(&mut bool, &mut Vlans, &mut Vec<Port>)) -> String {
+    refused(|plan| {
+        let LinkKind::Bridge {
+            vlan_filtering,
+            vlans,
+            ports,
+            ..
+        } = &mut plan.links[8].kind
+        else {
+            panic!("the gateway's ninth link is its bridge");
+        };
+        change(vlan_filtering, vlans, ports);
+    })
+}
+
+#[test]
+fn a_bridge_s_port_is_one_of_its_members_and_set_once() {
+    // Requirement: the reconciler writes each port of a bridge before it is
+    // up (research section 4.9, T3): a port the plan sets is a member of
+    // that bridge, set once. Technique: partition (a member, a link of no
+    // master, a link of another master, one undeclared, one twice);
+    // oracle: research section 4.5.
+    assert_eq!(
+        bridge_refused(|_, _, ports| ports[0].link = name("cable")),
+        "the bridge lab names cable, which is a link that is not its member: it has to be a \
+         member of the bridge, whose master it is"
+    );
+    assert_eq!(
+        bridge_refused(|_, _, ports| ports[0].link = name("lan_a")),
+        "the bridge lab names lan_a, which is a link that is not its member: it has to be a \
+         member of the bridge, whose master it is"
+    );
+    assert_eq!(
+        bridge_refused(|_, _, ports| ports[0].link = name("nowhere")),
+        "the bridge lab names nowhere, which the network plan does not declare"
+    );
+    assert_eq!(
+        bridge_refused(|_, _, ports| ports.push(ports[0].clone())),
+        "the network plan declares the port lab_port of the bridge lab twice"
+    );
+    // A member the plan sets nothing of is a port as it joined.
+    let mut plan = gateway();
+    if let LinkKind::Bridge { ports, .. } = &mut plan.links[8].kind {
+        ports.clear();
+    }
+    assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
+    assert_eq!(
+        Port::joined(name("lab_port")).on,
+        [
+            PortFlag::Learning,
+            PortFlag::UnicastFlood,
+            PortFlag::MulticastFlood,
+            PortFlag::BroadcastFlood
+        ]
+        .into()
+    );
+}
+
+#[test]
+fn a_port_s_vlans_are_said_untagged_first_then_tagged_in_order() {
+    // Requirement: IEEE 802.1Q -- a port's VLANs are its one port VLAN id,
+    // untagged, and those it carries tagged; the reconciler's departures
+    // say them so. Technique: partition (none, untagged alone, tagged
+    // alone, both); oracle: the words of `Vlans`'s documentation.
+    let said = |untagged: Option<u16>, tagged: &[u16]| {
+        Vlans {
+            untagged: untagged.map(vlan),
+            tagged: tagged.iter().copied().map(vlan).collect(),
+        }
+        .to_string()
+    };
+    assert_eq!(said(None, &[]), "no VLAN");
+    assert_eq!(said(Some(30), &[]), "30 untagged");
+    assert_eq!(said(None, &[10, 20]), "10, 20 tagged");
+    assert_eq!(said(Some(30), &[10]), "30 untagged and 10 tagged");
+}
+
+#[test]
+fn a_port_s_vlans_are_each_once_untagged_or_tagged_and_only_where_the_bridge_filters() {
+    // Requirement: IEEE 802.1Q -- a port has one port VLAN id, untagged,
+    // and carries each VLAN once, tagged or untagged; a bridge that does
+    // not filter by VLAN keeps no table to write. Technique: partition and
+    // boundary (no VLAN on a bridge without filtering, one VLAN on it);
+    // oracle: IEEE 802.1Q, the kernel's `br_vlan_add`.
+    assert_eq!(
+        bridge_refused(|_, _, ports| ports[0].vlans.tagged.push(vlan(30))),
+        "the port lab_port of the bridge lab: a VLAN is untagged or tagged on a port, never both"
+    );
+    assert_eq!(
+        bridge_refused(|_, _, ports| ports[0].vlans.tagged.push(vlan(31))),
+        "the network plan declares the VLAN 31 of the port lab_port of the bridge lab twice"
+    );
+    assert_eq!(
+        bridge_refused(|_, vlans, _| vlans.tagged.push(vlan(30))),
+        "the network plan declares the VLAN 30 of the bridge lab twice"
+    );
+    assert_eq!(
+        bridge_refused(|_, vlans, _| vlans.untagged = Some(vlan(30))),
+        "the bridge lab: a VLAN is untagged or tagged on a port, never both"
+    );
+    assert_eq!(
+        bridge_refused(|filtering, vlans, ports| {
+            *filtering = false;
+            *vlans = Vlans::default();
+            ports[0].vlans.tagged.clear();
+        }),
+        "the port lab_port of the bridge lab: a bridge that does not filter by VLAN keeps no \
+         VLANs of a port"
+    );
+    assert_eq!(
+        bridge_refused(|filtering, _, ports| {
+            *filtering = false;
+            ports[0].vlans = Vlans::default();
+        }),
+        "the bridge lab: a bridge that does not filter by VLAN keeps no VLANs of a port"
+    );
+    // Without filtering and without VLANs: a plan.
+    let mut plan = gateway();
+    if let LinkKind::Bridge {
+        vlan_filtering,
+        vlans,
+        ports,
+        ..
+    } = &mut plan.links[8].kind
+    {
+        *vlan_filtering = false;
+        *vlans = Vlans::default();
+        ports[0].vlans = Vlans::default();
+    }
+    assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
+    assert_eq!(Vlans::default().to_string(), "no VLAN");
+    assert_eq!(
+        Vlans {
+            untagged: Some(vlan(30)),
+            tagged: vec![vlan(31), vlan(40)],
+        }
+        .to_string(),
+        "30 untagged and 31, 40 tagged"
+    );
+    assert_eq!(
+        Vlans {
+            untagged: None,
+            tagged: vec![vlan(31)],
+        }
+        .to_string(),
+        "31 tagged"
+    );
+}
+
+#[test]
+fn a_port_learns_sources_as_locked_only_where_it_is_locked_and_learns() {
+    // Requirement: the kernel refuses `mab` on a port that is not locked or
+    // does not learn (`br_setport`); the plan is refused before anything is
+    // written. Technique: combinatorial over locked and learning with mab
+    // on; oracle: the kernel's `br_setport`.
+    let why = "the port lab_port of the bridge lab: a port that learns sources as locked (mab) \
+               is locked, and learns";
+    for (locked, learning) in [(false, false), (true, false), (false, true), (true, true)] {
+        let mut plan = gateway();
+        if let LinkKind::Bridge { ports, .. } = &mut plan.links[8].kind {
+            let on = &mut ports[0].on;
+            on.insert(PortFlag::Mab);
+            if locked {
+                on.insert(PortFlag::Locked);
+            }
+            if !learning {
+                on.remove(&PortFlag::Learning);
+            }
+        }
+        let read_back = read(plan.json().as_bytes());
+        if locked && learning {
+            assert_eq!(read_back.expect("a plan"), plan);
+        } else {
+            assert_eq!(read_back.expect_err("refused").to_string(), why);
+        }
+    }
+    assert_eq!(
+        PortFlag::ALL.map(PortFlag::word),
+        [
+            "learning",
+            "flood",
+            "mcast_flood",
+            "bcast_flood",
+            "isolated",
+            "locked",
+            "mab",
+            "neigh_suppress",
+            "fastleave"
+        ]
+    );
+    assert_eq!(PortFlag::Isolated.to_string(), "isolated");
 }
 
 #[test]
@@ -910,6 +1123,8 @@ proptest! {
         id in 1u8..,
         vlan in 1u16..=4094,
         suppress in 0u8..=128,
+        groups in any::<u32>(),
+        learning in any::<bool>(),
     ) {
         let mut plan = gateway();
         if let Some(way_out) = &mut plan.networks[3].way_out {
@@ -922,6 +1137,15 @@ proptest! {
             id: VlanId::try_from(vlan).expect("an id"),
         };
         plan.rules[0].suppress_prefix_length = Some(suppress);
+        if let LinkKind::Bridge {
+            ports,
+            link_local_learning,
+            ..
+        } = &mut plan.links[8].kind
+        {
+            ports[0].multicast_groups_most = groups;
+            *link_local_learning = learning;
+        }
         assert_eq!(read(plan.json().as_bytes()).expect("a plan"), plan);
     }
 }
@@ -971,6 +1195,9 @@ fn a_vlan_on_a_bond_in_a_bridge_is_made_as_the_kernel_needs_it() {
             "bridge",
             LinkKind::Bridge {
                 vlan_filtering: false,
+                link_local_learning: true,
+                vlans: Vlans::default(),
+                ports: Vec::new(),
             },
         ),
     ]);
