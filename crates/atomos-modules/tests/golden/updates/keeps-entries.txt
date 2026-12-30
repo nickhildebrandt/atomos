@@ -1107,6 +1107,7 @@ KillSignal=SIGKILL
 User=root
 Group=root
 PrivatePIDs=yes
+LoadCredential=kernel-command-line:/proc/cmdline
 RuntimeDirectory=atomos-update-hardware
 RuntimeDirectoryPreserve=yes
 

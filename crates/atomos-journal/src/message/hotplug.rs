@@ -96,8 +96,8 @@ messages! {
         name: "usb-kernel-release-unknown",
         subject: "The running kernel's release is not known",
         explanation: "The service finds the kernel's modules and their tables by the \
-                      running kernel's release, which the kernel says in \
-                      /proc/sys/kernel/osrelease, and it could not be read or says none. \
+                      running kernel's release, which the kernel answers by uname(2), and it \
+                      answered none, or one that names no directory. \
                       No driver is loaded for a device plugged in, and the service ends.",
         remedy: "Nothing on the machine mends it: the release is the running kernel's own \
                  word. Report it as a defect of the machine's, with the entry.",
