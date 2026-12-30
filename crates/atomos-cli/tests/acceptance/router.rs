@@ -9,9 +9,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Network};
-use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, failing, plain,
-};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported};
@@ -23,7 +21,10 @@ use super::prober::the_prober_built;
 use super::projects::with_its_vault;
 use super::vaulted::PASSPHRASE;
 use super::vm::assembled;
-use crate::common::fixtures::{PRIVATE_CARDS, UPLINK_CARD, wired_router_settings};
+use crate::common::fixtures::{
+    PRIVATE_CARDS, UPLINK_CARD, unlocked_by_a_passphrase, wired_router_settings,
+    with_no_machine_sealed,
+};
 
 /// The name of the router's test of its own that has the first card of its
 /// bond plugged in again ([`card_returned_asked`]).
@@ -72,22 +73,19 @@ pub(crate) fn the_router_s_project(router_at: &Path) -> (PathBuf, PathBuf) {
 }
 
 /// [`the_router_s_project`], its router opening its vault by a passphrase
-/// asked on its console (Q-115) where its hypervisor hands it none: the
-/// fixture copied into `router_at` with that one line changed first.
+/// asked on its console (Q-115) where its TPM opens it otherwise: the
+/// fixture copied into `router_at` with the router's way changed first, and
+/// what the TPM's way raises acknowledged no more
+/// ([`unlocked_by_a_passphrase`], [`with_no_machine_sealed`]).
 pub(crate) fn the_router_s_project_asking(router_at: &Path) -> (PathBuf, PathBuf) {
     let fixture = router_at.join("asking");
     std::fs::create_dir_all(&fixture).expect("a directory for the fixture");
     for file in WIRED_FILES {
         let text = std::fs::read_to_string(Path::new(WIRED).join(file)).expect("the fixture");
-        let text = if file == "router.atomos.yaml" {
-            let asking = text.replace("  unlock: hypervisor\n", "  unlock: passphrase\n");
-            assert_ne!(
-                asking, text,
-                "the router's vault is handed by its hypervisor"
-            );
-            asking
-        } else {
-            text
+        let text = match file {
+            "router.atomos.yaml" => unlocked_by_a_passphrase(&text),
+            atomos_config::project::FILE => with_no_machine_sealed(&text),
+            _ => text,
         };
         std::fs::write(fixture.join(file), text).expect("the fixture, copied");
     }
@@ -169,7 +167,8 @@ pub(crate) fn router_building(router_at: &Path, project: &Path, settings: &Path)
 /// router's project and settings [`the_router_s_project`]'s. The router
 /// asks a card of its bond plugged in again by a test of its own
 /// ([`card_returned_asked`]). The router's file, and its own vault and
-/// passphrase ([`machine_own`]): its hypervisor is handed the passphrase.
+/// passphrase ([`machine_own`]): the passphrase gives the unlock key the
+/// test's stand-in for atomos Setup seals to its TPM ([`setup_credential`]).
 pub(crate) fn router_client_and_world_built(
     router_at: &Path,
     client_at: &Path,
@@ -247,8 +246,9 @@ pub(crate) fn router_client_and_world_built_as(
 
 /// The router built in `router_at` and the prober in `world_at`, at once,
 /// as [`router_client_and_world_built`] builds them, and no client: the
-/// router's file, and its own vault and passphrase ([`machine_own`]): its
-/// hypervisor is handed the passphrase.
+/// router's file, and its own vault and passphrase ([`machine_own`]): what
+/// gives the unlock key the test's stand-in for atomos Setup seals to its
+/// TPM.
 pub(crate) fn router_and_world_built(
     router_at: &Path,
     world_at: &Path,
@@ -270,7 +270,9 @@ pub(crate) fn router_and_world_built(
 /// (`atomos_testkit::qemu::Machines`).
 pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
 
-/// The router of `at`, opened by `own`, its way out on `way_out` and its
+/// The router of `at`, its vault sealed to its TPM at its first start by the
+/// test's stand-in for atomos Setup with the unlock key its own passphrase
+/// `own` gives, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
 /// (docs/boot/testd.md): started in its own directory, on what its image
@@ -291,16 +293,12 @@ pub(crate) fn the_router(
                 card(PRIVATE_CARDS[0], None, wire(at, 0, true)),
                 card(PRIVATE_CARDS[1], None, wire(at, 1, true)),
             ],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: [
-                credential("atomos.vault", own),
-                setup_credential(at, vault, own),
-            ]
-            .into_iter()
-            .chain(failing(failing_where_it_boots))
-            .collect(),
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120).
+            credentials: std::iter::once(setup_credential(at, vault, own))
+                .chain(failing(failing_where_it_boots))
+                .collect(),
             ports: vec![asked(at)],
             ..described(at)
         },

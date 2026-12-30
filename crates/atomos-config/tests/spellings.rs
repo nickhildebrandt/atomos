@@ -447,9 +447,9 @@ fn physical_access_is_no_key_and_its_decision_is_said_whatever_is_written() {
 }
 
 /// Verifies: REQ-VAULT-357, REQ-CONFIG-84. Technique: decision-table over
-/// the way `vault.unlock` names (`tpm`, `passphrase`, `hypervisor`), a
-/// machine's `vault.pin` absent or written, and its `physical_access` in the
-/// project absent or written: twelve rules. Oracle: D-20261230-0009 (the
+/// the way `vault.unlock` names (`tpm`, `passphrase`), a machine's
+/// `vault.pin` absent or written, and its `physical_access` in the project
+/// absent or written: eight rules. Oracle: D-20261230-0009 (the
 /// owner, 2026-12-30: no machine has a start PIN, and no setting makes a
 /// start ask for one) and D-20261230-0026 (the coordinator: `physical_access`
 /// goes whole with it), written into decision 0080. Whatever way a machine
@@ -463,7 +463,7 @@ fn no_way_of_opening_a_vault_takes_a_start_pin_or_a_physical_access() {
                            - name: evidence\n    instances: one\n";
     const PIN: &str = "vault.pin is no key any more";
     const PHYSICAL: &str = "physical_access is no key any more";
-    for way in ["tpm", "passphrase", "hypervisor"] {
+    for way in ["tpm", "passphrase"] {
         for pin in [false, true] {
             for physical in [false, true] {
                 let project = format!(

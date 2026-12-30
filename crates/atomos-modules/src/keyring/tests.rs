@@ -44,7 +44,7 @@ const POOLED: &str = "vault:\n  unlock: passphrase\npools:\n  - name: data\n    
 
 /// The ways a vault opens at boot, which the keyring's units are written
 /// for: every way (decision 0258).
-const AT_BOOT: [Unlock; 3] = [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm];
+const AT_BOOT: [Unlock; 2] = [Unlock::Passphrase, Unlock::Tpm];
 
 /// The layout the tests' machine types its passphrase in.
 const LAYOUT: &str = "de";
@@ -237,8 +237,7 @@ enum Pool {
 fn ordered_and_granted(unit: &str, way: Unlock) {
     // Nothing the network is up by waits for it (decision 0152 §7):
     // ordered before the agent that would stop the console's, where it
-    // asks a person there, and before nothing at all where the
-    // hypervisor hands the passphrase over.
+    // asks a person there.
     // A vault that does not open stops nothing else; the keyring's end
     // is said, by the unit it starts as it fails, and nothing else
     // (the coordinator's ruling on speed-r15 D-1 (a), 2026-12-31).
@@ -271,10 +270,6 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
             vec!["Before=systemd-ask-password-wall.service"],
             vec!["After=dbus.service systemd-tmpfiles-setup.service keyboard-setup.service"],
         ),
-        Unlock::Hypervisor => (
-            Vec::new(),
-            vec!["After=dbus.service systemd-tmpfiles-setup.service"],
-        ),
     };
     assert_eq!(set(unit, "Before"), before, "{unit}");
     assert_eq!(set(unit, "After"), after, "{unit}");
@@ -282,7 +277,7 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
     // which the target reached once it runs wants (REQ-VAULT-117).
     let wants = match way {
         Unlock::Passphrase => "Wants=systemd-tmpfiles-setup.service keyboard-setup.service",
-        Unlock::Tpm | Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
+        Unlock::Tpm => "Wants=systemd-tmpfiles-setup.service",
     };
     assert_eq!(set(unit, "Wants"), [wants], "{unit}");
     assert_eq!(
@@ -294,7 +289,7 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
     // with no device, for the others.
     let devices: Vec<&str> = match way {
         Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
-        Unlock::Hypervisor | Unlock::Passphrase => Vec::new(),
+        Unlock::Passphrase => Vec::new(),
     };
     assert_eq!(set(unit, "DeviceAllow"), devices, "{unit}");
     assert_eq!(
@@ -314,8 +309,7 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
 /// not to, with no fallback and no retry; Q-499 -- a vault that does not
 /// open stops nothing but what needs it, its cause on the console;
 /// decision 0152 §7 -- it stands in the trust layer and nothing the
-/// network is up by waits for it; Q-120 -- a hypervisor's passphrase is
-/// imported as a credential; and it stops before the system bus its
+/// network is up by waits for it; and it stops before the system bus its
 /// secret agent talks over (the owner, 2026-12-23 07:20: no retry loop on
 /// the bus). Technique: equivalence partitioning over the ways a vault
 /// opens at boot, each unit rendered through the unit module and read
@@ -377,24 +371,18 @@ fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
         assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
         assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
         ordered_and_granted(&unit, way);
-        // The hypervisor's credential for the one way, the password
-        // agents' directory for the other, and neither for the rest.
-        assert_eq!(
-            holds(&unit, "ImportCredential=atomos.vault"),
-            way == Unlock::Hypervisor,
-            "{unit}"
-        );
+        // The password agents' directory where a person is asked.
         assert_eq!(
             holds(&unit, "BindPaths=/run/systemd/ask-password"),
             way == Unlock::Passphrase,
             "{unit}"
         );
-        // A person's, or the wait for readiness, as the unit had it
-        // before (decision 0031); the TPM's a minute, a TPM that does not
-        // answer holding `sysinit.target` up no longer.
+        // A person's, as the unit had it before (decision 0031); the
+        // TPM's a minute, a TPM that does not answer holding
+        // `sysinit.target` up no longer.
         let patience = match way {
             Unlock::Tpm => "TimeoutStartSec=1min",
-            Unlock::Hypervisor | Unlock::Passphrase => "TimeoutStartSec=infinity",
+            Unlock::Passphrase => "TimeoutStartSec=infinity",
         };
         assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
         // Without default dependencies, what they would say of shutdown.
@@ -403,7 +391,6 @@ fn the_keyring_opens_the_vault_the_one_way_its_unit_names() {
             way == Unlock::Tpm,
             "{unit}"
         );
-        assert!(set(&unit, "ImportCredential").len() <= 1, "{unit}");
         // The TPM's: nothing of `/run` it writes, the image's signed
         // PCR policy shown to read, which the early unit opens the seal
         // by and the keyring holds one to, to say why it was handed
@@ -688,7 +675,7 @@ fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_fo
         // which the target reached once it runs wants (roadmap M4.60).
         let wants = match way {
             Unlock::Passphrase => "Wants=systemd-tmpfiles-setup.service keyboard-setup.service",
-            Unlock::Tpm | Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
+            Unlock::Tpm => "Wants=systemd-tmpfiles-setup.service",
         };
         assert_eq!(set(&unit, "Wants"), [wants], "{unit}");
         assert!(set(&unit, "Requires").is_empty(), "{unit}");
@@ -702,7 +689,6 @@ fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_fo
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
                      systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service"
             }
-            Unlock::Hypervisor => "After=dbus.service systemd-tmpfiles-setup.service",
             Unlock::Passphrase => {
                 "After=dbus.service systemd-tmpfiles-setup.service keyboard-setup.service"
             }
@@ -719,7 +705,7 @@ fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_fo
         );
         let shown = match way {
             Unlock::Passphrase => vec!["BindPaths=/run/systemd/ask-password"],
-            Unlock::Hypervisor | Unlock::Tpm => vec![],
+            Unlock::Tpm => vec![],
         };
         assert_eq!(set(&unit, "BindPaths"), shown, "{unit}");
         // The unlock key the early unit opened the vault with, taken
@@ -1081,7 +1067,7 @@ fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
         // it opens; a `/dev` of its own otherwise.
         let devices: Vec<&str> = match way {
             Unlock::Tpm => vec!["DeviceAllow=/dev/tpmrm0 rw"],
-            Unlock::Hypervisor | Unlock::Passphrase => vec![],
+            Unlock::Passphrase => vec![],
         };
         assert_eq!(set(&unit, "DeviceAllow"), devices, "{unit}");
         assert_eq!(
@@ -1095,22 +1081,15 @@ fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
         assert!(set(&unit, "ProtectProc").is_empty(), "{unit}");
         assert_eq!(set(&unit, "ProcSubset"), ["ProcSubset=pid"], "{unit}");
         assert!(!holds(&unit, "PrivatePIDs=yes"), "{unit}");
-        // The hypervisor's credential for the one way, with a time limit;
-        // a person, who may be a while, for the other.
-        assert_eq!(
-            holds(&unit, "ImportCredential=atomos.vault"),
-            way == Unlock::Hypervisor,
-            "{unit}"
-        );
+        // A person, who may be a while, for the passphrase.
         assert_eq!(
             holds(&unit, "BindPaths=/run/systemd/ask-password"),
             way == Unlock::Passphrase,
             "{unit}"
         );
-        // No person for the hypervisor's or the TPM's: the start has a
-        // minute.
+        // No person for the TPM's: the start has a minute.
         let patience = match way {
-            Unlock::Hypervisor | Unlock::Tpm => "TimeoutStartSec=1min",
+            Unlock::Tpm => "TimeoutStartSec=1min",
             Unlock::Passphrase => "TimeoutStartSec=infinity",
         };
         assert_eq!(set(&unit, "TimeoutStartSec"), [patience], "{unit}");
@@ -1129,11 +1108,6 @@ fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
                      systemd-pcrmachine.service systemd-pcrfs-root.service",
                 "Before=sysinit.target atomos-early-key.service shutdown.target",
                 vec![],
-            ),
-            Unlock::Hypervisor => (
-                "After=atomos-pool-import-data.service",
-                "Before=atomos-early-key.service shutdown.target",
-                vec!["Requires=atomos-pool-import-data.service"],
             ),
             // Where it asks a person, once the console's keymap is
             // loaded, which needs no root of its own: Debian's unit runs
@@ -1327,12 +1301,12 @@ fn the_barrier_before_the_pools_measures_its_phase_after_the_seal_s_opening() {
 /// of 2027-01-01 05:1x -- where the TPM opens the vault of a machine
 /// with a pool, the early unit runs once a start: skipped where the
 /// barrier's directory is, which systemd makes as the barrier starts,
-/// root's alone, and keeps until the machine stops; on the passphrase's
-/// and the hypervisor's ways, which start it after the pool's import and
-/// so after the barrier, and without a pool, where there is no barrier,
-/// no such condition. The barrier's profile grants it that directory
-/// alone under `/run` beside the measuring socket. Technique: equivalence
-/// partitioning over the three ways, with a pool and without. Oracle:
+/// root's alone, and keeps until the machine stops; on the passphrase's way,
+/// which starts it after the pool's import and so after the barrier, and
+/// without a pool, where there is no barrier, no such condition. The barrier's
+/// profile grants it that directory alone under `/run` beside the measuring
+/// socket. Technique: equivalence
+/// partitioning over the two ways, with a pool and without. Oracle:
 /// systemd.unit(5) (`ConditionPathExists=!`) and systemd.exec(5)
 /// (`RuntimeDirectoryPreserve=yes`, `RuntimeDirectoryMode=`).
 #[test]
@@ -1406,7 +1380,7 @@ fn the_tpm_s_early_unit_runs_once_a_start_by_the_barrier_s_directory() {
 /// it, the keyring wanting it no more and waiting for it on every way,
 /// the emergency target stopping it, its stop by `SIGTERM` with systemd's
 /// own timeout.
-/// Technique: equivalence partitioning over the three ways and the pool
+/// Technique: equivalence partitioning over the two ways and the pool
 /// (none, plain, encrypted), each image as the step writes it. Oracle:
 /// systemd.unit(5) (`Requisite=`, `OnFailure=`, `Conflicts=`) and
 /// systemd.target(5) (`DefaultDependencies=`).
@@ -1643,11 +1617,11 @@ fn a_passphrase_is_asked_on_the_serial_line_while_a_question_is_there() {
         image.entry(&link).map(|entry| &entry.content),
         Some(&Content::Symlink(format!("../{watcher}")))
     );
-    // A hypervisor hands the passphrase over: nobody is asked.
-    let handed = installed(Unlock::Hypervisor, false, None);
-    assert!(!handed.exists(&format!("{UNITS}/{agent}")));
-    assert!(!handed.exists(&format!("{UNITS}/{watcher}")));
-    assert!(!handed.exists(&link));
+    // The TPM opens it: nobody is asked.
+    let sealed = installed(Unlock::Tpm, false, None);
+    assert!(!sealed.exists(&format!("{UNITS}/{agent}")));
+    assert!(!sealed.exists(&format!("{UNITS}/{watcher}")));
+    assert!(!sealed.exists(&link));
 }
 
 /// Requirement: decision 0260 point 4 -- atomos Setup runs no keyring
@@ -1921,9 +1895,9 @@ fn ran(step: &Step) -> Rootfs {
 }
 
 /// Requirement: Q-399 and decision 0258 -- the keyring's units are
-/// written for the three ways a vault opens alone. Technique: error
+/// written for the two ways a vault opens alone. Technique: error
 /// guessing -- a step carrying a word no way is, or none, which the
-/// planner never gives it. Oracle: the three ways as decided -- such a
+/// planner never gives it. Oracle: the two ways as decided -- such a
 /// step is refused by name and writes nothing.
 #[test]
 fn a_way_the_planner_never_gives_the_units_step_is_refused_and_writes_nothing() {

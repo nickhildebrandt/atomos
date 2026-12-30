@@ -37,12 +37,24 @@ fn vaulted(target: &str, unlock: &str) -> atomos_config::schema::Config {
 
 #[test]
 fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
-    for unlock in ["hypervisor", "passphrase"] {
-        let config = vaulted("vm", unlock);
+    // The passphrase's way, on every target; the TPM's claims these but
+    // the order after the bus, and its seal besides
+    // (`a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over`).
+    let unlock = "passphrase";
+    for target in ["installation", "vm"] {
+        let config = vaulted(target, unlock);
         let derived = derive(&config);
+        // Beside them, an installation's -- whose console is its screen --
+        // claims the serial line's agent asks too, judged by a test of its
+        // own (`a_passphrase_is_claimed_asked_on_the_serial_line_where_the_console_is_the_screen`).
         let vault: Vec<_> = derived
             .iter()
-            .filter(|expectation| expectation.id.starts_with("vault:"))
+            .filter(|expectation| {
+                expectation.id.starts_with("vault:")
+                    && !expectation
+                        .id
+                        .starts_with("vault:asked_on_the_serial_line/")
+            })
             .collect();
         let ids: Vec<&str> = vault
             .iter()
@@ -62,7 +74,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
                 "vault:serves_without/NetworkManager.service".to_owned(),
                 "vault:serves_without/nftables.service".to_owned(),
             ],
-            "{unlock}"
+            "{target}"
         );
         // The entry it refers to is in the vault the image carries, asked by
         // its name, which the file keeps in the clear -- and, the machine one
@@ -109,12 +121,8 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
         let Check::CommandOutputContains { needle, .. } = &vault[1].check else {
             panic!("{:?}", vault[1].check);
         };
-        // Told the layout before the way, where a person is asked.
-        let told = if unlock == "passphrase" {
-            format!("--keyboard {} ", config.keyboard.value)
-        } else {
-            String::new()
-        };
+        // Told the layout before the way, as a person is asked.
+        let told = format!("--keyboard {} ", config.keyboard.value);
         assert_eq!(
             needle,
             &format!("argv[]=/usr/lib/atomos/atomos-keyring {told}{unlock} ;")
@@ -123,7 +131,7 @@ fn a_vault_that_opens_at_boot_is_claimed_open_by_its_one_way() {
 }
 
 /// Verifies: REQ-VAULT-87. Technique: decision-table -- the two targets,
-/// each way a person or a hypervisor opens the vault at boot. Oracle:
+/// where a person opens the vault at boot. Oracle:
 /// decision 0031 and Q-115, "an image whose console is not the serial line
 /// runs systemd's own agent on `ttyS0` as well" -- a virtual machine's
 /// console is the serial line (Q-075), an installed machine's its screen
@@ -134,7 +142,6 @@ fn a_passphrase_is_claimed_asked_on_the_serial_line_where_the_console_is_the_scr
     for (target, unlock, asked) in [
         ("installation", "passphrase", true),
         ("vm", "passphrase", false),
-        ("vm", "hypervisor", false),
     ] {
         let derived = derive(&vaulted(target, unlock));
         let claimed: Vec<_> = derived
@@ -296,7 +303,7 @@ fn the_serial_line_s_agent_never_tried_fails_the_claim() {
 /// says `OnFailure=` on that machine alone (`systemd::Failed`).
 #[test]
 fn a_vault_on_a_machine_whose_versions_are_signed_is_claimed_to_fall_back() {
-    for unlock in ["hypervisor", "passphrase"] {
+    for unlock in ["tpm", "passphrase"] {
         let derived = derive(&vaulted_and_signed("vm", unlock));
         let ids: Vec<&str> = derived
             .iter()
@@ -390,7 +397,7 @@ fn a_vault_the_tpm_opens_claims_its_seal_kept_and_its_moment_over() {
 fn a_network_s_secret_is_claimed_given_by_the_vault_where_it_opens_at_boot() {
     // What the keyring says each time it answers NetworkManager: the network
     // and the setting, never the secret.
-    let derived = derive(&vaulted("vm", "hypervisor"));
+    let derived = derive(&vaulted("vm", "passphrase"));
     let claim = derived
         .iter()
         .find(|expectation| expectation.id == "networks:secret_from_vault/wan")
@@ -514,7 +521,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
                 .to_owned(),
         ),
     ];
-    let derived = derive(&vaulted_and_signed("vm", "hypervisor"));
+    let derived = derive(&vaulted_and_signed("vm", "tpm"));
     let directory = tempfile::tempdir().expect("a directory");
     let bin = directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");
@@ -544,7 +551,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
     for (id, line, _, _) in &broken {
         let claim = derived
             .iter()
-            .find(|expectation| expectation.id == format!("vault:{id}/hypervisor"))
+            .find(|expectation| expectation.id == format!("vault:{id}/tpm"))
             .unwrap_or_else(|| panic!("{id} claimed"));
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{:?}", claim.check);
@@ -592,7 +599,7 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
             .collect()
     };
     assert_eq!(
-        units(vaulted("vm", "hypervisor")),
+        units(vaulted("vm", "tpm")),
         ["NetworkManager.service", "nftables.service"]
     );
     let serving = on(
@@ -606,7 +613,7 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
         indoc! {"
             target: vm
             vault:
-              unlock: hypervisor
+              unlock: tpm
             networks:
               - network: lan
                 role: provider
@@ -621,7 +628,7 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
             "unbound.service"
         ]
     );
-    let derived = derive(&vaulted("vm", "hypervisor"));
+    let derived = derive(&vaulted("vm", "tpm"));
     let claim = derived
         .iter()
         .find(|expectation| expectation.id == "vault:serves_without/nftables.service")
@@ -661,7 +668,7 @@ fn what_needs_no_secret_is_claimed_to_serve_without_the_vault_and_broken_behind_
 #[test]
 fn on_the_preview_the_vault_s_network_claims_name_the_atomos_network_manager() {
     use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
-    let mut previewed = vaulted("vm", "hypervisor");
+    let mut previewed = vaulted("vm", "tpm");
     previewed.subsystem = Subsystem::AtomosNetworkManager;
     let derived = derive(&previewed);
     let serving: Vec<_> = derived
@@ -671,7 +678,7 @@ fn on_the_preview_the_vault_s_network_claims_name_the_atomos_network_manager() {
     assert_eq!(serving, [NETWORK_MANAGER_UNIT, "nftables.service"]);
     let waits = derived
         .iter()
-        .find(|expectation| expectation.id == "vault:network_never_waits/hypervisor")
+        .find(|expectation| expectation.id == "vault:network_never_waits/tpm")
         .expect("claimed");
     let Check::CommandSucceeds { argv } = &waits.check else {
         panic!("{:?}", waits.check);
@@ -725,7 +732,7 @@ fn the_barrier_before_the_pools_is_claimed_measured_and_ordered_and_red_without_
             .into_iter()
             .find(|expectation| expectation.id == "vault:closed_before_the_pools")
     };
-    for unlock in ["hypervisor", "passphrase", "tpm"] {
+    for unlock in ["passphrase", "tpm"] {
         let found = claim(unlock).expect("claimed");
         assert_eq!(found.origin.field(), "pools");
         assert_eq!(found.level, Level::Three);
@@ -810,8 +817,8 @@ fn the_barrier_before_the_pools_is_claimed_measured_and_ordered_and_red_without_
                 .to_owned()
         )
     );
-    // Where a person or the hypervisor opens the vault, nothing of it is
-    // opened in the moment: the barrier is after nothing of the keyring's.
+    // Where a person opens the vault, nothing of it is opened in the
+    // moment: the barrier is after nothing of the keyring's.
     let typed = check_of(
         &[claim("passphrase").expect("claimed")],
         "vault:closed_before_the_pools",

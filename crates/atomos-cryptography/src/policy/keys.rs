@@ -761,9 +761,9 @@ register! {
         loss: VAULT_ENTRY_LOST,
     },
     /// The passphrase a machine's image's vault is opened with: typed by a
-    /// person, or handed over by the hypervisor, and handed to the
-    /// installation, which opens the image's vault with it once and keeps
-    /// nothing of it on the device (decision 0258 as amended).
+    /// person at its console, and handed to the installation, which opens
+    /// the image's vault with it once and keeps nothing of it on the device
+    /// (decision 0258 as amended).
     MachinePassphrase = "machine-passphrase" => KeyRow {
         what: "the passphrase a machine's image's vault opens with",
         class: Class::KeyWrapping,

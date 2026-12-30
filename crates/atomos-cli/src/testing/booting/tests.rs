@@ -183,7 +183,7 @@ fn a_running_prober_is_asked_as_any_machine_and_none_is_asked_nothing() {
 fn the_stand_in_is_laid_only_where_the_vault_opens_at_boot() {
     use atomos_config::schema::vault::Unlock;
     let program = &b"the stand-in"[..];
-    for way in [Unlock::Tpm, Unlock::Passphrase, Unlock::Hypervisor] {
+    for way in [Unlock::Tpm, Unlock::Passphrase] {
         assert_eq!(
             super::laid_for(Some(program), Some(way)),
             Some((program, way))
@@ -958,7 +958,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
     // its card's address, through a switch of its own, and one bound to
     // a slot, which another machine shares through a switch; every frame
     // of its cards kept; its vault
-    // opened by a credential, the claims left out another; a line to its
+    // opened by its TPM, the claims left out a credential; a line to its
     // daemon; a disk stood in for a member of its pool. And the
     // prober on the other end of each wire, handed what it asks by.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -994,7 +994,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
     ];
     let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
     let (image_disk, prober_disk) = (run.join("image.disk.qcow2"), run.join("prober.disk.qcow2"));
-    let (installed, credential) = (run.join("setup.credential"), run.join("vault.credential"));
+    let installed = run.join("setup.credential");
     let (image, prober) = super::machines(
         &carried,
         (run, &firmware),
@@ -1002,7 +1002,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
             (&image_disk, atomos_image::sector::Size::Bytes512),
             Some(super::qemu::Opened {
                 installed: &installed,
-                by: super::qemu::By::Credential(&credential),
+                by: super::qemu::By::Tpm,
             }),
             vec![run.join("left-out.credential")],
         ),
@@ -1179,7 +1179,7 @@ fn a_provider_stands_alone_on_a_wire_with_a_password_the_test_opens() {
             .expect("a vault");
     let mut shadow = super::Shadow {
         copy: super::super::VaultCopy::new(String::new(), passphrase),
-        way: atomos_config::schema::vault::Unlock::Hypervisor,
+        way: atomos_config::schema::vault::Unlock::Tpm,
         vault,
     };
     let missing = super::providers(&carried, Some(&shadow), temporary.path())
@@ -1316,7 +1316,7 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
         "keeper opens its vault at boot, and nothing beside it has its passphrase"
     );
     assert!(
-        !at.join("keeper.vault.credential").exists(),
+        !at.join("keeper.setup.credential").exists(),
         "no credential written"
     );
     // Its worlds need the image's machine and the keeper's, and their

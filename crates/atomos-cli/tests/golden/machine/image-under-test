@@ -22,7 +22,6 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -no-user-config
 -display
 none
--no-reboot
 -chardev
 file,id=serial,path=<run>/image.own-line.serial.log
 -serial
@@ -63,8 +62,6 @@ virtio-net-pci,netdev=card1,romfile=,mac=52:54:00:a0:00:00,speed=1000,duplex=ful
 filter-dump,id=capture1,netdev=card1,maxlen=594,file=<run>/card1.pcap
 -smbios
 type=11,path=<run>/setup.credential
--smbios
-type=11,path=<run>/vault.credential
 -smbios
 type=11,path=<run>/left-out.credential
 -device

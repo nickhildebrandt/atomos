@@ -186,7 +186,7 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
 }
 
 /// What of a service's credentials a unit cannot say, if anything: one it
-/// starts without that is loaded and imported from nothing, whose default
+/// starts without that is loaded from nothing, whose default
 /// (`atomos_secret::credential::NOT_GIVEN`) stands in for no source; and a
 /// credential `LoadCredential=` cannot load ([`unloadable`]).
 fn unsayable_credentials(service: &Service) -> Option<String> {
@@ -196,7 +196,6 @@ fn unsayable_credentials(service: &Service) -> Option<String> {
             .credentials
             .iter()
             .any(|(loaded, _)| loaded == *name)
-            && !program.imported_credentials.contains(name)
     }) {
         return Some(format!(
             "the credential {name:?} has a default and is loaded from nothing: a default stands \
@@ -733,13 +732,6 @@ fn unsayable_run(service: &Service) -> Option<String> {
     }
     if let Some(problem) = unsayable_withheld(service) {
         return Some(problem);
-    }
-    if let Some(name) =
-        service.program.imported_credentials.iter().find(|name| {
-            name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/')
-        })
-    {
-        return Some(format!("{name:?} is not a credential's name"));
     }
     None
 }

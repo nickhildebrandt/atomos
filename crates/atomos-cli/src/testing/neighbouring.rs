@@ -743,7 +743,7 @@ mod tests {
         let own = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\n";
         let desk = "resolver\t9.9.9.9\tdns.quad9.net\nclock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n\
                     page\tstatus.example.net\t443\t/health\t200\tall well\n\
-                    gateway\tuplink\t198.51.100.1\nvault\thypervisor\n";
+                    gateway\tuplink\t198.51.100.1\nvault\ttpm\n";
         let other = "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t8443\t/\t204\t\n";
         let (world, certified) = super::beside_worlds(own, [desk, other].into_iter());
         assert_eq!(

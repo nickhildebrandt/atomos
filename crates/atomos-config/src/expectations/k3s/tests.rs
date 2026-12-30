@@ -28,7 +28,7 @@ fn member_with(internet: &str, beside: &str) -> crate::schema::Config {
         &[&format!(
             "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\n{beside}pools:\n  \
              - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-             encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+             encrypted: true\nvault:\n  unlock: tpm\nacknowledge:\n  - warning: \
              pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
              disk\n"
         )],
@@ -127,7 +127,7 @@ fn a_member_whose_way_out_dials_is_asked_the_pods_range_refused_on_its_port() {
            uplink\n    socket: \"52:54:00:00:1f:0b\"\n    tagged: false\n    pppoe:\n      \
            username: isp\n      password: vault:isp\ndns:\n  upstream: [9.9.9.9, \
            149.112.112.112]\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-           encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+           encrypted: true\nvault:\n  unlock: tpm\nacknowledge:\n  - warning: \
            pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
            disk\n",
         ],
@@ -1424,7 +1424,7 @@ fn the_founder_is_claimed_started_as_one_until_the_founding_is_reported() {
             &[
                 "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  \
                  - name: data\n    capacity: 8GiB\n    disks: 1\n    encrypted: true\nvault:\n  \
-                 unlock: hypervisor\nacknowledge:\n  - warning: pool-without-integrity\n    \
+                 unlock: tpm\nacknowledge:\n  - warning: pool-without-integrity\n    \
                  subject: data\n    because: the hypervisor keeps the disk\n",
             ],
         )

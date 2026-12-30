@@ -821,7 +821,7 @@ fn a_cluster_member_s_ports_are_claimed_accepted_from_each_other_member_alone() 
     let member = |address: &str| {
         format!(
             "target: vm\n{}pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-             encrypted: true\nvault:\n  unlock: hypervisor\nusers:\n  - name: person\n    \
+             encrypted: true\nvault:\n  unlock: tpm\nusers:\n  - name: person\n    \
              service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: person\n      \
              keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample person@host\n\
              acknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    because: \

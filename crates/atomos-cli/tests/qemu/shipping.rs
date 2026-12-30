@@ -78,8 +78,10 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
 
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
-    // the project's, on the port the machine was built with.
-    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot));
+    // the project's, on the port the machine was built with. Two starts
+    // before its first attempt: the one the stand-in for atomos Setup seals
+    // in, and the one after -- more than a boot's bound, within a scenario's.
+    let refused_after = refused_within(&received, &machine, (0, Timeout::Scenario));
     assert_eq!(
         received.bodies(atomos_node::settings::LOGS),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -247,10 +249,12 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     );
 
     let (machine, port) = shipping_started(&at, &built, &[]);
+    // Two starts: the one the stand-in for atomos Setup seals in, and the
+    // one after.
     let said = machine
         .until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot.duration() * 2,
         )
         .plain();
     it_handed_over(&said);
@@ -348,10 +352,12 @@ fn the_security_shipper_s_enforced_profile_refuses_it_a_file_outside_its_own() {
     let profile = SECURITY_UNIT.trim_end_matches(".service");
     machine.provoking(profile);
     machine.judged_by_its_journal(PROVOKED_BY_THE_JOURNAL);
+    // Two starts: the one the stand-in for atomos Setup seals in, and the
+    // one after.
     let said = machine
         .until(
             &["TESTD summary", "Reached target multi-user.target"],
-            Timeout::Boot.duration(),
+            Timeout::Boot.duration() * 2,
         )
         .plain();
     each_runs_confined(&said, &[SECURITY_UNIT]);

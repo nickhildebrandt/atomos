@@ -58,7 +58,7 @@ file:
   sleeps. [The management plane](../../concepts/the-management-plane.md)
   explains it.
 
-The machine's own file gives it a pool and a vault the hypervisor opens:
+The machine's own file gives it a pool and a vault its virtual TPM opens:
 
 ```yaml
 {{#include ../../../listings/services/booking/node.atomos.yaml}}

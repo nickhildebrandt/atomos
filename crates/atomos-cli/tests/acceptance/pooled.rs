@@ -16,8 +16,8 @@ use atomos_qemu::machine;
 use atomos_qemu::machine::{Bus, Disk};
 use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{
-    Firmware, Machine, Said, asked, beside, booted_from, card, credential, described, enclosing,
-    plain, serial_number,
+    Firmware, Machine, Said, asked, beside, booted_from, card, described, enclosing, plain,
+    serial_number,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -51,7 +51,7 @@ pub(crate) mod held;
 pub(crate) mod skipped;
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
-/// by the key its build made, and whose vault its hypervisor opens.
+/// by the key its build made, and whose vault its TPM opens.
 pub(crate) const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 
 /// The pooled machine built in `at` and booted under Secure Boot, once
@@ -174,7 +174,8 @@ pub(crate) const LOADED: Shape = Shape {
 
 /// The pooled machine built in `at` for a test, signed with the same key
 /// as the signed image's test signs its own: the passphrase of its own
-/// vault, which its hypervisor is handed.
+/// vault, which gives the unlock key the test's stand-in for atomos Setup
+/// seals to its TPM ([`setup_credential`]).
 pub(crate) fn pooled_built(at: &Path) -> String {
     pooled_built_in(at, (&[], |fixture| fixture), None)
 }
@@ -251,7 +252,8 @@ fn pooled_built_in(
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started under Secure
-/// Boot from its disk in `shape`, its own passphrase `own` handed to it,
+/// Boot from its disk in `shape`, the stand-in for atomos Setup handed the
+/// unlock key its own passphrase `own` gives ([`setup_credential`]),
 /// with what QEMU keeps of this start in `workspace`, its real-time clock
 /// starting at `clock` where one is given: the machine, and the port its
 /// SSH is reached at.
@@ -267,7 +269,7 @@ fn pooled_started(
 
 /// [`pooled_started`], in the [`ORDINARY`] shape, its real-time clock
 /// starting at `clock` where one is given -- the host's moment otherwise --
-/// and `handed` handed to it beside its passphrase.
+/// and `handed` handed to it beside what the stand-in for atomos Setup is.
 pub(crate) fn pooled_started_as(
     at: &Path,
     workspace: &Path,
@@ -290,8 +292,8 @@ pub(crate) fn machine_started_as(
 }
 
 /// The pooled machine built in `at` started in `shape`, its real-time clock
-/// starting at `clock` where one is given and `handed` handed to it beside
-/// its passphrase `own`, `beside` the disks beside its own.
+/// starting at `clock` where one is given, `handed` handed to it beside the
+/// stand-in's key of its passphrase `own`, `beside` the disks beside its own.
 fn started_in(
     at: &Path,
     (workspace, machine): (&Path, &str),
@@ -362,16 +364,12 @@ fn started_under_firmware(
                         .chain(beside.iter().cloned())
                         .collect(),
                     cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
-                    // Beside its passphrase, the image's key the stand-in for
-                    // atomos Setup installs its vault with at the first start
-                    // (D-20261224-0120).
-                    credentials: [
-                        credential("atomos.vault", own),
-                        setup_credential(at, &vault, own),
-                    ]
-                    .into_iter()
-                    .chain(handed.iter().cloned())
-                    .collect(),
+                    // The image's key the stand-in for atomos Setup installs
+                    // its vault with at the first start, sealed to the TPM,
+                    // the machine then starting again (D-20261224-0120).
+                    credentials: std::iter::once(setup_credential(at, &vault, own))
+                        .chain(handed.iter().cloned())
+                        .collect(),
                     ports: vec![asked(workspace)],
                     // The TPM as it was left, in `at`: started where both are.
                     tpm: described(at).tpm,
@@ -1230,6 +1228,7 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     let (machine, port) = pooled_started(at, at, &own, ORDINARY, None);
     writes_limited(&machine, SLOWED);
     let creating = "[pool-creating] creating the pool data on";
+    // Created at the first start: atomos Setup's, its stand-in sealing meanwhile.
     let heard = plain(&machine.until(&[creating], Timeout::Boot.duration()));
     writes_limited(&machine, HELD);
     assert!(
@@ -1258,9 +1257,11 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
         Timeout::Boot.duration(),
     );
     writes_limited(&machine, 0);
+    // Up to three starts: the stopped one, Setup's again where the stop came
+    // before its seal, and the installed system's, whose testd sums up.
     let said = machine.waiting_for(
         "the daemon's summary after the reboot",
-        Timeout::Boot.duration() * 2,
+        Timeout::Boot.duration() * 3,
         |said| {
             said.transcript()
                 .get(from..)
@@ -1288,15 +1289,18 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     // late, or created anew where `zpool_create()` never began.
     let stop = UnitStop::of("atomos-pool-create-data.service", "atomos-pools", &first);
     let said_it = stop.ended(Some(WAITED)) == Ended::Said;
-    let (_, again) = said.split_once(RESTARTING).unwrap_or_default();
-    let late = again.contains("[pool-guid-kept-late] ");
-    let anew = again.contains(creating);
+    // Every start after the stopped one: Setup's again, where the stop came
+    // before its seal, finishes the cut as well as the installed system's.
+    let (_, after) = said.split_once(RESTARTING).unwrap_or_default();
+    let late = after.contains("[pool-guid-kept-late] ");
+    let anew = after.contains(creating);
     assert!(
         !(late && anew) && !(said_it && (late || anew)),
         "the creation, its stop said: {said_it}, kept late: {late}, created anew: {anew}:\n{}",
-        tail(again)
+        tail(after)
     );
-    it_handed_over(again);
+    // The installed system's start, the last: what hands over.
+    it_handed_over(super::slots::after_the_last(&said, "Linux version"));
     // The cut between the pool's creation and its device vault's making
     // (the coordinator's ruling of 2026-12-29): the creation planned it in
     // the pool's record, the stopped start never made it, and the start
@@ -1304,12 +1308,12 @@ pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     assert_eq!(
         (
             first.matches(DEVICE_VAULT_MADE).count(),
-            again.matches(DEVICE_VAULT_MADE).count()
+            after.matches(DEVICE_VAULT_MADE).count()
         ),
         (0, 1),
         "the device vault the stopped start did not make was not made once by the start \
          after:\n{}",
-        tail(again)
+        tail(after)
     );
     every_claim_it_makes_about_itself(&answered, &[], 20);
     every_pool_claim_holds(&answered);

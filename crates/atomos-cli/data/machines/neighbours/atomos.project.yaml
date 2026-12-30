@@ -38,6 +38,11 @@ tests:
     from: lan
     holds: false
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: fa5bb547012e86e73a5b88e7528cff3fef94d61496a1b7a88979dce696908791
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture neighbours
 language: en

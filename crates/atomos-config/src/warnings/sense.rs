@@ -25,8 +25,8 @@ entries! {
                `scratch` raises it, answers nothing.\n\nAn acknowledgement of a finding said \
                without holding the build answers nothing either, and is refused in words of its \
                own: [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) holds the build where the TPM \
-               opens the vault, and is said alone, holding nothing, where a passphrase or the \
-               hypervisor opens it (the coordinator's ruling of 2026-12-28).\n\nAn acknowledgement \
+               opens the vault, and is said alone, holding nothing, where a passphrase opens it \
+               (the coordinator's ruling of 2026-12-28).\n\nAn acknowledgement \
                of a finding of the hardware is the exception: only a place that knows the \
                machine's hardware -- the installer, `atomos doctor` -- raises one, and neither \
                `validate` nor a build ever does, so neither can say that nothing raises it. Each \

@@ -13,7 +13,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_node::otlp::{self, Record, Request, Value};
 use atomos_node::records::{UID, uid};
 use atomos_qemu::machine::{Card, Network};
-use atomos_testkit::qemu::{Machine, Said, booted_from, card, credential, described, plain};
+use atomos_testkit::qemu::{Machine, Said, booted_from, card, described, plain};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
 
@@ -116,10 +116,11 @@ pub(crate) fn another_project_s_root() -> String {
 }
 
 /// What a build of the shipping machine leaves a test: the machine's own
-/// passphrase, which its hypervisor is handed, and its own vault, which the
-/// stand-in for atomos Setup derives its unlock key from, its project's root, which a
-/// receiver asks the machine's certificate to be issued by, and the
-/// receiver's own certificate, which the project's CA issued.
+/// passphrase, which gives the unlock key the test's stand-in for atomos
+/// Setup seals to its TPM, and its own vault, which that stand-in derives
+/// the key from, its project's root, which a receiver asks the machine's
+/// certificate to be issued by, and the receiver's own certificate, which
+/// the project's CA issued.
 pub(crate) struct Built {
     /// The machine's passphrase.
     pub(crate) own: String,
@@ -253,13 +254,10 @@ pub(crate) fn shipping_started(
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![shipped_card(network)],
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", &built.own),
-                    setup_credential(at, &built.vault, &built.own),
-                ],
+                // The image's key the stand-in for atomos Setup installs its
+                // vault with at the first start, sealed to the TPM, the
+                // machine then starting again (D-20261224-0120).
+                credentials: vec![setup_credential(at, &built.vault, &built.own)],
                 ..described(at)
             },
         )

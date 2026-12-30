@@ -26,7 +26,7 @@ fn the_keyring_with_no_vault_says_why_at_once() {
     // it asks. A word more is its tree's to refuse (`tests/version.rs`).
     for words in [
         &["passphrase"][..],
-        &["hypervisor", "/run/atomos-vault"],
+        &["tpm", "/run/atomos-vault"],
         &["--keyboard", "de", "passphrase", "/run/atomos-vault"],
     ] {
         let out = Run::new(env!("CARGO_BIN_EXE_atomos-keyring"))

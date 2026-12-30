@@ -772,3 +772,21 @@ Two runs of one tree were 135,168 bytes apart. That is more than any tree moved 
 | **the keyring** | **144,150,528** | |
 
 This counts every page it maps as if no other service had touched one first. That covers what the spread between starts is made of, so the spread is not counted a second time. A library update shows in the pages' row, and a cost changed in the formulas' rows.
+
+## Amended 2026-12-29: the keyring on the TPM's way
+
+The test machines' vaults open by their TPM since the hypervisor's way
+went (Q-405, decision 0063; hypervisorout): the keyring opens the TPM's
+seal and derives no key. Its peak stays below the 64 MiB at which systemd
+says a stopped unit's line (above, "Amended 2026-12-26: every part of the
+updater says what its unit held"), so the pushed machine's console no
+longer says it, and the pushed runs no longer count the keyring among the
+parts they judge: the updater, a push and a slot written stay. The
+constant assertion in the runs' reader that held the derivation above
+systemd's 64 MiB went with it. The keyring stays judged where a readout
+finds it holding the vault open -- the vaulted machine, the pooled one
+and the gateway -- at what it holds on the TPM's way. Its key derivation
+of 128 MiB, the exact part of its share, is judged on no booted machine
+until 05-tpmalone (M20.4) removes the passphrase's way and with it the
+derivation, when the keyring's share is to be measured again. The figures
+above stand as measured.

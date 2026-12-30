@@ -302,7 +302,7 @@ it is one of a closed set, `block` where it holds others.
 | `services.families` | opening | list of `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX`, `AF_ALG` | none: local sockets, IPv4 and IPv6, its network's |
 | `services.root` | opening | boolean | none: an account of its own |
 | `vault` | feature | block | none; refused where anything needs a vault -- a secret referenced, SSH's host key on a pool, an encrypted pool, the backup's keys -- as the way decides who can open the machine's secrets |
-| `vault.unlock` | choice | `passphrase`, `tpm`, `hypervisor` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
+| `vault.unlock` | choice | `passphrase`, `tpm` | Refused: choice-not-written: the block's one field: `vault` written says how it opens |
 | `vault.pin` | removed | none | none: refused wherever it is written, with any value -- no machine has a start PIN, and no setting makes a start ask for one (the owner's D-20261230-0009, decision 0080) |
 | `pools` | list | list of block | none, and a stateless machine |
 | `pools.name` | identity | text | Refused: the pool's name, which the installer and the settings name it by |

@@ -2110,13 +2110,13 @@ fn every_unit_an_example_s_modules_write_is_ordered_after_what_gives_it_a_creden
     }
 }
 
-/// Requirement: no unit takes a credential by its name but the keyring's
-/// `atomos.vault` (decision 0337, roadmap M5.244), and no machine's image
+/// Requirement: no unit takes a credential by its name (decision 0337 as
+/// amended 2026-12-29, roadmap M5.244), and no machine's image
 /// carries the unit the claim `updates:quorum_uncredentialed` reads the
 /// etcd credentials in, which a test image's check lays under `/run` for
 /// its length alone. Technique: every example's every machine, as above.
 /// Oracle: the image audit's rule
-/// `audit::no_credential_by_name_but_the_vault`, which every build asks of
+/// `audit::no_credential_by_name`, which every build asks of
 /// the finished image -- asked here of what the modules wrote -- and the
 /// copy's name, absent.
 #[test]
@@ -2124,7 +2124,7 @@ fn every_unit_an_example_s_modules_write_loads_each_credential_by_its_path() {
     let asked = atomos_config::schema::update::CREDENTIALS_ASKED;
     for machine in &common::every_example_machine() {
         let (_, image) = common::example_in(machine, common::with_the_packages_groups());
-        atomos_engine::audit::no_credential_by_name_but_the_vault(&image)
+        atomos_engine::audit::no_credential_by_name(&image)
             .unwrap_or_else(|error| panic!("{machine}: {}", atomos_error::said(&error)));
         for directory in ["/etc/systemd/system", "/usr/lib/systemd/system"] {
             assert!(

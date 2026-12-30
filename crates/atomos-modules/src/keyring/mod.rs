@@ -78,7 +78,7 @@ use atomos_config::machine::Subsystem;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
     BARRIER_UNIT, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_ENDED_TARGET,
-    EARLY_HANDED_TARGET, EARLY_UNIT, GIVE, IMPORTED, KEPT_UNIT, KEYBOARD_OPTION, KEYRING_UNIT,
+    EARLY_HANDED_TARGET, EARLY_UNIT, GIVE, KEPT_UNIT, KEYBOARD_OPTION, KEYRING_UNIT,
     MEASURED_STATE_CHANGED, NETWORKS_DIRECTORY, OPENED_UNIT, POOLS_PHASE, POOLS_PHASE_DIRECTORY,
     RECORD_UNIT, Unlock,
 };
@@ -355,7 +355,6 @@ impl Legacy for Keyring {
         };
         let way = match way.as_str() {
             "passphrase" => Unlock::Passphrase,
-            "hypervisor" => Unlock::Hypervisor,
             "tpm" => Unlock::Tpm,
             other => {
                 return Err(Error::Unsupported {
@@ -398,7 +397,7 @@ impl Legacy for Keyring {
                         .to_owned(),
                 });
             }
-            (Unlock::Hypervisor | Unlock::Tpm, _) => "",
+            (Unlock::Tpm, _) => "",
         };
         let networks = step.inputs.contains_key(NETWORK_SECRETS);
         for service in services(
@@ -620,7 +619,7 @@ fn services(
 /// on speed-r15 D-1 (a), 2026-12-31) -- and what they say on the console as
 /// well: the cause and the way back, where it does not open (Q-499, roadmap
 /// M7.34; decision 0031's halt replaced); the passphrase
-/// imported from the hypervisor or asked of a person, local sockets alone
+/// asked of a person, local sockets alone
 /// and no capability, none of the calls that need one or change what the
 /// kernel grants it, a runtime directory its own, and nothing of its memory
 /// swapped or dumped. Of `/run` one of its own, as every case of root's that
@@ -642,12 +641,6 @@ fn holding_a_key(mut program: ProgramManifest, case: Root, way: Unlock) -> Progr
     program.directories.alone.runtime = true;
     program.limits.unswapped = true;
     match way {
-        Unlock::Hypervisor => {
-            program.imported_credentials = vec![IMPORTED.to_owned()];
-            // Until it is ready, as with a person: the early unit sets a span
-            // of its own over this.
-            program.start_patience = Some(Patience::ItsReadiness);
-        }
         Unlock::Tpm => {
             // Opened with the unlock key the early unit opened from the
             // seal and handed on, and never a question (Q-484, decision 0258
@@ -944,8 +937,8 @@ fn manifest(way: Unlock, device_vault: bool, keyboard: &str) -> ProgramManifest 
     // one, given on its socket in its runtime directory (Q-399, decision
     // 0258 as amended 2026-12-23; roadmap M4.60), whichever way it opened
     // -- so that what it holds is taken and it ends, and the vault opens once
-    // a start: a machine without one opens the vault itself, by a person or
-    // the hypervisor's credential; on the TPM's way there is always one.
+    // a start: a machine without one opens the vault itself, by a person;
+    // on the TPM's way there is always one.
     program
         .own_run
         .get_or_insert_with(Vec::new)
@@ -1157,8 +1150,7 @@ fn gated(service: &mut Service) {
 /// read from the pool: the key is kept nowhere. A `/dev` of its own where it
 /// is granted no device: the TPM's way grants it the TPM, whose seal it
 /// opens -- the one unit that does (REQ-VAULT-117). An unlock key the TPM
-/// opens, or a passphrase the hypervisor handed over, needs no person: the
-/// start has a minute. Where
+/// opens needs no person: the start has a minute. Where
 /// the machine's measured state keeps the vault shut, it ends with
 /// [`MEASURED_STATE_CHANGED`], declared its success, and the unit that
 /// loads the key is not started, by its condition on the socket that gives
@@ -1169,8 +1161,8 @@ fn gated(service: &mut Service) {
 /// -- before the barrier that ends the moment it opens in, which every
 /// pool's creation and import wait for ([`barrier`], roadmap M4.60) -- and
 /// so it is written for a machine with a pool whether the pool is
-/// encrypted or not. On the passphrase's and the hypervisor's ways nothing
-/// of the vault is sealed to the moment, and it starts once its pool is
+/// encrypted or not. On the passphrase's way nothing of the vault is sealed
+/// to the moment, and it starts once its pool is
 /// imported: a pool that is not there asks nobody for a passphrase, nor
 /// holds a key for nothing.
 ///
@@ -1183,13 +1175,12 @@ fn gated(service: &mut Service) {
 /// which is no failure: it would ask the TPM after the moment its seal
 /// opens in, be refused, and fail. The keyring started again is handed
 /// nothing then, and says so, opening no seal itself; the early key's unit
-/// finds no socket and is skipped too. On the passphrase's and the
-/// hypervisor's ways it starts after the pool's import, so after the
-/// barrier, and asks nothing of the TPM: no condition. Without a pool there
-/// is no barrier, and systemd's own `sysinit` phase ends the moment: a
-/// later start is refused by the TPM and fails, stopping nothing. It never
-/// halts the machine (attack-r20-1): a first start that fails fails as
-/// `failed` says, as the vault's gate does.
+/// finds no socket and is skipped too. On the passphrase's way it starts after
+/// the pool's import, so after the barrier, and asks nothing of the TPM: no
+/// condition. Without a pool there is no barrier, and systemd's own `sysinit`
+/// phase ends the moment: a later start is refused by the TPM and fails,
+/// stopping nothing. It never halts the machine (attack-r20-1): a first start
+/// that fails fails as `failed` says, as the vault's gate does.
 fn early_unit(
     way: Unlock,
     pool: Option<&str>,
@@ -1238,7 +1229,7 @@ fn early_unit(
     // would not earn, and a call it cannot leave is ended by the default
     // timeout all the same ([`ended`]).
     program.declared_status = Some(MEASURED_STATE_CHANGED);
-    if way != Unlock::Passphrase {
+    if way == Unlock::Tpm {
         program.start_patience = Some(Patience::Span("1min"));
     }
     program.directories.runtime = vec![

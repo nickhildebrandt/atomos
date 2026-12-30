@@ -19,19 +19,14 @@ fn dialled(rest: &str) -> String {
 }
 
 /// What the refusal of a vault nobody said the way of says: what needed it,
-/// and that there is no default.
+/// the two ways it opens, and that there is no default.
 fn unsaid(c: &atomos_config::error::Contradiction) {
     assert!(
         c.problem.contains("nothing says how the vault opens"),
         "{}",
         c.problem
     );
-    for way in [
-        "`passphrase`",
-        "`tpm`",
-        "`hypervisor`",
-        "There is no default",
-    ] {
+    for way in ["`tpm`", "`passphrase`", "There is no default"] {
         assert!(c.remedy.contains(way), "{way}: {}", c.remedy);
     }
 }
@@ -68,9 +63,7 @@ fn an_encrypted_pool_s_key_is_in_a_vault_that_says_how_it_opens() {
     let c = expect_contradiction(&format!("{sized}target: vm\n"));
     assert_eq!(c.primary.field, "pools.encrypted");
     assert_eq!(c.primary.location.line, 5);
-    accepts(&format!(
-        "{sized}target: vm\nvault:\n  unlock: hypervisor\n"
-    ));
+    accepts(&format!("{sized}target: vm\nvault:\n  unlock: tpm\n"));
     // Not encrypted, the pool needs none.
     accepts(&encrypted.replace("encrypted: true", "encrypted: false"));
 }
@@ -113,7 +106,7 @@ fn a_host_key_kept_is_in_a_vault_that_says_how_it_opens() {
     accepts_on(LAN, &keeping("vault:\n  unlock: passphrase\n"));
     accepts_on(
         LAN,
-        &keeping("target: vm\nvault:\n  unlock: hypervisor\n")
+        &keeping("target: vm\nvault:\n  unlock: tpm\n")
             .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n"),
     );
     // Without a pool there is nothing to keep it on, and no vault is needed.
@@ -168,10 +161,7 @@ fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
         )
     };
     accepts(&machine(40, ""));
-    accepts_on(
-        WAN,
-        &machine(40, &dialled("vault:\n  unlock: hypervisor\n")),
-    );
+    accepts_on(WAN, &machine(40, &dialled("vault:\n  unlock: tpm\n")));
     let second = format!(
         "target: vm\npools:\n  - name: data\n    disks: 1\n    \
          capacity: 1GiB\n    datasets:\n      - name: srv\n        path: /srv\n  - name: \
@@ -181,32 +171,27 @@ fn a_virtual_machine_s_pool_has_as_many_datasets_as_an_installed_machine_s() {
     accepts(&second);
 }
 
+/// Requirement: Q-405 and decision 0063 -- the TPM opens the vault on
+/// every target, a virtual machine's through its virtual TPM, and the
+/// passphrase typed at the console is every target's as well until M20.4
+/// takes it. Technique: partition, each target against each way. Oracle:
+/// the decision: no pair of a target and a way is refused, each read as
+/// written.
 #[test]
-fn a_tpm_is_every_target_s_and_a_hypervisor_a_virtual_machine_s() {
-    // A TPM opens the vault on every target, a virtual machine's through its
-    // virtual TPM (Q-405); only a virtual machine has a hypervisor to hand
-    // it a credential: refused elsewhere, by target.
-    for (target, unlock, refused) in [
-        ("vm", "tpm", false),
-        ("installation", "tpm", false),
-        ("installation", "hypervisor", true),
-        ("vm", "hypervisor", false),
-        ("installation", "passphrase", false),
-        ("vm", "passphrase", false),
-    ] {
-        let source = dialled(&format!("target: {target}\nvault:\n  unlock: {unlock}\n"));
-        if !refused {
-            accepts_on(WAN, &source);
-            continue;
+fn every_way_a_vault_opens_is_every_target_s() {
+    for target in ["installation", "vm"] {
+        for unlock in ["tpm", "passphrase"] {
+            let source = dialled(&format!("target: {target}\nvault:\n  unlock: {unlock}\n"));
+            let config = accepts_on(WAN, &source);
+            assert_eq!(
+                config
+                    .vault
+                    .as_ref()
+                    .map(|vault| vault.value.unlock.value.word()),
+                Some(unlock),
+                "{target}/{unlock}"
+            );
+            assert_eq!(config.target.value.word(), target, "{target}/{unlock}");
         }
-        let c = expect_contradiction_on(WAN, &source);
-        assert_eq!(c.primary.field, "vault.unlock", "{target}/{unlock}");
-        assert!(
-            c.problem.contains(target),
-            "{target}/{unlock}: {}",
-            c.problem
-        );
-        assert_eq!(c.related[0].field, "target");
-        assert!(c.remedy.contains("passphrase"), "{}", c.remedy);
     }
 }

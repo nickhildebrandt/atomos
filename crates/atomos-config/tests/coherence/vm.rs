@@ -11,10 +11,10 @@ fn a_virtual_machine_whose_pools_are_sized_is_valid() {
     // And the stateless one, with no storage at all.
     alone("target: vm\n").expect("a VM needs no data partition");
     // And one whose pool is encrypted, its keys reaching it as its vault
-    // does, from the hypervisor: the machine makes the pool and its keys,
+    // does, from its virtual TPM: the machine makes the pool and its keys,
     // never the build (Q-370, Q-399).
     alone(&format!(
-        "{}vault:\n  unlock: hypervisor\n",
+        "{}vault:\n  unlock: tpm\n",
         VM.replace("disks: 1", "disks: 1\n    encrypted: true")
     ))
     .expect("an encrypted pool on a virtual machine");

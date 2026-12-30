@@ -7,23 +7,21 @@
 //! then starts again as Setup's installation ends.
 //!
 //! It installs the device's vault through `atomos-tpm`'s one way
-//! ([`atomos_tpm::device`], D-20261224-0120), whichever way the vault
-//! opens: the image's vault opened once with the unlock key the test hands
-//! it, as the administrators hand Setup what opens it; the device's own key
-//! made from the kernel's generator and the TPM's; the vault's master key
-//! wrapped under it and the key escrowed to the project's recovery key the
-//! image carries -- where it carries none, said loudly, and escrowed
-//! nowhere -- on each ESP's place it is named; and last, where the TPM
-//! opens the vault, the key sealed under the moment of the next start --
-//! the image's PCR-policy key for PCR 11, PCR 12 at noughts, and PCR 7 as
-//! the next start holds it, which for a test machine that enrols nothing
-//! is the value it holds now --, or, where a passphrase opens it, typed or
-//! handed over by the hypervisor, the key wrapped under the image's key
-//! that passphrase gives. It never installs in an image that ships: it is
-//! laid in the test's layer alone, and the program that installs is atomos
-//! Setup's. Everything after it is the machine's own: the keyring opening
-//! the seal, or the key wrap with the passphrase, at every start, and the
-//! first start writing nothing.
+//! ([`atomos_tpm::device`], D-20261224-0120), whichever way the vault opens:
+//! the image's vault opened once with the unlock key the test hands it, as the
+//! administrators hand Setup what opens it; the device's own key made from the
+//! kernel's generator and the TPM's; the vault's master key wrapped under it
+//! and the key escrowed to the project's recovery key the image carries --
+//! where it carries none, said loudly, and escrowed nowhere -- on each ESP's
+//! place it is named; and last, where the TPM opens the vault, the key sealed
+//! under the moment of the next start -- the image's PCR-policy key for PCR 11,
+//! PCR 12 at noughts, and PCR 7 as the next start holds it, which for a test
+//! machine that enrols nothing is the value it holds now --, or, where a typed
+//! passphrase opens it, the key wrapped under the image's key that passphrase
+//! gives. It never installs in an image that ships: it is laid in the test's
+//! layer alone, and the program that installs is atomos Setup's. Everything
+//! after it is the machine's own: the keyring opening the seal, or the key wrap
+//! with the passphrase, at every start, and the first start writing nothing.
 //!
 //! Its words: `atomos-test-setup tpm <image key> <vault> <recovery key>
 //! <policy key> <place>...` and `atomos-test-setup passphrase <image key>

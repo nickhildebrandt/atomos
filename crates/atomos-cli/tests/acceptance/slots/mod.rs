@@ -25,8 +25,8 @@
 //! that admits an administrator, the acceptance tests' own, each build
 //! stamping its version and the digest of its declaration into its image's
 //! `os-release` and so into its UKI's signed `.osrel`, each carrying the
-//! vault its hypervisor opens and the receiver's key the project made,
-//! which `atomos publish` accepts the machine by. The first is on a disk
+//! vault its TPM opens and the receiver's key the project made, which
+//! `atomos publish` accepts the machine by. The first is on a disk
 //! with its system in slot A, its UKI the one the test's daemon was fitted
 //! into; each later one is published from a copy of the build whose UKI is
 //! the test's (`atomos_test_image::fitting::Fitting::UpdatesSaid`), its
@@ -203,8 +203,8 @@ impl Updated {
 
     /// [`Updated::started`], with the line its daemon is asked on
     /// ([`qemu::asked`]) -- a claim broken, asked and mended by the test --
-    /// and handed `handed` beside the vault's passphrase, each a
-    /// credential's name and what it holds, as a hypervisor hands one.
+    /// and handed `handed` beside what opens its vault, each a credential's
+    /// name and what it holds, as QEMU hands one.
     pub(crate) fn started_on_its_line(&self, at: &Path, handed: &[(&str, &str)]) -> Started {
         self.started_as(at, &[], (None, None, true, handed))
     }
@@ -263,14 +263,15 @@ impl Updated {
                             ..booted_from(&self.disk)
                         }],
                         cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                        // Beside its passphrase, the image's key the
-                        // stand-in for atomos Setup installs its vault with
-                        // at the first start (D-20261224-0120).
-                        credentials: [
-                            credential("atomos.vault", &own),
-                            setup_credential(&at.join("first"), &vault, &own),
-                        ]
-                        .into_iter()
+                        // The image's key the stand-in for atomos Setup
+                        // installs its vault with at the first start, sealed
+                        // to the TPM, the machine then starting again
+                        // (D-20261224-0120): nothing else opens its vault.
+                        credentials: std::iter::once(setup_credential(
+                            &at.join("first"),
+                            &vault,
+                            &own,
+                        ))
                         .chain(qemu::failing(failing))
                         .chain(handed.iter().map(|(name, value)| credential(name, value)))
                         .collect(),
@@ -599,9 +600,9 @@ pub(crate) enum Update {
 }
 
 /// `slotted`'s own vault, of the project in `at`'s `first`, as its images
-/// carry it, and the passphrase its hypervisor hands it to open it with,
-/// both as the project's vault keeps them ([`machine_own`]): the vault the
-/// stand-in for atomos Setup derives its unlock key from.
+/// carry it, and its passphrase, both as the project's vault keeps them
+/// ([`machine_own`]): what gives the unlock key the test's stand-in for
+/// atomos Setup seals to the machine's TPM ([`setup_credential`]).
 pub(crate) fn its_own(at: &Path, slotted: &Slotted) -> (String, String) {
     machine_own(&at.join("first"), slotted.machine())
 }
@@ -691,14 +692,6 @@ fn version_built_braked(
             admitting(at, braking);
         }
     }
-    if fitted.sealed {
-        let named = project.file_name().and_then(|name| name.to_str());
-        crate::common::administrator::acknowledging(
-            at,
-            named.expect("the machine's file's name"),
-            fixtures::SEALED_ACKNOWLEDGES,
-        );
-    }
     // A burst of owners is the velocity brake's subject here: the tests'
     // administrator, the co-signer and those granted, more than four
     // holding `full` together, which the project acknowledges
@@ -720,7 +713,7 @@ fn version_built_braked(
     crate::common::administrator::acknowledging(
         at,
         named.expect("the machine's file's name"),
-        slotted.acknowledges,
+        (slotted.acknowledges)(fitted),
     );
     built_as(at, &project.display().to_string(), false, version);
     let daemon = std::fs::read(shipped("atomos-testd")).expect("the daemon");
@@ -739,8 +732,7 @@ fn version_built_braked(
     // the first start by the program a release lays beside atomos (decision
     // 0258 as amended 2026-12-23), on the way the machine's file opens it:
     // every device's vault opens with its own key, which the installation
-    // makes -- sealed to the TPM, or wrapped under the image's key its
-    // hypervisor's passphrase gives (D-20261224-0120).
+    // makes and seals to the TPM (D-20261224-0120).
     let stand_in = std::fs::read(shipped("atomos-test-setup")).expect("the stand-in");
     let way = its_vault_opens(&project)
         .filter(|way| atomos_test_image::fitting::stands_in_for_setup(Some(*way)));
@@ -790,7 +782,6 @@ pub(crate) fn in_its_slot(at: &Path) -> PathBuf {
     let unpushed = Fitted {
         pushed: false,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
@@ -806,7 +797,6 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
     let unpushed = Fitted {
         pushed: false,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
@@ -889,7 +879,6 @@ fn updated_from(
     let fitted_as = |breaking, laid_over| Fitted {
         pushed: true,
         breaking,
-        sealed: false,
         laid_over,
     };
     let (fitted, before) = version_built_braked(
@@ -956,7 +945,6 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
     let quiet = Fitted {
         pushed: true,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (fitted, before) = version_built(&first, "", quiet, &earliest);
@@ -1253,12 +1241,12 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
     let pushed = Fitted {
         pushed: true,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
     minimum_kept(at, &today);
+    set_up(&disk, at);
     let image = publishable(&second, &tested, false);
     Updated {
         disk,
@@ -1280,13 +1268,31 @@ fn on_a_disk_as(at: &Path, version: &str) -> (PathBuf, Vec<u8>) {
     let pushed = Fitted {
         pushed: true,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
     one_project(&first, &second);
     (laid(at, &first, &fitted, Size::Bytes512), fitted)
+}
+
+/// atomos Setup's start of the machine of [`FLIPPED`] on `disk` in `at`
+/// ([`super::sealed::sealing_start_of`]), its TPM given whatever the test
+/// gives it before: the vault's unlock key sealed once, so that the starts
+/// a test then reads -- of a version it names on trial, or counts -- are
+/// the installed system's alone, and none of their tries is Setup's.
+fn set_up(disk: &Path, at: &Path) {
+    let setup = plain(&super::sealed::sealing_start_of(
+        disk,
+        at,
+        &enrolled_firmware(&at.join("first/keys"), at),
+    ));
+    let installed = atomos_test_image::fitting::setup_installed();
+    assert!(
+        setup.contains(&installed),
+        "the stand-in for atomos Setup sealed nothing:\n{}",
+        tail(&setup)
+    );
 }
 
 /// The disk of `at` the build in `first` of `slotted` is started from, its
@@ -1758,6 +1764,10 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
     let lowered = days_before(&today, 2);
     let first = at.join("first");
     let (disk, installed) = on_a_disk_as(at, &lowered);
+    minimum_kept(at, &today);
+    // `loader.conf` laid before Setup's start: its default names no system
+    // entry until the rename after that start, which systemd-boot starts as
+    // it starts any.
     let conf = at.join("loader.conf");
     std::fs::write(&conf, "default atomos_*+x.conf\n").expect("loader.conf");
     let entry = atomos_image::entries::path(
@@ -1766,30 +1776,31 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
     );
     on_the_esp(
         &disk,
-        &[
-            (
-                "/usr/bin/mren",
-                vec![
-                    format!("::/{entry}"),
-                    format!(
-                        "::/{}/atomos_{today}+x.conf",
-                        atomos_image::entries::ENTRIES
-                    ),
-                ],
-            ),
-            (
-                "/usr/bin/mcopy",
-                vec![
-                    // Over atomos's own, which every installation lays.
-                    "-o".to_owned(),
-                    conf.display().to_string(),
-                    "::/loader/loader.conf".to_owned(),
-                ],
-            ),
-        ],
+        &[(
+            "/usr/bin/mcopy",
+            vec![
+                // Over atomos's own, which every installation lays.
+                "-o".to_owned(),
+                conf.display().to_string(),
+                "::/loader/loader.conf".to_owned(),
+            ],
+        )],
     );
     std::fs::remove_file(&conf).expect("the copy removed");
-    minimum_kept(at, &today);
+    set_up(&disk, at);
+    on_the_esp(
+        &disk,
+        &[(
+            "/usr/bin/mren",
+            vec![
+                format!("::/{entry}"),
+                format!(
+                    "::/{}/atomos_{today}+x.conf",
+                    atomos_image::entries::ENTRIES
+                ),
+            ],
+        )],
+    );
     let (vault, own) = its_own(at, &FLIPPED);
     let machine = Machine::start(
         &enrolled_firmware(&first.join("keys"), at),
@@ -1797,16 +1808,11 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> Lowered {
         &machine::Machine {
             disks: vec![booted_from(&disk)],
             cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: [
-                credential("atomos.vault", &own),
-                setup_credential(&first, &vault, &own),
-            ]
-            .into_iter()
-            .chain(qemu::failing(&UNPROVEN))
-            .collect(),
+            // The image's key the stand-in for atomos Setup sealed the vault
+            // with at Setup's start ([`set_up`]), handed as at every start.
+            credentials: std::iter::once(setup_credential(&first, &vault, &own))
+                .chain(qemu::failing(&UNPROVEN))
+                .collect(),
             ..described(at)
         },
     );
@@ -1883,8 +1889,9 @@ fn started_on_trial_held(
     held: impl FnOnce(),
 ) -> Lowered {
     let (disk, installed) = on_a_disk_as(at, built);
-    counted(&disk, built, named);
     held();
+    set_up(&disk, at);
+    counted(&disk, built, named);
     let (vault, own) = its_own(at, &FLIPPED);
     let machine = Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
@@ -1892,16 +1899,11 @@ fn started_on_trial_held(
         &machine::Machine {
             disks: vec![booted_from(&disk)],
             cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: [
-                credential("atomos.vault", &own),
-                setup_credential(&at.join("first"), &vault, &own),
-            ]
-            .into_iter()
-            .chain(qemu::failing(failing))
-            .collect(),
+            // The image's key the stand-in for atomos Setup sealed the vault
+            // with at Setup's start ([`set_up`]), handed as at every start.
+            credentials: std::iter::once(setup_credential(&at.join("first"), &vault, &own))
+                .chain(qemu::failing(failing))
+                .collect(),
             ..described(at)
         },
     );
@@ -2324,7 +2326,6 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
     let quiet = Fitted {
         pushed: true,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
@@ -2337,14 +2338,11 @@ fn recorded_by_its_installation(at: &Path, version: &str) {
         &machine::Machine {
             disks: vec![booted_from(&disk)],
             cards: vec![card("52:54:00:00:06:01", Some(0x10), user_network())],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120): of the vault the build in `recording`
-            // carries.
-            credentials: vec![
-                credential("atomos.vault", &own),
-                setup_credential(&build, &vault, &own),
-            ],
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the machine
+            // then starting again (D-20261224-0120): of the vault the build
+            // in `recording` carries.
+            credentials: vec![setup_credential(&build, &vault, &own)],
             ..described(at)
         },
     );
@@ -2600,7 +2598,6 @@ pub(crate) fn updated_braked_with(
     let quiet = Fitted {
         pushed: true,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let installed = Braking {

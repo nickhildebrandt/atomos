@@ -30,16 +30,15 @@ use std::path::Path;
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
-use atomos_testkit::qemu::{
-    self, Machine, Machines, booted_from, credential, described, plain, workspace,
-};
+use atomos_testkit::qemu::{self, Machine, Machines, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::building::{
-    enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
+    after_sealing, enrolled_firmware, its_raw_disk, on_what_it_needs, setup_credential,
+    started_from,
 };
 use crate::acceptance::desktop::{DesktopMachine, a_desktop_machine};
-use crate::acceptance::kept::with_ssh_forwarded_to;
+use crate::acceptance::kept::{machine_vault, with_ssh_forwarded_to};
 use crate::acceptance::pooled::as_root;
 use crate::acceptance::vaulted::{
     ROOT_READS_THE_JOURNAL, its_provider, on_its_office, vaulted, vaulted_built, vaulted_card,
@@ -678,18 +677,22 @@ fn a_router_s_services_keep_their_last_words_under_their_unit() {
                         },
                         vaulted_office_on(office),
                     ],
-                    credentials: vec![credential("atomos.vault", &own)],
+                    // The image's key the stand-in for atomos Setup installs its
+                    // vault with at the first start, sealed to the TPM, the
+                    // machine then starting again (D-20261224-0120).
+                    credentials: vec![setup_credential(&at, &machine_vault(&at, "vaulted"), &own)],
                     ..described(&at)
                 },
             ),
         )
     });
-    // Every service of it started, so that each is in the turn.
+    // Every service of it started, so that each is in the turn -- at the
+    // start after the one the stand-in for atomos Setup seals in.
     let booted = plain(&router.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot.duration() * 2,
     ));
-    let failed: Vec<&str> = booted
+    let failed: Vec<&str> = after_sealing(&booted)
         .lines()
         .filter(|line| line.contains("Failed to start") && !line.contains("atomos-testd"))
         .collect();

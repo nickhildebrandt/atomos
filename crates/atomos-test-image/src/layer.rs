@@ -1041,10 +1041,10 @@ const HELD_BACK: u32 = 5;
 /// that a `PPPoE` session waits for its password
 /// ([`atomos_config::expectations::DIALS_WITH_ITS_PASSWORD`]): the
 /// keyring's start held back [`HELD_BACK`] seconds by a drop-in of the
-/// test's, as a person types the passphrase late, or a hypervisor hands it
-/// over late -- so that a session dialled before its password is there is
-/// dialled while the vault is shut, and the claim sees the provider refuse
-/// it. The image that ships opens its vault as soon as it can.
+/// test's, as a person types the passphrase late -- so that a session
+/// dialled before its password is there is dialled while the vault is shut,
+/// and the claim sees the provider refuse it. The image that ships opens
+/// its vault as soon as it can.
 fn vault_opened_late(claims: &str) -> Result<Option<(String, String)>, crate::Error> {
     use atomos_config::expectations::DIALS_WITH_ITS_PASSWORD;
     if !claims
@@ -1265,9 +1265,7 @@ fn setup_stand_in(
     // wrap, which needs neither.
     let (ended, kept, again) = match way {
         Unlock::Tpm => (SEALED, "seal it to the TPM", true),
-        Unlock::Passphrase | Unlock::Hypervisor => {
-            (WRAPPED, "wrap it under the image's key", false)
-        }
+        Unlock::Passphrase => (WRAPPED, "wrap it under the image's key", false),
     };
     let mut start = vec![
         Word::Said(SETUP_PROGRAM),
@@ -1517,7 +1515,6 @@ mod tests {
         for way in [
             atomos_config::schema::vault::Unlock::Passphrase,
             atomos_config::schema::vault::Unlock::Tpm,
-            atomos_config::schema::vault::Unlock::Hypervisor,
         ] {
             units.push((
                 format!("Setup's stand-in, {way:?}"),
@@ -1587,7 +1584,6 @@ mod tests {
         for way in [
             atomos_config::schema::vault::Unlock::Passphrase,
             atomos_config::schema::vault::Unlock::Tpm,
-            atomos_config::schema::vault::Unlock::Hypervisor,
         ] {
             units.push((
                 format!("Setup's stand-in, {way:?}"),

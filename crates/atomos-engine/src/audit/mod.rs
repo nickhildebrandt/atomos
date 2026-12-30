@@ -784,8 +784,8 @@ pub enum Carries {
          start -- a hypervisor's, a firmware's -- so a credential of that name handed from \
          outside the image stands in for the image's own (decision 0337). A unit loads each \
          credential from an absolute path -- LoadCredential=<name>:<path> -- and a package's \
-         import is reset by a drop-in (ImportCredential= empty); atomos.vault, the keyring's, \
-         is the one credential taken by its name"
+         import is reset by a drop-in (ImportCredential= empty); no credential is taken by \
+         its name"
     )]
     TakenByName {
         /// The unit, as the image keys its file.
@@ -1167,7 +1167,7 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
     every_esp_place_is_spelt_as_its_owner(image)?;
     every_hard_need_is_held(image)?;
     no_boot_target_waits_for_the_network(image)?;
-    no_credential_by_name_but_the_vault(image)?;
+    no_credential_by_name(image)?;
     no_boot_target_waits_for_a_card(image)?;
     every_card_waits_for_the_firewall(image)
 }
@@ -1833,17 +1833,16 @@ fn started_units(image: &Rootfs) -> std::collections::BTreeMap<String, (bool, St
 /// `image` -- of any writer's, a template among them, with every drop-in over
 /// it -- loads each credential from an absolute path once every assignment is
 /// read (an empty one resets the list): none by its name, an import or a
-/// `LoadCredential=` without one, but `atomos.vault` imported by its name for
-/// the keyring ([`atomos_config::schema::vault::IMPORTED`]). What
-/// [`fit_to_ship`] asks of the finished image: class C, the build refuses to
+/// `LoadCredential=` without one -- the keyring's `atomos.vault`, the one
+/// taken by its name until decision 0337's amendment of 2026-12-29, among
+/// them. What [`fit_to_ship`] asks of the finished image: class C, the build refuses to
 /// make an image that holds such a unit, so no image that ships can.
 ///
 /// # Errors
 ///
 /// [`Carries::TakenByName`], naming the first such unit in the order of
 /// their names, and its first such credential.
-pub fn no_credential_by_name_but_the_vault(image: &Rootfs) -> Result<(), Carries> {
-    use atomos_config::schema::vault::IMPORTED;
+pub fn no_credential_by_name(image: &Rootfs) -> Result<(), Carries> {
     // A credential's name, before the path or the new name after a colon.
     let named = |value: &str| -> String {
         value
@@ -1874,7 +1873,7 @@ pub fn no_credential_by_name_but_the_vault(image: &Rootfs) -> Result<(), Carries
         if let Some((setting, credential)) = imported
             .chain(loaded)
             .map(|(setting, value)| (setting, named(value)))
-            .find(|(_, credential)| credential != IMPORTED)
+            .next()
         {
             return Err(Carries::TakenByName {
                 unit: unit.path.clone(),

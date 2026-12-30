@@ -39,7 +39,7 @@
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    self, Machine, Machines, booted_from, card, credential, described, workspace,
+    self, Machine, Machines, Said, booted_from, card, described, enclosing, workspace,
 };
 use atomos_testkit::simulation::{Draws, SEED_VARIABLE, seed_of_the_run};
 use atomos_testkit::timeout::Timeout;
@@ -91,6 +91,7 @@ use crate::acceptance::power_cuts::{
     keeps_each_write_said_through_a_cut_at_it,
 };
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
+use crate::acceptance::slots::after_the_last;
 use crate::acceptance::start_said::{StartOf, breaker, said_its_list_and_its_breaker};
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -116,7 +117,9 @@ fn pooled(count: u64, memory: std::num::NonZeroU64) -> Machines {
 #[test]
 fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
     // Q-399 and Q-370 on a booted machine: the kept machine's pool
-    // encrypted, its vault opened by its hypervisor. Its first start creates
+    // encrypted, its vault opened by its TPM -- sealed by the test's
+    // stand-in for atomos Setup at the first start, which starts it again,
+    // the TPM the one both starts share. Its first start creates
     // the pool, derives the early key from the unlock key that opened the
     // vault the image carries -- kept nowhere (decision 0258 as amended
     // 2026-12-23) -- and makes the journal's and the device vault's
@@ -154,7 +157,11 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let (vault, own) = machine_own(&at, "kept");
     let file = its_raw_disk(&at);
 
+    let installed = atomos_test_image::fitting::setup_installed();
+    // The boot named `name`, the last where `last`; the first's claims read
+    // from the start after the one the stand-in seals in.
     let boot = |name: &str, last: bool| {
+        let sealing = !last;
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
         let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -165,22 +172,33 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     memory: ENCRYPTED,
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
-                    // Beside its passphrase, the image's key the stand-in
-                    // for atomos Setup installs its vault with at the first
-                    // start (D-20261224-0120).
-                    // And the breaker of each start's list (M22.420).
-                    credentials: vec![
-                        credential("atomos.vault", &own),
-                        setup_credential(&at, &vault, &own),
-                        breaker(),
-                    ],
+                    // The image's key the stand-in for atomos Setup installs
+                    // its vault with at the first start, sealed to the TPM
+                    // (D-20261224-0120). And the breaker of each start's list
+                    // (M22.420).
+                    credentials: vec![setup_credential(&at, &vault, &own), breaker()],
+                    tpm: described(&at).tpm,
+                    directory: enclosing(&[workspace.as_path(), &at]),
                     ..described(&workspace)
                 },
             )
         });
-        let said = machine
-            .until(&["TESTD summary"], Timeout::Boot.duration())
+        let since = |said: &str| -> String {
+            if sealing {
+                after_the_last(said, &installed).to_owned()
+            } else {
+                said.to_owned()
+            }
+        };
+        let whole = machine
+            .until(
+                &["TESTD summary"],
+                Timeout::Boot.duration() * if sealing { 2 } else { 1 },
+            )
             .plain();
+        // The console's words from the start after the seal, beside the
+        // daemon's transcript, which is that start's alone.
+        let said = Said::new(since(&whole), whole.transcript().clone());
         it_handed_over(&said);
         let answers = reported(&said);
         for claim in [
@@ -244,7 +262,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         machine
             .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
-        said
+        whole
     };
     let first = boot("first", false);
     created_on_its_member(&first, "data", &file, "/dev/vda");
@@ -264,8 +282,9 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // carries the host ID written to `/etc/hostid` before the pool, the
     // machine ID's.
     //
-    // A machine of a project whose vault its hypervisor opens: its build
-    // makes the machine's own passphrase, which the hypervisor is handed.
+    // A machine of a project whose vault its TPM opens: its build makes the
+    // machine's own passphrase, which gives the unlock key the test's
+    // stand-in for atomos Setup seals to its TPM.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     loads_the_openzfs_its_build_signed(&workspace());
 }

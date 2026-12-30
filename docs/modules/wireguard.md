@@ -449,7 +449,7 @@ held, broken and mended in network namespaces by its own tests
 | `links:apart/<link>/<from>/<to>` | L4 | Of `links.networks`, for each network of this end's the link does not name and each it names of the other, each way: nothing started on `from` reaches `to`. From this end's network toward the other end's: broken by that network let through into the tunnel toward it and its sources translated onto this end's address on the tunnel, which the other end admits -- the misconfiguration it stands against; mended by atomos's table put back. From the other end's toward this end's: the other end routes nothing of it into the tunnel, so no breaker of this end's undoes it, shown able to fail by the test that boots both ends with the network named |
 
 **Where they stand today.** The QEMU acceptance test that boots a vaulted
-machine (`a_virtual_machine_opens_its_vault_from_its_hypervisor`) has its
+machine (`a_virtual_machine_opens_its_vault_by_its_virtual_tpm`) has its
 build make the server's keys, builds a network of its own and an
 office network joined beside its wire, each with a peer, and answers every
 claim above it can from inside on the running machine. The prober's gateway

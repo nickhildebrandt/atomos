@@ -35,7 +35,7 @@ use atomos_program_manifest::facts::{PARSER, POLICY_PROFILES, PROFILES};
 use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
-    self, Machines, asked, booted_from, card, credential, described, enclosing, plain, workspace,
+    self, Machines, asked, booted_from, card, described, enclosing, plain, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -1487,13 +1487,12 @@ fn berlin_started(
                             },
                         ),
                     ],
-                    // Beside its passphrase, the image's key the stand-in for
-                    // atomos Setup installs its vault with at the first start
-                    // (D-20261224-0120).
-                    credentials: vec![
-                        credential("atomos.vault", own),
-                        crate::acceptance::building::setup_credential(project, &vault, own),
-                    ],
+                    // The image's key the stand-in for atomos Setup installs its
+                    // vault with at the first start, sealed to the TPM, the
+                    // machine then starting again (D-20261224-0120).
+                    credentials: vec![crate::acceptance::building::setup_credential(
+                        project, &vault, own,
+                    )],
                     ports: vec![asked(workspace)],
                     directory: enclosing(&[project, workspace]),
                     ..described(workspace)

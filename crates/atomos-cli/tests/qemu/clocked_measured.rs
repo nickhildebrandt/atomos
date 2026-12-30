@@ -25,9 +25,7 @@ use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{self, Network};
 use atomos_qemu::timekeeping::WorldClock;
 use atomos_statistics::{Level, Sample};
-use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, enclosing, workspace,
-};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::journal::{entries_read_by_root, keys_agreed_before};
@@ -35,9 +33,9 @@ use super::said::the_time_service_s;
 use super::{UNITS, monotonic_microseconds, stepped_once};
 use crate::acceptance::booted::{reported, tail};
 use crate::acceptance::building::{
-    built_answering, enrolled_firmware, on_what_it_needs, started_from, wire,
+    built_answering, enrolled_firmware, on_what_it_needs, setup_credential, started_from, wire,
 };
-use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
+use crate::acceptance::kept::{machine_own, with_ssh_forwarded};
 use crate::acceptance::pooled::as_root;
 use crate::acceptance::prober::the_prober_built;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -353,8 +351,10 @@ fn a_look_at_the_time_service_is_read_from_what_the_router_says() {
 
 /// The router of [`OBSERVED`] -- the long run's, formed from its fixture
 /// as `tests/validate.rs` validates it -- built in `at`, the prober in
-/// `world_at`: its file and its own passphrase.
-fn observed_and_its_world_built(at: &Path, world_at: &Path) -> (PathBuf, String) {
+/// `world_at`: its file, and its own vault and passphrase
+/// ([`machine_own`]): what gives the unlock key the test's stand-in for
+/// atomos Setup seals to its TPM.
+fn observed_and_its_world_built(at: &Path, world_at: &Path) -> (PathBuf, (String, String)) {
     let project = crate::acceptance::projects::with_its_vault(
         crate::acceptance::projects::BEHIND,
         &BEHIND_FILES,
@@ -372,7 +372,7 @@ fn observed_and_its_world_built(at: &Path, world_at: &Path) -> (PathBuf, String)
         );
         world.join().expect("the prober built");
     });
-    (router, vault_secret(&project, "machines/router/passphrase"))
+    (router, machine_own(&project, "router"))
 }
 
 /// The prober built in `world_at`, standing as the world of the router of
@@ -442,7 +442,12 @@ fn the_world_keeping(world_at: &Path, router: &Path, kept: &machine::Machine) ->
 /// of its own nobody joins, and the network root logs in from `admin` --
 /// on the floor its image carries, as it runs the project's Management
 /// Plane, as the long run's router does ([`on_what_it_needs`]).
-fn observed(at: &Path, world_at: &Path, own: &str, admin: Network) -> machine::Machine {
+fn observed(
+    at: &Path,
+    world_at: &Path,
+    (vault, own): (&str, &str),
+    admin: Network,
+) -> machine::Machine {
     on_what_it_needs(
         at,
         machine::Machine {
@@ -458,7 +463,10 @@ fn observed(at: &Path, world_at: &Path, own: &str, admin: Network) -> machine::M
                 card(OBSERVED_CARDS[1], None, wire(at, 0, true)),
                 card(OBSERVED_CARDS[2], None, admin),
             ],
-            credentials: vec![credential("atomos.vault", own)],
+            // The image's key the stand-in for atomos Setup installs its
+            // vault with at the first start, sealed to the TPM, the
+            // machine then starting again (D-20261224-0120).
+            credentials: vec![setup_credential(at, vault, own)],
             ports: vec![asked(at)],
             directory: enclosing(&[world_at, at]),
             ..described(at)
@@ -861,7 +869,7 @@ fn the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s
     let workspace = workspace();
     let at = workspace.directory("router");
     let world_at = workspace.directory("world");
-    let (router, own) = observed_and_its_world_built(&at, &world_at);
+    let (router, (vault, own)) = observed_and_its_world_built(&at, &world_at);
     // Where the router's hypervisor is asked, as it is started: whose
     // hypervisor the world's clock is read from.
     let kept = described(&at);
@@ -870,13 +878,15 @@ fn the_time_service_of_a_router_on_the_virtual_clock_is_measured_beside_chrony_s
         Machine::start(
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
-            &observed(&at, &world_at, &own, admin),
+            &observed(&at, &world_at, (&vault, &own), admin),
         )
     });
+    // Two starts: the one the stand-in for atomos Setup seals in, and the
+    // one after, whose testd sums up.
     let said = machine
         .until(
             &["TESTD summary"],
-            Timeout::Boot.duration() * machine::Accelerator::Emulated.slower(),
+            Timeout::Boot.duration() * machine::Accelerator::Emulated.slower() * 2,
         )
         .plain();
     assert!(

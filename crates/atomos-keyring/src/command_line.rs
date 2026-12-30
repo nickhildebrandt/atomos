@@ -7,8 +7,8 @@
 //! GNU's words with the usage status -- where a wrong word once ended as a
 //! vault that does not open:
 //!
-//! - `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase|hypervisor
-//!   [KEPT-IN]`: the keyring itself, the vault opened the way its command
+//! - `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase [KEPT-IN]`: the
+//!   keyring itself, the vault opened the way its command
 //!   names, and the device vault in `KEPT-IN` where the machine keeps one
 //!   -- as its unit starts it, the layout a person types the passphrase in
 //!   before the command where it asks one;
@@ -85,7 +85,6 @@ static ROOT: Command = Command {
     commands: &[
         &TPM,
         &PASSPHRASE,
-        &HYPERVISOR,
         &EARLY,
         &SHUT,
         &KEEP,
@@ -128,18 +127,6 @@ pub static PASSPHRASE: Command = Command {
     ..Command::named("passphrase", "Open the vault by a passphrase and hold it")
 };
 
-/// `hypervisor [KEPT-IN]`.
-pub static HYPERVISOR: Command = Command {
-    description: "Opens the vault with the credential a virtual machine's hypervisor passes \
-                  (Q-123), and holds it open.",
-    operands: &KEPT_IN,
-    exits: &HOLDS,
-    ..Command::named(
-        "hypervisor",
-        "Open the vault by the hypervisor's credential and hold it",
-    )
-};
-
 /// `early WAY [without-early-key]`.
 pub static EARLY: Command = Command {
     description: "Opens the vault the way the vault opens -- where the TPM opens it, before \
@@ -153,7 +140,7 @@ pub static EARLY: Command = Command {
         Operand::new(
             Argument::new("WAY", Kind::Text).read_as::<Way>(),
             Arity::One,
-            "how the vault is opened, by its whole word: tpm, passphrase or hypervisor",
+            "how the vault is opened, by its whole word: tpm or passphrase",
         ),
         Operand::new(
             Argument::choice::<Keyless>("EARLY-KEY"),
@@ -306,13 +293,11 @@ pub enum Way {
     Tpm,
     /// A passphrase a person types.
     Passphrase,
-    /// The credential the hypervisor passes (Q-123).
-    Hypervisor,
 }
 
 impl Way {
     /// Every way, in the order the tree lists their commands.
-    pub const ALL: [Self; 3] = [Self::Tpm, Self::Passphrase, Self::Hypervisor];
+    pub const ALL: [Self; 2] = [Self::Tpm, Self::Passphrase];
 
     /// The way's word, its command's name.
     #[must_use]
@@ -320,7 +305,6 @@ impl Way {
         match self {
             Self::Tpm => "tpm",
             Self::Passphrase => "passphrase",
-            Self::Hypervisor => "hypervisor",
         }
     }
 }
@@ -338,9 +322,9 @@ impl FromArgument for Way {
             .into_iter()
             .find(|way| way.word().as_bytes() == word.as_encoded_bytes())
             .ok_or_else(|| {
-                let [first, second, third] = Self::ALL.map(Self::word);
+                let [first, second] = Self::ALL.map(Self::word);
                 Unreadable::because(format!(
-                    "a way is taken by its whole word alone: '{first}', '{second}' or '{third}'"
+                    "a way is taken by its whole word alone: '{first}' or '{second}'"
                 ))
             })
     }
@@ -451,13 +435,9 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
             adding: first(0)?.into_iter().next()?,
         })
     } else {
-        let way = [
-            (&TPM, Way::Tpm),
-            (&PASSPHRASE, Way::Passphrase),
-            (&HYPERVISOR, Way::Hypervisor),
-        ]
-        .into_iter()
-        .find_map(|(named, way)| std::ptr::eq(command, named).then_some(way))?;
+        let way = [(&TPM, Way::Tpm), (&PASSPHRASE, Way::Passphrase)]
+            .into_iter()
+            .find_map(|(named, way)| std::ptr::eq(command, named).then_some(way))?;
         Some(Role::Hold {
             way,
             kept_in: first(0)?.into_iter().next(),
@@ -504,8 +484,8 @@ mod tests {
             (&["tpm"], hold(Way::Tpm, None)),
             (&["passphrase"], hold(Way::Passphrase, None)),
             (
-                &["hypervisor", "/var/lib/atomos-keyring/vault"],
-                hold(Way::Hypervisor, Some("/var/lib/atomos-keyring/vault")),
+                &["passphrase", "/var/lib/atomos-keyring/vault"],
+                hold(Way::Passphrase, Some("/var/lib/atomos-keyring/vault")),
             ),
             (
                 &["tpm", "/var/lib/atomos-keyring/vault"],
@@ -555,7 +535,7 @@ mod tests {
             .unwrap_or_else(|why| panic!("{why}"));
         assert_eq!(super::keyboard(&invocation).as_deref(), Some("de"));
         // Each way's word is its command's name.
-        let commands: Vec<&str> = [&super::TPM, &super::PASSPHRASE, &super::HYPERVISOR]
+        let commands: Vec<&str> = [&super::TPM, &super::PASSPHRASE]
             .iter()
             .map(|command| command.name)
             .collect();
@@ -645,7 +625,7 @@ mod tests {
             (&[], "missing command"),
             (&["pin"], "unknown command 'pin'"),
             (
-                &["hypervisor", "/run/atomos-vault", "x"],
+                &["passphrase", "/run/atomos-vault", "x"],
                 "extra operand 'x'",
             ),
             (&["keep", "k"], "missing file operand"),
@@ -653,7 +633,7 @@ mod tests {
             (
                 &["early", "pin"],
                 "invalid argument 'pin' for 'WAY': a way is taken by its whole word alone: \
-                 'tpm', 'passphrase' or 'hypervisor'",
+                 'tpm' or 'passphrase'",
             ),
             (
                 &["early", "tpm", "with-it"],

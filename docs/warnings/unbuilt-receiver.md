@@ -27,4 +27,4 @@ What ends both is the device key: a key each machine's TPM makes for itself, whi
 
 ## What to do
 
-Give a single machine a vault that opens at boot -- `vault: { unlock: passphrase }`, or `unlock: hypervisor` on a virtual machine -- and the build makes the receiver's key in the project's vault. Or say `updates.reachable_from: []`, which says that versions reach the machine by stick alone, and acknowledge [`updates-by-stick-alone`](updates-by-stick-alone.md); or acknowledge this warning while the device key is not built -- for a class, the only way until then.
+Give a single machine a vault that opens at boot -- `vault: { unlock: tpm }`, on a virtual machine too, or `unlock: passphrase` -- and the build makes the receiver's key in the project's vault. Or say `updates.reachable_from: []`, which says that versions reach the machine by stick alone, and acknowledge [`updates-by-stick-alone`](updates-by-stick-alone.md); or acknowledge this warning while the device key is not built -- for a class, the only way until then.

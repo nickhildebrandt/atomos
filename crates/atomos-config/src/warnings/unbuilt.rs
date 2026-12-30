@@ -54,33 +54,30 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                  write --settings <machine>=<file>` the same file. Nothing is acknowledged: a \
                  build given the settings ends it.";
 
-    /// A vault that opens at boot -- by the TPM, a passphrase or the
-    /// hypervisor -- opens with the device's own key, which only atomos
-    /// Setup makes as it installs the machine (decision 0258,
-    /// D-20261224-0120), and Setup does not make it yet (06-setupseals,
-    /// M8.30): every installer refuses the machine until it does. Held where
-    /// the TPM opens it, which installed any other way would stop at every
-    /// start; said alone where a passphrase or the hypervisor opens it
+    /// A vault that opens at boot -- by the TPM or a passphrase -- opens
+    /// with the device's own key, which only atomos Setup makes as it
+    /// installs the machine (decision 0258, D-20261224-0120), and Setup
+    /// does not make it yet (06-setupseals, M8.30): every installer refuses
+    /// the machine until it does. Held where the TPM opens it, which
+    /// installed any other way would stop at every start; said alone where a
+    /// passphrase opens it
     /// ([`Warning::said_alone`](super::Warning::said_alone)), which no installer
     /// takes either.
     /// 06-setupseals ends both.
     UNBUILT_TPM_STAGING = "unbuilt-tpm-staging", Unbuilt, Held(High), Configuration, None,
         "Nothing makes the device's own vault key but atomos Setup, which does not make it yet",
         says: "The configuration's vault opens at boot -- by the machine's TPM (`vault: { unlock: \
-               tpm }`), by a passphrase typed at its console (`unlock: passphrase`), or by the \
-               passphrase its hypervisor hands it (`unlock: hypervisor`) -- and on every one of \
-               these ways it opens with the device's own key, which nothing makes yet. What does \
-               not work yet, way by way:\n\n- **`tpm`:** atomos Setup alone makes the device's key \
-               and seals it to the machine's TPM as it installs it, and does not yet. A machine \
-               installed any other way finds no seal at its first start and stops at every \
-               start.\n- **`passphrase`:** atomos Setup alone makes the device's key and wraps it \
-               under the key the passphrase gives, and does not yet. No installer takes the \
-               machine.\n- **`hypervisor`:** the same for a virtual machine, under the key the \
-               hypervisor's passphrase gives. No installer takes the machine, the disk `atomos \
-               installer write` lays for it included.\n\n`atomos test` stands in for Setup on all \
-               three ways, so such a machine is built and tested now.\n\nIt is acknowledged in the \
-               configuration where the TPM opens the vault; where a passphrase or the hypervisor \
-               opens it, it is said, and holds nothing.",
+               tpm }`), a virtual machine's by its virtual TPM, or by a passphrase typed at its \
+               console (`unlock: passphrase`) -- and on either way it opens with the device's own \
+               key, which nothing makes yet. What does not work yet, way by way:\n\n- **`tpm`:** \
+               atomos Setup alone makes the device's key and seals it to the machine's TPM as it \
+               installs it, and does not yet. A machine installed any other way finds no seal at \
+               its first start and stops at every start.\n- **`passphrase`:** atomos Setup alone \
+               makes the device's key and wraps it under the key the passphrase gives, and does \
+               not yet. No installer takes the machine.\n\n`atomos test` stands in for Setup on \
+               both ways, so such a machine is built and tested now.\n\nIt is acknowledged in the \
+               configuration where the TPM opens the vault; where a passphrase opens it, it is \
+               said, and holds nothing.",
         matters: "The TPM opens only what was sealed to it, and the one thing that seals the \
                   device's key to a machine's TPM is atomos Setup, as it installs the machine: it \
                   seals it once, in its final form, on every ESP of the boot set, and the machine \
@@ -89,9 +86,9 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   amended 2026-12-23). A machine installed now would find no seal at its first \
                   start: its vault stays shut, as one the TPM opens is never asked for on the \
                   machine (Q-484), and it stops at every start. So the build holds until the \
-                  configuration acknowledges it.\n\nOn the passphrase's and the hypervisor's ways \
-                  the vault opens with the device's own key too, which the installation makes and \
-                  keeps on the ESP wrapped under the image's unlock key ([decision \
+                  configuration acknowledges it.\n\nOn the passphrase's way the vault opens with \
+                  the device's own key too, which the installation makes and keeps on the ESP \
+                  wrapped under the image's unlock key ([decision \
                   0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md) as \
                   amended 2026-12-27, D-20261224-0120), and Setup does not make it yet either: the \
                   image's key reaches Setup only in the installation bundle (05-setupbundle, \
@@ -106,7 +103,7 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   installed.\n\nThe warning's name is older than the amendment of 2026-12-23: \
                   until then Setup was to stage a seal that the machine sealed again at its first \
                   start. There is no staging now; the identifier stays as the build names \
-                  it.\n\nEvery installer refuses all three ways before anything is built or \
+                  it.\n\nEvery installer refuses both ways before anything is built or \
                   written, in one check that names this warning: `atomos install`, `atomos install \
                   --beside`, `atomos installer write` of a medium and of a virtual machine's disk, \
                   without exception (`REQ-VAULT-347`), and Setup before it reads the system it \
@@ -130,9 +127,9 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
 ",
         },
         remedy: "Where the TPM opens the vault, acknowledge it while Setup does not seal: the \
-                 image is built and tested, and installed once Setup seals. Where a passphrase or \
-                 the hypervisor opens it, nothing is to be done: the build goes on, and the image \
-                 is built and tested. On every way 06-setupseals ends the warning and the refusals \
+                 image is built and tested, and installed once Setup seals. Where a passphrase \
+                 opens it, nothing is to be done: the build goes on, and the image is built and \
+                 tested. On every way 06-setupseals ends the warning and the refusals \
                  together.";
 
     /// A machine an administrator pushes versions to with no vault to give
@@ -159,8 +156,8 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   is one (M9.2).\n\nWhat ends both is the device key: a key each machine's TPM \
                   makes for itself, which no vault holds and no other device shares, certified by \
                   the project's one certificate authority (M18.32, with the key model and M8.4).",
-        remedy: "Give a single machine a vault that opens at boot -- `vault: { unlock: passphrase \
-                 }`, or `unlock: hypervisor` on a virtual machine -- and the build makes the \
+        remedy: "Give a single machine a vault that opens at boot -- `vault: { unlock: tpm }`, on \
+                 a virtual machine too, or `unlock: passphrase` -- and the build makes the \
                  receiver's key in the project's vault. Or say `updates.reachable_from: []`, which \
                  says that versions reach the machine by stick alone, and acknowledge \
                  [`updates-by-stick-alone`](updates-by-stick-alone.md); or acknowledge this \
@@ -300,8 +297,8 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   of it, and a receiver that hears from every machine but this one is a decision \
                   made silently unless it is said.",
         remedy: "Acknowledge it, and read the machine's journal on the machine meanwhile -- or \
-                 give the machine a vault opened at boot by its passphrase or its hypervisor, \
-                 which gives the shipper its certificate.";
+                 give the machine a vault opened at boot by its TPM or its passphrase, which gives \
+                 the shipper its certificate.";
 
     /// A project's password policy, which no image holds yet: nothing lays
     /// the login daemon or a way to set a person's password (decision

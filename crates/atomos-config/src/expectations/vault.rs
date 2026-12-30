@@ -481,7 +481,7 @@ fn closed_before_the_pools(config: &Config, way: Unlock) -> Option<Expectation> 
         .collect();
     let after = match way {
         Unlock::Tpm => vec![EARLY_UNIT.to_owned()],
-        Unlock::Hypervisor | Unlock::Passphrase => Vec::new(),
+        Unlock::Passphrase => Vec::new(),
     };
     Some(super::ssh::barrier_held(
         Scripted::VaultClosedBeforeThePools,

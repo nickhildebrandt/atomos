@@ -1,8 +1,7 @@
 # The cluster's one server: a fixed address on the office's network and the
 # router the provider names with it, the resolvers it asks, which no server
 # of the network tells it, etcd's data on its pool, and the cluster's
-# authorities and token given by the keyring from a vault the hypervisor
-# opens.
+# authorities and token given by the keyring from a vault its TPM opens.
 
 target: vm
 
@@ -24,7 +23,7 @@ pools:
     encrypted: true
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 
 updates:
   reachable_from: [office]
@@ -33,6 +32,9 @@ acknowledge:
   - warning: data-without-backup
     because: a test's cluster, whose disk is thrown away with the test
     digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

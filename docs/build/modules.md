@@ -771,10 +771,10 @@ writer's, a package's among them, loads each credential from an absolute
 path once every drop-in over it is read -- an empty setting resets the
 list, as the image's `15-atomos-credentials.conf` does for systemd's own
 imports -- and one that takes a credential by its name is refused, naming
-the unit, the setting and the credential. The one exception is
-`atomos.vault`, the hypervisor's passphrase of a virtual machine's vault,
-which the keyring imports by its name. The modules' test asks it of every
-example's machines as well.
+the unit, the setting and the credential, without exception: the keyring's
+`atomos.vault`, the passphrase a hypervisor handed a virtual machine's
+vault, went with the hypervisor's way (Q-405, decision 0063). The modules'
+test asks it of every example's machines as well.
 
 **No kiosk login beside a session for people** (the owner, 2026-12-22). The
 [kiosk](../modules/kiosk.md)'s unit logs its account in at boot, on the first

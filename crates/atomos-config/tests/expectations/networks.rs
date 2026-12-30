@@ -1406,7 +1406,7 @@ fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {
         (
             "    cluster:\n      machines: [node1]\n      advertised_on: lab\n",
             "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
-             encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+             encrypted: true\nvault:\n  unlock: tpm\nacknowledge:\n  - warning: \
              pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
              disk\n",
         )
@@ -1757,7 +1757,7 @@ fn previewed_router(
         "target: vm\nnetworks:\n  - network: lan\n    role: provider\n  - network: wan\n    \
          address: \
          198.51.100.20/24\n    gateway: 198.51.100.1\ndns:\n  upstream: [9.9.9.9, \
-         149.112.112.112]\nvault:\n  unlock: hypervisor\n",
+         149.112.112.112]\nvault:\n  unlock: tpm\n",
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     config.subsystem = subsystem;
@@ -1822,7 +1822,7 @@ fn a_plan_held_on_no_card_of_its_own_is_shown_able_to_fail_elsewhere() {
     let mut config = atomos_config::recommended::on(
         "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
         "target: vm\nnetworks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
-         hypervisor\n",
+         tpm\n",
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     config.subsystem = Subsystem::AtomosNetworkManager;
@@ -2028,7 +2028,7 @@ fn a_learnt_way_out_s_congestion_control_is_claimed_and_a_dialled_one_s_is_not()
         // The session's password in the vault, which opens for it.
         (
             "    pppoe:\n      username: ISP-user\n      password: vault:pppoe-isp\nvault:\n  \
-             unlock: hypervisor\n",
+             unlock: tpm\n",
             false,
         ),
     ] {

@@ -979,9 +979,9 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                device's ESPs opens with it. Two causes look alike here, and the line names both, \
                each with its way back: the vault was made anew since the device was installed -- \
                the version before opens it, and a version on trial falls back to it -- or the key \
-               wraps on its ESPs were changed (the review of 2026-12-28, decision 0258);\n- **a \
-               credential that does not open it**, a hypervisor's credential missing, nobody to \
-               ask, or a vault the image carries damaged.\n\nThe early unit, on a machine whose \
+               wraps on its ESPs were changed (the review of 2026-12-28, decision 0258);\n- \
+               **nobody to ask** for the passphrase, or a vault the image carries damaged.\n\nThe \
+               early unit, on a machine whose \
                first pool is encrypted, says the same of the early key that opens the device \
                vault's and the journal's datasets (Q-399): then the device vault is kept in memory \
                and the journal in `/run`, so the line is on the console and in the volatile \
@@ -1036,8 +1036,8 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
                   -- or the next boot.",
         remedy: "Find the cause in the line, and in `journalctl -b -u atomos-keyring.service -u \
                  atomos-vault-opened.service`; the line ends with the way back its cause has. \
-                 Where the passphrase was missing or wrong -- a hypervisor's credential, or one \
-                 typed -- start the machine again with the right one. Where the device's own key \
+                 Where the passphrase was missing or wrong, start the machine again and type the \
+                 right one. Where the device's own key \
                  is not whole on its ESP, install the machine again with atomos Setup, or recover \
                  its key from the escrow beside it. Where no key wrap opens with the image's key, \
                  start the version before where the vault was made anew -- this version's vault \

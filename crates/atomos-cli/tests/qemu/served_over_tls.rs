@@ -3,12 +3,12 @@
 //! The router's resolver over TLS (Q-634, roadmap M5.132): across a cold
 //! boot whose vault waits for its passphrase, and to a client whose clock
 //! stands at its image's epoch. The machines of `acceptance::router`, the
-//! router opening its vault by a passphrase asked on its console or handed
-//! by its hypervisor, and the prober as the world on its way out.
+//! router opening its vault by a passphrase asked on its console or by its
+//! TPM, and the prober as the world on its way out.
 
 use std::path::Path;
 
-use atomos_qemu::machine::{self, Credential};
+use atomos_qemu::machine;
 use atomos_testkit::qemu::{
     self, Machine, Machines, Said, Transcript, asked, bench, booted_from, card, deferred,
     described, enclosing, workspace,
@@ -97,11 +97,8 @@ fn every_name_a_client_asks_resolves_once_the_router_s_vault_is_opened_after_a_c
         &world_at,
     );
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
-    // Nothing handed by the hypervisor: the vault waits for its console.
-    let mut its_router = the_router(&router_at, (&vault, &own), the_world_s_wire(&world_at), &[]);
-    its_router.credentials.retain(
-        |credential| !matches!(credential, Credential::Value { name, .. } if name == "atomos.vault"),
-    );
+    // Its vault opened by the passphrase alone: it waits for its console.
+    let its_router = the_router(&router_at, (&vault, &own), the_world_s_wire(&world_at), &[]);
     let router_described = machine::Machine {
         directory: enclosing(&[&router_at, &world_at]),
         ..its_router

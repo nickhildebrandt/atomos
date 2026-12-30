@@ -41,9 +41,7 @@ use crate::acceptance::vaulted::{
 };
 use crate::acceptance::vm::changed_in_its_project;
 use crate::common::administrator::{Acknowledged, acknowledging};
-use crate::common::fixtures::{
-    ON_A_POOL, SEALED_ACKNOWLEDGES, kept_encrypted, kept_on_a_pool, kept_unlocked_by,
-};
+use crate::common::fixtures::{ON_A_POOL, kept_encrypted, kept_on_a_pool};
 
 /// What the kernel says where the machine halts, as the early unit made it
 /// until decision 0152 §7 was amended on 2026-12-30.
@@ -582,7 +580,7 @@ fn on_trial_beside_another_tpm(kept: &SealedDisk<'_>, version: &str) {
 /// leases, the threat feeds' zones and the journal on the pool's early
 /// datasets (Q-399).
 fn an_encrypted_router(fixture: &str) -> String {
-    kept_unlocked_by(&kept_encrypted(&kept_on_a_pool(fixture)), "tpm")
+    kept_encrypted(&kept_on_a_pool(fixture))
 }
 
 /// What the router serves its office with its early key shut, each by its
@@ -618,11 +616,7 @@ fn a_router_whose_early_key_does_not_open_serves_its_office() {
     // Served before it is acknowledged: what it raises is of the office
     // served by DHCP.
     crate::vault_opened::serving_its_office(&at);
-    acknowledging(
-        &at,
-        "vaulted.atomos.yaml",
-        &[ON_A_POOL, SEALED_ACKNOWLEDGES].concat(),
-    );
+    acknowledging(&at, "vaulted.atomos.yaml", ON_A_POOL);
     signing_keys(&at.join("keys"));
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
@@ -686,16 +680,17 @@ fn a_router_whose_early_key_does_not_open_serves_its_office() {
 /// The member of a cluster of one: its file below the crate.
 const MEMBER: &str = "data/machines/member/member.atomos.yaml";
 
-/// The member's acknowledgement of having no backup, the one of its list,
+/// The member's acknowledgement of having no backup, the first of its list,
 /// which its fixture writes by the digest of its facts as the fixture has
-/// them: taken out with its list, as the share changes them, and
-/// acknowledged again ([`MEMBER_ACKNOWLEDGES`]).
-const MEMBER_S_OWN: &str = "acknowledge:\n  - warning: data-without-backup\n    because: a \
-                            test's member, whose disk is thrown away with the test\n    digest: \
+/// them: taken out of its list, as the share changes them, and
+/// acknowledged again ([`MEMBER_ACKNOWLEDGES`]). The rest of the list, what
+/// its vault its TPM opens raises, stays as the fixture writes it.
+const MEMBER_S_OWN: &str = "  - warning: data-without-backup\n    because: a test's member, whose \
+                            disk is thrown away with the test\n    digest: \
                             7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e\n";
 
 /// What the member beside a share raises, and why its test builds it
-/// anyway, beside [`SEALED_ACKNOWLEDGES`].
+/// anyway, beside what its fixture acknowledges of its vault.
 const MEMBER_ACKNOWLEDGES: &[Acknowledged] = &[
     Acknowledged {
         warning: "data-without-backup",
@@ -726,7 +721,6 @@ const SLEEPS_NEVER: &str = "sleep: never  # the cluster's one member works throu
 /// the plant.
 fn member_beside_a_share(fixture: &str) -> String {
     let edited = fixture
-        .replacen("unlock: hypervisor", "unlock: tpm", 1)
         .replacen(MEMBER_S_OWN, "", 1)
         // A machine that runs a service never sleeps: the line follows.
         .replacen(SLEEPS_NEVER, "", 1)
@@ -755,11 +749,7 @@ fn sealing_member_image(at: &Path) -> Vec<u8> {
     let configuration =
         changed_in_its_project(at, MEMBER, |fixture| member_beside_a_share(&fixture));
     admitted(at.as_os_str());
-    acknowledging(
-        at,
-        "member.atomos.yaml",
-        &[SEALED_ACKNOWLEDGES, MEMBER_ACKNOWLEDGES].concat(),
-    );
+    acknowledging(at, "member.atomos.yaml", MEMBER_ACKNOWLEDGES);
     pinned_in_its_project(
         (at, &at.join("cache")),
         &["member"],

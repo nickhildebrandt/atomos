@@ -8,6 +8,8 @@ use std::path::Path;
 use atomos_image::sector::Size;
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::building::after_sealing;
+
 use super::{
     Laying, Started, Update, has_entry, held_with_the_updater, of_the_start, plain, tail,
     until_said, updated_on, writes_said,
@@ -30,12 +32,14 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     // says from here on is the update's start's.
     let from = machine.transcript().len();
     let publishing = update.publishing(port);
+    // Again after atomos Setup's start, which its stand-in ended by starting
+    // the machine again ([`after_sealing`]).
     let said = plain(&machine.waiting_for(
         &format!("{started:?}, or {before:?} again"),
         Timeout::Scenario.duration(),
         |said| {
             let said = plain(said);
-            said.contains(&started) || said.matches(&before).count() > 1
+            said.contains(&started) || after_sealing(&said).matches(&before).count() > 1
         },
     ));
     let (first, after) = (said.find(&before), said.find(&started));

@@ -32,6 +32,11 @@ machines:
   - name: files
     instances: one
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 9f961d3d70c1ea88c9cb469c09242063a9d960fb0af0f637bfdff6b0d454a671
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture apart
 language: en

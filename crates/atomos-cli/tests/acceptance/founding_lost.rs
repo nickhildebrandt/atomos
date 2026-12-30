@@ -50,8 +50,8 @@ const ROOT_READS_THE_MEMBER: &[Acknowledged] = &[Acknowledged {
 
 /// The member built in `at` ([`member_reached`]), k3s's binary pinned in its
 /// project's lock list as its module pins the release (decision 0148), from
-/// the store every test shares: the passphrase of its own vault, which its
-/// hypervisor is handed.
+/// the store every test shares: the passphrase of its own vault, which gives
+/// the unlock key the test's stand-in for atomos Setup seals to its TPM.
 fn founder_built(at: &Path) -> String {
     let configuration = changed_in_its_project(at, MEMBER.file, |fixture| member_reached(&fixture));
     admitted(at.as_os_str());

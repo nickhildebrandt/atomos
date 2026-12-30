@@ -52,3 +52,9 @@ workloads:
 # The site's cluster makes the project a managed one, whose Management
 # Plane runs whole on one machine: the cluster's own.
 plane: node
+
+# What holds the build, with why it is right anyway.
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 91a13496d11a0283e357acf69c51fa97c83d220c82b7482dc4fe374e15d777a7
+    because: "take it out once `atomos key create recovery` has made the project's recovery key"

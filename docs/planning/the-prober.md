@@ -144,7 +144,7 @@ what the world says of the names the claims ask — `a.root-servers.net`, and
 `rebinding.example`, which it answers with a private address as a rebinding
 attack would — so the gateway's own `dns:reaches/`,
 `dns:answers_for_the_world` and `dns:refuses_rebinding` are asked against it.
-The gateway opens its vault from its hypervisor, and a WireGuard access joins
+The gateway opens its vault by its virtual TPM, and a WireGuard access joins
 its private network beside the wire: the prober asks that wire for the peer's
 address and is answered by the gateway, and for an address nobody holds and is
 answered by nobody — which, asked first, found the gateway's own services

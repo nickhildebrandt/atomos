@@ -291,12 +291,7 @@ mod tests {
 
     /// Every way a vault opens.
     fn unlock() -> BoxedStrategy<Unlock> {
-        prop_oneof![
-            Just(Unlock::Passphrase),
-            Just(Unlock::Tpm),
-            Just(Unlock::Hypervisor)
-        ]
-        .boxed()
+        prop_oneof![Just(Unlock::Passphrase), Just(Unlock::Tpm)].boxed()
     }
 
     /// A file laid over the root: a file of a mode, a link, or a directory.

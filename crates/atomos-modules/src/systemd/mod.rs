@@ -1408,9 +1408,6 @@ fn environment(part: &mut Part, service: &Service) {
     for name in &service.program.optional_credentials {
         part.directive("SetCredential", format!("{name}:{NOT_GIVEN}"));
     }
-    for name in &service.program.imported_credentials {
-        part.directive("ImportCredential", name);
-    }
     for (name, path) in &service.program.open_files {
         // A specifier is the one thing systemd reads into the path; its `:`
         // and control characters, which `OpenFile=` escapes neither, are

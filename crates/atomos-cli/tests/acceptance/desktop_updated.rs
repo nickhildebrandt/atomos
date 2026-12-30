@@ -10,7 +10,7 @@ use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{Machine, booted_from, credential};
+use atomos_testkit::qemu::{Machine, booted_from};
 
 use super::building::{enrolled_firmware, on_what_it_needs, staged_unlock_key};
 use super::desktop::its_hardware;
@@ -49,7 +49,6 @@ pub(crate) fn a_desktop_updated(at: &Path) -> Updated {
     let fitted = Fitted {
         pushed: true,
         breaking: false,
-        sealed: false,
         laid_over: &[],
     };
     let (installed, before) = version_built_of((&DESKTOP, &first), &person, (fitted, &earlier));
@@ -119,10 +118,10 @@ impl Updated {
     /// and vault in `at`, on a desktop's hardware ([`its_hardware`]) and on
     /// what its version needs, with a port of the loopback forwarded to its
     /// SSH besides: the machine, the port of its receiver, and the port of
-    /// its SSH -- each QEMU's own once its socket listens on it. Beside its
-    /// passphrase, the image's key the stand-in for atomos Setup installs
-    /// its vault with at the first start (D-20261224-0120), written in
-    /// `run`, as each run starts a copy of the disk for the first time.
+    /// its SSH -- each QEMU's own once its socket listens on it. It is handed
+    /// the image's key the stand-in for atomos Setup installs its vault with
+    /// at the first start (D-20261224-0120), written in `run`, as each run
+    /// starts a copy of the disk for the first time.
     pub(crate) fn started_reachable(&self, at: &Path, run: &Path) -> (Started, u16) {
         let (vault, own) = its_own(at, &self.slotted);
         let first = at.join("first");
@@ -157,10 +156,7 @@ impl Updated {
                                         block: self.sector.block(),
                                         ..booted_from(&self.disk)
                                     }],
-                                    credentials: vec![
-                                        credential("atomos.vault", &own),
-                                        setup.clone(),
-                                    ],
+                                    credentials: vec![setup.clone()],
                                     // Its desktop's hardware, whose services
                                     // fail without it, and a version on trial
                                     // with them.

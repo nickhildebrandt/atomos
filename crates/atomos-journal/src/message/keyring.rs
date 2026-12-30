@@ -430,10 +430,9 @@ messages! {
         kind: Operational,
         category: Security,
         title: "The device's key is opened from its wraps",
-        explanation: "A passphrase -- a person's, or the hypervisor's credential -- \
-                      opened this device's own key from its wrap at the place of the \
-                      boot set the entry names, and the vault's master key from the \
-                      wrap beside it (D-20261224-0120).",
+        explanation: "The passphrase a person typed opened this device's own key from \
+                      its wrap at the place of the boot set the entry names, and the \
+                      vault's master key from the wrap beside it (D-20261224-0120).",
         remedy: "Nothing.",
         finding: None,
     };
@@ -480,11 +479,9 @@ messages! {
         category: Security,
         title: "The device's key the early unit reached opens no master wrap",
         explanation: "The early unit reached this device's own key with the passphrase \
-                      a person typed, or with the hypervisor's credential, and handed it \
-                      to the keyring so that the start derives it once; no master wrap \
-                      of the boot set opens with it. The keyring opens it by its own way \
-                      instead, as the entry says: the passphrase is asked for again, or \
-                      the credential read.",
+                      a person typed, and handed it to the keyring so that the start \
+                      derives it once; no master wrap of the boot set opens with it. The \
+                      keyring asks for the passphrase again instead, as the entry says.",
         remedy: "Nothing where the vault opened after it. Where it recurs, the early \
                  unit opened another vault than the keyring's: read the entries of \
                  atomos-early-unlock.service before this one.",

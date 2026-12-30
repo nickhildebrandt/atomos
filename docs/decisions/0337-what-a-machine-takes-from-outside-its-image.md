@@ -83,7 +83,9 @@ closed. Once the hypervisor's unlock goes (decision 0063, roadmap M20.4), no
 shipped image takes any credential from outside, and the import can be closed
 where it enters: `atomos-init` reading the firmware's credentials itself and
 handing systemd the test daemon's alone, as it holds the command line -- a
-block of its own, named in M4.168.
+block of its own, named in M4.168. **Amended 2026-12-29** (hypervisorout):
+the hypervisor's unlock is gone, and with it `atomos.vault` -- see the note
+of 2026-12-29.
 
 And three advisories of systemd's, published 2026-08-10 without a CVE, are
 open in 257.13 -- read again at their source on 2026-12-24
@@ -261,3 +263,21 @@ and `login.*` they would hand on -- goes, each by systemd's own facility
 - What holds a terminal on an image is one declared set,
   `atomos_config::expectations::CONSOLES`, and the build refuses an image
   with another (REQ-LOGIN-169).
+
+## Note of 2026-12-29: no shipped image takes a credential from outside
+
+Amended 2026-12-29 (hypervisorout; Q-405, [decision 0063](0063-one-machine-type.md),
+roadmap M20.4): the hypervisor's way of opening the vault is removed. The
+schema refuses `vault.unlock: hypervisor` at its line, the keyring's reader
+of the credential `atomos.vault` is gone, and neither the keyring's unit nor
+the early unit says `ImportCredential=` any more -- nor can any unit of
+atomos's own, as a program's manifest has no field for it -- and a virtual
+machine's vault opens by its virtual TPM. So the one credential atomos took from outside the
+image, above, is taken no more: no shipped image takes any credential from
+outside its image now. The tests still hand the images they boot the test
+daemon's credentials and their stand-in for atomos Setup's
+(`atomos.failing`, `atomos.left-out`, `atomos.test.setup`), which the daemon
+and the stand-in read where systemd put them, so the import itself stays
+open where it enters; closing it there -- `atomos-init` reading the
+firmware's credentials itself and handing systemd the tests' alone -- stays
+the block M4.168 names. Every closure above stands unchanged.

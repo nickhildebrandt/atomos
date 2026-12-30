@@ -1,7 +1,7 @@
 # A virtual machine that ships its journal to its project's telemetry
 # receiver (roadmap M7.5, decision 0122): `atomos-node ship-journal`, given
 # the certificate the project's internal CA issued it by the keyring, from a
-# vault its hypervisor opens -- and the journal kept in memory, where the
+# vault its TPM opens -- and the journal kept in memory, where the
 # shipper reads it from journald's own files. The acceptance test first asks
 # the machine for a certificate of another CA's, which it does not have, and
 # then takes every entry of its journal, while the receiver goes away and
@@ -18,7 +18,7 @@ networks:
     tagged: false
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
 
 ssh:
   reachable_from: [lan]
@@ -36,6 +36,9 @@ acknowledge:
   - warning: root-over-ssh
     digest: 55bf6b7c763b7eb610c54aa1f81614a597785c394e4dbb68ba987549b244823f
     because: the test logs in as root with the key its build made, to read the journal
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

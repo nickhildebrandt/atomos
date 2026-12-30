@@ -2,7 +2,8 @@
 
 //! The audit's rule on a credential taken by its name (decision 0337,
 //! roadmap M5.244): a unit loads each credential from an absolute path, and
-//! the keyring's `atomos.vault` alone is imported by its name; and the
+//! none is imported by its name -- the keyring's `atomos.vault` no more
+//! than any (decision 0337 as amended 2026-12-29); and the
 //! copy of the renewal's unit the claim `updates:quorum_uncredentialed`
 //! reads the etcd credentials in, which no release image carries.
 
@@ -11,8 +12,8 @@ use atomos_modulekit::rootfs::Entry;
 
 use super::{SHIPPED, WRITTEN, unit_files};
 
-/// Requirement: no unit takes a credential by its name but the keyring's
-/// `atomos.vault` (decision 0337, roadmap M5.244): systemd looks a name
+/// Requirement: no unit takes a credential by its name (decision 0337 as
+/// amended 2026-12-29, roadmap M5.244): systemd looks a name
 /// up first in what the machine was handed at its start, so a credential
 /// of that name from outside the image would stand in for the image's
 /// own. Technique: partition -- by the setting (`ImportCredential=`,
@@ -25,20 +26,13 @@ use super::{SHIPPED, WRITTEN, unit_files};
 /// `ImportCredential=`, is looked up among the machine's own credentials
 /// first -- and a list an empty assignment resets.
 #[test]
-fn a_unit_that_loads_each_credential_by_its_path_or_imports_the_vault_is_let_through() {
-    let taken =
-        |files: &[(&str, &str)]| audit::no_credential_by_name_but_the_vault(&unit_files(files));
-    let keyring = format!("{WRITTEN}/atomos-keyring.service");
+fn a_unit_that_loads_each_credential_by_its_path_is_let_through() {
+    let taken = |files: &[(&str, &str)]| audit::no_credential_by_name(&unit_files(files));
     let renewal = format!("{WRITTEN}/atomos-update-renewal.service");
     let packaged = format!("{SHIPPED}/systemd-sysctl.service");
     let reset = format!("{WRITTEN}/systemd-sysctl.service.d/15-atomos-credentials.conf");
     let renewal_reset = format!("{WRITTEN}/atomos-update-renewal.service.d/50-path.conf");
     for files in [
-        // The vault, by its name.
-        vec![(
-            keyring.as_str(),
-            "[Service]\nImportCredential=atomos.vault\n",
-        )],
         // Each from an absolute path, a default beside one.
         vec![(
             renewal.as_str(),
@@ -72,9 +66,8 @@ fn a_unit_that_loads_each_credential_by_its_path_or_imports_the_vault_is_let_thr
 /// as above, and the refusal naming the unit, the setting and the
 /// credential.
 #[test]
-fn a_unit_that_takes_a_credential_by_its_name_is_refused_but_the_vault() {
-    let taken =
-        |files: &[(&str, &str)]| audit::no_credential_by_name_but_the_vault(&unit_files(files));
+fn a_unit_that_takes_a_credential_by_its_name_is_refused() {
+    let taken = |files: &[(&str, &str)]| audit::no_credential_by_name(&unit_files(files));
     let keyring = format!("{WRITTEN}/atomos-keyring.service");
     let template = format!("{WRITTEN}/site-receive@.service");
     let renewal = format!("{WRITTEN}/atomos-update-renewal.service");
@@ -94,6 +87,8 @@ fn a_unit_that_takes_a_credential_by_its_name_is_refused_but_the_vault() {
             "ImportCredential",
             "site.ke?",
         ),
+        // The keyring's `atomos.vault` too, imported by its name no more
+        // (decision 0337 as amended 2026-12-29).
         (
             vec![(
                 template.as_str(),
@@ -101,7 +96,7 @@ fn a_unit_that_takes_a_credential_by_its_name_is_refused_but_the_vault() {
             )],
             &template,
             "ImportCredential",
-            "site.[ab]",
+            "atomos.vault",
         ),
         // By a name alone, which an import takes, patterned or not.
         (
@@ -182,7 +177,7 @@ fn a_build_refuses_a_unit_that_takes_a_credential_by_its_name_and_says_what_it_t
         unit.as_str(),
         "[Service]\nUser=site\nLoadCredential=atomos.etcd-client.key\n",
     )]);
-    let said = audit::no_credential_by_name_but_the_vault(&by_name)
+    let said = audit::no_credential_by_name(&by_name)
         .expect_err("refused")
         .to_string();
     assert!(said.contains("LoadCredential=<name>:<path>"), "{said}");
@@ -198,7 +193,7 @@ fn a_build_refuses_a_unit_that_takes_a_credential_by_its_name_and_says_what_it_t
          SetCredential=atomos.etcd-client.key:the file this credential is loaded from is not \
          made yet\n",
     )]);
-    assert!(audit::no_credential_by_name_but_the_vault(&by_path).is_ok());
+    assert!(audit::no_credential_by_name(&by_path).is_ok());
 }
 
 /// Requirement: the copy of the renewal that `updates:quorum_uncredentialed`

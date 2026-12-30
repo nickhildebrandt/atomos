@@ -22,4 +22,4 @@ A machine proves who it is to the receiver with its own certificate from the int
 
 ## What to do
 
-Acknowledge it, and read the machine's journal on the machine meanwhile -- or give the machine a vault opened at boot by its passphrase or its hypervisor, which gives the shipper its certificate.
+Acknowledge it, and read the machine's journal on the machine meanwhile -- or give the machine a vault opened at boot by its TPM or its passphrase, which gives the shipper its certificate.

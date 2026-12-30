@@ -23,38 +23,32 @@ use atomos_keyring::{PROCESSES, VAULT, early, give, sealed, wrapped};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 
-use super::{
-    Failure, FromTheTpm, Wrapped, ask, asked, from_the_wraps, hypervisor,
-    on_this_device_by_passphrase, said_opened,
-};
+use super::{Failure, FromTheTpm, Wrapped, ask, asked, from_the_wraps, said_opened};
 use crate::readiness::{declared, ready};
 
 /// The early unit as systemd starts it, opening the vault `way` -- and
-/// deriving the early key where `with_early_key` --: the hypervisor's
-/// credential where systemd put it, and the socket the units it gives to
-/// connect to, answered by [`early::serve`]; a person asked `question`,
-/// where the way asks one. What it does is said in `journal`.
+/// deriving the early key where `with_early_key` --: the socket the units
+/// it gives to connect to, answered by [`early::serve`]; a person asked
+/// `question`, where the way asks one. What it does is said in `journal`.
 pub(super) fn early_at_boot(
     (way, with_early_key): (Way, bool),
     question: Option<&str>,
     systemd: &mut dyn Supervisor,
     journal: &mut dyn Journal,
 ) -> ExitCode {
-    let credentials = atomos_secret::credential::directory();
     early_unlocked(
         (way, with_early_key, Path::new(VAULT)),
         (&sealed::on_this_machine, &wrapped::on_this_machine),
         systemd,
-        (credentials.as_deref(), question),
+        question,
         (Path::new(early::SOCKET), &early::serve),
         journal,
     )
 }
 
 /// The early unit (Q-399): opens the vault carried at `carried` the way
-/// `way` names -- the device's key `tpm` opens, or the one the
-/// hypervisor's credential in `credentials` or a person asked reaches in
-/// the wraps `wrapped` reads -- derives the early key from the device's key
+/// `way` names -- the device's key `tpm` opens, or the one a person asked
+/// reaches in the wraps `wrapped` reads -- derives the early key from the device's key
 /// that opened it where `with_early_key`, gives it, and that key to the
 /// keyring, each once at `socket`, answered by `serving` -- which ends once
 /// the keyring took the unlock key, or is stopped by systemd where the
@@ -67,13 +61,13 @@ pub(super) fn early_unlocked(
     (way, with_early_key, carried): (Way, bool, &Path),
     (tpm, wrapped): (FromTheTpm<'_>, Wrapped<'_>),
     systemd: &mut dyn Supervisor,
-    (credentials, question): (Option<&Path>, Option<&str>),
+    question: Option<&str>,
     (socket, serving): (&Path, Serving<'_>),
     journal: &mut dyn Journal,
 ) -> ExitCode {
     let given = match early_giving(
         (way, with_early_key, carried),
-        (credentials, tpm, wrapped),
+        (tpm, wrapped),
         || asked(Path::new(ask::QUESTIONS), question),
         journal,
     ) {
@@ -133,17 +127,17 @@ pub(super) fn early_unlocked(
 /// derived from the device's own key that opened the vault carried at
 /// `carried` (D-20261224-0120) -- the one `tpm` opens from the vault's seal,
 /// by this unit itself, before any pool is read; or the one a passphrase
-/// reaches in the wraps `wrapped` reads, the hypervisor's credential in
-/// `credentials` or what `next` asks a person for -- and that key, which
+/// reaches in the wraps `wrapped` reads, what `next` asks a person for --
+/// and that key, which
 /// the keyring is given, so that the start opens the vault once: where the
 /// TPM opens it, by this unit alone -- the keyring never opens the seal
 /// itself (REQ-VAULT-117), and on a machine with a pool the moment is over
-/// by the time it starts (roadmap M4.60) --, and on the other ways the start
-/// derives the passphrase once. The same early key at every start, and at the
+/// by the time it starts (roadmap M4.60) --, and on the passphrase's way the
+/// start derives the passphrase once. The same early key at every start, and at the
 /// first, where the pool is new (Q-370): nothing of it is kept.
 pub(super) fn early_giving(
     (way, with_early_key, carried): (Way, bool, &Path),
-    (credentials, tpm, wrapped): (Option<&Path>, FromTheTpm<'_>, Wrapped<'_>),
+    (tpm, wrapped): (FromTheTpm<'_>, Wrapped<'_>),
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
     journal: &mut dyn Journal,
 ) -> Result<early::Giving, Failure> {
@@ -154,14 +148,6 @@ pub(super) fn early_giving(
         Way::Tpm => {
             let opened = from_the_tpm(tpm, journal)?;
             Vault::open_on_device(&written()?, &opened.master, opened.unlock)
-                .map_err(early::Unopened::Vault)?
-        }
-        // Handed over once, and never asked again: a credential that does
-        // not open it leaves the key shut (Q-499).
-        Way::Hypervisor => {
-            let passphrase = hypervisor::passphrase(credentials)?;
-            let kept = from_the_wraps(wrapped, journal);
-            on_this_device_by_passphrase(&written()?, &passphrase, &kept, journal)
                 .map_err(early::Unopened::Vault)?
         }
         Way::Passphrase => {
@@ -245,9 +231,9 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_journal::message::keyring::{
-        KEYRING_DEVICE_KEY, KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING,
-        KEYRING_EARLY_GIVEN, KEYRING_EARLY_KEY_NOT_OPENED, KEYRING_EARLY_REFUSED,
-        KEYRING_SEAL_LACKING, KEYRING_UNLOCK_KEY_NOT_HELD, KEYRING_VAULT_OPENED_BY_TPM,
+        KEYRING_DEVICE_KEY_WRAP_LACKING, KEYRING_EARLY_GIVEN, KEYRING_EARLY_KEY_NOT_OPENED,
+        KEYRING_EARLY_REFUSED, KEYRING_SEAL_LACKING, KEYRING_UNLOCK_KEY_NOT_HELD,
+        KEYRING_VAULT_OPENED_BY_TPM,
     };
     use atomos_journal::notify::{Systemd, Told};
     use atomos_journal::{Priority, Recording};
@@ -258,7 +244,7 @@ mod tests {
     use super::{Way, early_given, early_unlocked};
     use crate::tests::{
         by_passphrase_installed, bytes, directory, installed, tpm_measured_elsewhere, tpm_opening,
-        vault_and_credential, written_with,
+        vault_written_in, written_with,
     };
     use crate::{Failure, FromTheTpm};
 
@@ -266,41 +252,29 @@ mod tests {
     fn the_early_unit_gives_what_it_opened_and_fails_where_the_key_does_not_open() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock, vault, credentials) = vault_and_credential(at.path(), "right");
+        let (written, unlock, vault) = vault_written_in(at.path());
         let (opened, none) = (
             tpm_opening(Some(installed(&written, &unlock))),
             tpm_opening(None),
         );
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         // Derived and offered: the early key and the unlock key, both held
-        // for their units by the serving, a stand-in here that takes them.
-        let socket = at.path().join("give");
+        // for their units by the serving, a stand-in here that takes them --
+        // the TPM's, opened by the unit itself; and none opened, said, and
+        // failed.
         let offered = std::cell::Cell::new(0_usize);
         let stand_in: super::Serving<'_> = &|_, giving, _| {
             assert!(giving.key.is_some() && giving.unlock.is_some());
             offered.set(offered.get() + 1);
             Ok(())
         };
-        assert_eq!(
-            early_unlocked(
-                (Way::Hypervisor, true, &vault),
-                (&none, &wrapped),
-                &mut Systemd::default(),
-                (Some(&credentials), None),
-                (&socket, stand_in),
-                &mut heard
-            ),
-            ExitCode::SUCCESS
-        );
-        // The TPM's, opened by the unit itself; and none opened, said,
-        // and failed.
         let socket = at.path().join("give-tpm");
         assert_eq!(
             early_unlocked(
                 (Way::Tpm, true, &vault),
                 (&opened, &wrapped),
                 &mut Systemd::default(),
-                (None, None),
+                None,
                 (&socket, stand_in),
                 &mut heard
             ),
@@ -311,7 +285,7 @@ mod tests {
                 (Way::Tpm, true, &vault),
                 (&none, &wrapped),
                 &mut Systemd::default(),
-                (None, None),
+                None,
                 (&at.path().join("give-unread"), stand_in),
                 &mut heard
             ),
@@ -327,7 +301,7 @@ mod tests {
                 (Way::Tpm, true, &vault),
                 (&measured, &wrapped),
                 &mut told.clone(),
-                (None, None),
+                None,
                 (&socket, stand_in),
                 &mut heard
             ),
@@ -336,16 +310,13 @@ mod tests {
         assert!(!socket.exists());
         // Said ready before it ends, or systemd fails it for the protocol.
         assert_eq!(told.states(), [MEASURED_READY]);
-        // Offered twice: by the hypervisor's way and the TPM's.
-        assert_eq!(offered.get(), 2);
-        // Said, in turn: the device's key reached by the wraps, the TPM's
-        // opening of the unlock key, and each failure critical.
+        // Offered once: by the TPM's way.
+        assert_eq!(offered.get(), 1);
+        // Said, in turn: the TPM's opening of the unlock key, and each
+        // failure critical.
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
-                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
-                KEYRING_DEVICE_KEY.id,
                 KEYRING_SEAL_LACKING.id,
                 KEYRING_VAULT_OPENED_BY_TPM.id,
                 KEYRING_EARLY_KEY_NOT_OPENED.id,
@@ -363,7 +334,7 @@ mod tests {
     fn the_passphrase_s_early_unit_naming_no_layout_asks_nobody_and_fails() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock, vault, _) = vault_and_credential(at.path(), "right");
+        let (written, unlock, vault) = vault_written_in(at.path());
         let none = tpm_opening(None);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         let stand_in: super::Serving<'_> = &|_, _, _| panic!("offered");
@@ -372,7 +343,7 @@ mod tests {
                 (Way::Passphrase, true, &vault),
                 (&none, &wrapped),
                 &mut Systemd::default(),
-                (None, None),
+                None,
                 (&at.path().join("give-asked"), stand_in),
                 &mut heard
             ),
@@ -404,7 +375,7 @@ mod tests {
     fn the_early_unit_without_an_early_key_names_the_cause_alone_and_ends_as_with_one() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock, vault, _) = vault_and_credential(at.path(), "right");
+        let (written, unlock, vault) = vault_written_in(at.path());
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         let (none, measured) = (tpm_opening(None), tpm_measured_elsewhere());
         let stand_in: super::Serving<'_> =
@@ -426,7 +397,7 @@ mod tests {
                     (Way::Tpm, false, &vault),
                     (tpm, &wrapped),
                     &mut told.clone(),
-                    (None, None),
+                    None,
                     (&at.path().join("give-alone"), stand_in),
                     &mut heard
                 ),
@@ -466,7 +437,7 @@ mod tests {
                 (Way::Tpm, false, &vault),
                 (&opened, &wrapped),
                 &mut told.clone(),
-                (None, None),
+                None,
                 (&at.path().join("give-held"), held),
                 &mut Recording::default()
             ),

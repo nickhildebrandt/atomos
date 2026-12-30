@@ -595,8 +595,9 @@ the configuration refers to it at, as a claim's origin is said, which a
 refusal of the passphrase names; whose
 access point [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-wlan) stands for
 ([the test's own access points](#the-tests-own-access-points));
-and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
-hypervisor or a person at its console hands it, which
+and, for a vault opened at boot, how, `tpm` or `passphrase`: what atomos
+Setup seals to its TPM -- a virtual machine's virtual TPM -- or a person at
+its console hands it, which
 [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#a-vault-opened-at-boot) hands it instead (Q-170):
 
 ```
@@ -613,7 +614,7 @@ clock	ntppool3.time.nl
 clock	ntppool4.time.nl
 clock	time.cloudflare.com
 feed	feodo	-	-
-vault	hypervisor
+vault	tpm
 ```
 
 Each kind of line and how many fields it has are said once, in

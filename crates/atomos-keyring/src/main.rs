@@ -7,9 +7,8 @@
 //! image carries the way the configuration says -- the unlock key its TPM
 //! keeps, which the early unit opened from the seal on the ESP before any
 //! pool was read and hands it (decision 0258 as amended 2026-12-29, roadmap
-//! M4.60) -- the keyring never opens the seal itself (REQ-VAULT-117) --, a
-//! passphrase asked through systemd's password agents, or the
-//! credential a virtual machine's hypervisor passes (Q-123) -- and tells
+//! M4.60) -- the keyring never opens the seal itself (REQ-VAULT-117) --, or
+//! a passphrase asked through systemd's password agents -- and tells
 //! systemd it is ready only then, so
 //! that whatever waits for it waits for an open vault. A vault that does not
 //! open is never worked around -- a wrong passphrase is asked again -- and
@@ -37,8 +36,8 @@
 //!
 //! Its command line is read by its tree ([`atomos_keyring::command_line`]):
 //! it answers `--help` and `--version`, and refuses any other line with
-//! status 2. `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase|hypervisor
-//! [KEPT-IN]` is the keyring itself, the vault opened the way its command
+//! status 2. `atomos-keyring [--keyboard=LAYOUT] tpm|passphrase [KEPT-IN]`
+//! is the keyring itself, the vault opened the way its command
 //! names.
 //!
 //! `atomos-keyring keep ENTRY FILE` is the other end of the last: what a
@@ -87,7 +86,6 @@ mod answering;
 mod ask;
 mod early_unit;
 mod gate;
-mod hypervisor;
 mod readiness;
 
 use std::convert::Infallible;
@@ -158,9 +156,6 @@ enum Failure {
     /// The image carries no vault, or one that cannot be read.
     #[error("the vault at {VAULT} cannot be read")]
     Unreadable(#[source] std::io::Error),
-    /// The hypervisor's credential gave no passphrase.
-    #[error(transparent)]
-    Credential(#[from] hypervisor::Missing),
     /// The password agents could not be asked.
     #[error("the passphrase could not be asked for")]
     Asking(#[source] std::io::Error),
@@ -247,9 +242,6 @@ impl Failure {
             // said, for the version before is no way back from the second.
             Self::Vault(KeyWrapsUnopened)
             | Self::Early(early::Unopened::Vault(KeyWrapsUnopened)) => Cause::KeyWrapsUnopened,
-            Self::Credential(hypervisor::Missing::NoDirectory | hypervisor::Missing::NotPassed) => {
-                Cause::NoCredential
-            }
             Self::Asking(_)
             | Self::Withdrawn
             | Self::Early(early::Unopened::Asking(_) | early::Unopened::Withdrawn) => {
@@ -258,10 +250,9 @@ impl Failure {
             Self::Vault(Passphrase) | Self::Early(early::Unopened::Vault(Passphrase)) => {
                 Cause::PassphraseRefused
             }
-            Self::Unreadable(_)
-            | Self::Credential(hypervisor::Missing::Unreadable(_))
-            | Self::Vault(_)
-            | Self::Early(early::Unopened::Vault(_)) => Cause::Unreadable(atomos_error::said(self)),
+            Self::Unreadable(_) | Self::Vault(_) | Self::Early(early::Unopened::Vault(_)) => {
+                Cause::Unreadable(atomos_error::said(self))
+            }
             Self::Configuration(_)
             | Self::Table(_)
             | Self::Malformed(_)
@@ -347,9 +338,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
             );
         }
     };
-    let credentials = atomos_secret::credential::directory();
     let ways = Ways {
-        credentials: credentials.as_deref(),
         early: Path::new(early::SOCKET),
         unhanded: &sealed::unhanded_on_this_machine,
         beside_the_seal: &sealed::master_on_this_machine,
@@ -641,14 +630,12 @@ fn degraded(
     Ok(status)
 }
 
-/// Where the keyring finds what opens the vault, each way: the hypervisor's
-/// credential, the early unit's socket and the TPM's places.
+/// Where the keyring finds what opens the vault, each way: the early
+/// unit's socket and the TPM's places.
 struct Ways<'a> {
-    /// The unit's credentials, where systemd gave it any.
-    credentials: Option<&'a Path>,
     /// The early unit's socket, which holds the unlock key the vault opened
-    /// with -- the TPM's, or the one a passphrase, typed or the
-    /// hypervisor's, reached (Q-399; roadmap M4.60).
+    /// with -- the TPM's, or the one a typed passphrase reached (Q-399;
+    /// roadmap M4.60).
     early: &'a Path,
     /// What says why the seal was not opened for the keyring, where the
     /// early unit handed it nothing: the keyring never opens it itself.
@@ -671,26 +658,6 @@ fn opened_by(
     journal: &mut dyn Journal,
 ) -> Result<Vault, Failure> {
     Ok(match way {
-        Way::Hypervisor => {
-            let kept = from_the_wraps(ways.wrapped, journal);
-            // Where the early unit reached the device's key with the
-            // credential already, the start derives it once.
-            let instead = "opened with the hypervisor's credential instead";
-            if let Some(vault) = by_the_handed(
-                written,
-                early::fetch(ways.early),
-                &|unlock| wrapped_master(&kept, unlock),
-                status,
-                instead,
-                journal,
-            )? {
-                vault
-            } else {
-                status("Opening the vault with the hypervisor's credential");
-                let passphrase = hypervisor::passphrase(ways.credentials)?;
-                on_this_device_by_passphrase(written, &passphrase, &kept, journal)?
-            }
-        }
         Way::Passphrase => {
             status("Asking for the vault's passphrase");
             let kept = from_the_wraps(ways.wrapped, journal);
@@ -841,9 +808,8 @@ fn by_passphrase(
 /// opens with it -- in the wraps of the boot set, or beside its seals:
 /// none where it handed none, or where no master wrap opens with that key
 /// -- said, with what the way does `instead` -- so that the way's own means
-/// opens it, the hypervisor's credential, a person asked or the TPM, said
-/// in `journal`. A vault that cannot be read is no reason to try another
-/// key.
+/// opens it, a person asked or the TPM, said in `journal`. A vault that
+/// cannot be read is no reason to try another key.
 fn by_the_handed(
     written: &str,
     handed: Option<UnlockKey>,
@@ -1217,19 +1183,12 @@ mod tests {
     }
 
     /// The vault the passphrase `right` opens, written in `at` as `vault`,
-    /// with its unlock key, and the credentials directory beside it whose
-    /// `atomos.vault` holds `credential`.
-    pub(crate) fn vault_and_credential(
-        at: &Path,
-        credential: &str,
-    ) -> (String, UnlockKey, PathBuf, PathBuf) {
+    /// with its unlock key.
+    pub(crate) fn vault_written_in(at: &Path) -> (String, UnlockKey, PathBuf) {
         let (written, unlock) = written_with("right");
         let vault = at.join("vault");
         std::fs::write(&vault, &written).expect("written");
-        let credentials = at.join("credentials");
-        std::fs::create_dir(&credentials).expect("made");
-        std::fs::write(credentials.join("atomos.vault"), credential).expect("written");
-        (written, unlock, vault, credentials)
+        (written, unlock, vault)
     }
 
     /// `unlock`'s bytes, as the TPM keeps it.
@@ -1480,7 +1439,6 @@ mod tests {
         let nothing = atomos_keyring::wrapped::Kept::default;
         let unbeside = |_: &UnlockKey| None;
         let ways = |unhanded| Ways {
-            credentials: None,
             early: &early,
             unhanded,
             beside_the_seal: &unbeside,
@@ -1572,7 +1530,6 @@ mod tests {
         };
         let unasked = || -> Unopened { panic!("the TPM is asked why") };
         let ways = |unhanded| Ways {
-            credentials: None,
             early: &early,
             unhanded,
             beside_the_seal: &beside,
@@ -1777,33 +1734,30 @@ mod tests {
         let (written, unlock) = written_with("right");
         let (device, _) = by_passphrase_installed(&written, &unlock, 5);
         let wrapped = || by_passphrase_installed(&written, &unlock, 5).1;
-        let credentials = at.path().join("credentials");
-        std::fs::create_dir(&credentials).expect("made");
-        std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
         let nowhere = at.path().join("nowhere");
         let unhanded = || atomos_keyring::sealed::Unopened::NoSeal(Vec::new());
         let unbeside = |_: &UnlockKey| None;
         let ways = Ways {
-            credentials: Some(&credentials),
             early: &nowhere,
             unhanded: &unhanded,
             beside_the_seal: &unbeside,
             wrapped: &wrapped,
         };
         let status = |_: &str| {};
-        // Each way a passphrase opens: the device's own key, never the
+        // The passphrase's way opens with the device's own key, never the
         // image's (D-20261224-0120).
-        for (way, answered) in [
-            (Way::Hypervisor, answers(&[])),
-            (Way::Passphrase, answers(&["right"])),
-        ] {
-            let opened =
-                opened_by(way, &written, &ways, answered, &status, &mut heard).expect("opened");
-            assert_eq!(bytes(opened.unlock_key()), bytes(&device), "{way:?}");
-        }
-        // The hypervisor's, where the early unit reached the device's key
-        // with the credential already: opened with it, and no credential
-        // read -- there is none here.
+        let opened = opened_by(
+            Way::Passphrase,
+            &written,
+            &ways,
+            answers(&["right"]),
+            &status,
+            &mut heard,
+        )
+        .expect("opened");
+        assert_eq!(bytes(opened.unlock_key()), bytes(&device));
+        // Where the early unit reached the device's key with the typed
+        // passphrase already: opened with it, and nobody asked again.
         let early = at.path().join("early");
         let listener = UnixListener::bind(&early).expect("a socket");
         let given = bytes(&device);
@@ -1812,12 +1766,13 @@ mod tests {
             stream.write_all(&given).expect("given");
         });
         let handed = Ways {
-            credentials: None,
             early: &early,
             ..ways
         };
+        // Opened by the early unit's key alone: none of the passphrase's
+        // answers is given, so that asking would withdraw.
         opened_by(
-            Way::Hypervisor,
+            Way::Passphrase,
             &written,
             &handed,
             answers(&[]),
@@ -1826,20 +1781,21 @@ mod tests {
         )
         .expect("opened");
         served.join().expect("served");
+        // The early unit's key taken, the socket answers no more: a person
+        // is asked, and asking given up opens nothing.
         assert!(matches!(
             opened_by(
-                Way::Hypervisor,
+                Way::Passphrase,
                 &written,
                 &handed,
                 answers(&[]),
                 &status,
                 &mut heard
             ),
-            Err(Failure::Credential(_))
+            Err(Failure::Withdrawn)
         ));
         // A handed key that opens no master wrap -- the image's -- is
-        // passed over for the credential, as the passphrase's way asks
-        // again: the two ways that hand one on alike.
+        // passed over, and the passphrase asked again.
         std::fs::remove_file(&early).expect("removed");
         let listener = UnixListener::bind(&early).expect("a socket");
         let given = bytes(&unlock);
@@ -1847,26 +1803,22 @@ mod tests {
             let (mut stream, _) = listener.accept().expect("asked");
             stream.write_all(&given).expect("given");
         });
-        let both = Ways {
-            credentials: Some(&credentials),
-            ..handed
-        };
         opened_by(
-            Way::Hypervisor,
+            Way::Passphrase,
             &written,
-            &both,
-            answers(&[]),
+            &handed,
+            answers(&["right"]),
             &status,
             &mut heard,
         )
-        .expect("opened by the credential");
+        .expect("opened by the passphrase asked");
         served.join().expect("served");
         assert!(matches!(
             opened_by(
-                Way::Hypervisor,
+                Way::Passphrase,
                 "not a vault",
                 &ways,
-                answers(&[]),
+                answers(&["right"]),
                 &status,
                 &mut heard
             ),
@@ -1879,7 +1831,7 @@ mod tests {
     /// place that lacks the device key's wraps each time they were read,
     /// where the device's key was opened from and its fingerprint each time
     /// it opened the vault, and the image's key handed on passed over, as a
-    /// warning, before the credential opened it.
+    /// warning, before the passphrase asked opened it.
     fn said_by_the_ways(heard: &Recording) {
         let (lacking, from, device) = (
             KEYRING_DEVICE_KEY_WRAP_LACKING.id,
@@ -1889,9 +1841,6 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                lacking,
-                from,
-                device,
                 lacking,
                 from,
                 device,
@@ -1927,26 +1876,36 @@ mod tests {
         let wrapped = || by_passphrase_installed(&written, &unlock, 5).1;
         let vault = at.path().join("vault");
         std::fs::write(&vault, &written).expect("written");
-        let credentials = at.path().join("credentials");
-        std::fs::create_dir(&credentials).expect("made");
-        std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
         let nowhere = at.path().join("nowhere");
         let unhanded = || atomos_keyring::sealed::Unopened::NoSeal(Vec::new());
         let unbeside = |_: &UnlockKey| None;
         let ways = Ways {
-            credentials: Some(&credentials),
             early: &nowhere,
             unhanded: &unhanded,
             beside_the_seal: &unbeside,
             wrapped: &wrapped,
         };
+        // The passphrase's way, the device's key the early unit reached
+        // handed on: opened with it, and nobody asked.
+        let handing = at.path().join("handing");
+        let listener = std::os::unix::net::UnixListener::bind(&handing).expect("bound");
+        let given = bytes(&by_passphrase_installed(&written, &unlock, 5).0);
+        let served = std::thread::spawn(move || {
+            let (mut asked, _) = listener.accept().expect("asked");
+            std::io::Write::write_all(&mut asked, &given).expect("given");
+        });
+        let handed = Ways {
+            early: &handing,
+            ..ways
+        };
         let opened = open(
-            Way::Hypervisor,
-            (&vault, &ways),
+            Way::Passphrase,
+            (&vault, &handed),
             (&nowhere, None),
             &mut Systemd::default(),
             &mut Recording::default(),
         );
+        served.join().expect("served");
         assert!(
             matches!(opened, Ok(Opening::Opened(_, 0))),
             "{:?}",
@@ -1964,7 +1923,7 @@ mod tests {
         ));
         assert!(matches!(
             open(
-                Way::Hypervisor,
+                Way::Passphrase,
                 (&nowhere, &ways),
                 (&nowhere, None),
                 &mut Systemd::default(),
@@ -1999,22 +1958,17 @@ mod tests {
         ));
         told.recv_timeout(Timeout::Answer.duration())
             .expect("the unlock key was taken");
-        // The image's passphrase, and the boot set keeps no wrap of the
-        // device's: a device not whole, the machine running without it.
-        let nothing = atomos_keyring::wrapped::Kept::default;
-        let unwrapped = Ways {
-            wrapped: &nothing,
-            ..ways
-        };
+        // The passphrase's way where no password agent can be asked: the
+        // machine running without its vault.
         assert!(matches!(
             open(
-                Way::Hypervisor,
-                (&vault, &unwrapped),
+                Way::Passphrase,
+                (&vault, &ways),
                 (&nowhere, None),
                 &mut Systemd::default(),
                 &mut Recording::default()
             ),
-            Ok(Opening::Degraded(Cause::Unwrapped(_)))
+            Ok(Opening::Degraded(Cause::NotAsked))
         ));
     }
 
@@ -2026,9 +1980,8 @@ mod tests {
     fn the_early_unit_derives_one_early_key_whichever_way_the_vault_opens() {
         // Q-399 as amended 2026-12-23: the early key is HKDF of the unlock
         // key that opened the vault the image carries, kept nowhere -- the
-        // device's own, which the TPM opens or the hypervisor's credential
-        // and a person's passphrase reach -- at every start and at the
-        // first alike (Q-370).
+        // device's own, which the TPM opens or a person's passphrase
+        // reaches -- at every start and at the first alike (Q-370).
         let mut heard = Recording::default();
         let at = directory();
         let (written, unlock) = written_with("right");
@@ -2037,12 +1990,9 @@ mod tests {
         let image = Vault::open(&written, &phrase("right"))
             .and_then(|opened| opened.early_key())
             .expect("derived");
-        let credentials = at.path().join("credentials");
-        std::fs::create_dir(&credentials).expect("made");
-        std::fs::write(credentials.join("atomos.vault"), "right\n").expect("written");
         // The TPM opening the unlock key.
         let opened = tpm_opening(Some(installed(&written, &unlock)));
-        // The device installed for the passphrase's ways.
+        // The device installed for the passphrase's way.
         let (by_passphrase_device, _) = by_passphrase_installed(&written, &unlock, 7);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         // The device's own early key: its own key's, never the image's.
@@ -2061,13 +2011,12 @@ mod tests {
         assert_ne!(own.expose_secret(), image.expose_secret());
         assert_ne!(by_passphrase_own.expose_secret(), image.expose_secret());
         for (way, answered) in [
-            (Way::Hypervisor, answers(&[])),
             (Way::Passphrase, answers(&["wrong", "right"])),
             (Way::Tpm, answers(&[])),
         ] {
             let giving = early_giving(
                 (way, true, &vault),
-                (Some(&credentials), &opened, &wrapped),
+                (&opened, &wrapped),
                 answered,
                 &mut heard,
             )
@@ -2104,24 +2053,20 @@ mod tests {
         // early key derived (roadmap M4.60).
         let alone = early_giving(
             (Way::Tpm, false, &vault),
-            (None, &opened, &wrapped),
+            (&opened, &wrapped),
             || panic!("asked"),
             &mut heard,
         )
         .expect("opened");
         assert!(alone.key.is_none());
         assert_eq!(alone.unlock.as_ref().map(bytes), Some(device.clone()));
-        // Said, in turn: for each way a passphrase reaches the device's key,
-        // the place that lacks its wraps, the wrong passphrase a person
-        // typed, and where it was opened from and its fingerprint; for the
-        // TPM's, the place that lacks a seal and where it was opened from,
-        // twice.
+        // Said, in turn: for the passphrase's way, the place that lacks the
+        // device key's wraps, the wrong passphrase a person typed, and
+        // where it was opened from and its fingerprint; for the TPM's, the
+        // place that lacks a seal and where it was opened from, twice.
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
-                KEYRING_DEVICE_KEY_FROM_WRAPS.id,
-                KEYRING_DEVICE_KEY.id,
                 KEYRING_DEVICE_KEY_WRAP_LACKING.id,
                 KEYRING_PASSPHRASE_REFUSED.id,
                 KEYRING_DEVICE_KEY_FROM_WRAPS.id,
@@ -2138,62 +2083,34 @@ mod tests {
     /// Verifies: REQ-VAULT-346. Technique: partition over what fails.
     /// Oracle: specification. Where the vault does not open, the early unit
     /// derives nothing: the image's passphrase beside no wrap of the
-    /// device's, a credential that does not open it or none, nobody asked,
+    /// device's, nobody asked,
     /// the TPM opening nothing or another key, a way it does not know and
     /// no vault carried -- each said as itself, nobody asked again.
     #[test]
     fn the_early_unit_derives_nothing_where_the_vault_does_not_open() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock, vault, credentials) = vault_and_credential(at.path(), "right\n");
+        let (written, unlock, vault) = vault_written_in(at.path());
         let none = tpm_opening(None);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         let nothing = atomos_keyring::wrapped::Kept::default;
         // The image's passphrase, and no wrap of the device's: nothing is
         // derived, and nobody is asked again.
-        for (way, answered) in [
-            (Way::Hypervisor, answers(&[])),
-            (Way::Passphrase, answers(&["right", "never"])),
-        ] {
-            assert!(matches!(
-                early_giving(
-                    (way, true, &vault),
-                    (Some(&credentials), &none, &nothing),
-                    answered,
-                    &mut heard
-                ),
-                Err(Failure::Early(early::Unopened::Vault(
-                    atomos_vault::Error::DeviceKey
-                )))
-            ));
-        }
-        // A credential that does not open the vault derives nothing, and is
-        // never asked again; none at all is the credential's own failure.
-        std::fs::write(credentials.join("atomos.vault"), "wrong").expect("written");
         assert!(matches!(
             early_giving(
-                (Way::Hypervisor, true, &vault),
-                (Some(&credentials), &none, &wrapped),
-                answers(&["right"]),
+                (Way::Passphrase, true, &vault),
+                (&none, &nothing),
+                answers(&["right", "never"]),
                 &mut heard
             ),
             Err(Failure::Early(early::Unopened::Vault(
-                atomos_vault::Error::Passphrase
+                atomos_vault::Error::DeviceKey
             )))
         ));
         assert!(matches!(
             early_giving(
-                (Way::Hypervisor, true, &vault),
-                (None, &none, &wrapped),
-                answers(&[]),
-                &mut heard
-            ),
-            Err(Failure::Credential(_))
-        ));
-        assert!(matches!(
-            early_giving(
                 (Way::Passphrase, true, &vault),
-                (None, &none, &wrapped),
+                (&none, &wrapped),
                 answers(&[]),
                 &mut heard
             ),
@@ -2203,7 +2120,7 @@ mod tests {
         assert!(matches!(
             early_giving(
                 (Way::Passphrase, true, &at.path().join("absent")),
-                (None, &none, &wrapped),
+                (&none, &wrapped),
                 answers(&["right"]),
                 &mut heard
             ),
@@ -2215,7 +2132,6 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_DEVICE_KEY_WRAP_LACKING.id,
                 KEYRING_DEVICE_KEY_WRAP_LACKING.id,
                 KEYRING_DEVICE_KEY_WRAP_LACKING.id
             ],
@@ -2232,7 +2148,7 @@ mod tests {
     fn the_tpm_s_early_unit_derives_nothing_from_no_key_or_another() {
         let mut heard = Recording::default();
         let at = directory();
-        let (written, unlock, vault, _) = vault_and_credential(at.path(), "right\n");
+        let (written, unlock, vault) = vault_written_in(at.path());
         let none = tpm_opening(None);
         let wrapped = || by_passphrase_installed(&written, &unlock, 7).1;
         // The TPM's: opened by this unit itself, the one that opens it;
@@ -2241,7 +2157,7 @@ mod tests {
         assert!(matches!(
             early_giving(
                 (Way::Tpm, true, &vault),
-                (None, &none, &wrapped),
+                (&none, &wrapped),
                 || panic!("asked"),
                 &mut heard
             ),
@@ -2254,7 +2170,7 @@ mod tests {
         assert!(matches!(
             early_giving(
                 (Way::Tpm, true, &vault),
-                (None, &other, &wrapped),
+                (&other, &wrapped),
                 answers(&[]),
                 &mut heard
             ),
@@ -2350,25 +2266,6 @@ mod tests {
                     "01".to_owned(),
                 ))),
                 unsealed(),
-            ),
-            (
-                Failure::Credential(super::hypervisor::Missing::NotPassed),
-                Some(Cause::NoCredential),
-            ),
-            (
-                Failure::Credential(super::hypervisor::Missing::NoDirectory),
-                Some(Cause::NoCredential),
-            ),
-            // A credential there that cannot be read is no credential
-            // missing: what it is kept as cannot be read.
-            (
-                Failure::Credential(super::hypervisor::Missing::Unreadable(
-                    atomos_secret::credential::Error::Unread {
-                        name: "atomos.vault".to_owned(),
-                        source: io(),
-                    },
-                )),
-                unread(),
             ),
             (Failure::Asking(io()), Some(Cause::NotAsked)),
             (Failure::Withdrawn, Some(Cause::NotAsked)),
@@ -2482,14 +2379,12 @@ mod tests {
         let at = directory();
         let (keeping, measured) = (at.path().join("keep"), at.path().join("measured"));
         let mut said = Recording::default();
-        let status = degraded(&Cause::NoCredential, (&keeping, &measured), &mut said).expect("up");
+        let refused_passphrase = Cause::PassphraseRefused;
+        let status = degraded(&refused_passphrase, (&keeping, &measured), &mut said).expect("up");
         assert_eq!(said.said(), [KEYRING_VAULT_NOT_OPENED.id], "{said:?}");
         assert_eq!(said.entries[0].priority, Priority::Critical);
-        assert!(
-            status.contains(&Cause::NoCredential.to_string()),
-            "{status}"
-        );
-        assert!(!measured.exists(), "no mark for a credential missing");
+        assert!(status.contains(&refused_passphrase.to_string()), "{status}");
+        assert!(!measured.exists(), "no mark for a passphrase refused");
         let refused = keep::hand_over(&keeping, "ssh_host_key", b"made")
             .expect("answered")
             .expect_err("refused");
@@ -2504,7 +2399,7 @@ mod tests {
         assert!(measured.is_file(), "the mark of the measured state");
         assert!(matches!(
             degraded(
-                &Cause::NoCredential,
+                &refused_passphrase,
                 (&at.path().join("absent/keep"), &measured),
                 &mut Recording::default(),
             ),
@@ -2561,7 +2456,7 @@ mod tests {
                     watchdog: None,
                 };
                 hold(
-                    &Secrets::Shut(Cause::NoCredential),
+                    &Secrets::Shut(Cause::NotAsked),
                     &Mutex::new(Status::new("The vault did not open".to_owned())),
                     (&table, &address),
                     &mut systemd,

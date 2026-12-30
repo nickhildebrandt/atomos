@@ -4,7 +4,7 @@
 //! early unit (Q-399) takes the way alone -- no file of the early key's
 //! since the early key is derived and kept nowhere (decision 0258, as
 //! amended 2026-12-23) -- and its command line's tree refuses any but the
-//! three it knows before it reads anything, in GNU's words, as the
+//! two it knows before it reads anything, in GNU's words, as the
 //! journal's `command-line-refused` at the level a vault that does not open
 //! is said at (D-20261223-0659-4). And how its stop ends it: by `SIGTERM`'s
 //! default, the program catching, blocking or waiting for no signal by any
@@ -15,10 +15,10 @@ use atomos_testkit::run::Run;
 
 #[test]
 fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
-    // Partition of the ways: `tpm`, `hypervisor` and `passphrase` are the
-    // unit tests' (main.rs, command_line.rs); any other word is refused by
-    // the tree, its refusal's words the oracle. No vault is on the machine
-    // that runs the test, and none is asked for.
+    // Partition of the ways: `tpm` and `passphrase` are the unit tests'
+    // (main.rs, command_line.rs); any other word is refused by the tree,
+    // its refusal's words the oracle. No vault is on the machine that runs
+    // the test, and none is asked for.
     assert!(
         !std::path::Path::new(atomos_keyring::VAULT).exists(),
         "a vault at {} on the machine that runs the test",
@@ -40,7 +40,7 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
     assert!(
         said.contains(
             "invalid argument 'sideways' for 'WAY': a way is taken by its whole word alone: \
-             'tpm', 'passphrase' or 'hypervisor'"
+             'tpm' or 'passphrase'"
         ),
         "{said}"
     );

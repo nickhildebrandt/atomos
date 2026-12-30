@@ -21,7 +21,7 @@ pub(super) fn a_router_serving_dns_over_tls(
          vlan: 10\n  - name: wan\n    internet: exposed\n",
         "target: vm\nnetworks:\n  - network: lan\n    role: provider\n  - network: wan\n    \
          address: 198.51.100.20/24\n    gateway: 198.51.100.1\ndns:\n  upstream: \
-         [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: hypervisor\n",
+         [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: tpm\n",
     )
     .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     config.subsystem = subsystem;

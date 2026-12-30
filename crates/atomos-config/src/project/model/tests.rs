@@ -959,7 +959,7 @@ fn backed_up(last: u8) -> Vec<Config> {
     let pooled = |address: &str, pool: &str| {
         format!(
             "target: vm\nnetworks:\n  - network: lan\n    address: {address}\n{pool}vault:\n  \
-             unlock: hypervisor\n"
+             unlock: tpm\n"
         )
     };
     let files = [

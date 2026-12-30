@@ -14,11 +14,6 @@
 //! the journal's and the device vault's datasets with the key it derived;
 //! the start after derives the same key from the same seal, and opens them,
 //! making nothing.
-//!
-//! Where the hypervisor hands the vault's passphrase, the device's key is
-//! its own too (decision 0258 as amended 2026-12-27): the stand-in wraps it
-//! under the image's key, and two installations of one image open no pool
-//! of the other.
 
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
@@ -28,8 +23,8 @@ use atomos_modules::systemd::CONSOLE_AGENT;
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{
-    self, Machine, Machines, Said, asked, booted_from, card, credential, described, plain,
-    user_network, workspace,
+    self, Machine, Machines, Said, asked, booted_from, card, described, plain, user_network,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -43,8 +38,7 @@ use crate::acceptance::building::{
 use crate::acceptance::kept::{kept_in_its_project, machine_vault, vault_secret};
 use crate::acceptance::slots::{of_the_start, on_the_esp};
 use crate::acceptance::vaulted::PASSPHRASE;
-use crate::common::administrator::acknowledging;
-use crate::common::fixtures::{SEALED_ACKNOWLEDGES, kept_encrypted, kept_unlocked_by};
+use crate::common::fixtures::kept_encrypted;
 
 /// The memory each machine of these tests is started with, in mebibytes:
 /// what each test declares it at, one machine started after the other.
@@ -71,20 +65,6 @@ static KEY_MADE: LazyLock<String> = LazyLock::new(|| {
         atomos_test_world::DEVICE_KEY_MADE
     )
 });
-
-/// The claims of the early key and of the vault its hypervisor's
-/// passphrase opens with the device's own key, each held at both starts:
-/// the barrier before the pools among them, taken on every way (roadmap
-/// M4.60).
-const HELD_HANDED: [&str; 7] = [
-    "storage:early_encrypted/data",
-    "storage:early_key_prompted/data",
-    "storage:early_order/data",
-    "storage:encrypted/data",
-    "vault:opened_by/hypervisor",
-    "vault:held_open/hypervisor",
-    "vault:closed_before_the_pools",
-];
 
 /// What the kernel says where the machine halts, as an early key given and
 /// not loaded made it until decision 0152 §7 was amended on 2026-12-30.
@@ -684,13 +664,6 @@ fn sealed_places() -> [String; 2] {
     beside_the_seal(["vault.tpm", "master"])
 }
 
-/// The key wrap and the master wrap on an ESP, as the ESP's own paths:
-/// `unlock` and `master` beside the seal (`atomos_tpm::device`), named here
-/// again as the test's own reading of the layout.
-fn wrapped_places() -> [String; 2] {
-    beside_the_seal(["unlock", "master"])
-}
-
 /// The files `names` beside the seal on an ESP, as the ESP's own paths.
 fn beside_the_seal(names: [&str; 2]) -> [String; 2] {
     let seal = Path::new(atomos_config::schema::vault::SEALED);
@@ -1136,95 +1109,6 @@ fn the_barrier_s_profile_without_its_rule_for_what_no_mount_holds_refuses_varlin
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
-#[test]
-fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_the_other() {
-    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
-    // Pairwise, two installations of one image whose hypervisor hands the
-    // vault's passphrase (D-20261224-0120, decision 0258 as amended
-    // 2026-12-27, REQ-VAULT-283, REQ-VAULT-346): each on a disk of its own,
-    // atomos Setup's stand-in makes each a key -- its fingerprint said,
-    // never the key -- and wraps it under the image's key; the one
-    // passphrase opens each installation's vault with that installation's
-    // key at every start, the encrypted pool's early datasets made and
-    // opened under it. The oracle: the two fingerprints differ, and the
-    // first's key wrap and master wrap, laid on the second's disk and
-    // opened by the same passphrase, open and do not open the second's
-    // pool. The breaker is that crossed start: it gives the second's disk
-    // the first's key, as a Setup that gave both one key would, and the
-    // second's pool, made under its own key, refuses it.
-    let at = workspace();
-    let image = handed_kept_image(&at);
-    let own = vault_secret(&at, "machines/kept/passphrase");
-    let handed = [
-        credential("atomos.vault", &own),
-        staged_unlock_key(
-            &at.join("setup.credential"),
-            &machine_vault(&at, "kept"),
-            &own,
-        ),
-    ];
-    let firmware = enrolled_firmware(&at.join("keys"), &at);
-    let one = Installation::of(&at, "one", &image);
-    let two = Installation::of(&at, "two", &image);
-    let first = one.installed(&firmware, &handed, &HELD_HANDED);
-    let second = two.installed(&firmware, &handed, &HELD_HANDED);
-    assert_ne!(first, second, "two installations of one image share a key");
-
-    // The breaker: the first's key wrap and master wrap on the second's
-    // disk -- the second's disk given the first's key: the passphrase
-    // opens the first's key wrap, the early key derived from the first's
-    // key is given, and the second's pool -- its early datasets made under
-    // the second's key -- refuses it. The stand-in installs nothing where a
-    // key wrap is. An early key given and not loaded fails its act, said,
-    // and the machine runs on without the pool (decision 0152 §7 as amended
-    // 2026-12-30), so the crossed start is summed up.
-    let crossed = Installation {
-        directory: two.directory.clone(),
-        disk: two.disk.clone(),
-    };
-    for place in wrapped_places() {
-        crossed.written_on_the_esp(&place, &one.read_on_the_esp(&place));
-    }
-    let said = crossed.started(&firmware, &handed, Timeout::Boot.duration());
-    refused_and_running_on(
-        &said,
-        &[
-            "atomos-early-key.service was given the early key",
-            // ZFS's answer to a wrong key, EACCES.
-            "loading the key of data/atomos-journal: Permission denied",
-        ],
-    );
-    assert!(
-        !said.contains(SEALED_BY_THE_STAND_IN.as_str()),
-        "{}:\n{}",
-        *SEALED_BY_THE_STAND_IN,
-        tail(&said)
-    );
-}
-
-/// The kept machine's test image, its pool encrypted and its vault opened
-/// by the passphrase its hypervisor hands over, built in `at`, the stand-in
-/// for atomos Setup in it, which wraps the device's key under the image's.
-fn handed_kept_image(at: &Path) -> Vec<u8> {
-    let configuration = kept_in_its_project(at, |fixture| kept_encrypted(&fixture));
-    signing_keys(&at.join("keys"));
-    built_answering(
-        at,
-        &configuration.display().to_string(),
-        (false, None),
-        &[PASSPHRASE],
-    );
-    // As every test image of the tests ([`fitted_for_a_test`]): the stand-in
-    // on the way its file opens the vault, and atomos's NV indices where it
-    // takes updates.
-    fitted_for_a_test(
-        at,
-        &configuration,
-        &std::fs::read(output(at, "efi")).expect("the UKI"),
-        &[],
-    )
-}
-
 /// The kept machine, its pool encrypted and its vault opened by its TPM,
 /// built in `at` and installed on its disk, started from an overlay of it
 /// ([`started_from`]) with the stand-in for atomos Setup in its test image.
@@ -1245,12 +1129,10 @@ fn installed_on(at: &Path, place: &Path, image: &[u8]) {
 /// built in `at` and its disk laid out, as [`sealing_kept_machine`] builds
 /// it: the configuration's path.
 fn sealing_kept_built(at: &Path) -> PathBuf {
-    let configuration = kept_in_its_project(at, |fixture| {
-        kept_unlocked_by(&kept_encrypted(&fixture), "tpm")
-    });
     // The stand-in for atomos Setup is the test's, as `atomos test`'s: the
-    // staging Setup alone builds acknowledged, by the digest of its facts.
-    acknowledging(at, "kept.atomos.yaml", SEALED_ACKNOWLEDGES);
+    // staging Setup alone builds acknowledged in the fixture, by the digest
+    // of its facts.
+    let configuration = kept_in_its_project(at, |fixture| kept_encrypted(&fixture));
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
@@ -1824,71 +1706,6 @@ fn the_early_unit_ends_where_the_keyring_s_start_ends_without_a_running_keyring(
     assert!(
         said.contains(&format!("{EARLY_AT_HAND_OVER} alive")),
         "the early unit's process was gone as the hand-over ended, with the breaker laid:\n{}",
-        tail(&said)
-    );
-}
-
-/// The kept machine's test images whose hypervisor hands the vault's
-/// passphrase, built once in `at` as [`handed_kept_image`] builds it, and
-/// fitted once for each of `laid`: what the test image lays over the root
-/// at boot.
-fn handed_kept_images(at: &Path, laid: &[&[Laid]]) -> Vec<Vec<u8>> {
-    let configuration = kept_in_its_project(at, |fixture| kept_encrypted(&fixture));
-    signing_keys(&at.join("keys"));
-    built_answering(
-        at,
-        &configuration.display().to_string(),
-        (false, None),
-        &[PASSPHRASE],
-    );
-    let uki = std::fs::read(output(at, "efi")).expect("the UKI");
-    laid.iter()
-        .map(|laid| fitted_for_a_test(at, &configuration, &uki, laid))
-        .collect()
-}
-
-/// Verifies: R173-7 (c). Technique: state-transition. Oracle: what systemd
-/// says of the early unit, the keyring's words as it opens the vault, and
-/// the fingerprint of the key it opens it with.
-#[test]
-fn a_keyring_started_by_hand_after_its_start_failed_takes_its_credential_itself_and_opens_the_vault()
- {
-    // Where the hypervisor hands the vault's passphrase, the early unit
-    // opens the vault with it before the local filesystems and holds the
-    // unlock key for the keyring. The keyring's start cut short by a unit it
-    // requires, which fails once: the early unit is stopped with the key it
-    // held. The keyring started by hand after -- its required unit succeeds
-    // now -- is handed nothing by an early unit that is gone, takes the
-    // hypervisor's credential itself, as without the early window, and
-    // opens the vault with the device's own key; nothing of the early
-    // window starts again.
-    let at = workspace();
-    let laid: Vec<Laid> = starts_again()
-        .into_iter()
-        .chain(keyring_kept_from())
-        .collect();
-    let image = handed_kept_images(&at, &[&laid]).remove(0);
-    let own = vault_secret(&at, "machines/kept/passphrase");
-    let handed = [
-        credential("atomos.vault", &own),
-        staged_unlock_key(
-            &at.join("setup.credential"),
-            &machine_vault(&at, "kept"),
-            &own,
-        ),
-    ];
-    let firmware = enrolled_firmware(&at.join("keys"), &at);
-    let one = Installation::of(&at, "one", &image);
-    let made = one.installed(&firmware, &handed, &HELD_HANDED);
-    let keyring = atomos_config::schema::vault::KEYRING_UNIT;
-    let (said, _) = one.kept_from_its_keyring(&firmware, &handed, ("fails", keyring));
-    ended_before_and_started_nothing_again(&said, keyring);
-    let after = from_the_start_again(&said);
-    let opened = fingerprints(after, OPENED_ON_THE_DEVICE);
-    assert_eq!(
-        opened,
-        [made],
-        "the keyring started by hand did not open the vault with the device's key:\n{}",
         tail(&said)
     );
 }

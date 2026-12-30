@@ -1,6 +1,6 @@
 # A machine on the office's wire that joins the shop floor's WLAN too: the
 # scenario of the drivers module, with a radio and a sound card. The
-# passphrase is in the vault, which the hypervisor opens at boot and the
+# passphrase is in the vault, which its TPM opens at boot and the
 # keyring hands NetworkManager from; the radio's supplicant runs confined. A
 # test stands for the access point on a simulated radio of its own, and the
 # world beyond is the prober's, on the wire.
@@ -17,7 +17,12 @@ networks:
 hardware: [wifi, audio]
 
 vault:
-  unlock: hypervisor
+  unlock: tpm
+
+acknowledge:
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: the test stands in for atomos Setup, which seals the vault at the first start
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

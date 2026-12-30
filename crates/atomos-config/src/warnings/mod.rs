@@ -19,8 +19,8 @@
 //!   Q-225), bound to its subject where the entry raises once per subject.
 //!   One held entry is raised as said alone where its facts hold nothing
 //!   ([`Warning::said_alone`]): `unbuilt-tpm-staging` on the passphrase's
-//!   and the hypervisor's ways, which no installer takes either (the
-//!   coordinator's ruling of 2026-12-28 on devicekeypassphrase).
+//!   way, which no installer takes either (the coordinator's ruling of
+//!   2026-12-28 on devicekeypassphrase).
 //! - [`Kind::Operational`]: what the operation met -- one build's archive
 //!   answer, a key's validity, a use of the recovery key, a test that did not
 //!   run. Recorded with the run and shown, never acknowledged: an
@@ -101,9 +101,9 @@ impl Warning {
     /// command ([`Warning::holds`]). Where the entry's own facts hold
     /// elsewhere and not here -- `unbuilt-tpm-staging` holds the build of a
     /// machine its TPM opens, which would stop at every start, and is said
-    /// alone for one whose passphrase or hypervisor opens it, which no
-    /// installer takes either until 06-setupseals (the coordinator's ruling
-    /// of 2026-12-28 on devicekeypassphrase).
+    /// alone for one whose passphrase opens it, which no installer takes
+    /// either until 06-setupseals (the coordinator's ruling of 2026-12-28 on
+    /// devicekeypassphrase).
     #[must_use]
     pub fn said_alone(entry: &'static Entry, text: impl Into<String>) -> Self {
         debug_assert!(entry.kind == Kind::Held, "{} is not held", entry.id);

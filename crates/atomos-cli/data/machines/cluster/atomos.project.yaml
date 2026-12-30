@@ -33,6 +33,11 @@ machines:
 # model puts it on: the founder, the first of three alike.
 plane: node1  # where the atomos Management Plane runs, whole
 
+acknowledge:
+  - warning: unlock-key-without-escrow
+    digest: 55e1fc23309d00ffe487c341332513baa988b4742ec5dbe93baa5b2a1ae635d8
+    because: a test's machine keeps nothing past its run, so nothing needs its key back
+
 organisation: Example Bench
 title: The test bench of the fixture cluster
 language: en

@@ -353,10 +353,10 @@ impl Boot<'_> {
             .prober
             .map(|prober| prober.disk(at).map(|disk| (prober, disk)))
             .transpose()?;
-        let (installed, credential) = (at.join("setup.credential"), at.join("vault.credential"));
+        let installed = at.join("setup.credential");
         let opened = self
             .shadow
-            .map(|shadow| opened(shadow, (&installed, &credential)))
+            .map(|shadow| opened(shadow, &installed))
             .transpose()?;
         // A provider in front of every network the image dials, the prober
         // beyond it (Q-157).
@@ -534,13 +534,11 @@ impl Boot<'_> {
                 atomos_cryptography::digest::content(&fitted),
             ));
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
-            let (installed, credential) = (
-                at.join(format!("{}.setup.credential", neighbour.name)),
-                at.join(format!("{}.vault.credential", neighbour.name)),
-            );
-            let files = (installed.as_path(), credential.as_path());
+            let installed = at.join(format!("{}.setup.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.vault) {
-                (Some(way), Some(copy)) => Some(super::handing::vault_handed(way, copy, files)?),
+                (Some(way), Some(copy)) => {
+                    Some(super::handing::vault_handed(way, copy, &installed)?)
+                }
                 (Some(_), None) => bail!(
                     "{} opens its vault at boot, and nothing beside it has its passphrase",
                     neighbour.name

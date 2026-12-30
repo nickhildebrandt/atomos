@@ -9,10 +9,10 @@
 //! mounted -- where the TPM opens the vault, before any pool is read: it
 //! opens the vault the image carries the way the vault opens --
 //! with the unlock key it opens from the TPM's seal itself (decision 0258
-//! as amended 2026-12-23), or with the passphrase asked of a
-//! person or handed over by the hypervisor -- derives the early key from
-//! the unlock key that opened it ([`atomos_vault::Vault::early_key`]), and
-//! then answers on a socket of its own for a while:
+//! as amended 2026-12-23), or with the passphrase asked of a person --
+//! derives the early key from the unlock key that opened it
+//! ([`atomos_vault::Vault::early_key`]), and then answers on a socket of
+//! its own for a while:
 //!
 //! - **systemd**, for the unit that loads the key into the two datasets,
 //!   `atomos-early-key.service`, which says
@@ -20,12 +20,11 @@
 //!   credential, in that unit's memory alone -- the same key at every start,
 //!   which it makes the datasets with where they are not there yet (Q-370);
 //! - **the keyring**, once it starts to open the vault: the device's key
-//!   that opened it ([`fetch`]) -- the one a passphrase reached, a person's,
-//!   who types it once, or the one the hypervisor handed over, so that the
-//!   start derives it once; or the one this unit opened from the TPM's
-//!   seal before any pool was read, so that the keyring, which starts once
-//!   the pool is imported, never needs the seal after the moment it opens
-//!   in is over (roadmap M4.60).
+//!   that opened it ([`fetch`]) -- the one a person's passphrase reached,
+//!   who types it once, so that the start derives it once; or the one this
+//!   unit opened from the TPM's seal before any pool was read, so that the
+//!   keyring, which starts once the pool is imported, never needs the seal
+//!   after the moment it opens in is over (roadmap M4.60).
 //!
 //! Where the TPM opens the vault of a machine whose pool is not encrypted,
 //! the unit gives the keyring alone: it is there to open the seal before
