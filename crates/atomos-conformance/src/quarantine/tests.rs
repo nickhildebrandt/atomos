@@ -1949,3 +1949,207 @@ fn the_rows_cited_are_the_landed_rows_with_where_each_was_seen() {
     );
     assert_eq!(super::cited(&Tree::new()), []);
 }
+
+/// The firewall's tree, its test documented `doc`, and a list of the
+/// landed row `row` -- of none where `row` is empty.
+fn landed_tree(doc: &str, row: &str) -> Tree {
+    let mut tree = firewall_tree(doc);
+    tree.insert(LIST, format!("{HEADER}{row}"));
+    tree
+}
+
+/// The way out every finding of a landed row of security of the base's
+/// made one of none says.
+const IN_THE_OPEN: &str = "a landed row of security leaves security only in the open: a security \
+                           test that rightly ceases to be one changes its requirement first, in \
+                           the open, and its quarantine row goes with it";
+
+/// Verifies: REQ-CI-6202. Technique: decision table over a landed row of
+/// security of the base's that the change's list keeps -- its test traced
+/// away from security, its requirement made another class's, its
+/// `verifies:` moved to a requirement outside security, its class changed
+/// to `other` -- beside the driver finding it the base's red, and the
+/// row taken out with its trace's change. Oracle: the coordinator's ruling
+/// of 2026-12-30 on the follow-up of landuntilone: where the base found the
+/// row security and the change does not, the change is refused, naming the
+/// requirement lost; a security test that rightly ceases to be one changes
+/// its requirement first, in the open, and its quarantine row goes with it.
+#[test]
+fn a_change_makes_no_landed_red_of_security_of_the_base_s_one_of_none() {
+    let row = classed_row(FIREWALL, None);
+    let base = landed_tree("/// Verifies: REQ-NET-2\n", &row);
+    let retraced = landed_tree("/// Verifies: REQ-NET-1\n", &row);
+    let found = guarded_against(&retraced, &base, &[]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with(&format!(
+            "ci/quarantine.tsv:3:0: {FIREWALL} is a test of security: it verifies REQ-NET-2, \
+             whose quality characteristic is security, as the base reads it, and the change's \
+             last tree, read alone as a release of it reads it, finds it no red of security"
+        )),
+        "{found:?}"
+    );
+    assert!(
+        found[0].contains(&format!(
+            "the change loses REQ-NET-2, the requirement of security it verified there -- \
+             {IN_THE_OPEN} (C-QUARANTINE-2, \u{a7}10)"
+        )),
+        "{found:?}"
+    );
+    // The driver finding it the base's red changes nothing.
+    assert_eq!(
+        guarded_against(&retraced, &base, &[(FIREWALL, COMMIT)]).len(),
+        1
+    );
+    // Its row going with the change of its trace, the change passes.
+    assert_eq!(
+        guarded_against(&landed_tree("/// Verifies: REQ-NET-1\n", ""), &base, &[]),
+        Vec::<String>::new()
+    );
+    // Its requirement made another class's, the row kept.
+    let mut reclassed = base.clone();
+    reclassed.insert(
+        "docs/specification/network.md",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-NET-2 | A port shuts. | Case | in force | reliability.faultlessness | critical | test |\n",
+    );
+    let found = guarded_against(&reclassed, &base, &[]);
+    assert!(
+        found.len() == 1 && found[0].contains("the change loses REQ-NET-2, the requirement"),
+        "{found:?}"
+    );
+    // A test of no trace by its kind, its row's `verifies:` moved outside
+    // security.
+    let named = landed_tree("", &classed_row(FIREWALL, Some("REQ-NET-2")));
+    let outside = landed_tree("", &classed_row(FIREWALL, Some("REQ-NET-1")));
+    let found = guarded_against(&outside, &named, &[]);
+    assert!(
+        found.len() == 1
+            && found[0].starts_with(&format!(
+                "ci/quarantine.tsv:3:0: {FIREWALL} is classed by `verifies: REQ-NET-2`, a \
+                 requirement of security, as the base reads it"
+            ))
+            && found[0].contains("the change loses REQ-NET-2, the requirement"),
+        "{found:?}"
+    );
+    // Sorted security on the base, `other` in the change: no requirement
+    // of security named, the base's reading lost.
+    let sorted = landed_tree(
+        "/// Verifies: REQ-NET-1\n",
+        &sorted_row(FIREWALL, Some("security, a port left open")),
+    );
+    let resorted = landed_tree("/// Verifies: REQ-NET-1\n", &row);
+    let found = guarded_against(&resorted, &sorted, &[]);
+    assert!(
+        found.len() == 1
+            && found[0].contains(
+                "the base traced it to no requirement of security, and the change loses the \
+                 base's reading of it"
+            ),
+        "{found:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6202. Technique: decision table over the test of a
+/// landed row of security of the base's -- renamed, moved to another
+/// module, removed with its row kept, removed with its row taken out, and
+/// renamed with its row renamed along and traced outside security. Oracle:
+/// the coordinator's ruling of 2026-12-30 on the follow-up of landuntilone:
+/// a change that renames, moves or removes the row's test while the row is
+/// security on the base is refused, naming the requirement the base's
+/// trace named.
+#[test]
+fn a_change_keeps_the_test_of_a_landed_red_of_security_of_the_base_s() {
+    let row = classed_row(FIREWALL, None);
+    let base = landed_tree("/// Verifies: REQ-NET-2\n", &row);
+    let rewritten = |rules: &str, listed: &str| {
+        let mut tree = landed_tree("", listed);
+        tree.insert("crates/atomos-ingress/src/rules.rs", rules);
+        tree
+    };
+    let shuts =
+        "#[cfg(test)]\nmod tests {\n/// Verifies: REQ-NET-1\n#[test]\nfn a_port_shuts() {}\n}\n";
+    let moved =
+        "#[cfg(test)]\nmod checks {\n/// Verifies: REQ-NET-2\n#[test]\nfn a_port_opens() {}\n}\n";
+    let along = classed_row(
+        "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_shuts",
+        None,
+    );
+    for (rules, listed, line) in [
+        (shuts, row.as_str(), 3),
+        (moved, row.as_str(), 3),
+        ("pub fn open() {}\n", row.as_str(), 3),
+        ("pub fn open() {}\n", "", 0),
+        (shuts, along.as_str(), 0),
+    ] {
+        let found = guarded_against(&rewritten(rules, listed), &base, &[]);
+        assert_eq!(found.len(), 1, "{rules}: {found:?}");
+        assert!(
+            found[0].starts_with(&format!(
+                "ci/quarantine.tsv:{line}:0: {FIREWALL} is a test of security: it verifies \
+                 REQ-NET-2, whose quality characteristic is security, as the base reads it, and \
+                 the change renames, moves or removes its test -- its function is found in no \
+                 file of the test program lib/atomos_ingress of atomos-ingress -- while the \
+                 base's list holds its row: the change loses REQ-NET-2, the requirement of \
+                 security it verified there -- {IN_THE_OPEN}; else mend it"
+            )),
+            "{rules}: {found:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6202. Technique: decision table over a landed row of
+/// the base's -- of security by its trace, by its `verifies:`, by its class
+/// and by none, each kept as it is or taken out with its test kept,
+/// mended; and one of no security re-traced, named or its test renamed.
+/// Oracle: the coordinator's ruling of 2026-12-30 on the follow-up of
+/// landuntilone: only a row the base found security and the change does not,
+/// or whose test the change renames, moves or removes, is refused.
+#[test]
+fn a_landed_red_of_the_base_s_kept_mended_or_of_no_security_passes() {
+    for (doc, row) in [
+        ("/// Verifies: REQ-NET-2\n", classed_row(FIREWALL, None)),
+        ("", classed_row(FIREWALL, Some("REQ-NET-2"))),
+        (
+            "/// Verifies: REQ-NET-1\n",
+            sorted_row(FIREWALL, Some("security, a port left open")),
+        ),
+        ("/// Verifies: REQ-NET-1\n", sorted_row(FIREWALL, None)),
+    ] {
+        let base = landed_tree(doc, &row);
+        assert!(
+            super::of_security(&base, &base, &landed_of(&row)).is_some(),
+            "{row}"
+        );
+        assert_eq!(
+            guarded_against(&base, &base, &[]),
+            Vec::<String>::new(),
+            "{row}"
+        );
+        assert_eq!(
+            guarded_against(&landed_tree(doc, ""), &base, &[]),
+            Vec::<String>::new(),
+            "{row}"
+        );
+    }
+    let row = classed_row(FIREWALL, None);
+    let base = landed_tree("/// Verifies: REQ-NET-1\n", &row);
+    assert_eq!(super::of_security(&base, &base, &landed_of(&row)), None);
+    let mut renamed = base.clone();
+    renamed.insert(
+        "crates/atomos-ingress/src/rules.rs",
+        "#[cfg(test)]\nmod tests {\n/// Verifies: REQ-NET-1\n#[test]\nfn a_port_shuts() {}\n}\n",
+    );
+    for tree in [
+        landed_tree("/// Verifies: REQ-NET-2\n", &row),
+        landed_tree(
+            "/// Verifies: REQ-NET-1\n",
+            &classed_row(FIREWALL, Some("REQ-NET-1")),
+        ),
+        renamed,
+    ] {
+        assert_eq!(guarded_against(&tree, &base, &[]), Vec::<String>::new());
+    }
+}
