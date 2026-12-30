@@ -97,8 +97,14 @@ impl ShellHandler for Server {
         self.asked.push(format!("move {window} to {index}"));
     }
 
-    fn set_overview_areas(&mut self, windows: Option<Area>, strip: Option<Area>) {
-        self.asked.push(format!("areas {windows:?} {strip:?}"));
+    fn set_overview_areas(
+        &mut self,
+        windows: Option<Area>,
+        strip: Option<Area>,
+        dock: Option<Area>,
+    ) {
+        self.asked
+            .push(format!("areas {windows:?} {strip:?} {dock:?}"));
     }
 
     fn click_switcher_application(&mut self, window: u32) {
@@ -1004,8 +1010,8 @@ fn every_request_is_handed_on_with_its_values_checked() {
     // may name one gone since, and is no protocol error.
     shell.switch_workspace(7);
     shell.move_window_to_workspace(4, 9);
-    shell.set_overview_areas(0, 100, 1920, 800, 0, 60, 1920, 40);
-    shell.set_overview_areas(0, 100, 1920, 800, 0, 0, 0, 0);
+    shell.set_overview_areas(0, 100, 1920, 800, 0, 60, 1920, 40, 700, 980, 520, 92);
+    shell.set_overview_areas(0, 100, 1920, 800, 0, 0, 0, 0, 0, 0, 0, 0);
     // A click on the switcher's list is reported, never decided here.
     shell.click_switcher_application(6);
     shell.click_switcher_window(7);
@@ -1023,8 +1029,9 @@ fn every_request_is_handed_on_with_its_values_checked() {
             "workspace 7",
             "move 4 to 9",
             "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) \
-             Some(Area { x: 0, y: 60, width: 1920, height: 40 })",
-            "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) None",
+             Some(Area { x: 0, y: 60, width: 1920, height: 40 }) \
+             Some(Area { x: 700, y: 980, width: 520, height: 92 })",
+            "areas Some(Area { x: 0, y: 100, width: 1920, height: 800 }) None None",
             "click application 6",
             "click window 7",
         ]
@@ -1099,12 +1106,16 @@ fn a_value_out_of_range_ends_the_component() {
         "set_overview takes 0 or 1, not 2"
     );
     assert_eq!(
-        refused(|shell| shell.set_overview_areas(0, 0, -5, 10, 0, 0, 0, 0)),
+        refused(|shell| shell.set_overview_areas(0, 0, -5, 10, 0, 0, 0, 0, 0, 0, 0, 0)),
         "an area of -5x10: no size is negative"
     );
     assert_eq!(
-        refused(|shell| shell.set_overview_areas(0, 0, 5, 10, 0, 0, 3, -1)),
+        refused(|shell| shell.set_overview_areas(0, 0, 5, 10, 0, 0, 3, -1, 0, 0, 0, 0)),
         "an area of 3x-1: no size is negative"
+    );
+    assert_eq!(
+        refused(|shell| shell.set_overview_areas(0, 0, 5, 10, 0, 0, 3, 1, 0, 0, -2, 4)),
+        "an area of -2x4: no size is negative"
     );
 }
 
