@@ -19,6 +19,7 @@ use atomos_engine::store::Cache;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
+use atomos_testkit::read_only::ReadOnly;
 
 /// A cache directory of its own per test.
 struct CacheDir(tempfile::TempDir);
@@ -216,18 +217,17 @@ fn a_cache_that_cannot_be_written_is_said_rather_than_swallowed() {
     // Not a failure -- the image is there -- but not silence either: a build
     // that caches nothing looks exactly like one that is slow for a reason
     // nobody can see (§6a).
-    use std::os::unix::fs::PermissionsExt as _;
-
     let workspace = CacheDir::new("readonly");
     let cache = workspace.cache();
-    // The directory the step store is in, rather than the one above it: what
-    // has to fail is writing an entry, and the cache has already made its
-    // directories by the time a build starts.
+    // Every folder of the step store, rather than the one above it: what has
+    // to fail is writing an entry, and the cache has already made its
+    // folders by the time a build starts -- one a writer finds writable is
+    // one it keeps in.
     let steps = workspace.path().join("steps");
-    fs::set_permissions(&steps, fs::Permissions::from_mode(0o500)).expect("close it");
+    let read_only = ReadOnly::every_directory_of(&steps).expect("read-only");
 
     let (image, report) = build_cached(&office_gateway("gw01"), &cache);
-    fs::set_permissions(&steps, fs::Permissions::from_mode(0o755)).expect("open it again");
+    drop(read_only);
 
     assert!(!report.ran.is_empty(), "the build still happened");
     assert!(image.exists("/etc/hostname"), "and produced an image");
