@@ -172,8 +172,8 @@ impl Fitting {
     pub const fn parameter(self) -> Option<&'static str> {
         match self {
             Self::Breaking => Some(atomos_image_names::BREAK),
-            Self::Console => Some("console=ttyS0"),
-            Self::KernelLogUnlimited => Some("sysctl.kernel.printk_ratelimit=0"),
+            Self::Console => Some(atomos_image_names::SERIAL_CONSOLE),
+            Self::KernelLogUnlimited => Some(atomos_image_names::KERNEL_LOG_UNLIMITED),
             Self::JournalOnTheConsole
             | Self::Daemon
             | Self::Devices
@@ -221,7 +221,8 @@ impl Fitting {
 
 /// The fittings every test image has, whatever it is asked: the ones a
 /// harness reads it by -- whose parameters end its command line, by which
-/// a test image is told apart ([`fitted_for_a_test`]) -- the daemon, the
+/// a test image is told apart
+/// ([`atomos_image_names::fitted_for_a_test`]) -- the daemon, the
 /// world's key and clock, which every machine asks, the directory the
 /// operator's files are placed from, there where a test places none, the
 /// test's line where `atomos-init` reads it, and no policy of the machine's.
@@ -383,20 +384,6 @@ impl<'a> TestFitting<'a> {
         }
         line
     }
-}
-
-/// Whether an image's command line is a test image's: what `atomos test`
-/// asks of an image it is handed, to know whether a daemon in it will
-/// answer. A test image's line ends in the parameters every test image
-/// has.
-#[must_use]
-pub fn fitted_for_a_test(cmdline: &str) -> bool {
-    let mut always = String::new();
-    for parameter in ALWAYS.into_iter().filter_map(Fitting::parameter) {
-        always.push(' ');
-        always.push_str(parameter);
-    }
-    cmdline.ends_with(&always)
 }
 
 /// A file a test lays over the root at boot ([`Fitting::Laid`]): its
@@ -602,10 +589,7 @@ pub const SETUP_PROGRAM: &str = atomos_test_world::SETUP_PROGRAM;
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        ALWAYS, Aired, Fitting, TestFitting, fitted_for_a_test, setup_installed,
-        stands_in_for_setup,
-    };
+    use super::{ALWAYS, Aired, Fitting, TestFitting, setup_installed, stands_in_for_setup};
 
     /// Verifies: REQ-TESTIMAGE-8. Technique: partition -- the stand-in's
     /// line that the vault is installed, and its line of another message.
@@ -655,14 +639,26 @@ mod tests {
                 line,
                 format!("{image}{said} console=ttyS0 sysctl.kernel.printk_ratelimit=0")
             );
-            assert!(fitted_for_a_test(&line), "{line}");
+            assert!(atomos_image_names::fitted_for_a_test(&line), "{line}");
             // A virtual machine's consoles are the test's one console.
             assert_eq!(
                 fitting.command_line(&format!("{image} console=tty0 console=ttyS0")),
                 line
             );
         }
-        assert!(!fitted_for_a_test(image));
+        assert!(!atomos_image_names::fitted_for_a_test(image));
+    }
+
+    /// Verifies: REQ-BOOT-254. Technique: exhaustive -- every fitting every
+    /// test image has. Oracle: specification: the parameters of [`ALWAYS`],
+    /// in the order [`TestFitting::command_line`] writes them, are the words
+    /// `atomos-init` and `atomos test` tell a test image's line by
+    /// (`atomos_image_names::TEST_LINE_END`), so that every line the fitting
+    /// writes is one `atomos-init` lays a test's parts under.
+    #[test]
+    fn the_fittings_every_test_image_has_end_its_line_in_the_words_it_is_told_by() {
+        let ended: Vec<&str> = ALWAYS.into_iter().filter_map(Fitting::parameter).collect();
+        assert_eq!(ended, atomos_image_names::TEST_LINE_END);
     }
 
     /// The fitting `ALL` holds at `fitting`'s place, by a match the

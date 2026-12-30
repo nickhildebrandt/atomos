@@ -190,6 +190,9 @@ atomos-https = { workspace = true }
 # The image `atomos test` is handed, read: what it is, and its UKI's
 # sections.
 atomos-image = { workspace = true }
+# Whether an image's command line is a test image's: the one test of it,
+# which atomos-init asks too (roadmap M4.304).
+atomos-image-names = { workspace = true }
 # Another system's ESP, written in place by `atomos install --beside`, and
 # the disk it goes through: atomos-init's, which PID 1 repairs the volume
 # with (§5).

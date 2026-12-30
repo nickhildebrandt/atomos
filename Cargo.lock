@@ -665,6 +665,7 @@ dependencies = [
  "atomos-http-agent",
  "atomos-https",
  "atomos-image",
+ "atomos-image-names",
  "atomos-init",
  "atomos-installer",
  "atomos-journal",

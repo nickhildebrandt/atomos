@@ -122,7 +122,11 @@ cache by the shipped image's digest.
 are an archive of their own, written after the image's archive in the same
 initrd, below `atomos/test/`. The kernel unpacks both, and
 [`atomos-init`](../boot/atomos-init.md) lays the test's parts over the root
-before it enters it, where they land in the writable layer. Every section but
+before it enters it, where they land in the writable layer -- because the
+test image's own line, signed with it, ends in the test fittings' words, and
+under no other line: a test's parts in the initramfs of any other image are
+an archive a boot loader handed its kernel before the image's own, and stop
+its start (REQ-BOOT-254). Every section but
 those two -- and the policy, which it does not carry -- is the shipped
 image's, byte for byte, and the shipped initrd is the start of the test image's (`crates/atomos-test-image/tests/fitted.rs`).
 
@@ -188,6 +192,21 @@ Every build signs what its own image will measure:
   it leaves out; the claims, which it does not know, too. A stub whose
   `.sdmagic` does not name systemd 257 is refused: another release measures
   other sections.
+- **A stub that takes a registered initrd** (systemd 261 on: it hands the
+  kernel an initrd a boot loader registered, unverified, ahead of the UKI's
+  own, `acquire_previous_initrd`) builds no image (`deliver::stub_held`,
+  REQ-BOOT-256), read by the stub's own `.sdmagic`; a stub that names no
+  release is refused too. Nothing of the image could hold such a start to
+  its own archive: `atomos-init`'s dynamic loader reads the earlier
+  archive's `/etc/ld.so.preload` and `glibc-hwcaps` libraries before
+  `atomos-init` runs (measured in QEMU, 2026-12-29), and a directory it
+  lays at `/init`, which the kernel's unpacker cannot replace by the
+  image's file (`clean_path`, init/initramfs.c), turns the kernel to that
+  archive's `/sbin/init` (`kernel_init`, init/main.c). And no profile of a
+  UKI of atomos's says more of itself in its `.profile` than its `ID=` and its
+  `TITLE=` -- from release 263 the stub trusts unsigned add-ons on first use
+  for a profile that names a `TOFU=` token (src/boot/tofu.c@v263), which
+  none of atomos's names (REQ-BOOT-256).
 - **The one moment it is signed for**: PCR 11 as the stub leaves it, which
   is where the initramfs and the system's early units run -- `atomos-init`
   is the initramfs and measures no phase. `systemd-pcrphase-sysinit.service`

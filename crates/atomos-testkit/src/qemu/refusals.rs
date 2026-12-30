@@ -28,7 +28,7 @@ use atomos_test_world::refusal::Console;
 /// in five seconds drops the rest, saying so only at the next record after
 /// the interval, which may never come -- as a test image's command line
 /// turns it off (roadmap M4.97).
-pub const FITTING: &str = "sysctl.kernel.printk_ratelimit=0";
+pub const FITTING: &str = atomos_image_names::KERNEL_LOG_UNLIMITED;
 
 /// What a machine's serial line shows that fails the test that booted it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

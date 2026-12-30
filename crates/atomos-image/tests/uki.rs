@@ -1431,6 +1431,49 @@ fn a_stub_of_another_systemd_or_of_none_is_refused_naming_what_it_is() {
     assert!(said.contains("names no systemd-stub"), "{said}");
 }
 
+/// Verifies: REQ-BOOT-256. Technique: partition -- a stub naming Debian's
+/// release of systemd 257, upstream's 263 and a release candidate of 261,
+/// a stub naming another program, one with no `.sdmagic`, and a UKI laid
+/// out on Debian's stub; and a file that is no PE image. Oracle: the
+/// stub's own `.sdmagic`, `#### LoaderInfo: systemd-stub <version> ####`
+/// (src/boot/meson.build of systemd), the release its number before the
+/// first character that is no digit.
+#[test]
+fn a_stub_s_release_is_the_number_its_own_magic_names() {
+    for (magic, release) in [
+        (DEBIAN_MAGIC, Some(257)),
+        (
+            b"#### LoaderInfo: systemd-stub 263 ####".as_slice(),
+            Some(263),
+        ),
+        (b"#### LoaderInfo: systemd-stub 261~rc2 ####", Some(261)),
+        (b"#### LoaderInfo: systemd-boot 263 ####", None),
+        (b"#### LoaderInfo: systemd-stub v263 ####", None),
+    ] {
+        let loaded = u32::try_from(magic.len()).expect("short");
+        assert_eq!(
+            pcr::stub_release(&stub_holding(&[(".sdmagic", magic, loaded)])).expect("a stub"),
+            release,
+            "{}",
+            String::from_utf8_lossy(magic)
+        );
+    }
+    assert_eq!(
+        pcr::stub_release(&stub_holding(&[(".sbat", b"sbat,1\n", 7)])).expect("a stub"),
+        None
+    );
+    let kernel = [Payload {
+        section: Section::Linux,
+        data: b"a kernel",
+    }];
+    let image = assemble(&stub_with(b"sbat,1\n", 7), &kernel).expect("an image");
+    assert_eq!(pcr::stub_release(&image).expect("a UKI"), Some(257));
+    assert!(matches!(
+        pcr::stub_release(b"no PE image"),
+        Err(atomos_image::uki::Error::Unreadable(_))
+    ));
+}
+
 #[test]
 fn a_measured_section_larger_loaded_than_stored_is_refused_naming_it() {
     // The stub would measure noughts the file does not hold: no image of
@@ -1695,6 +1738,68 @@ fn a_profile_is_given_whole_and_each_section_once_within_it() {
         carried_in(&image, Section::Cmdline, 1).expect("its own"),
         b"b"
     );
+}
+
+/// Verifies: REQ-BOOT-256. Technique: partition, with its breaker -- a
+/// `.profile` of `ID=` alone, of `ID=` and `TITLE=`, of nothing, and of a
+/// comment or an empty line, which say nothing; one
+/// that names a `TOFU=` token, the first or the second profile; one with a
+/// key the stub knows besides, `NAME=`; and a line with no `=`. Oracle:
+/// systemd 263's stub (src/boot/tofu.c@v263: a `.profile`'s `TOFU=` has it
+/// trust unsigned add-ons on first use) and the UKI specification's
+/// `.profile`, of which atomos writes `ID=` and `TITLE=` alone: the writer
+/// lays the first three and refuses the rest, naming the profile and the
+/// key.
+#[test]
+fn a_profile_says_its_id_and_title_alone_and_a_tofu_token_is_refused() {
+    let stub = Stub::new(3, 67);
+    let opened = |metadata: [&[u8]; 2]| {
+        let profiles = metadata.map(|metadata| Profile {
+            metadata,
+            sections: &[],
+        });
+        open(&stub.bytes, &base(), Section::Initrd, &profiles).map(|_| ())
+    };
+    for laid in [
+        [b"ID=system\n".as_slice(), b"ID=setup\nTITLE=atomos Setup\n"],
+        [b"ID=system".as_slice(), b""],
+        [b"# says nothing of itself\n".as_slice(), b"ID=setup\n\n"],
+    ] {
+        assert!(opened(laid).is_ok(), "{laid:?}");
+    }
+    for (refused, profile, key) in [
+        (
+            [b"ID=system\nTOFU=0123abcd\n".as_slice(), b"ID=setup\n"],
+            0,
+            "TOFU=",
+        ),
+        (
+            [b"ID=system\n".as_slice(), b"TOFU=0123abcd\nID=setup\n"],
+            1,
+            "TOFU=",
+        ),
+        (
+            [b"ID=system\n".as_slice(), b"ID=setup\nNAME=x\n"],
+            1,
+            "NAME=",
+        ),
+        (
+            [b"ID=system\n".as_slice(), b"ID=setup\nloose\n"],
+            1,
+            "loose",
+        ),
+    ] {
+        let error = opened(refused).expect_err("refused");
+        let said = atomos_error::said(&error);
+        assert!(
+            matches!(&error, Error::ProfileSays { profile: p, key: k } if *p == profile && k == key),
+            "{said}"
+        );
+        assert!(
+            said.starts_with(&format!("uki: profile {profile}'s .profile says {key}, ")),
+            "{said}"
+        );
+    }
 }
 
 #[test]

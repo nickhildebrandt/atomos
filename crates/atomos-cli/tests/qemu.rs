@@ -105,6 +105,12 @@ mod ranked;
 #[path = "qemu/trial_named.rs"]
 mod trial_named;
 
+// An archive of the start's own beside a signed image's: a Type #1 entry's
+// initrd, and one ahead of the image's own, lay no test's parts over its
+// root (decisions 0062, 0102; Q-184; REQ-BOOT-254).
+#[path = "qemu/planted_initrd.rs"]
+mod planted_initrd;
+
 // The vm target: a disk the installer writes, in each format and sector
 // size, started by a hypervisor (decision 0141).
 #[path = "qemu/vm_target.rs"]

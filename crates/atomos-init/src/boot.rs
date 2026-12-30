@@ -71,6 +71,11 @@ pub struct Options {
     /// the start of the UKI's Setup profile, which the stub hands the PCR
     /// policy's key without its signature (decision 0260).
     pub setup: bool,
+    /// Whether the image's own line is a test image's
+    /// ([`atomos_image_names::fitted_for_a_test`]): the one image whose
+    /// initramfs carries a test's parts, at
+    /// [`atomos_image_names::TEST_LAYER`], laid over the root ([`Options::laid`]).
+    pub test: bool,
 }
 
 /// The share of memory the writable layer may reach when nothing says
@@ -86,6 +91,34 @@ impl Default for Options {
         Self {
             upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
             setup: false,
+            test: false,
+        }
+    }
+}
+
+impl Options {
+    /// Whether a test's parts are laid over the root, `found` whether the
+    /// initramfs holds them: where it does and the image's own line is a
+    /// test image's ([`Options::test`]). The line is the one thing of a
+    /// start that tells a test image (decision 0062: a test image is never
+    /// signed for a machine's db; Q-184: only a test image carries a test's
+    /// parts): signed with the UKI, measured into PCR 11, and the kernel's
+    /// line held to it word for word ([`read`]). The initramfs is not: a
+    /// boot loader may hand the kernel an archive of its own before the
+    /// image's -- a boot entry's `initrd`, which systemd's stub takes from
+    /// release 261 on (`acquire_previous_initrd`) -- and its files stand
+    /// wherever the image's own archive lays nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Planted`] where the initramfs holds a test's parts and the
+    /// line is no test image's: nothing of them is laid, and the boot
+    /// stops, said.
+    pub fn laid(&self, found: bool) -> Result<bool, Error> {
+        match (found, self.test) {
+            (false, _) => Ok(false),
+            (true, true) => Ok(true),
+            (true, false) => Err(Error::Planted),
         }
     }
 }
@@ -113,6 +146,16 @@ pub enum Error {
         /// What is wrong with it.
         why: Unsized,
     },
+    /// A test's parts in the initramfs of an image whose own line is no
+    /// test image's ([`Options::laid`]).
+    #[error(
+        "the initramfs holds a test's parts at {test_layer}, and the image's own command line is \
+         no test image's: whatever started this image handed its kernel an archive the image does \
+         not carry, before the image's own -- a boot entry's initrd -- and nothing of it is laid \
+         over the root",
+        test_layer = atomos_image_names::TEST_LAYER
+    )]
+    Planted,
 }
 
 /// How the kernel's command line differs from the image's own, at the first
@@ -198,6 +241,7 @@ pub fn read(image: &str, effective: &str) -> Result<Options, Error> {
     let setup = held_to(image, effective).map_err(Error::Departed)?;
     let mut options = Options {
         setup,
+        test: atomos_image_names::fitted_for_a_test(image),
         ..Options::default()
     };
     for (name, value) in parameters(image) {
@@ -415,6 +459,68 @@ pub const MODULES: &[&str] = &["squashfs", "overlay"];
 /// needs (decision 0061, roadmap M15.71).
 pub const MODULE_DIRECTORY: &str = "/modules";
 
+/// A table of the kernel's modules `atomos-init` reads below a module
+/// directory -- [`MODULE_DIRECTORY`] in the initramfs, or the image's own --
+/// by the file `depmod` writes it to. Every reader of a table names it by
+/// this, and [`read_in_the_initramfs`] lists [`ModuleTable::ALL`], so that a
+/// table read is one the image's own archive is held to lay (REQ-BOOT-255).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ModuleTable {
+    /// `modules.dep`: each module's place and what it needs loaded first.
+    Dependencies,
+    /// `modules.softdep`: what a module asks loaded beside it.
+    SoftDependencies,
+    /// `modules.alias`: the devices each module drives.
+    Aliases,
+    /// `modules.builtin`: the modules built into the kernel.
+    Builtin,
+    /// `modules.builtin.alias`: the devices the built-in modules drive.
+    BuiltinAliases,
+}
+
+impl ModuleTable {
+    /// Every table, each once.
+    pub const ALL: [Self; 5] = [
+        Self::Dependencies,
+        Self::SoftDependencies,
+        Self::Aliases,
+        Self::Builtin,
+        Self::BuiltinAliases,
+    ];
+
+    /// The table's file in a module directory, as `depmod` names it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        use atomos_kernel_modules::{aliases, builtin, dependencies, soft};
+        match self {
+            Self::Dependencies => dependencies::FILE,
+            Self::SoftDependencies => soft::SOFTDEP_FILE,
+            Self::Aliases => aliases::FILE,
+            Self::Builtin => builtin::FILE,
+            Self::BuiltinAliases => aliases::BUILTIN_FILE,
+        }
+    }
+}
+
+/// Every file `atomos-init` reads from the initramfs, by the names its
+/// readers read them by (REQ-BOOT-255): the image's own command line,
+/// which the kernel's is held to ([`read`]), and every [`ModuleTable`] of
+/// [`MODULE_DIRECTORY`] -- `modules.dep`, `modules.softdep` and
+/// `modules.alias`, which the tree it loads by is read from, and
+/// `modules.builtin` and `modules.builtin.alias`, which the search for the
+/// system's disk decides a USB interface by (decision 0310). The image's own
+/// archive lays each, so that nothing an archive handed the kernel before
+/// it placed there stands. Not among them: a test's parts, laid only under
+/// a test image's line ([`Options::laid`]), and the image's signed PCR
+/// policy, which systemd's stub lays after the image's archive
+/// (`crate::policy`).
+#[must_use]
+pub fn read_in_the_initramfs() -> Vec<String> {
+    std::iter::once(atomos_image_names::COMMAND_LINE.to_owned())
+        .chain(ModuleTable::ALL.map(|table| format!("{MODULE_DIRECTORY}/{}", table.word())))
+        .collect()
+}
+
 /// What `atomos-init` is asked, as a program of the started system rather
 /// than its first process, to put every console back on the screen
 /// (decision 0269): by the unit that a failure of a machine with a screen
@@ -496,36 +602,65 @@ pub enum NextStep {
     /// Secure Boot on, under which no such line is taken (decision 0102).
     /// The cause is the start, not the version.
     Entry,
+    /// What started the machine handed the kernel an archive of its own
+    /// beside the image's, and no version on trial falls back by itself:
+    /// the person starts atomos by the entry its installer wrote, which
+    /// hands it nothing but the image. The cause is the start, not the
+    /// version.
+    EntryAlone,
+}
+
+/// What a boot that cannot start its system was stopped by: the version,
+/// or how the machine was started ([`Error::cause`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    /// The version: what its image is or holds.
+    Version,
+    /// A command line of the start's own, not the image's (decision 0102).
+    Line,
+    /// An archive of the start's own beside the image's
+    /// ([`Error::Planted`]).
+    Archive,
 }
 
 impl NextStep {
     /// The step after a boot that failed, as atomos Setup's start (`setup`,
-    /// [`asks_for_setup`]) or as a version on trial (`trial`), its cause
-    /// how the machine was started (`of_the_start`, [`Error::of_the_start`])
-    /// or not. A version on trial falls back by itself whatever the cause:
+    /// [`asks_for_setup`]) or as a version on trial (`trial`), by its
+    /// `cause` ([`Error::cause`]): the version, or how the machine was
+    /// started. A version on trial falls back by itself whatever the cause:
     /// the machine does, nobody typing. Setup's start is never a try of the
     /// version (roadmap M8.32), so it is never on trial. [`NextStep::Menu`]
     /// is where the boot count starts nothing.
     #[must_use]
-    pub fn after(setup: bool, trial: bool, of_the_start: bool) -> Self {
-        match (setup, trial) {
-            (false, true) => Self::VersionBefore,
-            _ if of_the_start => Self::Entry,
-            (true, _) => Self::Medium,
-            (false, false) => Self::Menu,
+    pub fn after(setup: bool, trial: bool, cause: Cause) -> Self {
+        match (setup, trial, cause) {
+            (false, true, _) => Self::VersionBefore,
+            (_, _, Cause::Line) => Self::Entry,
+            (_, _, Cause::Archive) => Self::EntryAlone,
+            (true, _, Cause::Version) => Self::Medium,
+            (false, false, Cause::Version) => Self::Menu,
         }
     }
 }
 
 impl Error {
-    /// Whether the cause is no version's but how the machine was started:
-    /// a line that departs from the image's is mended by the start; a value
-    /// of the image's own line that is wrong is the version's.
+    /// What caused it: a line that departs from the image's, or an archive
+    /// beside the image's, is the start's, mended by the start; a value of
+    /// the image's own line that is wrong is the version's.
     #[must_use]
-    pub fn of_the_start(&self) -> bool {
-        matches!(self, Self::Departed(_))
+    pub fn cause(&self) -> Cause {
+        match self {
+            Self::Departed(_) => Cause::Line,
+            Self::Planted => Cause::Archive,
+            Self::Unsized { .. } => Cause::Version,
+        }
     }
 }
+
+/// What `atomos-init` says, after its name, once it laid a test's parts
+/// over the root ([`Options::laid`]), before how many: the mark a harness
+/// tells by that they were ([`atomos_image_names::TEST_LAYER_LAID`]).
+pub const TEST_LAID: &str = atomos_image_names::TEST_LAYER_LAID;
 
 /// How the sentence of a boot that cannot start its system begins
 /// ([`cannot_start`]) where nothing starts by itself again
@@ -562,6 +697,11 @@ pub fn cannot_start(doing: &str, because: &str, next: &NextStep) -> String {
             ATOMOS_CANNOT_START,
             "start it by the boot entry its installer wrote, which hands it no line of its own, \
              and turn Secure Boot on"
+                .to_owned(),
+        ),
+        NextStep::EntryAlone => (
+            ATOMOS_CANNOT_START,
+            "start it by the boot entry its installer wrote, which hands it nothing but the image"
                 .to_owned(),
         ),
     };
@@ -756,7 +896,7 @@ mod tests {
             assert!(said.contains(needle), "{needle:?} in {said}");
         }
         // Mended by how the machine is started, whatever the version.
-        assert!(error.of_the_start());
+        assert_eq!(error.cause(), super::Cause::Line);
     }
 
     #[test]
@@ -946,6 +1086,7 @@ mod tests {
             Options {
                 upper_size: UpperSize::Percent(DEFAULT_UPPER_SHARE),
                 setup: false,
+                test: false,
             }
         );
     }
@@ -1013,22 +1154,121 @@ mod tests {
     fn a_failed_boot_s_next_step_is_the_version_before_then_setup_then_a_medium() {
         // Requirement: D-20261224-1352 and decision 0067 -- a version that
         // does not start gives way to the version before by the boot count,
-        // then comes Setup; a cause of the start is mended by the start.
+        // then comes Setup; a cause of the start is mended by the start,
+        // each by its own (REQ-BOOT-254 for an archive of the start's).
         // Technique: decision table over its three inputs, every
         // combination. Oracle: the owner's order of steps.
-        use super::NextStep;
-        assert_eq!(NextStep::after(false, true, false), NextStep::VersionBefore);
-        assert_eq!(NextStep::after(false, false, false), NextStep::Menu);
+        use super::{Cause, NextStep};
+        assert_eq!(
+            NextStep::after(false, true, Cause::Version),
+            NextStep::VersionBefore
+        );
+        assert_eq!(
+            NextStep::after(false, false, Cause::Version),
+            NextStep::Menu
+        );
         // Setup's start is never a try of the version (M8.32).
-        assert_eq!(NextStep::after(true, true, false), NextStep::Medium);
-        assert_eq!(NextStep::after(true, false, false), NextStep::Medium);
+        assert_eq!(
+            NextStep::after(true, true, Cause::Version),
+            NextStep::Medium
+        );
+        assert_eq!(
+            NextStep::after(true, false, Cause::Version),
+            NextStep::Medium
+        );
         // A cause of the start: mended by the start, but where the version
         // on trial falls back by itself, which the machine does whatever
         // the cause.
-        assert_eq!(NextStep::after(false, true, true), NextStep::VersionBefore);
-        assert_eq!(NextStep::after(false, false, true), NextStep::Entry);
-        assert_eq!(NextStep::after(true, true, true), NextStep::Entry);
-        assert_eq!(NextStep::after(true, false, true), NextStep::Entry);
+        for (cause, step) in [
+            (Cause::Line, NextStep::Entry),
+            (Cause::Archive, NextStep::EntryAlone),
+        ] {
+            assert_eq!(NextStep::after(false, true, cause), NextStep::VersionBefore);
+            assert_eq!(NextStep::after(false, false, cause), step);
+            assert_eq!(NextStep::after(true, true, cause), step);
+            assert_eq!(NextStep::after(true, false, cause), step);
+        }
+    }
+
+    /// Verifies: REQ-BOOT-255. Technique: exhaustive -- every table of the
+    /// kernel's modules a reader of `atomos-init`'s names, by a match the
+    /// compiler holds whole, so that a table added is a variant here first.
+    /// Oracle: `depmod`'s files (`man 5 modules.dep`, the kernel's
+    /// `scripts/depmod.sh`): each table is the file `depmod` names it, every
+    /// one is in [`super::ModuleTable::ALL`] once, and every one is a file
+    /// `atomos-init` reads from the initramfs, which the image's own archive
+    /// is held to lay.
+    #[test]
+    fn every_module_table_a_reader_names_is_one_the_initramfs_is_held_to() {
+        use super::{MODULE_DIRECTORY, ModuleTable, read_in_the_initramfs};
+        let place = |table: ModuleTable| match table {
+            ModuleTable::Dependencies => (0, "modules.dep"),
+            ModuleTable::SoftDependencies => (1, "modules.softdep"),
+            ModuleTable::Aliases => (2, "modules.alias"),
+            ModuleTable::Builtin => (3, "modules.builtin"),
+            ModuleTable::BuiltinAliases => (4, "modules.builtin.alias"),
+        };
+        let read = read_in_the_initramfs();
+        assert_eq!(read.len(), 1 + ModuleTable::ALL.len(), "{read:?}");
+        assert_eq!(
+            read.first().map(String::as_str),
+            Some(atomos_image_names::COMMAND_LINE)
+        );
+        for (at, table) in ModuleTable::ALL.into_iter().enumerate() {
+            let (place, file) = place(table);
+            assert_eq!(place, at, "{table:?}");
+            assert_eq!(table.word(), file);
+            assert!(
+                read.contains(&format!("{MODULE_DIRECTORY}/{file}")),
+                "{table:?}: {read:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-BOOT-254. Technique: decision table -- an initramfs
+    /// with a test's parts or without, under a test image's line, a
+    /// product image's, atomos Setup's of a product image (its kernel's line
+    /// ending in Setup's target, held to the image's own), atomos Setup's of
+    /// a test image, and a line with the test's words not at its end.
+    /// Oracle: decision 0062 and Q-184 -- only a test image, told by its
+    /// signed line, lays a test's parts; anywhere else they are an archive
+    /// of the start's, and the boot stops with the start as its cause.
+    #[test]
+    fn a_test_s_parts_are_laid_only_under_a_test_image_s_line() {
+        use atomos_image_names::{KERNEL_LOG_UNLIMITED, SERIAL_CONSOLE};
+
+        use super::Cause;
+        let test = format!("{IMAGE} {SERIAL_CONSOLE} {KERNEL_LOG_UNLIMITED}");
+        let setup = |line: &str| format!("{line} systemd.unit=atomos-setup.target");
+        let midway = format!("{SERIAL_CONSOLE} {KERNEL_LOG_UNLIMITED} {IMAGE}");
+        for (image, effective, tested) in [
+            (test.clone(), test.clone(), true),
+            (test.clone(), setup(&test), true),
+            (IMAGE.to_owned(), IMAGE.to_owned(), false),
+            (IMAGE.to_owned(), setup(IMAGE), false),
+            (midway.clone(), midway.clone(), false),
+        ] {
+            let options = read(&image, &effective).expect("the image's own line");
+            assert_eq!(options.test, tested, "{effective}");
+            // Nothing found, nothing laid, whatever the line.
+            assert_eq!(options.laid(false), Ok(false), "{effective}");
+            match options.laid(true) {
+                Ok(laid) => assert!(laid && tested, "{effective}"),
+                Err(error) => {
+                    assert!(!tested, "{effective}");
+                    assert_eq!(error, Error::Planted);
+                    assert_eq!(error.cause(), Cause::Archive);
+                    let said = atomos_error::said(&error);
+                    assert!(
+                        said.starts_with(
+                            "the initramfs holds a test's parts at /atomos/test, and the \
+                             image's own command line is no test image's"
+                        ),
+                        "{said}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]
@@ -1071,19 +1311,28 @@ mod tests {
              start it by the boot entry its installer wrote, which hands it no line of its own, \
              and turn Secure Boot on."
         );
+        assert_eq!(
+            said(&NextStep::EntryAlone),
+            "atomos cannot start: mounting the root filesystem failed (Input/output error); \
+             start it by the boot entry its installer wrote, which hands it nothing but the \
+             image."
+        );
         // One sentence: one full stop, at its end, and one line -- also
         // around the causes of atomos's own words, each with the step it
         // takes.
         let departed = read(IMAGE, "quiet splash").expect_err("not the image's");
         let no_size = own("atomos.upper_size=0").expect_err("no size");
+        let planted = own(IMAGE)
+            .and_then(|options| options.laid(true))
+            .expect_err("a test's parts under a product's line");
         let sentences = [NextStep::VersionBefore, NextStep::Menu, NextStep::Medium]
             .iter()
             .map(said)
-            .chain([departed, no_size].into_iter().map(|error| {
+            .chain([departed, no_size, planted].into_iter().map(|error| {
                 cannot_start(
                     "holding the kernel's command line to the image's own",
                     &error.to_string(),
-                    &NextStep::after(false, false, error.of_the_start()),
+                    &NextStep::after(false, false, error.cause()),
                 )
             }))
             .collect::<Vec<_>>();

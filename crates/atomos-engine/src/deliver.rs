@@ -166,7 +166,7 @@ pub const TEST_LAYER: &str = atomos_image_names::TEST_LAYER.split_at(1).1;
 pub const COMMAND_LINE: &str = atomos_image_names::COMMAND_LINE.split_at(1).1;
 
 /// Where the initramfs carries `atomos-init`, the program the kernel starts
-/// as PID 1: `/init`, the one place the kernel looks in an initramfs.
+/// as PID 1: `/init`, where the kernel looks first in an initramfs.
 pub const INIT: &str = "init";
 
 /// What the first profile of every image's UKI says of itself: the system,
@@ -475,6 +475,44 @@ const BUILT_IN: [&[(&str, &str)]; 2] = [
     atomos_init::verity::SETTINGS,
 ];
 
+/// The first release of systemd whose stub takes an initrd a boot loader
+/// registered before it, unverified and ahead of the UKI's own archive --
+/// `acquire_previous_initrd` (src/boot/stub.c:511@v261, :515-528@v263):
+/// "systemd-stub will now incorporate any initrd already configured via
+/// the `LINUX_INITRD_MEDIA_GUID` UEFI device into the set of initrds it
+/// passes to the kernel (previously it would fail if one was already set)"
+/// (NEWS, 261's section). Before it, the stub refuses to start where one is
+/// registered (`initrd_register`, src/boot/initrd.c:84-91@v257.13).
+pub const TAKES_A_REGISTERED_INITRD: u32 = 261;
+
+/// `stub` held to the release its own `.sdmagic` names
+/// ([`atomos_image::pcr::stub_release`]): an image is built only on a stub
+/// earlier than [`TAKES_A_REGISTERED_INITRD`] (REQ-BOOT-256). A later stub
+/// takes a registered archive ahead of the image's own, and nothing of the
+/// image can hold the start to its own archive then: `atomos-init`'s
+/// dynamic loader reads the earlier archive's `/etc/ld.so.preload` and the
+/// libraries of its `glibc-hwcaps` folders before `atomos-init` runs (the
+/// QEMU study of 2026-12-29, initrdguard), and a directory that archive
+/// lays at `/init`, which the kernel cannot replace by the image's file,
+/// turns the kernel to the earlier archive's own init. A stub that names no
+/// release is held the same, for nothing says it is earlier.
+///
+/// # Errors
+///
+/// [`Error::TakesARegisteredInitrd`] for such a stub, and [`Error::Uki`] for
+/// a stub that is no PE image.
+pub fn stub_held(stub: &[u8]) -> Result<(), Error> {
+    match atomos_image::pcr::stub_release(stub)? {
+        Some(release) if release < TAKES_A_REGISTERED_INITRD => Ok(()),
+        release => Err(Error::TakesARegisteredInitrd {
+            stub: release.map_or_else(
+                || "a stub whose .sdmagic names no release of systemd-stub".to_owned(),
+                |release| format!("systemd-stub {release}"),
+            ),
+        }),
+    }
+}
+
 /// What can go wrong turning an image into something bootable.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -601,6 +639,20 @@ pub enum Error {
     /// The image's PCR policy could not be signed (decision 0065).
     #[error("the signed PCR policy")]
     Policy(#[from] crate::pcr_policy::Error),
+
+    /// The image's stub takes an initrd a boot loader registered before
+    /// it, or names no release ([`stub_held`]).
+    #[error(
+        "the image's stub is {stub}: an image is built on a stub earlier than systemd \
+         {TAKES_A_REGISTERED_INITRD}, for from it on the stub hands the kernel an archive a boot \
+         loader registered, unverified, ahead of the image's own, whose files the dynamic loader \
+         of atomos-init reads before atomos-init runs; a stub of a later release is built on once \
+         it refuses such an archive under Secure Boot"
+    )]
+    TakesARegisteredInitrd {
+        /// What the stub's `.sdmagic` says of it.
+        stub: String,
+    },
 }
 
 /// The links a Debian kernel package leaves at the top of the filesystem.
@@ -1015,6 +1067,7 @@ pub fn bootable(
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
+    stub_held(&parts.stub)?;
     let cmdline = cmdline(booted, parts.measurement.is_some());
 
     let mut archive = Initramfs::new();
@@ -1048,8 +1101,9 @@ pub fn bootable(
         )?;
     }
     if let Some(measurement) = parts.measurement {
+        let layer = atomos_init::measurement::LAID_OVER.trim_start_matches('/');
         for (path, mode, content) in measurement.laid_over {
-            archive.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
+            archive.add(&format!("{layer}{path}"), mode, content)?;
         }
     }
 
@@ -1436,7 +1490,7 @@ fn initramfs_modules(
     version: &str,
     measured: bool,
 ) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    use atomos_kernel_modules::{aliases, dependencies, soft};
+    use atomos_kernel_modules::{aliases, builtin, dependencies, soft};
 
     let mut root_modules: Vec<Name> = tree
         .dependencies()
@@ -1497,6 +1551,16 @@ fn initramfs_modules(
         aliases::FILE.to_owned(),
         carried.aliases().written().into_bytes(),
     ));
+    // The tables of the modules built into the kernel, of just those the
+    // initramfs carries: none, as the kernel carries a module built in and
+    // the archive does not. Laid all the same, empty, for `atomos-init`
+    // reads them (`atomos_init::peripherals::drivers::Families`): every
+    // file it reads is the image's own archive's, never one that an archive
+    // handed the kernel before it left where the image's lays nothing
+    // (REQ-BOOT-255).
+    for table in [builtin::FILE, aliases::BUILTIN_FILE] {
+        out.push((table.to_owned(), Vec::new()));
+    }
     Ok(out)
 }
 
