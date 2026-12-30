@@ -208,12 +208,16 @@ fn the_compositor_s(path: &Path, processes: &Path, program: &Path) -> Result<Obs
         path: path.to_owned(),
         source,
     })?;
-    let pid = atomos_peer::Caller::of(&stream)?
-        .system_unit(processes)?
-        .pid();
-    let runs = std::fs::read_link(processes.join(pid.to_string()).join("exe")).unwrap_or_default();
+    // The program read while the connection's pidfd names its process,
+    // and that process still there once read: a number another process
+    // took after the server ended is never the one judged.
+    let judged = atomos_peer::Caller::of(&stream)?.system_unit_running(processes)?;
+    let (_, runs) = judged.verdict();
     if runs != program {
-        return Err(Unopened::NotTheCompositor { pid, program: runs });
+        return Err(Unopened::NotTheCompositor {
+            pid: judged.pid(),
+            program: runs.clone(),
+        });
     }
     Ok(Observer::over(stream, OPENING)?)
 }
