@@ -11,9 +11,10 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::build::TRANSFER_ASKED_AGAIN;
 use atomos_oci::fetch::controller::MOST;
-use atomos_oci::fetch::{Error, Fetcher, Scheduler, Settings, Totals, Wanted};
+use atomos_oci::fetch::{
+    Error, Fetcher, Scheduler, Settings, TRANSFER_ASKED_AGAIN, Totals, Wanted,
+};
 use atomos_testkit::hosted::{Fault, Hosted};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::Openings;
@@ -1817,13 +1818,17 @@ fn a_small_file_cut_short_every_time_or_stopped_between_attempts_is_not_had() {
         // Refused once, and waiting to ask again, as the fetcher says on
         // the asking thread before its pause: then a file the build asked
         // for ahead cannot be had, and its fetching stops.
-        let refused = format!("GET {url}: ");
+        let refused = url.clone();
         let (heard, patient, missing) = (&heard, &patient, &missing);
         let stopping = scope.spawn(move || {
             let deadline = Instant::now() + Timeout::Answer.duration();
-            let said = heard.awaited(
-                &TRANSFER_ASKED_AGAIN,
-                |line| line.starts_with(&refused),
+            let said = heard.awaited_debug(
+                TRANSFER_ASKED_AGAIN,
+                |fields| {
+                    fields
+                        .iter()
+                        .any(|(name, value)| name == "ATOMOS_URL" && *value == refused)
+                },
                 deadline,
             );
             patient.ahead([missing.clone()]);

@@ -91,7 +91,16 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
     let built = recipe
         .build(facility, &over)
         .unwrap_or_else(|refusal| panic!("{}", refusal.0));
-    let heard = log.of(&atomos_journal::message::build::RECIPE_SAID);
+    let heard: Vec<String> = log
+        .debug(atomos_engine::sandbox::RECIPE_SAID)
+        .into_iter()
+        .flat_map(|fields| {
+            fields
+                .into_iter()
+                .filter(|(name, _)| name == atomos_engine::sandbox::RECIPE_LINE.word())
+                .map(|(_, line)| line)
+        })
+        .collect();
     drop(log);
     assert_eq!(built.read("/object.o"), Some(&b"int program;\n"[..]));
     assert_eq!(built.read("/locale"), Some(&b"C.UTF-8\n"[..]));
