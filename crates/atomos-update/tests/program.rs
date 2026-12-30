@@ -33,6 +33,7 @@ fn context(machine: &Machine) -> Context {
         tpm: common::NO_TPM,
         trigger: Some("atomos-update-fallback.timer".to_owned()),
         floor_read: common::as_left,
+        boot: None,
     }
 }
 

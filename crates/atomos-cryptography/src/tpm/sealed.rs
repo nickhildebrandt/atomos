@@ -6,15 +6,11 @@
 //! sensitive data) and opened (`TPM2_Unseal`) in a policy session walked
 //! through the object's policy.
 
-use tss_esapi::attributes::ObjectAttributes;
-use tss_esapi::constants::SessionType;
-use tss_esapi::handles::{KeyHandle, SessionHandle};
-use tss_esapi::interface_types::algorithm::{HashingAlgorithm, PublicAlgorithm};
-use tss_esapi::interface_types::session_handles::AuthSession;
-use tss_esapi::structures::{
-    Auth, Digest, KeyedHashScheme, Public, PublicBuilder, PublicKeyedHashParameters, SensitiveData,
-};
+use atomos_tss2::{Auth, Context, Entity, Object, Parameters, Public, Scheme, SessionKind};
 
+use super::context::{kept, salted};
+use super::object::{created, load};
+use super::policy::{attempted, walked};
 use super::{Error, KeyPair, Step, Tpm, refused, refused_in_policy};
 
 /// The most a sealed data object holds, in bytes: `MAX_SYM_DATA` of the PC
@@ -38,9 +34,8 @@ pub struct Sealing {
 /// 1, §19.6.4: an `authValue` no longer than its object's name digest).
 pub const LARGEST_AUTHORIZATION: usize = 32;
 
-/// `auth` as the binding takes an authorization value, held to
-/// [`LARGEST_AUTHORIZATION`] first.
-fn authorization(auth: &[u8]) -> Result<Auth, Error> {
+/// `auth`, an authorization value, held to [`LARGEST_AUTHORIZATION`].
+fn authorization(auth: &[u8]) -> Result<&[u8], Error> {
     if auth.len() > LARGEST_AUTHORIZATION {
         return Err(Error::Unfit(format!(
             "an authorization value of {} bytes, where an object's holds \
@@ -48,7 +43,7 @@ fn authorization(auth: &[u8]) -> Result<Auth, Error> {
             auth.len()
         )));
     }
-    Auth::try_from(auth.to_vec()).map_err(|why| refused("TPM2_Create", why))
+    Ok(auth)
 }
 
 impl Tpm {
@@ -80,18 +75,11 @@ impl Tpm {
                 secret.len()
             )));
         }
-        let auth = auth.map(authorization).transpose()?;
-        let parent = self.kept(parent)?;
-        let public = sealed_public(sealing).map_err(|why| refused("TPM2_Create", why))?;
-        let sensitive =
-            SensitiveData::try_from(secret.to_vec()).map_err(|why| refused("TPM2_Create", why))?;
-        let session = self.session(parent, SessionType::Hmac)?;
-        let created = self.context.execute_with_session(Some(session), |context| {
-            context.create(parent, public, auth, Some(sensitive), None, None)
-        });
-        self.flushed(SessionHandle::from(session).into());
-        let created = created.map_err(|why| refused("TPM2_Create", why))?;
-        super::object::kept_pair(created.out_public, &created.out_private, "TPM2_Create")
+        let auth = authorization(auth.unwrap_or_default())?;
+        let area = sealed_public(sealing)
+            .marshal()
+            .map_err(|why| refused("TPM2_Create", &why))?;
+        created(&self.context, parent, &area, secret, auth)
     }
 
     /// The secret `pair` holds, loaded under the persistent `parent` and
@@ -123,61 +111,49 @@ impl Tpm {
         auth: Option<&[u8]>,
     ) -> Result<atomos_secret::Bytes, Error> {
         let auth = auth.map(authorization).transpose()?;
-        let parent_handle = self.kept(parent)?;
-        let object = self.load(parent, pair)?;
-        if let Some(auth) = auth
-            && let Err(why) = self.context.tr_set_auth(object.into(), auth)
-        {
-            self.flushed(object.into());
-            return Err(refused("Esys_TR_SetAuth", why));
+        let context = &self.context;
+        let parent = kept(context, parent)?;
+        let object = load(context, &parent, pair)?;
+        if let Some(auth) = auth {
+            context
+                .tr_set_auth(Entity::Object(&object), auth)
+                .map_err(|why| refused("Esys_TR_SetAuth", &why))?;
         }
-        let opened =
-            super::policy::attempted(self, |tpm| tpm.unsealed_once(parent_handle, object, policy));
-        self.flushed(object.into());
-        opened
+        attempted(&mut (), |()| {
+            unsealed_once(context, &parent, &object, policy)
+        })
     }
+}
 
-    /// One attempt of [`Self::unseal`].
-    fn unsealed_once(
-        &mut self,
-        parent: KeyHandle,
-        object: KeyHandle,
-        policy: &[Step],
-    ) -> Result<atomos_secret::Bytes, Error> {
-        let session = self.session(parent, SessionType::Policy)?;
-        let opened = self
-            .walked(session, policy)
-            .and_then(|()| self.unsealed(object, session));
-        self.flushed(SessionHandle::from(session).into());
-        opened
-    }
-
-    /// `TPM2_Unseal` of `object`, authorised by `session`.
-    fn unsealed(
-        &mut self,
-        object: KeyHandle,
-        session: AuthSession,
-    ) -> Result<atomos_secret::Bytes, Error> {
-        let opened = self
-            .context
-            .execute_with_session(Some(session), |context| context.unseal(object.into()))
-            .map_err(|why| refused_in_policy("TPM2_Unseal", why))?;
-        Ok(atomos_secret::bytes(opened.value()))
-    }
+/// One attempt of [`Tpm::unseal`]: a policy session salted by `parent`,
+/// walked through `policy`, and `object` opened in it, the answer
+/// encrypted.
+fn unsealed_once(
+    context: &Context,
+    parent: &Object<'_>,
+    object: &Object<'_>,
+    policy: &[Step],
+) -> Result<atomos_secret::Bytes, Error> {
+    let session = salted(context, parent, SessionKind::Policy)?;
+    walked(context, &session, policy)?;
+    context
+        .unseal(object, &[Auth::Session(&session)])
+        .map_err(|why| refused_in_policy("TPM2_Unseal", &why))
 }
 
 /// The public area of a sealed data object `sealing` describes: a
 /// `keyedHash` of no scheme, named in SHA-256, its unique field empty for
 /// the TPM to fill.
-fn sealed_public(sealing: &Sealing) -> Result<Public, tss_esapi::Error> {
-    PublicBuilder::new()
-        .with_public_algorithm(PublicAlgorithm::KeyedHash)
-        .with_name_hashing_algorithm(HashingAlgorithm::Sha256)
-        .with_object_attributes(ObjectAttributes::from(sealing.attributes))
-        .with_auth_policy(Digest::try_from(sealing.policy.to_vec())?)
-        .with_keyed_hash_parameters(PublicKeyedHashParameters::new(KeyedHashScheme::Null))
-        .with_keyed_hash_unique_identifier(Digest::default())
-        .build()
+fn sealed_public(sealing: &Sealing) -> Public {
+    Public {
+        name_algorithm: 0x000b,
+        attributes: sealing.attributes,
+        policy: sealing.policy.to_vec(),
+        parameters: Parameters::KeyedHash {
+            scheme: Scheme::NULL,
+            unique: Vec::new(),
+        },
+    }
 }
 
 #[cfg(test)]
@@ -192,18 +168,16 @@ mod tests {
         let public = sealed_public(&Sealing {
             attributes,
             policy: [9; 32],
-        })
-        .expect("a public area");
-        assert_eq!(u32::from(public.object_attributes()), attributes);
-        assert_eq!(public.auth_policy().value(), [9; 32]);
-        assert!(matches!(
-            public,
-            tss_esapi::structures::Public::KeyedHash {
-                parameters,
-                ..
-            } if parameters == tss_esapi::structures::PublicKeyedHashParameters::new(
-                tss_esapi::structures::KeyedHashScheme::Null
-            )
-        ));
+        });
+        assert_eq!(public.attributes, attributes);
+        assert_eq!(public.policy, [9; 32]);
+        assert_eq!(
+            public.parameters,
+            atomos_tss2::Parameters::KeyedHash {
+                scheme: atomos_tss2::Scheme::NULL,
+                unique: Vec::new()
+            }
+        );
+        assert!(public.marshal().is_ok());
     }
 }
