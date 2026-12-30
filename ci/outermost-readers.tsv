@@ -112,6 +112,7 @@ atomos_font::read	read_font	-	a font a document carries, or a person installs
 atomos_image::authenticode::signed	read_authenticode	-	a signed UKI or boot loader a person names on atomos install's command line, handed unchanged to this reader by Vouching::vouches_for, its first call
 atomos_archive_read::zip::read	read_zip	-	a ZIP archive a person opens
 atomos_archive_read::tar::Reader::next_member	read_tar	-	a tar archive a person opens, a registry's layer, Debian's package
+atomos_ci::watch::archive::read	read_upstream_archive	-	a crate's `.crate` downloaded from crates.io and a Git revision's archive of a forge's repository, read in memory by the upstream watch before anything of either is trusted
 atomos_archive_read::rar::read	read_rar	-	a RAR archive a person opens
 atomos_openraster::read	read_openraster	-	an OpenRaster picture a person opens
 atomos_xml::read	read_xml	-	an XML document a person opens, and every XML atomos reads

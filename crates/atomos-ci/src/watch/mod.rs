@@ -27,7 +27,12 @@
 //! last read, and stale past its lifetime (decision 0147): the job then
 //! fails, never a silent pass, and the items of that source are kept as
 //! they were.
+//!
+//! A release's `.crate` and a revision's files are read from their
+//! archives in memory, within bounds, by atomos's own tar reader
+//! ([`archive`]): no member of a foreign archive is ever laid on disk.
 
+pub mod archive;
 pub mod dependencies;
 pub mod feeds;
 pub mod items;

@@ -15,11 +15,21 @@ domain = "tools"
 kind = "own"
 
 [dependencies]
+# An upstream's archive -- a crate's `.crate`, a Git revision's -- read in
+# memory within the watch's bounds, never unpacked by a program (decision
+# 0135; roadmap M24.101): a tar member's kind and the one checked name of
+# an archive's member, from the formats' writers' crate, a leaf on the one
+# CRC-32 alone.
+atomos-archive = { workspace = true }
 # The records' consoles, kept gzip-compressed, read back within their
 # bounds by the workspace's one bounded decoder (decision 0114) to hold
-# a test's claims to what its machines said: a leaf on nothing of this
+# a test's claims to what its machines said, and a `.crate`'s gzip, which
+# the upstream watch reads within its bounds: a leaf on nothing of this
 # project.
 atomos-archive-decoder = { workspace = true }
+# atomos's own tar reader, by which the watch reads an upstream's archive:
+# a leaf on the writers' crate, the one bounded decoder and the CRC-32.
+atomos-archive-read = { workspace = true }
 # Cargo's files a shipped program reads too, a leaf (R9-4): the resolved
 # features' writer and inputs, which `cargo xtask features` writes the
 # cache epochs' file with, and the one reader of Cargo's configuration,
@@ -149,8 +159,8 @@ thiserror = { workspace = true }
 toml = { workspace = true }
 
 [dev-dependencies]
-# A record's console packed as the test kit packs it, by the workspace's
-# one encoder.
+# A record's console packed as the test kit packs it, and a `.crate` as
+# Cargo packs one, by the workspace's one encoder.
 atomos-archive-encoder = { workspace = true }
 # The machine's side of the run's memory broker, `atomos_qemu::reservation`,
 # asked of the driver's broker end to end (tests/admission.rs): the two
