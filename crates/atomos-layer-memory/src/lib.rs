@@ -217,10 +217,24 @@ mod tests {
     /// Verifies: REQ-BOOT-210. Technique: boundary. Oracle: specification,
     /// the breakwaits review's figures as decision 0152 §4 states them.
     ///
-    /// A 1.25 GiB seat machine holds 163 tasks, a 16 GiB one 20,971 and
-    /// 9,586 with a seat, and one whose throttle is nothing one.
+    /// Moves the machine from 1.25 to 64 GiB, with and without a seat's
+    /// share, and holds each to the rule exactly: as many processes as
+    /// half of its throttle holds, each at `PROCESS_COST` -- never fewer
+    /// where the throttle has room for one. A 1.25 GiB seat machine holds
+    /// 163 tasks, a 16 GiB one 20,971 and 9,586 with a seat, and one whose
+    /// throttle is nothing one.
     #[test]
     fn the_workload_holds_the_processes_half_of_its_throttle_holds() {
+        for quarters in [5_u64, 8, 12, 16, 24, 32, 64, 256] {
+            let total = quarters * GIB / 4;
+            for kept in [0, SEAT] {
+                let laid = of(total, kept);
+                // Half the throttle, 280 KiB a process: decision 0152 §4's
+                // figures, written out rather than taken from the constants.
+                assert_eq!(laid.tasks, laid.high / 2 / (280 << 10), "{total}, {kept}%");
+                assert!(laid.tasks > 0, "{total}, {kept}%");
+            }
+        }
         assert_eq!(of(5 * GIB / 4, SEAT).tasks, 163);
         assert_eq!(of(16 * GIB, SEAT).tasks, 9_586);
         assert_eq!(of(16 * GIB, 0).tasks, 20_971);
