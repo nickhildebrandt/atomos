@@ -531,10 +531,7 @@ fn a_member_of_a_cluster_beside_another_is_taken_away_unless_left_out() {
         alone: false,
         ..clustered
     };
-    assert_eq!(
-        on_the_real_clock(&done, one_beside),
-        [Disturbance::Member]
-    );
+    assert_eq!(on_the_real_clock(&done, one_beside), [Disturbance::Member]);
     // A machine of no cluster has neither.
     assert_eq!(on_the_real_clock(&done, World::default()), []);
     assert_eq!(Disturbance::Member.done(), "a member of its cluster gone");
@@ -1131,10 +1128,7 @@ impl Scripted {
 
     /// One whose machine keeps `clock`, saying `answers` as
     /// [`Scripted::saying`] does.
-    pub(in crate::testing) fn keeping(
-        clock: super::qemu::Clock,
-        answers: &[&'static str],
-    ) -> Self {
+    pub(in crate::testing) fn keeping(clock: super::qemu::Clock, answers: &[&'static str]) -> Self {
         Self {
             clock,
             ..Self::saying(answers)
@@ -1667,8 +1661,8 @@ fn each_disturbance_comes_after_its_leg_of_the_long_run_and_only_in_it() {
     let route = || output.route_timed("Disturb gw", super::DISTURBED);
     let (time, crash) = (Disturbance::Time, Disturbance::Crash);
     let mut done = Vec::new();
-    let came = super::each_after_its_leg(&route(), &[time, crash], &mut done, (leg, once))
-        .expect("came");
+    let came =
+        super::each_after_its_leg(&route(), &[time, crash], &mut done, (leg, once)).expect("came");
     assert_eq!(
         done,
         [
@@ -1684,8 +1678,7 @@ fn each_disturbance_comes_after_its_leg_of_the_long_run_and_only_in_it() {
         "{came:?}"
     );
     let mut done = Vec::new();
-    let came =
-        super::each_after_its_leg(&route(), &[crash], &mut done, (leg, once)).expect("came");
+    let came = super::each_after_its_leg(&route(), &[crash], &mut done, (leg, once)).expect("came");
     assert_eq!(done, [crash.step()]);
     assert!(came.iter().all(|came| came.aged.is_none()), "{came:?}");
     let stopped = |_: &mut Vec<String>, _| Err(anyhow::anyhow!("the machine stopped"));
@@ -1763,9 +1756,8 @@ fn the_long_run_s_summary_says_what_passed_of_the_machine_s_own_time_and_how_fas
 /// `crash`): the units it killed said, and its refusal the run's error.
 #[test]
 fn a_crash_says_the_services_it_killed_and_a_refusal_is_an_error() {
-    let mut image = Scripted::saying(&[
-        "[ 9.1] TESTD crashed NetworkManager.service atomos-keyring.service\n",
-    ]);
+    let mut image =
+        Scripted::saying(&["[ 9.1] TESTD crashed NetworkManager.service atomos-keyring.service\n"]);
     assert_eq!(
         super::crashed(&mut image).expect("crashed"),
         "2 services crashed, NetworkManager.service, atomos-keyring.service"

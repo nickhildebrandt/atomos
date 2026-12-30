@@ -115,10 +115,7 @@ impl Mark for Kept {
 /// What the journal says of what a start found: the catalogue's message,
 /// the mark's place, and what it means for what the steerer grants.
 #[must_use]
-pub fn said(
-    found: &Found,
-    path: &Path,
-) -> (atomos_journal::Priority, &'static Message, String) {
+pub fn said(found: &Found, path: &Path) -> (atomos_journal::Priority, &'static Message, String) {
     use atomos_journal::Priority;
     let path = path.display();
     match found {
