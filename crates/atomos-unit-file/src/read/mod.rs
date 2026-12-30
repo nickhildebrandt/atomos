@@ -318,8 +318,10 @@ fn ended(text: &str) -> Vec<(usize, &str)> {
 }
 
 /// The lines of `text` as systemd's `read_line_full` ends them, at a run
-/// of a line feed, a carriage return and a NUL: a unit file's, and udev's
-/// rules', which udev reads with the same function.
+/// of a line feed, a carriage return and a NUL, each at most once and a NUL
+/// last: a unit file's, udev's rules', which udev reads with the same
+/// function, and a `tmpfiles.d` file's (`atomos_engine::tmpfiles`), as
+/// systemd's do.
 #[must_use]
 pub fn lines(text: &str) -> Vec<&str> {
     ended(text).into_iter().map(|(_, line)| line).collect()
