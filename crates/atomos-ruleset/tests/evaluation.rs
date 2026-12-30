@@ -13,8 +13,9 @@
 //! decides. It shares nothing with the evaluation but the ruleset read.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 
-use atomos_ruleset::evaluation::{Additions, Evaluation, Fate, Included, Load, Outcome};
+use atomos_ruleset::evaluation::{Additions, Evaluation, Fate, Included, Load, Outcome, Place};
 use atomos_ruleset::rules::{
     self, AddressKind, ChainKind, Field, Hook, Interval, Match, Meter, Policy, Ruleset, Statement,
     Term, Values, Verdict, families, protocols, states,
@@ -697,7 +698,9 @@ fn differing(evaluated: &str, interpreted: &str, bound: Bound) -> Option<String>
     let space = evaluation.space();
     let packets = packets();
     for load in [Load::Any, Load::Within] {
-        let outcomes = evaluation.arriving(&space.everything(), load);
+        let outcomes = evaluation
+            .arriving(&space.everything(), load)
+            .expect("of its space");
         for packet in &packets {
             let concrete = every_fate(&interpreted, packet, load, &bound.start());
             let found = symbolic(space, &outcomes, &atoms_of(space, packet));
@@ -867,7 +870,9 @@ fn a_bounded_set_s_rules_meet_the_interpreter_and_a_wider_bound_does_not() {
     )
     .expect("the family is modelled");
     let space = evaluation.space();
-    let outcomes = evaluation.arriving(&space.everything(), Load::Any);
+    let outcomes = evaluation
+        .arriving(&space.everything(), Load::Any)
+        .expect("of its space");
     for local in [true, false] {
         assert!(
             packets()
@@ -1003,7 +1008,9 @@ fn differing_sent(evaluated: &str, interpreted: &str) -> Option<String> {
         .expect("the family is modelled");
     let space = evaluation.space();
     for load in [Load::Any, Load::Within] {
-        let outcomes = evaluation.sending(&space.everything(), load);
+        let outcomes = evaluation
+            .sending(&space.everything(), load)
+            .expect("of its space");
         for packet in &sent_packets() {
             let concrete = every_fate(&interpreted, packet, load, &World::new());
             let found = symbolic(space, &outcomes, &atoms_of(space, packet));
@@ -1087,4 +1094,210 @@ fn the_comparison_of_what_the_machine_sends_tells_a_ruleset_from_its_mutants() {
         );
     }
     assert_eq!(differing_sent(&original, &original), None);
+}
+
+/// The interfaces a marking ruleset's rules name.
+const MARKED_BY: [&str; 3] = ["a", "b", "c"];
+
+/// Every way out a packet the machine sends may take in a marking
+/// ruleset's space: the loopback, each name, and one no name is.
+const EVERY_WAY_OUT: [&str; 5] = ["lo", "a", "b", "c", UNNAMED];
+
+/// The marks a marking ruleset's rules set: few, so that rules of both
+/// hooks often set one.
+const MARKS: [u32; 4] = [1, 2, 3, 7];
+
+/// A rule that sets a mark, `MARKS`' at the second place: on every
+/// packet, or, `Some(on)`, on what leaves by `MARKED_BY`'s at `on`.
+type Marking = (Option<usize>, usize);
+
+/// A ruleset of what the machine sends that marks it on two hooks: a
+/// chain of type `route` on the output hook with the marks of `route`, a
+/// filter chain after it that drops what leaves by each interface of
+/// `dropped`, and a postrouting chain with the marks of `leaving`.
+fn marking_ruleset(route: &[Marking], dropped: &[usize], leaving: &[Marking]) -> String {
+    let marking = |rules: &[Marking]| -> String {
+        let mut written = String::new();
+        for (on, mark) in rules {
+            written.push_str("\t\t");
+            if let Some(on) = on {
+                write!(written, "oifname \"{}\" ", MARKED_BY[*on]).expect("a string takes it");
+            }
+            writeln!(written, "meta mark set {}", MARKS[*mark]).expect("a string takes it");
+        }
+        written
+    };
+    let mut dropping = String::new();
+    for on in dropped {
+        writeln!(dropping, "\t\toifname \"{}\" drop", MARKED_BY[*on]).expect("a string takes it");
+    }
+    format!(
+        "flush ruleset\n\ntable inet atomos {{\n\
+         \tchain sent {{\n\t\ttype route hook output priority -150; policy accept;\n{}\t}}\n\
+         \tchain filtered {{\n\t\ttype filter hook output priority 0; policy accept;\n{}\t}}\n\
+         \tchain leaving {{\n\t\ttype filter hook postrouting priority 100; policy accept;\n{}\t}}\n}}\n",
+        marking(route),
+        dropping,
+        marking(leaving),
+    )
+}
+
+/// One way a packet the machine sends goes: the rule of the filter chain
+/// that dropped it, or `None` where it left, the interface it leaves by,
+/// and its mark at the end -- by name and number, or by their atoms.
+type MarkedWay<I, M> = (Option<usize>, I, M);
+
+/// Every way a packet the machine sends, leaving by `out` with the mark
+/// `mark`, may go through the marking ruleset of `route`, `dropped` and
+/// `leaving`, worked out by hand: the route chain's marks, the last rule
+/// that holds for it setting its own; then, where that chain sets a mark
+/// at all, the packet routed again, leaving by any interface; then the
+/// filter chain's first drop that holds, or the postrouting chain's marks
+/// the same way as the route chain's.
+fn marked_by_hand(
+    (route, dropped, leaving): (&[Marking], &[usize], &[Marking]),
+    out: &'static str,
+    mark: u128,
+) -> Vec<MarkedWay<&'static str, u128>> {
+    let set = |rules: &[Marking], out: &str, mark: u128| {
+        rules
+            .iter()
+            .rfind(|(on, _)| on.is_none_or(|on| MARKED_BY[on] == out))
+            .map_or(mark, |(_, set)| u128::from(MARKS[*set]))
+    };
+    let mark = set(route, out, mark);
+    let ways: &[&'static str] = if route.is_empty() {
+        &[out]
+    } else {
+        &EVERY_WAY_OUT
+    };
+    ways.iter()
+        .map(
+            |out| match dropped.iter().position(|on| MARKED_BY[*on] == *out) {
+                Some(rule) => (Some(rule), *out, mark),
+                None => (None, *out, set(leaving, out, mark)),
+            },
+        )
+        .collect()
+}
+
+/// The first packet the machine sends -- leaving by each way, with a mark
+/// of each atom of the mark -- whose ways through the evaluation of
+/// `evaluated` differ from those worked out by hand from `by_hand`; `None`
+/// where every one goes the same ways.
+fn differing_marks(evaluated: &str, by_hand: (&[Marking], &[usize], &[Marking])) -> Option<String> {
+    let ruleset = rules::read(evaluated).expect("the family reads");
+    let boundaries = Boundaries {
+        names: MARKED_BY.map(str::to_owned).to_vec(),
+        ..Boundaries::default()
+    };
+    let evaluation = Evaluation::new(&ruleset, &[] as &[(&str, Included<'_>)], &[], &boundaries)
+        .expect("the family is modelled");
+    let space = evaluation.space();
+    let atom_of = |mark: u128| {
+        space
+            .covering(Dimension::Mark, &[Interval::of(mark)])
+            .iter()
+            .next()
+            .expect("every mark lies in an atom")
+    };
+    for out in EVERY_WAY_OUT {
+        for atom in 0..space.size(Dimension::Mark) {
+            let mark = space.interval(Dimension::Mark, atom).first;
+            let class = space
+                .everything()
+                .narrowed(
+                    Dimension::OutputInterface,
+                    &space.only(Dimension::OutputInterface, space.interface(out)),
+                )
+                .and_then(|class| {
+                    class.narrowed(Dimension::Mark, &space.only(Dimension::Mark, atom))
+                })
+                .expect("of one space");
+            let mut found: BTreeSet<MarkedWay<usize, usize>> = BTreeSet::new();
+            for outcome in evaluation.sending(&class, Load::Any).expect("of its space") {
+                let dropped = match &outcome.fate {
+                    Fate::Accepted => None,
+                    Fate::Dropped(Place {
+                        table: 0,
+                        chain: 1,
+                        rule: Some(rule),
+                    }) => Some(*rule),
+                    other => return Some(format!("leaving by {out} marked {mark}: {other:?}")),
+                };
+                for leaving in outcome.class.atoms(Dimension::OutputInterface).iter() {
+                    for marked in outcome.class.atoms(Dimension::Mark).iter() {
+                        found.insert((dropped, leaving, marked));
+                    }
+                }
+            }
+            let worked: BTreeSet<MarkedWay<usize, usize>> = marked_by_hand(by_hand, out, mark)
+                .into_iter()
+                .map(|(dropped, leaving, marked)| {
+                    (dropped, space.interface(leaving), atom_of(marked))
+                })
+                .collect();
+            if found != worked {
+                return Some(format!(
+                    "leaving by {out} marked {mark}: the evaluation {found:?}, by hand {worked:?}"
+                ));
+            }
+        }
+    }
+    None
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FIREWALL-2. Technique: property, exhaustive (every
+    /// way out and every atom of the mark of a packet the machine sends,
+    /// for each ruleset generated: random marks set on the route chain of
+    /// the output hook and on the postrouting hook, the same mark often on
+    /// both, beside random drops between them). Oracle: specification (the
+    /// kernel's order on the way out, a route chain that sets a mark
+    /// routing the packet again, the last mark set the one it leaves with:
+    /// worked out by hand, packet by packet, sharing nothing with the
+    /// evaluation but the ruleset's text).
+    #[test]
+    fn every_way_a_packet_the_machine_marks_goes_is_the_one_worked_out_by_hand(
+        route in prop::collection::vec(
+            (prop::option::of(0..MARKED_BY.len()), 0..MARKS.len()),
+            0..4,
+        ),
+        dropped in prop::collection::vec(0..MARKED_BY.len(), 0..3),
+        leaving in prop::collection::vec(
+            (prop::option::of(0..MARKED_BY.len()), 0..MARKS.len()),
+            0..4,
+        ),
+    ) {
+        let text = marking_ruleset(&route, &dropped, &leaving);
+        if let Some(difference) = differing_marks(&text, (&route, &dropped, &leaving)) {
+            return Err(TestCaseError::fail(format!("{difference} in\n{text}")));
+        }
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: mutation of the oracle's input,
+/// the route chain's mark changed or gone, a drop gone, the postrouting
+/// chain's last mark gone. Oracle: the comparison itself, which must tell
+/// each apart.
+#[test]
+fn the_comparison_of_marks_tells_a_ruleset_from_its_mutants() {
+    let route: &[Marking] = &[(Some(0), 0)];
+    let dropped: &[usize] = &[1];
+    let leaving: &[Marking] = &[(Some(2), 1), (None, 3)];
+    let text = marking_ruleset(route, dropped, leaving);
+    assert_eq!(differing_marks(&text, (route, dropped, leaving)), None);
+    let mutants: [(&[Marking], &[usize], &[Marking]); 4] = [
+        (&[(Some(0), 2)], dropped, leaving),
+        (&[], dropped, leaving),
+        (route, &[], leaving),
+        (route, dropped, &[(Some(2), 1)]),
+    ];
+    for mutant in mutants {
+        assert!(
+            differing_marks(&text, mutant).is_some(),
+            "no packet tells apart\n{text}\nfrom {mutant:?}"
+        );
+    }
 }

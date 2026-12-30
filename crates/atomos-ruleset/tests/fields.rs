@@ -27,6 +27,7 @@ fn dropped(rule: &str) -> (Evaluation, Vec<atomos_ruleset::space::Class>) {
     .unwrap_or_else(|error| panic!("{rule}: {}", atomos_error::said(&error)));
     let classes = evaluation
         .arriving(&evaluation.space().everything(), Load::Within)
+        .expect("of its space")
         .into_iter()
         .filter(|outcome| matches!(outcome.fate, Fate::Dropped(_)))
         .map(|outcome| outcome.class)
@@ -134,9 +135,11 @@ fn each_field_is_read_on_its_dimension_with_what_it_implies() {
     let arriving = evaluation.space().everything();
     let families = classes
         .iter()
-        .fold(atomos_ruleset::space::Atoms::none(2), |families, class| {
-            families.or(class.atoms(Dimension::Family))
-        });
+        .try_fold(
+            evaluation.space().none(Dimension::Family),
+            |families, class| families.or(class.atoms(Dimension::Family)),
+        )
+        .expect("of one space");
     assert_eq!(&families, arriving.atoms(Dimension::Family), "{classes:?}");
     assert!(
         classes.iter().all(
