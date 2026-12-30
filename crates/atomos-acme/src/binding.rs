@@ -153,7 +153,7 @@ mod tests {
     use crate::resource::Url;
 
     fn key(byte: u8) -> mac::Key {
-        mac::Key::new(&atomos_secret::Bytes::from(vec![byte; 32])).expect("a key")
+        mac::Key::new(&atomos_secret::SecretBox::new(Box::new([byte; 32]))).expect("a key")
     }
 
     fn url() -> Url {

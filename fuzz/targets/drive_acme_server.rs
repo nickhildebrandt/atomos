@@ -152,7 +152,7 @@ fn exercise(data: &[u8]) {
                 nonce_lifetime: SignedDuration::from_mins(5),
                 retry_after: 1,
             },
-            atomos_cryptography::mac::Key::new(&atomos_secret::Bytes::from(vec![9; 32]))
+            atomos_cryptography::mac::Key::new(&atomos_secret::SecretBox::new(Box::new([9; 32])))
                 .expect("a key"),
         ),
         store: Memory::default(),

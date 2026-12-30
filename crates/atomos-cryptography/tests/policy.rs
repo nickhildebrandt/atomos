@@ -137,20 +137,13 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::FormatDigest,
             Purpose::Identifiers,
             Purpose::PasswordDerivation,
+            Purpose::Mac,
             Purpose::Randomness,
             Purpose::LinkKeyAgreement,
             Purpose::QuicPacketProtection,
             Purpose::ProtocolChecksum,
             Purpose::ForeignSignatures,
         ]
-    );
-    // What a planned row's code does today is said too, and is not the
-    // row's: the MAC with no floor for its key.
-    let row = Purpose::Mac.row();
-    let said = (row.primary.to_owned(), Some(row.parameters.to_owned()));
-    assert!(
-        matches!(row.status, Status::Planned { today: Some(today), .. }
-        if (today.primary(), today.parameters()) != said)
     );
     // SSH's signatures are planned for the host key alone, which moves into
     // the TPM (D-20261225-0413-7): what the code does today, Ed25519 for
@@ -202,12 +195,20 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
              ECDHE+AES256+AESGCM:ECDHE+CHACHA20"
         )
     );
+    // The MAC is built as its row says (roadmap M4.39): a key of atomos's
+    // own of 256 bits by its type, and each key whose length a protocol
+    // fixes named, by its protocol and its place.
     assert_eq!(
         Profile::Mac(&policy::MAC).parameters().as_deref(),
         Some(
-            "a key of one byte or more, as the protocol gives it; compared in constant time; \
-             256-bit tags, or HMAC-SHA-384's or HMAC-SHA-512's where a protocol names that \
-             digest; truncated where the protocol truncates them"
+            "a key of at least 256 bits, atomos's own of 32 bytes by its type; one whose length \
+             a protocol fixes taken at that length, one byte or more (EX-5): a TSIG secret a DNS \
+             provider gives (atomos-dyndns, and atomos-testd's provider), SigV4's chain from \
+             AWS4 and a secret access key (atomos-s3), TLS 1.3's finished key for a PSK binder \
+             (the link's fuzz harness), TPM 2.0's KDFa and credential integrity \
+             (tpm_credential); compared in constant time; 256-bit tags, or HMAC-SHA-384's or \
+             HMAC-SHA-512's where a protocol names that digest; truncated where the protocol \
+             truncates them"
         )
     );
 }
@@ -269,8 +270,11 @@ fn the_code_does_what_its_profile_says() {
     assert_eq!(object::NONCE, profile.nonce);
     assert_eq!(*profile.wrap, policy::SEAL);
     assert_eq!(profile.aead.key(), atomos_secret::KEY);
-    // A MAC is its digest's length.
-    let mac = mac::Key::new(&atomos_secret::bytes(b"k")).expect("a key");
+    // A MAC is its digest's length, under a key of atomos's own of the
+    // profile's floor of 256 bits, the seal's key's length.
+    let mac = mac::Key::new(&key).expect("a key");
+    assert_eq!(policy::MAC.floor, 256);
+    assert_eq!(atomos_secret::KEY * 8, policy::MAC.floor);
     assert_eq!(mac.digest(), policy::MAC.digest);
     assert_eq!(mac::LENGTH, policy::MAC.digest.length());
     let made: [u8; mac::LENGTH] = mac.sign(b"m").expect("signed");
