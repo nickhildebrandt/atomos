@@ -12,6 +12,9 @@ section 10 step 1),
 [0136](0136-varlink-synchronous-for-the-network-manager-s-model.md),
 roadmap M21.1, M21.3, M21.4 and M21.27, D-20261223-0852-2 (one build)
 
+**Amended by:** the coordinator's ruling of 2026-12-30 (no debt row for the
+service: its profile enforced -- see "Amendment (2026-12-30)" below).
+
 ## Context
 
 The owner's decisions A-1 to A-10 replace NetworkManager by the atomos
@@ -202,3 +205,26 @@ of those commands is the same with fewer words. Research section 10 step
 - `atomos-config` and `atomos-modules` depend on `atomos-network-plan`
   (a leaf), for the card's identity and the plan's place.
 - M21.27's switch has a short list to delete, all of it named here.
+
+## Amendment (2026-12-30): the service runs under its profile, enforced
+
+The coordinator ruled (2026-12-30) that a new row of `UNPROFILED` is the
+owner's alone to grant, and granted none for the atomos Network Manager,
+which holds `CAP_NET_ADMIN` and reads what strangers send. So under the
+preview its unit's manifest says its `AppArmor` profile is enforced
+(roadmap M4.9; `atomos_config::expectations::ENFORCED`), and two things
+differ beside those item 2 lists:
+
+- the hardening module's step installs `AppArmor`'s parser, as it does on
+  every machine that runs an enforced unit, and the image carries the
+  profile's loader, `atomos-profile@atomos-network-manager.service`;
+- the unit of item 3 also names its profile (`AppArmorProfile=` without
+  `-`), requires and is ordered after that loader, and reads, as its
+  trace in QEMU showed and its manifest says (decision 0411), the
+  accounts its callers' scopes are by, OpenSSL's configuration,
+  `/sys/class/net`, the PCI bus's
+  devices and the device tree they lead to, and the ruleset
+  `ExplainPacket` evaluates (`ReadOnlyPaths=`).
+
+The claims follow: `hardening:apparmor/enforced/atomos-network-manager`,
+its order after its loader, and `every_process_profiled` with no debt row.

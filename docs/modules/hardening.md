@@ -692,7 +692,20 @@ pool's record through libzfs -- `/dev/zfs` and what libzfs reads of the
 module beside it, the grant of `Device::Zfs` -- and tells the keyring at its
 one socket, and `atomos-device-vault-kept`, the gate that asks there; each
 runs under its profile from its first start, with no debt row
-(D-20261225-0413-3). For such a unit the unit builder writes:
+(D-20261225-0413-3). The atomos Network Manager follows, wherever it owns
+the links (decision 0338's preview): it holds `CAP_NET_ADMIN` and reads what
+strangers send, so it gets no debt row (the coordinator's ruling of
+2026-12-30). Its trace was taken in QEMU on the preview's router, its
+profile loaded in complain mode by its own loader, over every claim and
+every breaker -- its start and stop, its links, addresses and routes, a card
+let go of by its driver and given back, another's change to its links --
+and showed reads alone beyond what its manifest said: the accounts its
+callers' scopes are by, OpenSSL's configuration, and what the kernel says
+of the cards, under paths that name the machine's own slots. Each is said
+in its manifest (decision 0411), the device tree whole, never one
+machine's slots; so is the ruleset `ExplainPacket` reads, which an
+operator's test of the preview's router asks. For such a unit the unit
+builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
   `Requires=` and `After=` its loader;
