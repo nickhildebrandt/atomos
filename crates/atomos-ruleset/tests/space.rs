@@ -6,10 +6,37 @@
 
 use atomos_ruleset::rules::{Interval, families, protocols, states};
 use atomos_ruleset::space::{
-    Atoms, Boundaries, Class, DIMENSIONS, Dimension, Interface, NO_INTERFACE, Space,
+    Atoms, Boundaries, Class, DIMENSIONS, Dimension, Inconsistent, Interface, NO_INTERFACE, Space,
     UNNAMED_INTERFACE, destination, reverse_path,
 };
 use proptest::prelude::*;
+
+/// A dimension of `size` atoms, at least one, and the space it is of: the
+/// owners of sockets -- no socket, an account no name is, and one atom for
+/// each account named -- or, of one atom, the mark of a space no rule
+/// cuts. A set is made by its space alone, and holds what a space cuts.
+fn sized(size: usize) -> (Space, Dimension) {
+    if size < 2 {
+        return (Space::new(&Boundaries::default()), Dimension::Mark);
+    }
+    let space = Space::new(&Boundaries {
+        accounts: (2..size)
+            .map(|account| format!("account{account}"))
+            .collect(),
+        ..Boundaries::default()
+    });
+    assert_eq!(space.size(Dimension::SocketUser), size);
+    (space, Dimension::SocketUser)
+}
+
+/// A space whose marks are cut at `mark` alone: three atoms, below it, it
+/// and above it.
+fn marked(mark: u128) -> Space {
+    Space::new(&Boundaries {
+        intervals: vec![(Dimension::Mark, Interval::of(mark))],
+        ..Boundaries::default()
+    })
+}
 
 fn space() -> Space {
     Space::new(&Boundaries {
@@ -147,38 +174,45 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
 /// algebra).
 #[test]
 fn atoms_are_a_set_of_atoms_across_words() {
-    let mut low = Atoms::none(70);
+    let (space, dimension) = sized(70);
+    let mut low = space.none(dimension);
     assert!(low.is_empty());
     low.insert(3);
     low.insert(66);
-    let high = Atoms::only(70, 66);
+    let high = space.only(dimension, 66);
     assert!(low.contains(66) && !low.contains(65));
-    assert_eq!(low.and(&high), high);
-    assert_eq!(high.or(&Atoms::only(70, 3)), low);
-    assert_eq!(low.without(&high), Atoms::only(70, 3));
+    assert_eq!(low.and(&high), Ok(high.clone()));
+    assert_eq!(high.or(&space.only(dimension, 3)), Ok(low.clone()));
+    assert_eq!(low.without(&high), Ok(space.only(dimension, 3)));
     // Two sets meet where an atom is in both, in any word of them.
-    assert!(low.meets(&high) && high.meets(&low));
-    assert!(!Atoms::only(70, 3).meets(&high) && !Atoms::none(70).meets(&low));
-    assert!(high.is_within(&low) && !low.is_within(&high));
+    assert_eq!((low.meets(&high), high.meets(&low)), (Ok(true), Ok(true)));
+    assert_eq!(space.only(dimension, 3).meets(&high), Ok(false));
+    assert_eq!(space.none(dimension).meets(&low), Ok(false));
+    assert_eq!(
+        (high.is_within(&low), low.is_within(&high)),
+        (Ok(true), Ok(false))
+    );
     assert_eq!(low.complement().iter().count(), 68);
-    assert_eq!(Atoms::all(70).iter().count(), 70);
+    assert_eq!(space.all(dimension).iter().count(), 70);
     assert_eq!(low.iter().collect::<Vec<_>>(), vec![3, 66]);
-    assert!(Atoms::all(70).complement().is_empty());
+    assert!(space.all(dimension).complement().is_empty());
 }
 
 /// Every atom of a dimension is each atom of it, and no other: at the
-/// edges of a word and between them. Technique: boundary values -- no
-/// atom, one, a word less one, a word, a word and one, two words, a
-/// dimension of 256. Oracle: the set each atom inserted one by one makes.
+/// edges of a word and between them. Technique: boundary values -- one
+/// atom, the fewest a dimension has, a word less one, a word, a word and
+/// one, two words, a dimension of 256. Oracle: the set each atom inserted
+/// one by one makes.
 #[test]
 fn every_atom_is_each_atom_inserted_and_no_other() {
-    for size in [0, 1, 63, 64, 65, 128, 256] {
-        let mut each = Atoms::none(size);
+    for size in [1, 63, 64, 65, 128, 256] {
+        let (space, dimension) = sized(size);
+        let mut each = space.none(dimension);
         for atom in 0..size {
             each.insert(atom);
         }
-        assert_eq!(Atoms::all(size), each, "{size}");
-        assert!(Atoms::all(size).complement().is_empty(), "{size}");
+        assert_eq!(space.all(dimension), each, "{size}");
+        assert!(space.all(dimension).complement().is_empty(), "{size}");
     }
 }
 
@@ -188,8 +222,9 @@ fn every_atom_is_each_atom_inserted_and_no_other() {
 /// one. Oracle: every atom of the dimension asked in turn.
 #[test]
 fn a_set_s_atoms_are_those_it_holds_in_order() {
-    for size in [0, 1, 63, 64, 65, 128, 130, 256] {
-        let mut held = Atoms::none(size);
+    for size in [1, 63, 64, 65, 128, 130, 256] {
+        let (space, dimension) = sized(size);
+        let mut held = space.none(dimension);
         let last = size.saturating_sub(1);
         for atom in [0, 1, 63, 64, 65, 127, 128, 129, last] {
             if atom < size {
@@ -197,7 +232,12 @@ fn a_set_s_atoms_are_those_it_holds_in_order() {
             }
         }
         let complement = held.complement();
-        for atoms in [&held, &complement, &Atoms::none(size), &Atoms::all(size)] {
+        for atoms in [
+            &held,
+            &complement,
+            &space.none(dimension),
+            &space.all(dimension),
+        ] {
             let asked: Vec<usize> = (0..size).filter(|atom| atoms.contains(*atom)).collect();
             assert_eq!(atoms.iter().collect::<Vec<_>>(), asked, "{size}");
         }
@@ -211,8 +251,9 @@ fn a_set_s_atoms_are_those_it_holds_in_order() {
 /// specification (an atom of a dimension of `size` is below `size`).
 #[test]
 fn an_atom_outside_its_dimension_is_refused_where_it_is_added() {
-    for (size, atom) in [(0, 0), (1, 1), (63, 63), (70, 70), (70, 127), (70, 128)] {
-        let refused = std::panic::catch_unwind(|| Atoms::only(size, atom))
+    for (size, atom) in [(1, 1), (63, 63), (70, 70), (70, 127), (70, 128)] {
+        let (space, dimension) = sized(size);
+        let refused = std::panic::catch_unwind(|| space.only(dimension, atom))
             .expect_err("an atom outside its dimension is refused");
         // Refused by the check that names the assumption, not by an index
         // past the words that happens to lie there.
@@ -224,37 +265,145 @@ fn an_atom_outside_its_dimension_is_refused_where_it_is_added() {
             &format!("atom {atom} lies outside its dimension of {size} atoms")
         );
     }
-    assert_eq!(Atoms::only(70, 69).iter().collect::<Vec<_>>(), vec![69]);
+    let (space, dimension) = sized(70);
+    assert_eq!(
+        space.only(dimension, 69).iter().collect::<Vec<_>>(),
+        vec![69]
+    );
 }
 
-/// Two sets are combined only within one dimension: sets of different
-/// sizes are refused by every combination in a debug build, every test's,
-/// as zipping them would drop the longer's atoms. Technique: equivalence
-/// classes, one word against two. Oracle: specification (set algebra is
-/// over one universe).
+/// Every way two sets are combined -- in both, in either, in one and not
+/// the other, meeting, within -- each asked of `one` with `two`: the
+/// error each gives, `None` for an answer.
+fn combined(one: &Atoms, two: &Atoms) -> [Option<Inconsistent>; 5] {
+    [
+        one.and(two).err(),
+        one.or(two).err(),
+        one.without(two).err(),
+        one.meets(two).err(),
+        one.is_within(two).err(),
+    ]
+}
+
+/// Two sets are combined only within one cut: sets of two spaces -- of
+/// one word against two, or of as many atoms cut at other values -- and
+/// of two dimensions of one space, of as many atoms, are refused by every
+/// combination and in every build, by an error that names what each is
+/// of, as zipping them would drop the longer's atoms or say another
+/// packet than either. Two spaces cut alike are one to their sets, and
+/// the interfaces' two dimensions one cut. Technique: equivalence classes
+/// of the pairs. Oracle: specification (set algebra is over one universe).
 #[test]
-#[cfg(debug_assertions)]
-fn sets_of_different_dimensions_are_never_combined() {
-    let (short, long) = (Atoms::all(3), Atoms::all(70));
-    let combined: [fn(&Atoms, &Atoms); 4] = [
-        |one, two| {
-            let _ = one.and(two);
-        },
-        |one, two| {
-            let _ = one.or(two);
-        },
-        |one, two| {
-            let _ = one.without(two);
-        },
-        |one, two| {
-            let _ = one.meets(two);
-        },
+fn sets_of_different_cuts_are_refused_by_every_combination() {
+    let (wide, owners) = sized(70);
+    let (narrow, _) = sized(3);
+    let refused = [
+        (wide.all(owners), narrow.all(owners)),
+        (
+            marked(1).all(Dimension::Mark),
+            marked(5).all(Dimension::Mark),
+        ),
+        (wide.all(Dimension::Direction), wide.all(Dimension::Source)),
     ];
-    for combine in combined {
-        assert!(std::panic::catch_unwind(|| combine(&short, &long)).is_err());
-        assert!(std::panic::catch_unwind(|| combine(&long, &short)).is_err());
-        combine(&long, &long);
+    for (one, two) in &refused {
+        assert_eq!(
+            combined(one, two),
+            [Some(Inconsistent {
+                held: one.of(),
+                met: two.of(),
+            }); 5],
+            "{one:?} {two:?}"
+        );
+        assert_eq!(
+            combined(two, one),
+            [Some(Inconsistent {
+                held: two.of(),
+                met: one.of(),
+            }); 5]
+        );
+        assert_eq!(combined(one, one), [None; 5]);
     }
+    let (one, two) = &refused[1];
+    assert_eq!(one.of().size(), two.of().size());
+    assert!(
+        Inconsistent {
+            held: one.of(),
+            met: two.of(),
+        }
+        .to_string()
+        .starts_with("a set of atoms of Mark, 3 atoms, of the space "),
+    );
+    let taken = [
+        (
+            marked(1).all(Dimension::Mark),
+            marked(1).none(Dimension::Mark),
+        ),
+        (
+            wide.matching("a"),
+            wide.only(Dimension::OutputInterface, NO_INTERFACE),
+        ),
+    ];
+    for (one, two) in &taken {
+        assert_eq!(combined(one, two), [None; 5], "{one:?} {two:?}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, a set of
+/// another dimension and one of another space put in a class, and a
+/// class of another space met by every operation on two classes. Oracle:
+/// specification (a class is a cube of one space; its sets hold together
+/// only with those of its own cut).
+#[test]
+fn a_class_holds_sets_and_meets_classes_of_its_own_space_alone() {
+    let space = marked(1);
+    let other = marked(5);
+    let class = space.everything();
+    let port = space.all(Dimension::DestinationPort);
+    let refused_set = Some(Inconsistent {
+        held: space.of(Dimension::Mark),
+        met: space.of(Dimension::DestinationPort),
+    });
+    assert_eq!(
+        class.clone().set(Dimension::Mark, port.clone()).err(),
+        refused_set
+    );
+    assert_eq!(
+        class.clone().narrowed(Dimension::Mark, &port).err(),
+        refused_set
+    );
+    assert_eq!(
+        class
+            .clone()
+            .narrowed(Dimension::Mark, &other.all(Dimension::Mark))
+            .err(),
+        Some(Inconsistent {
+            held: space.of(Dimension::Mark),
+            met: other.of(Dimension::Mark),
+        })
+    );
+    let foreign = other.everything();
+    let refused = Some(Inconsistent {
+        held: space.of(Dimension::InputInterface),
+        met: other.of(Dimension::InputInterface),
+    });
+    assert_eq!(class.and(&foreign).err(), refused);
+    assert_eq!(class.without(&foreign).err(), refused);
+    assert_eq!(
+        class.without_all(&[class.clone(), foreign.clone()]).err(),
+        refused
+    );
+    assert_eq!(class.is_within(&foreign).err(), refused);
+    assert_eq!(space.holds(&foreign).err(), refused);
+    // Its own, and a space cut alike, are taken.
+    assert_eq!(space.holds(&class), Ok(()));
+    assert_eq!(marked(1).holds(&class), Ok(()));
+    assert_eq!(class.is_within(&marked(1).everything()), Ok(true));
+    assert!(
+        class
+            .clone()
+            .narrowed(Dimension::OutputInterface, &space.matching("a"))
+            .is_ok()
+    );
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
@@ -325,14 +474,14 @@ fn a_pattern_is_every_interface_its_prefix_begins_and_the_atoms_part_them() {
 
 /// The class of the ports `ports` holds, every other dimension whole.
 fn ported(space: &Space, ports: &[usize]) -> Class {
-    let size = space.size(Dimension::DestinationPort);
-    let mut atoms = Atoms::none(size);
+    let mut atoms = space.none(Dimension::DestinationPort);
     for port in ports {
         atoms.insert(*port);
     }
     space
         .everything()
         .narrowed(Dimension::DestinationPort, &atoms)
+        .expect("of one space")
 }
 
 proptest! {
@@ -345,8 +494,8 @@ proptest! {
     /// yielded, so the walk by words takes nothing a set does not hold.
     #[test]
     fn every_combination_of_two_sets_is_the_naive_set_algebra(
-        (size, one, two) in (0_usize..200).prop_flat_map(|size| {
-            let atoms = prop::collection::btree_set(0..size.max(1), 0..24);
+        (size, one, two) in (1_usize..200).prop_flat_map(|size| {
+            let atoms = prop::collection::btree_set(0..size, 0..24);
             (Just(size), atoms.clone(), atoms)
         }),
     ) {
@@ -354,8 +503,9 @@ proptest! {
             atoms.iter().copied().filter(|atom| *atom < size).collect()
         };
         let (one, two) = (within(&one), within(&two));
+        let (space, dimension) = sized(size);
         let made = |atoms: &[usize]| {
-            let mut set = Atoms::none(size);
+            let mut set = space.none(dimension);
             for atom in atoms {
                 set.insert(*atom);
             }
@@ -372,12 +522,15 @@ proptest! {
         let only: Vec<usize> = one.iter().copied().filter(|atom| !two.contains(atom)).collect();
         let rest: Vec<usize> = (0..size).filter(|atom| !one.contains(atom)).collect();
         prop_assert_eq!(left.iter().collect::<Vec<_>>(), one.clone());
-        prop_assert_eq!(left.and(&right).iter().collect::<Vec<_>>(), both.clone());
-        prop_assert_eq!(left.or(&right).iter().collect::<Vec<_>>(), either);
-        prop_assert_eq!(left.without(&right).iter().collect::<Vec<_>>(), only.clone());
+        let set = |made: Result<Atoms, Inconsistent>| -> Vec<usize> {
+            made.expect("of one cut").iter().collect()
+        };
+        prop_assert_eq!(set(left.and(&right)), both.clone());
+        prop_assert_eq!(set(left.or(&right)), either);
+        prop_assert_eq!(set(left.without(&right)), only.clone());
         prop_assert_eq!(left.complement().iter().collect::<Vec<_>>(), rest);
-        prop_assert_eq!(left.meets(&right), !both.is_empty());
-        prop_assert_eq!(left.is_within(&right), only.is_empty());
+        prop_assert_eq!(left.meets(&right), Ok(!both.is_empty()));
+        prop_assert_eq!(left.is_within(&right), Ok(only.is_empty()));
         prop_assert_eq!(left.is_empty(), one.is_empty());
         for atom in 0..size {
             prop_assert_eq!(left.contains(atom), one.contains(&atom));
@@ -454,6 +607,41 @@ proptest! {
         }
     }
 
+    /// Verifies: REQ-FIREWALL-2. Technique: property, random pairs of
+    /// spaces, their marks cut at random values -- often the same, often
+    /// cut alike by other values -- and a random set of each. Oracle:
+    /// specification (sets and classes hold together exactly where their
+    /// spaces cut every dimension alike: the atoms each cuts, compared).
+    #[test]
+    fn sets_and_classes_of_two_spaces_hold_together_exactly_where_they_are_cut_alike(
+        one in prop::collection::vec(0..6_u128, 0..4),
+        two in prop::collection::vec(0..6_u128, 0..4),
+        atom in 0..16_usize,
+    ) {
+        let cut = |marks: &[u128]| Space::new(&Boundaries {
+            intervals: marks.iter().map(|mark| (Dimension::Mark, Interval::of(*mark))).collect(),
+            ..Boundaries::default()
+        });
+        let (first, second) = (cut(&one), cut(&two));
+        let atoms = |space: &Space| -> Vec<Interval> {
+            (0..space.size(Dimension::Mark))
+                .map(|atom| space.interval(Dimension::Mark, atom))
+                .collect()
+        };
+        let alike = atoms(&first) == atoms(&second);
+        let set = |space: &Space| space.only(Dimension::Mark, atom % space.size(Dimension::Mark));
+        let (mine, theirs) = (set(&first), set(&second));
+        let refused = (!alike).then_some(Inconsistent { held: mine.of(), met: theirs.of() });
+        prop_assert_eq!(combined(&mine, &theirs), [refused; 5]);
+        let class = second.everything();
+        prop_assert_eq!(first.holds(&class).is_ok(), alike);
+        prop_assert_eq!(first.everything().and(&class).is_ok(), alike);
+        prop_assert_eq!(
+            first.everything().narrowed(Dimension::Mark, &theirs).is_ok(),
+            alike
+        );
+    }
+
     /// Verifies: REQ-FIREWALL-2. Technique: property, random cubes over
     /// two dimensions. Oracle: specification (a cube's difference is a
     /// partition of the packets in the one and not the other: checked atom
@@ -465,29 +653,37 @@ proptest! {
     ) {
         let space = space();
         let cube = |(ports, interfaces): &(Vec<usize>, Vec<usize>)| {
-            let mut named = Atoms::none(space.size(Dimension::InputInterface));
+            let mut named = space.none(Dimension::InputInterface);
             for interface in interfaces {
                 named.insert(*interface);
             }
-            ported(&space, ports).narrowed(Dimension::InputInterface, &named)
+            ported(&space, ports)
+                .narrowed(Dimension::InputInterface, &named)
+                .expect("of one space")
         };
         let (one, two) = (cube(&one), cube(&two));
-        let pieces = one.without(&two);
+        let pieces = one.without(&two).expect("of one space");
         for port in 0..4 {
             for interface in 0..5 {
                 let point = space
                     .everything()
-                    .narrowed(Dimension::DestinationPort, &Atoms::only(4, port))
-                    .narrowed(Dimension::InputInterface, &Atoms::only(5, interface));
-                let inside = |class: &Class| class.and(&point).is_some();
+                    .narrowed(Dimension::DestinationPort, &space.only(Dimension::DestinationPort, port))
+                    .and_then(|class| {
+                        class.narrowed(
+                            Dimension::InputInterface,
+                            &space.only(Dimension::InputInterface, interface),
+                        )
+                    })
+                    .expect("of one space");
+                let inside = |class: &Class| class.and(&point).expect("of one space").is_some();
                 let holding = pieces.iter().filter(|piece| inside(piece)).count();
                 let expected = usize::from(inside(&one) && !inside(&two));
                 prop_assert_eq!(holding, expected, "port {} interface {}", port, interface);
             }
         }
         for piece in &pieces {
-            prop_assert!(!piece.is_empty() && piece.is_within(&one));
-            prop_assert!(piece.and(&two).is_none());
+            prop_assert!(!piece.is_empty() && piece.is_within(&one) == Ok(true));
+            prop_assert_eq!(piece.and(&two), Ok(None));
         }
     }
 }
@@ -504,21 +700,33 @@ fn a_class_without_a_region_that_covers_it_is_nothing() {
             ported(&space, &[2]),
             ported(&space, &[0])
         ]),
-        Vec::new()
+        Ok(Vec::new())
     );
     assert_eq!(
         class.without_all(&[ported(&space, &[0])]),
-        vec![class.clone()]
+        Ok(vec![class.clone()])
     );
     let empty = ported(&space, &[]);
     assert!(empty.is_empty());
     // An empty class has no piece, even without what it does not meet; it
     // lies within every class, and no class with a packet lies within it.
-    assert_eq!(empty.without(&ported(&space, &[0])), Vec::new());
-    assert!(empty.is_within(&class) && !class.is_within(&empty));
-    assert!(ported(&space, &[1]).is_within(&class) && !class.is_within(&ported(&space, &[1])));
-    let set = class.set(Dimension::DestinationPort, Atoms::only(4, 3));
-    assert_eq!(set, ported(&space, &[3]));
+    assert_eq!(empty.without(&ported(&space, &[0])), Ok(Vec::new()));
+    assert_eq!(
+        (empty.is_within(&class), class.is_within(&empty)),
+        (Ok(true), Ok(false))
+    );
+    assert_eq!(
+        (
+            ported(&space, &[1]).is_within(&class),
+            class.is_within(&ported(&space, &[1]))
+        ),
+        (Ok(true), Ok(false))
+    );
+    let set = class.set(
+        Dimension::DestinationPort,
+        space.only(Dimension::DestinationPort, 3),
+    );
+    assert_eq!(set, Ok(ported(&space, &[3])));
 }
 
 /// The packet `class` stands for, said.
@@ -530,12 +738,13 @@ fn said(space: &Space, class: &Class) -> String {
 fn point(space: &Space, points: &[(Dimension, u128)]) -> Class {
     points
         .iter()
-        .fold(space.everything(), |class, (dimension, value)| {
+        .try_fold(space.everything(), |class, (dimension, value)| {
             class.narrowed(
                 *dimension,
                 &space.covering(*dimension, &[Interval::of(*value)]),
             )
         })
+        .expect("of one space")
 }
 
 /// The space a finding's packets are said in: two networks, an address
@@ -577,12 +786,15 @@ fn a_connection_is_said_as_one_packet_a_person_reads() {
             .everything()
             .narrowed(
                 Dimension::InputInterface,
-                &Atoms::only(space.size(Dimension::InputInterface), input),
+                &space.only(Dimension::InputInterface, input),
             )
-            .narrowed(
-                Dimension::OutputInterface,
-                &Atoms::only(space.size(Dimension::OutputInterface), output),
-            )
+            .and_then(|class| {
+                class.narrowed(
+                    Dimension::OutputInterface,
+                    &space.only(Dimension::OutputInterface, output),
+                )
+            })
+            .expect("of one space")
     };
     let tcp = point(
         &space,
@@ -602,7 +814,10 @@ fn a_connection_is_said_as_one_packet_a_person_reads() {
     assert_eq!(
         said(
             &space,
-            &tcp.clone().and(&interfaces(private, uplink)).expect("both")
+            &tcp.clone()
+                .and(&interfaces(private, uplink))
+                .expect("of one space")
+                .expect("both")
         ),
         "tcp from 192.168.10.1 port 1 to 10.0.0.1 port 22 (new, flags syn), in on private, out \
          on uplink"
@@ -613,28 +828,36 @@ fn a_connection_is_said_as_one_packet_a_person_reads() {
             Dimension::State,
             space.covering(Dimension::State, &[Interval::of(states::ESTABLISHED)]),
         )
-        .set(
-            Dimension::Flags,
-            space.covering(Dimension::Flags, &[Interval::of(0b1_0011)]),
-        );
+        .and_then(|class| {
+            class.set(
+                Dimension::Flags,
+                space.covering(Dimension::Flags, &[Interval::of(0b1_0011)]),
+            )
+        })
+        .expect("of one space");
     assert_eq!(
         said(
             &space,
             &established
                 .and(&interfaces(UNNAMED_INTERFACE, NO_INTERFACE))
+                .expect("of one space")
                 .expect("both")
         ),
         "tcp from 192.168.10.1 port 1 to 10.0.0.1 port 22 (established, flags fin|syn|ack), in \
          on an interface the plan does not name"
     );
-    let flagless = tcp.set(
-        Dimension::State,
-        space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
-    );
-    let flagless = flagless.set(
-        Dimension::Flags,
-        space.covering(Dimension::Flags, &[Interval::of(0)]),
-    );
+    let flagless = tcp
+        .set(
+            Dimension::State,
+            space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
+        )
+        .and_then(|class| {
+            class.set(
+                Dimension::Flags,
+                space.covering(Dimension::Flags, &[Interval::of(0)]),
+            )
+        })
+        .expect("of one space");
     // What arrives on no interface -- what the machine sends -- says none.
     assert!(said(&space, &flagless).ends_with("(untracked, flags none)"));
 }
@@ -662,22 +885,18 @@ fn the_owners_of_sockets_are_atoms_of_their_own_and_a_sent_packet_says_its_owner
     assert_eq!(space.owner_at(UNNAMED_ACCOUNT), Owner::Unnamed);
     assert_eq!(space.owner_at(2), Owner::Named("unbound".to_owned()));
     let sent = |atom: usize| {
-        space
-            .everything()
-            .narrowed(
-                Dimension::InputInterface,
-                &Atoms::only(space.size(Dimension::InputInterface), NO_INTERFACE),
-            )
-            .narrowed(
-                Dimension::OutputInterface,
-                &Atoms::only(space.size(Dimension::OutputInterface), UNNAMED_INTERFACE),
-            )
-            .narrowed(
-                Dimension::SocketUser,
-                &Atoms::only(space.size(Dimension::SocketUser), atom),
-            )
-            .packet(&space)
-            .to_string()
+        [
+            (Dimension::InputInterface, NO_INTERFACE),
+            (Dimension::OutputInterface, UNNAMED_INTERFACE),
+            (Dimension::SocketUser, atom),
+        ]
+        .into_iter()
+        .try_fold(space.everything(), |class, (dimension, atom)| {
+            class.narrowed(dimension, &space.only(dimension, atom))
+        })
+        .expect("of one space")
+        .packet(&space)
+        .to_string()
     };
     assert!(
         sent(2).ends_with("out on an interface the plan does not name, sent by unbound"),
