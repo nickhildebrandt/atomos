@@ -161,11 +161,10 @@ messages! {
         id: 0xa32f_a824_2176_45d3_b153_e6d4_333c_9595,
         name: "restart-reasons-not-cleared",
         subject: "An earlier reason to start the machine again was not taken away",
-        explanation: "A run that decides whether the machine starts again -- the trial's \
-                      unit, or the writer of a push -- takes away first every reason an \
-                      earlier run left in /run/atomos-update-restart, and could not: it \
-                      decided nothing, and its unit failed. The entry says what the \
-                      system said.",
+        explanation: "The trial's unit, which decides whether the machine starts again into \
+                      the version before, takes away first the reason an earlier run of it \
+                      left in /run/atomos-update-restart, and could not: it decided \
+                      nothing, and its unit failed. The entry says what the system said.",
         remedy: "See why /run/atomos-update-restart cannot be written; the unit that \
                  starts the machine again acts on what is left there.",
         finding: None,
@@ -1462,6 +1461,112 @@ messages! {
                       writer's pass, which reaches no TPM, as the entry says.",
         remedy: "Mend what the entry names -- the room or the permissions of the \
                  directory it names.",
+        finding: None,
+    };
+
+    /// The version that runs is on trial and its boot did not complete:
+    /// the unit that waits for the restart's moment ends at once.
+    RESTART_AT_ONCE = Message {
+        id: 0xd256_43c6_5255_49fb_bf94_dd94_3ec0_d17d,
+        name: "update-restart-at-once",
+        subject: "The machine starts again at once, its trial not complete",
+        explanation: "The unit that decides when the machine starts again found the trial's \
+                      reason: the version that runs is on trial and its boot did not \
+                      complete. It waits for no person, inhibitor or deadline, and the \
+                      machine starts again into the next try or the version before.",
+        remedy: "Read the entries of this boot: the failed unit says why the boot did not \
+                 complete.",
+        finding: None,
+    };
+
+    /// No reason to start the machine again is left while a run waits for
+    /// the restart's moment: a later push's writer took it away.
+    RESTART_REASONS_GONE = Message {
+        id: 0x285a_1853_367d_46e1_b8dd_36af_f3f9_9bf5,
+        name: "update-restart-reasons-gone",
+        subject: "The restart waits for the version a push writes",
+        explanation: "While the unit that decides when the machine starts again waited, the \
+                      reasons in /run/atomos-update-restart were taken away: a later push's \
+                      writer took them as it began to overwrite the version written. The \
+                      unit waits for the reason that writer leaves, keeping the deadline of \
+                      the oldest version not yet run and the warning said (M9.63).",
+        remedy: "Nothing: the push under way says how it ends. Where it fails, the \
+                 version that runs stays, and the next push writes the version again.",
+        finding: None,
+    };
+
+    /// The reasons changed while a run waited for the restart's moment: it
+    /// decides anew.
+    RESTART_DECIDED_ANEW = Message {
+        id: 0x0572_40da_40b3_4f7c_9cd4_2c2c_7aa4_c039,
+        name: "update-restart-decided-anew",
+        subject: "The restart is decided anew for the version written now",
+        explanation: "The reasons in /run/atomos-update-restart changed while the unit that \
+                      decides when the machine starts again waited: a later push wrote \
+                      another version. It decides anew by what they say now, by the \
+                      deadline of the oldest version not yet run and the warning already \
+                      said, which a later version never moves later (M9.63).",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The restart's moment could not be decided.
+    RESTART_UNDECIDED = Message {
+        id: 0xdafe_cc55_c171_4a7c_ae26_79fa_50fe_cc10,
+        name: "update-restart-undecided",
+        subject: "When the machine starts again could not be decided",
+        explanation: "The unit that decides when the machine starts again into a version \
+                      written could not read what it decides by -- the reasons in \
+                      /run/atomos-update-restart or the update's settings -- or logind \
+                      failed it on the system bus. It started nothing, and systemd \
+                      starts it again a minute later, then at growing pauses up to 16 \
+                      minutes, while a reason is left. The entry says what failed.",
+        remedy: "Mend what the entry names. Where logind or the bus failed for a moment, \
+                 nothing: the next run reads anew, and a person in front of the machine is \
+                 warned anew.",
+        finding: None,
+    };
+
+    /// The machine starts again now into the version written.
+    RESTART_COMES = Message {
+        id: 0x2e78_edf4_09c7_4e1c_acf9_ca4e_4d1b_e829,
+        name: "update-restart-comes",
+        subject: "The machine starts again into the version written",
+        explanation: "The moment the machine starts again into the version written has come: \
+                      a person's warning ran out, or nobody was in front of it, and no block \
+                      inhibitor held it; or the deadline of a version marked \
+                      security-critical came, when every inhibitor is overridden. The entry \
+                      says which (M9.63).",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A person in front of the machine is warned of the restart.
+    RESTART_WARNED = Message {
+        id: 0xb8a5_07fc_f702_461f_b0aa_850a_6a26_c633,
+        name: "update-restart-warned",
+        subject: "The machine starts again in a quarter of an hour",
+        explanation: "A version is written and a person is in front of the machine, a \
+                      session of theirs at its seat -- a login from afar is nobody there: \
+                      the machine starts again into it no sooner than 15 minutes of waking \
+                      time from now. A block inhibitor on shutdown -- an unsaved document, \
+                      work that writes -- holds it as long as it is held; for a version \
+                      marked security-critical until its deadline, and none after it \
+                      (M9.63).",
+        remedy: "Save what is open. To hold the restart, an app takes a logind block \
+                 inhibitor on shutdown; nothing holds it past a deadline the entry names.",
+        finding: None,
+    };
+
+    /// The restart waits for its moment.
+    RESTART_AWAITED = Message {
+        id: 0xf7fd_3e83_bdb3_4a6a_a0d9_5c95_4f49_61f1,
+        name: "update-restart-awaited",
+        subject: "The machine starts again into the version written later",
+        explanation: "A version is written, and the machine starts again into it at the \
+                      moment the entry names at the earliest: at its deadline, or as the \
+                      warning or an inhibitor allows (M9.63). Each moment is said once.",
+        remedy: "Nothing. To run the version sooner, start the machine again by hand.",
         finding: None,
     };
 }

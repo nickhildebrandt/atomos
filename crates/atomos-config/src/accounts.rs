@@ -165,6 +165,14 @@ pub const UPDATE_NETWORKS: Own = Own {
     module: "updates",
 };
 
+/// What waits for the moment a machine starts again into a version
+/// written, reading logind's sessions and inhibitors on the system bus,
+/// which refuses a user of the moment (M9.63).
+pub const UPDATE_RESTART: Own = Own {
+    name: crate::schema::update::RESTART_ACCOUNT,
+    module: "updates",
+};
+
 /// A graphical kiosk's compositor.
 pub const KIOSK_SCREEN: Own = Own {
     name: crate::schema::kiosk::SCREEN_ACCOUNT,
@@ -288,6 +296,7 @@ pub const ATOMOS: &[Own] = &[
     UPDATE_RECEIVER,
     UPDATE_QUORUM,
     UPDATE_NETWORKS,
+    UPDATE_RESTART,
     KIOSK_SCREEN,
     FEEDS_FETCHER,
     FEEDS_SETS,
