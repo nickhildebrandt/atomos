@@ -11,7 +11,7 @@
 
 mod common;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_json::Value;
@@ -25,7 +25,7 @@ use atomos_network_manager::netlink::generic::Generic;
 use atomos_network_manager::netlink::netfilter::{Netfilter, POLICY};
 use netlink_packet_route::RouteNetlinkMessage;
 
-use common::{guarded_kernel, ip, namespaced, policy_table, ran, shown};
+use common::{bridge_says, guarded_kernel, ip, namespaced, policy_table, ran, shown};
 
 /// The index `ip` shows of the link named `name`.
 fn index_shown(name: &str) -> u32 {
@@ -263,39 +263,13 @@ fn vlans(socket: &mut Socket, index: u32) -> BTreeMap<u16, VlanMembership> {
         .map_or_else(BTreeMap::new, |port| port.vlans)
 }
 
-/// What `bridge -json vlan show dev <name>` says of a link's VLANs, each by
-/// id, ranges said as each of their VLANs.
-fn bridge_says(name: &str) -> BTreeMap<u16, VlanMembership> {
-    let said: Vec<Value> =
-        atomos_json::from_str(&ran("bridge", &["-json", "vlan", "show", "dev", name]))
-            .expect("bridge's JSON");
-    let mut vlans = BTreeMap::new();
-    for entry in said
-        .iter()
-        .flat_map(|link| link["vlans"].as_array().cloned().unwrap_or_default())
-    {
-        let first = u16::try_from(entry["vlan"].as_u64().expect("a VLAN")).expect("an id");
-        let last = entry["vlanEnd"]
-            .as_u64()
-            .map_or(first, |last| u16::try_from(last).expect("an id"));
-        let flags: Vec<&str> = entry["flags"].as_array().map_or_else(Vec::new, |flags| {
-            flags.iter().filter_map(Value::as_str).collect()
-        });
-        let membership = VlanMembership {
-            pvid: flags.contains(&"PVID"),
-            untagged: flags.contains(&"Egress Untagged"),
-        };
-        vlans.extend((first..=last).map(|vid| (vid, membership)));
-    }
-    vlans
-}
-
 /// Verifies: REQ-NETLINK-26, REQ-SYSCALL-104. Technique: scenario. Oracle: observation.
 /// A port of a VLAN-filtering bridge: its flags set and read back as `ip
-/// -json` reads them; its VLANs added one by one, in a range and as its
-/// own, the default one taken away, each read back as `bridge -json` reads
-/// them; the bridge's own VLAN; and each change heard by a socket that is
-/// a member of the bridges' VLAN group, 33 (`RTNLGRP_BRVLAN`).
+/// -json` reads them; its whole VLAN table -- a port VLAN, others tagged --
+/// added in one message, the default one taken away, each read back as
+/// `bridge -json` reads them; the bridge's own VLAN; and each change heard
+/// by a socket that is a member of the bridges' VLAN group, 33
+/// (`RTNLGRP_BRVLAN`).
 #[test]
 fn a_bridge_port_s_flags_and_vlans_are_written_and_read_back() {
     namespaced(
@@ -369,17 +343,6 @@ fn a_bridge_port_s_flags_and_vlans_are_written_and_read_back() {
                 untagged: true,
             };
             let tagged = VlanMembership::default();
-            for message in [
-                route::add_vlan(port, 10, pvid, false),
-                route::add_vlan(port, 20, tagged, false),
-                route::add_vlan(port, 30, tagged, false),
-                route::add_vlan(port, 31, tagged, false),
-                route::add_vlan(port, 32, tagged, false),
-                route::remove_vlan(port, 1, false),
-                route::add_vlan(bridge, 40, tagged, true),
-            ] {
-                socket.request(message, 0, "a VLAN").expect("written");
-            }
             let expected = BTreeMap::from([
                 (10, pvid),
                 (20, tagged),
@@ -387,6 +350,16 @@ fn a_bridge_port_s_flags_and_vlans_are_written_and_read_back() {
                 (31, tagged),
                 (32, tagged),
             ]);
+            // Every VLAN of a table in one message, as the reconciler asks
+            // them; the port's VLAN the bridge gave it as it joined taken
+            // away in another.
+            for message in [
+                route::add_vlans(port, &expected, false),
+                route::remove_vlans(port, &BTreeSet::from([1]), false),
+                route::add_vlans(bridge, &BTreeMap::from([(40, tagged)]), true),
+            ] {
+                socket.request(message, 0, "VLANs").expect("written");
+            }
             assert_eq!(vlans(&mut socket, port), expected);
             assert_eq!(bridge_says("p0"), expected);
             assert!(vlans(&mut socket, bridge).contains_key(&40));

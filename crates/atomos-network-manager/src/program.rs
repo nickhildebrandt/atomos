@@ -6,10 +6,17 @@
 //! every half of its watchdog's time, and how the network stands
 //! (research atomos-network-manager, sections 4.5 and 4.11).
 //!
-//! What it says goes to the journal, each line with its priority, and each
-//! state once, when it starts: a write the kernel took, at `info`; one it
-//! refused, and a look at the kernel that failed, at `err`; a conflict, at
-//! `warning`; what waits for a link, and what is not there, at `notice`.
+//! What it says goes to the journal, each entry an instance of the
+//! catalogue's message of its kind of decision
+//! (`atomos_journal::message::network_manager`; research section 4.12),
+//! with its priority, the fields that place it -- [`NETWORK`], [`LINK`],
+//! [`GENERATION`], [`PHASE`], [`CAUSE`], [`UID`], [`ENGINE`], where it has
+//! them, none a sentence or a secret --, and each state once, when it
+//! starts: a write the kernel took, at `info`, one made again because
+//! what it wrote was taken back once with its count, at `notice`; one it
+//! refused, and a look at the kernel that failed, at `err`;
+//! a conflict, at `warning`; what waits for a link, and what is not there,
+//! at `notice`.
 //!
 //! **A change by hand is said, never undone** (the owner's decisions
 //! D-20261223-0423-2 and D-20261223-0659-5, [`crate::departure`]): what
@@ -90,16 +97,33 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::network_manager::{
+    NETWORK_MANAGER_ABSENT, NETWORK_MANAGER_BARRIER_UNACKNOWLEDGED, NETWORK_MANAGER_CARD_CAME,
+    NETWORK_MANAGER_CARD_EVENT_UNREAD, NETWORK_MANAGER_CARD_MISSING,
+    NETWORK_MANAGER_CHECKPOINT_ROLLED_BACK, NETWORK_MANAGER_CONFLICT, NETWORK_MANAGER_CONGESTION,
+    NETWORK_MANAGER_DEPARTED, NETWORK_MANAGER_DEPARTURE_ENDED, NETWORK_MANAGER_ENUMERATION_UNREAD,
+    NETWORK_MANAGER_FINDING, NETWORK_MANAGER_FINDING_ENDED, NETWORK_MANAGER_KERNEL_UNREACHABLE,
+    NETWORK_MANAGER_KERNEL_UNREAD, NETWORK_MANAGER_LINEAGE, NETWORK_MANAGER_MODEL_NOT_KEPT,
+    NETWORK_MANAGER_MODEL_REFUSED, NETWORK_MANAGER_MODEL_TAKEN_UP, NETWORK_MANAGER_PLAN_UNREAD,
+    NETWORK_MANAGER_PROFILE_NOT_KEPT, NETWORK_MANAGER_PROFILE_REFUSED,
+    NETWORK_MANAGER_PROFILES_CHANGED, NETWORK_MANAGER_PROFILES_UNREAD, NETWORK_MANAGER_SHARED_UID,
+    NETWORK_MANAGER_SOCKET_UNBOUND, NETWORK_MANAGER_STOPPED, NETWORK_MANAGER_UNPROTECTED,
+    NETWORK_MANAGER_WAITING, NETWORK_MANAGER_WRITE_REFUSED, NETWORK_MANAGER_WRITTEN,
+    NETWORK_MANAGER_WRITTEN_AGAIN,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_json::{Map, Value};
 use atomos_monotonic::{Monotonic, Now as _};
 use atomos_netlink::route::Congestion;
-use atomos_network_plan::{OrderedPlan, Plan};
+use atomos_network_plan::{InterfaceName, OrderedPlan, Plan};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::udev::{self, Action, Heard, Refusal};
 use atomos_varlink::message::Reply;
 
 use crate::control::REFUSED;
+use crate::departure::Record;
 use crate::enumeration::{Enumeration, Presence};
 use crate::hosting::{self, Engines, Machine};
 use crate::intended::{WAY_OUT_CONGESTION, awaited};
@@ -111,11 +135,11 @@ use crate::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket};
 use crate::profile;
 use crate::profile::layer::{Layer, Retained, Stored};
 use crate::profile::store::Profiles;
-use crate::reconciler::{Finding, Missing, Pass};
+use crate::reconciler::{Conflict, Finding, Missing, Pass};
 use crate::scope::{ACCOUNTS, Scopes};
 use crate::server::Server;
 use crate::snapshot::{self, Kept, Store};
-use crate::transaction::{Advanced, Layers, Stopped, Transactions};
+use crate::transaction::{Advanced, By, Layers, Started, Stopped, Transactions};
 
 /// Where the image writes the machine's network plan.
 pub const PLAN: &str = atomos_network_plan::PLACE;
@@ -294,25 +318,128 @@ impl Waiting for Announcements {
     }
 }
 
-/// Says `text` to `journal` at `priority`: the one place the program writes
-/// a line (§5d rule 27).
+/// The network a decision is about: its name in the plan.
+pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
+
+/// The link a decision is about: its name.
+pub const LINK: FieldName = FieldName::new("ATOMOS_LINK");
+
+/// The generation of the model the pass that made a decision was made at.
+pub const GENERATION: FieldName = FieldName::new("ATOMOS_GENERATION");
+
+/// The phase of a transaction a write is of ([`crate::kernel::Action::phase`]).
+pub const PHASE: FieldName = FieldName::new("ATOMOS_PHASE");
+
+/// What started the pass that made a decision ([`Started::word`]).
+pub const CAUSE: FieldName = FieldName::new("ATOMOS_CAUSE");
+
+/// The uid of the caller whose request or profile started the pass.
+pub const UID: FieldName = FieldName::new("ATOMOS_UID");
+
+/// The engine whose verdict started the pass, by the name of the link it
+/// serves.
+pub const ENGINE: FieldName = FieldName::new("ATOMOS_ENGINE");
+
+/// Every field of the program's own an entry of it carries: each a name of
+/// the plan, a number or a word of a closed set -- never a sentence, never
+/// a secret, never a name of a network not the plan's (research section
+/// 4.12, amended 2026-12-30).
+pub const FIELDS: [FieldName; 7] = [NETWORK, LINK, GENERATION, PHASE, CAUSE, UID, ENGINE];
+
+/// How many writes the journal's record of what was written holds at most
+/// before it begins again: a write it no longer holds is said as a first.
+const WRITES_KEPT: usize = 4096;
+
+/// How long a write made again holds before how often it was made again
+/// is said.
+const HELD: Duration = Duration::from_mins(1);
+
+/// Says `text`, an instance of the catalogue's `message`, to `journal` at
+/// `priority`, with `fields` of [`FIELDS`] beside it: the one place the
+/// program says an entry (§5d rule 27).
 #[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(journal: &mut dyn atomos_journal::Journal, priority: Priority, text: impl Display) {
+pub fn say(
+    journal: &mut dyn atomos_journal::Journal,
+    (priority, message): (Priority, &'static Message),
+    text: impl Display,
+    fields: &[(FieldName, String)],
+) {
+    let text = text.to_string();
+    let fields: Vec<(FieldName, &str)> = fields
+        .iter()
+        .map(|(name, value)| (name.clone(), value.as_str()))
+        .collect();
     // A journal that cannot be written to has nobody to tell.
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-network-manager: {text}"),
-    ));
+    journal.record(&Entry::new(priority, message, &text).with(&fields));
+}
+
+/// The fields of a decision about `link` of `plan`: the network on it,
+/// where the plan has one, and the link.
+fn link_fields(plan: &Plan, link: &str) -> Vec<(FieldName, String)> {
+    let network = plan
+        .networks
+        .iter()
+        .find(|network| network.link.word() == link);
+    network
+        .map(|network| (NETWORK, network.name.to_string()))
+        .into_iter()
+        .chain([(LINK, link.to_owned())])
+        .collect()
+}
+
+/// Where in the service's run a pass's decisions are made: the fields each
+/// of them is said with. One entry says one decision; a transaction's are
+/// grouped by `ATOMOS_GENERATION` (research section 4.12, amended
+/// 2026-12-30).
+#[derive(Debug, Clone, Copy)]
+struct Placed<'a> {
+    /// The plan, which names the network on a link.
+    plan: &'a Plan,
+    /// The model's generation.
+    generation: u64,
+    /// What started the pass, and who.
+    cause: Option<&'a (Started, By)>,
+}
+
+impl Placed<'_> {
+    /// The fields of a decision about `link`, where it is about one, and
+    /// of a write of `phase`, where it is one.
+    fn fields(&self, link: Option<&str>, phase: Option<&'static str>) -> Vec<(FieldName, String)> {
+        let mut fields = link.map_or_else(Vec::new, |link| link_fields(self.plan, link));
+        fields.push((GENERATION, self.generation.to_string()));
+        fields.extend(phase.map(|phase| (PHASE, phase.to_owned())));
+        if let Some((started, by)) = self.cause {
+            fields.push((CAUSE, started.word().to_owned()));
+            match by {
+                By::Nobody => {}
+                By::Uid(uid) => fields.push((UID, uid.to_string())),
+                By::Engine(name) => fields.push((ENGINE, name.to_string())),
+            }
+        }
+        fields
+    }
+}
+
+/// A write made again and not yet said to hold.
+#[derive(Debug)]
+struct Again {
+    /// How often it was made again.
+    count: u64,
+    /// The fields of the last time it was made.
+    fields: Vec<(FieldName, String)>,
+    /// When it was last made.
+    at: Instant,
 }
 
 /// What the last passes said, so that each state is said once, when it
 /// starts.
 #[derive(Debug, Default)]
 struct Said {
+    /// Each write made since the start, by its words, [`WRITES_KEPT`] at
+    /// most.
+    written: BTreeSet<String>,
+    /// Each write made again and not yet said to hold, by its words.
+    again: BTreeMap<String, Again>,
     refused: BTreeSet<String>,
     conflicts: BTreeSet<String>,
     waiting: BTreeSet<String>,
@@ -326,43 +453,153 @@ struct Said {
 }
 
 impl Said {
-    /// What `pass` did and found, said where it is new.
-    fn pass(&mut self, pass: &Pass, journal: &mut dyn atomos_journal::Journal) {
-        for action in &pass.applied {
-            say(journal, Priority::Info, action);
-        }
+    /// What `pass` did and found, said where it is new, each entry with the
+    /// fields `placed` gives it.
+    fn pass(
+        &mut self,
+        pass: &Pass,
+        (now, placed): (Instant, Placed<'_>),
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
+        self.written(pass, (now, placed), journal);
         let refused = pass
             .failed
             .iter()
-            .map(|(_, error)| said(error))
-            .collect::<BTreeSet<_>>();
-        for words in refused.difference(&self.refused) {
-            say(journal, Priority::Error, words);
+            .map(|(action, error)| (said(error), action))
+            .collect::<BTreeMap<_, _>>();
+        for (words, action) in &refused {
+            if !self.refused.contains(words) {
+                let fields = placed.fields(action.subject(), Some(action.phase()));
+                say(
+                    journal,
+                    (Priority::Error, &NETWORK_MANAGER_WRITE_REFUSED),
+                    words,
+                    &fields,
+                );
+            }
         }
-        self.refused = refused;
+        self.refused = refused.into_keys().collect();
         let conflicts = pass
             .conflicts
             .iter()
-            .map(ToString::to_string)
-            .collect::<BTreeSet<_>>();
-        for words in conflicts.difference(&self.conflicts) {
-            say(journal, Priority::Warning, words);
+            .map(|conflict| {
+                let link = match conflict {
+                    Conflict::Kind { name, .. } => Some(name.as_str()),
+                    Conflict::Route(_)
+                    | Conflict::Rule(_)
+                    | Conflict::Address(_)
+                    | Conflict::Duplicate(_) => None,
+                };
+                (conflict.to_string(), link)
+            })
+            .collect::<BTreeMap<_, _>>();
+        for (words, link) in &conflicts {
+            if !self.conflicts.contains(words) {
+                let fields = placed.fields(*link, None);
+                say(
+                    journal,
+                    (Priority::Warning, &NETWORK_MANAGER_CONFLICT),
+                    words,
+                    &fields,
+                );
+            }
         }
-        self.conflicts = conflicts;
+        self.conflicts = conflicts.into_keys().collect();
         let waiting = pass
             .waiting
             .iter()
-            .map(ToString::to_string)
-            .collect::<BTreeSet<_>>();
-        for words in waiting.difference(&self.waiting) {
-            say(journal, Priority::Notice, format!("waiting for {words}"));
+            .map(|waiting| (waiting.to_string(), waiting.on.word()))
+            .collect::<BTreeMap<_, _>>();
+        for (words, on) in &waiting {
+            if !self.waiting.contains(words) {
+                say(
+                    journal,
+                    (Priority::Notice, &NETWORK_MANAGER_WAITING),
+                    format!("waiting for {words}"),
+                    &placed.fields(Some(on), None),
+                );
+            }
         }
-        self.waiting = waiting;
+        self.waiting = waiting.into_keys().collect();
         let absent = pass.absent.iter().cloned().collect::<BTreeSet<_>>();
         for words in absent.difference(&self.absent) {
-            say(journal, Priority::Notice, format!("not there: {words}"));
+            say(
+                journal,
+                (Priority::Notice, &NETWORK_MANAGER_ABSENT),
+                format!("not there: {words}"),
+                &placed.fields(None, None),
+            );
         }
         self.absent = absent;
+        self.found(pass, placed, journal);
+    }
+
+    /// The writes `pass` made, each said at `info` where it changes the
+    /// machine's state. One made again because what it wrote was taken
+    /// back -- in this pass, or before a pass the kernel's change or a
+    /// retry started -- is counted, not said; how often it was, is said
+    /// once, at the first pass after it held [`HELD`] (research section
+    /// 4.12, amended 2026-12-30).
+    fn written(
+        &mut self,
+        pass: &Pass,
+        (now, placed): (Instant, Placed<'_>),
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
+        let taken_back = matches!(placed.cause, Some((Started::Outside | Started::Retry, _)));
+        let mut made = BTreeSet::new();
+        for action in &pass.applied {
+            let words = action.to_string();
+            let fields = placed.fields(action.subject(), Some(action.phase()));
+            let repeated =
+                !made.insert(words.clone()) || taken_back && self.written.contains(&words);
+            if repeated {
+                let again = self.again.entry(words).or_insert(Again {
+                    count: 0,
+                    fields: Vec::new(),
+                    at: now,
+                });
+                again.count += 1;
+                again.fields = fields;
+                again.at = now;
+                continue;
+            }
+            if self.written.len() >= WRITES_KEPT {
+                self.written.clear();
+            }
+            self.written.insert(words);
+            say(
+                journal,
+                (Priority::Info, &NETWORK_MANAGER_WRITTEN),
+                action,
+                &fields,
+            );
+        }
+        let (held, again): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.again)
+            .into_iter()
+            .partition(|(_, again)| now.saturating_duration_since(again.at) >= HELD);
+        self.again = again;
+        for (words, Again { count, fields, .. }) in held {
+            say(
+                journal,
+                (Priority::Notice, &NETWORK_MANAGER_WRITTEN_AGAIN),
+                format!(
+                    "{words}: made again {count} times, what it wrote taken back, and held \
+                     since"
+                ),
+                &fields,
+            );
+        }
+    }
+
+    /// What `pass` found the kernel cannot hold, and what another changed,
+    /// said as it begins and as it ends.
+    fn found(
+        &mut self,
+        pass: &Pass,
+        placed: Placed<'_>,
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
         let findings = pass
             .findings
             .iter()
@@ -373,11 +610,19 @@ impl Said {
                 // What a driver keeps of an offload or a radio's block
                 // weakens what was asked of it; the regulatory domain is the
                 // kernel's word.
-                let priority = match finding {
-                    Finding::Offload { .. } | Finding::Radios { .. } => Priority::Warning,
-                    Finding::Country { .. } | Finding::Uncountried { .. } => Priority::Notice,
+                let (priority, link) = match finding {
+                    Finding::Offload { link, .. } => (Priority::Warning, Some(link.as_str())),
+                    Finding::Radios { .. } => (Priority::Warning, None),
+                    Finding::Country { .. } | Finding::Uncountried { .. } => {
+                        (Priority::Notice, None)
+                    }
                 };
-                say(journal, priority, words);
+                say(
+                    journal,
+                    (priority, &NETWORK_MANAGER_FINDING),
+                    words,
+                    &placed.fields(link, None),
+                );
             }
         }
         // One that ended is said to have ended, as a departure is: the
@@ -386,17 +631,28 @@ impl Said {
             if !findings.contains_key(words) {
                 say(
                     journal,
-                    Priority::Notice,
+                    (Priority::Notice, &NETWORK_MANAGER_FINDING_ENDED),
                     format!("no longer found: {words}"),
+                    &placed.fields(None, None),
                 );
             }
         }
         self.findings = findings.into_keys().collect();
         for departure in &pass.begun {
-            say(journal, Priority::Warning, departure);
+            say(
+                journal,
+                (Priority::Warning, &NETWORK_MANAGER_DEPARTED),
+                departure,
+                &placed.fields(departed_link(departure), None),
+            );
         }
         for ended in &pass.ended {
-            say(journal, Priority::Notice, ended);
+            say(
+                journal,
+                (Priority::Notice, &NETWORK_MANAGER_DEPARTURE_ENDED),
+                ended,
+                &placed.fields(departed_link(&ended.departure), None),
+            );
         }
         self.departures = pass.departures.len();
     }
@@ -404,11 +660,12 @@ impl Said {
     /// The cards not there, said where new or judged otherwise than before
     /// -- by `enumeration`: absent at `crit` where it carries a network the
     /// machine serves (Q-517), at `notice` where not; coming at `notice` --
-    /// and each said not there before that came, at `notice`.
+    /// and each said not there before that came, at `notice`; each with the
+    /// fields `placed` gives its link.
     fn missing(
         &mut self,
         missing: &[Missing],
-        enumeration: &Enumeration,
+        (enumeration, placed): (&Enumeration, Placed<'_>),
         journal: &mut dyn atomos_journal::Journal,
     ) {
         let said = missing
@@ -439,9 +696,14 @@ impl Said {
                 (card.name.to_string(), priority, words)
             })
             .collect::<Vec<_>>();
-        for (_, priority, words) in &said {
+        for (name, priority, words) in &said {
             if !self.judged.contains(words) {
-                say(journal, *priority, words);
+                say(
+                    journal,
+                    (*priority, &NETWORK_MANAGER_CARD_MISSING),
+                    words,
+                    &placed.fields(Some(name), None),
+                );
             }
         }
         let names = said
@@ -449,7 +711,12 @@ impl Said {
             .map(|(name, ..)| name.clone())
             .collect::<BTreeSet<_>>();
         for name in self.missing.difference(&names) {
-            say(journal, Priority::Notice, format!("the card {name} came"));
+            say(
+                journal,
+                (Priority::Notice, &NETWORK_MANAGER_CARD_CAME),
+                format!("the card {name} came"),
+                &placed.fields(Some(name), None),
+            );
         }
         self.missing = names;
         self.judged = said.into_iter().map(|(.., words)| words).collect();
@@ -490,6 +757,22 @@ impl Said {
             status
         })
     }
+}
+
+/// The link a departure is about, where it began at one: the link itself,
+/// or the link what departed rests on.
+fn departed_link(departure: &Record) -> Option<&str> {
+    departure
+        .root
+        .0
+        .link()
+        .map(InterfaceName::word)
+        .or_else(|| {
+            departure
+                .departed
+                .iter()
+                .find_map(|departed| departed.on.as_ref().map(InterfaceName::word))
+        })
 }
 
 /// Where the service keeps its model across a restart of its own: systemd's
@@ -603,12 +886,13 @@ fn stored(profiles: &Profiles, writes: &[Stored], journal: &mut dyn atomos_journ
         if let Err(error) = done {
             say(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &NETWORK_MANAGER_PROFILE_NOT_KEPT),
                 format!(
                     "{what} is held, but cannot be kept in its directory past the service's \
                      end: {}",
                     said(&error)
                 ),
+                &[],
             );
         }
     }
@@ -644,10 +928,25 @@ fn hosted(
     transactions: &mut Transactions,
     journal: &mut dyn atomos_journal::Journal,
 ) {
-    for (priority, words) in heard.said {
-        say(journal, priority, words);
+    for ((priority, message, text), link) in heard.said {
+        say(
+            journal,
+            (priority, message),
+            text,
+            &link_fields(transactions.plan(), link.word()),
+        );
     }
     transactions.told(heard.facts);
+}
+
+/// An entry another part of the service made, `said`, said: one of the
+/// catalogue's messages, its text whole.
+#[track_caller]
+fn relay(
+    journal: &mut dyn atomos_journal::Journal,
+    (priority, message, text): atomos_journal::Said,
+) {
+    say(journal, (priority, message), text, &[]);
 }
 
 /// The parameters of a refusal.
@@ -681,14 +980,21 @@ impl Looping {
     fn advanced(
         &mut self,
         advanced: Result<Advanced, Stopped>,
-        (model, retained): (&mut Model, &Retained),
+        (model, retained, plan): (&mut Model, &Retained, &Plan),
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) {
         let now = around.waiting.now();
-        let pass = match advanced {
-            Ok(advanced) => Self::told(advanced, (model, retained), around, journal),
+        let (cause, pass) = match advanced {
+            Ok(advanced) => {
+                let cause = advanced.cause.clone();
+                (
+                    cause,
+                    Self::told(advanced, (model, retained), around, journal),
+                )
+            }
             Err(Stopped { error, advanced }) => {
+                let cause = advanced.cause.clone();
                 Self::told(*advanced, (model, retained), around, journal);
                 // An answer that could not be read refuses the look whole
                 // (decision 0121), each one counted.
@@ -698,13 +1004,19 @@ impl Looping {
                 } else {
                     String::new()
                 };
+                let placed = Placed {
+                    plan,
+                    generation: model.generation,
+                    cause: cause.as_ref(),
+                };
                 say(
                     journal,
-                    Priority::Error,
+                    (Priority::Error, &NETWORK_MANAGER_KERNEL_UNREAD),
                     format!(
                         "the kernel could not be read{count}: {}",
                         atomos_error::said(&error)
                     ),
+                    &placed.fields(None, None),
                 );
                 self.retry = self
                     .retry_at
@@ -714,7 +1026,12 @@ impl Looping {
             }
         };
         if let Some(pass) = pass {
-            self.passed(&pass, now, around, journal);
+            let placed = Placed {
+                plan,
+                generation: model.generation,
+                cause: cause.as_ref(),
+            };
+            self.passed(&pass, (now, placed), around, journal);
         }
     }
 
@@ -726,11 +1043,22 @@ impl Looping {
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
+        let generation = [(GENERATION, model.generation.to_string())];
         for words in &advanced.said {
-            say(journal, Priority::Warning, words);
+            say(
+                journal,
+                (Priority::Warning, &NETWORK_MANAGER_BARRIER_UNACKNOWLEDGED),
+                words,
+                &generation,
+            );
         }
         for words in &advanced.told {
-            say(journal, Priority::Notice, words);
+            say(
+                journal,
+                (Priority::Notice, &NETWORK_MANAGER_PROFILES_CHANGED),
+                words,
+                &generation,
+            );
         }
         // Written before a call is answered: what a person was told is
         // kept is what the directory holds.
@@ -744,12 +1072,13 @@ impl Looping {
         {
             say(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &NETWORK_MANAGER_MODEL_NOT_KEPT),
                 format!(
                     "the model of generation {} could not be kept for a restart: {}",
                     model.generation,
                     atomos_error::said(&error)
                 ),
+                &generation,
             );
             Self::renewed(model, around.keeper, journal);
         }
@@ -780,28 +1109,30 @@ impl Looping {
     fn passed(
         &mut self,
         pass: &Pass,
-        now: Instant,
+        (now, placed): (Instant, Placed<'_>),
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) {
-        self.said.pass(pass, journal);
+        self.said.pass(pass, (now, placed), journal);
         let enumeration = if pass.missing.is_empty() {
             Enumeration::default()
         } else {
             around.hardware.enumerated().unwrap_or_else(|error| {
                 say(
                     journal,
-                    Priority::Error,
+                    (Priority::Error, &NETWORK_MANAGER_ENUMERATION_UNREAD),
                     format!(
                         "what the hardware enumerated cannot be read: {}; a card not there is \
                          judged absent",
                         said(&error)
                     ),
+                    &placed.fields(None, None),
                 );
                 Enumeration::default()
             })
         };
-        self.said.missing(&pass.missing, &enumeration, journal);
+        self.said
+            .missing(&pass.missing, (&enumeration, placed), journal);
         let converged = pass.converged;
         self.retry = if converged {
             FIRST_RETRY
@@ -948,7 +1279,12 @@ pub fn run(
                 looping.look,
             );
             let retained = transactions.retained();
-            looping.advanced(advanced, (model, &retained), around, journal);
+            looping.advanced(
+                advanced,
+                (model, &retained, transactions.plan()),
+                around,
+                journal,
+            );
         }
         // The engines as the kernel's links stand after the pass.
         let steered = around
@@ -957,8 +1293,8 @@ pub fn run(
         looping.steered = !steered.facts.is_empty();
         hosted(steered, transactions, journal);
         around.server.flush();
-        for (priority, words) in around.server.notes() {
-            say(journal, priority, words);
+        for said in around.server.notes() {
+            relay(journal, said);
         }
         round += 1;
         if rounds.is_some_and(|rounds| round >= rounds) {
@@ -968,7 +1304,12 @@ pub fn run(
             return unwaited("the kernel's announcements", &error, journal);
         }
         for words in around.waiting.notes() {
-            say(journal, Priority::Warning, words);
+            say(
+                journal,
+                (Priority::Warning, &NETWORK_MANAGER_CARD_EVENT_UNREAD),
+                words,
+                &[],
+            );
         }
     }
 }
@@ -981,11 +1322,12 @@ fn unwaited(
 ) -> u8 {
     say(
         journal,
-        Priority::Error,
+        (Priority::Error, &NETWORK_MANAGER_STOPPED),
         format!(
             "{what} cannot be waited for, and the network is no longer kept: {}",
             said(error)
         ),
+        &[],
     );
     1
 }
@@ -1078,12 +1420,13 @@ pub fn congestion_controls(
             };
             say(
                 journal,
-                priority,
+                (priority, &NETWORK_MANAGER_CONGESTION),
                 format!(
                     "the kernel's TCP congestion controls {} cannot be read: {}; {named}",
                     path.display(),
                     said(&error)
                 ),
+                &[],
             );
             return BTreeSet::new();
         }
@@ -1095,12 +1438,13 @@ pub fn congestion_controls(
     if ways_out && !found.contains(&WAY_OUT_CONGESTION) {
         say(
             journal,
-            Priority::Warning,
+            (Priority::Warning, &NETWORK_MANAGER_CONGESTION),
             format!(
                 "the kernel has no {WAY_OUT_CONGESTION} among its TCP congestion controls ({}): \
                  the ways out's default routes keep the kernel's default",
                 listed.trim()
             ),
+            &[],
         );
     }
     found
@@ -1118,12 +1462,13 @@ fn plan_at(
         Err(error) => {
             say(
                 journal,
-                Priority::Error,
+                (Priority::Error, &NETWORK_MANAGER_PLAN_UNREAD),
                 format!(
                     "the network plan {} cannot be read: {}",
                     path.display(),
                     said(&error)
                 ),
+                &[],
             );
             return None;
         }
@@ -1135,7 +1480,12 @@ fn plan_at(
             hex::encode(atomos_cryptography::digest::content(&written)),
         )),
         Err(error) => {
-            say(journal, Priority::Error, said(&error));
+            say(
+                journal,
+                (Priority::Error, &NETWORK_MANAGER_PLAN_UNREAD),
+                said(&error),
+                &[],
+            );
             None
         }
     }
@@ -1152,11 +1502,12 @@ fn next_lineage(
     keeper.lineage().unwrap_or_else(|error| {
         say(
             journal,
-            Priority::Error,
+            (Priority::Error, &NETWORK_MANAGER_LINEAGE),
             format!(
                 "no new lineage can be drawn, so the one after {lineage} is taken: {}",
                 atomos_error::said(&error)
             ),
+            &[],
         );
         lineage_after(lineage)
     })
@@ -1175,11 +1526,12 @@ fn started(
         Ok(Some(taken)) => {
             say(
                 journal,
-                Priority::Info,
+                (Priority::Info, &NETWORK_MANAGER_MODEL_TAKEN_UP),
                 format!(
                     "the model kept across the restart is taken up at generation {} of lineage {}",
                     taken.model.generation, taken.model.lineage
                 ),
+                &[(GENERATION, taken.model.generation.to_string())],
             );
             keeper.took(taken.name);
             let mut model = taken.model;
@@ -1189,12 +1541,13 @@ fn started(
                 model.lineage = next_lineage(&model.lineage, keeper, journal);
                 say(
                     journal,
-                    Priority::Warning,
+                    (Priority::Warning, &NETWORK_MANAGER_MODEL_REFUSED),
                     format!(
                         "another model kept across the restart was refused, so the one taken up \
                          goes on under the new lineage {}",
                         model.lineage
                     ),
+                    &[],
                 );
             }
             Some((model, taken.layers, taken.profiles))
@@ -1203,11 +1556,12 @@ fn started(
         Err(error) => {
             say(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &NETWORK_MANAGER_MODEL_REFUSED),
                 format!(
                     "the model kept across the restart is not taken up: {}",
                     said(&error)
                 ),
+                &[],
             );
             None
         }
@@ -1227,8 +1581,9 @@ fn started(
         Err(error) => {
             say(
                 journal,
-                Priority::Error,
+                (Priority::Error, &NETWORK_MANAGER_LINEAGE),
                 format!("no lineage can be drawn for the model: {}", said(&error)),
+                &[],
             );
             None
         }
@@ -1264,8 +1619,9 @@ pub fn serve(
         Err(error) => {
             say(
                 journal,
-                Priority::Error,
+                (Priority::Error, &NETWORK_MANAGER_KERNEL_UNREACHABLE),
                 format!("the kernel cannot be reached: {}", said(&error)),
+                &[],
             );
             return 1;
         }
@@ -1279,11 +1635,12 @@ pub fn serve(
     for (uid, accounts) in scopes.shared() {
         say(
             journal,
-            Priority::Error,
+            (Priority::Error, &NETWORK_MANAGER_SHARED_UID),
             format!(
                 "the accounts {} share uid {uid}: none of them is granted its scope",
                 accounts.join(", ")
             ),
+            &[],
         );
     }
     let mut server = match bound(&places, scopes, digest) {
@@ -1291,12 +1648,13 @@ pub fn serve(
         Err(error) => {
             say(
                 journal,
-                Priority::Error,
+                (Priority::Error, &NETWORK_MANAGER_SOCKET_UNBOUND),
                 format!(
                     "the model's socket {} cannot be bound: {}",
                     places.socket.display(),
                     said(&error)
                 ),
+                &[],
             );
             return 1;
         }
@@ -1318,7 +1676,12 @@ pub fn serve(
     let protected = match protection() {
         Ok(protected) => protected,
         Err(unprotected) => {
-            say(journal, Priority::Critical, said(&unprotected));
+            say(
+                journal,
+                (Priority::Critical, &NETWORK_MANAGER_UNPROTECTED),
+                said(&unprotected),
+                &[],
+            );
             return 1;
         }
     };
@@ -1384,11 +1747,12 @@ fn profiles_at(
         Err(error) => {
             say(
                 journal,
-                Priority::Error,
+                (Priority::Error, &NETWORK_MANAGER_PROFILES_UNREAD),
                 format!(
                     "the persons' profiles cannot be read, and none is taken: {}",
                     said(&error)
                 ),
+                &[],
             );
             Vec::new()
         }
@@ -1402,18 +1766,20 @@ fn profiles_at(
                 Ok(()) => profiles.push(profile),
                 Err(refusal) => say(
                     journal,
-                    Priority::Warning,
+                    (Priority::Warning, &NETWORK_MANAGER_PROFILE_REFUSED),
                     format!("{} is not taken: {}", profile.key(), said(&refusal)),
+                    &[],
                 ),
             },
             Err(error) => say(
                 journal,
-                Priority::Warning,
+                (Priority::Warning, &NETWORK_MANAGER_PROFILE_REFUSED),
                 format!(
                     "the profile's file {} is not taken: {}",
                     file.file,
                     said(&error)
                 ),
+                &[],
             ),
         }
     }
@@ -1421,12 +1787,13 @@ fn profiles_at(
     if let Some(number) = layer.take_up(retained, plan) {
         say(
             journal,
-            Priority::Notice,
+            (Priority::Notice, &NETWORK_MANAGER_CHECKPOINT_ROLLED_BACK),
             format!(
                 "the checkpoint {number} was open as the service stopped, and is rolled back: \
                  the links are joined as before it, the profiles are as their directory keeps \
                  them"
             ),
+            &[],
         );
     }
     layer
@@ -1434,8 +1801,16 @@ fn profiles_at(
 
 #[cfg(test)]
 mod tests {
-    use super::Said;
-    use crate::reconciler::{Finding, Pass};
+    use std::time::Instant;
+
+    use atomos_netlink::route::KernelAddress;
+    use atomos_network_plan::Plan;
+
+    use super::{HELD, Placed, Said, WRITES_KEPT};
+    use crate::kernel::{Action, Subject};
+    use crate::reconciler::{Conflict, Finding, Pass};
+    use crate::transaction::{By, Started};
+    use crate::wifi::rfkill;
 
     #[test]
     fn a_finding_is_said_as_it_begins_and_as_it_ends_once_each() {
@@ -1447,15 +1822,22 @@ mod tests {
         };
         let mut said = Said::default();
         let mut journal = Vec::new();
+        let plan = Plan::default();
+        let cause = (Started::Outside, By::Nobody);
+        let placed = Placed {
+            plan: &plan,
+            generation: 1,
+            cause: Some(&cause),
+        };
         for pass in [&found, &found, &Pass::default(), &Pass::default()] {
-            said.pass(pass, &mut journal);
+            said.pass(pass, (Instant::now(), placed), &mut journal);
         }
         let journal = String::from_utf8(journal).unwrap();
         let words = "the plan names no country: the kernel's regulatory domain, 00, is left as it is \
                      (00 is the world's, the most restrictive)";
         assert_eq!(
             journal
-                .matches(&format!("<5>atomos-network-manager: {words}\n"))
+                .matches(&format!("<5>[network-manager-finding] {words}\n"))
                 .count(),
             1,
             "{journal}"
@@ -1463,10 +1845,248 @@ mod tests {
         assert_eq!(
             journal
                 .matches(&format!(
-                    "<5>atomos-network-manager: no longer found: {words}\n"
+                    "<5>[network-manager-finding-ended] no longer found: {words}\n"
                 ))
                 .count(),
             1,
+            "{journal}"
+        );
+    }
+
+    /// A pass that writes `times` the link eth0 up.
+    fn eth0_up(times: usize) -> Pass {
+        let action = Action::SetUp {
+            link: Subject {
+                index: 2,
+                name: "eth0".to_owned(),
+            },
+            up: true,
+        };
+        Pass {
+            applied: vec![action; times],
+            converged: true,
+            ..Pass::default()
+        }
+    }
+
+    /// A write another takes back forty times is said as it is first made
+    /// and, once it held, once with its count -- never forty times; a write
+    /// a profile asks again changes the machine's state, and is said.
+    ///
+    /// Verifies: REQ-NET-851. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_write_made_again_and_again_is_said_once_with_its_count() {
+        let plan = Plan::default();
+        let started = (Started::Start, By::Nobody);
+        let outside = (Started::Outside, By::Nobody);
+        let profile = (Started::Profile, By::Uid(1000));
+        let placed = |cause| Placed {
+            plan: &plan,
+            generation: 1,
+            cause: Some(cause),
+        };
+        let mut said = Said::default();
+        let mut journal = Vec::new();
+        let start = Instant::now();
+        // Made twice in its first pass: the kernel did not hold it.
+        said.pass(&eth0_up(2), (start, placed(&started)), &mut journal);
+        // Made again 39 times, a sixtieth of the hold apart.
+        let mut last = start;
+        for _ in 1..40 {
+            last += HELD / 60;
+            said.pass(&eth0_up(1), (last, placed(&outside)), &mut journal);
+        }
+        said.pass(
+            &Pass::default(),
+            (last + HELD / 2, placed(&outside)),
+            &mut journal,
+        );
+        let counted = String::from_utf8(journal.clone()).unwrap();
+        assert_eq!(
+            counted, "<6>[network-manager-written] setting eth0 up\n",
+            "nothing of a write made again is said before it held"
+        );
+        said.pass(
+            &Pass::default(),
+            (last + HELD, placed(&outside)),
+            &mut journal,
+        );
+        said.pass(
+            &Pass::default(),
+            (last + HELD * 2, placed(&outside)),
+            &mut journal,
+        );
+        said.pass(
+            &eth0_up(1),
+            (last + HELD * 3, placed(&profile)),
+            &mut journal,
+        );
+        let journal = String::from_utf8(journal).unwrap();
+        assert_eq!(
+            journal,
+            "<6>[network-manager-written] setting eth0 up\n\
+             <5>[network-manager-written-again] setting eth0 up: made again 40 times, \
+             what it wrote taken back, and held since\n\
+             <6>[network-manager-written] setting eth0 up\n"
+        );
+    }
+
+    /// What started a pass is one word of a closed list, and who, where it
+    /// is known, stands in a field of its own: the uid for a request or a
+    /// profile, the engine for its verdict -- never a sentence.
+    ///
+    /// Verifies: REQ-NET-851. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_pass_s_cause_is_a_word_and_who_started_it_a_field_of_its_own() {
+        let plan = Plan::default();
+        let uplink = atomos_network_plan::InterfaceName::try_from("uplink".to_owned()).unwrap();
+        let placed = Placed {
+            plan: &plan,
+            generation: 7,
+            cause: None,
+        };
+        let fields = placed.fields(None, None);
+        assert_eq!(fields.len(), 1, "the generation alone: {fields:?}");
+        for (cause, said) in [
+            (
+                (Started::Start, By::Nobody),
+                vec![("ATOMOS_CAUSE", "start")],
+            ),
+            (
+                (Started::Outside, By::Nobody),
+                vec![("ATOMOS_CAUSE", "outside")],
+            ),
+            (
+                (Started::Retry, By::Nobody),
+                vec![("ATOMOS_CAUSE", "retry")],
+            ),
+            (
+                (Started::Expiry, By::Nobody),
+                vec![("ATOMOS_CAUSE", "expiry")],
+            ),
+            (
+                (Started::Request, By::Uid(1000)),
+                vec![("ATOMOS_CAUSE", "request"), ("ATOMOS_UID", "1000")],
+            ),
+            (
+                (Started::Profile, By::Uid(0)),
+                vec![("ATOMOS_CAUSE", "profile"), ("ATOMOS_UID", "0")],
+            ),
+            (
+                (Started::Verdict, By::Engine(uplink.clone())),
+                vec![("ATOMOS_CAUSE", "verdict"), ("ATOMOS_ENGINE", "uplink")],
+            ),
+        ] {
+            let placed = Placed {
+                plan: &plan,
+                generation: 7,
+                cause: Some(&cause),
+            };
+            let fields = placed.fields(None, None);
+            let fields: Vec<(&str, &str)> = fields
+                .iter()
+                .map(|(name, value)| (name.word(), value.as_str()))
+                .collect();
+            let mut expected = vec![("ATOMOS_GENERATION", "7")];
+            expected.extend(said);
+            assert_eq!(fields, expected, "{cause:?}");
+        }
+    }
+
+    /// A pass that writes each of `links` up once.
+    fn each_up(links: impl Iterator<Item = String>) -> Pass {
+        Pass {
+            applied: links
+                .map(|name| Action::SetUp {
+                    link: Subject { index: 2, name },
+                    up: true,
+                })
+                .collect(),
+            converged: true,
+            ..Pass::default()
+        }
+    }
+
+    /// What is held of what was written is bounded: at [`WRITES_KEPT`]
+    /// writes it begins again, and a write it no longer holds is said as a
+    /// first, though the kernel's change started its pass.
+    ///
+    /// Verifies: REQ-NET-851. Technique: boundary. Oracle: specification.
+    #[test]
+    fn what_was_written_is_held_so_far_and_then_begun_again() {
+        let plan = Plan::default();
+        let started = (Started::Start, By::Nobody);
+        let outside = (Started::Outside, By::Nobody);
+        let placed = |cause| Placed {
+            plan: &plan,
+            generation: 1,
+            cause: Some(cause),
+        };
+        let mut said = Said::default();
+        let mut journal = Vec::new();
+        let now = Instant::now();
+        let first = each_up((0..WRITES_KEPT - 1).map(|link| format!("a{link}")));
+        said.pass(&first, (now, placed(&started)), &mut journal);
+        let again = each_up(["a0".to_owned()].into_iter());
+        let firsts = |journal: &[u8]| {
+            String::from_utf8(journal.to_vec())
+                .unwrap()
+                .matches("<6>[network-manager-written] setting a0 up\n")
+                .count()
+        };
+        // Held still: made again, it is counted.
+        said.pass(&again, (now, placed(&outside)), &mut journal);
+        assert_eq!(firsts(&journal), 1);
+        // The last it holds, and one past it, which begins it again: a0 is
+        // a first again.
+        said.pass(&eth0_up(1), (now, placed(&outside)), &mut journal);
+        said.pass(
+            &each_up(["b".to_owned()].into_iter()),
+            (now, placed(&outside)),
+            &mut journal,
+        );
+        said.pass(&again, (now, placed(&outside)), &mut journal);
+        assert_eq!(firsts(&journal), 2);
+    }
+
+    /// A conflict on no link, and a radio's finding, are said with no
+    /// link, at `warning`.
+    ///
+    /// Verifies: REQ-NET-851. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_conflict_and_a_finding_of_no_link_are_said_at_warning() {
+        let plan = Plan::default();
+        let cause = (Started::Start, By::Nobody);
+        let placed = Placed {
+            plan: &plan,
+            generation: 1,
+            cause: Some(&cause),
+        };
+        let pass = Pass {
+            conflicts: vec![Conflict::Duplicate(KernelAddress {
+                link: 2,
+                local: "192.0.2.1/24".parse().unwrap(),
+                protocol: 0,
+                failed: true,
+            })],
+            findings: vec![Finding::Radios {
+                kind: rfkill::Kind::All,
+                blocked: true,
+            }],
+            ..Pass::default()
+        };
+        let mut said = Said::default();
+        let mut journal = Vec::new();
+        said.pass(&pass, (Instant::now(), placed), &mut journal);
+        let journal = String::from_utf8(journal).unwrap();
+        let lines: Vec<&str> = journal.lines().collect();
+        assert_eq!(lines.len(), 2, "{journal}");
+        assert!(
+            lines[0].starts_with("<4>[network-manager-conflict] "),
+            "{journal}"
+        );
+        assert!(
+            lines[1].starts_with("<4>[network-manager-finding] "),
             "{journal}"
         );
     }

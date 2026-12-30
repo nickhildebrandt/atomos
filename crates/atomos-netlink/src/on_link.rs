@@ -253,6 +253,7 @@ mod tests {
             (
                 KernelKind::Bridge {
                     vlan_filtering: None,
+                    link_local_learning: None,
                 },
                 false,
             ),

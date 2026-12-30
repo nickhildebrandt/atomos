@@ -16,14 +16,16 @@
 //! the kernel's prefix routes, a CNI's, an administrator's -- is never
 //! touched (research section 4.13, O6).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::os::fd::BorrowedFd;
 
 use atomos_ip_address::Prefix;
 use atomos_netlink::ethtool::Features;
-use atomos_netlink::route::{Congestion, InetSetting, KernelRoute, KernelRule, Observed};
-use atomos_network_plan::{BondMode, Country, MacvlanMode};
+use atomos_netlink::route::{
+    BridgePort, Congestion, InetSetting, KernelRoute, KernelRule, Observed, VlanMembership,
+};
+use atomos_network_plan::{BondMode, Country, MacvlanMode, PortFlag};
 use atomos_syscall::event::PollFlags;
 
 use crate::intended::Offload;
@@ -52,10 +54,14 @@ pub enum Made {
         /// Its id.
         id: u16,
     },
-    /// A bridge.
+    /// A bridge, its ports members of no VLAN as they join it (its default
+    /// port VLAN none): a port carries what its VLANs, written before it
+    /// is up, say, and nothing before.
     Bridge {
         /// Whether its ports filter by VLAN.
         vlan_filtering: bool,
+        /// Whether it learns the source of a link-local frame.
+        link_local_learning: bool,
     },
     /// A dummy link.
     Dummy,
@@ -123,6 +129,47 @@ pub enum Action {
         /// On, or off.
         on: bool,
     },
+    /// A bridge's options set: whether it filters its ports' frames by
+    /// VLAN, and whether it learns the source of a link-local frame (phase
+    /// T3, before its ports are up).
+    Filter {
+        /// The bridge.
+        bridge: Subject,
+        /// Whether it filters by VLAN.
+        vlan_filtering: bool,
+        /// Whether it learns link-local sources.
+        link_local_learning: bool,
+    },
+    /// Flags of a bridge's port written, each it says, once the port is the
+    /// bridge's member and before it is up (phase T3). It has no word for a
+    /// port's spanning-tree state, which is mstpd's alone (decision 0085).
+    Flag {
+        /// The port.
+        link: Subject,
+        /// The flags written.
+        flags: BridgePort,
+    },
+    /// VLANs of a bridge's port -- or of the bridge itself, its `own` --
+    /// each made a member as it says, once the port is the bridge's member
+    /// and before it is up (phase T3).
+    Vlans {
+        /// The port, or the bridge.
+        link: Subject,
+        /// The VLANs, by id, each with how it is to be a member.
+        vlans: BTreeMap<u16, VlanMembership>,
+        /// Whether they are the bridge's own.
+        own: bool,
+    },
+    /// VLANs a bridge's port -- or the bridge itself, its `own` -- is taken
+    /// out of (phase T3, before the VLANs it is to be a member of).
+    Unvlan {
+        /// The port, or the bridge.
+        link: Subject,
+        /// The VLANs, by id.
+        vids: BTreeSet<u16>,
+        /// Whether they are the bridge's own.
+        own: bool,
+    },
     /// The regulatory domain asked to be a country's (phase T3): the
     /// kernel's regulatory core takes it in its own time.
     Country(Country),
@@ -162,6 +209,31 @@ pub enum Action {
 }
 
 impl Action {
+    /// The phase of a transaction the write is of, in its word (research
+    /// section 4.9): `create` (T2), `protect` (T3), `address` (T4), `up`
+    /// (T5) and `route` (T6) as a link comes, `down` and `withdraw` as what
+    /// is on it goes -- the value of a journal entry's `ATOMOS_PHASE`.
+    #[must_use]
+    pub const fn phase(&self) -> &'static str {
+        match self {
+            Self::Create { .. } => "create",
+            Self::Enslave { .. }
+            | Self::Configure { .. }
+            | Self::Offload { .. }
+            | Self::Filter { .. }
+            | Self::Flag { .. }
+            | Self::Vlans { .. }
+            | Self::Unvlan { .. }
+            | Self::Country(_)
+            | Self::Radios { .. } => "protect",
+            Self::AddAddress { .. } => "address",
+            Self::SetUp { up: true, .. } => "up",
+            Self::SetUp { up: false, .. } => "down",
+            Self::AddRoute(..) | Self::ReplaceRoute(..) | Self::AddRule(_) => "route",
+            Self::DeleteRoute(_) | Self::DeleteRule(_) | Self::DeleteAddress { .. } => "withdraw",
+        }
+    }
+
     /// Whether the write takes something away.
     #[must_use]
     pub fn takes_away(&self) -> bool {
@@ -180,6 +252,10 @@ impl Action {
             | Self::AddAddress { link, .. }
             | Self::Configure { link, .. }
             | Self::Offload { link, .. }
+            | Self::Filter { bridge: link, .. }
+            | Self::Flag { link, .. }
+            | Self::Vlans { link, .. }
+            | Self::Unvlan { link, .. }
             | Self::SetUp { link, .. }
             | Self::AddRoute(_, link)
             | Self::ReplaceRoute(_, link)
@@ -221,6 +297,10 @@ impl fmt::Display for Controlled {
 }
 
 impl fmt::Display for Action {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "the words of every write the reconciler makes, one arm a kind of write, in one place"
+    )]
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Create { name, made } => write!(formatter, "making the {made} {name}"),
@@ -253,6 +333,50 @@ impl fmt::Display for Action {
                 link.name,
                 if *on { "on" } else { "off" }
             ),
+            Self::Filter {
+                bridge,
+                vlan_filtering,
+                link_local_learning,
+            } => write!(
+                formatter,
+                "setting the bridge {}'s VLAN filtering {} and its link-local learning {}",
+                bridge.name,
+                if *vlan_filtering { "on" } else { "off" },
+                if *link_local_learning { "on" } else { "off" }
+            ),
+            Self::Flag { link, flags } => {
+                let said: Vec<String> = flagged(flags)
+                    .into_iter()
+                    .map(|(word, value)| format!("{word} {value}"))
+                    .collect();
+                write!(
+                    formatter,
+                    "setting the port {}'s flags {}",
+                    link.name,
+                    said.join(", ")
+                )
+            }
+            Self::Vlans { link, vlans, own } => {
+                let said: Vec<String> = vlans
+                    .iter()
+                    .map(|(vid, membership)| format!("{vid}{}", member_words(*membership)))
+                    .collect();
+                let whose = whose(link, *own);
+                write!(
+                    formatter,
+                    "making {whose} a member of the VLAN {}",
+                    said.join(", ")
+                )
+            }
+            Self::Unvlan { link, vids, own } => {
+                let vids: Vec<String> = vids.iter().map(ToString::to_string).collect();
+                let whose = whose(link, *own);
+                write!(
+                    formatter,
+                    "taking {whose} out of the VLAN {}",
+                    vids.join(", ")
+                )
+            }
             Self::Country(country) => write!(
                 formatter,
                 "asking the kernel for the regulatory domain of {country}"
@@ -305,6 +429,52 @@ impl fmt::Display for Action {
                 )
             }
         }
+    }
+}
+
+/// The flags `flags` says, each by `bridge link`'s word with its value:
+/// `on` or `off`, and the most multicast groups as a number.
+#[must_use]
+pub fn flagged(flags: &BridgePort) -> Vec<(&'static str, String)> {
+    let switched = |on: bool| if on { "on" } else { "off" }.to_owned();
+    [
+        (PortFlag::Learning, flags.learning),
+        (PortFlag::UnicastFlood, flags.unicast_flood),
+        (PortFlag::MulticastFlood, flags.multicast_flood),
+        (PortFlag::BroadcastFlood, flags.broadcast_flood),
+        (PortFlag::Isolated, flags.isolated),
+        (PortFlag::Locked, flags.locked),
+        (PortFlag::Mab, flags.mab),
+        (PortFlag::NeighbourSuppression, flags.neighbour_suppression),
+        (PortFlag::FastLeave, flags.fast_leave),
+    ]
+    .into_iter()
+    .filter_map(|(flag, value)| Some((flag.word(), switched(value?))))
+    .chain(
+        flags
+            .multicast_groups_most
+            .map(|most| ("mcast_max_groups", most.to_string())),
+    )
+    .collect()
+}
+
+/// A bridge's port, or the bridge itself where `own`, in words.
+fn whose(link: &Subject, own: bool) -> String {
+    if own {
+        format!("the bridge {}", link.name)
+    } else {
+        format!("the port {}", link.name)
+    }
+}
+
+/// How a link is a member of a VLAN, in words: as its port VLAN or not,
+/// leaving it tagged or not.
+fn member_words(membership: VlanMembership) -> &'static str {
+    match (membership.pvid, membership.untagged) {
+        (true, true) => " untagged, its port VLAN",
+        (true, false) => ", its port VLAN, leaving it tagged",
+        (false, true) => " untagged, not its port VLAN",
+        (false, false) => " tagged",
     }
 }
 

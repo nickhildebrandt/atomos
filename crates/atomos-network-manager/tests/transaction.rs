@@ -33,7 +33,7 @@ use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{self, Kept, layers};
 use atomos_network_manager::transaction::{
     Advanced, BARRIER, ELEMENTS, HOLD_DOWN, LAST_BARRIER, LAST_ROLLBACK, Layers, Refusal, SERVED,
-    Transactions,
+    Started, Transactions,
 };
 use atomos_syscall::event::PollFlags;
 use proptest::prelude::{prop_assert, prop_oneof, proptest};
@@ -154,6 +154,48 @@ impl Bench {
             .collect()
     }
 }
+
+/// Verifies: REQ-NET-851. Technique: exhaustive. Oracle: specification
+/// (research section 4.12, amended 2026-12-30: `ATOMOS_CAUSE` one word of
+/// a closed list).
+/// Every kind of cause the model knows is started by one word of the
+/// journal's closed list, and that word's kind is the model's again -- but
+/// a hold-down's end, which is a time's, as an expiry is.
+#[test]
+fn every_cause_of_the_model_is_one_word_of_the_journal_s_list() {
+    let words: Vec<(&str, CauseKind)> = CAUSE_KINDS
+        .into_iter()
+        .map(|kind| {
+            let started = Started::looked(kind);
+            (started.word(), started.kind())
+        })
+        .collect();
+    assert_eq!(
+        words,
+        [
+            ("start", CauseKind::Start),
+            ("outside", CauseKind::Kernel),
+            ("retry", CauseKind::Retry),
+            ("verdict", CauseKind::Fact),
+            ("request", CauseKind::Request),
+            ("expiry", CauseKind::Expiry),
+            ("expiry", CauseKind::Expiry),
+        ]
+    );
+    assert_eq!(Started::Profile.word(), "profile");
+    assert_eq!(Started::Profile.kind(), CauseKind::Request);
+}
+
+/// The model's kinds of cause, in their order.
+const CAUSE_KINDS: [CauseKind; 7] = [
+    CauseKind::Start,
+    CauseKind::Kernel,
+    CauseKind::Retry,
+    CauseKind::Fact,
+    CauseKind::Request,
+    CauseKind::Expiry,
+    CauseKind::HoldDown,
+];
 
 #[test]
 fn a_lease_naming_its_own_address_as_router_is_refused_whole() {

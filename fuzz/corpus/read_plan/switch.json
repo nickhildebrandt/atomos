@@ -1,0 +1,91 @@
+{
+  "machine": "sw01",
+  "networks": [
+    {
+      "name": "office",
+      "link": "sw",
+      "addressing": "fixed",
+      "way_out": null,
+      "resolvers": []
+    }
+  ],
+  "links": [
+    {
+      "name": "p1",
+      "kind": "ethernet",
+      "master": "sw"
+    },
+    {
+      "name": "p2",
+      "kind": "ethernet",
+      "master": "sw"
+    },
+    {
+      "name": "p3",
+      "kind": "ethernet",
+      "master": "sw"
+    },
+    {
+      "name": "sw",
+      "kind": {
+        "bridge": {
+          "vlan_filtering": true,
+          "link_local_learning": false,
+          "vlans": {
+            "untagged": 10,
+            "tagged": [
+              20
+            ]
+          },
+          "ports": [
+            {
+              "link": "p1",
+              "vlans": {
+                "untagged": 10,
+                "tagged": [
+                  20,
+                  30
+                ]
+              },
+              "on": [
+                "learning",
+                "unicast_flood",
+                "multicast_flood",
+                "broadcast_flood",
+                "isolated"
+              ],
+              "multicast_groups_most": 0
+            },
+            {
+              "link": "p2",
+              "vlans": {
+                "untagged": 20,
+                "tagged": []
+              },
+              "on": [
+                "learning",
+                "locked",
+                "mab"
+              ],
+              "multicast_groups_most": 64
+            }
+          ]
+        }
+      },
+      "master": null
+    }
+  ],
+  "addresses": [
+    {
+      "link": "sw",
+      "local": "192.168.30.1/24"
+    }
+  ],
+  "routes": [],
+  "rules": [],
+  "sessions": [],
+  "wlans": [],
+  "vrrp": [],
+  "vetoes": [],
+  "country": null
+}

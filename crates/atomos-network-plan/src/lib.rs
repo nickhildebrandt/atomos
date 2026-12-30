@@ -44,6 +44,7 @@
 pub const PLACE: &str = "/etc/atomos/network-plan.json";
 
 mod authentication;
+mod bridge;
 mod cards;
 mod entities;
 mod file;
@@ -54,6 +55,7 @@ mod stack;
 mod tunnels;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
+pub use bridge::{Port, PortFlag, Vlans};
 pub use cards::{Card, DevicePath, HardwareAddress, Unidentified};
 pub use entities::{
     Address, Addressing, BondMode, EnforcementElement, Link, LinkKind, MacvlanMode, Network, Peer,

@@ -37,7 +37,7 @@ fn the_program_takes_no_other_argument() {
     assert_eq!(out.status.code(), Some(2), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-network-manager: it takes no argument but engine and --version, and was given run\n"
+        "<3>[network-manager-start-refused] it takes no argument but engine and --version, and was given run\n"
     );
 }
 
@@ -66,7 +66,7 @@ fn the_program_serves_the_plan_the_image_holds_and_says_where_it_is_not() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<3>atomos-network-manager: the network plan /etc/atomos/network-plan.json cannot be \
+        "<3>[network-manager-plan-unread] the network plan /etc/atomos/network-plan.json cannot be \
          read: No such file or directory (os error 2)\n"
     );
 }
@@ -118,10 +118,10 @@ fn a_hand_over_it_cannot_take_is_said_and_it_serves_on() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     assert_eq!(
         String::from_utf8_lossy(&out.stderr),
-        "<4>atomos-network-manager: what systemd handed it could not be taken, and what it \
+        "<4>[network-manager-start-refused] what systemd handed it could not be taken, and what it \
          keeps is not known: the descriptors systemd handed in could not be taken: descriptor 3 \
          is not open\n\
-         <3>atomos-network-manager: the network plan /etc/atomos/network-plan.json cannot be \
+         <3>[network-manager-plan-unread] the network plan /etc/atomos/network-plan.json cannot be \
          read: No such file or directory (os error 2)\n"
     );
 }
