@@ -345,31 +345,24 @@ pub const FONT_ORDER: &str = "/etc/fonts/conf.d/59-atomos-desktop.conf";
 /// serves and its first frame is on every monitor.
 const UNITS: &str = "atomos-desktop";
 
-/// The descriptors the compositor opens of its own, beside those its
-/// clients have it hold: its listening socket and its lock, the event
-/// loop's, the devices logind hands it, its bus, the shell's processes and
-/// Mesa's -- systemd's own soft limit for a service, which is what the
-/// compositor ran within before its clients' descriptors were counted.
-const COMPOSITOR_OWN_FILES: usize = 1024;
-
-/// How many files the compositor may hold open, soft and hard alike: every
-/// descriptor its clients may have it hold at once
-/// (`atomos_wayland::quota::HELD_DESCRIPTORS`: each of its
-/// `CONNECTIONS` at its bound of `DESCRIPTORS` kept, its own two and what
+/// How many files the compositor may hold open, soft and hard alike, as
+/// its unit says it: `atomos_wayland::quota::DESCRIPTOR_LIMIT` -- every
+/// descriptor its clients may have it hold at once, each of its
+/// `CONNECTIONS` at its bound of `DESCRIPTORS` kept, its own three and what
 /// waits to be sent it with one event's past that bound, one read's
-/// installed before it is counted, and every security context's), and its
-/// own besides. Derived here and nowhere else, so that the clients' bounds and
-/// the compositor's own never exceed it: no client can fill its table by
-/// any road the bounds close and keep another's descriptor from arriving --
-/// the descriptors a client sends beside messages that take none among
-/// them, which wait counted against its bound (roadmap M22.5, closing the
-/// porting record's D-1).
+/// installed before it is counted, and every security context's, and its
+/// own besides --, derived there and nowhere else, so that the clients'
+/// bounds and the compositor's own never exceed it: no client can fill its
+/// table by any road the bounds close and keep another's descriptor from
+/// arriving (roadmap M22.5, closing the porting record's D-1). The test
+/// that holds the compositor at every bound at once runs it under the same
+/// number (`atomos-wayland`'s `descriptors_full`).
 #[expect(
     clippy::cast_possible_truncation,
     reason = "held to u32's range by the assertion before it, which the constant's evaluation runs"
 )]
 const COMPOSITOR_FILES: u32 = {
-    let files = atomos_wayland::quota::HELD_DESCRIPTORS + COMPOSITOR_OWN_FILES;
+    let files = atomos_wayland::quota::DESCRIPTOR_LIMIT;
     // systemd reads a limit as a 32-bit number: a count past it fails the
     // build, never the machine.
     assert!(files <= u32::MAX as usize, "a limit systemd can read");
