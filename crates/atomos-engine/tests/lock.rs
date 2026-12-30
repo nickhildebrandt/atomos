@@ -15,6 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use atomos_composition::identifiers::Kept;
+use atomos_composition::realise::Identifiers;
 use atomos_engine::index::Catalogue;
 use atomos_engine::lock::{self, Error, Lock, Locking, Malformed, Mode, Pinned};
 use atomos_engine::manifest::Archive;
@@ -26,6 +28,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::build::SNAPSHOT_ASKED;
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_objects::Name;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
@@ -321,57 +324,127 @@ fn the_repository_s_lock_list_reads_and_its_former_state_is_refused() {
     );
 }
 
-/// Verifies: REQ-PERM-185. Technique: partition. Oracle: specification.
+/// The identifiers kept of the accounts `accounts` (name, uid, gid) and
+/// the groups alone `groups` (name, gid).
+fn kept(accounts: &[(&str, u32, u32)], groups: &[(&str, u32)]) -> Kept {
+    let name = |text: &str| Name::read(text).expect("a name");
+    let mut kept = Kept::default();
+    for &(account, uid, gid) in accounts {
+        kept = kept
+            .account(name(account), Identifiers { uid, gid })
+            .expect("kept once");
+    }
+    for &(group, gid) in groups {
+        kept = kept.group(name(group), gid).expect("kept once");
+    }
+    kept
+}
+
+/// Verifies: REQ-PERM-185, REQ-RESOURCE-60. Technique: partition. Oracle:
+/// specification.
 #[test]
-fn the_id_each_declared_account_was_given_is_kept_by_image_and_read_back_as_it_was() {
-    // A line an account, after every package, by image and name: what a
-    // later build of the image holds the ids it gives to.
+fn the_identifiers_each_declared_account_and_group_was_given_are_kept_by_image_and_read_back() {
+    // A line an account or a group, after every package, by image and
+    // name: what a later build of the image gives the same names again.
     let mut lock = office();
     lock.keep_ids(
         "gw",
-        BTreeMap::from([("nick".to_owned(), 47_091), ("ada".to_owned(), 36_398)]),
+        kept(
+            &[("nick", 47_091, 47_091), ("ada", 36_398, 36_398)],
+            &[("scanners", 612)],
+        ),
     );
-    lock.keep_ids("nas", BTreeMap::from([("backup".to_owned(), 512)]));
+    lock.keep_ids("nas", kept(&[("backup", 512, 513)], &[]));
     let text = lock.text();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(
-        lines[lines.len() - 3..],
+        lines[lines.len() - 4..],
         [
-            "account gw ada 36398",
-            "account gw nick 47091",
-            "account nas backup 512"
+            "account gw ada 36398 36398",
+            "account gw nick 47091 47091",
+            "group gw scanners 612",
+            "account nas backup 512 513"
         ],
         "{text}"
     );
     assert_eq!(lock::read(&text), Ok(lock.clone()));
-    assert_eq!(lock.ids_of("gw").get("ada"), Some(&36_398));
+    assert_eq!(
+        lock.ids_of("gw")
+            .accounts()
+            .get(&Name::read("ada").expect("a name")),
+        Some(&Identifiers {
+            uid: 36_398,
+            gid: 36_398
+        })
+    );
     assert!(lock.ids_of("router").is_empty());
-    // Kept again, an image keeps what it gives now: an account no longer
-    // declared goes, and an image of none has no line.
-    lock.keep_ids("gw", BTreeMap::from([("ada".to_owned(), 36_398)]));
-    lock.keep_ids("nas", BTreeMap::new());
-    let kept = lock.text();
-    assert!(kept.ends_with(" nas\naccount gw ada 36398\n"), "{kept}");
-    // Out of its order, twice, before a package, or no number: refused.
+    // Kept again, an image keeps what the build hands it -- which holds
+    // what it kept, an account no longer declared among it
+    // (`build::accounts`) -- and an image of none has no line.
+    lock.keep_ids("gw", kept(&[("ada", 36_398, 36_398)], &[]));
+    lock.keep_ids("nas", Kept::default());
+    let again = lock.text();
+    assert!(
+        again.ends_with(" nas\naccount gw ada 36398 36398\n"),
+        "{again}"
+    );
+    // Out of its order, twice, before a package, no number, no name, or a
+    // number kept for two names: refused.
     let count = lines.len();
     let swapped = changed(
-        &changed(&text, count - 2, Some(lines[count - 2])),
-        count - 1,
-        Some(lines[count - 3]),
+        &changed(&text, count - 3, Some(lines[count - 3])),
+        count - 2,
+        Some(lines[count - 4]),
     );
     assert_eq!(
         lock::read(&swapped),
-        Err(Error::Unordered { line: count - 2 })
+        Err(Error::Unordered { line: count - 3 })
     );
-    let twice = changed(&text, count - 1, Some(lines[count - 3]));
+    let twice = changed(&text, count - 2, Some(lines[count - 4]));
     assert!(matches!(lock::read(&twice), Err(Error::Unordered { .. })));
-    let unnumbered = changed(&text, count, Some("account nas backup five"));
-    assert_eq!(
-        lock::read(&unnumbered),
-        Err(Error::Malformed {
-            line: count,
-            why: Malformed::Number
-        })
+    for (line, why) in [
+        ("account nas backup five 513", Malformed::Number),
+        ("account nas backup 512 five", Malformed::Number),
+        ("group gw scanners five", Malformed::Number),
+        ("account nas Backup! 512 513", Malformed::Account),
+        ("group gw Scanners! 612", Malformed::Account),
+        ("account nas backup 512", Malformed::Unknown),
+    ] {
+        assert_eq!(
+            lock::read(&changed(&text, count, Some(line))),
+            Err(Error::Malformed { line: count, why }),
+            "{line}"
+        );
+    }
+    let doubled = changed(
+        &text,
+        count - 3,
+        Some("account gw ada 36398 36398\naccount gw bob 36398 1"),
+    );
+    assert!(
+        matches!(
+            lock::read(&doubled),
+            Err(Error::Malformed {
+                why: Malformed::Doubled,
+                ..
+            })
+        ),
+        "{doubled}"
+    );
+    let doubled = changed(
+        &text,
+        count - 1,
+        Some("group gw scanners 612\ngroup gw tape 612"),
+    );
+    assert!(
+        matches!(
+            lock::read(&doubled),
+            Err(Error::Malformed {
+                why: Malformed::Doubled,
+                ..
+            })
+        ),
+        "{doubled}"
     );
 }
 

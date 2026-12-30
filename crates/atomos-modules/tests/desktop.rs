@@ -11,6 +11,8 @@
 
 mod common;
 
+use std::collections::BTreeSet;
+
 use common::build;
 use common::files::text;
 use common::sandboxes::Recording;
@@ -307,7 +309,9 @@ fn a_desktop_session_opens_at_boot_for_its_person_with_the_compositor_under_the_
 
     let image = build(&desktop(""), &Recording::default());
     let unit = text(&image, "/etc/systemd/system/atomos-desktop.service");
-    let uid = atomos_modules::account::uid(&image, "ada").expect("ada's account");
+    let uid = atomos_modules::account::uid(&image, "ada")
+        .expect("the databases read")
+        .expect("ada's account");
     for line in [
         "Description=The atomos Desktop, ada's session\n",
         "User=ada\n",
@@ -1223,7 +1227,8 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
         .find(|step| step.summary == "Open ada's session of the atomos Desktop at boot")
         .expect("the session's step");
     // After every install, with the account's bound: each reads the account
-    // database, which the account's step writes once the installs are done.
+    // database, which the accounts' composer writes once the installs are
+    // done.
     let summaries: Vec<&str> = steps.iter().map(|step| step.summary.as_str()).collect();
     assert_eq!(
         summaries[summaries.len() - 2..],
@@ -1249,8 +1254,8 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
         .expect_err("no account");
     assert_eq!(
         atomos_error::said(&refused),
-        "desktop: a session for \"ada\", and the image has no such account: the account is \
-         made before its session"
+        "desktop: a session for \"ada\", and the image has no such account: the accounts' \
+         composer makes it before its session"
     );
     assert!(!image.exists("/etc/systemd/system/atomos-desktop.service"));
 }
@@ -1318,7 +1323,9 @@ fn a_desktop_session_lays_the_scan_service_where_the_machine_runs_it() {
         let image = build(&source, &sandbox);
         let laid = atomos_config::schema::desktop::scans(&common::alone(&source));
         assert_eq!(
-            atomos_modules::account::uid(&image, SCAN_SERVICE).is_some(),
+            atomos_modules::account::uid(&image, SCAN_SERVICE)
+                .expect("the databases read")
+                .is_some(),
             laid
         );
         assert_eq!(
@@ -1328,6 +1335,74 @@ fn a_desktop_session_lays_the_scan_service_where_the_machine_runs_it() {
         assert_eq!(
             image.exists("/etc/systemd/system/atomos-scand.socket"),
             laid
+        );
+    }
+}
+
+/// The names of the accounts the desktop's legacy part declares for
+/// `config`.
+fn desktop_accounts(config: &atomos_config::schema::Config) -> BTreeSet<String> {
+    common::accounts::declared_accounts(&atomos_modules::desktop::Desktop, config)
+        .into_iter()
+        .map(|(name, _)| name)
+        .collect()
+}
+
+/// The accounts of the services whose steps of `steps` run as one of their
+/// own, by the part each step lays: the drawing unit's, the grant of
+/// realtime scheduling's, the scan service's, the login screen's and the
+/// search feed's.
+fn accounts_of_steps(steps: &[atomos_modulekit::step::Step]) -> BTreeSet<String> {
+    steps
+        .iter()
+        .filter_map(|step| match step.inputs.get("part").map(String::as_str) {
+            Some("drawing") => Some(atomos_config::accounts::DRAWING.name),
+            Some("realtime") => Some(atomos_config::accounts::REALTIME.name),
+            Some("scans") => Some(atomos_config::accounts::SCANNER.name),
+            Some("greeter") => Some(atomos_config::accounts::GREETER.name),
+            Some("search") => Some(atomos_config::accounts::SEARCH_FEED.name),
+            _ => None,
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Requirement: the desktop module declares the account of each service
+/// of its own that runs as one -- the drawing unit's, and the grant of
+/// realtime scheduling's, the scan service's, the login screen's and the
+/// search feed's where the Desktop root takes their program -- exactly
+/// where it plans the step that lays the service, and none on a machine
+/// without a desktop; and the build makes each, a service's account with
+/// no home and no way in (roadmap M3.207). Technique: equivalence
+/// partitioning -- a desktop of every application, one of the session
+/// alone, and a machine without one. Oracle: the steps the module plans
+/// for the same configuration, by the part each lays.
+#[test]
+fn the_desktop_declares_its_services_accounts_where_it_plans_their_steps() {
+    use atomos_modulekit::module::Legacy as _;
+
+    for source in [desktop(""), choosing("  applications: []\n"), String::new()] {
+        let config = common::alone(&source);
+        let steps = atomos_modules::desktop::Desktop
+            .steps(&config, &atomos_modulekit::material::Generated::default())
+            .expect("its steps");
+        let declared = desktop_accounts(&config);
+        assert_eq!(declared, accounts_of_steps(&steps), "{source}");
+        assert_eq!(
+            declared.contains(atomos_config::accounts::DRAWING.name),
+            !source.is_empty(),
+            "{source}"
+        );
+    }
+    let image = build(&desktop(""), &Recording::default());
+    let passwd = text(&image, "/etc/passwd");
+    for name in desktop_accounts(&common::alone(&desktop(""))) {
+        assert!(
+            passwd
+                .lines()
+                .any(|line| line.starts_with(&format!("{name}:"))
+                    && line.ends_with(":/nonexistent:/usr/sbin/nologin")),
+            "{name} in {passwd}"
         );
     }
 }
@@ -1969,9 +2044,8 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
     // both ways -- the ones taken (`applications`) and the ones left out
     // (`without`) -- which build the same image (a metamorphic relation).
     // Oracle: the table's `desktop_of` of the row, and each program's
-    // identifier and packages as its manifest declares them.
-    use std::collections::BTreeSet;
-
+    // identifier and packages as its manifest declares them; and the
+    // accounts it declares, the steps it plans (roadmap M3.207).
     use atomos_modulekit::module::Legacy as _;
 
     let every = atomos_programs::applications();
@@ -2036,15 +2110,19 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
         assert_eq!(under("usr/share/dbus-1/services/"), buses, "{row:?}");
         // What the session's own step installs: the alarm step's and the
         // media module's packages may name one of an application's too.
+        let config = common::alone(&choosing(&format!(
+            "  applications: {}\n",
+            as_a_list(&chosen)
+        )));
         let steps = atomos_modules::desktop::Desktop
-            .steps(
-                &common::alone(&choosing(&format!(
-                    "  applications: {}\n",
-                    as_a_list(&chosen)
-                ))),
-                &atomos_modulekit::material::Generated::default(),
-            )
+            .steps(&config, &atomos_modulekit::material::Generated::default())
             .expect("its steps");
+        // The accounts it declares: those its steps' services run as.
+        assert_eq!(
+            desktop_accounts(&config),
+            accounts_of_steps(&steps),
+            "{row:?}"
+        );
         let asked: BTreeSet<&str> = steps
             .iter()
             .find(|step| step.inputs.contains_key("programs"))

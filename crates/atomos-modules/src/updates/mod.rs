@@ -16,12 +16,13 @@
 //!   what an update does to them by (decision 0097) -- the floor the
 //!   configuration alone holds the machine to, which the hardware's reader
 //!   holds it to at every start (Q-513, decision 0099), is the image's
-//!   own, which `identity` writes into every image -- the account its
-//!   receiver runs as, `atomos-receive`, the keyring's table that gives
-//!   the receiver the key its project made for the machine, the packages
-//!   it needs, the units that run it (`units`) through the unit module,
-//!   and the udev rules that link the slots; the build puts the program
-//!   beside them. An administrator's `atomos publish`
+//!   own, which `identity` writes into every image -- the keyring's table
+//!   that gives the receiver the key its project made for the machine, the
+//!   packages it needs, the units that run it (`units`) through the unit
+//!   module, and the udev rules that link the slots; it declares the
+//!   account its receiver runs as, `atomos-receive`, which the accounts'
+//!   composer makes; the build puts the program beside them. An
+//!   administrator's `atomos publish`
 //!   reaches the receiver over mutual TLS, with a certificate their key
 //!   issued for this machine's principal and no other; the receiver hands
 //!   the connection to the free slot's socket, and systemd starts that
@@ -58,12 +59,13 @@ use std::fmt::Write as _;
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, NETWORKS, NETWORKS_ACCOUNT, ON_TRIAL,
-    PROGRAM, Published, QUORUM_ACCOUNT, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL,
-    SLOT_RULES, TRIAL_GENERATOR, TRIAL_WINDOW, receiver_table,
+    ADMINISTRATORS, BRAKE, BRAKE_KEEP_TIMER, ENTRIES, FLOOR, NETWORKS, ON_TRIAL, PROGRAM,
+    Published, RECEIVER, RECEIVER_KEY, RECOVERY, RESCUED_ON_TRIAL, SLOT_RULES, TRIAL_GENERATOR,
+    TRIAL_WINDOW, receiver_table,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
@@ -74,7 +76,7 @@ use atomos_modulekit::step::Step;
 use atomos_program_manifest::facts::SLOT_LINKS;
 use atomos_update::settings::{FILE as SETTINGS, Settings};
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, Carried, DIRECTORY, Failed, First, Timer};
 use crate::systemfile::{self, SystemFile};
@@ -270,30 +272,39 @@ impl Legacy for Updates {
                 .with("recovery", format!("{}\n", recovery.key))
                 .writes(Place::path(RECOVERY));
         }
-        // The receiver's account and its key, where its vault gives it one
-        // and versions are pushed, not taken by stick alone (decision 0098).
+        // The receiver's key, where its vault gives it one and versions are
+        // pushed, not taken by stick alone (decision 0098).
         if config.receives_pushes() {
             step = step
                 .with("receiver", receiver_entry(&config.name.value))
                 .writes(Place::path(receiver_table()));
-            // On a server of a site's cluster, the account its restart's
-            // admission and its rejoin ask etcd as (roadmap M5.244).
-            if config.cluster.is_some() {
-                step = step.with("quorum", QUORUM_ACCOUNT);
-            }
-        }
-        // The account the check of the version's own networks runs as,
-        // made with the others, where the check is written.
-        let checked = published.and_then(|_| networks_step(config));
-        if checked.is_some() {
-            step = step.with(CHECKER, NETWORKS_ACCOUNT);
         }
         let mut steps = vec![Failed::carried(step, config)];
         if let Some(published) = published {
             steps.push(units_step(config, published));
-            steps.extend(checked);
+            steps.extend(networks_checked(config));
         }
         Ok(steps)
+    }
+
+    /// The updater's accounts, each on the condition its units are written
+    /// on: the receiver's, where versions are pushed and its vault gives it
+    /// its key ([`Config::receives_pushes`]); on a server of a site's
+    /// cluster among those, the account its restart's admission and its
+    /// rejoin ask etcd as ([`quorum_asked`], roadmap M5.244); and the
+    /// account the check of the version's own networks runs as, where the
+    /// check is written ([`networks_checked`], roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if config.receives_pushes() {
+            account::service(out, &atomos_config::accounts::UPDATE_RECEIVER)?;
+        }
+        if quorum_asked(config).is_some() {
+            account::service(out, &atomos_config::accounts::UPDATE_QUORUM)?;
+        }
+        if networks_checked(config).is_some() {
+            account::service(out, &atomos_config::accounts::UPDATE_NETWORKS)?;
+        }
+        Ok(())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -367,23 +378,7 @@ impl Legacy for Updates {
             _ => Vec::new(),
         };
         if let Some(entry) = step.inputs.get("receiver") {
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::UPDATE_RECEIVER),
-            )?;
             give_the_key(build.image, entry)?;
-        }
-        if step.inputs.contains_key("quorum") {
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::UPDATE_QUORUM),
-            )?;
-        }
-        if step.inputs.contains_key(CHECKER) {
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::UPDATE_NETWORKS),
-            )?;
         }
         for (path, contents, because) in published.into_iter().chain(recovery) {
             systemfile::install(
@@ -404,10 +399,16 @@ impl Legacy for Updates {
 /// `<network>:<uuid>`, apart by commas.
 const CHECKED: &str = "networks";
 
-/// The input of the module's first step, which makes its accounts, where
-/// the check of the version's own networks is written: the account it runs
-/// as ([`NETWORKS_ACCOUNT`]).
-const CHECKER: &str = "checker";
+/// The step that writes the check of the version's own networks, where the
+/// machine takes updates ([`networks_step`]): the one condition of the step
+/// and of the account the check runs as
+/// ([`atomos_config::schema::update::NETWORKS_ACCOUNT`]).
+fn networks_checked(config: &Config) -> Option<Step> {
+    config
+        .published
+        .as_ref()
+        .and_then(|_| networks_step(config))
+}
 
 /// The step that writes the check of the version's own networks
 /// (REQ-UPDATE-247): each administration and update network the machine
@@ -475,6 +476,15 @@ const CLUSTER: &str = "cluster";
 /// 0160).
 const KEPT: &str = "evidence";
 
+/// The cluster whose quorum a restart of this machine is admitted by: a
+/// server of a site's cluster that versions are pushed to (roadmap
+/// M5.244). The one condition of the admission's and the rejoin's units
+/// and of the account they ask etcd as
+/// ([`atomos_config::schema::update::QUORUM_ACCOUNT`]).
+fn quorum_asked(config: &Config) -> Option<&atomos_config::project::Cluster> {
+    config.cluster.as_ref().filter(|_| config.receives_pushes())
+}
+
 /// The step that writes the updater's units (decisions 0067 and 0098), with
 /// the udev rules that link the slots, the drop-ins laid over units on a
 /// counted boot and the generator that lays them, for a machine an
@@ -482,7 +492,7 @@ const KEPT: &str = "evidence";
 fn units_step(config: &Config, published: &Published) -> Step {
     let pushed = config.receives_pushes();
     let settable = atomos_config::schema::time::settable(config);
-    let cluster = config.cluster.as_ref().filter(|_| pushed);
+    let cluster = quorum_asked(config);
     let kept = config.retention.security_evidence.days;
     let mut step = Failed::carried(
         Step::new(

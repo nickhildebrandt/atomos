@@ -16,17 +16,22 @@ keyboard	Set keyboard layout: us
 keyring	Install the libraries atomos-keyring links
 networks	Install NetworkManager to manage the interfaces
 ssh	Install OpenSSH server
+account	Realise the 1 resource(s) account declares
+backup	Realise the 4 resource(s) backup declares
 hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
+ingress	Realise the 1 resource(s) ingress declares
 journal	Configure the journal: on the pool projects, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+time	Realise the 2 resource(s) time declares
+time	Lay the place the clock's last known time is kept, the synchronising account's
+users	Realise the 1 resource(s) users declares
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 networks	Observe servers for a device that reaches this machine directly
 ssh	Allow SSH login: lena
 storage	Create and import the pools projects and mount /srv/projects, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
-users	Create user account: lena
 users	Authorize SSH keys for lena: 1 key
 layers	Place the base and the workload in slices, PID 1 beside the base
 openssl	Hold every program's TLS to the cryptography standard

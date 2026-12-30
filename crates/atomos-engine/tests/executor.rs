@@ -112,7 +112,8 @@ struct Faces {
     reversed: bool,
     reviewed: Reviewed,
     besides: Vec<Resource>,
-    legacy: bool,
+    /// The path its one legacy step writes, where it plans one.
+    legacy: Option<&'static str>,
 }
 
 impl Faces {
@@ -121,7 +122,7 @@ impl Faces {
             reversed: false,
             reviewed: Reviewed::Unreviewed,
             besides: Vec::new(),
-            legacy: false,
+            legacy: None,
         }
     }
 }
@@ -149,7 +150,7 @@ impl Module for Faces {
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
-        self.legacy.then_some(self)
+        self.legacy.map(|_| self as &dyn Legacy)
     }
 }
 
@@ -159,11 +160,15 @@ impl Legacy for Faces {
         _: &atomos_config::schema::Config,
         _: &atomos_modulekit::material::Generated,
     ) -> Result<Vec<Step>, ModuleError> {
-        Ok(vec![
-            Step::new(FACES, "write the order by hand", Limit::minutes(1))
-                .reads_nothing()
-                .writes(Place::path(ORDER)),
-        ])
+        Ok(self
+            .legacy
+            .map(|written| {
+                Step::new(FACES, "write by hand", Limit::minutes(1))
+                    .reads_nothing()
+                    .writes(Place::path(written))
+            })
+            .into_iter()
+            .collect())
     }
 
     fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), ModuleError> {
@@ -763,29 +768,46 @@ fn a_path_a_declaring_and_a_legacy_module_both_write_is_refused_naming_both() {
     assert!(why.contains(ORDER), "{why}");
 }
 
-/// Verifies: REQ-RESOURCE-42. Technique: partition -- a module that
-/// declares and plans legacy steps, one that declares a kind no realiser
+/// Verifies: REQ-RESOURCE-42, REQ-RESOURCE-88. Technique: partition -- a
+/// module whose legacy step writes a path its declared action writes, one
+/// whose legacy step writes another, one that declares a kind no realiser
 /// makes, and one that declares a file of a form its kind's realiser does
-/// not make. Oracle: the M3.137 ratchet and roadmap M15.79 (a module is
-/// realised by its declarations or its legacy steps, never by both) and
-/// decision 0275 point 1 (each kind's realisation): each is refused at the
-/// plan, before anything is built, naming the module and the resource.
+/// not make. Oracle: the coordinator's ruling (a) of 2026-12-30 on M3.207
+/// (a module may declare part of its work, and its two halves never write
+/// one place) and decision 0275 point 1 (each kind's realisation): each
+/// refusal at the plan, before anything is built, naming the module, the
+/// step and the place or the resource; the module of two halves apart
+/// planned.
 #[test]
-fn a_twofold_module_and_a_resource_no_realiser_makes_are_refused_at_the_plan() {
-    let twofold = registry_of_modules(vec![Box::new(Faces {
-        legacy: true,
+fn two_halves_that_write_one_place_and_a_resource_no_realiser_makes_are_refused_at_the_plan() {
+    let overlapping = registry_of_modules(vec![Box::new(Faces {
+        legacy: Some(ORDER),
         ..Faces::new()
     })]);
-    assert_eq!(
-        face_plan(&twofold, None)
-            .map(|_| ())
-            .map_err(|error| atomos_error::said(&error)),
-        Err(
-            "planning: faces declares resources and plans legacy steps besides: a module is \
-             realised by its declarations or by its legacy steps, never by both"
-                .to_owned()
-        )
+    let why = face_plan(&overlapping, None)
+        .map(|_| ())
+        .map_err(|error| atomos_error::said(&error))
+        .expect_err("refused");
+    assert!(
+        why.starts_with(
+            "planning: faces's declared action and its step \"write by hand\" both write "
+        ) && why.contains("56-test-faces.conf")
+            && why.ends_with("the two halves of a module never write one place"),
+        "{why}"
     );
+    let apart = registry_of_modules(vec![Box::new(Faces {
+        legacy: Some("/etc/fonts/conf.d/57-by-hand.conf"),
+        ..Faces::new()
+    })]);
+    let planned = face_plan(&apart, Some(&face_pin(FACE)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut halves: Vec<_> = planned
+        .steps
+        .iter()
+        .map(|step| (step.module, step.step.is_declared()))
+        .collect();
+    halves.sort();
+    assert_eq!(halves, [(FACES, false), (FACES, true)], "both halves");
     let sysctl = Resource::Sysctl(atomos_composition::resource::Sysctl {
         key: atomos_objects::SysctlKey::read("net.ipv4.ip_forward")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
@@ -840,31 +862,14 @@ fn refusal_of(modules: Vec<Box<dyn Module>>) -> String {
         .expect_err("refused")
 }
 
-/// Verifies: REQ-RESOURCE-42. Technique: partition -- a legacy module
-/// that declares what a less module declares alike, a download's name
+/// Verifies: REQ-RESOURCE-42. Technique: partition -- a download's name
 /// declared at two addresses, a name a legacy step wants and a module
-/// declares, and a file of a download no module declares. Oracle: roadmap
-/// M15.79 (a module is realised by its declarations or its legacy steps,
-/// never by both) and the lock list's one name, one file (Q-307): each is
-/// refused at the plan, naming the module and the download, rather than
-/// laying another file's bytes or failing at the run.
+/// declares, and a file of a download no module declares. Oracle: the lock
+/// list's one name, one file (Q-307): each is refused at the plan, naming
+/// the module and the download, rather than laying another file's bytes or
+/// failing at the run.
 #[test]
-fn a_twofold_module_and_a_download_s_name_of_two_files_are_refused_at_the_plan() {
-    assert_eq!(
-        refusal_of(vec![
-            Box::new(Declaring {
-                id: ACCENTS,
-                resources: face_resources(),
-            }),
-            Box::new(Faces {
-                legacy: true,
-                ..Faces::new()
-            }),
-        ]),
-        "planning: faces declares resources and plans legacy steps besides: a module is \
-         realised by its declarations or by its legacy steps, never by both",
-        "the resources are the action of accents, the less"
-    );
+fn a_download_s_name_of_two_files_is_refused_at_the_plan() {
     let elsewhere = Resource::Download(Download {
         name: vocabulary_name("test-face"),
         url: HttpsUrl::read("https://example.org/Other.ttf")

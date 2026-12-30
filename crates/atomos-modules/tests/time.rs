@@ -392,9 +392,21 @@ fn the_step_says_what_it_serves() {
         let registry = atomos_modules::registry().expect("it registers");
         let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
+        // Its install, its place of the clock's last known time, laid once
+        // the accounts' composer made the synchronising account, and its
+        // declared accounts' action.
         let steps = plan::steps_of(&plan, atomos_modules::time::ID);
-        assert_eq!(steps.len(), 1);
-        assert_eq!(steps[0].step.summary, expected);
+        assert_eq!(steps.len(), 3);
+        assert!(
+            steps.iter().any(|planned| planned.step.summary == expected),
+            "{steps:?}"
+        );
+        assert!(
+            steps.iter().any(|planned| planned.step.summary
+                == "Lay the place the clock's last known time is kept, the synchronising \
+                        account's"),
+            "{steps:?}"
+        );
     }
 }
 
@@ -673,7 +685,9 @@ fn the_clock_starts_no_earlier_than_the_image_s_date_and_keeps_the_last_time_it_
             .expect("the place");
         assert_eq!(saved.content, Content::Directory);
         assert_eq!(saved.mode, 0o755);
-        let uid = atomos_modules::account::uid(&image, ACCOUNT).expect("the account");
+        let uid = atomos_modules::account::uid(&image, ACCOUNT)
+            .expect("the databases read")
+            .expect("the account");
         assert_eq!(saved.owner.uid, uid);
         let synchronising = text(&image, &unit(SYNCHRONISER_UNIT));
         assert!(

@@ -39,7 +39,7 @@
 //!   and one silent for ten -- stopped by a signal, or caught in a loop --
 //!   is killed and started again.
 //! - **Each program its own account** (CONTRIBUTING §12b). The compositor
-//!   runs as `atomos-kiosk-screen`, which this module makes; the program
+//!   runs as `atomos-kiosk-screen`, which this module declares; the program
 //!   as the account the block names, the first of a PID namespace of its
 //!   own: it sees no process but its own, and has neither the right nor a
 //!   number to signal the compositor by. The login session is the
@@ -93,6 +93,7 @@ use atomos_config::schema::kiosk::{Display, Listed, PROGRAM_UNIT, SCREEN_ACCOUNT
 use atomos_config::schema::{Config, at};
 use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
@@ -103,7 +104,7 @@ use atomos_program_manifest::{
     User, Variable, WAYLAND_DISPLAY,
 };
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service, Stage};
 use crate::systemfile::{self, SystemFile};
@@ -239,9 +240,9 @@ impl Module for Kiosk {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        // After the accounts, beside which the compositor's own is made, and
-        // the conventions it writes through.
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        // After the account module, whose constructor declares the
+        // compositor's own, and the conventions it writes through.
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     fn same_machine(&self) -> &'static [ModuleId] {
@@ -266,7 +267,9 @@ impl Legacy for Kiosk {
         let graphics = atomos_config::schema::hardware::chosen(&config.hardware)
             .into_iter()
             .any(atomos_config::schema::hardware::Hardware::is_graphics);
-        let display = kiosk.shown_on();
+        let Some(display) = shown_on(config) else {
+            return Ok(Vec::new());
+        };
         let packages = installed(display, kiosk.url.is_some());
         let (shows, declared, summary) = match (&kiosk.url, &kiosk.command) {
             (Some(url), _) => (
@@ -337,16 +340,6 @@ impl Legacy for Kiosk {
         } else {
             apt::installing(step, packages.iter().copied())
         };
-        // A graphical kiosk's compositor runs as a service account of its
-        // own, made here: the four account files read to choose its ids,
-        // and written with its lines.
-        let step = if display == Display::Graphical {
-            account::DATABASES.iter().fold(step, |step, file| {
-                step.reads(Place::path(file)).writes(Place::path(file))
-            })
-        } else {
-            step
-        };
         let step = written(&presented)
             .into_iter()
             .fold(step, Step::writes)
@@ -377,8 +370,19 @@ impl Legacy for Kiosk {
             (account, uid),
             SeatSession::Kiosk(block),
             Shares::of(config),
-        );
+        )?;
         Ok(vec![step, held])
+    }
+
+    /// The compositor's account, where the kiosk shows what it shows on the
+    /// screen ([`shown_on`]): a graphical kiosk's compositor runs as a
+    /// service account of its own (roadmap M3.207). A kiosk on the console
+    /// has no compositor, and declares none.
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if shown_on(config) == Some(Display::Graphical) {
+            account::service(out, &atomos_config::accounts::KIOSK_SCREEN)?;
+        }
+        Ok(())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
@@ -409,12 +413,6 @@ impl Legacy for Kiosk {
         .on((input("administrator_key")?, input("blank_after")?));
 
         apt::install(build, &Request::declared(step)?)?;
-        if !shown.text {
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::KIOSK_SCREEN),
-            )?;
-        }
         systemfile::install(
             build.image,
             &SystemFile {
@@ -449,6 +447,19 @@ impl Legacy for Kiosk {
             .iter()
             .try_for_each(|unit| systemd::install(build.image, ID, unit))
     }
+}
+
+/// Where the kiosk of `config` shows what it shows: nothing where it shows
+/// nothing -- no block, or one that names neither a page nor a command.
+/// The one condition of the step's display and of the compositor's
+/// account, which a kiosk on the screen alone has (roadmap M3.207).
+fn shown_on(config: &Config) -> Option<Display> {
+    config
+        .kiosk
+        .as_ref()
+        .map(|block| &block.value)
+        .filter(|kiosk| kiosk.url.is_some() || kiosk.command.is_some())
+        .map(atomos_config::schema::kiosk::Kiosk::shown_on)
 }
 
 /// The id the plan gives `account`, its entry's alone (Q-125, amended

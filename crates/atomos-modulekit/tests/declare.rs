@@ -11,7 +11,8 @@
 
 use std::collections::BTreeSet;
 
-use atomos_composition::resource::{Class, Directory, Identifier, Mode, Owner};
+use atomos_composition::identifiers::Kept;
+use atomos_composition::resource::{Directory, Identifier, Mode, Owner};
 use atomos_composition::{Footprint, Resource};
 use atomos_config::block::{Keyboard, Networks};
 use atomos_config::error::Location;
@@ -19,7 +20,7 @@ use atomos_config::expectations::{Breaker, Check, Expectation, Level, Origin, Wh
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::declare::{
-    Base, Declarations, Fact, Facts, Finished, Framing, Input, Screen, compose, selected,
+    Accounts, Base, Declarations, Fact, Facts, Finished, Framing, Input, Screen, compose, selected,
 };
 use atomos_modulekit::download::Pin;
 use atomos_modulekit::instances::Presence;
@@ -44,7 +45,8 @@ fn config(source: &str) -> Config {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
-/// A group: the resource the tests declare most.
+/// A group, of the accounts' aggregate: what the tests of a kind a base
+/// module owns and of the accounts' door declare.
 fn group(text: &str) -> Resource {
     Resource::Group(atomos_composition::resource::Group {
         name: name(text),
@@ -65,15 +67,25 @@ fn directory(text: &str) -> Resource {
     })
 }
 
-/// An account with a home of its own.
-fn account(text: &str) -> Resource {
-    Resource::Account(atomos_composition::resource::Account {
-        name: name(text),
-        class: Class::System,
-        uid: Identifier::Allocated,
-        groups: BTreeSet::new(),
-        shell: path("/usr/sbin/nologin"),
-        home: Some(path(&format!("/var/lib/{text}"))),
+/// A directory, of the resources the tests declare most: one that
+/// contributes to no aggregate, so that a machine of the tests' own
+/// modules needs no owner of one (roadmap M3.207).
+fn place(text: &str) -> Resource {
+    directory(&format!("/srv/places/{text}"))
+}
+
+/// A directory that is `text`'s home, its owner the account and group
+/// `text`: a footprint of a path of its own and a read of an account's
+/// identifiers.
+fn home(text: &str) -> Resource {
+    Resource::Directory(Directory {
+        path: path(&format!("/var/lib/{text}")),
+        mode: Mode::new(0o700).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        owner: Owner {
+            user: name(text),
+            group: name(text),
+        },
+        exclusive: false,
     })
 }
 
@@ -233,11 +245,11 @@ fn a_declaration_s_provenance_is_the_frames_it_passed_through_the_outermost_the_
             &[BASE]
         }
         fn declare(&self, input: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
-            out.declare(group("own"));
+            out.declare(place("own"));
             out.within(&OTHER_FRAMING, Some(name("one")), |out| {
-                out.declare(group("inside"));
+                out.declare(place("inside"));
                 out.within(&BASE_FRAMING, None, |out| {
-                    out.declare(group("deeper"));
+                    out.declare(place("deeper"));
                     Ok(())
                 })
             })?;
@@ -268,15 +280,15 @@ fn a_declaration_s_provenance_is_the_frames_it_passed_through_the_outermost_the_
         chains(&finished),
         [
             (
-                "(group deeper allocated)".to_owned(),
+                "(directory /srv/places/deeper 0755 (owner root root) no)".to_owned(),
                 vec!["user/user > other/one > base/base".to_owned()]
             ),
             (
-                "(group inside allocated)".to_owned(),
+                "(directory /srv/places/inside 0755 (owner root root) no)".to_owned(),
                 vec!["user/user > other/one".to_owned()]
             ),
             (
-                "(group own allocated)".to_owned(),
+                "(directory /srv/places/own 0755 (owner root root) no)".to_owned(),
                 vec!["user/user".to_owned()]
             ),
         ]
@@ -308,7 +320,7 @@ fn a_used_module_declares_in_its_own_frame_and_is_told_the_chain_that_needs_it()
                 Presence::Selected => assert_eq!(self.chain, &[] as &[ModuleId]),
                 Presence::Needed { chain } => assert_eq!(chain, self.chain),
             }
-            out.declare(group(self.id.word()));
+            out.declare(place(self.id.word()));
             for &next in self.needs {
                 out.module(next, input)?;
             }
@@ -361,7 +373,7 @@ fn a_module_uses_another_only_by_a_need_it_declares() {
     let user = Declaring {
         id: USER,
         needs: &[BASE],
-        declares: vec![group("before")],
+        declares: vec![place("before")],
         expects: Vec::new(),
         uses: vec![OTHER],
     };
@@ -393,7 +405,7 @@ fn a_framing_the_registry_does_not_hold_frames_nothing() {
         }
         fn declare(&self, _: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
             out.within(&FORGED, None, |out| {
-                out.declare(group("forged"));
+                out.declare(place("forged"));
                 Ok(())
             })
         }
@@ -461,11 +473,11 @@ fn the_registry_holds_one_framing_a_registered_base_module_and_composes_its_own_
 /// kinds, among them two equal declarations' worth.
 fn pool() -> Vec<Resource> {
     vec![
-        group("adm"),
-        group("kea"),
+        place("adm"),
+        place("kea"),
         directory("/srv/a"),
         directory("/etc/kea"),
-        account("kea"),
+        home("kea"),
     ]
 }
 
@@ -596,12 +608,12 @@ fn two_modules_resources_footprint_as_the_union_of_their_own() {
 
     let finished = finished(
         vec![
-            declaring(USER, vec![account("kea"), directory("/etc/kea")]),
-            declaring(OTHER, vec![account("kea")]),
+            declaring(USER, vec![home("kea"), directory("/etc/kea")]),
+            declaring(OTHER, vec![home("kea")]),
         ],
         &[USER, OTHER],
     );
-    let home = account("kea").footprint();
+    let home = home("kea").footprint();
     let made = directory("/etc/kea").footprint();
     let mut expected = home.clone();
     expected.claims.extend(made.claims.clone());
@@ -827,7 +839,7 @@ impl Module for Reading {
         let digest = input.project(&project("keys/ada.pub"));
         let pin = input.pin("geo", at)?;
         let identity = input.identity(&package("zfs"), at)?;
-        out.declare(group(&format!(
+        out.declare(place(&format!(
             "g-{}-{}-{}-{}-{}",
             public.len(),
             digest.map_or(0, |digest| digest[0]),
@@ -951,7 +963,8 @@ fn every_fact_read_is_recorded_and_one_not_read_changes_nothing() {
     );
     assert_eq!(
         beside.canonical(),
-        "atomos-catalogue\ndeclarations 1\n(group g-16-7-12-15-true allocated)\t(user/user)\n\
+        "atomos-catalogue\ndeclarations 1\n\
+         (directory /srv/places/g-16-7-12-15-true 0755 (owner root root) no)\t(user/user)\n\
          expectations 0\n"
     );
     // The unread facts removed, the record and the resources are the same.
@@ -961,7 +974,7 @@ fn every_fact_read_is_recorded_and_one_not_read_changes_nothing() {
     // One it reads changes what it declares, as the fact says.
     let read = read_over(&facts("ssh-ed25519 BBBBBB")).canonical();
     assert!(
-        read.contains("(group g-18-7-12-15-true allocated)"),
+        read.contains("(directory /srv/places/g-18-7-12-15-true 0755 (owner root root) no)"),
         "{read}"
     );
     // Validating generates nothing, and says so.
@@ -973,7 +986,7 @@ fn every_fact_read_is_recorded_and_one_not_read_changes_nothing() {
     assert!(
         validating
             .canonical()
-            .contains("(group g-4-0-12-15-false allocated)"),
+            .contains("(directory /srv/places/g-4-0-12-15-false 0755 (owner root root) no)"),
         "{}",
         validating.canonical()
     );
@@ -1219,7 +1232,7 @@ fn the_screen_is_one_fact_of_the_configuration_read_and_recorded() {
 #[test]
 fn the_modules_a_configuration_asks_for_by_declaring_are_those_that_declare() {
     let registry = registered(vec![
-        declaring(BASE, vec![group("base")]),
+        declaring(BASE, vec![place("base")]),
         declaring(OTHER, Vec::new()),
         Box::new(Showing),
     ]);
@@ -1254,8 +1267,8 @@ fn the_modules_a_configuration_asks_for_by_declaring_are_those_that_declare() {
 fn a_resource_two_modules_declare_is_one_action_s_the_least_module_s() {
     let modules = || {
         vec![
-            declaring(USER, vec![group("shared"), directory("/srv/user")]),
-            declaring(BASE, vec![group("shared"), directory("/srv/base")]),
+            declaring(USER, vec![place("shared"), directory("/srv/user")]),
+            declaring(BASE, vec![place("shared"), directory("/srv/base")]),
         ]
     };
     let forward = finished(modules(), &[USER, BASE]);
@@ -1269,7 +1282,7 @@ fn a_resource_two_modules_declare_is_one_action_s_the_least_module_s() {
         [BASE, USER],
         "each module that realises any"
     );
-    assert_eq!(actions[&BASE], [directory("/srv/base"), group("shared")]);
+    assert_eq!(actions[&BASE], [directory("/srv/base"), place("shared")]);
     assert_eq!(actions[&USER], [directory("/srv/user")]);
     let realised: usize = actions.values().map(Vec::len).sum();
     assert_eq!(
@@ -1283,7 +1296,7 @@ fn a_resource_two_modules_declare_is_one_action_s_the_least_module_s() {
             .iter()
             .map(|composed| composed.realised_by)
             .collect::<Vec<_>>(),
-        [BASE, USER, BASE]
+        [BASE, BASE, USER]
     );
     assert_eq!(
         forward
@@ -1293,8 +1306,8 @@ fn a_resource_two_modules_declare_is_one_action_s_the_least_module_s() {
             .collect::<Vec<_>>(),
         [
             BTreeSet::from([BASE]),
-            BTreeSet::from([USER]),
-            BTreeSet::from([BASE, USER])
+            BTreeSet::from([BASE, USER]),
+            BTreeSet::from([USER])
         ],
         "every module that declared it, whichever realises it"
     );
@@ -1345,7 +1358,10 @@ fn a_kind_a_base_module_owns_is_declared_in_its_frame_alone() {
     static SECOND: Framing = Framing::owning(BASE, &[atomos_composition::ResourceKind::Group]);
     let composed_with = |module: Box<dyn Module>, selected: &[ModuleId]| {
         let registry = Registry::new(
-            vec![module, declaring(OWNER, vec![group("owners")])],
+            vec![
+                module,
+                declaring(OWNER, vec![group("owners"), owner(&Kept::default())]),
+            ],
             |_| Derived::new([1; 32], false),
         )
         .and_then(|registry| registry.with_bases([Base::new(&OWNING)]))
@@ -1372,7 +1388,7 @@ fn a_kind_a_base_module_owns_is_declared_in_its_frame_alone() {
             }),
             &[USER, OWNER]
         ),
-        Ok(3)
+        Ok(4)
     );
     // Another module's own frame: refused, naming the module, the kind and
     // its owner.
@@ -1406,4 +1422,194 @@ fn a_kind_a_base_module_owns_is_declared_in_its_frame_alone() {
     let made = Framing::owning(OWNER, &[atomos_composition::ResourceKind::Group]);
     assert_eq!(made.kinds(), OWNING.kinds());
     assert_eq!(BASE_FRAMING.kinds(), []);
+}
+
+/// The base module that owns the accounts' kinds, in the accounts tests.
+const KEEPER: ModuleId = ModuleId::new("keeper");
+
+/// Its framing, owning accounts, groups and the accounts' owner.
+static KEEPING: Framing = Framing::owning(
+    KEEPER,
+    &[
+        atomos_composition::ResourceKind::Account,
+        atomos_composition::ResourceKind::Group,
+        atomos_composition::ResourceKind::Owns,
+    ],
+);
+
+/// The accounts' owner keeping `kept`.
+fn owner(kept: &Kept) -> Resource {
+    Resource::Owns(
+        atomos_composition::accounts_owner::owner(kept)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+    )
+}
+
+/// The base module of the accounts: it declares their owner, keeping what
+/// its input's facts keep, which it reads.
+struct AccountsOwner;
+
+impl Module for AccountsOwner {
+    fn id(&self) -> ModuleId {
+        KEEPER
+    }
+
+    fn declare(&self, input: &Input<'_>, out: &mut Declarations<'_>) -> Result<(), Error> {
+        out.declare(owner(input.kept()));
+        Ok(())
+    }
+}
+
+/// A legacy module whose legacy part declares the group `group` through
+/// `framing`, and plans no step.
+struct Joining {
+    framing: &'static Framing,
+    group: &'static str,
+}
+
+impl Module for Joining {
+    fn id(&self) -> ModuleId {
+        USER
+    }
+
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Joining {
+    fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        Ok(Vec::new())
+    }
+
+    fn declare(&self, _: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        out.within(self.framing, Some(name(self.group)), |out| {
+            out.declare(group(self.group));
+            Ok(())
+        })
+    }
+
+    fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
+        Ok(())
+    }
+}
+
+/// `modules` registered with the accounts' framing, composed with the
+/// modules `selected` over `facts`.
+fn kept_with(
+    modules: Vec<Box<dyn Module>>,
+    selected: &[ModuleId],
+    facts: &Facts,
+) -> Result<Finished, String> {
+    let registry = Registry::new(modules, |_| Derived::new([1; 32], false))
+        .and_then(|registry| registry.with_bases([Base::new(&KEEPING)]))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let instances = registry.instances(|id| selected.contains(&id));
+    compose(&registry, &instances, &config(""), facts).map_err(|error| atomos_error::said(&error))
+}
+
+/// Verifies: REQ-RESOURCE-87, REQ-RESOURCE-88. Technique: partition -- a
+/// legacy part's group where the accounts' owner is declared, the same
+/// where it is not, and one declared through a frame that owns no account;
+/// and the machine's modules selected by what their legacy part declares.
+/// Oracle: decision 0275 point 4 (an aggregate is composed by its owner)
+/// and the coordinator's ruling of 2026-12-30 on M3.207 (a legacy part
+/// declares accounts and groups alone): the contribution with no owner is
+/// refused naming the module, the resource and the aggregate; the door
+/// refuses a frame of another kind.
+#[test]
+fn a_legacy_part_declares_accounts_alone_and_a_contribution_nothing_owns_is_refused() {
+    let joining = |framing: &'static Framing| -> Box<dyn Module> {
+        Box::new(Joining {
+            framing,
+            group: "scanners",
+        })
+    };
+    // With the owner: the group and the owner, the group the legacy
+    // module's, and the module selected by what its legacy part declares.
+    let finished = kept_with(
+        vec![joining(&KEEPING), Box::new(AccountsOwner)],
+        &[USER, KEEPER],
+        &Facts::default(),
+    )
+    .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(finished.resources().len(), 2);
+    assert!(
+        finished
+            .resources()
+            .iter()
+            .any(|composed| composed.resource == group("scanners")
+                && composed.declared_by == BTreeSet::from([USER]))
+    );
+    let registry = Registry::new(vec![joining(&KEEPING), Box::new(AccountsOwner)], |_| {
+        Derived::new([1; 32], false)
+    })
+    .and_then(|registry| registry.with_bases([Base::new(&KEEPING)]))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        selected(&registry, &config(""), &Facts::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        BTreeSet::from([KEEPER, USER])
+    );
+    // Without it: refused, naming the module, the group and the aggregate.
+    let why = kept_with(
+        vec![joining(&KEEPING), Box::new(AccountsOwner)],
+        &[USER],
+        &Facts::default(),
+    )
+    .map(|_| ())
+    .expect_err("no owner");
+    assert!(
+        why.starts_with("user: declares (group scanners")
+            && why.ends_with("which no resource of the machine owns"),
+        "{why}"
+    );
+    // Through a frame that owns no account: refused by the door.
+    assert_eq!(
+        kept_with(
+            vec![joining(&BASE_FRAMING), Box::new(AccountsOwner)],
+            &[USER, KEEPER],
+            &Facts::default()
+        )
+        .map(|_| ()),
+        Err(
+            "user: its legacy part declares in the frame of base, which makes no account; a \
+             legacy part declares accounts and groups alone"
+                .to_owned()
+        )
+    );
+}
+
+/// Verifies: REQ-BUILD-727. Technique: partition -- the identifiers kept,
+/// and none. Oracle: decision 0275 point 7: the fact a module read enters
+/// the key of what it declares, by its word and its value; the owner
+/// carries what the facts keep.
+#[test]
+fn the_identifiers_kept_are_a_fact_read_with_its_lines() {
+    let kept = Kept::default()
+        .account(
+            name("ada"),
+            atomos_composition::realise::Identifiers {
+                uid: 36_398,
+                gid: 36_398,
+            },
+        )
+        .and_then(|kept| kept.group(name("scanners"), 612))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let facts = Facts::default().with_kept(kept.clone());
+    let finished = kept_with(vec![Box::new(AccountsOwner)], &[KEEPER], &facts)
+        .unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(finished.read(KEEPER), Some(&BTreeSet::from([Fact::Kept])));
+    assert_eq!(finished.resources()[0].resource, owner(&kept));
+    let read = BTreeSet::from([Fact::Kept]);
+    assert_eq!(
+        facts.values(&read).get("kept"),
+        Some(&Some(
+            b"account ada 36398 36398\ngroup scanners 612".to_vec()
+        ))
+    );
+    assert_eq!(
+        Facts::default().values(&read).get("kept"),
+        Some(&Some(Vec::new()))
+    );
 }

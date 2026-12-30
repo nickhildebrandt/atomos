@@ -1409,6 +1409,25 @@ fn a_person_s_home_is_made_given_or_left_by_what_holds_it() {
          /home/svc\n      - name: srv\n        path: /srv\n",
     );
     assert_eq!(rules_of(&image), ["d /home/ada 0700 ada ada -"]);
+    // One writer of her home, whichever block the configuration writes
+    // first: the storage module, whose dataset is mounted there -- its mount
+    // point, given to her at every start -- while her account names it as
+    // her home and lays nothing there.
+    let pools_first = build(
+        "target: vm\npools:\n  - name: data\n    capacity: 2GiB\n    disks: 1\n    \
+         datasets:\n      - name: ada\n        path: /home/ada\nusers:\n  - name: ada\n    \
+         shell: /bin/bash\n    service: false\n",
+        &Recording::default(),
+    );
+    for image in [&image, &pools_first] {
+        assert_eq!(rules_of(image), ["d /home/ada 0700 ada ada -"]);
+        let passwd = text(image, "/etc/passwd");
+        let ada = passwd
+            .lines()
+            .find(|line| line.starts_with("ada:"))
+            .expect("her account");
+        assert_eq!(ada.split(':').nth(5), Some("/home/ada"), "{ada}");
+    }
     // A dataset above the homes holds every person's: each made there where
     // it is not there yet, the dataset itself root's.
     let image = pooled("      - name: homes\n        path: /home\n");

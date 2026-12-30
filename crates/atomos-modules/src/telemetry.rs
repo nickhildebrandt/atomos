@@ -68,13 +68,15 @@ use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
 use atomos_config::schema::telemetry::{
-    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, UNIT, entry, provider, providers,
+    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, Telemetry as Block, UNIT, entry, provider,
+    providers,
 };
 use atomos_config::schema::vault::GIVE;
 use atomos_config::schema::{Config, at};
 use atomos_config::state::{BUFFER, CURSOR};
 use atomos_http::coding::Coding;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::declare::Accounts;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
@@ -85,8 +87,9 @@ use atomos_program_manifest::{
     Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root, Shown, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
+use atomos_yaml::Spanned;
 
-use crate::account::{self, Account};
+use crate::account;
 use crate::apt::{self, Request};
 use crate::systemd::{self, Accepting, Address, Answers, Service, Stage};
 use crate::systemfile::{self, SystemFile};
@@ -345,7 +348,7 @@ impl Module for Telemetry {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID, apt::ID, account::ID]
+        &[systemfile::ID, systemd::ID, apt::ID]
     }
 
     /// `atomos-node`, everyone's to run.
@@ -372,17 +375,21 @@ impl Module for Telemetry {
     }
 }
 
+/// The telemetry block of a machine that ships its journal: a project that
+/// names a receiver, a machine whose vault opens at boot -- nothing else
+/// would give the program its certificate -- and no class's device;
+/// elsewhere nothing of it is written, and the warning `unbuilt-telemetry`
+/// says so. The one condition of the steps and of the shipper's account.
+fn shipped(config: &Config) -> Option<&Spanned<Block>> {
+    config
+        .telemetry
+        .as_ref()
+        .filter(|_| config.ships_its_journal())
+}
+
 impl Legacy for Telemetry {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
-        // A project that names a receiver, a machine whose vault opens at
-        // boot -- nothing else would give the program its certificate --
-        // and no class's device: elsewhere nothing of it is written, and
-        // the warning `unbuilt-telemetry` says so.
-        let Some(telemetry) = config
-            .telemetry
-            .as_ref()
-            .filter(|_| config.ships_its_journal())
-        else {
+        let Some(telemetry) = shipped(config) else {
             return Ok(Vec::new());
         };
         let to = &telemetry.value.to;
@@ -431,14 +438,12 @@ impl Legacy for Telemetry {
             }
         }
         // The packages in a step of their own, which the plan can put first:
-        // another receiver is not a package installed again (Q-106) -- and
-        // the account with them, whose files the step declares it writes.
+        // another receiver is not a package installed again (Q-106).
         Ok(vec![
             apt::installing(
                 Step::new(
                     ID,
-                    "Install the OpenSSL, Zstandard and XZ atomos-node links, and make its \
-                     account",
+                    "Install the OpenSSL, Zstandard and XZ atomos-node links",
                     crate::limits::INSTALLS,
                 ),
                 PACKAGES,
@@ -448,14 +453,18 @@ impl Legacy for Telemetry {
         ])
     }
 
+    /// The shipper's account, where the steps ship the journal: its
+    /// cursor is the account's (roadmap M3.207).
+    fn declare(&self, config: &Config, out: &mut Accounts<'_, '_>) -> Result<(), Error> {
+        if shipped(config).is_some() {
+            account::service(out, &atomos_config::accounts::JOURNAL_SHIPPER)?;
+        }
+        Ok(())
+    }
+
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if !step.installs.is_empty() {
-            apt::install(build, &Request::declared(step)?)?;
-            account::install(
-                build.image,
-                &Account::service(&atomos_config::accounts::JOURNAL_SHIPPER),
-            )?;
-            return Ok(());
+            return apt::install(build, &Request::declared(step)?);
         }
         let input = |name: &str| {
             step.inputs.get(name).ok_or_else(|| Error::Unsupported {
