@@ -282,6 +282,7 @@ This area holds atomos's cryptography: the standard as data (the policy of `atom
 | REQ-CRYPTO-277 | The binding shall read any bytes a TLS or QUIC peer sends, at either end of a session, without a crash, a hang or memory that grows without bound, answering bytes no handshake takes as its refusal. | Decision [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md); archreview-r62 | in force | security.resistance | critical | test: syntax, property |
 | REQ-CRYPTO-278 | The binding shall establish a TLS or QUIC session only with a peer whose certificate chain verifies against the roots it is given and whose name is the one asked (RFC 5280, RFC 9525), agree the application protocol by ALPN (RFC 7301), and refuse a chain, a name or a protocol that does not. | Decision [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md); decision [0074](../decisions/0074-the-cryptography-crate.md) | in force | security.authenticity | critical | test: partition, state-transition, scenario |
 | REQ-CRYPTO-279 | When a chunked response's terminal chunk has been read and its connection ends before its trailer section has ended, `atomos-https` shall take the body as whole where the end is the peer's `close_notify`, as where REQ-CRYPTO-103 takes an end without it; no caller of `atomos-https` reads the trailer fields that end leaves. | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md), amended 2026-12-23; RFC 9112 sections 7.1 and 9.8 | in force | security.integrity | critical | test: boundary, decision-table |
+| REQ-CRYPTO-280 | The password derivation shall keep a key sealed under a passphrase as one record of two lines, the PHC string of its Argon2id derivation (`$argon2id$v=19$m=<m>,t=<t>,p=<p>$<salt>`, the salt in unpadded base64) and the key sealed by AES-256-GCM-SIV under the key that string and the passphrase give, with the string as its associated data, in unpadded base64; and if a record's first line is not that string in its one form, or its sealed key not 60 bytes, then it shall refuse to read it, naming what is wrong; and if a record's cost lies outside the policy's bounds, then it shall refuse to derive its key, before any memory is taken for the derivation. | [0001](../decisions/0001-argon2-parameters.md), amended 2026-12-20; [0316](../decisions/0316-a-person-s-credentials.md) (point 4); roadmap M6.36 | in force | security.integrity | critical | test: partition, boundary, property; analysis: fuzz target `read_passphrase_sealed_key` |
 | REQ-CRYPTO-282 | Where a context of `atomos-openssl` is given a verification in place of OpenSSL's (`SslContextBuilder::set_cert_verify_callback`), the binding shall call no `X509_verify_cert` and let the closure's answer alone accept or refuse the peer, shall record a refusal as the session's verify result `X509VerifyResult::APPLICATION_VERIFICATION`, and shall refuse every peer where no closure was kept. | [0261](../decisions/0261-atomos-openssl-the-one-openssl-boundary.md) §10, amended 2026-12-28; M4.273 | in force | security.authenticity | critical | test: partition, boundary |
 
 ## The object seal
@@ -311,6 +312,18 @@ REQ-VAULT-28). Its lanes are independent of each other within a slice
 which key it is (REQ-CRYPTO-265). What REQ-CRYPTO-265 guards is the key a
 passphrase gives, so its integrity level is critical (decision 0259,
 section 6).
+
+A key sealed under a passphrase is kept in one record, read and written by
+the password derivation alone (`password::SealedKey`, REQ-CRYPTO-280): the
+vault's master key under its passphrase, and a person's store key under
+their password and the TPM (decision 0316 point 4). The record's first line
+is the derivation's whole input but the passphrase, and the seal's
+associated data, so a record whose cost or salt is changed opens nothing.
+The reader takes any cost the string can state, each parameter a `u32`:
+the policy's bounds (`Cost::FLOOR` to `Cost::CEILING`) are held where the
+key is derived, `Header::derive`, which refuses a cost outside them
+before Argon2id takes its memory, so that a record cannot make the
+derivation take more memory than the policy allows.
 
 ## The OpenSSL binding
 

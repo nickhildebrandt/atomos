@@ -273,8 +273,10 @@ pub const CLOSE_WINDOW: &str = "window.close";
 /// some read (libgweather's places and catalogues, the Clocks' and the
 /// Weather's). Which an app links is not written here but in its manifest
 /// (`packages`), as atomos's table of programs declares it
-/// ([`Program::libraries`]).
-pub const NAMES: [Library; 12] = [
+/// ([`Program::libraries`]). The TPM Software Stack's are the login
+/// daemon's, which shows no about dialog: named all the same, as every
+/// package of the table is.
+pub const NAMES: [Library; 17] = [
     Library {
         name: "GMP",
         package: "libgmp10",
@@ -322,6 +324,26 @@ pub const NAMES: [Library; 12] = [
     Library {
         name: "libzstd",
         package: "libzstd1",
+    },
+    Library {
+        name: "TPM2 Software Stack ESAPI",
+        package: "libtss2-esys-3.0.2-0t64",
+    },
+    Library {
+        name: "TPM2 Software Stack marshalling",
+        package: "libtss2-mu-4.0.1-0t64",
+    },
+    Library {
+        name: "TPM2 Software Stack response codes",
+        package: "libtss2-rc0t64",
+    },
+    Library {
+        name: "TPM2 Software Stack device TCTI",
+        package: "libtss2-tcti-device0t64",
+    },
+    Library {
+        name: "TPM2 Software Stack TCTI loader",
+        package: "libtss2-tctildr0t64",
     },
 ];
 

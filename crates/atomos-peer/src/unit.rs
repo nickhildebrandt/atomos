@@ -154,6 +154,25 @@ pub fn session_group(uid: u32, unit: &str) -> String {
     path
 }
 
+/// The control group of the system unit `unit`, as a path from the
+/// hierarchy's root, where systemd places a system unit that names no
+/// slice of its own: an instance of a template, `<prefix>@<instance>.service`,
+/// in its template's slice, `/system.slice/system-<prefix>.slice/<unit>`,
+/// the prefix escaped as a unit's name escapes it; any other unit directly
+/// in `/system.slice/<unit>` (systemd.special(7), `system-<prefix>.slice`)
+/// -- the unit's own group, whose `cgroup.procs` lists the processes of
+/// that unit and of no group below it, root's to write, everyone's to read.
+/// The one writer of the path, which a service that judges a caller by its
+/// system unit reads the group's processes at ([`crate::Rule::SystemUnit`]),
+/// where it sees no other user's `/proc`.
+#[must_use]
+pub fn system_group(unit: &str) -> String {
+    match unit.split_once('@') {
+        Some((prefix, _)) => format!("/system.slice/system-{}.slice/{unit}", escaped(prefix)),
+        None => format!("/system.slice/{unit}"),
+    }
+}
+
 /// The system unit of the part `part` of the session's program
 /// `program`: `<program>-<part>.service`, as each part of the desktop shell's
 /// -- one unit for each part, which the image installs and nobody but
@@ -860,9 +879,27 @@ mod tests {
 
     use super::{
         APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, app_named, app_of,
-        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read, terminal_tab,
+        app_unit, app_unit_for, group, is_terminal, is_xdg_app_id, read, system_group,
+        terminal_tab,
     };
     use crate::Refusal;
+
+    /// Verifies: REQ-SECRETS-78. Technique: partition. Oracle: reference --
+    /// where systemd 257 places `getty@tty1.service` and `cron.service`
+    /// (`systemctl status`'s `CGroup:` line on Debian 13).
+    #[test]
+    fn a_system_unit_s_group_is_where_systemd_places_it() {
+        assert_eq!(
+            system_group("getty@tty1.service"),
+            "/system.slice/system-getty.slice/getty@tty1.service"
+        );
+        assert_eq!(system_group("cron.service"), "/system.slice/cron.service");
+        assert_eq!(
+            system_group("atomos-credentials-store@1000.service"),
+            "/system.slice/system-atomos\\x2dcredentials\\x2dstore.slice/\
+             atomos-credentials-store@1000.service"
+        );
+    }
 
     /// Verifies: R22.35. Technique: partition -- an app's own unit, the
     /// same process named another user's, a unit of the session's, outside

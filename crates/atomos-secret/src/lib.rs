@@ -7,9 +7,10 @@
 //! ([`Buffer`]) -- each in secret memory, wiped when it goes and never
 //! printed (decision 0074) --, secret bytes read in place up to a bound
 //! ([`Bounded`]), wiped as it grows and when it goes and never printed,
-//! and the one reader of a credential systemd hands a service and of a key
+//! the one reader of a credential systemd hands a service and of a key
 //! of a fixed length ([`credential`]), opened through no link and judged by
-//! its open descriptor.
+//! its open descriptor, and the one way a secret goes from one process to
+//! another, in a file of secret memory ([`handover`]).
 //!
 //! **Secret memory** is memory the kernel itself does not map:
 //! `memfd_secret(2)`'s, which `atomos_syscall_process::memory` makes and
@@ -85,6 +86,7 @@
 
 mod buffer;
 pub mod credential;
+pub mod handover;
 
 use std::fmt;
 use std::os::fd::AsFd as _;
@@ -92,6 +94,11 @@ use std::os::fd::AsFd as _;
 use atomos_syscall_process::memory::{self, SecretArray, SecretText};
 
 pub use buffer::Buffer;
+/// The longest secret handed over ([`handover`]) and why a file handed
+/// over was not taken: the secret memory's own, re-exported so that a
+/// program that hands a secret over names atomos-secret alone, never the
+/// system-call crate beneath it.
+pub use memory::{LONGEST_HANDED, Unhanded};
 /// The trait a buffer is wiped in place with (`buffer.zeroize()`):
 /// zeroize's own, re-exported because this crate is the one that depends on
 /// zeroize (decision 0156; `deny.toml`), so that no other crate names its

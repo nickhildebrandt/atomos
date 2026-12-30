@@ -163,7 +163,7 @@ pub fn seal(
         moment.digest(),
         tpm.trial(parent.handle(), &moment.trial())?,
     )?;
-    let pair = tpm.seal(parent.handle(), &sealing(moment), secret)?;
+    let pair = tpm.seal(parent.handle(), &sealing(moment), secret, None)?;
     let sealed = Sealed {
         pair,
         secure_boot: moment.secure_boot(),
@@ -179,7 +179,7 @@ pub fn seal(
 
 /// Whether `computed`, a policy worked out without a TPM, is `reckoned`, the
 /// TPM's own for the same steps.
-fn agreed(computed: [u8; 32], reckoned: [u8; 32]) -> Result<(), Error> {
+pub(crate) fn agreed(computed: [u8; 32], reckoned: [u8; 32]) -> Result<(), Error> {
     if computed == reckoned {
         return Ok(());
     }
@@ -363,7 +363,7 @@ pub fn open(
     signed: &SignedPolicy,
 ) -> Result<atomos_secret::Bytes, Error> {
     check(tpm, parent, sealed, moment)?;
-    Ok(tpm.unseal(parent.handle(), &sealed.pair, &moment.steps(signed))?)
+    Ok(tpm.unseal(parent.handle(), &sealed.pair, &moment.steps(signed), None)?)
 }
 
 #[cfg(test)]

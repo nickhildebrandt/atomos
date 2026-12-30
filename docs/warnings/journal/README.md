@@ -516,6 +516,14 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`login-session-started`](#login-session-started) | `atomos-login` | A person's session is started |
 | [`login-step-missing`](#login-step-missing) | `atomos-login` | An authentication given up: PAM's next step did not come |
 | [`login-session-not-started`](#login-session-not-started) | `atomos-login` | A person's session could not be started |
+| [`login-store-key-handed`](#login-store-key-handed) | `atomos-login` | A person's store key is handed to their store |
+| [`login-store-key-not-handed`](#login-store-key-not-handed) | `atomos-login` | A person's store key could not be handed to their store |
+| [`login-store-key-not-opened`](#login-store-key-not-opened) | `atomos-login` | A person's store key could not be opened or made |
+| [`login-store-key-resealed`](#login-store-key-resealed) | `atomos-login` | A person's store key is sealed anew under their changed password |
+| [`login-store-key-set-aside`](#login-store-key-set-aside) | `atomos-login` | A person's store key is set aside, and a new one made |
+| [`login-store-key-previous-wrong`](#login-store-key-previous-wrong) | `atomos-login` | A password given as the one before opened nothing of a store key |
+| [`login-store-key-replaced`](#login-store-key-replaced) | `atomos-login` | A person's store key was sealed by another TPM, and is set aside |
+| [`login-offline-tries-used-up`](#login-offline-tries-used-up) | `atomos-login` | A password before was not tried: the TPM's count of failures stands at its limit |
 | [`isolation-leak`](#isolation-leak) | `atomos-node` | A device reaches this machine directly on a network kept apart |
 | [`isolation-leak-cleared`](#isolation-leak-cleared) | `atomos-node` | No device reaches this machine directly on a network kept apart |
 | [`memory-error-counts-read-again`](#memory-error-counts-read-again) | `atomos-node-health` | A memory controller's error counts can be read again |
@@ -7096,6 +7104,102 @@ The greeter asked for the session of the person it authenticated, and systemd di
 ### What to do
 
 Read the entries of systemd and of the person's session unit about it, mend what they name, and log in again.
+
+## login-store-key-handed
+
+**A person's store key is handed to their store.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ddd7999f87be40a98bd778970cb2a38d`
+
+### What it says
+
+A person logged in or unlocked their screen with their password, which opened their store key with this machine's TPM, and the key went to their store, the one holder of their passwords and keys, which said it took it. The entry names the account.
+
+### What to do
+
+Nothing.
+
+## login-store-key-not-handed
+
+**A person's store key could not be handed to their store.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9dafa6f8660244ababda7bf91b95290f`
+
+### What it says
+
+A person's password opened their store key, and the key did not reach their store: its socket could not be reached, the process there is not the person's store unit, or it did not say it took the key. The person's session runs, and their passwords and keys stay locked until the key reaches the store at their next unlock or login. The entry names the account and why.
+
+### What to do
+
+Read the entries of the person's store unit, atomos-credentials-store@<uid>.service, and mend what they name; then lock the screen and unlock it.
+
+## login-store-key-not-opened
+
+**A person's store key could not be opened or made.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=140035ba9a904ff5803de66d1148f612`
+
+### What it says
+
+A person's password was right, and their store key was neither opened nor made: the TPM is in dictionary-attack lockout after wrong passwords, could not be reached, or refused; or the key's file could not be read, written, or is no store key. The person's session runs without the key, and their passwords and keys stay locked. The entry names the account and why.
+
+### What to do
+
+Where the TPM is in lockout, wait out its recovery time and unlock the screen again; otherwise mend what the entry names.
+
+## login-store-key-resealed
+
+**A person's store key is sealed anew under their changed password.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ef84c44a1d5c46d69e129637f022bf97`
+
+### What it says
+
+A person's password was changed where their store key was not sealed anew -- on another machine, in Identity, or by a program of this one --, so it opened nothing; the person gave the password before, which opened it, and the key is now sealed under the current password. The entry names the account.
+
+### What to do
+
+Nothing.
+
+## login-store-key-set-aside
+
+**A person's store key is set aside, and a new one made.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ad7ea45203af466582c32477d357e6bc`
+
+### What it says
+
+A person's password opened nothing of their store key, and the person said they do not know the password they had before -- their password was reset, or the one before is forgotten. The key's file is kept aside, never deleted, so that the password before, found again, still opens it; a new key is made under the current password, and the store keeps its files aside as locked, to be opened with the person's recovery code. The entry names the account and the file kept aside.
+
+### What to do
+
+The person opens their locked passwords and keys with their recovery code, in Passwords and Keys.
+
+## login-store-key-previous-wrong
+
+**A password given as the one before opened nothing of a store key.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08c7b4a46f894457b8f083fe4dac510b`
+
+### What it says
+
+A person whose password was changed elsewhere was asked for the password they had before, and the one they gave opened nothing of their store key: nothing was changed, and they are asked again. Each try is counted against the account by the one password policy, as a guess at a password, and the TPM counts it against its dictionary-attack protection. The entry names the account.
+
+### What to do
+
+Nothing, where the person tries again; many of them for one account are guesses at its password before.
+
+## login-store-key-replaced
+
+**A person's store key was sealed by another TPM, and is set aside.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3279366d50fc4a9e8f284d02654a039b`
+
+### What it says
+
+A security event. This machine's TPM answered that the object of a person's store key is not its own (TPM_RC_INTEGRITY as it was loaded): the TPM was cleared, the mainboard replaced, or the file was brought from another machine. Nothing of it can be opened on this TPM. The file is kept aside, never deleted, a new store key is made under the person's password, and the store keeps its files aside as locked, to be opened with the person's recovery code; the person is told. The entry names the account and the file kept aside.
+
+### What to do
+
+Find out why the TPM changed: a clear or a replaced mainboard that nobody of this machine did is an attack on it. The person opens their locked passwords and keys with their recovery code, in Passwords and Keys.
+
+## login-offline-tries-used-up
+
+**A password before was not tried: the TPM's count of failures stands at its limit.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0515b363ab6d4f3eb82e8733e9c6da13`
+
+### What it says
+
+A person whose password was changed elsewhere signed in, and the password they had before, which nothing online vets, could not be tried: the TPM's own count of failed passwords stood at four, or one below the TPM's lockout where that is lower (D-20261230-0240-6, one count, the TPM's own), so that no sequence of guesses reaches the TPM's lockout. The count is the whole machine's: one person's wrong tries make every other person's guess at a password before wait too. The TPM was not asked; the person, whose password the sign-in accepted, is let in with their passwords and keys shut, and told to sign in again after the wait to be asked for the password before, as the TPM heals one failure each interval it runs. The entry names the account, the TPM's count, its lockout and its interval, and the seconds until the next try at the latest.
+
+### What to do
+
+Nothing, where the person tries again later; many of them are guesses at a password on this machine, whoever makes them.
 
 ## isolation-leak
 

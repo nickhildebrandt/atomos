@@ -194,6 +194,28 @@
       "reason": "the greeter's hand-over: the login daemon starts a person's session unit, atomos-desktop@<account>.service, and nothing else -- never root's (Q-364: root's login is closed)"
     },
     {
+      "action": "org.freedesktop.systemd1.manage-units",
+      "uid": 990,
+      "details": [
+        {
+          "key": "unit",
+          "values": [
+            "atomos-credentials-store@1000.service",
+            "atomos-credentials-store@1001.service",
+            "atomos-credentials-store@1002.service"
+          ]
+        },
+        {
+          "key": "verb",
+          "values": [
+            "start"
+          ]
+        }
+      ],
+      "implicit": "yes",
+      "reason": "the store key's hand-over (decision 0316 point 4; the coordinator, 2026-12-29): the login daemon starts a person's store unit, atomos-credentials-store@<uid>.service, before it hands the store its key, and nothing else -- never root's"
+    },
+    {
       "action": "org.example.Mechanism.",
       "prefix": true,
       "uid": 991,

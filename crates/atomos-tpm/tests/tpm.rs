@@ -24,7 +24,7 @@ use atomos_tpm::key::{self, ATTRIBUTES, KeyBlob};
 use atomos_tpm::parent::{self, HANDLE};
 use atomos_tpm::policy::{Moment, SignedPolicy};
 
-use common::{ImageKey, opened, refused_by_the_tpm};
+use common::{ImageKey, opened, parent_of, refused_by_the_tpm};
 
 /// What PCR `pcr` holds.
 fn pcr(tpm: &mut Tpm, pcr: u8) -> [u8; 32] {
@@ -72,7 +72,7 @@ fn signed(machine: &Machine, blob: &KeyBlob, message: &[u8]) -> Result<Vec<u8>, 
 /// The anchor key made in the machine's moment, with its public half.
 fn made(machine: &Machine) -> (KeyBlob, key::Public) {
     let mut tpm = opened(&machine.tpm);
-    let parent = parent::take(&mut tpm).expect("a parent");
+    let parent = parent_of(&mut tpm);
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
     key::create(&mut tpm, &parent, &moment).expect("made")
 }
@@ -182,7 +182,7 @@ fn an_anchor_key_signs_in_the_moment_and_again_after_a_power_loss_under_either_p
         openssl_verifies(&public, message, &signature, directory.path());
 
         let mut tpm = opened(&machine.tpm);
-        let parent = parent::take(&mut tpm).expect("a parent");
+        let parent = parent_of(&mut tpm);
         let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
         let checked = key::check(&mut tpm, &parent, &blob, &moment).expect("checked");
         assert_eq!(checked, public);
@@ -256,7 +256,7 @@ fn the_moment_ends_at_sysinit_and_holds_under_no_other_secure_boot_configuration
         Moment::of(&mut tpm, machine.image.key()),
         Err(Error::Configured(_))
     ));
-    let parent = parent::take(&mut tpm).expect("a parent");
+    let parent = parent_of(&mut tpm);
     let moment = Moment::new(machine.image.key(), pcr(&mut tpm, 7));
     let now = pcr(&mut tpm, 11);
     let policy = SignedPolicy::read(&machine.signature, moment.key(), Some(&now)).expect("read");
@@ -596,7 +596,7 @@ fn an_anchor_key_checked_under_another_image_s_key_is_not_this_moment_s() {
     let machine = Machine::in_its_moment(directory.path(), PARENTS[0]);
     let (blob, public) = made(&machine);
     let mut tpm = opened(&machine.tpm);
-    let parent = parent::take(&mut tpm).expect("a parent");
+    let parent = parent_of(&mut tpm);
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
     assert_eq!(key::check(&mut tpm, &parent, &blob, &moment), Ok(public));
     let other = ImageKey::made(directory.path(), "other");
@@ -660,7 +660,7 @@ fn a_tpm_without_p_384_has_the_anchor_key_made_and_signing_on_p_256() {
         .answering(|code| (code == TPM_CC_TEST_PARMS).then_some(TPM_RC_CURVE_OF_THE_PARAMETERS));
     let mut tpm = through(&interposed);
     assert_eq!(tpm.offers(Curve::P384), Ok(false));
-    let parent = parent::take(&mut tpm).expect("a parent");
+    let parent = parent_of(&mut tpm);
     let moment = Moment::of(&mut tpm, machine.image.key()).expect("the moment");
     let (blob, public) = key::create(&mut tpm, &parent, &moment).expect("made");
     assert_eq!(public.curve, Curve::P256);

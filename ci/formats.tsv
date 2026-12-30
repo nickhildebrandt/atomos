@@ -80,6 +80,8 @@ the account databases	atomos-accounts	reads and writes	-	read_accounts_line	deci
 YAML	atomos-yaml	reads	-	read_yaml	decision 0126: atomos-yaml
 QR codes	atomos-qr	reads	-	read_qr_code	decision 0265: QR codes read by atomos-qr
 the vault	atomos-vault	reads and writes	-	read_vault,read_project_vault	decision 0012: the vault format
+a key sealed under a passphrase	atomos-cryptography	reads and writes	-	read_passphrase_sealed_key	decision 0074: the one passphrase-sealed key record, its PHC header and the key sealed after it (the vault's master key, the person's store key)
+a person's record	atomos-tpm	reads and writes	-	read_person_record	decision 0316 point 4 as amended 2026-12-30 (D-20261230-0108-4): the person's one record R as the login daemon keeps it, its TPM object and its passphrase-sealed record, each wrap named by a line of its own, and the machine's naming key's TPM object beside it
 WebP	atomos-manual-build	writes	image-webp	-	decision 0070: the manual's pictures
 PO catalogues	atomos-gettext	reads and writes	-	read_po_catalogue	decision 0105: one reader of a PO file, and an MO writer
 the journal's files	atomos-journal	reads	-	read_journal_entries	decision 0122 item 1: one reader of journald's file format

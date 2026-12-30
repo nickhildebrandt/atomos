@@ -46,6 +46,7 @@ use atomos_journal::{Priority, say};
 use atomos_login::caller;
 use atomos_login::server::{self, Daemon};
 use atomos_login::session::Systemd as Sessions;
+use atomos_login::store_key;
 use atomos_login::verify;
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::{Throttle, Unread};
@@ -230,6 +231,18 @@ fn run(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
             address: SYSTEM_BUS.to_owned(),
         }),
         clock: now,
+        store_keys: store_key::Keys::new(
+            PathBuf::from(store_key::DIRECTORY),
+            Box::new(store_key::Machine {
+                device: atomos_cryptography::tpm::Device::Kernel,
+                cost: atomos_cryptography::password::Cost::DEFAULT,
+            }),
+        ),
+        stores: Box::new(store_key::Stores {
+            address: SYSTEM_BUS.to_owned(),
+            roots: Roots::machine(),
+            within: STEP_WITHIN,
+        }),
         answer_within: ANSWER_WITHIN,
         step_within: STEP_WITHIN,
         silent_within: SILENT_WITHIN,

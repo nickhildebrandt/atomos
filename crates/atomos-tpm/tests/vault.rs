@@ -22,11 +22,10 @@ use std::path::{Path, PathBuf};
 use atomos_cryptography::tpm::{self, Tpm, Trial};
 use atomos_testkit::tpm::{Emulator, message};
 use atomos_tpm::Error;
-use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::policy::{Moment, SignedPolicy};
 use atomos_tpm::vault::{self, ATTRIBUTES, Sealed};
 
-use common::{ImageKey, opened, refused_by_the_tpm};
+use common::{ImageKey, opened, parent_of, refused_by_the_tpm};
 
 /// The vault's secret: 64 hexadecimal characters, as decision 0258 seals.
 const SECRET: &[u8] = b"8f14e45fceea167a5a36dedd4bea2543c4ca4238a0b923820dcc509a6f75849b";
@@ -44,11 +43,6 @@ fn extended(event: &[u8]) -> [u8; 32] {
         event,
     ));
     atomos_cryptography::digest::standard(atomos_cryptography::digest::Standard::TpmExtend, &both)
-}
-
-/// The storage parent of `tpm`.
-fn parent_of(tpm: &mut Tpm) -> StorageParent {
-    parent::take(tpm).expect("a storage parent")
 }
 
 /// An installation: its TPM's state, its image's key, and its ESPs' places.
@@ -258,6 +252,7 @@ fn a_seal_planted_on_the_esp_is_refused_by_the_opener_before_anything_opens_it()
                     parent.handle(),
                     &tpm::Sealing { attributes, policy },
                     b"a passphrase of whoever planted it",
+                    None,
                 )
                 .expect("the TPM seals what it is handed");
             // Named as sealed for this very PCR 7.
@@ -388,20 +383,18 @@ fn what_is_not_this_tpm_s_seal_or_cannot_be_sealed_is_refused_by_its_kind() {
     let sealed = vault::seal(&mut tpm, &parent, &moment, SECRET, &[])
         .expect("sealed")
         .sealed;
-    // Another TPM's storage parent does not load it.
+    // Another TPM's storage parent does not load it: the TPM's own answer
+    // that the object is not its own (TPM_RC_INTEGRITY).
     let mut elsewhere = opened(&other);
     let other_parent = parent_of(&mut elsewhere);
     assert!(matches!(
         vault::check(&mut elsewhere, &other_parent, &sealed, &moment),
-        Err(Error::Tpm(tpm::Error::Refused {
-            command: "TPM2_Load",
-            ..
-        }))
+        Err(Error::Tpm(tpm::Error::Foreign("TPM2_Load")))
     ));
     // Secrets the TPM keeps no seal of.
     for secret in [&[][..], &[1; tpm::LARGEST_SECRET + 1][..]] {
         assert!(matches!(
-            tpm.seal(parent.handle(), &vault::sealing(&moment), secret),
+            tpm.seal(parent.handle(), &vault::sealing(&moment), secret, None),
             Err(tpm::Error::Unfit(said)) if said.starts_with(&format!("a secret of {} bytes", secret.len()))
         ));
     }
@@ -413,6 +406,7 @@ fn what_is_not_this_tpm_s_seal_or_cannot_be_sealed_is_refused_by_its_kind() {
             policy: moment.digest(),
         },
         SECRET,
+        None,
     );
     assert!(
         matches!(
@@ -451,7 +445,7 @@ fn what_is_not_this_tpm_s_seal_or_cannot_be_sealed_is_refused_by_its_kind() {
     ));
     // Nothing kept at the parent's handle: nothing loads.
     assert!(matches!(
-        tpm.unseal(0x8100_0f0f, &sealed_pair(&sealed), &[]),
+        tpm.unseal(0x8100_0f0f, &sealed_pair(&sealed), &[], None),
         Err(tpm::Error::Empty(0x8100_0f0f))
     ));
 }

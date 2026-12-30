@@ -372,6 +372,180 @@ own threshold there.
 - The greeter, every lock screen and every program through `verify` count
   against the one run of the account they name.
 
+## The person's store key
+
+Each person has a **store key** on each machine, the key of their own
+store of passwords and keys (Passwords and Keys, decision 0316 point 4 as
+amended 2026-12-30; roadmap M6.36). Only the person opens it, an
+administrator neither: it is never escrowed. It is derived from the
+person's **one record** on the machine, R, from which the key of their
+files, K, is derived too -- each under a label of its own, neither from
+the other (`atomos person store key`, `atomos person home key`) --, so
+that the person has one secret per machine to seal anew when their
+password changes, and whoever holds K opens nothing of the store.
+
+- **Made at the first login.** Once PAM has said a person's password is
+  right at the login screen or at their lock screen, the daemon opens
+  their record with it, or, at their first login on this machine, makes
+  R, 32 random bytes, derives S, and wipes R. R is the person's, not
+  the machine's: carried on import to a new machine, it gets new wraps
+  there, and S and K stay what they were; until the import is built,
+  each machine makes its own at the person's first sign-in. Every record lies in
+  `/var/lib/atomos-persons`, which no person reads: the state pool's
+  dataset `atomos-persons` where the machine has a pool, the same path on
+  its own disk where it has none. A record holds R sealed under the
+  password and this machine's TPM: Argon2id over the password gives the
+  authorization of a secret the TPM keeps under its dictionary-attack
+  protection, and R is sealed under both. A copy of the record opens
+  nothing without this TPM, and a wrong guess at it is counted by the TPM.
+  A second record for one person is never written: one made while
+  another login of the same person made one is refused. The console and
+  polkit, which ask through `verify`, open nothing of it.
+- **Named by nobody's name.** Each record's file is named by HMAC-SHA-256
+  of the person's user id under the machine's **naming key**, 32 random
+  bytes made with the first record and sealed by this TPM with an empty
+  authorization, which never fails and so is never counted; it lies
+  beside the records as `names`. A disk's holder learns from the names
+  neither who has a record nor whose a record is. The records lie in a
+  kept state place, which no backup sends (D-20261230-0806-14), and
+  would open on no other machine anyway -- each needs this TPM. After a
+  lost machine, the person's way back is their recovery code (see
+  [Caveats](#caveats)). Where the naming key's file is gone or does not open while
+  records lie beside it, the daemon says so and touches nothing: it never
+  makes a new naming key beside records it would name none of.
+- **Handed to the store**, `atomos-credentials-store@<uid>`, before the
+  person is told they are in -- at the login screen, and again at each
+  unlock of the lock screen: the store drops the key when the machine
+  goes to sleep, and when the person's last session on the machine ends
+  -- they sign out, or a locked session reaches its 24-hour end. The
+  drop for a sleep is the one the store's end calls too; the daemon
+  watches no session of its own for it. The daemon first has systemd start the person's store and
+  waits, within a bound, for systemd's word that its start job ended --
+  once the store said it is ready --, an event, never a look again; a
+  store that runs already ends its job at once. A key that does not reach
+  the store is said in the journal and told to the person, who locks the
+  screen and unlocks it to have it handed again. **After a suspend, the
+  person types their full password** to unlock -- a fingerprint cannot
+  open the store key, which only the password and the TPM open -- and the
+  key is handed again. A machine that is locked but running keeps the key
+  in the store, so nothing the person keeps stops working while they are
+  away, until their last session ends. The key goes over the store's socket,
+  `/run/atomos-credentials-store/<uid>/key`, in a file of secret memory of
+  its own (`memfd_secret`), never in ordinary memory: the daemon sends it
+  only after it has judged the process at the other end, by its pidfd, to
+  be of the person's store unit, as that unit's own control group lists
+  it. The store binds its socket itself: a socket systemd listens on for
+  it would name systemd as the process at the other end. The daemon never
+  writes into the file once handed, so that a store slower than the
+  daemon waits never takes a key wiped half way; the store wipes it as it
+  takes it, and the kernel clears secret memory's pages as the file's
+  last descriptor closes.
+- **A password changed elsewhere** -- in Identity, on another machine --
+  opens nothing of the record: the TPM counts that try as a failure, so
+  the daemon asks it with that password once while it runs, and asks for
+  the password before it. Each answer is counted by the [wait after
+  failures](#the-wait-after-failures) like any guess before the TPM is
+  asked, and goes to the TPM only while [the TPM's own
+  count](#the-machines-offline-tries) lets it; one that opens nothing -- a typo
+  -- changes nothing, is said, and the question is asked again, until a
+  wait stops it. The right one opens R, which is sealed anew under the
+  current password. A cancel, or a wait, changes nothing: the next login
+  asks again.
+- **A password before that is not known** -- an administrator reset the
+  password, or it is forgotten -- is said by leaving the question empty:
+  the daemon says what that means, that the passwords and keys stay
+  locked until the recovery code opens them, and asks once more. Only an
+  empty answer again sets the record aside, as `<name>.locked-<second>`
+  beside it, never deleted; a new store key is made, and the person is told that their
+  passwords and keys are kept locked, to be opened with their recovery
+  code. **The password before, found again, still opens the file set
+  aside**: nothing of it is changed. No typo ever sets anything aside.
+- **A file this machine's TPM did not make** -- the TPM was cleared, or the
+  mainboard replaced -- is told by the TPM's own answer as it loads the
+  file's object (`TPM_RC_INTEGRITY`), never by a busy TPM, one in
+  lockout, or none: the record is set aside, never deleted, a new R is
+  made, the person is told that their passwords and keys are kept locked
+  for their recovery code, and the journal says it as a security event
+  (`login-store-key-replaced`). Where the TPM says so of the naming key,
+  no record beside it opens on this TPM either, and whose each is nobody
+  can say any more: the naming key and every record are set aside, a new
+  naming key is made, the login that found it is told so, and each
+  person's next login makes a new record.
+- **Room for a second wrap.** The record names the wrap that follows its
+  first line -- `wrap password` --, so that the recovery code's wrap of R
+  follows as lines of its own once it is built; this version reads the
+  password's alone.
+- A TPM that refuses -- in dictionary-attack lockout, or not there -- or a
+  store that takes nothing lets the person in all the same, and is said in
+  the journal.
+- Each person's key is opened under a lock of their own: one person's
+  derivation, or a slow TPM, never holds another person's login.
+
+## The machine's offline tries
+
+A password nothing online vetted -- the password before, above -- is a
+guess the TPM judges on this machine alone. Beside each account's wait,
+**the whole machine** has a bound on such guesses, and it is **one count,
+the TPM's own** (D-20261230-0240-6 as D-20261230-0939 rules it,
+REQ-VAULT-356): no file, no clock and no boot id of the daemon's.
+
+- **Four failures, then held.** Before it asks the TPM with a guess, the
+  daemon reads the TPM's count of failed passwords
+  (`TPM_PT_LOCKOUT_COUNTER`), its lockout (`TPM_PT_MAX_AUTH_FAIL`) and
+  the time in which it heals one failure (`TPM_PT_LOCKOUT_INTERVAL`) in
+  one `TPM2_GetCapability`. While the count stands below four -- or one
+  below the TPM's own lockout, where that comes sooner --, the guess goes
+  to the TPM; otherwise it is not made, and the person, whose password
+  the sign-in accepted, is let in all the same with their passwords and
+  keys shut: told so, and to sign in again after the wait to be asked for
+  the password before, in whole minutes -- never the TPM or a count --,
+  and the journal says it with the TPM's figures
+  (`login-offline-tries-used-up`). The count is read before the password
+  before is asked for, too, so that a person is asked it only where it can
+  be tried; and an account that waits for its own wrong guesses lets the
+  person in so as well (the coordinator's ruling of 2026-12-30 on
+  storekey: a password the sign-in accepted lets the person in, always;
+  what waits is their store alone).
+- **Read and tried under one lock.** The count is read and the guess tried
+  under one lock of the daemon's, so that two logins at once never both
+  try at three: the second reads the count the first left.
+- **The TPM's figures, whichever they are.** A machine's TPM is set as
+  REQ-VAULT-98 sets it -- 32 failures to its lockout, one healed every 900
+  seconds of its running, a lockout of a day -- by the device's setup
+  (05-setupdeviceact2), not by the daemon. On a TPM another system set,
+  the daemon reads that TPM's own figures and says them. The TPM's seal
+  of K and the project services' objects are not under its
+  dictionary-attack protection (`noDA`), so the persons' records are the
+  count's only users: the four never reach its lockout, whatever person
+  or way to the machine makes the guesses.
+- **The wait is "at the latest".** The TPM heals one failure for each
+  interval it runs without one, and tells nobody how much of the current
+  one has run; the wait said is one interval for each failure at or past
+  the limit, so the next try may come sooner, never later. Nothing
+  heals while the machine is off or asleep; no restart of the daemon or
+  of the machine, power cut or copied disk gives a try back, as the count
+  lives in the TPM.
+- **A password a sign-in vetted is never held up** -- the one PAM took at
+  the login screen, an administrator's or Identity's --; where the TPM
+  refuses it all the same, the TPM counts it.
+- **One count for the whole machine.** The count is the TPM's, not a
+  person's: on a machine without Identity -- an offline family PC --,
+  after one person's wrong tries the machine's other persons wait too
+  before their own next try of a password before. That is accepted
+  (D-20261230-0939): a person whose password PAM took signs in all the
+  same, and only the store key's opening under a changed password waits.
+- **What it does not hold: an older record.** R stays the same when it is
+  sealed anew under a changed password, and a record is the seal as it
+  stood when it was written. Whoever keeps a copy of a record from before
+  a password change, knows the password it was sealed under, and can lay
+  the copy back at its name -- root on the machine, or someone with the
+  disk and this machine's TPM -- opens R, and so S and K, with the old
+  password: the TPM counts each guess the same, but cannot tell an older
+  record from the current one. Nothing yet counts a record's generation;
+  until something does, this residual stands, and a password changed
+  because someone else learned it does not shut them out of a copy they
+  took before.
+
 ## The daemon's unit, at the baseline
 
 The daemon runs as a **service account of its own**, `atomos-login`
@@ -388,8 +562,9 @@ and starts a session only where polkit allows it:
 `start` alone, for the account `atomos-login` alone.
 
 **No exception to the baseline.** The daemon reads only its own pidfd's
-`/proc/self/fdinfo`, logind's records and the scopes' `cgroup.procs`, which
-are everyone's to read, so `ProtectProc=invisible` and `ProcSubset=pid`
+`/proc/self/fdinfo`, logind's records and the scopes' `cgroup.procs` --
+and a person's credential store's unit's, before it hands the store key
+--, which are everyone's to read, so `ProtectProc=invisible` and `ProcSubset=pid`
 stay. The one thing the unit must not set is `PrivatePIDs=`: a caller
 outside the daemon's PID namespace has no process ID it can name, and is
 refused. The baseline does not set it. The unit is `Type=notify`: the
@@ -421,6 +596,18 @@ greeter's unit is ordered after it.
   cannot end it. A machine with a session for people never carries it
   ([`kiosk`](../modules/kiosk.md)).
 
+## Caveats
+
+- **A lost machine's sealed data has no way back yet.** No backup holds
+  a person's record, and no record opens without the TPM that sealed it.
+  The way back is the person's own recovery wrap of R, a second wrap of
+  the record under their recovery code, which is not built yet; until
+  it is, what a lost machine sealed -- the person's store and the files
+  under K -- stays locked on any other machine.
+- **An older copy of a record** opens under the password it was sealed
+  with ([the machine's offline tries](#the-machines-offline-tries), the
+  last point): nothing counts a record's generation yet.
+
 ## What is built, and what waits
 
 Built (2026-12-22, roadmap M0.200): the session's end -- a logout through
@@ -436,6 +623,21 @@ per-account wait in place of the machine's lockout, root's `verify` for
 programs through `pam_exec`; Linux-PAM's binding (the crate `atomos-pam` since 2026-12-24); a fuzz target for
 the greeter's calls (`read_login_call`); the DQ-3 spike's QEMU test, which
 judges a real kiosk session with the caller check's matcher.
+
+Built (2026-12-29, roadmap M6.36): [the person's store
+key](#the-persons-store-key) -- opened or made in the daemon's transaction,
+sealed under the password and the TPM (`atomos_tpm::person`), the password before asked until it opens the key or the wait
+stops it, the file set aside, never deleted, only on the person's word or
+the TPM's answer that it is not its own, and the key handed to the store,
+once systemd started it, in secret memory (`atomos_secret::handover`),
+each against a stand-in TPM, systemd and store in the daemon's tests and
+against a software TPM in `atomos-tpm`'s and `atomos-login`'s oracles
+(amended 2026-12-29, the review's fix round). Changed 2026-12-30
+(D-20261230-0108-4, D-20261230-0240-6): one record R per person and
+machine in `/var/lib/atomos-persons`, S and K derived from it, the
+records named under the machine's naming key; and [the machine's offline
+tries](#the-machines-offline-tries), one count, the TPM's own (as
+D-20261230-0939 rules it, the same day).
 
 Waiting, each its own block:
 
@@ -499,7 +701,28 @@ Waiting, each its own block:
    arrives in 1.1, trixie has 1.0.4); the lock role's toplevel is placed by
    the compositor as the lock surface instead, while the lock itself is
    taken and released by the protocol.
-5. **The rest of M22.16**: the person's datasets opened at login (M6.27),
+5. **The store key's unit settings** (roadmap M6.36): the daemon's
+   unit, when the wiring lays it, needs the TPM (`DeviceAllow=/dev/tpmrm0
+   rw` and the device's group) and names `atomos-persons` and
+   `atomos-login` in `StateDirectory=` -- the records and the attempts.
+   Until then the
+   QEMU claim `store_handed`
+   (`crates/atomos-cli/tests/qemu/store_handed.rs`) starts the daemon as
+   a transient unit of root's on a PAM stack of the test's, on the desktop
+   image and its own TPM, with the login screen and the store stood in by
+   the test's guest program (`tests/fixtures/store-handed/guest.rs`) in
+   the login screen's unit and in a store unit made of a runtime
+   template: no store to start said to the person, the store started and
+   waited for at the next login and the key handed to it, a changed
+   password asking for the one before after a typo, another unit's
+   process at the store's socket handed nothing, a password PAM refuses
+   never reaching the TPM -- and the TPM's own counter read back once the
+   machine is off: the changed password and the typo, two failures. No key
+   after a suspend until the unlock waits for the store's side
+   (22-credentialstore). A reset of the TPM's lockout through the vault's
+   lockout authorization, braked, ledgered and notified (Q-481), waits for
+   the first act that resets it.
+6. **The rest of M22.16**: the person's datasets opened at login (M6.27),
    `oom_score_adj`, the standby power-off. The KMS thread's realtime grant
    is not the daemon's: it is `atomos-realtime`'s, a program of its own
    that holds `CAP_SYS_NICE` (decision 0253, M22.150), so that this daemon
