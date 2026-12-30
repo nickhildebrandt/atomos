@@ -13,12 +13,13 @@
 //! | `atomos-update networks held <networks>` | `atomos-update-networks.service`, before `boot-complete.target`, once NetworkManager started, as its own account, `atomos-networks`, that reaches the system bus alone; `<networks>` the administration and update networks the machine binds to a card, each `<network>:<uuid>` of its profile, apart by commas | asks NetworkManager of each ([`crate::networks`]): its profile loaded, and its device brought up or coming up, never failed for a reason of the configuration's, within [`crate::networks::PATIENCE`] of its start, waited on by NetworkManager's signals alone -- 0 where each is, or its card has no link, or nothing answers it, or its card is not there, said at the highest priority (decision 0086); 1 where a profile is not loaded, a device failed for a reason of the configuration's, a wired card with its link is never brought up or NetworkManager leaves it alone -- a version on trial then falls back -- or NetworkManager could not be asked; 2 where it was asked wrongly |
 //! | `atomos-update floor record` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set, before `floor raise` | reads the boot's assessment itself first, and writes nothing where the version that runs is not marked good, or that cannot be said, 1, said; then writes the day of the version that runs into the TPM's record of the last version marked good, by its write policy, where it is of a later day than the record or the record holds none; a record missing, not read, another's, or of its shape under another write policy is never written, said as a warning; 0 |
 //! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | reads the boot's assessment itself first, and counts nothing where the version that runs is not marked good, or that cannot be said, 1, said; then counts the TPM's counter up to the day of the version that runs as its image says it; 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start -- or where the TPM refused |
-//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]), its last act, where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the reason starts the unit that starts the machine again by itself, as it is there -- 0; 0 where it is not counted, or renamed since -- where it is not counted, started by a check that failed rather than by its timer (`$TRIGGER_UNIT`), and a version's UKI on the ESP has no try left, said at the highest priority, the versions named and what a person can do, nothing repaired; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
+//! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away the reason to start the machine again an earlier run of its own left ([`Machine::restart_cleared_of`]) -- 1 where it cannot; a version a push wrote keeps its own, its restart waiting for its moment (M9.63) -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]), its last act, where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the reason starts the unit that starts the machine again by itself, as it is there -- 0; 0 where it is not counted, or renamed since -- where it is not counted, started by a check that failed rather than by its timer (`$TRIGGER_UNIT`), and a version's UKI on the ESP has no try left, said at the highest priority, the versions named and what a person can do, nothing repaired; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
-//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started beside the running one counting no boots -- the restart into it not made -- is taken so again, nothing written, only as the very image signed for now; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
-//! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the writer's success, where it left a reason to start the machine again, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
+//! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- taking away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) as it first changes the free slot, and no sooner, so that a push refused leaves a version written before and its restart alone (decision 0067, amended 2026-12-29) -- 1 where they cannot be, nothing changed -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` with the version and the deadline its manifest signs ([`Machine::restart_into`]; [`Restart::Written`]; on a server of a site's cluster, once it asked the administrator's word on the cluster's quorum, [`Restart::Risked`] where they risk it), which the unit its success starts is started on; a version written before and never started beside the running one counting no boots -- the restart into it not made -- is taken so again, nothing written, only as the very image signed for now; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and takes no reason to start the machine again away; 1 where writing failed, or the reason could not be left |
+//! | `atomos-update restart` | `atomos-update-restart.service`, confined, the `OnSuccess=` of each writer, started on systemd's condition that a reason is left in `/run/atomos-update-restart`; its success starts the unit that starts the machine again -- on a server of a site's cluster the admission first | decides when the machine starts again, never whether: 0 at that moment -- at once for a version on trial ([`Restart::Trial`]), and for a version written ([`Restart::Written`], [`Restart::Risked`]) at the moment a person in front of it, logind's block inhibitors and the deadline its reason carries -- a version marked security-critical's alone -- decide ([`crate::restart`], M9.63), waiting on logind's changes, the wall clock and the reasons -- decided anew where they change, by the deadline of the oldest version not yet run and the warning already said, and waited for where a later push's writer took them away -- its reason still left; 1, said, where the reasons or the settings do not read, or logind fails it: a failure starts nothing, and systemd starts the unit again while a reason is left |
+//! | `atomos-update admission` | `atomos-update-admission.service` on a server of a site's cluster, the success of `atomos-update restart` once the restart's moment came (M9.63) -- the turn's lease never held through the restart's wait --, where a reason to start the machine again is left, as a user of the moment with k3s's client of etcd as its credentials and the loopback alone (roadmap M5.244) | says how the restart stands in `/run/atomos-update-admission/standing` as it goes; 0 where a version the administrator risked the quorum for is written, said as a warning, or where its restart is admitted ([`crate::quorum`]) -- the unit that starts the machine again started on its success; 1 where it is not within one start of k3s, the cluster's turn given back and the refusal said at the highest priority with the counts and what to do: the version stays laid, and the next push of it restarts the machine |
 //! | `atomos-update rejoin` | `atomos-update-rejoin.service` on a server of a site's cluster where versions are pushed, at every start once k3s started, as the admission's user and with its credentials | says how its look stands in `/run/atomos-update-rejoin/standing`; its member back and the others keeping the quorum without it, the cluster's turn given back; 0 either way, said: a cluster not whole within one start of k3s is no fault of this machine's |
-//! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0 -- also where its reader ended the connection first, said at debug (CONTRIBUTING §6) --; 1 where it could not be read or its connection failed on its own side, said |
+//! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output -- the version written and not yet run among it, and its deadline, as its reason says them ([`Machine::waiting`]) --, 0 -- also where its reader ended the connection first, said at debug (CONTRIBUTING §6) --; 1 where it could not be read or its connection failed on its own side, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
 //! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
@@ -320,6 +321,12 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, _, _, _| trial(machine, context),
     },
     Mode {
+        words: &["restart"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, _, _, _, _| restart(machine, atomos_dbus::address::SYSTEM_BUS),
+    },
+    Mode {
         words: &["admission"],
         starter: Starter::Unit,
         says_held: true,
@@ -604,6 +611,135 @@ fn hardware(machine: &Machine) -> u8 {
     u8::from(!held)
 }
 
+/// `restart`, which the unit that waits for the moment the machine starts
+/// again runs (`atomos-update-restart.service`), started on systemd's
+/// condition that a reason is left in `/run/atomos-update-restart`
+/// (decisions 0067 and 0098, M9.63): it decides when, never whether, and
+/// ends in success at that moment alone, as its unit starts the one that
+/// starts the machine again as it succeeds -- the cluster's admission
+/// first, on a server of a site's cluster. A version on trial
+/// ([`Restart::Trial`]): at once, 0. A version a push wrote
+/// ([`Restart::Written`], [`Restart::Risked`]): at the moment
+/// [`crate::restart`] decides by the deadline its reason carries
+/// ([`Machine::waiting`]), reading logind on the bus at `address` -- the
+/// system bus -- and the wall clock until then; 0 there, where a reason is
+/// still left. Where the reasons change while it waits -- a later push's
+/// writer took them away as it began to overwrite the version, or left one
+/// -- it decides anew by what they are then: the version then written, by
+/// the deadline of the oldest version not yet run and the warning already
+/// said ([`crate::restart::logind::Kept`], decision 0067 as amended
+/// 2026-12-29). Where none is left it waits for the one that writer leaves,
+/// keeping both. 1, said, where the reasons or what the restart is decided
+/// by do not read, or logind fails the run: a failure, which starts
+/// nothing, and after which systemd starts the unit again while a reason is
+/// left.
+fn restart(machine: &Machine, address: &str) -> u8 {
+    restarted(machine, address).unwrap_or_else(|status| status)
+}
+
+/// [`restart`]'s loop: its status, or the status it fails with, said
+/// ([`unrestarted`]).
+fn restarted(machine: &Machine, address: &str) -> Result<u8, u8> {
+    use crate::restart::logind::{Kept, Logind, Ran, Reasons};
+
+    let failed = |failed: crate::restart::logind::Error| unrestarted(&failed);
+    // Whether the run decided the moment: the reasons are read once more
+    // then, and the run ends in success only where one is still left.
+    let mut decided = false;
+    let mut kept = Kept::default();
+    loop {
+        // The reasons watched before they are read, so that no change
+        // after the read goes unseen while the run waits.
+        let watched = Reasons::watched(&machine.path(crate::machine::RESTART)).map_err(failed)?;
+        let reasons = machine.restarts().map_err(|unread| unrestarted(&unread))?;
+        if reasons.contains(&Restart::Trial) {
+            say(
+                Priority::Warning,
+                &update::RESTART_AT_ONCE,
+                "the version that runs is on trial and its boot did not complete: this machine \
+                 starts again at once",
+            );
+            return Ok(0);
+        }
+        if reasons.is_empty() {
+            say(
+                Priority::Notice,
+                &update::RESTART_REASONS_GONE,
+                "no reason to start the machine again is left: a later push's writer took it \
+                 away as it began to overwrite the version, and this waits for the reason it \
+                 leaves",
+            );
+            decided = false;
+            watched.changed().map_err(failed)?;
+            continue;
+        }
+        if decided {
+            return Ok(0);
+        }
+        let restarting = restarting(machine).map_err(|unread| unrestarted(&unread))?;
+        let ran = Logind::open(address, watched)
+            .and_then(|mut logind| crate::restart::logind::run(&mut logind, &restarting, &mut kept))
+            .map_err(failed)?;
+        match ran {
+            Ran::Restarts(_) => decided = true,
+            Ran::Reasons => say(
+                Priority::Notice,
+                &update::RESTART_DECIDED_ANEW,
+                "the reasons to start the machine again changed while this waited: decided anew \
+                 by what they are now",
+            ),
+        }
+    }
+}
+
+/// What `restart` ends with where what it decides by does not read, or
+/// logind fails its run: 1, said, the machine not started again -- and the
+/// run started again by systemd (the unit's `Restart=`), which reads anew.
+fn unrestarted(unread: &dyn std::error::Error) -> u8 {
+    say(
+        Priority::Error,
+        &update::RESTART_UNDECIDED,
+        format_args!(
+            "the machine is not started again yet: {}",
+            atomos_error::said(unread)
+        ),
+    );
+    1
+}
+
+/// What the machine restarts by: its settings' policy, and the deadline
+/// the reason of the version written carries ([`Machine::waiting`]).
+fn restarting(
+    machine: &Machine,
+) -> Result<crate::restart::logind::Restarting, crate::restart::Error> {
+    use crate::restart::Error;
+    let policy = machine
+        .settings()
+        .map_err(Error::Settings)?
+        .restart
+        .ok_or(Error::NoPolicy)?;
+    let waiting = machine
+        .waiting()
+        .map_err(Error::Waiting)?
+        .ok_or(Error::Unwritten)?;
+    Ok(crate::restart::logind::Restarting {
+        policy,
+        deadline: waiting.deadline,
+    })
+}
+
+/// What the report says is pending: the version written and not yet run,
+/// and its deadline; none where nothing is written.
+fn pending(machine: &Machine) -> Result<Option<crate::report::Pending>, crate::restart::Error> {
+    Ok(machine
+        .waiting()
+        .map_err(crate::restart::Error::Waiting)?
+        .map(|waiting| crate::report::Pending {
+            version: waiting.version,
+            deadline: waiting.deadline,
+        }))
+}
+
 /// `trial`: whether the machine is to start again, the boot that runs on
 /// trial and its boot not complete -- what the unit that starts it again
 /// runs (decision 0067), confined, reading the firmware's variable and the
@@ -618,9 +754,10 @@ fn hardware(machine: &Machine) -> u8 {
 /// again, or one no better, for ever -- said at the highest priority, the
 /// machine left where it is and the unit failed, 1: a person decides. 1 as
 /// well where the ESP, the firmware's variable or the reason's file does
-/// not read or write, said. Every reason earlier runs left is taken away
-/// first ([`Machine::restart_cleared`]), and where it cannot be, nothing is
-/// decided, 1.
+/// not read or write, said. The reason an earlier run of its own left is
+/// taken away first ([`Machine::restart_cleared_of`]), and where it cannot
+/// be, nothing is decided, 1; a version a push wrote keeps its reason, its
+/// restart waiting for its moment (M9.63).
 ///
 /// The reason is its last act: the machine is started again by the reason
 /// itself, as it is there (roadmap M9.103), not once this program ended --
@@ -659,7 +796,7 @@ fn trial_decided(machine: &Machine, by_a_failure: bool) -> Result<Option<&'stati
     use atomos_init::esp::trial::Trial;
 
     use crate::esp::Esp;
-    if let Err(error) = machine.restart_cleared() {
+    if let Err(error) = machine.restart_cleared_of(Restart::Trial) {
         say(
             Priority::Error,
             &update::RESTART_REASONS_NOT_CLEARED,
@@ -2103,8 +2240,8 @@ fn unconnected(error: std::io::Error) -> u8 {
 /// `slot`, the free one, and the verdict said on it last (decision 0098):
 /// 0 where it wrote, [`REFUSED`] where it took nothing and nothing is
 /// wrong with the machine, 1 where writing failed -- or where the reasons
-/// to start the machine again earlier runs left, taken away first
-/// ([`Machine::restart_cleared`]), could not be.
+/// to start the machine again earlier runs left, taken away as it first
+/// changes the free slot ([`written::Error::Uncleared`]), could not be.
 #[must_use]
 pub fn take(
     machine: &Machine,
@@ -2113,14 +2250,7 @@ pub fn take(
     stream: std::os::unix::net::UnixStream,
 ) -> u8 {
     let pushed = Pushed::over(stream, context.idle);
-    let (verdict, status) = match machine.restart_cleared() {
-        Err(error) => {
-            let said = uncleared(&error);
-            say(Priority::Error, &update::RESTART_REASONS_NOT_CLEARED, &said);
-            (Verdict::Failed { said }, 1)
-        }
-        Ok(()) => taken(machine, context, slot, &pushed),
-    };
+    let (verdict, status) = taken(machine, context, slot, &pushed);
     if let Err(error) = pushed.told(&verdict) {
         say(
             Priority::Warning,
@@ -2131,9 +2261,9 @@ pub fn take(
     status
 }
 
-/// What a run that decides whether the machine starts again says where
-/// the reasons earlier runs left could not be taken away
-/// ([`Machine::restart_cleared`]): it decides nothing, and fails.
+/// What the fallback says where the reason an earlier run of it left could
+/// not be taken away ([`Machine::restart_cleared_of`]): it decides
+/// nothing, and fails.
 fn uncleared(error: &crate::machine::Error) -> String {
     format!(
         "{}: a reason to start the machine again an earlier run left is not taken away, so \
@@ -2142,8 +2272,7 @@ fn uncleared(error: &crate::machine::Error) -> String {
     )
 }
 
-/// `take <slot>`'s verdict and status, the reasons earlier runs left taken
-/// away ([`take`]).
+/// `take <slot>`'s verdict and status ([`take`]).
 fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (Verdict, u8) {
     // Read as the push arrives: today's word on the clock, however long
     // after the boot.
@@ -2173,7 +2302,11 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
             match written {
                 Ok(written) => {
                     said_written(&written);
-                    restarted_into(machine, written.version, on_quorum(machine, pushed))
+                    let waiting = crate::machine::Waiting {
+                        version: written.version,
+                        deadline: written.deadline,
+                    };
+                    restarted_into(machine, waiting, on_quorum(machine, pushed))
                 }
                 // Blocked by the velocity brake: said at the highest
                 // priority with how it is released, and refused -- nothing
@@ -2254,16 +2387,27 @@ fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
     }
 }
 
-/// The verdict on `version`, written: the reason the machine starts again
-/// into it, `reason` ([`Restart::Written`] or [`Restart::Risked`]), left
-/// for the unit that does once the writer ended, 0 -- and where it could
-/// not be left, a failure said, 1: the version is in place, and the
-/// machine starts it at its next start alone.
-fn restarted_into(machine: &Machine, version: String, restart: Restart) -> (Verdict, u8) {
-    let reason = format!("{version} is written: the machine starts again into it, on trial");
-    match machine.restart_for(restart, &reason) {
-        Ok(()) => (Verdict::Written { version }, 0),
+/// The verdict on the version `waiting` names, written: the reason the
+/// machine starts again into it, `reason` ([`Restart::Written`] or
+/// [`Restart::Risked`]), left with that version and its deadline
+/// ([`Machine::restart_into`]) for the unit that waits for its moment once
+/// the writer ended, 0 -- and where it could not be left, a failure said,
+/// 1: the version is in place, and the machine starts it at its next start
+/// alone.
+fn restarted_into(
+    machine: &Machine,
+    waiting: crate::machine::Waiting,
+    restart: Restart,
+) -> (Verdict, u8) {
+    match machine.restart_into(restart, &waiting) {
+        Ok(()) => (
+            Verdict::Written {
+                version: waiting.version,
+            },
+            0,
+        ),
         Err(error) => {
+            let version = waiting.version;
             let said = format!(
                 "{version} is written and in place, and the machine is not started again into \
                  it -- {} -- so it starts {version} at its next start alone",
@@ -2338,7 +2482,7 @@ impl atomos_error::Sided for Unsaid {
 
 /// `report`: what the machine is, said on `output` ([`crate::report`]).
 fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
-    let read = || -> Result<crate::report::Report, written::Error> {
+    let read = || -> Result<crate::report::Report, Box<dyn std::error::Error + Send + Sync>> {
         let settings = machine.settings()?;
         // The report all the same where the minimum was not read -- a TPM
         // out of reach, or one whose owner another system set: `minimum
@@ -2351,6 +2495,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             crate::report::Boot::Good
         };
         let cluster = settings.cluster.as_deref();
+        let pending = pending(machine)?;
         Ok(crate::report::Report {
             admission: crate::quorum::admission_standing(machine, cluster)?,
             rejoin: crate::quorum::rejoin_standing(machine, cluster)?,
@@ -2360,6 +2505,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             root_hash: machine.root_hash()?,
             boot,
             minimum: machine.floor().ok().map(crate::floor::day),
+            pending,
         })
     };
     match read() {
@@ -2389,7 +2535,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             say(
                 Priority::Error,
                 &update::REPORT_UNREAD,
-                atomos_error::said(&error),
+                atomos_error::said(error.as_ref()),
             );
             1
         }

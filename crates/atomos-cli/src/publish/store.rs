@@ -413,7 +413,8 @@ impl Store {
     /// machine's hardware -- its own build's requirements raised to those of
     /// the version the chain ends at, so that a machine that cannot carry
     /// that version refuses the first hop, never strands on a barrier
-    /// (decision 0099) -- taken until `expires`, declaring what the hop's
+    /// (decision 0099) -- taken until `expires`, to be running by
+    /// `deadline` where it has one (M9.63), declaring what the hop's
     /// own build recorded of whom its machine trusts and how it brakes,
     /// held to the digest its UKI's signed `.osrel` carries ([`stated`]):
     /// each version its own, whatever the project declares by now, so that
@@ -431,7 +432,7 @@ impl Store {
         &self,
         (project, machine): (&str, &str),
         hop: &Hop,
-        expires: Day,
+        (expires, deadline): (Day, Option<atomos_update::deadline::Deadline>),
     ) -> Result<Manifest, Error> {
         let [system_at, verity_at, uki] = Part::ALL.map(|part| self.part(&hop.version, part));
         let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
@@ -471,6 +472,7 @@ impl Store {
             verity,
             uki,
             expires,
+            deadline,
             declared,
         })
     }
@@ -837,6 +839,13 @@ mod tests {
 
     use super::{Hop, Kept, chain};
 
+    /// The deadline a kept hop's manifest is signed with in these tests: a
+    /// security-critical version's.
+    const DEADLINE: Option<atomos_update::deadline::Deadline> =
+        Some(atomos_update::deadline::Deadline {
+            at: jiff::Timestamp::constant(1_798_761_600, 0),
+        });
+
     /// A record of `version`, its root carrying `base-files` at `release`
     /// where it names one: what a build writes beside its image
     /// ([`crate::slot::tests::a_record`]).
@@ -967,7 +976,7 @@ mod tests {
         let described = |release: &str, recorded| {
             kept_releasing((&store, &at), &first.version, (release, recorded));
             store
-                .described(("office", "gw"), &first, today)
+                .described(("office", "gw"), &first, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // The record's lines with one line changed -- the administrator's
@@ -1012,7 +1021,7 @@ mod tests {
         let described = |hop: &super::Hop, release: &str, recorded| {
             kept_releasing((&store, &at), &hop.version, (release, recorded));
             store
-                .described(("office", "gw"), hop, today)
+                .described(("office", "gw"), hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         // An image that names no version: nothing is described.
@@ -1098,7 +1107,7 @@ mod tests {
         .expect("described");
         assert_eq!(manifest.declared, another);
         let manifest = store
-            .described(("office", "gw"), &first, today)
+            .described(("office", "gw"), &first, (today, DEADLINE))
             .expect("described");
         assert_eq!(manifest.declared, declared);
     }
@@ -1184,7 +1193,7 @@ mod tests {
         let record = super::beside_its_uki(&at, &hop.version, super::RECORD);
         let described = || {
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), &hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         assert_eq!(described().expect("described").declared, declared);
@@ -1225,7 +1234,7 @@ mod tests {
         let declared = declaring(today);
         let described = || {
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), &hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
         let version = at.join(&hop.version);
@@ -1297,14 +1306,14 @@ mod tests {
         let why = {
             let hop = hop.clone();
             store
-                .described(("office", "gw"), &hop, today)
+                .described(("office", "gw"), &hop, (today, DEADLINE))
                 .map_err(|error| atomos_error::said(error.as_ref()))
                 .expect_err("no target kept")
         };
         assert!(why.contains("20250101t0000z"), "{why}");
         needing(&at.join(&hop.target), (2 << 30, 1), &declared);
         let manifest = store
-            .described(("office", "gw"), &hop, today)
+            .described(("office", "gw"), &hop, (today, DEADLINE))
             .expect("described");
         assert_eq!(
             (

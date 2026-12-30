@@ -397,6 +397,7 @@ pub(crate) mod tests {
                 minimum: None,
                 admission: Admission::None,
                 rejoin: Rejoin::None,
+                pending: None,
             })
             .expect("kept");
     }
@@ -738,6 +739,7 @@ pub(crate) mod tests {
             minimum: None,
             admission: Admission::None,
             rejoin: Rejoin::None,
+            pending: None,
         };
         let kept = said(store.reported(&report).expect_err("refused"));
         assert!(

@@ -94,7 +94,15 @@ upstream's code and calls it ours.
      polling made five (two `epoll_ctl` that re-arm its one-shot interests
      in its timerfd and its notifier, and a failing `read` of the
      notifier), a timer's three, and takes 1.0 µs against 2.1 µs
-     (measurement 0137).
+     (measurement 0137). **Amended 2026-12-29** (block updatedeadlines3:
+     this is the one loop, and no program keeps an epoll or a timerfd of
+     its own): a moment of the wall clock is a source of its own,
+     `WallTimer` -- a `CLOCK_REALTIME` timerfd armed with
+     `TFD_TIMER_ABSTIME | TFD_TIMER_CANCEL_ON_SET`, its wake told as
+     `WallWake::Due` once the clock reads the moment and `WallWake::Set`
+     whenever the clock is set while it is armed, after which it arms
+     itself again for the same moment -- and usable without a loop, by its
+     descriptor and one read.
    - **Read interest alone, level-triggered**, with no interest or mode to
      choose: every source of atomos reads. **Amended 2026-12-26** (block
      servingloop, archreview-r27 R27-7): read and write interest, still
