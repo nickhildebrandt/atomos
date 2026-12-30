@@ -847,7 +847,7 @@ mod tests {
 
         use crate::testing::qemu::{By, Opened};
         use crate::vault::Asking;
-        let asking = Asking::new(true);
+        let (asking, proofs) = (Asking::new(true), atomos_modulekit::proofs::Kept::new());
         let passphrase: SecretBox<str> = SecretBox::from(String::from("the build's"));
         let mut built =
             atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
@@ -863,7 +863,7 @@ mod tests {
         std::fs::write(&built_with, built.written().expect("written")).expect("kept");
         let wrong: SecretBox<str> = SecretBox::from(String::from("another"));
         let mut carried = super::super::tests::wired("", "", Vec::new());
-        let plainly = crate::testing::tests::asked_plainly(&asking);
+        let plainly = crate::testing::tests::asked_plainly(&asking, &proofs);
         // No vault opened at boot: no copy.
         assert!(
             super::copied(&plainly, &carried, "gw")
@@ -921,7 +921,7 @@ mod tests {
         // and a WLAN it joins is refused, its access point laid only into an
         // image the test makes.
         carried.fitted = true;
-        let unnamed = crate::testing::tests::asked_plainly(&asking);
+        let unnamed = crate::testing::tests::asked_plainly(&asking, &proofs);
         assert_eq!(
             refused(super::copied(&unnamed, &carried, "gw")),
             "gw opens its vault at boot by its hypervisor, and a test hands it what opens the \
@@ -987,7 +987,8 @@ mod tests {
         let written = built.written().expect("written");
         std::fs::write(&built_with, &written).expect("kept");
         let asking = crate::vault::Asking::new(true);
-        let mut asked = crate::testing::tests::asked_plainly(&asking);
+        let proofs = atomos_modulekit::proofs::Kept::new();
+        let mut asked = crate::testing::tests::asked_plainly(&asking, &proofs);
         asked.vault = Some(crate::vault::BuiltWith::File(&built_with));
         asked.opened = Some(&passphrase);
         let mut carried = super::super::tests::wired("", "", Vec::new());

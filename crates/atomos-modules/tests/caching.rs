@@ -59,7 +59,7 @@ fn build_cached_in(
 ) -> (Rootfs, plan::Plan, run::Report) {
     let registry = atomos_modules::registry().expect("it registers");
     let sources = Sources::new("/nonexistent");
-    let asked = plan::Answers::of(config, &registry, &Generated::unknown()).expect("its steps");
+    let asked = common::answers(config, &registry, &Generated::unknown()).expect("its steps");
     let aux = asked
         .gather(&registry, &sources, None)
         .expect("nothing to gather");
@@ -362,8 +362,7 @@ fn every_two_planned_steps_of_one_own_key_are_one_step() {
         let config = common::alone(&format!(
             "files:\n  - from: motd\n    to: /etc/motd\n{replaces}"
         ));
-        let asked =
-            plan::Answers::of(&config, &registry, &Generated::unknown()).expect("its steps");
+        let asked = common::answers(&config, &registry, &Generated::unknown()).expect("its steps");
         let aux = asked.gather(&registry, &sources, None).expect("its source");
         plans.push((
             named.to_owned(),

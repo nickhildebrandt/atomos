@@ -17,7 +17,6 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use atomos_engine::plan;
 use atomos_modulekit::instances::Presence;
 use atomos_modulekit::module::ModuleId;
 use atomos_testkit::variants;
@@ -45,7 +44,7 @@ fn every_variant_s_modules_are_what_it_asks_for_and_what_those_need_each_said_wh
         let name = &variant.name;
         let config = common::projects::variant(variant)
             .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-        let asked = plan::Answers::of(
+        let asked = common::answers(
             &config,
             &registry,
             &atomos_modulekit::material::Generated::default(),
