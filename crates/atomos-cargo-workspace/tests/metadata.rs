@@ -269,10 +269,11 @@ fn the_workspace_s_manifest_says_the_members_places_and_packages_cargo_reads() {
 
 /// Verifies: REQ-DEP-2, decision 0159. Technique: differential. Oracle: reference.
 /// A member's manifest says its package's name, its `[[bin]]` targets,
-/// what a build of it links and the facts it declares of its program, as
+/// the root of its library, what a build of it links and the facts it declares of its program, as
 /// Cargo reads them -- the crates linked by the name they are linked under,
 /// each the package the workspace names: held to `cargo metadata`'s
-/// package of each folder, its name, its targets of kind `bin`, its
+/// package of each folder, its name, its targets of kind `bin`, the
+/// `src_path` of its target of kind `lib`, its
 /// dependencies of no kind (the normal ones) by their `rename` or `name`,
 /// and `[package.metadata.atomos]` as `metadata.atomos`.
 #[test]
@@ -303,6 +304,16 @@ fn each_member_s_manifest_says_what_cargo_reads_of_its_package() {
             binaries,
             "{folder_of}'s programs"
         );
+        for library in items(package, "targets")
+            .iter()
+            .filter(|target| items(target, "kind").iter().any(|kind| kind == "lib"))
+        {
+            assert_eq!(
+                Path::new(folder_of).join(manifest.library_root()),
+                below_root(&metadata, text(library, "src_path")),
+                "{folder_of}'s library"
+            );
+        }
         let normal: Vec<&Value> = items(package, "dependencies")
             .iter()
             .filter(|dependency| dependency["kind"].is_null())
