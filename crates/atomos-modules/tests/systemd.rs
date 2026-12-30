@@ -1621,6 +1621,12 @@ const HAND_OVER: &[&str] = &[
     "/etc/ssh/a b",
 ];
 
+/// The stop a change lays in place of the package's: two commands, in order.
+const STOP: &[&[&str]] = &[
+    &["/usr/bin/journalctl", "--sync"],
+    &["/usr/bin/journalctl", "--smart-relinquish-var"],
+];
+
 fn keygen_changed() -> Changed<'static> {
     Changed {
         unit: "sshd-keygen.service",
@@ -1639,6 +1645,7 @@ fn keygen_changed() -> Changed<'static> {
         credentials: &[("k", "/run/atomos-keyring/give")],
         environment: &[("HOME", "/run/k")],
         groups: &["unbound", "_kea"],
+        stop: STOP,
         reloaded: &[&[
             "/usr/bin/systemctl",
             "--no-block",
@@ -1708,6 +1715,11 @@ fn a_change_replaces_the_command_rather_than_adding_one() {
             "ExecStart=",
             "ExecStart=/usr/bin/ssh-keygen -q -N \"\" -C \"it\\'s 100%% $$HOME\" -f \"/etc/ssh/a b\"",
             "ExecStartPost=/usr/lib/atomos/atomos-keyring keep k \"/etc/ssh/a b\"",
+            // The package's stop reset first, as its command is: a
+            // drop-in's is otherwise run after it.
+            "ExecStop=",
+            "ExecStop=/usr/bin/journalctl --sync",
+            "ExecStop=/usr/bin/journalctl --smart-relinquish-var",
             "LoadCredential=k:/run/atomos-keyring/give",
             "Environment=HOME=/run/k",
             "SupplementaryGroups=unbound _kea",
@@ -1736,6 +1748,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         start: &[],
         then: &[],
         groups: &[],
+        stop: &[],
         reloaded: &[],
         ..keygen_changed()
     });
@@ -1764,6 +1777,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         credentials: &[],
         environment: &[],
         groups: &[],
+        stop: &[],
         reloaded: &[],
         ..keygen_changed()
     });
@@ -1783,6 +1797,7 @@ fn a_change_of_one_part_writes_that_part_alone() {
         credentials: &[],
         environment: &[],
         groups: &[],
+        stop: &[],
         reloaded: &[],
         ..keygen_changed()
     });
@@ -1811,6 +1826,7 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         credentials: &[],
         environment: &[],
         groups: &["unbound"],
+        stop: &[],
         reloaded: &[],
         ..keygen_changed()
     });
@@ -1818,6 +1834,46 @@ fn a_change_of_its_groups_alone_writes_a_service_part_with_them() {
         written.ends_with("[Service]\nSupplementaryGroups=unbound\n"),
         "{written}"
     );
+}
+
+/// Verifies: REQ-OBSERVE-391. Technique: partition. Oracle: specification.
+///
+/// A change of the stop alone, as journald's flush unit is changed:
+/// systemd.service(5)'s `ExecStop=`, an empty assignment resetting the
+/// package's list, then each command in its order.
+#[test]
+fn a_change_of_its_stop_alone_replaces_the_package_s_stop_with_its_commands_in_order() {
+    // systemd.service(5), "ExecStop=": an empty assignment resets the list,
+    // and the commands then run one after the other as written. The
+    // journal's flush unit is changed so: journald synchronised before it
+    // leaves the pool (REQ-OBSERVE-391).
+    let written = changed(&Changed {
+        slice: None,
+        description: None,
+        requires: &[],
+        after: &[],
+        bound_to: &[],
+        wants: &[],
+        part_of: &[],
+        start_before: &[],
+        start: &[],
+        then: &[],
+        credentials: &[],
+        environment: &[],
+        groups: &[],
+        reloaded: &[],
+        ..keygen_changed()
+    });
+    assert!(
+        written.ends_with(
+            "[Service]\nExecStop=\nExecStop=/usr/bin/journalctl --sync\n\
+             ExecStop=/usr/bin/journalctl --smart-relinquish-var\n\
+             # By its stream (decision 0256): a command beside its program ends by itself, \
+             perhaps before journald has read its last lines.\nUnsetEnvironment=JOURNAL_STREAM\n"
+        ),
+        "{written}"
+    );
+    assert!(!written.contains("[Unit]"), "{written}");
 }
 
 #[test]
@@ -2051,6 +2107,13 @@ fn every_command_of_a_change_names_its_program_by_its_path() {
                 "then",
                 Changed {
                     then: &steps,
+                    ..keygen_changed()
+                },
+            ),
+            (
+                "stop",
+                Changed {
+                    stop: &steps,
                     ..keygen_changed()
                 },
             ),
@@ -2486,6 +2549,11 @@ fn systemd_starts_a_persistent_timer_only_after_the_mount_of_the_timers_records(
     }
 }
 
+/// Verifies: REQ-OBSERVE-391. Technique: scenario. Oracle: systemd.
+///
+/// The pinned systemd reads a change laid over Debian's keygen unit given
+/// a stop of its own: the change's commands where the package's were, its
+/// stop's in their order and nothing of the package's.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_change_as_it_was_written() {
@@ -2496,7 +2564,12 @@ fn systemd_reads_a_change_as_it_was_written() {
     let directory = temporary.path();
     let drop_ins = directory.join("sshd-keygen.service.d");
     std::fs::create_dir_all(&drop_ins).expect("a directory for the units");
-    std::fs::write(directory.join("sshd-keygen.service"), PACKAGED_KEYGEN).expect("the unit");
+    // The package's unit given a stop of its own, which the change's replaces.
+    std::fs::write(
+        directory.join("sshd-keygen.service"),
+        format!("{PACKAGED_KEYGEN}ExecStop=/usr/bin/ssh-keygen -l\n"),
+    )
+    .expect("the unit");
     std::fs::write(
         drop_ins.join("20-atomos-test.conf"),
         changed(&keygen_changed()),
@@ -2573,6 +2646,12 @@ fn systemd_reads_a_change_as_it_was_written() {
             "restart",
             "sets.service"
         ])],
+        "{unit}"
+    );
+    // The change's stop in its order, and nothing of the package's.
+    assert_eq!(
+        commands("ExecStop"),
+        STOP.iter().copied().map(expected).collect::<Vec<_>>(),
         "{unit}"
     );
 }

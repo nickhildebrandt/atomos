@@ -1913,6 +1913,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             wants: &[],
             part_of: &[],
             start_before: &[],
+            stop: &[],
             reloaded: &[],
         },
     )?;

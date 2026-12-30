@@ -1165,6 +1165,7 @@ fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
                 credentials: &[],
                 environment: &[],
                 groups: &[],
+                stop: &[],
                 reloaded: &[],
             },
         )?;

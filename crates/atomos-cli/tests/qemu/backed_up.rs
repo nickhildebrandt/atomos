@@ -25,7 +25,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
-    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, FILES, NEVER_TAKEN, POOL, Site, Stop,
+    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, FILES, NEVER_TAKEN, POOL, Site, Stop, own_lines,
     started_jobs,
 };
 use crate::acceptance::slots::starting;
@@ -162,15 +162,20 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
     }
 }
 
+/// Verifies: Q-300, REQ-BACKUP-50, REQ-OBSERVE-391. Technique: state-transition, scenario. Oracle: specification.
+///
+/// Decision 0058 as amended (every release proves the backups
+/// restorable), M10.31's scenario, M10.43.
 #[test]
 fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside()
  {
-    // Requirement: Q-300 and decision 0058 as amended (every release proves
-    // the backups restorable), M10.31's scenario, M10.43. Technique: state
-    // transition -- backed up, changed, ordered, fetched and checked,
-    // restarted, put in place, confirmed -- each state read beside the
-    // restore, by root over SSH, never from what its programs say. Oracle:
-    // the specification of `atomos restore` (the command reference): the datasets
+    // The states -- backed up, changed, ordered, fetched and checked,
+    // restarted, put in place, confirmed -- each read beside the restore,
+    // by root over SSH; the order's steps also by what their own units
+    // said in the start before, beside PID 1's records of their jobs, and
+    // by what the next start said -- the records a restart's stop keeps
+    // (REQ-OBSERVE-391). The specification is that of `atomos restore`
+    // (the command reference): the datasets
     // are the backup's moment after the start that puts them in place, the
     // live ones replaced are kept aside until `--confirm`, then destroyed;
     // the machine starts again once, and only after the check marked what
@@ -222,13 +227,34 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
         2,
         "started more often than the order's one restart:\n{said}"
     );
-    // The start before: the fetch and the check started and ended, and only
-    // then the restart, as systemd says each start job ended.
+    // The order, as the pool records it carried out.
+    let order = site
+        .own_property(POOL, RESTORED)
+        .unwrap_or_else(|| panic!("the restore was not recorded carried out:\n{}", site.held()));
+    // The start before, as the order's own units said it: the fetch fetched
+    // the backup's moment, and the check checked it for this order and said
+    // the machine starts again.
     let journal = site.order_journal(-1);
+    said_in_the_start_before(
+        &journal,
+        &order_fetch_unit(POOL),
+        &format!("the datasets of {POOL} are fetched from the hub as of {backed_up}"),
+    );
+    said_in_the_start_before(
+        &journal,
+        &order_check_unit(POOL),
+        &format!(
+            "the backups of {POOL} as of {backed_up} are fetched and checked for the restore \
+             {order}: the machine starts again to put them in place"
+        ),
+    );
+    // And beside them as systemd says each start job ended: the fetch and
+    // the check started and ended, and only then the restart -- records the
+    // journal kept through the restart they end with (REQ-OBSERVE-391).
     let started = started_jobs(&journal);
     let done = |unit: &str| {
         started.iter().find(|job| job.unit == unit).map_or_else(
-            || panic!("{unit} was not started in the start before:\n{journal}"),
+            || panic!("systemd's record that {unit} ended is not in the start before:\n{journal}"),
             |job| job.at,
         )
     };
@@ -236,6 +262,17 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     let checked = done(&order_check_unit(POOL));
     let restarted = done(&order_restart_unit(POOL));
     assert!(fetched < checked && checked < restarted, "{started:?}");
+    // This start, as the restore said it: this order in place.
+    let restored = site.said(&restore_unit(POOL), "info");
+    let in_place = format!(
+        "the restore {order} of {POOL} is in place; what it replaced is kept in \
+         {POOL}/{REPLACED} until it is confirmed"
+    );
+    assert!(
+        restored.lines().any(|line| line == in_place),
+        "{} did not say {in_place:?} in this start:\n{restored}",
+        restore_unit(POOL)
+    );
     // This start: nothing marked any more, nothing restarts again.
     assert_eq!(site.restart_condition(), NOTHING_MARKED);
     // The backup's moment, read whole: the witness as it was taken, the
@@ -271,6 +308,16 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     );
     assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
     assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+}
+
+/// That `unit` said `line` in the start whose journal of the order's units
+/// is `journal`, among its own lines (`own_lines`).
+fn said_in_the_start_before(journal: &str, unit: &str, line: &str) {
+    let said = own_lines(journal, unit);
+    assert!(
+        said.iter().any(|said| said == line),
+        "{unit} did not say {line:?} in the start before: {said:?}\n{journal}"
+    );
 }
 
 #[test]

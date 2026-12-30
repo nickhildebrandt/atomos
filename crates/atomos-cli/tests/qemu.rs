@@ -72,6 +72,11 @@ mod crashed;
 // start (decision 0094's kept place of systemd's timer records).
 #[path = "qemu/made_up.rs"]
 mod made_up;
+// A stop keeps every record sent before journald leaves the pool, journald
+// held behind by a unit the test image lays, and waits for it 90 s at most
+// (REQ-OBSERVE-391).
+#[path = "qemu/stop_kept.rs"]
+mod stop_kept;
 // A person's desktop session: its start from power-on (decision 0269), a timer
 // waking the suspended machine (0138), sound through a card (0220), no app
 // running until it is opened and every app, opened, drawing (M12.1) and its

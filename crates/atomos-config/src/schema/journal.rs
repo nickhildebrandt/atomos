@@ -175,6 +175,24 @@ const _: () = assert!(crate::state::room(1) <= ROOM_LEAST);
 /// Where journald keeps a journal that outlives a boot.
 pub const DIRECTORY: &str = "/var/log/journal";
 
+/// systemd's unit that moves the journal onto the pool as the machine
+/// starts and asks journald to leave it as the machine stops.
+pub const FLUSH: &str = "systemd-journal-flush.service";
+
+/// journalctl, by its path.
+pub const JOURNALCTL: &str = "/usr/bin/journalctl";
+
+/// What [`FLUSH`]'s stop asks of journald as the package ships it, the one
+/// command of its unit (`ExecStop=journalctl --smart-relinquish-var`, by
+/// systemd's search path): to leave the pool, and nothing before it.
+pub const RELINQUISH: &str = "--smart-relinquish-var";
+
+/// [`FLUSH`]'s stop where the journal is kept on a pool
+/// (REQ-OBSERVE-391), a command each, word by word: journald synchronised
+/// -- every record sent before it written -- and then asked to leave the
+/// pool, as the package asks it ([`RELINQUISH`]).
+pub const SYNCHRONISED_STOP: [&[&str]; 2] = [&[JOURNALCTL, "--sync"], &[JOURNALCTL, RELINQUISH]];
+
 /// Why a machine's journal proves nothing about itself, as every command
 /// says it (Q-439 as amended 2026-12-22): journald seals nothing, and
 /// atomos's own sealer is not built yet.
