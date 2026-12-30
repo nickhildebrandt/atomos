@@ -54,6 +54,13 @@ fn main() -> ExitCode {
             },
         ),
         Trial::test(
+            "a_service_under_a_watchdog_of_two_milliseconds_beats_at_half_of_it",
+            || {
+                a_service_under_a_watchdog_of_two_milliseconds_beats_at_half_of_it();
+                Ok(())
+            },
+        ),
+        Trial::test(
             "a_flood_past_the_caps_is_closed_as_it_comes_and_the_held_are_answered",
             || {
                 a_flood_past_the_caps_is_closed_as_it_comes_and_the_held_are_answered();
@@ -323,6 +330,52 @@ fn a_stop_signal_ends_the_run_in_order_and_the_manager_hears_each_state() {
     assert_eq!(ended, Ended::Stopped);
     assert_eq!(told.states(), ["READY=1", "STOPPING=1"]);
     assert_eq!(turns, 3);
+}
+
+/// The turns a run of [`beaten`] takes, its last asking the stop.
+const TURNS: u32 = 10;
+
+/// The beats told by a service under `watchdog` whose turns wait for
+/// events alone -- its loop holds no source but its signals -- stopped by
+/// its [`TURNS`]th turn, and how long the run took.
+fn beaten(watchdog: Duration) -> (u32, Duration) {
+    let mut service = Service::<u32>::new(&[Signal::TERM]).expect("a service");
+    let stop = service.stop();
+    let mut told = Told::watched(watchdog);
+    let mut turns = 0;
+    let began = Instant::now();
+    let ended = service
+        .serve(&mut turns, &mut told, |turns| {
+            *turns += 1;
+            if *turns == TURNS {
+                stop.stop();
+            }
+            None
+        })
+        .expect("served");
+    let took = began.elapsed();
+    assert_eq!(ended, Ended::Stopped);
+    let beats = told
+        .states()
+        .iter()
+        .filter(|state| *state == "WATCHDOG=1")
+        .count();
+    (u32::try_from(beats).expect("a count"), took)
+}
+
+/// Verifies: REQ-SERVING-7. Technique: boundary. Oracle: specification
+/// -- `sd_watchdog_enabled(3)`'s keep-alive every half of the watchdog's
+/// time, the tree's one beat ([`atomos_journal::notify::Watch`]).
+///
+/// A service under a watchdog of 2 ms beats at the beat's period, a
+/// millisecond, while its turns wait for events alone: each turn after the
+/// first wakes for a beat and tells it, and the beats are never closer than
+/// the period -- a lower bound, which load only lengthens.
+fn a_service_under_a_watchdog_of_two_milliseconds_beats_at_half_of_it() {
+    let watchdog = Duration::from_millis(2);
+    let (beats, took) = beaten(watchdog);
+    assert_eq!(beats, TURNS - 1);
+    assert!(took >= watchdog / 2 * beats, "{beats} beats in {took:?}");
 }
 
 /// Verifies: REQ-SERVING-3. Technique: boundary. Oracle: specification.

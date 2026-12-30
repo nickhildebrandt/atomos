@@ -13,7 +13,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`image-caches-built`](#image-caches-built) | `atomos` | The image's caches were built |
 | [`steps-done`](#steps-done) | `atomos` | The build's steps were done |
 | [`steps-taken-from-the-cache`](#steps-taken-from-the-cache) | `atomos` | Every step that installs packages is taken from the cache |
-| [`step-group-left-behind`](#step-group-left-behind) | `atomos` | A step's control group was left behind |
+| [`step-group-left-behind`](#step-group-left-behind) | `atomos` | A step's or a run's control group was left behind |
 | [`way-to-sleep-listed`](#way-to-sleep-listed) | `atomos` | The files the way to sleep reads were listed |
 | [`download-fetched-and-pinned`](#download-fetched-and-pinned) | `atomos` | A download was fetched and pinned |
 | [`git-object-walked`](#git-object-walked) | `atomos` | The way to one object of a Git repository was walked |
@@ -1232,11 +1232,11 @@ Build where the build sandbox can be made -- a host that lets an unprivileged us
 
 ## step-group-left-behind
 
-**A step's control group was left behind.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=44e6a942ee0e447ca2f68a1cb4cc6355`
+**A step's or a run's control group was left behind.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=44e6a942ee0e447ca2f68a1cb4cc6355`
 
 ### What it says
 
-The build measures each step's memory in a control group of its own, which it takes away when the step ends. The kernel did not let this one go -- the line says why --, so it stays beneath the build's own until the service manager stops the build's scope.
+The build measures each step's memory in a control group of its own, and each run of the build sandbox's processor time in one of the run's own, which it takes away when the step or the run ends. The kernel did not let this one go -- the line says why --, so it stays beneath the build's own until the service manager stops the build's scope.
 
 ### What to do
 
