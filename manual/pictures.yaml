@@ -5,7 +5,8 @@
 # notice in it. A page shows one by its id with the picture directive
 # (manual/STYLE.md); the build reads the source where the test keeps it.
 # When a source changes, read its words against it again, then run
-# `cargo xtask manual pin`.
+# `cargo xtask manual pin`: the lint stage names every picture whose
+# source's bytes are not its pin's (C-PICTURES-1).
 
 pictures:
   - id: desktop-arranged

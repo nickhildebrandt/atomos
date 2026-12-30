@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	c48c139093a43609
+inputs	cec34c9fe865040b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -173,6 +173,7 @@ workspace	atomos-login 0.1.0	-
 workspace	atomos-login-client 0.1.0	-
 workspace	atomos-machine-ledger 0.1.0	-
 workspace	atomos-manual-build 0.1.0	-
+workspace	atomos-manual-pictures 0.1.0	-
 workspace	atomos-matching 0.1.0	-
 workspace	atomos-mdns 0.1.0	-
 workspace	atomos-metadata 0.1.0	-
@@ -835,6 +836,7 @@ workspace-tests	atomos-login 0.1.0	-
 workspace-tests	atomos-login-client 0.1.0	-
 workspace-tests	atomos-machine-ledger 0.1.0	-
 workspace-tests	atomos-manual-build 0.1.0	-
+workspace-tests	atomos-manual-pictures 0.1.0	-
 workspace-tests	atomos-matching 0.1.0	-
 workspace-tests	atomos-mdns 0.1.0	-
 workspace-tests	atomos-metadata 0.1.0	-
@@ -1459,6 +1461,7 @@ release	atomos-lexical-path 0.1.0	-
 release	atomos-login 0.1.0	-
 release	atomos-login-client 0.1.0	-
 release	atomos-manual-build 0.1.0	-
+release	atomos-manual-pictures 0.1.0	-
 release	atomos-matching 0.1.0	-
 release	atomos-mdns 0.1.0	-
 release	atomos-metadata 0.1.0	-
@@ -2184,6 +2187,7 @@ atomos-manual-build	atomos-layer-memory 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
 atomos-manual-build	atomos-lexical-path 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
+atomos-manual-build	atomos-manual-pictures 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-
 atomos-manual-build	atomos-metadata 0.1.0	-
