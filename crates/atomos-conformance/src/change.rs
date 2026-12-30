@@ -214,6 +214,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::quarantine::SECURITY,
     crate::documents::TECHNOLOGY_LOOKED,
     crate::budgets::BASE,
+    crate::legacy::SHRINKS,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.
