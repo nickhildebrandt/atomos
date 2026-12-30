@@ -216,7 +216,7 @@ fn an_instance_for_one_connection_and_a_unit_that_speaks_to_the_console_withhold
 
 /// Verifies: REQ-IMAGE-344, M0.472. Technique: equivalence partitioning
 /// over what a drop-in over a package's unit adds: a command before the
-/// package's, after it, after its reload, and none. Oracle: systemd.exec(5)
+/// package's, after it, in place of its stop, after its reload, and none. Oracle: systemd.exec(5)
 /// (one environment for every process of the unit the drop-in is read
 /// over).
 #[test]
@@ -253,6 +253,7 @@ fn a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_doe
         credentials: &[],
         environment: &[("HOME", "/run/k")],
         groups: &[],
+        stop: &[],
         reloaded: &[],
     };
     let keep: &[&str] = &["/usr/lib/atomos/atomos-keyring", "keep", "k", "/etc/ssh/k"];
@@ -264,6 +265,10 @@ fn a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_doe
         },
         Changed {
             then: &[keep],
+            ..none
+        },
+        Changed {
+            stop: &[keep],
             ..none
         },
         Changed {

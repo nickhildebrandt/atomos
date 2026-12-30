@@ -733,6 +733,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             wants: &[],
             part_of: &[],
             start_before: &[],
+            stop: &[],
             reloaded: &[],
         },
     )?;
@@ -863,6 +864,7 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             wants: &[],
             part_of: &[],
             start_before: &[],
+            stop: &[],
             reloaded: &[],
         },
     )

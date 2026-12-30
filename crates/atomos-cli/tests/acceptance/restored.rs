@@ -1039,6 +1039,28 @@ impl Stop {
     }
 }
 
+/// What `unit`'s own processes said in `journal` ([`Site::order_journal`]),
+/// a message each, in the order they said it: never systemd's records of
+/// the unit, which PID 1 says from its own unit.
+pub(crate) fn own_lines(journal: &str, unit: &str) -> Vec<String> {
+    journal
+        .lines()
+        .filter_map(|line| atomos_json::from_str::<atomos_json::Value>(line).ok())
+        .filter(|entry| {
+            entry
+                .get("_SYSTEMD_UNIT")
+                .and_then(atomos_json::Value::as_str)
+                == Some(unit)
+        })
+        .filter_map(|entry| {
+            entry
+                .get("MESSAGE")
+                .and_then(atomos_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .collect()
+}
+
 /// The start jobs of the order's units that ended done in `journal`
 /// ([`Site::order_journal`]), as systemd says one did ([`UNIT_STARTED`]),
 /// in the order they ended: never a unit skipped for its condition, nor a
