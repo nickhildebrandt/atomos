@@ -353,25 +353,23 @@ mod tests {
     /// A resolver's server over TLS, proving [`PROVEN`] by the test world's
     /// authority, and a client that trusts that authority alone.
     fn resolver_over_tls() -> (Arc<Server>, Client) {
-        let world = atomos_engine::world::signed_naming(
+        let certified = atomos_test_image::world::signed_naming(
             std::time::SystemTime::now(),
             &[],
             &[],
             &[PROVEN.to_owned()],
         )
-        .expect("signed");
-        let key = world
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("its key after it");
+        .expect("signed")
+        .certified
+        .expect("its certificate");
         let server = Arc::new(
             Server::presenting(
-                &world.clock.as_bytes()[..key],
-                &world.clock.as_bytes()[key..],
+                certified.certificate.as_bytes(),
+                certified.key.expose_secret().as_bytes(),
             )
             .expect("a server"),
         );
-        let authority = atomos_engine::world::authority().expect("the world's authority");
+        let authority = atomos_test_image::world::authority().expect("the world's authority");
         let client = Client::trusting_only(
             authority.as_bytes(),
             Authority::Project,

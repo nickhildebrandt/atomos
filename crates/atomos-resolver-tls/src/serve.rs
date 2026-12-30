@@ -2221,16 +2221,18 @@ mod tests {
     /// A server of a certificate for `gw.test` the test world's authority
     /// issued, valid from a little before `from` to well after it.
     fn issued_from(from: i64) -> ResolverServer {
-        let signed =
-            atomos_engine::world::signed_naming(moment(from), &[], &[], &["gw.test".to_owned()])
-                .expect("a certificate, signed");
-        let key_at = signed
-            .clock
-            .find("-----BEGIN PRIVATE KEY-----")
-            .expect("the key after the certificate");
+        let certified = atomos_test_image::world::signed_naming(
+            moment(from),
+            &[],
+            &[],
+            &["gw.test".to_owned()],
+        )
+        .expect("a certificate, signed")
+        .certified
+        .expect("its certificate");
         ResolverServer::presenting(
-            &signed.clock.as_bytes()[..key_at],
-            &signed.clock.as_bytes()[key_at..],
+            certified.certificate.as_bytes(),
+            certified.key.expose_secret().as_bytes(),
         )
         .expect("a server")
     }
@@ -2252,7 +2254,7 @@ mod tests {
             new.window().begins <= now && now < new.window().ends,
             "the new one valid where the first ended"
         );
-        let authority = atomos_engine::world::authority().expect("the world's authority");
+        let authority = atomos_test_image::world::authority().expect("the world's authority");
         let judged = Judged::at(moment(now));
         judged.front.given(ended);
         assert_eq!(judged.said(), stopped(), "said as it was given");

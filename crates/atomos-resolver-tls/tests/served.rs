@@ -50,25 +50,27 @@ fn said_under<'a>(printed: &'a str, label: &str) -> &'a str {
 /// A certificate for `name` the test's authority issued, and its key, put
 /// in `at`'s directory `file` under the names the keyring gives them.
 fn issued_into(at: &Path, name: &str, file: &str) {
-    let signed = atomos_engine::world::signed_naming(
+    let certified = atomos_test_image::world::signed_naming(
         std::time::SystemTime::now(),
         &[],
         &[],
         &[name.to_owned()],
     )
-    .expect("a certificate, signed");
-    let key_at = signed
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("the key after the certificate");
+    .expect("a certificate, signed")
+    .certified
+    .expect("its certificate");
     let into = at.join(file);
     std::fs::create_dir(&into).expect("a directory of its own");
     std::fs::write(
         into.join(atomos_resolver_tls::CERTIFICATE),
-        &signed.clock[..key_at],
+        &certified.certificate,
     )
     .expect("written");
-    std::fs::write(into.join(atomos_resolver_tls::KEY), &signed.clock[key_at..]).expect("written");
+    std::fs::write(
+        into.join(atomos_resolver_tls::KEY),
+        certified.key.expose_secret(),
+    )
+    .expect("written");
 }
 
 /// The router's Unbound laid in `layer` as the unbound module writes it:
@@ -196,7 +198,7 @@ fn the_router_answers_over_tls_under_its_name_as_it_answers_the_same_client_on_5
     issued_into(at, RENAMED, "second");
     std::fs::write(
         at.join("authority.pem"),
-        atomos_engine::world::authority().expect("the world's authority"),
+        atomos_test_image::world::authority().expect("the world's authority"),
     )
     .expect("written");
     let layer = at.join("layer");

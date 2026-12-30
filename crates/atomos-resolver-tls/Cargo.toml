@@ -73,14 +73,14 @@ thiserror = { workspace = true }
 # The names the keyring gives its unit's credentials, which its own are
 # held to.
 atomos-config = { workspace = true }
-# The test world's authority, which issues the oracle's certificates.
-atomos-engine = { workspace = true }
 # Unbound's configuration as the unbound module writes it, which the
 # oracle starts Unbound on (tests/served.rs).
 atomos-modules = { workspace = true }
 # The kernel's sockets as atomos-peer reads them, which the tests' own
 # sockets say.
 atomos-netlink = { workspace = true }
+# The test world's authority, which issues the oracle's certificates.
+atomos-test-image = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), the
 # oracle's run in a namespace of its own, and a test's bounded waits.
 atomos-testkit = { workspace = true }

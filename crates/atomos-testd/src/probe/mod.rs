@@ -71,7 +71,7 @@ use crate::claim::Claim;
 use crate::settling;
 use crate::taken::Timed;
 
-pub(crate) use self::world::{CERTIFICATE, KEY};
+pub(crate) use self::world::{CERTIFICATE, Certified, KEY};
 
 /// The probe's pause, handed to what asks again after a while
 /// ([`dhcp::SYSTEM`]) so that its tests run without one.
@@ -290,9 +290,10 @@ pub(crate) struct Handed {
     pub(crate) networks: String,
     pub(crate) world: String,
     pub(crate) wires: String,
-    /// The world's clock: the certificate for every time server the machine
-    /// keeps time from, and its key.
-    pub(crate) clock: String,
+    /// The certificate the world's servers present -- every time server the
+    /// machine keeps time from, its provider's hosts, its pages and the
+    /// names its resolvers prove -- and its key, handed apart.
+    pub(crate) certified: Certified,
     /// The instance's root, as the operator gives it to the devices: from
     /// the keys directory (Q-198), and empty where the test had none.
     pub(crate) authority: String,
@@ -323,10 +324,10 @@ pub(crate) struct Handed {
     pub(crate) written: Result<(), String>,
 }
 
-/// Everything but what holds a secret -- the clock's key, the devices'
-/// private halves, the provider's secret, the hub's keys and the accounts'
-/// SSH keys -- which a failed test or a log line would print (CONTRIBUTING
-/// §5d rule 48).
+/// Everything but what holds a secret -- the certificate's key, which
+/// [`Certified`] shows nothing of, the devices' private halves, the
+/// provider's secret, the hub's keys and the accounts' SSH keys -- which a
+/// failed test or a log line would print (CONTRIBUTING §5d rule 48).
 impl std::fmt::Debug for Handed {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
@@ -335,6 +336,7 @@ impl std::fmt::Debug for Handed {
             .field("networks", &self.networks)
             .field("world", &self.world)
             .field("wires", &self.wires)
+            .field("certified", &self.certified)
             .field("authority", &self.authority)
             .field("left_out", &self.left_out)
             .field("provided", &self.provided)
@@ -403,7 +405,10 @@ fn read_handed(from: &Path, run: &Path) -> Result<Option<Handed>, atomos_test_ha
         networks,
         world: read("world")?.unwrap_or_default(),
         wires,
-        clock: read("clock")?.unwrap_or_default(),
+        certified: Certified {
+            certificate: read("certificate")?.unwrap_or_default(),
+            key: read("certificate-key")?.unwrap_or_default(),
+        },
         authority: read("authority")?.unwrap_or_default(),
         devices: read("devices")?.unwrap_or_default(),
         provider: read("provider")?.unwrap_or_default(),
@@ -1635,7 +1640,7 @@ pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transc
                 &every,
                 &beyond,
                 (
-                    &handed.clock,
+                    &handed.certified,
                     &handed.authority,
                     &handed.provider,
                     &handed.logins,

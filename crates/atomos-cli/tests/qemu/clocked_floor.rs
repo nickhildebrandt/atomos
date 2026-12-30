@@ -26,7 +26,7 @@
 //! the host's, its clock set by its servers and the time vouched for kept;
 //! started again with its real-time clock dead ([`super::DEAD`]) in a
 //! world at the host's own time, the prober started anew, whose
-//! certificates `atomos_engine::world` makes for thirty days from then:
+//! certificates `atomos_test_image::world` makes for thirty days from then:
 //! ended [`AHEAD`] less thirty days before the time the machine vouched
 //! for, and after the image's date. The breaker forgets the record by
 //! the way decision 0207 gives root, `atomos-time vouched forget`, between

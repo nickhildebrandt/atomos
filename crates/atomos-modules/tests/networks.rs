@@ -1199,7 +1199,7 @@ fn unbound_reads_every_file_this_build_writes_for_it() {
         assert!(laid_out(image, &["etc/unbound/"], at) >= 2, "shape {shape}");
         std::fs::write(
             at.join("etc/unbound/atomos.d/90-atomos-test-world.conf"),
-            atomos_engine::world::ANCHOR,
+            atomos_test_image::world::ANCHOR,
         )
         .expect("written");
         // The user it becomes, which Debian's package makes as it is
@@ -1947,19 +1947,21 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
         .find(|network| network.name.value == "lan")
         .and_then(|network| network.named_by.as_ref())
         .expect("files is on lan, which the router runs");
-    let signed = atomos_engine::world::signed_naming(
+    let certified = atomos_test_image::world::signed_naming(
         std::time::SystemTime::now(),
         &[],
         &[],
         std::slice::from_ref(&runs.name),
     )
-    .expect("a certificate, signed");
-    let key_at = signed
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("the key after the certificate");
-    std::fs::write(at.join("etc/unbound/served.pem"), &signed.clock[..key_at]).expect("written");
-    std::fs::write(at.join("etc/unbound/served.key"), &signed.clock[key_at..]).expect("written");
+    .expect("a certificate, signed")
+    .certified
+    .expect("its certificate");
+    std::fs::write(at.join("etc/unbound/served.pem"), &certified.certificate).expect("written");
+    std::fs::write(
+        at.join("etc/unbound/served.key"),
+        certified.key.expose_secret(),
+    )
+    .expect("written");
     std::fs::write(
         at.join("etc/unbound/atomos.d/zz-served-over-tls.conf"),
         "server:\n    interface: 192.168.10.1@853\n    tls-port: 853\n    \
@@ -1969,7 +1971,7 @@ fn a_machine_s_own_name_is_answered_by_the_router_as_its_claim_asks() {
     .expect("written");
     std::fs::write(
         at.join("trusted.pem"),
-        atomos_engine::world::authority().expect("the world's authority"),
+        atomos_test_image::world::authority().expect("the world's authority"),
     )
     .expect("written");
     let claim = derive(&files)

@@ -648,15 +648,6 @@ crates/atomos-engine/src/watchdog.rs	replace + with - in Watch<'_>::keep	1	266:4
 crates/atomos-engine/src/watchdog.rs	replace started_at -> Option<u64> with Some(0)	1	395:5	2026-12-11	b511eb01
 crates/atomos-engine/src/watchdog.rs	replace started_at -> Option<u64> with Some(1)	1	395:5	2026-12-11	b511eb01
 crates/atomos-engine/src/watchdog.rs	replace || with && in Watch<'_>::keep	1	278:26	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	delete ! in signatures	1	568:67	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace && with || in signatures	1	565:52	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace * with +	1	83:49	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace * with /	1	83:49	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace + with - in signatures	1	555:54	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace - with + in signatures	1	555:40	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace == with != in chained	1	516:44	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace == with != in signatures	2	565:43 565:67	2026-12-11	b511eb01
-crates/atomos-engine/src/world.rs	replace authority_looked_up_as -> Result<String, Error> with Ok("xyzzy".into())	1	274:5	2026-12-11	b511eb01
 crates/atomos-image/src/authenticode.rs	replace && with || in signed	1	133:35	2026-12-31	d2e9486d
 crates/atomos-image/src/authenticode.rs	replace + with * in Unsigned::signed	1	338:24	2026-12-11	d2e9486d
 crates/atomos-image/src/authenticode.rs	replace + with - in signed	1	165:17	2026-12-31	d2e9486d

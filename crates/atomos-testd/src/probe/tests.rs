@@ -917,6 +917,16 @@ fn what_was_handed_is_read_and_the_dhcp_client_s_scripts_written_only_then() {
     hand("logins", "a login");
     hand("unasked", "");
     hand("zone", "the zone");
+    // Where the world serves nothing over TLS, no certificate is
+    // handed, and none is read.
+    let handed = read_handed(&from, &run).expect("read").expect("handed");
+    assert!(
+        handed.certified.certificate.is_empty() && handed.certified.key.is_empty(),
+        "{:?}",
+        handed.certified
+    );
+    hand("certificate", "the certificate");
+    hand("certificate-key", "its key");
     let handed = read_handed(&from, &run).expect("read").expect("handed");
     assert_eq!(
         (
@@ -928,10 +938,22 @@ fn what_was_handed_is_read_and_the_dhcp_client_s_scripts_written_only_then() {
     );
     assert_eq!(handed.logins, "a login");
     assert_eq!((handed.world.as_str(), handed.unasked), ("", true));
-    // A login's key is never printed with the rest (§5d rule 48).
+    // The certificate and its key each from its own file.
+    assert_eq!(
+        (
+            handed.certified.certificate.as_str(),
+            handed.certified.key.as_str()
+        ),
+        ("the certificate", "its key")
+    );
+    // A login's key and the certificate's are never printed with the
+    // rest (§5d rule 48).
     let printed = format!("{handed:?}");
     assert!(
-        printed.contains("\"the claims\"") && !printed.contains("a login"),
+        printed.contains("\"the claims\"")
+            && printed.contains("\"the certificate\"")
+            && !printed.contains("a login")
+            && !printed.contains("its key"),
         "{printed}"
     );
     assert_eq!(handed.written, Ok(()));

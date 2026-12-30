@@ -149,13 +149,11 @@ fn unchecked() -> Checked {
 /// certificates of.
 fn lab() -> Lab {
     let now = SystemTime::now();
-    let signed = atomos_engine::world::signed(now, &["127.0.0.1".to_owned()]).expect("the world");
-    let cluster = atomos_engine::world::authority().expect("its authority");
-    let at_key = signed
-        .clock
-        .find("-----BEGIN PRIVATE KEY-----")
-        .expect("its key");
-    let (certificate, key) = signed.clock.split_at(at_key);
+    let certified = atomos_test_image::world::signed(now, &["127.0.0.1".to_owned()])
+        .expect("the world, signed")
+        .certified
+        .expect("its certificate");
+    let cluster = atomos_test_image::world::authority().expect("its authority");
     let clients = Root::made("lab", "lab.example", now).expect("etcd's own authority");
     let client = clients
         .clients(now)
@@ -163,8 +161,8 @@ fn lab() -> Lab {
         .expect("the client's certificate");
     let tls = Arc::new(
         Server::presenting_and_asking(
-            certificate.as_bytes(),
-            key.as_bytes(),
+            certified.certificate.as_bytes(),
+            certified.key.expose_secret().as_bytes(),
             clients.certificate().expect("its certificate").as_bytes(),
             unchecked(),
         )
