@@ -1010,7 +1010,10 @@ have run. It opens it once, as it begins, and holds it to its end -- the
 guest's driver lets one process hold a port open at a time, and the
 standard library opens every file close-on-exec, so that no program the
 daemon runs inherits it -- and writes each record whole under one lock, so
-that two threads' records never mix. A record that cannot be written ends
+that two threads' records never mix. The transcript is a value, not the
+process's: the daemon makes the one of its port as it begins and hands it
+to whatever says a line, and each of its own tests makes its own, so that
+no test's lines land in another's. A record that cannot be written ends
 the transcript, said on the console as `TESTD transcript ended` and after a
 tab the record's number and why: a record lost would leave a gap its judge
 could not tell from a line never said. A port that is there and does not

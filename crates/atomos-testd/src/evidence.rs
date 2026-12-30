@@ -25,14 +25,18 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// What every line said of the pools begins with.
 const SAID: &str = "ZFS ";
 
-/// Say what the machine's pools hold, after `after`: nothing where it has
-/// no ZFS.
-pub(crate) fn said(after: &str) {
+/// Say what the machine's pools hold, after `after`, by `say`: nothing
+/// where it has no ZFS.
+pub(crate) fn said(after: &str, say: &dyn Fn(&str)) {
     let present = std::path::Path::new(DEVICE).exists();
     let said = lines(present, after, listed)
         .iter()
         .fold(String::new(), |said, line| said + line + "\n");
-    crate::transcript::say(&said);
+    // Said whole, under one lock of the transcript; nothing said at all is
+    // no line, not an empty one.
+    if !said.is_empty() {
+        say(&said);
+    }
 }
 
 /// What `argv` printed, where it ended well; why not, where it did not:
@@ -194,7 +198,11 @@ mod tests {
         // The daemon's tests see no ZFS, whatever the machine they run on
         // has: nothing at all is said.
         assert!(!std::path::Path::new(super::DEVICE).exists());
-        said("the round");
+        let lines = std::cell::RefCell::new(Vec::new());
+        said("the round", &|line: &str| {
+            lines.borrow_mut().push(line.to_owned());
+        });
+        assert!(lines.borrow().is_empty(), "{lines:?}");
     }
 
     #[test]

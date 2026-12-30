@@ -23,13 +23,15 @@ use crate::claim::Claim;
 impl Prober {
     /// Stand on every wire: a namespace for each, the card in it, an address
     /// as the network gives one, routes to every other network through the
-    /// machine, and a listener.
+    /// machine, and a listener -- said into `transcript` once it stands on
+    /// the networks the machine waits for.
     pub(super) fn up(
         sides: Vec<Side>,
         claims: &[Claim],
         beyond: &Beyond,
         (clock, authority, provider, logins): (&str, &str, &str, &str),
         devices: Vec<Device>,
+        transcript: &crate::transcript::Transcript,
     ) -> Result<Self, String> {
         let mut prober = Self {
             sides,
@@ -94,7 +96,7 @@ impl Prober {
         prober.worldly(&beyond.resolvers, clock)?;
         prober.clocked(&beyond.clocks, clock)?;
         prober.provide(provider, clock)?;
-        crate::transcript::say("TESTD probing: on every wire, waiting for the machine");
+        transcript.say("TESTD probing: on every wire, waiting for the machine");
         // Then the networks it is a client on, which wait for the machine.
         for index in joined {
             prober.addressed(index)?;

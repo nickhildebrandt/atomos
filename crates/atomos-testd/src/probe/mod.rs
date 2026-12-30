@@ -348,17 +348,18 @@ pub(crate) fn handed() -> Result<Option<Handed>, atomos_test_world::handed::Unha
 }
 
 /// Whether the prober asked, by `run`, what it was `handed`: true where it
-/// was handed nothing, which makes no prober; and false, said on its line
-/// as the prober's `probed nothing`, where a file it was handed does not
-/// unpack.
+/// was handed nothing, which makes no prober; and false, said into
+/// `transcript` as the prober's `probed nothing`, where a file it was
+/// handed does not unpack.
 pub(crate) fn probed(
     handed: Result<Option<Handed>, atomos_test_world::handed::Unhanded>,
     run: impl FnOnce(&Handed) -> bool,
+    transcript: &crate::transcript::Transcript,
 ) -> bool {
     match handed {
         Ok(handed) => handed.is_none_or(|handed| run(&handed)),
         Err(why) => {
-            crate::transcript::say(&format!(
+            transcript.say(&format!(
                 "TESTD probed nothing\t{}",
                 atomos_error::said(&why)
             ));
@@ -1205,6 +1206,7 @@ fn asked_round(
     claims: &[Claim],
     clock: &impl atomos_monotonic::Clock,
     afresh: bool,
+    transcript: &crate::transcript::Transcript,
 ) {
     // The machine as it is now, asked once for this pass.
     prober.unsettled();
@@ -1245,12 +1247,12 @@ fn asked_round(
         },
         |claim, answer| {
             let took = took.borrow().get(claim.id.as_str()).copied();
-            said_probed(prober, claim, answer, took.unwrap_or_default());
+            said_probed(prober, claim, answer, took.unwrap_or_default(), transcript);
         },
     );
 
     let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
-    crate::transcript::say(&format!(
+    transcript.say(&format!(
         "TESTD probed summary {} answered, {failed} failed",
         answers.len() - failed
     ));
@@ -1259,15 +1261,21 @@ fn asked_round(
 /// The prober's answer to `claim`, asking it having taken `took`, said on
 /// its line with the network it was asked from -- after the prober's own
 /// state in each namespace it stands in, where the claim failed asked from
-/// a network ([`beside`]).
-fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
+/// a network ([`beside`]) -- said into `transcript`.
+fn said_probed(
+    prober: &Prober,
+    claim: &Claim,
+    answer: &Answer,
+    took: Duration,
+    transcript: &crate::transcript::Transcript,
+) {
     for line in probed_lines(
         prober,
         claim,
         (answer, took, crate::answer::now()),
         beside::run,
     ) {
-        crate::transcript::say(&line);
+        transcript.say(&line);
     }
 }
 
@@ -1295,15 +1303,20 @@ fn probed_lines(
 }
 
 /// What became of a disturbance's `gone` or `back`: the word and the
-/// service, and after a tab why nothing was done.
-fn said_served(word: &str, service: Service, done: Result<usize, String>) {
+/// service, and after a tab why nothing was done, said into `transcript`.
+fn said_served(
+    word: &str,
+    service: Service,
+    done: Result<usize, String>,
+    transcript: &crate::transcript::Transcript,
+) {
     let service = service.word();
     match done {
-        Ok(0) => crate::transcript::say(&format!(
+        Ok(0) => transcript.say(&format!(
             "TESTD probed {word} {service}\tthe prober serves none"
         )),
-        Ok(_) => crate::transcript::say(&format!("TESTD probed {word} {service}")),
-        Err(why) => crate::transcript::say(&format!("TESTD probed {word} {service}\t{why}")),
+        Ok(_) => transcript.say(&format!("TESTD probed {word} {service}")),
+        Err(why) => transcript.say(&format!("TESTD probed {word} {service}\t{why}")),
     }
 }
 
@@ -1324,8 +1337,9 @@ fn stood_for_and_asked(contents: &str, left_out: &str) -> (Vec<Claim>, Vec<Claim
 /// Stand on the wires and answer every claim that is asked from a network,
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
-/// its line, where it has one. False where it could not stand on them.
-pub(crate) fn run_handed(handed: &Handed) -> bool {
+/// its line, where it has one. False where it could not stand on them. Each
+/// line said into `transcript`.
+pub(crate) fn run_handed(handed: &Handed, transcript: &crate::transcript::Transcript) -> bool {
     let (every, claims) = stood_for_and_asked(&handed.claims, &handed.left_out);
     let prober = handed
         .written
@@ -1350,20 +1364,27 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
                     &handed.logins,
                 ),
                 devices,
+                transcript,
             )
         });
     let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
-            crate::transcript::say(&format!("TESTD probed nothing\t{why}"));
+            transcript.say(&format!("TESTD probed nothing\t{why}"));
             return false;
         }
     };
 
     if handed.unasked {
-        crate::transcript::say("TESTD probed summary 0 answered, 0 failed");
+        transcript.say("TESTD probed summary 0 answered, 0 failed");
     } else {
-        asked_round(&prober, &claims, &atomos_monotonic::Monotonic, false);
+        asked_round(
+            &prober,
+            &claims,
+            &atomos_monotonic::Monotonic,
+            false,
+            transcript,
+        );
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -1375,34 +1396,40 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
-                crate::transcript::say(&format!("TESTD probed round {rounds}"));
-                asked_round(&prober, &claims, &atomos_monotonic::Monotonic, true);
+                transcript.say(&format!("TESTD probed round {rounds}"));
+                asked_round(
+                    &prober,
+                    &claims,
+                    &atomos_monotonic::Monotonic,
+                    true,
+                    transcript,
+                );
                 return;
             }
             crate::asked::Command::At(network, address) => {
                 match prober.moved(&network, address) {
                     Ok(()) => {
-                        crate::transcript::say(&format!("TESTD probed at {network} {address}"));
+                        transcript.say(&format!("TESTD probed at {network} {address}"));
                     }
-                    Err(why) => crate::transcript::say(&format!(
-                        "TESTD probed at {network} {address}\t{why}"
-                    )),
+                    Err(why) => {
+                        transcript.say(&format!("TESTD probed at {network} {address}\t{why}"));
+                    }
                 }
                 return;
             }
             crate::asked::Command::Gone(service) => {
-                said_served("gone", service, prober.served(service, false));
+                said_served("gone", service, prober.served(service, false), transcript);
                 return;
             }
             crate::asked::Command::Back(service) => {
-                said_served("back", service, prober.served(service, true));
+                said_served("back", service, prober.served(service, true), transcript);
                 return;
             }
             crate::asked::Command::Ask(id) => (id, tls::When::Now),
             crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
             _ => return,
         };
-        crate::transcript::say(&said_again(&prober, &claims, &id, when));
+        transcript.say(&said_again(&prober, &claims, &id, when));
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the
@@ -1540,7 +1567,13 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, false);
+        asked_round(
+            &standing_nowhere(),
+            &claims,
+            &clock,
+            false,
+            &crate::transcript::Transcript::default(),
+        );
         assert_eq!(clock.now() - started, SETTLING);
     }
 
@@ -1804,7 +1837,13 @@ mod tests {
         for (afresh, waited) in [(false, std::time::Duration::ZERO), (true, SETTLING)] {
             let clock = Moved::new();
             let started = clock.now();
-            asked_round(&prober, &claims, &clock, afresh);
+            asked_round(
+                &prober,
+                &claims,
+                &clock,
+                afresh,
+                &crate::transcript::Transcript::default(),
+            );
             assert_eq!(clock.now() - started, waited, "afresh: {afresh}");
         }
     }
@@ -1819,7 +1858,13 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, true);
+        asked_round(
+            &standing_nowhere(),
+            &claims,
+            &clock,
+            true,
+            &crate::transcript::Transcript::default(),
+        );
         assert_eq!(clock.now(), started);
     }
 
@@ -2275,13 +2320,14 @@ mod tests {
                 came
             }
         };
-        assert!(probed(Ok(None), asking(false)));
+        let transcript = crate::transcript::Transcript::default();
+        assert!(probed(Ok(None), asking(false), &transcript));
         for came in [true, false] {
             let handed = read_handed(&from, &run).expect("read").expect("handed");
-            assert_eq!(probed(Ok(Some(handed)), asking(came)), came);
+            assert_eq!(probed(Ok(Some(handed)), asking(came), &transcript), came);
         }
         std::fs::write(from.join("claims").join("raw"), b"claims").expect("unpacked");
-        assert!(!probed(read_handed(&from, &run), asking(true)));
+        assert!(!probed(read_handed(&from, &run), asking(true), &transcript));
         assert_eq!(
             asked.get(),
             2,

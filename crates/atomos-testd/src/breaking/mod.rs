@@ -1043,8 +1043,9 @@ fn asked_until(
 }
 
 /// The breaking run over `claims`, each beside whether it held, by the
-/// breakers `breakers` declares: a line each, with how long breaking,
-/// asking, mending and asking it again took, and a summary, `manager`
+/// breakers `breakers` declares: a line each into `transcript`, with how
+/// long breaking, asking, mending and asking it again took, and a summary,
+/// `manager`
 /// asking systemd's manager -- each
 /// operator's test asked with the files it places placed just before each
 /// ask and removed after it (roadmap M3.151). True when no claim held while
@@ -1054,6 +1055,7 @@ pub(crate) fn run_over(
     held: &[bool],
     breakers: &str,
     machine: systemd::Machine<'_>,
+    transcript: &crate::transcript::Transcript,
 ) -> bool {
     let declared = declared(breakers);
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
@@ -1071,13 +1073,13 @@ pub(crate) fn run_over(
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
-        crate::transcript::say(&came.line(claim, (took, crate::answer::now())));
+        transcript.say(&came.line(claim, (took, crate::answer::now())));
     }
-    crate::transcript::say(&format!(
+    transcript.say(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
          breaker"
     ));
-    crate::evidence::said("the breaking run");
+    crate::evidence::said("the breaking run", &|line: &str| transcript.say(line));
     crate::sockets::said("the breaking run", claims);
     wrong == 0
 }
@@ -1379,7 +1381,13 @@ mod tests {
         let claims = std::slice::from_ref(&held);
         let manager = Manager::forgetting();
         assert!(
-            !run_over(claims, &[true], &breakers, manager.machine()),
+            !run_over(
+                claims,
+                &[true],
+                &breakers,
+                manager.machine(),
+                &crate::transcript::Transcript::default()
+            ),
             "it held while broken"
         );
         assert!(marked.exists());
@@ -1387,7 +1395,13 @@ mod tests {
         assert_eq!(manager.times_asked(), 2);
         // Broken as its kind is, it fails while broken, as it should: the
         // run passes, and the file is as it was.
-        assert!(run_over(claims, &[true], "", manager.machine()));
+        assert!(run_over(
+            claims,
+            &[true],
+            "",
+            manager.machine(),
+            &crate::transcript::Transcript::default()
+        ));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         assert_eq!(manager.times_asked(), 4);
     }
@@ -2330,7 +2344,8 @@ mod tests {
             std::slice::from_ref(&unbroken),
             &[true],
             "",
-            manager.machine()
+            manager.machine(),
+            &crate::transcript::Transcript::default()
         ));
     }
 
