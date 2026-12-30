@@ -924,7 +924,7 @@ fn exchanged<S>(
         // The device at its work, outside the lock.
         #[expect(
             clippy::disallowed_methods,
-            reason = "the fake device's own pacing: the time its answer is set to take, a scan's, which the case asks for"
+            reason = "test subject: the fake device's own pacing: the time its answer is set to take, a scan's, which the case asks for"
         )]
         std::thread::sleep(answer.after);
         if answer.withheld {

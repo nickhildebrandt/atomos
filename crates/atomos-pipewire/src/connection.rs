@@ -107,10 +107,6 @@ const UNBOUND: u32 = u32::MAX;
 /// sequence of an `EnumParams`.
 const ASYNC: u32 = 0x4000_0000;
 
-/// The longest the connection waits between two attempts to connect to a
-/// socket whose queue of connections is full.
-const LONGEST_BACKOFF: Duration = Duration::from_millis(100);
-
 /// Why the connection could not be opened, or failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -1453,27 +1449,27 @@ fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool,
     Ok(atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))? > 0)
 }
 
-/// A socket connected to `address`, not blocking, before `deadline`:
-/// tried again, after a growing pause, while the daemon's queue of
-/// connections is full -- a Unix socket's connect either succeeds at once
-/// or says so (`EAGAIN`), and no `poll(2)` waits for room in the queue.
+/// A socket connected to `address` before `deadline`, then made not to
+/// block: while the daemon's queue of connections is full, the connect
+/// waits for room as the kernel wakes it
+/// (`atomos_syscall::net::sockopt::connect_within`), and is asked again
+/// with what is left where a signal cut it short, or where the kernel,
+/// which counts the bound in its clock's ticks, ended it a tick before.
 fn connected(address: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> {
     let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
-    atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
-    let mut pause = Duration::from_millis(1);
     loop {
-        match retry_on_intr(|| atomos_syscall::net::connect(&socket, address)) {
-            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a backoff no event can end: no poll(2) says when the daemon's queue of connections has room"
-                )]
-                std::thread::sleep(pause.min(deadline.left()));
-                pause = (pause * 2).min(LONGEST_BACKOFF);
+        match retry_on_intr(|| {
+            atomos_syscall::net::sockopt::connect_within(&socket, address, deadline.left())
+        }) {
+            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {}
+            connected => {
+                connected?;
+                break;
             }
-            connected => return connected.map(|()| socket),
         }
     }
+    atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
+    Ok(socket)
 }
 
 #[cfg(test)]

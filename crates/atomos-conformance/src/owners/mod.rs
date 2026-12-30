@@ -87,10 +87,13 @@ use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
+pub(crate) use lifted::Reading;
+
 pub mod debt;
 mod dependencies;
 mod harness;
 mod lifted;
+pub(crate) mod lifts;
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-OWNERS-1";

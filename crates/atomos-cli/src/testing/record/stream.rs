@@ -499,7 +499,7 @@ mod tests {
             std::fs::write(directory.join("begun"), b"").expect("said");
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the run holds still once it said it began, to be killed mid-way by the test: nothing ends it but the kill"
+                reason = "test subject: the run holds still once it said it began, to be killed mid-way by the test: nothing ends it but the kill"
             )]
             std::thread::sleep(Timeout::Answer.duration());
             return;

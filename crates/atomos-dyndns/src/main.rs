@@ -242,7 +242,7 @@ fn serve(
             None => {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "an address asked of a service outside is asked again after its \
+                    reason = "sampling: an address asked of a service outside is asked again after its \
                               period, or the provider's retry, whichever is sooner: no event \
                               on this machine says the address seen from outside changed"
                 )]

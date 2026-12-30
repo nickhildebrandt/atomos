@@ -500,7 +500,7 @@ mod tests {
         };
         #[expect(
             clippy::disallowed_methods,
-            reason = "the subject is a while: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
+            reason = "test subject: the record written again in a later second than the server last read it, so that the server's reading every second takes the stale one"
         )]
         std::thread::sleep(Duration::from_millis(1_100));
         atomos_time_record::write(&record, &stale).expect("written");

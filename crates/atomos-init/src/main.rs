@@ -109,7 +109,7 @@ fn main() {
         if trial {
             #[expect(
                 clippy::disallowed_methods,
-                reason = "the report stays on the screen for whoever stands in front of the \
+                reason = "human time: the report stays on the screen for whoever stands in front of the \
                           machine before it starts again: no event says it was read"
             )]
             std::thread::sleep(boot::RESTART_AFTER);

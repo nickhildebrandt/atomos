@@ -108,6 +108,40 @@ pub fn set_socket_timeout(
     raw::net::setsockopt(socket.as_fd(), libc::SOL_SOCKET, which.raw(), &value)
 }
 
+/// `connect(2)` of the blocking `socket` to `address`, waited for
+/// `within` at most: the kernel wakes the wait as the listener's queue of
+/// connections has room, where a connect that does not block is only told
+/// that it has none (`EAGAIN`) and could but ask again. `SO_SNDTIMEO`
+/// bounds it, set for the connect alone and taken away after it, so that
+/// no later send waits by it. The kernel counts the bound in its clock's
+/// ticks (`HZ`), so the wait may end up to a tick before it, which a caller
+/// that holds a deadline asks again for; a bound shorter than a
+/// microsecond, nought among them, is a microsecond, which the kernel waits
+/// out as a tick at most.
+///
+/// # Errors
+///
+/// [`Errno::AGAIN`] where the queue had no room within the bound;
+/// [`Errno::INTR`] where a signal ended the wait, asked again by the caller
+/// with what is left of its bound; what the kernel answered.
+pub fn connect_within(
+    socket: impl AsFd,
+    address: &impl super::SocketAddress,
+    within: Duration,
+) -> Result<(), Errno> {
+    let socket = socket.as_fd();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a connect's wait bounded by the send timeout, set for it alone and taken away \
+                  before the socket is read or written (CONTRIBUTING.md §5d rule 38)"
+    )]
+    let bounded = |timeout| set_socket_timeout(socket, Timeout::Send, timeout);
+    bounded(Some(within.max(Duration::from_nanos(1))))?;
+    let connected = super::connect(socket, address);
+    bounded(None)?;
+    connected
+}
+
 /// `getsockopt(SO_RCVTIMEO or SO_SNDTIMEO)`: how long a receive or a send
 /// waits, as the kernel keeps it -- in its ticks, rounded up; `None` for as
 /// long as it takes.
@@ -888,6 +922,39 @@ mod tests {
     use crate::event::{PollFd, PollFlags};
     use crate::net::{AddressFamily, RecvFlags, SocketType};
     use crate::time::Timespec;
+
+    /// Partition of a bounded connect by the listener's queue: with room,
+    /// it connects at once, under the shortest bound; full, it waits its
+    /// bound out and says so (`EAGAIN`), as a connect that does not block
+    /// would at once; and either way the socket is left with no send
+    /// timeout (oracle: `unix(7)`, a connect to a listener whose backlog is
+    /// full waits for room, bounded by `SO_SNDTIMEO`).
+    #[test]
+    fn a_bounded_connect_waits_for_room_in_the_queue_within_its_bound() {
+        let address = crate::net::SocketAddrUnix::new_abstract_name(
+            format!("connect-within-{}", std::process::id()).as_bytes(),
+        )
+        .expect("an abstract address");
+        let listener =
+            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        crate::net::bind(&listener, &address).expect("bound");
+        crate::net::listen(&listener, 0).expect("listening");
+        let first =
+            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        assert_eq!(
+            super::connect_within(&first, &address, Duration::from_nanos(1)),
+            Ok(())
+        );
+        let second =
+            crate::net::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("a socket");
+        assert_eq!(
+            super::connect_within(&second, &address, Duration::from_nanos(1)),
+            Err(Errno::AGAIN)
+        );
+        for socket in [&first, &second] {
+            assert_eq!(super::socket_timeout(socket, Timeout::Send), Ok(None));
+        }
+    }
 
     #[test]
     fn a_tcp_socket_sends_at_once_where_it_is_told_to() {

@@ -471,7 +471,7 @@ fn a_plain_request_is_answered_unsigned_with_its_transmit_as_the_origin() {
 fn read_again() {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is a while: READ_EVERY passed since the server last looked at its record, which it looks at again on the next request after it"
+        reason = "test subject: READ_EVERY passed since the server last looked at its record, which it looks at again on the next request after it"
     )]
     std::thread::sleep(serve::READ_EVERY);
 }

@@ -494,6 +494,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-unit-not-restarted`](#keyring-unit-not-restarted) | `atomos-keyring` | A unit was not restarted to take a certificate issued again |
 | [`keyring-root-ending`](#keyring-root-ending) | `atomos-keyring` | A root of the machine's certificates ends soon |
 | [`keyring-root-ended`](#keyring-root-ended) | `atomos-keyring` | A root of the machine's certificates has ended |
+| [`keyring-watch-stopped`](#keyring-watch-stopped) | `atomos-keyring` | The keyring stopped watching its certificates |
 | [`keyring-periods`](#keyring-periods) | `atomos-keyring` | The periods the keyring keeps the internal CA's certificates by |
 | [`keyring-refusing-ended`](#keyring-refusing-ended) | `atomos-keyring` | Hand-overs to a shut vault are answered no more |
 | [`keyring-deciding-ended`](#keyring-deciding-ended) | `atomos-keyring` | The device vault's units are answered no more |
@@ -6926,6 +6927,18 @@ The internal CA's root, or a router pair's authority, ended on the day the entry
 ### What to do
 
 Make another as the entry says -- `atomos vault rotate` and the entry's name where the configuration is -- build the images with it, and give every device that trusted the old one the new one.
+
+## keyring-watch-stopped
+
+**The keyring stopped watching its certificates.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e7c6af3a56854b7ebfc6e2009ba4ef57`
+
+### What it says
+
+The keyring's watch of the internal CA's root, a router pair's authority and the certificates it issues waits on a timer of the wall clock, and the kernel refused to make, arm or wait on it: the entry says what it answered. The keyring serves on, but says no more that a root ends and issues nothing again until it starts again.
+
+### What to do
+
+Restart the keyring's unit (`systemctl restart atomos-keyring`), and report the entry: a timer the keyring made itself is not refused.
 
 ## keyring-periods
 

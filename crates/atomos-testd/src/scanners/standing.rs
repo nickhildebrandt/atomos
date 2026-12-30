@@ -300,7 +300,7 @@ fn answered(datagram: &[u8], from: SocketAddr, voices: &Voices) -> Vec<JoinHandl
 fn sent(voice: &UdpSocket, due: &Due) {
     #[expect(
         clippy::disallowed_methods,
-        reason = "the responder's own delay before it answers, which RFC 6762 section 6 asks of it: the time is the subject, no event"
+        reason = "protocol timer (RFC 6762, section 6): the responder's own delay before it answers, a time the standard asks of it, which no event ends"
     )]
     std::thread::sleep(due.delay);
     let sent = due

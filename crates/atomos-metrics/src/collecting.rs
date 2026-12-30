@@ -242,7 +242,7 @@ mod tests {
             while stream.write_all(reply.as_bytes()).is_ok() {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "the subject is a while: a provider whose replies trickle in, each in time, and whose whole answer takes longer than the reader waits"
+                    reason = "test subject: a provider whose replies trickle in, each in time, and whose whole answer takes longer than the reader waits"
                 )]
                 std::thread::sleep(Duration::from_millis(20));
             }

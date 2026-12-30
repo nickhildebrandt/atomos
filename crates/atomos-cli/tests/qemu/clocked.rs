@@ -671,7 +671,7 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         .expect("the machine paused");
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is a while: the machine held paused for PAUSED, so that its clock falls behind by it"
+        reason = "test subject: the machine held paused for PAUSED, so that its clock falls behind by it"
     )]
     std::thread::sleep(PAUSED);
     monitor
@@ -699,7 +699,7 @@ fn slewed_after_a_pause(machine: &Machine, port: u16, root: &Path) {
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "no event reaches the host when the time service's filter takes the jump: its state is asked over ssh every second until it shows it, within the scenario's bound"
+            reason = "debt (ci/pauses.tsv): no event reaches the host when the time service's filter takes the jump: its state is asked over ssh every second until it shows it, within the scenario's bound"
         )]
         std::thread::sleep(Duration::from_secs(1));
     };
@@ -844,7 +844,7 @@ fn slewed_away(mut ask: impl FnMut() -> String, times: i64, mut pause: impl FnMu
 fn a_second_s_pause() {
     #[expect(
         clippy::disallowed_methods,
-        reason = "no event reaches the host when the time service's offset falls: its status is asked over ssh every second until it shows it, as often as the controller's slew needs seconds"
+        reason = "debt (ci/pauses.tsv): no event reaches the host when the time service's offset falls: its status is asked over ssh every second until it shows it, as often as the controller's slew needs seconds"
     )]
     std::thread::sleep(Duration::from_secs(1));
 }
@@ -1039,7 +1039,7 @@ fn watched_beside_the_log(port: u16, key: &Path, n: u32) -> Watched {
     let first = read_beside_the_log(port, key, n);
     #[expect(
         clippy::disallowed_methods,
-        reason = "the subject is a while: the two readings SLEWING apart, the interval the slew is measured over"
+        reason = "test subject: the two readings SLEWING apart, the interval the slew is measured over"
     )]
     std::thread::sleep(SLEWING);
     let second = read_beside_the_log(port, key, n + 1);
@@ -1579,7 +1579,7 @@ fn saved_and_moved(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "no event reaches the host when the time service writes systemd's clock file inside the machine: its time is read over ssh every two seconds until it holds one of this boot, within SAVED_WITHIN"
+            reason = "debt (ci/pauses.tsv): no event reaches the host when the time service writes systemd's clock file inside the machine: its time is read over ssh every two seconds until it holds one of this boot, within SAVED_WITHIN"
         )]
         std::thread::sleep(Duration::from_secs(2));
     }

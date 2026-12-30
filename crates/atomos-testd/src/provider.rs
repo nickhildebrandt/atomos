@@ -279,7 +279,7 @@ impl Https {
         } = self;
         #[expect(
             clippy::disallowed_methods,
-            reason = "the accept loop's backoff (atomos_serving::accepting): a process out of \
+            reason = "exhaustion backoff: the accept loop's backoff (atomos_serving::accepting): a process out of \
                       descriptors is let time pass before it accepts again, and nothing says \
                       when a descriptor is closed"
         )]
@@ -446,7 +446,7 @@ pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
         TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
     #[expect(
         clippy::disallowed_methods,
-        reason = "the accept loop's backoff (atomos_serving::accepting): a process out of \
+        reason = "exhaustion backoff: the accept loop's backoff (atomos_serving::accepting): a process out of \
                   descriptors is let time pass before it accepts again, and nothing says when a \
                   descriptor is closed"
     )]

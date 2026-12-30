@@ -103,7 +103,7 @@ fn moved_through(machine: &Machine, mut seen: impl FnMut((u32, u32), Picture)) {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         #[expect(
             clippy::disallowed_methods,
-            reason = "the time a frame drawn for the move would take to reach the screen (measurement 0187): that none is drawn is the test's subject, read after that span"
+            reason = "test subject: the time a frame drawn for the move would take to reach the screen (measurement 0187): that none is drawn is the test's subject, read after that span"
         )]
         std::thread::sleep(Duration::from_millis(800));
         let shown = machine
