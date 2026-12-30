@@ -2,10 +2,12 @@
 
 //! Which C and C++ compiler builds a recipe (the owner, D-20261224-0014
 //! and D-20261224-0016): Clang, by default; GCC only where the project
-//! prefers it, and the recipe says why -- glibc today, until its release
-//! supports Clang. Both are in the line's toolchain anyway (M24.5): Clang
-//! and LLVM taken finished from their release, GCC built from its source
-//! by Clang.
+//! prefers it, and the recipe says why -- glibc, until its release
+//! supports Clang, and the few projects whose own words ask GCC. Neither is
+//! built (D-20261227-0946): Clang and LLVM are taken finished from their
+//! release, and GCC is Debian stable's, a package of the build environment
+//! (the toolchain's `environment`, [`super::toolchain::Environment::gcc`]),
+//! at the version the environment's lock pins.
 //!
 //! The default is not written: a recipe that says nothing is built by
 //! Clang, and the one form a recipe has is `compiler: {gcc: <reason>}`,
@@ -15,7 +17,8 @@
 //! The compiler is part of the plan -- `CC` and `CXX` in its environment,
 //! the command that links a cargo recipe's C library, the kernel's own
 //! `LLVM=1` or `CC=gcc` on each of its make lines -- and
-//! so of the recipe's key: a changed compiler rebuilds. Why GCC is chosen
+//! so of the recipe's key: a changed compiler rebuilds, and a changed GCC
+//! is a changed environment. Why GCC is chosen
 //! is text for the review, like a switch's reason, and is in neither.
 
 use serde::Deserialize;
@@ -29,7 +32,9 @@ pub enum Compiler {
     /// Clang, the line's default.
     #[default]
     Clang,
-    /// GCC, which the project prefers, and why.
+    /// GCC, which the project prefers, and why: the build environment's,
+    /// Debian stable's GCC at the version its lock pins -- a package of the
+    /// environment, keyed with it, never built.
     Gcc(Reason),
 }
 

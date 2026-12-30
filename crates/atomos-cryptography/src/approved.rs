@@ -177,8 +177,7 @@ pub const APPROVED: &[Approved] = &[
         mirrors: false,
         need: Need::Build,
         allows: Allowance::ClassicalKeyAgreement,
-        fetched: "GNU's release archives and their signatures: binutils, GCC, glibc, and MPFR \
-                  and MPC built with GCC",
+        fetched: "GNU's release archives and their signatures: glibc's and GSL's",
         held: PINNED,
         measured: X25519_ALONE,
     },

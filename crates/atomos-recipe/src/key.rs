@@ -11,14 +11,13 @@
 //!
 //! | Part | What it holds |
 //! | --- | --- |
-//! | `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- every pinned crate's SHA-256, and the pin of every release unpacked beside it |
+//! | `source` | the recipe's name and version, its release's pin -- a file's SHA-256 and size, or a commit's content -- and every pinned crate's SHA-256 |
 //! | `plan` | the plan's build, printed: every variable -- the release's `SOURCE_DATE_EPOCH` among them -- every command, every output, and where the effective switches are read from |
 //! | `line` | the processor's baseline and the build profile, as words |
 //! | `protocol` | the epoch of the code that carries a plan out: how a step of the plan runs, what the sandbox shows the build, and how its result is taken back out (decision 0056's "the engine's code that ran it"); the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
-//! | `environment` | the output digest of the build environment: the tools every recipe runs |
+//! | `environment` | the output digest of the build environment: the tools every recipe runs, and GCC, its own package, for a recipe GCC compiles |
 //! | `description` | the digest of the environment's description: what a probe inside the sandbox reads of it |
 //! | `root` | the output digest of the toolchain's root, laid at [`crate::plan::ROOT`]: the C library, kernel headers and compiler runtime every build is compiled and linked against; no part where a build is given no root and is compiled against its environment ([`crate::plan::Against`]) |
-//! | `compiler gcc` | of a recipe GCC compiles, GCC's identity: the toolchain's artefact, which no tree of its own lays |
 //! | `tool <name>` | the identity of each tree of programs laid for the build at a place of its own ([`Tool`]): the official LLVM for every build -- its Clang compiles, its `llvm-objcopy` splits every build's debug information -- and Rust's release for a cargo build |
 //! | `input <recipe>` | per input, how it is used, and of a `link` input its interface digest, of a `run` input its output digest ([`crate::input`]) |
 //! | `module certificate` | of a kernel's build, the certificate its modules are checked against: who issued it and its SHA-256 ([`ModuleCertificate`]) |
@@ -42,7 +41,6 @@ use std::fmt;
 
 use atomos_cryptography::digest::Framed;
 
-use super::compiler::Compiler;
 use super::input::Use;
 use super::plan;
 use super::system::Build;
@@ -79,14 +77,14 @@ pub struct Environment {
     pub description: Digest,
 }
 
-/// The identity of each compiler the line has: the digest of the official
-/// release a compiler is fetched as, or of the artefact it was built as.
+/// The identity of each compiler the line lays for a build: the digest of
+/// the official release it is fetched as. GCC is none of them: it is a
+/// package of the build environment, whose digest is the key's
+/// `environment` part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Compilers {
     /// The official Clang and LLVM release's.
     pub clang: Digest,
-    /// GCC's artefact's, built from its release.
-    pub gcc: Digest,
     /// The official Rust release's: none where the line holds none, and
     /// then a cargo build is refused unkeyed, naming it.
     pub rust: Option<Digest>,
@@ -399,8 +397,8 @@ fn part(name: &str, fields: &[&[u8]]) -> Part {
 }
 
 /// The `source` part of `recipe`'s key: its name and version, its
-/// release's pin, every pinned crate's SHA-256 for a cargo build, and the
-/// pin of every release unpacked beside its own -- what a build unpacks.
+/// release's pin, and every pinned crate's SHA-256 for a cargo build --
+/// what a build unpacks.
 pub(crate) fn source(recipe: &Recipe) -> Part {
     let mut framed = Framed::new("atomos recipe key part");
     framed
@@ -412,9 +410,6 @@ pub(crate) fn source(recipe: &Recipe) -> Part {
         for pinned in cargo.crates() {
             framed.field(pinned.sha256.bytes());
         }
-    }
-    for beside in recipe.build.beside() {
-        beside.source.pin.keyed(&mut framed);
     }
     Part {
         name: "source".to_owned(),
@@ -488,9 +483,6 @@ pub fn keyed(recipe: &Recipe, line: &Line, given: &Given<'_>) -> Result<Keyed, U
     ];
     if let Some(root) = given.root {
         parts.push(part("root", &[crate::plan::ROOT.as_bytes(), root]));
-    }
-    if let Compiler::Gcc(_) = recipe.compiler {
-        parts.push(part("compiler gcc", &[&given.compilers.gcc]));
     }
     for tool in &laid {
         parts.push(part(

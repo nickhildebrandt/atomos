@@ -903,8 +903,13 @@ fn the_grounds_of_a_run(work: &Path) {
     );
     assert_eq!(grounds.clang, *Sha256::of(&archive).bytes());
     assert_eq!(grounds.llvm.read("/bin/clang-23"), Some(&b"a compiler"[..]));
-    let lent = grounds.grounds([1; 32], &pool, None);
+    let packages = grounds.packages();
+    let lent = grounds.grounds(&packages, [1; 32], &pool, None);
     assert_eq!(lent.clang, grounds.clang);
+    assert!(
+        (lent.packages.iter()).any(|(name, _)| *name == GREETING.name),
+        "its packages lent, by name and version"
+    );
     assert!(lent.rust.is_none(), "no Rust release yet (01-linerust)");
     // Had again from the store it was kept in, never fetched twice.
     let (again, _) =

@@ -226,10 +226,9 @@ pub enum Unverified {
 /// after [`listed`], for a release of the checksums kind, before it is fetched.
 /// For a tag, `tag` is the recipe's tag, which the tag object must name;
 /// `released` is the moment the recipe or finished release says the release was
-/// signed at, which the project's signature must say -- none for a release
-/// beside a recipe's own, whose moment no recipe says and whose
-/// `SOURCE_DATE_EPOCH` is its recipe's. The key that made it is judged at that
-/// moment, its revocations at `now`.
+/// signed at, which the project's signature must say -- none for the official
+/// compiler's release, which no recipe dates: its version stands for the tag.
+/// The key that made it is judged at that moment, its revocations at `now`.
 ///
 /// # Errors
 ///

@@ -1,9 +1,7 @@
 # GNU MPFR 4.2.2, correctly rounded floating point on GMP (TSV needed_by:
 # atomos-multiprecision, raw.rs:288-293, for the Calculator, decision
-# 0131; Giac, decision 0204; MPC). GCC 16.2 is to take this release's
-# source into its own tree, by this recipe's name, never this library
-# (the corelibs2 brief's addendum, archreview-r65 R65-12). No patches are
-# published for 4.2.2 (mpfr.org/mpfr-4.2.2/, read 2026-12-24).
+# 0131; Giac, decision 0204; MPC). No patches are published for 4.2.2
+# (mpfr.org/mpfr-4.2.2/, read 2026-12-24).
 #
 # atomos-multiprecision refuses an MPFR whose flags and caches are not
 # per thread or whose caches are shared (raw.rs:996-1020, MP-8, decision
@@ -16,7 +14,8 @@
 # found anyway.
 #
 # Compiler: GCC, the one of the two that builds this project correctly
-# (D-20261224-0014: each project by whichever is best for it). The library
+# (D-20261224-0014: each project by whichever is best for it) -- the build
+# environment's, Debian stable's (D-20261227-0946): no GCC is built. The library
 # Clang 19.1.7 builds with the line's profile formats a double wrongly:
 # mpfr_vsprintf(s, "%e", -1.25) gives "0.000000e+00", not "-1.250000e+00"
 # (the release's tests/tsprintf, which says so: "Error in mpfr_vsprintf
