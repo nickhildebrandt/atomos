@@ -109,9 +109,62 @@ fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
             chain("output", "0", "notrack"),
             "line 6: `notrack` after the connection tracker, which the evaluation does not model",
         ),
+        (
+            chain("prerouting", "raw", "ct mark & 0x1 == 0x1 drop"),
+            "line 6: a connection's field read before the connection tracker, which the \
+             evaluation does not model",
+        ),
+        (
+            chain("prerouting", "-250", "ct expiration > 2m drop"),
+            "line 6: a connection's field read before the connection tracker, which the \
+             evaluation does not model",
+        ),
+        (
+            chain("output", "-300", "ct mark set ct mark | 0x1"),
+            "line 6: a connection's field read before the connection tracker, which the \
+             evaluation does not model",
+        ),
     ];
     for (text, expected) in cases {
         assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-1, REQ-FIREWALL-2. Technique: partition, each
+/// form of a connection's mark and of a refusal the firewall does not write
+/// beside those it does: a mark set to a value, set to itself under a mask,
+/// compared without a mask or with `!=`; a refusal with no answer, with an
+/// ICMP error, with half of a reset's words. Oracle: specification (what
+/// the evaluation models, exactly: `ct mark & m == v`, `ct mark set ct mark
+/// | b` and `reject with tcp reset` alone).
+#[test]
+fn a_connection_s_mark_or_a_refusal_the_evaluation_does_not_model_is_refused_at_its_line() {
+    let mark_set = "line 6: a connection's mark set to anything but itself with bits added, which \
+                    the proof does not model";
+    let reject = "line 6: a `reject` other than `reject with tcp reset`, which the proof does not \
+                  model";
+    for (rule, expected) in [
+        ("ct mark set 0x1", mark_set),
+        ("ct mark set ct mark & 0x1", mark_set),
+        ("ct mark set ct mark 0x1", mark_set),
+        (
+            "ct mark 0x1 drop",
+            "line 6: a connection's mark compared without a mask, which the proof does not model",
+        ),
+        (
+            "ct mark & 0x1 != 0x1 drop",
+            "line 6: a connection's mark compared with `!=`, which the proof does not model",
+        ),
+        ("reject", reject),
+        (
+            "tcp dport 22 reject with icmp type port-unreachable",
+            reject,
+        ),
+        ("reject with tcp", reject),
+    ] {
+        let text = chain("input", "0", rule);
+        let error = rules::read(&text).expect_err("refused");
+        assert_eq!(error.to_string(), expected, "{text}");
     }
 }
 
@@ -122,8 +175,9 @@ fn a_construct_the_evaluation_does_not_model_is_refused_at_its_line() {
 /// Oracle: specification (netfilter: the routing decision after
 /// prerouting, fragments reassembled at -400, a translation chain run for a
 /// connection's first packet, the SYN proxy completing what it takes, a set
-/// written and asked on one packet's way; nftables merging a table declared
-/// twice).
+/// written and asked on one packet's way; nftables merging a table
+/// declared twice); a set and a reset,
+/// `a_set_or_a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused`.
 #[test]
 fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     let cases: Vec<(String, &str)> = vec![
@@ -189,8 +243,8 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
                  type filter hook input priority 0; policy accept;\n\
                  update @s { ip saddr } accept\nip saddr @s drop\n}",
             ),
-            "line 10: a set looked up on an arriving packet's way that a rule of its table writes, \
-             which the evaluation does not model",
+            "line 10: a set looked up on an arriving packet's way that a rule of a hook an \
+             arriving packet meets writes, which the evaluation does not model",
         ),
         (
             "table inet t {\n}\ntable inet t {\n}\n".to_owned(),
@@ -203,12 +257,61 @@ fn a_construct_its_chain_does_not_let_the_evaluation_follow_is_refused() {
     }
 }
 
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a set written on one
+/// hook of an arriving packet's way and looked up on another, and a reset
+/// on each hook and type of chain the evaluation does not follow it on.
+/// Oracle: specification (netfilter: a set written and asked on one
+/// packet's way; a reset followed after the routing decision and before
+/// the way out alone, in no chain run for a connection's first packet
+/// alone).
+#[test]
+fn a_set_or_a_reset_its_chain_does_not_let_the_evaluation_follow_is_refused() {
+    let cases: Vec<(String, &str)> = vec![
+        // Written on another hook of an arriving packet's way than where it
+        // is looked up, and on the output hook besides.
+        (
+            table(
+                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
+                 type filter hook input priority 0; policy accept;\n\
+                 ip saddr @s drop\n}\nchain f {\n\
+                 type filter hook forward priority 0; policy accept;\n\
+                 update @s { ip saddr }\n}\nchain o {\n\
+                 type filter hook output priority 0; policy accept;\n\
+                 update @s { ip daddr }\n}",
+            ),
+            "line 9: a set looked up on an arriving packet's way that a rule of a hook an \
+             arriving packet meets writes, which the evaluation does not model",
+        ),
+        (
+            chain("prerouting", "0", "tcp dport 22 reject with tcp reset"),
+            "line 6: a reset outside the input, forward and output hooks, or in a chain of type \
+             nat, which the evaluation does not model",
+        ),
+        (
+            chain("postrouting", "0", "reject with tcp reset"),
+            "line 6: a reset outside the input, forward and output hooks, or in a chain of type \
+             nat, which the evaluation does not model",
+        ),
+        (
+            table(
+                "chain c {\ntype nat hook input priority 100; policy accept;\nreject with tcp reset\n}",
+            ),
+            "line 4: a reset outside the input, forward and output hooks, or in a chain of type \
+             nat, which the evaluation does not model",
+        ),
+    ];
+    for (text, expected) in cases {
+        assert_eq!(refused(&text, &[]), expected, "{text}");
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: partition, each construct where its
 /// chain hangs on the way out of the machine that the evaluation does not
 /// follow. Oracle: specification (netfilter: a translation chain on the
 /// output hook run for a connection's first packet, the routing table's
 /// question of the interface a packet came in on loaded on no hook it
-/// leaves by, a set written and asked on one packet's way).
+/// leaves by, a set written and asked on one packet's way, the postrouting
+/// hook after the output hook).
 #[test]
 fn a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused() {
     let cases: Vec<(String, &str)> = vec![
@@ -238,6 +341,19 @@ fn a_construct_on_the_way_out_the_evaluation_does_not_follow_is_refused() {
             ),
             "line 10: a set looked up on the output hook that a rule of the output hook writes, \
              which the evaluation does not model",
+        ),
+        // What the machine sends meets the postrouting hook after the
+        // output hook, which writes the set.
+        (
+            table(
+                "set s {\ntype ipv4_addr\nsize 16\nflags dynamic\n}\nchain c {\n\
+                 type filter hook output priority 0; policy accept;\n\
+                 update @s { ip daddr }\n}\nchain l {\n\
+                 type filter hook postrouting priority 0; policy accept;\n\
+                 ip daddr @s drop\n}",
+            ),
+            "line 13: a set looked up on the postrouting hook that a rule of the output hook \
+             writes, which the evaluation does not model",
         ),
     ];
     for (text, expected) in cases {
@@ -382,7 +498,10 @@ fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
         .flat_map(|outcome| outcome.trail.assumed.iter())
         .filter_map(|assumption| match assumption {
             Assumption::Listed { set, .. } => Some(set.as_str()),
-            Assumption::Loaded { .. } | Assumption::Carried { .. } => None,
+            Assumption::Loaded { .. }
+            | Assumption::Carried { .. }
+            | Assumption::Expiring { .. }
+            | Assumption::Marked { .. } => None,
         })
         .collect();
     assert_eq!(asked, BTreeSet::from(["fed", "seeded"]));
@@ -480,7 +599,7 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
                 assert_eq!((place.chain, place.rule), (3, Some(2)), "{outcome:?}");
                 assert!(!addressed && !leaving(outcome), "{outcome:?}");
             }
-            Fate::Proxied(_) => panic!("{outcome:?}"),
+            Fate::Proxied(_) | Fate::Reset(_) => panic!("{outcome:?}"),
         }
     }
     assert!(
@@ -837,7 +956,7 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
                 );
                 dropped += 1;
             }
-            Fate::Proxied(_) => panic!("{outcome:?}"),
+            Fate::Proxied(_) | Fate::Reset(_) => panic!("{outcome:?}"),
         }
     }
     assert!(dropped > 0, "{outcomes:?}");
@@ -952,4 +1071,95 @@ type filter hook postrouting priority 0; policy accept;
     let sent = marking.sending(&class, Load::Any).expect("of its space");
     assert_ne!(sent, Vec::<Outcome>::new());
     assert_eq!(again.sending(&class, Load::Any), Ok(sent));
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: state transition, a set only the
+/// output hook's rules write, declared constant with an element besides,
+/// looked up twice on an arriving packet's way of IPv4, beside a constant
+/// set no rule writes. Oracle: specification (an arriving packet never meets the
+/// output hook, so what the machine's answers put in the set is run time's
+/// to say: both answers followed, the same on one path, nothing fixed).
+#[test]
+fn a_set_only_the_output_hook_writes_is_filled_at_run_time_on_an_arriving_packet_s_way() {
+    let text = table(
+        "set answered {\ntype ipv4_addr\nflags constant\nelements = { 10.0.0.1 }\n}\n\
+         set fixed {\ntype ipv4_addr\nflags constant\nelements = { 198.51.100.20 }\n}\n\
+         chain sent {\ntype filter hook output priority 0; policy accept;\n\
+         udp sport 51820 update @answered { ip daddr }\n}\n\
+         chain arrived {\ntype filter hook input priority 0; policy drop;\n\
+         ip saddr != @answered ip saddr != @fixed drop\nip saddr @answered accept\n}",
+    );
+    let evaluation = evaluated(&text, &[]).expect("modelled");
+    let space = evaluation.space();
+    // What is addressed to the machine over IPv4, which the input chain
+    // judges.
+    let ipv4 = space
+        .everything()
+        .narrowed(
+            Dimension::Family,
+            &space.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
+        )
+        .and_then(|class| {
+            class.narrowed(
+                Dimension::Destination,
+                &space.covering(
+                    Dimension::Destination,
+                    &[Interval::of(atomos_ruleset::space::destination::ARRIVAL)],
+                ),
+            )
+        })
+        .and_then(|class| {
+            class.narrowed(
+                Dimension::OutputInterface,
+                &space.only(Dimension::OutputInterface, NO_INTERFACE),
+            )
+        })
+        .expect("of the space");
+    let outcomes = evaluation.arriving(&ipv4, Load::Within).expect("evaluated");
+    let answered = |outcome: &Outcome| {
+        outcome
+            .trail
+            .assumed
+            .iter()
+            .find_map(|assumption| match assumption {
+                Assumption::Listed { set, held, .. } if set == "answered" => Some(*held),
+                _ => None,
+            })
+    };
+    let place = |rule| Place {
+        table: 0,
+        chain: 1,
+        rule,
+    };
+    let fixed = space.covering(Dimension::Ipv4Source, &[Interval::of(0xc633_6414)]);
+    let mut met = BTreeSet::new();
+    for outcome in &outcomes {
+        let held = answered(outcome);
+        let from_fixed = outcome
+            .class
+            .atoms(Dimension::Ipv4Source)
+            .is_within(&fixed)
+            .expect("of the space");
+        match &outcome.fate {
+            // Not answered, and not the fixed set's address: dropped, its
+            // element given no part.
+            Fate::Dropped(at) if *at == place(Some(0)) => {
+                assert_eq!((held, from_fixed), (Some(false), false), "{outcome:?}");
+            }
+            // Answered: accepted at the second rule, which asks the set
+            // again and has its answer.
+            Fate::Accepted => {
+                assert_eq!(held, Some(true), "{outcome:?}");
+                assert_eq!(outcome.trail.accepted_by, vec![place(Some(1))]);
+            }
+            // The fixed set's address, not answered: neither rule decides.
+            Fate::Dropped(at) => {
+                assert_eq!(*at, place(None), "{outcome:?}");
+                assert_eq!((held, from_fixed), (Some(false), true), "{outcome:?}");
+            }
+            Fate::Proxied(_) | Fate::Reset(_) => panic!("{outcome:?}"),
+        }
+        met.insert(format!("{:?}", outcome.fate));
+    }
+    assert_eq!(met.len(), 3, "{outcomes:?}");
 }

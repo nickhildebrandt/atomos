@@ -176,3 +176,121 @@ fn a_socket_s_owner_is_read_of_a_process_s_socket_alone() {
         assert_eq!(space.account("u"), 2, "{rule}");
     }
 }
+
+/// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, a test of the
+/// connection's mark that holds, one that never does, a statement of it, a
+/// test of the time it has left and a reset, each with the packets it
+/// reads. Oracle: specification (the
+/// kernel's `ct mark` ends the rule for a packet of no connection, `!=` or
+/// not, as its statement does; a bit no rule sets is clear; nftables makes
+/// `reject with tcp reset` TCP's alone).
+#[test]
+fn a_connection_s_mark_is_read_of_a_tracked_packet_alone_and_a_reset_answers_tcp_alone() {
+    use atomos_ruleset::rules::states;
+    let tracked = |space: &atomos_ruleset::space::Space| {
+        space.covering(
+            Dimension::State,
+            &[
+                Interval::of(states::NEW),
+                Interval::of(states::ESTABLISHED),
+                Interval::of(states::RELATED),
+            ],
+        )
+    };
+    // No rule sets the bit: clear on every connection, so the test of it
+    // clear holds for every tracked packet, and of it set for none. The
+    // time a connection has left is asked, and holds on one path.
+    for rule in [
+        "ct mark & 0x1 == 0x0 drop",
+        "ct mark set ct mark | 0x2 drop",
+        "ct expiration > 2m drop",
+    ] {
+        // In one class, or several where the tracker splits the packets
+        // (an ICMPv6 message it leaves untracked): together every tracked
+        // state, and no other.
+        let (evaluation, classes) = dropped(rule);
+        let space = evaluation.space();
+        assert!(!classes.is_empty(), "{rule}");
+        let read = classes
+            .iter()
+            .try_fold(space.none(Dimension::State), |read, class| {
+                read.or(class.atoms(Dimension::State))
+            })
+            .expect("of the space");
+        assert_eq!(read, tracked(space), "{rule}");
+    }
+    assert_eq!(dropped("ct mark & 0x1 == 0x1 drop").1, Vec::new());
+    let (evaluation, _) = dropped("ct expiration > 2m drop");
+    // Each dropped class, however the tracker split them, on that one
+    // assumption.
+    let assumed: std::collections::BTreeSet<Vec<String>> = evaluation
+        .arriving(&evaluation.space().everything(), Load::Any)
+        .expect("evaluated")
+        .iter()
+        .filter(|outcome| matches!(outcome.fate, Fate::Dropped(_)))
+        .map(|outcome| evaluation.assumed(&outcome.trail))
+        .collect();
+    assert_eq!(
+        assumed,
+        std::collections::BTreeSet::from([vec![
+            "the time the connection has left is as `ct expiration > 2m drop` compares it"
+                .to_owned()
+        ]])
+    );
+    // A reset takes TCP, of every state, and lets the rest go on.
+    let text = "table inet t {\n\tchain c {\n\t\ttype filter hook input priority 0; policy \
+                accept;\n\t\treject with tcp reset\n\t}\n}\n";
+    let ruleset = rules::read(text).expect("reads");
+    let evaluation = Evaluation::new(
+        &ruleset,
+        &[] as &[(&str, Included<'_>)],
+        &[],
+        &Boundaries::default(),
+    )
+    .expect("modelled");
+    let space = evaluation.space();
+    let tcp = space.covering(Dimension::Protocol, &[Interval::of(protocols::TCP)]);
+    // What is addressed to the machine, which the input chain judges.
+    let addressed = space
+        .everything()
+        .narrowed(
+            Dimension::Destination,
+            &space.covering(
+                Dimension::Destination,
+                &[Interval::of(atomos_ruleset::space::destination::ARRIVAL)],
+            ),
+        )
+        .and_then(|class| {
+            class.narrowed(
+                Dimension::OutputInterface,
+                &space.only(
+                    Dimension::OutputInterface,
+                    atomos_ruleset::space::NO_INTERFACE,
+                ),
+            )
+        })
+        .expect("of the space");
+    let outcomes = evaluation
+        .arriving(&addressed, Load::Within)
+        .expect("evaluated");
+    for outcome in &outcomes {
+        let protocols = outcome.class.atoms(Dimension::Protocol);
+        match &outcome.fate {
+            Fate::Reset(place) => {
+                assert_eq!(protocols, &tcp, "{outcome:?}");
+                assert_eq!(
+                    evaluation.decision(outcome).to_string(),
+                    "refused with a reset at line 4 of the ruleset (`reject with tcp reset`)"
+                );
+                assert_eq!(place.rule, Some(0));
+            }
+            Fate::Accepted => assert!(!protocols.meets(&tcp).expect("of the space"), "{outcome:?}"),
+            Fate::Dropped(_) | Fate::Proxied(_) => panic!("{outcome:?}"),
+        }
+    }
+    assert!(
+        outcomes
+            .iter()
+            .any(|outcome| matches!(outcome.fate, Fate::Reset(_)))
+    );
+}

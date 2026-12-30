@@ -129,6 +129,9 @@ pub enum Verdict {
     Dropped,
     /// Taken by the SYN proxy, which answers it itself.
     Proxied,
+    /// Refused with a reset: dropped, and its sender answered with a TCP
+    /// reset, as a connection over its sender's ceiling is.
+    Reset,
 }
 
 /// A rule of the ruleset, or a chain's policy.
@@ -155,7 +158,8 @@ pub struct Rule {
 pub struct Fate {
     /// What becomes of it.
     pub verdict: Verdict,
-    /// Where it is dropped or proxied; none where it is accepted.
+    /// Where it is dropped, refused with a reset or proxied; none where it
+    /// is accepted.
     pub decided_by: Option<Rule>,
     /// The rules that accepted it in the chains it met, in their order.
     pub accepted_by: Vec<Rule>,
@@ -596,6 +600,14 @@ fn assumed(
                 "what it carries {} the test of the rule at line {line}",
                 if *matched { "meets" } else { "does not meet" }
             )),
+            Assumption::Expiring { line, matched } => words.push(format!(
+                "the time its connection has left {} the test of the rule at line {line}",
+                if *matched { "meets" } else { "does not meet" }
+            )),
+            Assumption::Marked { bit, set } => words.push(format!(
+                "its connection's mark, as earlier packets left it, has the bit {bit:#010x} {}",
+                if *set { "set" } else { "clear" }
+            )),
         }
     }
     Some(words)
@@ -664,6 +676,7 @@ pub fn fates(
             evaluation::Fate::Proxied(place) => {
                 (Verdict::Proxied, Some(rule_at(&evaluation, place)))
             }
+            evaluation::Fate::Reset(place) => (Verdict::Reset, Some(rule_at(&evaluation, place))),
         };
         let fate = Fate {
             verdict,

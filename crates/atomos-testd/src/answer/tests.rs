@@ -1515,6 +1515,7 @@ fn what_this_machine_cannot_answer_is_named_rather_than_passed() {
         "window-scaled",
         "unspoofed",
         "bogon-refused",
+        "proven",
         "dhcp-flood-withstood",
         "dhcp-alone",
         "reflected",

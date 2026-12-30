@@ -573,7 +573,7 @@ mod walled {
                     Fate::Dropped(place) => evaluation.rule(place).is_some_and(|rule| {
                         rule.text.ends_with("counter name \"clear.unbound\" drop")
                     }),
-                    Fate::Accepted | Fate::Proxied(_) => false,
+                    Fate::Accepted | Fate::Proxied(_) | Fate::Reset(_) => false,
                 })
         };
         let left = |outcomes: &[Outcome]| {

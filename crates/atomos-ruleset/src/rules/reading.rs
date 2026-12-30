@@ -8,9 +8,9 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use super::tokens::{Kind, Token, Untokenised, cut};
 use super::{
-    AddressKind, Base, Chain, ChainKind, Field, Hook, Include, Interval, Key, Limit, Match, Meter,
-    Policy, Rule, Ruleset, Set, Statement, Table, Term, Values, Verdict, families, protocols,
-    states,
+    AddressKind, Base, Chain, ChainKind, Comparison, Field, Hook, Include, Interval, Key, Limit,
+    Match, Meter, Policy, Rule, Ruleset, Set, Statement, Table, Term, Values, Verdict, families,
+    protocols, states,
 };
 
 /// Why a ruleset's text was refused.
@@ -699,10 +699,21 @@ impl<'t> Reader<'t> {
 
     /// One term of a rule.
     fn term(&mut self) -> Result<Term, Error> {
-        let (word, _) = self.word("a term of the rule")?;
+        let (word, line) = self.word("a term of the rule")?;
         let term = match word.as_str() {
             "accept" => Term::Verdict(Verdict::Accept),
             "drop" => Term::Verdict(Verdict::Drop),
+            "reject" => {
+                let reset =
+                    self.taken_word("with") && self.taken_word("tcp") && self.taken_word("reset");
+                if !reset {
+                    return Err(Error::Unmodelled {
+                        line,
+                        what: "a `reject` other than `reject with tcp reset`".to_owned(),
+                    });
+                }
+                Term::Verdict(Verdict::Reset)
+            }
             "synproxy" => {
                 self.synproxy()?;
                 Term::Verdict(Verdict::Synproxy)
@@ -724,6 +735,11 @@ impl<'t> Reader<'t> {
             "@th" => Term::Match(self.carried()?),
             "fib" => Term::Match(self.fib()?),
             "meta" if self.peek_word("mark") => self.mark()?,
+            "ct" if self.peek_word("mark") => self.connection_mark(line)?,
+            "ct" if self.peek_word("expiration") => {
+                self.keyword("expiration")?;
+                Term::Match(self.expiration()?)
+            }
             "ct" if self.peek_word("timeout") => {
                 self.keyword("timeout")?;
                 self.keyword("set")?;
@@ -823,8 +839,12 @@ impl<'t> Reader<'t> {
         let key = self.selector()?;
         let key = match key {
             Field::Ipv4Source | Field::Ipv4Destination | Field::HardwareSource => key,
-            Field::Ipv6Source => {
-                if self.taken_word("and") {
+            // An address of IPv6 under a mask, its prefix, as atomos writes
+            // it (`and`) and as nftables prints it back (`&`): which key a
+            // set's element is changes only whose meter it is, which the
+            // evaluation asks of run time whatever the key.
+            Field::Ipv6Source | Field::Ipv6Destination => {
+                if self.taken_word("and") || self.taken(&Kind::Punctuation("&")) {
                     self.word("a mask")?;
                 }
                 key
@@ -1002,6 +1022,102 @@ impl<'t> Reader<'t> {
         Ok(Term::Statement(Statement::Mark(mark_number(
             &number, line,
         )?)))
+    }
+
+    /// `ct mark & <mask> == <value>`, or `ct mark set ct mark | <bits>`, of
+    /// the rule at `line`, `ct` taken: the two forms the evaluation models.
+    /// A mark compared without a mask or with `!=`, or set to anything but
+    /// itself with bits added, is refused.
+    fn connection_mark(&mut self, line: usize) -> Result<Term, Error> {
+        self.keyword("mark")?;
+        let refused = |what: &str| Error::Unmodelled {
+            line,
+            what: what.to_owned(),
+        };
+        if self.taken_word("set") {
+            let added = self.taken_word("ct")
+                && self.taken_word("mark")
+                && self.taken(&Kind::Punctuation("|"));
+            if !added {
+                return Err(refused(
+                    "a connection's mark set to anything but itself with bits added",
+                ));
+            }
+            return Ok(Term::Statement(Statement::ConnectionMark(
+                self.mark_bits()?,
+            )));
+        }
+        if !self.taken(&Kind::Punctuation("&")) {
+            return Err(refused("a connection's mark compared without a mask"));
+        }
+        let mask = self.mark_bits()?;
+        if self.taken(&Kind::Punctuation("!=")) {
+            return Err(refused("a connection's mark compared with `!=`"));
+        }
+        self.punctuation("==")?;
+        let value = self.mark_bits()?;
+        if value & !mask != 0 {
+            return Err(Error::Value {
+                line,
+                value: format!("{value:#010x}"),
+                what: "value within its mask",
+            });
+        }
+        Ok(Term::Match(Match::ConnectionMark { mask, value }))
+    }
+
+    /// Bits of a connection's mark, in `0x` hexadecimal of up to 32 bits,
+    /// as nftables prints them.
+    fn mark_bits(&mut self) -> Result<u32, Error> {
+        let (written, line) = self.word("bits of a mark")?;
+        written
+            .strip_prefix("0x")
+            .filter(|digits| {
+                (1..=8).contains(&digits.len())
+                    && digits.bytes().all(|digit| digit.is_ascii_hexdigit())
+            })
+            .and_then(|digits| u32::from_str_radix(digits, 16).ok())
+            .ok_or_else(|| Error::Value {
+                line,
+                value: written.clone(),
+                what: "mark of up to 32 bits in `0x` hexadecimal",
+            })
+    }
+
+    /// `[<comparison>] <time>`, after `ct expiration`: the comparison
+    /// nftables prints, `==` where none is written, and the time.
+    fn expiration(&mut self) -> Result<Match, Error> {
+        let comparison = if self.taken(&Kind::Punctuation("==")) {
+            Comparison::Equal
+        } else if self.taken(&Kind::Punctuation("!=")) {
+            Comparison::NotEqual
+        } else if let Some(less) = [("<", true), (">", false)]
+            .into_iter()
+            .find_map(|(word, less)| self.taken_word(word).then_some(less))
+        {
+            // `<=` and `>=` are cut as the word and the `=` right after it.
+            let at = self.tokens[self.at - 1].end;
+            let or_equal = self.peek().is_some_and(|token| token.start == at)
+                && self.taken(&Kind::Punctuation("="));
+            match (less, or_equal) {
+                (true, false) => Comparison::Less,
+                (true, true) => Comparison::LessOrEqual,
+                (false, false) => Comparison::Greater,
+                (false, true) => Comparison::GreaterOrEqual,
+            }
+        } else {
+            Comparison::Equal
+        };
+        let (written, line) = self.word("a time")?;
+        let milliseconds = time(&written).ok_or_else(|| Error::Value {
+            line,
+            value: written.clone(),
+            what: "time in days, hours, minutes, seconds and milliseconds",
+        })?;
+        Ok(Match::Expiration {
+            comparison,
+            milliseconds,
+        })
     }
 
     /// `tcp flags & (a|b) <==|!=> c|d`, or `tcp flags <flag>`, `tcp flags`
@@ -1356,6 +1472,32 @@ fn mark_number(written: &str, line: usize) -> Result<u32, Error> {
         value: written.to_owned(),
         what: "mark",
     })
+}
+
+/// A time as nftables writes one, in milliseconds: numbers each followed by
+/// its unit, `d`, `h`, `m`, `s` or `ms` -- `2m`, `1h30m`, `500ms`.
+fn time(written: &str) -> Option<u64> {
+    let mut milliseconds: u64 = 0;
+    let mut rest = written;
+    while !rest.is_empty() {
+        let digits = rest.find(|character: char| !character.is_ascii_digit())?;
+        let number: u64 = rest[..digits].parse().ok()?;
+        rest = &rest[digits..];
+        let letters = rest
+            .find(|character: char| character.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let unit: u64 = match &rest[..letters] {
+            "d" => 86_400_000,
+            "h" => 3_600_000,
+            "m" => 60_000,
+            "s" => 1_000,
+            "ms" => 1,
+            _ => return None,
+        };
+        milliseconds = milliseconds.checked_add(number.checked_mul(unit)?)?;
+        rest = &rest[letters..];
+    }
+    Some(milliseconds)
 }
 
 /// A transport protocol by its name or number.

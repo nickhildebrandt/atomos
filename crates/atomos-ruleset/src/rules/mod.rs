@@ -302,6 +302,46 @@ pub enum Match {
         /// The value they are compared with.
         value: u128,
     },
+    /// The connection's mark under a mask compared with a value, `ct mark &
+    /// 0x40000000 == 0x00000000`: holds where every bit of the mask is as
+    /// the value has it. A packet of no connection -- an invalid one, an
+    /// untracked one -- has no mark to read, and the kernel ends the rule
+    /// there.
+    ConnectionMark {
+        /// The bits read.
+        mask: u32,
+        /// What they are compared with, no bit of it outside the mask.
+        value: u32,
+    },
+    /// The time the connection has left before the tracker forgets it,
+    /// compared with a time: `ct expiration > 2m`. What a connection has
+    /// left is the tracker's to say as packets come, which no field of the
+    /// space holds: the evaluation asks it as a question of run time. A
+    /// packet of no connection has no time to read, and the kernel ends the
+    /// rule there.
+    Expiration {
+        /// How it is compared.
+        comparison: Comparison,
+        /// The time compared with, in milliseconds.
+        milliseconds: u64,
+    },
+}
+
+/// How a value is compared with another, as nftables writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Comparison {
+    /// `==`, or nothing written.
+    Equal,
+    /// `!=`.
+    NotEqual,
+    /// `<`.
+    Less,
+    /// `<=`.
+    LessOrEqual,
+    /// `>`.
+    Greater,
+    /// `>=`.
+    GreaterOrEqual,
 }
 
 /// The meter inside a set's element.
@@ -351,6 +391,11 @@ pub enum Statement {
     /// `masquerade`: what leaves takes the address of the interface it
     /// leaves by.
     Masquerade,
+    /// `ct mark set ct mark | <bits>`: the bits added to the connection's
+    /// mark, which every later test on the packet's way and every later
+    /// packet of the connection reads. A packet of no connection has no
+    /// mark to read, and the kernel ends the rule there.
+    ConnectionMark(u32),
 }
 
 /// How a rule ends a packet's way through its chain.
@@ -362,6 +407,12 @@ pub enum Verdict {
     Drop,
     /// `synproxy ...`: answered by the SYN proxy, which takes the packet.
     Synproxy,
+    /// `reject with tcp reset`: the packet dropped, and its sender answered
+    /// with a TCP reset. In the `inet` family nftables makes the rule TCP's
+    /// alone, by a test of the protocol the kernel meets before any of the
+    /// rule's statements: a packet of another protocol goes on to the next
+    /// rule as if the rule were not there.
+    Reset,
 }
 
 /// A field of a packet, or of its connection, that a rule reads.

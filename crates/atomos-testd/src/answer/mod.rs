@@ -814,13 +814,12 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
         "latency" | "latency-not" => Answer::Elsewhere(
             "how long a connection takes is timed as a client waits for it, from a network",
         ),
-        "synproxied" | "window-scaled" | "unspoofed" | "bogon-refused" | "answered-afar" => {
-            Answer::Elsewhere(
-                "a handshake from a forged source, and a flood of them, is sent from a network as \
+        "synproxied" | "window-scaled" | "unspoofed" | "bogon-refused" | "answered-afar"
+        | "proven" => Answer::Elsewhere(
+            "a handshake from a forged source, and a flood of them, is sent from a network as \
              an attacker sends it, and an honest one as a client does, and what answers is seen \
              there, not in the machine's ruleset",
-            )
-        }
+        ),
         "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
             "what answers is asked as a stranger on a network asks, by scanning and speaking to \
              it, and not of the machine's own tables",
