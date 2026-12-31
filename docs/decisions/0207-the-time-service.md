@@ -106,6 +106,13 @@ gives no time** -- RFC 5905's count of centres outside counted the wide
 one of two honest operators against the span wherever its centre fell
 outside the narrow one's whole interval. Written in *Agreement is
 counted per operator*. ·
+**Amended a third time 2026-12-31** (the coordinator, 2026-12-31, after
+the same reading found an older hole, finding foldtrainsys3-2, bounded):
+**a time is set only where a majority of the operators' intervals
+covers it** -- a span RFC 5905's select finds allowing for wrong
+operators may hold a gap, and a liar's certainty set the clock where no
+honest interval reached. Written in *Agreement is counted per
+operator*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -328,6 +335,30 @@ three (68 %, 67.5 % for the year-before pair's ratio of 0.18) -- the
 rest, 32 %, is no fault. Before, such pairs waited until a later answer
 happened to fall inside the narrow interval: 16.5 s in the year-before
 test of 2026-12-31.
+
+(*Amended a third time 2026-12-31*, the coordinator.) **The time set
+lies where a majority of every operator counted covers it with its
+interval** -- two of three, three of four, both of two; every operator
+the selection counted, not only those that give the time, so that a
+liar does not pick the electorate. The combined time, held as above, is
+moved to the nearest point of that hold a majority covers; where the
+hold holds none, to the nearest such point of the span -- whose ends
+always are, as `m - f` intervals overlap there and `2f < m` -- and the
+vouchers' cores yield to it; its variance grows by the square of the
+move. With one voice lying, the time so lies in an honest operator's
+interval -- the servers of no known operator are one voice, and where a
+liar stands behind them as well as its own operator it has two, as
+before -- and the cover refuses nothing the selection took: no liar
+keeps the clock unset by sitting where one honest interval does not
+reach. What it bounds and no more: a liar beside an honest operator
+whose path is held back sets the time within that honest interval --
+0.4 s in the case found, the delayed path's own bound; and a liar that
+moves from one side to the other between polls swings a running clock
+across the honest intervals' extent, up to the width of two of them,
+not one (honest [-10, 10] and [-1, 30] ms: -10 ms, then 30 ms), as
+before this amendment. A span RFC 5905's select refuses -- an honest
+operator held back so far that its own deviation no longer holds the
+other's centre -- is still refused; the next poll decides.
 
 An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's

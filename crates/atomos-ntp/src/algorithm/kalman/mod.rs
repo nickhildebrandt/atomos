@@ -429,9 +429,20 @@ impl KalmanClockController {
         // for it, its centre outside the span, never pulls it out; the leap
         // second is every agreeing operator's vote (decision 0207, amended
         // 2026-12-31).
-        let Some((selection, mut combined)) = selection.and_then(|selection| {
-            combine(&selection.steering, &selection.agreeing, &self.algorithm)
-                .map(|combined| (selection, combined))
+        // The time held within the span the operators agree in, and the
+        // core of every operator that only vouches: an operator agrees by
+        // the intersection of its servers' intervals, but each server's own
+        // offset weighs in the combination, and a server of small
+        // uncertainty whose interval only meets the span would pull the
+        // time out of it -- past the honest operator's own interval. And
+        // set only where a majority of the operators' intervals covers it,
+        // moved to the nearest such point, its variance grown by the move
+        // (decision 0207, amended 2026-12-31).
+        let Some((selection, combined)) = selection.and_then(|selection| {
+            let mut combined = combine(&selection.steering, &selection.agreeing, &self.algorithm)?;
+            let place = selection.place(combined.estimate.offset())?;
+            combined.estimate = combined.estimate.held_within(place, place);
+            Some((selection, combined))
         }) else {
             return StateUpdate {
                 time_snapshot: Some(self.timedata),
@@ -439,17 +450,6 @@ impl KalmanClockController {
                 ..StateUpdate::default()
             };
         };
-        // The time held within the span the operators agree in, and the
-        // core of every operator that only vouches: an operator agrees by
-        // the intersection of its servers' intervals, but each server's own
-        // offset weighs in the combination, and a server of small
-        // uncertainty whose interval only meets the span would pull the
-        // time out of it -- past the honest operator's own interval
-        // (decision 0207, amended 2026-12-31).
-        combined.estimate = combined
-            .estimate
-            .held_within(selection.held.low, selection.held.high);
-
         let frequency_delta = combined.estimate.frequency() - self.desired_frequency;
         let frequency_uncertainty = combined.estimate.frequency_variance().sqrt();
         let offset_delta = combined.estimate.offset();
