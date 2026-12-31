@@ -11,9 +11,10 @@ use std::io::Cursor;
 
 use atomos_archive::zip::{Header, Kind, Method, Writer};
 use atomos_archive_read::zip::{self, Entry};
+use atomos_png::{ColourType, Interlace};
 
 use crate::limits::Limits;
-use crate::png::{self, Colour};
+use crate::png;
 use crate::stack::{self, Extension, Files, Group, Layer, Node, Stack};
 use crate::{Content, Editable, Error, Loaded, Notice, Original, Project, svg};
 
@@ -135,15 +136,15 @@ impl<'a> Reading<'a, '_> {
     /// The picture `name`: its bytes and its header, its framing checked,
     /// its sides held to the limit and what decoding it costs to the
     /// budget.
-    fn picture(&mut self, name: &str) -> Result<(Cow<'a, [u8]>, png::Header), Error> {
+    fn picture(&mut self, name: &str) -> Result<(Cow<'a, [u8]>, atomos_png::Header), Error> {
         let bytes = self.file(name)?;
         let header = framed(name, &bytes, self.limits.side)?;
-        self.budget = self
-            .budget
-            .checked_sub(header.decoded_bytes())
-            .ok_or(Error::Pixels {
-                limit: self.limits.pixel_bytes,
-            })?;
+        self.budget =
+            self.budget
+                .checked_sub(png::decoded_bytes(&header))
+                .ok_or(Error::Pixels {
+                    limit: self.limits.pixel_bytes,
+                })?;
         Ok((bytes, header))
     }
 
@@ -200,7 +201,7 @@ impl<'a> Reading<'a, '_> {
     fn editable(
         &mut self,
         extension: Extension,
-        header: png::Header,
+        header: atomos_png::Header,
     ) -> Result<Editable<'a>, Error> {
         let original = match &extension.original {
             None => None,
@@ -243,16 +244,16 @@ impl<'a> Reading<'a, '_> {
 
 /// The header of the picture `bytes`, the entry `name`: its framing
 /// checked and its sides held to `side`.
-fn framed(name: &str, bytes: &[u8], side: u32) -> Result<png::Header, Error> {
+fn framed(name: &str, bytes: &[u8], side: u32) -> Result<atomos_png::Header, Error> {
     let header = png::read(bytes).map_err(|source| Error::Png {
         name: name.to_owned(),
         source,
     })?;
-    if header.width > side || header.height > side {
+    if header.width() > side || header.height() > side {
         return Err(Error::Side {
             name: name.to_owned(),
-            width: header.width,
-            height: header.height,
+            width: header.width(),
+            height: header.height(),
             limit: side,
         });
     }
@@ -274,14 +275,14 @@ fn original_extension(name: &str) -> Result<String, Error> {
 
 /// Whether the picture `name`, of `mask`, is a mask of a layer of
 /// `pixels`: 8-bit grey, the same size.
-fn masks(name: &str, mask: png::Header, pixels: png::Header) -> Result<(), Error> {
-    if mask.colour != Colour::Grey || mask.depth != 8 {
+fn masks(name: &str, mask: atomos_png::Header, pixels: atomos_png::Header) -> Result<(), Error> {
+    if mask.colour_type() != ColourType::Grey || mask.bit_depth() != 8 {
         return Err(Error::Picture {
             name: name.to_owned(),
             why: "is a mask, and is no 8-bit grey",
         });
     }
-    if (mask.width, mask.height) != (pixels.width, pixels.height) {
+    if (mask.width(), mask.height()) != (pixels.width(), pixels.height()) {
         return Err(Error::Picture {
             name: name.to_owned(),
             why: "is a mask, and is not the size of its layer",
@@ -292,8 +293,8 @@ fn masks(name: &str, mask: png::Header, pixels: png::Header) -> Result<(), Error
 
 /// Whether the drawing `name`, `drawing`, is one of a layer of `pixels`:
 /// the same size.
-fn drawn(name: &str, drawing: &svg::Drawing, pixels: png::Header) -> Result<(), Error> {
-    if (drawing.width, drawing.height) != (f64::from(pixels.width), f64::from(pixels.height)) {
+fn drawn(name: &str, drawing: &svg::Drawing, pixels: atomos_png::Header) -> Result<(), Error> {
+    if (drawing.width, drawing.height) != (f64::from(pixels.width()), f64::from(pixels.height())) {
         return Err(Error::Size(name.to_owned()));
     }
     Ok(())
@@ -301,11 +302,11 @@ fn drawn(name: &str, drawing: &svg::Drawing, pixels: png::Header) -> Result<(), 
 
 /// Whether the picture `name`, of `header`, is a thumbnail: 8-bit, not
 /// interlaced, at most 256 pixels a side.
-fn thumbnail(name: &str, header: png::Header) -> Result<(), Error> {
-    if header.depth != 8
-        || header.interlaced
-        || header.width > THUMBNAIL_SIDE
-        || header.height > THUMBNAIL_SIDE
+fn thumbnail(name: &str, header: atomos_png::Header) -> Result<(), Error> {
+    if header.bit_depth() != 8
+        || header.interlace() != Interlace::None
+        || header.width() > THUMBNAIL_SIDE
+        || header.height() > THUMBNAIL_SIDE
     {
         return Err(Error::Picture {
             name: name.to_owned(),

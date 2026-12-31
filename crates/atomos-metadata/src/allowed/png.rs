@@ -80,7 +80,17 @@ mod tests {
 
     fn png(middle: &[Vec<u8>]) -> Vec<u8> {
         let mut png = SIGNATURE.to_vec();
-        png.extend(chunk(*b"IHDR", &[0; 13]));
+        png.extend(
+            atomos_png::Header::new(
+                1,
+                1,
+                8,
+                atomos_png::ColourType::Grey,
+                atomos_png::Interlace::None,
+            )
+            .expect("a header PNG allows")
+            .framed(),
+        );
         for part in middle {
             png.extend_from_slice(part);
         }
