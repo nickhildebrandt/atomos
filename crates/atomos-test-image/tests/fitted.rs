@@ -96,7 +96,7 @@ fn every_fitting() -> TestFitting<'static> {
         }],
         breaking: true,
         exclusive_module: ExclusiveModule::Selinux,
-        short_periods: true,
+        short_certificate_periods: true,
         vault: Some("atomos vault\nthe shadow\n"),
         signers: Some(SIGNERS),
         aired: &AIRED,
@@ -490,7 +490,7 @@ fn specified_every(virtual_machine: bool) -> Vec<(&'static str, u32, Fitting)> {
             (
                 "atomos/test/etc/atomos/keyring.yaml",
                 0o100_644,
-                Fitting::ShortPeriods,
+                Fitting::ShortCertificatePeriods,
             ),
             // Each slot's writer says what it does on the console (0098).
             (
@@ -674,7 +674,7 @@ fn a_test_image_is_the_shipped_image_and_exactly_its_declared_fittings() {
                     Fitting::Breaking,
                     Fitting::SelinuxFirst,
                     Fitting::Devices,
-                    Fitting::ShortPeriods,
+                    Fitting::ShortCertificatePeriods,
                     Fitting::UpdatesSaid,
                     Fitting::Vault,
                     Fitting::Signers,
@@ -2482,18 +2482,18 @@ proptest::proptest! {
 fn the_long_run_s_short_periods_are_the_keyring_s_configuration_in_the_test_image_alone() {
     // Q-266 and decision 0318: the keyring keeps the long run's short
     // periods where its configuration says so, which the test fitting
-    // writes for a machine under test on the virtual clock, and the
+    // writes for a machine living the long run, and the
     // shipped periods otherwise. Technique: the partition of the switch
     // (asked, not asked). Oracle: the keyring's own entry point,
     // `Configuration::at`, reading the place the keyring reads as the test
     // layer lays it over the root.
     let shipped = uki_of(&bootable(CAPABLE), b"the root", true, "the world\n").expect("an image");
     let place = format!("{}{}", deliver::TEST_LAYER, configuration::FILE);
-    let kept = |short_periods| {
+    let kept = |short_certificate_periods| {
         let tested = atomos_test_image::tested(
             &shipped,
             &TestFitting {
-                short_periods,
+                short_certificate_periods,
                 ..TestFitting::alone(b"a daemon")
             },
         )

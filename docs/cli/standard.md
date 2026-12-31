@@ -1061,7 +1061,8 @@ run tests of the blocks named, never by a row of the gaps list:
 
 Two departures stand outside the grammar and are named here rather than
 in the gaps list: `atomos` reads `ATOMOS_ADMIN_KEY`, `ATOMOS_CACHE_SIZE`,
-`ATOMOS_BUILD_VERSION` and `ATOMOS_TEST_CLOCK` from its environment with
+`ATOMOS_BUILD_VERSION`, `ATOMOS_TEST_CLOCK` and `ATOMOS_TEST_LONG_RUN`
+from its environment with
 no flag declared beside them (CLI-031, M3.41); and `atomos lock update`
 exits 3 when nothing changed (`lock::UNCHANGED`), where the exit table,
 adopted with Q-501, has a no-op exit 0 (CLI-052 withdrawn) -- M3.42 makes

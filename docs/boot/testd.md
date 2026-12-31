@@ -1870,8 +1870,8 @@ TESTD endured summary 141 last, 1 exhausts, 3 unjudged
 
 Where the sampling thread ended in a panic, `TESTD sampling` and after a
 tab why come first; told `endured` without `sample`, it says the summary
-alone. `atomos test` asks both of a machine on the virtual clock around
-[its long run](../../manual/src/concepts/how-a-machine-is-tested.md#the-long-run-on-the-virtual-clock), and fails the run where any
+alone. `atomos test` asks both of a machine around
+[its long run](../../manual/src/concepts/how-a-machine-is-tested.md#the-virtual-clock-and-the-long-run), and fails the run where any
 resource exhausts, where the machine's own memory or threads were not
 judged, where no unit's descriptors, no journal or no file system were, or
 where it read fewer lines than the summary counts -- or a summary whose
