@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Fetching and unpacking container images.
+//! Fetching container images by digest from their registries (Q-377), and
+//! the one fetch scheduler every file a build takes from the network goes
+//! through (PF-3); and writing atomos's own service images on atomos's own
+//! base layer (Q-401 as D-20261225-0911 amends it): its two parts, both
+//! its own code and no external tool.
 //!
 //! The only place in the workspace with network load, synchronous as the rest is
 //! and every wait bounded: no async runtime is linked anywhere (§14,
@@ -13,6 +17,7 @@ pub mod challenge;
 pub mod client;
 pub mod digest;
 pub mod fetch;
+pub mod image;
 pub mod layer;
 pub mod manifest;
 pub mod reference;

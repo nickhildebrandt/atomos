@@ -2308,7 +2308,7 @@ can test.
 | `atomos-modulekit` | Traits and helpers that modules are written against |
 | `atomos-modules` | The module standard library |
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
-| `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
+| `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14); and writing atomos's own service images, an ordered list of layers on atomos's own base layer (Q-401, D-20261225-0911). No system image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
 | `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |

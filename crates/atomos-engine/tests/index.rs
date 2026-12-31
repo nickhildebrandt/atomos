@@ -263,6 +263,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                     sha256: "ef".repeat(32),
                 },
             ],
+            containers: None,
             release: "trixie".to_owned(),
             archive: None,
             variables: Vec::new(),

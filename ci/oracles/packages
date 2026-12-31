@@ -214,3 +214,8 @@ libde265-examples
 wavpack
 mkvtoolnix
 mediainfo
+# The containers project's image tool, whose reading of an OCI image
+# layout is the oracle of the one atomos-oci writes atomos's own service
+# images into (roadmap M15.27, decision 0371 point 1): inspected and copied
+# out of the archive, each blob held to its digest by another reader.
+skopeo

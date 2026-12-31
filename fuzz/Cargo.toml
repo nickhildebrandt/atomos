@@ -21,7 +21,9 @@ afl = "0.18.2"
 # `harness` feature (`drive_acme_server`).
 atomos-acme = { path = "../crates/atomos-acme", features = ["harness"] }
 # A ZIP entry's kind, as atomos's own formats name it (`serve_archive`),
-# and a member's name, read by the one checked name (`read_member_name`).
+# and a member's name, read by the one checked name (`read_member_name`);
+# and the tar an image layout's members are written anew into
+# (`read_oci_layout`).
 atomos-archive = { path = "../crates/atomos-archive" }
 # tar, ZIP, RAR and ar, read as everything of atomos's reads them
 # (`read_tar`, `read_zip`, `read_rar`, `read_rar_headers`, `read_rar_volumes`,
@@ -205,7 +207,8 @@ atomos-ecmascript-pattern = { path = "../crates/atomos-ecmascript-pattern" }
 # turns on (`fuzzing-only`, C-CRYPTO-3); TLS's client and server, each
 # handshaking with a peer that is the input (`connect_tls`, `accept_tls`);
 # and the root Mozilla's content signatures are verified to
-# (`read_remote_settings_changeset`).
+# (`read_remote_settings_changeset`); and the SHA-256 an image layout's
+# blobs are named anew by (`read_oci_layout`).
 atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
@@ -508,7 +511,8 @@ atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 atomos-ntp = { path = "../crates/atomos-ntp", features = ["harness"] }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
-# (`judge_partial_answer`).
+# (`judge_partial_answer`); and the image layout atomos's own service
+# images are packed into, read and written again (`read_oci_layout`).
 atomos-oci = { path = "../crates/atomos-oci" }
 # What the operations service reads (`read_operations_input`, decision
 # 0335): a piece of work's journal, an app's call, and what a job's helper
@@ -1160,6 +1164,10 @@ path = "targets/read_control_group_files.rs"
 [[bin]]
 name = "read_layer"
 path = "targets/read_layer.rs"
+
+[[bin]]
+name = "read_oci_layout"
+path = "targets/read_oci_layout.rs"
 
 [[bin]]
 name = "read_login_call"

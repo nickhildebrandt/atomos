@@ -1030,4 +1030,28 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// The container images a build packs, taken from the cache.
+    CONTAINER_IMAGES_KEPT = Message {
+        id: 0x5608_1b8b_33a4_4488_8a1c_bb6d_1f08_d054,
+        name: "container-images-kept",
+        subject: "The container images were taken from the cache",
+        explanation: "The layout of the container images the line names was \
+                      in the cache under the key of what they are packed of, \
+                      and was taken from there rather than packed again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The container images a build packs, packed.
+    CONTAINER_IMAGES_PACKED = Message {
+        id: 0xac37_3a85_15cd_4e5d_8e9f_762b_7d78_430a,
+        name: "container-images-packed",
+        subject: "The container images were packed",
+        explanation: "The container images the line names were packed into \
+                      one layout of the size it says; the line says too \
+                      whether the cache kept it for the next build.",
+        remedy: "Nothing.",
+        finding: None,
+    };
 }
