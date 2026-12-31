@@ -210,6 +210,12 @@ pub const TEST_LAYER_LAID: &str =
 /// ([`TEST_LINE_END`]).
 pub const KERNEL_LOG_UNLIMITED: &str = "sysctl.kernel.printk_ratelimit=0";
 
+/// debugfs, which the line's kernel gives only where its command line asks
+/// (`CONFIG_DEBUG_FS_ALLOW_NONE`, roadmap M24.106): a parameter every test
+/// image's command line ends in ([`TEST_LINE_END`]), and no image that
+/// ships names.
+pub const DEBUG_FS: &str = "debugfs=on";
+
 /// The system manager told to have the kernel record every system call its
 /// units' filters refuse (`SYSTEMD_LOG_SECCOMP=1` in its environment;
 /// roadmap M4.283): a parameter every test image's command line ends in
@@ -230,7 +236,12 @@ pub const PERSONS_SECCOMP_LOGGED: &str = "systemd.setenv=SYSTEMD_LOG_SECCOMP=1";
 /// names, and adds [`HARNESS_CONSOLE`] only where the image names no serial
 /// one. What tells a test image's line from any other
 /// ([`fitted_for_a_test`]).
-pub const TEST_LINE_END: [&str; 3] = [KERNEL_LOG_UNLIMITED, SECCOMP_LOGGED, PERSONS_SECCOMP_LOGGED];
+pub const TEST_LINE_END: [&str; 4] = [
+    KERNEL_LOG_UNLIMITED,
+    DEBUG_FS,
+    SECCOMP_LOGGED,
+    PERSONS_SECCOMP_LOGGED,
+];
 
 /// Whether `cmdline` is a test image's: whether its last parameters, as the
 /// kernel splits a line at its whitespace, are [`TEST_LINE_END`], a nought
@@ -260,9 +271,10 @@ pub fn fitted_for_a_test(cmdline: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        BREAK, COMMAND_LINE, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY, KERNEL_LOG_UNLIMITED,
-        PERSONS_SECCOMP_LOGGED, ROAD, ROOT_HASH, SECCOMP_LOGGED, TEST_LAYER, TEST_LINE_END,
-        TEST_PARTS, WRITABLE_LAYER, fitted_for_a_test, harness_tty, parameter, read_road, road,
+        BREAK, COMMAND_LINE, DEBUG_FS, ESP, FIRST_TTY, HARNESS_CONSOLE, HARNESS_TTY,
+        KERNEL_LOG_UNLIMITED, PERSONS_SECCOMP_LOGGED, ROAD, ROOT_HASH, SECCOMP_LOGGED, TEST_LAYER,
+        TEST_LINE_END, TEST_PARTS, WRITABLE_LAYER, fitted_for_a_test, harness_tty, parameter,
+        read_road, road,
     };
 
     /// Requirement: one reading of which root a kernel's line names, for
@@ -300,11 +312,12 @@ mod tests {
     /// line's end or a nought after it; a product image's line, as a build
     /// writes it for a virtual machine, ending in its two consoles, and for
     /// hardware; atomos Setup's line of a product image, `systemd.unit=`
-    /// last; atomos Setup's line of a test image; the test's word before
-    /// another, or inside a value; and no line at all. Oracle: decision
-    /// 0062 (a test image is never signed for a machine's db) and Q-184
-    /// (only a test image carries a test's parts): a line is a test image's
-    /// exactly where the test fittings' words end it.
+    /// last; atomos Setup's line of a test image; the test's words before
+    /// another, or inside a value, one of them alone, or in the other
+    /// order; and no line at all. Oracle: decision 0062 (a test image is
+    /// never signed for a machine's db) and Q-184 (only a test image carries
+    /// a test's parts): a line is a test image's exactly where the test
+    /// fittings' words end it.
     #[test]
     fn a_line_is_a_test_image_s_only_where_the_test_fittings_words_end_it() {
         let product = "atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 \
@@ -336,6 +349,11 @@ mod tests {
             (format!("{end} {product}"), false),
             (format!("{product} x={end}"), false),
             (format!("{product} {KERNEL_LOG_UNLIMITED}"), false),
+            (format!("{product} {DEBUG_FS}"), false),
+            (
+                format!("{product} {DEBUG_FS} {KERNEL_LOG_UNLIMITED}"),
+                false,
+            ),
             (
                 format!("{product} {SECCOMP_LOGGED} {PERSONS_SECCOMP_LOGGED}"),
                 false,
@@ -346,7 +364,12 @@ mod tests {
         }
         assert_eq!(
             TEST_LINE_END,
-            [KERNEL_LOG_UNLIMITED, SECCOMP_LOGGED, PERSONS_SECCOMP_LOGGED]
+            [
+                KERNEL_LOG_UNLIMITED,
+                DEBUG_FS,
+                SECCOMP_LOGGED,
+                PERSONS_SECCOMP_LOGGED
+            ]
         );
     }
 

@@ -32,12 +32,13 @@
 //! 2026-12-23 02:37). The plan, the keys and the order are the same either
 //! way; only where a result comes from differs ([`Planned::text`]).
 //!
-//! **A kernel is handed what its key names.** The line's configuration its
-//! recipe pins ([`Definition::configurations`]) and the certificate its
-//! modules are trusted by ([`Grounds::module_certificate`]) are laid beside
-//! its releases by their SHA-256 ([`atomos_recipe_runner::handed`]), the
-//! one the plan names and the one the key names: a byte of either changed
-//! is another key. A run given no certificate refuses the kernel unkeyed.
+//! **A kernel is handed what its key names.** The fragments of the line's
+//! configuration its recipe pins ([`Definition::configurations`]) and the
+//! certificate its modules are trusted by ([`Grounds::module_certificate`])
+//! are laid beside its releases by their SHA-256
+//! ([`atomos_recipe_runner::handed`]), the ones the plan names and the one
+//! the key names: a byte of any changed is another key. A run given no
+//! certificate refuses the kernel unkeyed.
 //!
 //! **Built against the toolchain's root.** Every recipe is compiled and
 //! linked against the toolchain's destination -- the line's C library, its
@@ -120,9 +121,10 @@ pub struct Definition<'a> {
     pub toolchain_recipes: &'a [Recipe],
     /// The recipes an image is built from.
     pub recipes: &'a [Recipe],
-    /// The kernel configurations the line carries, each as its file holds
-    /// it: a kernel's build is handed the one whose SHA-256 its recipe pins
-    /// (`atomos_base_line::configuration` reads them from the line's data).
+    /// The fragments of kernel configurations the line carries, each as
+    /// its file holds it: a kernel's build is handed those whose SHA-256
+    /// its recipe pins (`atomos_base_line::fragments` reads them from the
+    /// line's data).
     pub configurations: &'a [Vec<u8>],
     /// The proofs of the libraries it ships.
     pub proofs: &'a [Proof],
@@ -248,10 +250,11 @@ pub enum Unmade {
     /// Its releases could not be had.
     #[error("its releases could not be had")]
     Releases(#[source] atomos_modulekit::sandbox::Refusal),
-    /// The configuration a kernel's recipe pins is none the line carries.
+    /// A fragment a kernel's recipe pins is none the line carries.
     #[error(
-        "the line carries no kernel configuration {file} of SHA-256 {sha256}: lay the file the \
-         recipe pins into the line's configurations, or pin the one the line carries"
+        "the line carries no kernel configuration's fragment {file} of SHA-256 {sha256}: lay \
+         the file the recipe pins into the line's configurations, or pin the one the line \
+         carries"
     )]
     Unconfigured {
         /// The file its recipe names.
@@ -1280,9 +1283,10 @@ impl<'a> Job<'a> {
     }
 
     /// What `recipe`'s build is handed beside its releases, each by its
-    /// SHA-256 ([`atomos_recipe_runner::handed`]): for a kernel, the line's
-    /// configuration its recipe pins and `certificate`, the one its key
-    /// names; nothing for a recipe of another kind.
+    /// SHA-256 ([`atomos_recipe_runner::handed`]): for a kernel, the
+    /// fragments of the line's configuration its recipe pins and
+    /// `certificate`, the one its key names; nothing for a recipe of
+    /// another kind.
     fn handed(
         &self,
         recipe: &Recipe,
@@ -1295,16 +1299,17 @@ impl<'a> Job<'a> {
         let Build::Kernel(kernel) = &recipe.build else {
             return Ok(handed);
         };
-        let pinned = kernel.configuration();
-        let carried = (self.definition.configurations.iter())
-            .find(|bytes| Sha256::of(bytes) == pinned.sha256)
-            .ok_or_else(|| Unmade::Unconfigured {
-                file: pinned.file.to_string(),
-                sha256: pinned.sha256,
-            })?;
-        handed
-            .files
-            .push((atomos_recipe_runner::handed(&pinned.sha256), carried));
+        for pinned in kernel.fragments() {
+            let carried = (self.definition.configurations.iter())
+                .find(|bytes| Sha256::of(bytes) == pinned.sha256)
+                .ok_or_else(|| Unmade::Unconfigured {
+                    file: pinned.file.to_string(),
+                    sha256: pinned.sha256,
+                })?;
+            handed
+                .files
+                .push((atomos_recipe_runner::handed(&pinned.sha256), carried));
+        }
         // The certificate the run was given, which the key names: a run
         // given none was refused when the kernel was keyed.
         handed
