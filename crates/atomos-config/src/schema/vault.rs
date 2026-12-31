@@ -195,10 +195,29 @@ pub const CA_ROOT: &str = atomos_vault::compartment::Signing::CaRoot.word();
 /// The entry the issuing intermediate of `machine` is kept under (Q-485,
 /// roadmap M4.59): issued by the project's CA root at a build, carried in
 /// that machine's vault alone, where its keyring issues its servers'
-/// certificates from it -- its clock's NTS keys (Q-263).
+/// certificates from it -- its clock's NTS keys (Q-263), and its resolver's
+/// DNS over TLS (Q-634) on a machine that carries it for its clock
+/// ([`carries_issuing`]).
 #[must_use]
 pub fn issuing_entry(machine: impl std::fmt::Display) -> String {
     atomos_pki::authority::issuing_entry(&machine.to_string())
+}
+
+/// Whether `config`'s machine carries its issuing intermediate
+/// ([`issuing_entry`]): where its clock serves NTS under names certified by
+/// the project's CA (Q-263) -- the configuration names the entry from the
+/// first network it serves time on, and from nothing else. The one answer
+/// of who carries one (decision 0392 point 2, as amended 2027-01-01): the
+/// configuration's reference to the entry, the refusal of a machine that
+/// would serve DNS over TLS and carries none, and the resolver's step that
+/// issues its front's certificate from it each ask it, so that none of
+/// them can carry one where another does not. The front over TLS
+/// ([`super::dns::served_names`]) is the intermediate's second user, never
+/// the reason a machine carries one.
+#[must_use]
+pub fn carries_issuing(config: &super::Config) -> bool {
+    super::time::certified_names(config).is_some()
+        && config.first_serving(super::networks::Served::Ntp).is_some()
 }
 
 /// The file beside the project's keys the certificate of `machine`'s
