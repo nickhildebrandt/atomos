@@ -1387,9 +1387,9 @@ impl Machine {
     /// without what it waited for -- `unsaid` -- and all it said.
     fn unheard(&self, log: &Log, unsaid: &Unsaid, patience: Duration) -> Unheard {
         let cut = match unsaid {
-            Unsaid::Ended(_) => Cut::Ended,
-            Unsaid::Halted => Cut::Halted,
-            Unsaid::Spent(_) => Cut::Patience(patience),
+            Unsaid::Ended { .. } => Cut::Ended,
+            Unsaid::Halted { .. } => Cut::Halted,
+            Unsaid::Spent { .. } => Cut::Patience(patience),
         };
         Unheard {
             cut,
