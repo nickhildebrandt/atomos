@@ -115,6 +115,12 @@ mod crash_consistent;
 // derived from the unlock key at every start (Q-399, decision 0258).
 #[path = "qemu/early_sealed.rs"]
 mod early_sealed;
+// The same machine where its early key does not open -- another Secure
+// Boot state, another TPM, on trial -- and where plain datasets were put
+// under its encrypted ones' names: it runs on, nothing of the pool mounted
+// (Q-499, decision 0152 §7 as amended 2026-12-30, attack-r20).
+#[path = "qemu/unsealed.rs"]
+mod unsealed;
 
 // The serial line's password agent, asked under its confinement (Q-115).
 #[path = "qemu/asked.rs"]

@@ -299,6 +299,85 @@ impl Told {
     }
 }
 
+impl Told {
+    /// How systemd judges the end of `unit`'s main process with `status`,
+    /// where that process told this systemd what it holds -- `READY=1` among
+    /// it or not ([`Told::ready`]): what `systemctl show -p Result` and
+    /// `-p ActiveState` say after it. As systemd 257 judges it, measured
+    /// once on a build VM over every case of [`Unit`] and of the three
+    /// statuses (2026-12-30, unsealeddegraded,
+    /// `unsealeddegraded-probe-notify-{said,unsaid}.log`): a status that is
+    /// neither nought nor declared the unit's success fails it, `exit-code`;
+    /// a notify unit whose main process ends with one that is, but never
+    /// said it was ready, fails `protocol` -- the service "never was and
+    /// never will be" running; anything else succeeds, the unit active
+    /// after it where it remains after its process, and inactive where it
+    /// does not. A notify unit hears its main process whatever its
+    /// `NotifyAccess=` says, and a oneshot reads no readiness at all.
+    #[must_use]
+    pub fn judged(&self, unit: Unit, status: u8) -> Judged {
+        let clean = status == 0 || unit.declared == Some(status);
+        if !clean {
+            return Judged::ExitCode;
+        }
+        if unit.started == Started::Notify && !self.ready() {
+            return Judged::Protocol;
+        }
+        Judged::Success {
+            active: unit.remains,
+        }
+    }
+
+    /// Whether `READY=1` was told, alone or among the lines of a state.
+    #[must_use]
+    pub fn ready(&self) -> bool {
+        self.states()
+            .iter()
+            .any(|state| state.lines().any(|line| line == "READY=1"))
+    }
+}
+
+/// How systemd starts a unit, as far as how it judges its main process's
+/// end: its `Type=` (systemd.service(5)).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Started {
+    /// `Type=notify`: started once the main process says `READY=1`.
+    Notify,
+    /// `Type=oneshot`: started once the main process ended.
+    Oneshot,
+}
+
+/// A unit, as far as systemd's judgement of its main process's end goes
+/// ([`Told::judged`]). Its `NotifyAccess=` is not among it: `main` and
+/// `none` were judged alike in every row the probe measured, a notify unit
+/// hearing its main process whatever it says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unit {
+    /// Its `Type=`.
+    pub started: Started,
+    /// The status its `SuccessExitStatus=` declares its success beside
+    /// nought, if any.
+    pub declared: Option<u8>,
+    /// Its `RemainAfterExit=`.
+    pub remains: bool,
+}
+
+/// What systemd says of a unit once its main process ended: its `Result=`,
+/// and for a success whether it is active after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Judged {
+    /// `success`: active after it where it remains after its process.
+    Success {
+        /// Whether its `ActiveState=` is `active` after it.
+        active: bool,
+    },
+    /// `protocol`: a notify unit that ended cleanly but never said it was
+    /// ready -- failed.
+    Protocol,
+    /// `exit-code`: a status neither nought nor declared -- failed.
+    ExitCode,
+}
+
 impl Supervisor for Told {
     fn tell(&mut self, state: &str) {
         let (states, woken) = &*self.heard;
@@ -549,6 +628,119 @@ mod tests {
             proptest::prop_assert_eq!(&heard, &sequence);
             proptest::prop_assert_eq!(told.states(), sequence);
         }
+    }
+
+    /// The probe's rows of [`an_end_is_judged_as_systemd_judges_it`], as it
+    /// printed them: type, READY said, status, `RemainAfterExit`,
+    /// `NotifyAccess`, `Result`, `ActiveState`.
+    const MEASURED: [(&str, bool, u8, &str, &str, &str, &str); 42] = [
+        ("notify", true, 0, "yes", "main", "success", "active"),
+        ("notify", true, 0, "yes", "none", "success", "active"),
+        ("notify", true, 0, "no", "main", "success", "inactive"),
+        ("notify", true, 0, "no", "none", "success", "inactive"),
+        ("notify", true, 69, "yes", "main", "success", "active"),
+        ("notify", true, 69, "yes", "none", "success", "active"),
+        ("notify", true, 69, "no", "main", "success", "inactive"),
+        ("notify", true, 69, "no", "none", "success", "inactive"),
+        ("notify", true, 1, "yes", "main", "exit-code", "failed"),
+        ("notify", true, 1, "yes", "none", "exit-code", "failed"),
+        ("notify", true, 1, "no", "main", "exit-code", "failed"),
+        ("notify", true, 1, "no", "none", "exit-code", "failed"),
+        ("oneshot", true, 0, "yes", "main", "success", "active"),
+        ("oneshot", true, 0, "no", "main", "success", "inactive"),
+        ("oneshot", true, 69, "yes", "main", "success", "active"),
+        ("oneshot", true, 69, "no", "main", "success", "inactive"),
+        ("oneshot", true, 1, "yes", "main", "exit-code", "failed"),
+        ("oneshot", true, 1, "no", "main", "exit-code", "failed"),
+        ("notify", false, 0, "yes", "main", "protocol", "failed"),
+        ("notify", false, 0, "yes", "none", "protocol", "failed"),
+        ("notify", false, 0, "no", "main", "protocol", "failed"),
+        ("notify", false, 0, "no", "none", "protocol", "failed"),
+        ("notify", false, 69, "yes", "main", "protocol", "failed"),
+        ("notify", false, 69, "yes", "none", "protocol", "failed"),
+        ("notify", false, 69, "no", "main", "protocol", "failed"),
+        ("notify", false, 69, "no", "none", "protocol", "failed"),
+        ("notify", false, 1, "yes", "main", "exit-code", "failed"),
+        ("notify", false, 1, "yes", "none", "exit-code", "failed"),
+        ("notify", false, 1, "no", "main", "exit-code", "failed"),
+        ("notify", false, 1, "no", "none", "exit-code", "failed"),
+        ("oneshot", false, 0, "yes", "main", "success", "active"),
+        ("oneshot", false, 0, "yes", "none", "success", "active"),
+        ("oneshot", false, 0, "no", "main", "success", "inactive"),
+        ("oneshot", false, 0, "no", "none", "success", "inactive"),
+        ("oneshot", false, 69, "yes", "main", "success", "active"),
+        ("oneshot", false, 69, "yes", "none", "success", "active"),
+        ("oneshot", false, 69, "no", "main", "success", "inactive"),
+        ("oneshot", false, 69, "no", "none", "success", "inactive"),
+        ("oneshot", false, 1, "yes", "main", "exit-code", "failed"),
+        ("oneshot", false, 1, "yes", "none", "exit-code", "failed"),
+        ("oneshot", false, 1, "no", "main", "exit-code", "failed"),
+        ("oneshot", false, 1, "no", "none", "exit-code", "failed"),
+    ];
+
+    /// Verifies: M7.34. Technique: decision table. Oracle: measurement
+    /// (systemd 257.13 on a build VM, 2026-12-30, unsealeddegraded's
+    /// probe: every row below as `systemctl show` read it).
+    ///
+    /// Every (type) x (READY said by the main process or not) x (status
+    /// nought, declared, or another) x (`RemainAfterExit`) x (`NotifyAccess`)
+    /// judged as systemd judged it: a declared status said before READY
+    /// fails a notify unit `protocol`, the one row attack-r20-1 found. The
+    /// rows are the probe's ([`MEASURED`], kept beside the block's report,
+    /// `unsealeddegraded-probe-notify-said.log` and `-unsaid.log`). A oneshot with
+    /// `NotifyAccess=none` is handed no socket, so the probe's
+    /// `systemd-notify` could say nothing there and failed itself: those
+    /// four rows measured the probe, not systemd, and are left out.
+    #[test]
+    fn an_end_is_judged_as_systemd_judges_it() {
+        use super::{Judged, Started, Unit};
+        let (said, unsaid) = (Told::default(), Told::default());
+        said.clone().tell("READY=1\nSTATUS=probe");
+        // `NotifyAccess=` is no part of a unit's judgement: its two values
+        // are judged alike, row for row.
+        for (started, ready, status, remains, _access, result, active) in MEASURED {
+            let unit = Unit {
+                started: if started == "notify" {
+                    Started::Notify
+                } else {
+                    Started::Oneshot
+                },
+                declared: Some(69),
+                remains: remains == "yes",
+            };
+            let told = if ready { &said } else { &unsaid };
+            let judged = [
+                ("success", "active", Judged::Success { active: true }),
+                ("success", "inactive", Judged::Success { active: false }),
+                ("protocol", "failed", Judged::Protocol),
+                ("exit-code", "failed", Judged::ExitCode),
+            ]
+            .into_iter()
+            .find_map(|(is, was, judged)| (is == result && was == active).then_some(judged))
+            .expect("each of the probe's rows is one of the four");
+            assert_eq!(
+                told.judged(unit, status),
+                judged,
+                "{unit:?}, ready {ready}, status {status}"
+            );
+        }
+        // Undeclared, 69 is a failure like any other.
+        let unit = Unit {
+            started: Started::Oneshot,
+            declared: None,
+            remains: false,
+        };
+        assert_eq!(said.judged(unit, 69), Judged::ExitCode);
+        assert!(said.ready());
+        assert!(!unsaid.ready());
+        // READY among other lines, or a line that only begins so, as
+        // systemd reads its lines.
+        let mut among = Told::default();
+        among.tell("STATUS=x\nREADY=1");
+        let mut unlike = Told::default();
+        unlike.tell("READY=10");
+        assert!(among.ready());
+        assert!(!unlike.ready());
     }
 
     #[test]

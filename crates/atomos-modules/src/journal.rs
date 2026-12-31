@@ -202,6 +202,12 @@ impl Legacy for Journal {
                 systemd::DIRECTORY
             )));
         }
+        if pool.is_some() {
+            step = step.writes(Place::path(format!(
+                "{}/{FLUSH}.d/10-atomos.conf",
+                systemd::DIRECTORY
+            )));
+        }
         for timer in [
             format!("{RETENTION}.timer"),
             format!("timers.target.wants/{RETENTION}.timer"),
@@ -287,6 +293,9 @@ impl Legacy for Journal {
         // written for a tenth of the days at most, and as many files as the
         // days need for every journal.
         let (file_for, files) = files_kept(days);
+        if !pool.is_empty() {
+            kept_in_memory_unless_mounted(build.image)?;
+        }
         let _ = write!(
             contents,
             "# Kept for retention.security_evidence by the clock as the time service set it, by\n\
@@ -369,6 +378,36 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
             environment: &[],
             groups: &[],
             reloaded: &[],
+        },
+    )
+}
+
+/// The journal kept in memory for a start whose journal's dataset is not
+/// mounted -- its key not loaded, the vault or the early key shut (Q-499;
+/// decision 0152 §7 as amended 2026-12-30): systemd's own unit that moves
+/// it onto the disk, [`FLUSH`], asked whether the journal's directory is
+/// a mount point as well as its package's condition. A mount skipped
+/// satisfies what requires it, and the move would write the journal into
+/// the directory beneath, on the root's writable layer; skipped too, the
+/// journal stays where journald keeps it until the move, in `/run`, under
+/// `RuntimeMaxUse=` -- what this module allows it in memory -- for that
+/// start, as on a machine with no pool.
+fn kept_in_memory_unless_mounted(
+    image: &mut atomos_modulekit::rootfs::Rootfs,
+) -> Result<(), Error> {
+    systemd::condition(
+        image,
+        &systemd::Conditions {
+            unit: FLUSH,
+            because: &[
+                "The journal is moved onto its dataset only where that dataset is mounted:",
+                "where its key was not loaded, it stays in memory for the start (Q-499).",
+            ],
+            asked: &[
+                // The packaged unit's own, asked again (systemd 257.13).
+                ("ConditionPathExists", "!/etc/initrd-release"),
+                ("ConditionPathIsMountPoint", DIRECTORY),
+            ],
         },
     )
 }
