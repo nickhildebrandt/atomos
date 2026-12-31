@@ -25,7 +25,7 @@ fn exercise(data: &[u8]) {
     let asked = wireguard::device(Interface::Name("wg0"))
         .expect("a request")
         .to(0x1e);
-    let mut answer = requests.framed(asked, 0).answer();
+    let mut answer = requests.framed(&asked, 0).answer();
     let mut parts: Vec<Part> = Vec::new();
     if answer
         .read(data, |message: Generic<Part>| parts.push(message.message))

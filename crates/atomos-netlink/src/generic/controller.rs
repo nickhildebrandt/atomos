@@ -281,7 +281,7 @@ mod tests {
                 }
             });
         }
-        writer.bytes().expect("written")
+        writer.bytes().expect("written").into_vec()
     }
 
     /// Verifies: REQ-NETLINK-22. Technique: exhaustive. Oracle: specification.
@@ -352,7 +352,7 @@ mod tests {
     fn the_fuzzers_seeds_are_read() {
         let read = |name: &str| {
             let request = family("nl80211").expect("written");
-            let mut answer = crate::Requests::default().framed(request, 0).answer();
+            let mut answer = crate::Requests::default().framed(&request, 0).answer();
             let mut said = Vec::new();
             let heard = answer.read(
                 &crate::seed("read_generic_netlink", name),
