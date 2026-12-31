@@ -30,6 +30,7 @@
 //! (`WATCHDOG=1`).
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -38,6 +39,7 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::reader::LARGEST;
+use atomos_syscall_process::kept::Directory;
 
 use crate::journal::cursor::Cursor;
 use crate::journal::file::ENTRY_LARGEST;
@@ -117,6 +119,11 @@ pub(crate) const BEAT: Duration = Duration::from_secs(60);
 /// The cursor's file in the state directory.
 pub const CURSOR: &str = "cursor";
 
+/// What the name of the cursor a round is keeping begins with until it
+/// takes [`CURSOR`]: the shipper's own, which the next start takes away
+/// where a stop left it.
+pub const CURSOR_STAGING: &str = ".cursor-";
+
 /// The file the machine's ID is in.
 pub const MACHINE_ID: &str = "/etc/machine-id";
 
@@ -170,6 +177,9 @@ pub enum Error {
     /// The kernel did not say the machine's name.
     #[error("the kernel does not say the machine's name")]
     Unnamed(#[source] atomos_syscall_process::Errno),
+    /// The state directory systemd named could not be opened.
+    #[error("the state directory cannot be opened")]
+    Stateless(#[source] std::io::Error),
     /// No client could be made to show the certificate with.
     #[error("no client to ship with")]
     Clientless(#[source] tls::Error),
@@ -251,8 +261,8 @@ pub struct Shipper<R> {
     pub journal: Journal,
     /// What is shipped of each file.
     pub cursor: Cursor,
-    /// Where the cursor is kept.
-    pub kept: PathBuf,
+    /// The state directory the cursor is kept in, as [`CURSOR`].
+    pub kept: Directory,
     /// The most entries the next request carries: [`MOST`], or fewer after
     /// a request that was too large.
     pub most: usize,
@@ -305,25 +315,41 @@ pub fn say(
 
 impl<R: Receiver> Shipper<R> {
     /// A shipper of the journal in `directory` to `receiver`, from the
-    /// cursor kept at `kept`, if one is: one that cannot be read is said,
-    /// and everything the journal holds is shipped again -- twice rather
-    /// than not at all.
+    /// cursor kept as [`CURSOR`] in the state directory `kept`, if one is:
+    /// one that cannot be read is said, and everything the journal holds is
+    /// shipped again -- twice rather than not at all. What a round a stop
+    /// cut short left there under [`CURSOR_STAGING`] is taken away first.
     pub fn new(
         receiver: R,
         machine: Machine,
         directory: &Path,
-        kept: PathBuf,
+        kept: Directory,
         out: &mut dyn atomos_journal::Journal,
     ) -> Self {
-        let cursor = match std::fs::read_to_string(&kept) {
+        let shown = kept.shown(OsStr::new(CURSOR)).to_string();
+        if let Err(error) = kept.swept(CURSOR_STAGING) {
+            say(
+                out,
+                Priority::Error,
+                format_args!(
+                    "what a stopped round left beside the cursor {shown} cannot be taken away: \
+                     {}",
+                    said(&error)
+                ),
+            );
+        }
+        let read = kept.read(OsStr::new(CURSOR)).and_then(|bytes| {
+            String::from_utf8(bytes)
+                .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
+        });
+        let cursor = match read {
             Ok(text) => Cursor::read(&text).unwrap_or_else(|error| {
                 say(
                     out,
                     Priority::Error,
                     format_args!(
-                        "the cursor {} is not one, and the journal is shipped from its \
+                        "the cursor {shown} is not one, and the journal is shipped from its \
                          beginning: {}",
-                        kept.display(),
                         said(&error)
                     ),
                 );
@@ -335,9 +361,8 @@ impl<R: Receiver> Shipper<R> {
                     out,
                     Priority::Error,
                     format_args!(
-                        "the cursor {} cannot be read, and the journal is shipped from its \
+                        "the cursor {shown} cannot be read, and the journal is shipped from its \
                          beginning: {}",
-                        kept.display(),
                         said(&error)
                     ),
                 );
@@ -576,14 +601,17 @@ impl<R: Receiver> Shipper<R> {
             return;
         }
         self.cursor = cursor;
-        if let Err(error) = self.cursor.keep(&self.kept) {
+        if let Err(error) = self
+            .cursor
+            .keep(&self.kept, OsStr::new(CURSOR), CURSOR_STAGING)
+        {
             say(
                 out,
                 Priority::Error,
                 format_args!(
                     "the cursor cannot be kept at {}, and what was shipped since it last was \
                      is shipped again after a restart: {}",
-                    self.kept.display(),
+                    self.kept.shown(OsStr::new(CURSOR)),
                     said(&error)
                 ),
             );
@@ -887,7 +915,8 @@ pub fn shipper(
         machine,
         state,
     } = started(context).map_err(|error| refused(out, error))?;
-    let kept = state.join(CURSOR);
+    let kept = Directory::state(Some(state.as_os_str()))
+        .map_err(|error| refused(out, Error::Stateless(error)))?;
     let url = settings.logs();
     let client = client((&root, settings.outside), &certified)
         .map_err(|error| refused(out, Error::Clientless(error)))?
@@ -961,9 +990,9 @@ mod tests {
     use atomos_testkit::received::Received;
 
     use super::{
-        BUDGET, CODED, CURSOR, Context, ENTRY_LARGEST, Https, LARGEST, LARGEST_REQUEST, MEMORY,
-        MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle, serve, ship_journal, shipper,
-        started, waited, watched,
+        BUDGET, CODED, CURSOR, CURSOR_STAGING, Context, ENTRY_LARGEST, Https, LARGEST,
+        LARGEST_REQUEST, MEMORY, MOST, Pace, Receiver, Round, Shipper, Started, Woken, idle, serve,
+        ship_journal, shipper, started, waited, watched,
     };
     use crate::journal::file::ZSTD;
     use crate::otlp;
@@ -1027,7 +1056,8 @@ mod tests {
             },
             machine(),
             journal,
-            state.join(CURSOR),
+            atomos_syscall_process::kept::Directory::state(Some(state.as_os_str()))
+                .expect("the state directory"),
             &mut out,
         );
         (shipper, String::from_utf8_lossy(&out).into_owned())
@@ -1433,11 +1463,19 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a
+    /// cursor that is no cursor, a directory in its place, a staged cursor
+    /// a stopped round left. Oracle: specification -- each said, the
+    /// journal shipped again, what was left taken away at the start.
     #[test]
     fn a_cursor_that_cannot_be_read_or_kept_is_said_and_the_journal_shipped_again() {
         let (journal, state) = journal(&[("system.journal", ARCHIVED)]);
         std::fs::write(state.path().join(CURSOR), "not a cursor\n").expect("written");
+        // What a stopped round left beside it is taken away at the start.
+        let left = state.path().join(format!("{CURSOR_STAGING}left"));
+        std::fs::write(&left, "a cursor never named\n").expect("written");
         let (_, said) = shipping(journal.path(), state.path(), Vec::new());
+        assert!(!left.exists(), "taken away");
         assert!(
             said.starts_with(&format!(
                 "<3>atomos-node: the cursor {} is not one, and the journal is shipped from its \
@@ -1683,6 +1721,8 @@ mod tests {
         .expect("written");
         std::fs::write(at.join("machine-id"), "0123456789abcdef0123456789abcdef\n")
             .expect("written");
+        // The state directory, as systemd makes it before the program starts.
+        std::fs::create_dir_all(at.join("state")).expect("made");
         Context {
             settings: at.join("telemetry"),
             credentials: Some(at.join("credentials")),
@@ -1808,6 +1848,18 @@ mod tests {
             .expect_err("refused");
         assert!(why.starts_with("no client to ship with: "), "{why}");
         assert!(String::from_utf8_lossy(&out).ends_with(&format!("<3>atomos-node: {why}\n")));
+        // A state directory named that is not there: no shipper, said.
+        std::fs::remove_dir(at.join("state")).expect("taken away");
+        let mut out = Vec::new();
+        let why = shipper(&whole, &mut out)
+            .map(drop)
+            .map_err(|error| atomos_error::said(&error))
+            .expect_err("refused");
+        assert!(
+            why.starts_with("the state directory cannot be opened: "),
+            "{why}"
+        );
+        std::fs::create_dir(at.join("state")).expect("made again");
         std::fs::remove_file(at.join("root.pem")).expect("removed");
         assert!(
             refused(&whole).starts_with(&format!(
@@ -1919,6 +1971,8 @@ mod tests {
             ),
         )
         .expect("written");
+        // No state directory there, though its unit names one.
+        std::fs::remove_dir(at.join("state")).expect("taken away");
         let (none, said) = sampled(&whole);
         assert_eq!(none, None);
         assert!(

@@ -1484,8 +1484,8 @@ pub(crate) mod tests {
 
         /// The variable the creation the test kills is started with: how
         /// many of its acts it does before it waits to be killed, its
-        /// member's device, and the record its GUID is kept in, a tab
-        /// between.
+        /// member's device, and the ESP's stand-in its GUID is kept on, a
+        /// tab between.
         const KILLED_AFTER: &str = "ATOMOS_POOLS_KILLED_AFTER";
 
         /// The pool the test creates, on a partition of a scratch disk.
@@ -1520,10 +1520,10 @@ pub(crate) mod tests {
         }
 
         /// The machine the test creates on: this one's disks and host ID,
-        /// the GUIDs kept in `record`.
-        fn machine(record: &Path) -> Machine {
+        /// the GUIDs kept on the ESP's stand-in at `esp`.
+        fn machine(esp: &Path) -> Machine {
             Machine {
-                record: record.to_owned(),
+                esp: esp.to_owned(),
                 ..Machine::this()
             }
         }
@@ -1617,7 +1617,7 @@ pub(crate) mod tests {
         /// acts done, it says so and waits for its kill, which ends it.
         fn killed_here(asked: &str) {
             let mut fields = asked.split('\t');
-            let (Some(acts), Some(device), Some(record)) =
+            let (Some(acts), Some(device), Some(esp)) =
                 (fields.next(), fields.next(), fields.next())
             else {
                 panic!("{KILLED_AFTER} asks for no creation: {asked:?}");
@@ -1625,7 +1625,7 @@ pub(crate) mod tests {
             acted(
                 acts.parse().expect("a number of acts"),
                 device,
-                &machine(Path::new(record)),
+                &machine(Path::new(esp)),
             );
             println!("{DONE}");
             // Killed here: nothing is ever written to it.
@@ -1636,15 +1636,12 @@ pub(crate) mod tests {
 
         /// A creation on the member `device` started by this program, run
         /// to its first `acts` acts and killed there by `SIGKILL`, its
-        /// GUID kept in `record`.
-        fn killed_after(acts: usize, device: &str, record: &Path) {
+        /// GUID kept on the ESP's stand-in at `esp`.
+        fn killed_after(acts: usize, device: &str, esp: &Path) {
             let program = std::env::current_exe().expect("this test's program");
             let mut child = atomos_testkit::run::command(program)
                 .args([NAME, "--test-threads=1", "--nocapture"])
-                .env(
-                    KILLED_AFTER,
-                    format!("{acts}\t{device}\t{}", record.display()),
-                )
+                .env(KILLED_AFTER, format!("{acts}\t{device}\t{}", esp.display()))
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()
@@ -1677,7 +1674,8 @@ pub(crate) mod tests {
                 let (exported, said) = zpool(&["export", POOL]);
                 assert!(exported, "{said}");
             }
-            if let Some(guid) = crate::record::recorded(&machine.record, POOL).expect("read") {
+            let esp = crate::record::place(&machine.esp).expect("the ESP's stand-in");
+            if let Some(guid) = crate::record::recorded(&esp, POOL).expect("read") {
                 return Started::Recorded(guid);
             }
             let name = device.trim_start_matches("/dev/");
@@ -1814,12 +1812,17 @@ pub(crate) mod tests {
                 std::fs::canonicalize(format!("{disk}-part1")).expect("its first partition");
             let device = device.display().to_string();
             let directory = tempfile::tempdir().expect("the ESP's stand-in");
-            let record = directory.path().join("pools.id");
-            let machine = machine(&record);
+            std::fs::create_dir_all(directory.path().join(atomos_syscall_process::kept::ESP))
+                .expect("its atomos directory");
+            let record = directory
+                .path()
+                .join(atomos_syscall_process::kept::ESP)
+                .join(crate::record::FILE);
+            let machine = machine(directory.path());
             let hostid = crate::hostid(&machine).expect("this machine's host ID");
             for acts in 0..=ACTS {
                 as_a_cut_left_it(&device, &record);
-                killed_after(acts, &device, &record);
+                killed_after(acts, &device, directory.path());
                 let made = zpool(&["list", POOL]).0.then(guid);
                 let next = started(&machine, &device, hostid);
                 let committed = (CREATED_AFTER..ACTS).contains(&acts);

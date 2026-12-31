@@ -111,7 +111,6 @@ impl Irregular {
 /// directory, a named pipe, a socket or a device is there.
 pub fn regular(path: &std::path::Path) -> Result<std::fs::File, std::io::Error> {
     use std::os::unix::ffi::OsStrExt as _;
-    use std::os::unix::fs::FileTypeExt as _;
     let name = std::ffi::CString::new(path.as_os_str().as_bytes())?;
     let file = match openat(At::WorkingDirectory, &name, READ_UNFOLLOWED, 0) {
         Ok(opened) => std::fs::File::from(opened),
@@ -120,6 +119,20 @@ pub fn regular(path: &std::path::Path) -> Result<std::fs::File, std::io::Error> 
         Err(errno @ (Errno::LOOP | Errno::NXIO)) => return Err(refused(errno, entry(path))),
         Err(errno) => return Err(errno.into()),
     };
+    held_regular(file)
+}
+
+/// `file`, opened without waiting as [`READ_UNFOLLOWED`] opens one, held to
+/// what its descriptor says it is: the one judgement of [`regular`] and of
+/// a kept place's file read as a key is (`kept::Directory::regular`).
+///
+/// # Errors
+///
+/// [`Irregular`], an error of kind [`std::io::ErrorKind::InvalidInput`],
+/// where it is a directory, a named pipe or a device; what the kernel
+/// answered where its status could not be read.
+pub(crate) fn held_regular(file: std::fs::File) -> Result<std::fs::File, std::io::Error> {
+    use std::os::unix::fs::FileTypeExt as _;
     let kind = file.metadata()?.file_type();
     if kind.is_file() {
         Ok(file)

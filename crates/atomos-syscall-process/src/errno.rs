@@ -49,6 +49,9 @@ impl Errno {
     /// `ECONNRESET`: the other end closed the connection with what was
     /// sent to it unread.
     pub const CONNRESET: Self = Self(libc::ECONNRESET);
+    /// `EDQUOT`: the user's quota of the file system is spent -- also
+    /// what a write-back answers that found no room.
+    pub const DQUOT: Self = Self(libc::EDQUOT);
     /// `EEXIST`: the name is taken.
     pub const EXIST: Self = Self(libc::EEXIST);
     /// `EFAULT`: an address was not the process's to use -- or, where the

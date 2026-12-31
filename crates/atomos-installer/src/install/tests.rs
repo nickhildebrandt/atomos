@@ -203,7 +203,7 @@ fn a_disk_is_listed_as_carried_as_the_machine_finds_it_carried() {
         block: directory.path().join("sys"),
         dev: directory.path().join("dev"),
         hostid: directory.path().join("hostid"),
-        record: directory.path().join("pools.id"),
+        esp: directory.path().join("efi"),
         members: directory.path().join("members.id"),
         arc_share: directory.path().join("zfs-arc-share"),
         arc_parameter: directory.path().join("zfs_arc_max"),

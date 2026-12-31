@@ -17,7 +17,8 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_syscall_process::replacement::{STAGING_PREFIX, Step, injected};
+use atomos_syscall_process::kept::ESP_STAGING;
+use atomos_syscall_process::replacement::{Step, injected};
 use atomos_testkit::faults::{Placed, Tree, cores_refused, placed};
 use atomos_testkit::read_only::ReadOnly;
 use atomos_testkit::timeout::Timeout;
@@ -114,7 +115,8 @@ fn a_seal_the_esp_refuses_leaves_the_esp_as_it_was() {
 }
 
 /// The names under `at` but its directories and the seal's place: nothing
-/// but a file of the writer's own name, holding the new seal whole.
+/// but a file under the ESP's one staging prefix, which PID 1 forgets,
+/// holding the new seal whole.
 fn beside_the_seal(at: &Path, place: &Path, new: &[u8]) -> Vec<PathBuf> {
     Tree::of(at)
         .names()
@@ -126,7 +128,7 @@ fn beside_the_seal(at: &Path, place: &Path, new: &[u8]) -> Vec<PathBuf> {
                 .and_then(|name| name.to_str())
                 .unwrap_or_default();
             assert!(
-                name.starts_with(STAGING_PREFIX),
+                name.starts_with(ESP_STAGING),
                 "{} beside the seal",
                 path.display()
             );

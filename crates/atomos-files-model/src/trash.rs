@@ -50,7 +50,7 @@ use atomos_desktop_entry::keyfile::{self, KeyFile, Value};
 use atomos_gettext::Message;
 use atomos_syscall::fs::{AtFlags, Mode, OFlags};
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{Existing, Name, directory_synced, moved};
 use atomos_uri::percent;
 use jiff::civil::DateTime;
 
@@ -556,8 +556,10 @@ impl Trash {
             }
             match placed {
                 Ok(()) => {
-                    operation::synced(&folders.files).map_err(failed(Step::Put, &files))?;
-                    operation::synced(&parent).map_err(failed(Step::Put, &original))?;
+                    directory_synced(Name::directory(folders.files.as_fd()))
+                        .map_err(failed(Step::Put, &files))?;
+                    directory_synced(Name::directory(parent.as_fd()))
+                        .map_err(failed(Step::Put, &original))?;
                     return Ok(Trashed {
                         original,
                         file: files.join(&trash_name),
@@ -652,7 +654,8 @@ impl Trash {
             }
             Err(error) => return Err(failed(Step::Restore, original)(error)),
         }
-        operation::synced(&parent).map_err(failed(Step::Restore, original))?;
+        directory_synced(Name::directory(parent.as_fd()))
+            .map_err(failed(Step::Restore, original))?;
         match atomos_syscall::fs::unlinkat(&folders.info, info, AtFlags::empty()) {
             Ok(()) | Err(Errno::NOENT) => Ok(original.to_owned()),
             Err(error) => Err(failed(Step::Restore, info_file)(error)),

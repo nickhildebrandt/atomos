@@ -551,8 +551,10 @@ pub struct Machine {
     /// machine's ID, and which ZFS writes into every label of a pool the
     /// machine creates or imports.
     pub hostid: PathBuf,
-    /// [`record::FILE`].
-    pub record: PathBuf,
+    /// The ESP mounted for the running machine
+    /// ([`atomos_init::esp::RUNNING_AT`]), in whose atomos directory
+    /// [`record::FILE`] is kept.
+    pub esp: PathBuf,
     /// [`members::FILE`].
     pub members: PathBuf,
     /// [`arc::SHARE`].
@@ -569,7 +571,7 @@ impl Machine {
             block: PathBuf::from("/sys/class/block"),
             dev: PathBuf::from("/dev"),
             hostid: PathBuf::from("/etc/hostid"),
-            record: PathBuf::from(record::FILE),
+            esp: PathBuf::from(atomos_init::esp::RUNNING_AT),
             members: PathBuf::from(members::FILE),
             arc_share: PathBuf::from(arc::SHARE),
             arc_parameter: PathBuf::from(arc::PARAMETER),
@@ -991,15 +993,14 @@ pub enum Unanswered {
     Unlisted(#[from] Unlisted),
     /// The import was asked for a pool the machine never created.
     #[error(
-        "the pool {pool} is not among the pools this machine created, in {}: none of that name \
-         is imported",
-        path.display()
+        "the pool {pool} is not among the pools this machine created, in {path}: none of that \
+         name is imported"
     )]
     Unknown {
         /// The pool.
         pool: String,
         /// The record.
-        path: PathBuf,
+        path: String,
     },
     /// The ARC's most was not written: it keeps OpenZFS's own.
     #[error("the ARC's most is OpenZFS's own")]
@@ -1061,10 +1062,11 @@ pub fn importable(
     machine: &Machine,
     (pool, external): (&str, bool),
 ) -> Result<(u64, Vec<String>), Unanswered> {
-    let Some(guid) = record::recorded(&machine.record, pool)? else {
+    let esp = record::place(&machine.esp)?;
+    let Some(guid) = record::recorded(&esp, pool)? else {
         return Err(Unanswered::Unknown {
             pool: pool.to_owned(),
-            path: machine.record.clone(),
+            path: esp.shown(std::ffi::OsStr::new(record::FILE)).to_string(),
         });
     };
     takeable(machine, (pool, external), guid).map(|devices| (guid, devices))

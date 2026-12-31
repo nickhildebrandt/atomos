@@ -10,6 +10,9 @@
 //! forgets, `/etc/hostid` is made from the ID at every boot, and the pool
 //! cannot keep what says which pool it is. `atomos-init` mounts the ESP at
 //! `/efi` for the running machine, root's alone, and keeps the ID there.
+//! The record is reached through that kept place's one handle
+//! ([`atomos_syscall_process::kept`]), read through its reader and written
+//! by its one write.
 //!
 //! A line per pool, `<pool> <guid>`, the GUID as `zpool get guid` and
 //! `zpool import` say it, in decimal. A pool is recorded once and never
@@ -21,18 +24,19 @@
 //! refused, and with it every pool: a record that cannot be read binds
 //! nothing.
 
+use std::ffi::OsStr;
 use std::fmt::Write as _;
-use std::fs::File;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
-use atomos_syscall_process::locked::Locked;
-use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
+use atomos_syscall_process::kept::{Directory, Reader};
+use atomos_syscall_process::replacement::{Attributes, Existing};
 
-/// Where the running machine keeps the record: on the ESP `atomos-init`
-/// mounts at `/efi`, an eight-and-three name beside the machine's ID.
-pub const FILE: &str = "/efi/EFI/ATOMOS/pools.id";
+/// The record's name in atomos's own directory on the ESP
+/// ([`atomos_syscall_process::kept::ESP`]): an eight-and-three name beside
+/// the machine's ID.
+pub const FILE: &str = "pools.id";
 
 /// A whole line of the record that is no pool and its GUID, or a pool's
 /// second.
@@ -45,32 +49,30 @@ pub struct Malformed(pub String);
 pub enum Unrecorded {
     /// The ESP is not where the record is kept.
     #[error(
-        "{} is not there, so the ESP the machine booted from is not at /efi, where the GUID of \
-         each pool it creates is kept",
-        directory.display()
+        "{directory} is not there, so the ESP the machine booted from is not at /efi, where the \
+         GUID of each pool it creates is kept"
     )]
     NoEsp {
         /// The directory the record is in.
-        directory: PathBuf,
+        directory: String,
+        /// What the system said.
+        source: std::io::Error,
     },
     /// The record could not be read or written.
-    #[error("{}", path.display())]
+    #[error("{path}")]
     Unread {
         /// The record.
-        path: PathBuf,
+        path: String,
         /// What the system said.
         source: std::io::Error,
     },
     /// The record could not be written as on a read-only file system, the
     /// kernel naming its directory otherwise than the unit's place
     /// ([`atomos_init::esp::spelt_otherwise`]).
-    #[error(
-        "{} is refused as on a read-only file system, because {misspelt}",
-        path.display()
-    )]
+    #[error("{path} is refused as on a read-only file system, because {misspelt}")]
     Misspelt {
         /// The record.
-        path: PathBuf,
+        path: String,
         /// What the system said.
         source: std::io::Error,
         /// The directory as the kernel names it.
@@ -78,25 +80,23 @@ pub enum Unrecorded {
     },
     /// A line of the record is no pool's and its GUID.
     #[error(
-        "{} holds {line:?}, which is no pool and its GUID: a record that cannot be read binds no \
-         pool",
-        path.display()
+        "{path} holds {line:?}, which is no pool and its GUID: a record that cannot be read binds \
+         no pool"
     )]
     Unreadable {
         /// The record.
-        path: PathBuf,
+        path: String,
         /// The line.
         line: String,
     },
     /// The pool is recorded already, with another GUID.
     #[error(
-        "the pool {pool} is recorded with the GUID {recorded} in {}, and never recorded over \
-         with {guid}",
-        path.display()
+        "the pool {pool} is recorded with the GUID {recorded} in {path}, and never recorded over \
+         with {guid}"
     )]
     Recorded {
         /// The record.
-        path: PathBuf,
+        path: String,
         /// The pool.
         pool: String,
         /// Its GUID, as recorded.
@@ -137,23 +137,39 @@ pub fn read(text: &str) -> Result<Vec<(&str, u64)>, Malformed> {
     Ok(out)
 }
 
-/// `path`'s error, as [`Unrecorded::Unread`].
-fn unread(path: &Path) -> impl FnOnce(std::io::Error) -> Unrecorded + '_ {
+/// atomos's own directory on the ESP mounted at `esp`, where the record is
+/// kept, as its kept place's handle.
+///
+/// # Errors
+///
+/// [`Unrecorded::NoEsp`]: it cannot be opened -- no ESP is mounted there.
+pub fn place(esp: &Path) -> Result<Directory, Unrecorded> {
+    Directory::on_esp(esp).map_err(|source| Unrecorded::NoEsp {
+        directory: esp
+            .join(atomos_syscall_process::kept::ESP)
+            .display()
+            .to_string(),
+        source,
+    })
+}
+
+/// The record in `esp`'s error, as [`Unrecorded::Unread`].
+fn unread(esp: &Directory) -> impl FnOnce(std::io::Error) -> Unrecorded + '_ {
     move |source| Unrecorded::Unread {
-        path: path.to_owned(),
+        path: esp.shown(OsStr::new(FILE)).to_string(),
         source,
     }
 }
 
-/// `path`'s error as it was written: refused as on a read-only file
-/// system where the kernel names atomos's directory otherwise than its
-/// one spelling, by the mount points `mounts` gives -- the process's own,
-/// asked only then -- [`Unrecorded::Misspelt`], which says so; else
-/// [`Unrecorded::Unread`].
-fn unwritten(
-    path: &Path,
-    mounts: impl FnOnce() -> Option<Vec<PathBuf>>,
-) -> impl FnOnce(std::io::Error) -> Unrecorded {
+/// The record in `esp`'s error as it was written: refused as on a
+/// read-only file system where the kernel names atomos's directory
+/// otherwise than its one spelling, by the mount points `mounts` gives --
+/// the process's own, asked only then -- [`Unrecorded::Misspelt`], which
+/// says so; else [`Unrecorded::Unread`].
+fn unwritten<'a>(
+    esp: &'a Directory,
+    mounts: impl FnOnce() -> Option<Vec<PathBuf>> + 'a,
+) -> impl FnOnce(std::io::Error) -> Unrecorded + 'a {
     move |source| {
         let misspelt = (source.kind() == std::io::ErrorKind::ReadOnlyFilesystem)
             .then(mounts)
@@ -163,11 +179,11 @@ fn unwritten(
             });
         match misspelt {
             Some(misspelt) => Unrecorded::Misspelt {
-                path: path.to_owned(),
+                path: esp.shown(OsStr::new(FILE)).to_string(),
                 source,
                 misspelt,
             },
-            None => unread(path)(source),
+            None => unread(esp)(source),
         }
     }
 }
@@ -180,87 +196,74 @@ fn own_mounts() -> Option<Vec<PathBuf>> {
         .map(|table| table.into_iter().map(|mount| mount.point).collect())
 }
 
-/// The directory `path` is in, which is there where the ESP is.
-fn on_the_esp(path: &Path) -> Result<(), Unrecorded> {
-    let directory = path.parent().unwrap_or(path);
-    if directory.is_dir() {
-        Ok(())
-    } else {
-        Err(Unrecorded::NoEsp {
-            directory: directory.to_owned(),
-        })
-    }
-}
-
-/// What the record at `path` holds, whole lines read.
-fn read_whole(path: &Path, mut file: &File) -> Result<String, Unrecorded> {
+/// What the record `file` in `esp` holds, whole lines read.
+fn read_whole(esp: &Directory, mut file: impl std::io::Read) -> Result<String, Unrecorded> {
     let mut text = String::new();
-    file.read_to_string(&mut text).map_err(unread(path))?;
+    file.read_to_string(&mut text).map_err(unread(esp))?;
     Ok(text)
 }
 
-/// The GUID the record at `path` keeps for `pool`: nothing where it keeps
-/// none -- the machine never created it.
+/// The pools and GUIDs of the record `text` in `esp`.
+fn lines<'a>(esp: &Directory, text: &'a str) -> Result<Vec<(&'a str, u64)>, Unrecorded> {
+    read(text).map_err(|Malformed(line)| Unrecorded::Unreadable {
+        path: esp.shown(OsStr::new(FILE)).to_string(),
+        line,
+    })
+}
+
+/// The GUID the record in `esp`, atomos's own directory on the ESP
+/// ([`place`]), keeps for `pool`: nothing where it keeps none -- the
+/// machine never created it.
 ///
 /// # Errors
 ///
-/// [`Unrecorded`]: the ESP is not there, the record cannot be read, or a
-/// line of it is no pool's.
-pub fn recorded(path: &Path, pool: &str) -> Result<Option<u64>, Unrecorded> {
-    on_the_esp(path)?;
-    let text = match File::open(path) {
-        Ok(file) => read_whole(path, &file)?,
+/// [`Unrecorded`]: the record cannot be read, or a line of it is no
+/// pool's.
+pub fn recorded(esp: &Directory, pool: &str) -> Result<Option<u64>, Unrecorded> {
+    let text = match esp.open(OsStr::new(FILE)) {
+        Ok(file) => read_whole(esp, file)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(unread(path)(error)),
+        Err(error) => return Err(unread(esp)(error)),
     };
-    let lines = read(&text).map_err(|Malformed(line)| Unrecorded::Unreadable {
-        path: path.to_owned(),
-        line,
-    })?;
-    Ok(lines
+    Ok(lines(esp, &text)?
         .into_iter()
         .find_map(|(one, guid)| (one == pool).then_some(guid)))
 }
 
-/// `pool` recorded at `path` with `guid`, held against every other writer
-/// of it while it is: the record written whole again with a line of its
-/// own after the others, by the one replacement (CONTRIBUTING.md §5d rule
-/// 52), synced with its directory -- a cut power leaves the record before
-/// or the record after, never a line cut short -- and nothing where it is
-/// recorded with that GUID already.
+/// `pool` recorded in `esp` ([`place`]) with `guid`, held against every
+/// other writer of it while it is: the record written whole again with a
+/// line of its own after the others, by the place's one write, the one
+/// replacement (CONTRIBUTING.md §5d rule 52), synced with its directory --
+/// a cut power leaves the record before or the record after, never a line
+/// cut short -- and nothing where it is recorded with that GUID already.
 ///
 /// # Errors
 ///
-/// [`Unrecorded`]: the ESP is not there, the record cannot be read or
-/// written, a line of it is no pool's, or the pool is recorded with
-/// another GUID.
-pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
-    on_the_esp(path)?;
+/// [`Unrecorded`]: the record cannot be read or written, a line of it is
+/// no pool's, or the pool is recorded with another GUID.
+pub fn record(esp: &Directory, pool: &str, guid: u64) -> Result<(), Unrecorded> {
     // Two pools created at one start write here at once: each holds the
     // record it read until its own is named -- or, for the first, refuses
     // to name it over one another named meanwhile, and reads that one.
     loop {
-        let (held, text) = match File::open(path) {
+        let (held, text) = match esp.open(OsStr::new(FILE)) {
             Ok(file) => {
-                let Some(held) = current(path, file)? else {
+                let Some(mut held) = current(esp, file)? else {
                     continue;
                 };
-                let text = read_whole(path, held.file())?;
+                let text = read_whole(esp, &mut held)?;
                 (Some(held), text)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, String::new()),
-            Err(error) => return Err(unread(path)(error)),
+            Err(error) => return Err(unread(esp)(error)),
         };
-        let lines = read(&text).map_err(|Malformed(line)| Unrecorded::Unreadable {
-            path: path.to_owned(),
-            line,
-        })?;
+        let lines = lines(esp, &text)?;
         if let Some((_, recorded)) = lines.iter().find(|(one, _)| *one == pool) {
             return if *recorded == guid {
                 Ok(())
             } else {
                 Err(Unrecorded::Recorded {
-                    path: path.to_owned(),
+                    path: esp.shown(OsStr::new(FILE)).to_string(),
                     pool: pool.to_owned(),
                     recorded: *recorded,
                     guid,
@@ -280,57 +283,58 @@ pub fn record(path: &Path, pool: &str, guid: u64) -> Result<(), Unrecorded> {
         } else {
             Existing::Refused
         };
-        match Replacement::beside_with_prefix(
-            path,
-            Attributes::masked(0o600),
-            existing,
+        match esp.replace(
+            OsStr::new(FILE),
+            (Attributes::masked(0o600), existing),
             atomos_init::esp::STAGING_PREFIX,
-        )
-        .and_then(|replacement| {
-            replacement.file().write_all(written.as_bytes())?;
-            replacement.commit()
-        }) {
+            |content| content.write_all(written.as_bytes()),
+        ) {
             Ok(()) => return Ok(()),
             // The first record, named by another meanwhile: read again.
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(unwritten(path, own_mounts)(error)),
+            Err(error) => return Err(unwritten(esp, own_mounts)(error)),
         }
     }
 }
 
-/// `file`, the record `path` named when it was opened, held against every
+/// `file`, the record `esp` named when it was opened, held against every
 /// other writer -- or nothing where another replaced it before the lock
-/// was had, so that the one the path names now is read and held instead.
-fn current(path: &Path, file: File) -> Result<Option<Locked>, Unrecorded> {
-    let held = Locked::exclusive(file).map_err(unread(path))?;
-    let opened = held.file().metadata().map_err(unread(path))?;
-    match std::fs::metadata(path) {
+/// was had, so that the one the name holds now is read and held instead.
+fn current(esp: &Directory, file: Reader) -> Result<Option<Reader>, Unrecorded> {
+    let held = file.exclusive().map_err(unread(esp))?;
+    let opened = held.metadata().map_err(unread(esp))?;
+    match esp.open(OsStr::new(FILE)) {
         Ok(named) => {
+            let named = named.metadata().map_err(unread(esp))?;
             Ok(((named.dev(), named.ino()) == (opened.dev(), opened.ino())).then_some(held))
         }
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(unread(path)(error)),
+        Err(error) => Err(unread(esp)(error)),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FILE, Malformed, Unrecorded, current, read, record, recorded, unwritten};
+    use std::ffi::OsStr;
+    use std::path::Path;
+
+    use atomos_syscall_process::kept::Directory;
+
+    use super::{FILE, Malformed, Unrecorded, current, place, read, record, recorded, unwritten};
+
+    /// The kept place at `directory`, as the program holds the ESP's.
+    fn esp(directory: &Path) -> Directory {
+        Directory::handed(directory).expect("handed")
+    }
 
     #[test]
     fn the_record_is_on_the_esp_beside_the_machine_s_id() {
-        // In the ID's directory, byte for byte as its one spelling has it:
-        // the unit that reaches it is let write there only where its place
-        // is spelt as the kernel names the directory (atomos_init::esp::DIRECTORY).
-        let beside = format!(
-            "{}/{}/pools.id",
-            atomos_init::esp::RUNNING_AT,
-            atomos_init::esp::DIRECTORY
-        );
-        assert_eq!(FILE, beside);
-        let name = FILE.rsplit('/').next().expect("a name");
-        let (stem, extension) = name.split_once('.').expect("eight and three");
-        assert!(stem.len() <= 8 && extension.len() <= 3, "{name}");
+        let (directory, _) = atomos_init::esp::ID_FILE
+            .rsplit_once('/')
+            .expect("a directory");
+        assert_eq!(directory, atomos_syscall_process::kept::ESP);
+        let (stem, extension) = FILE.split_once('.').expect("eight and three");
+        assert!(stem.len() <= 8 && extension.len() <= 3, "{FILE}");
     }
 
     /// Requirement: a record refused as on a read-only file system says
@@ -343,7 +347,9 @@ mod tests {
     /// `/efi/EFI/ATOMOS` (qemu run diag1).
     #[test]
     fn a_record_refused_as_read_only_says_the_directory_s_two_spellings() {
-        let path = std::path::Path::new(FILE);
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = esp(directory.path());
+        let shown = place.shown(OsStr::new(FILE)).to_string();
         let mounts = |point: &str| {
             Some(vec![
                 std::path::PathBuf::from("/efi"),
@@ -351,14 +357,14 @@ mod tests {
             ])
         };
         let refused = || std::io::Error::from(std::io::ErrorKind::ReadOnlyFilesystem);
-        let misspelt = unwritten(path, || mounts("/efi/EFI/atomos"))(refused());
+        let misspelt = unwritten(&place, || mounts("/efi/EFI/atomos"))(refused());
         assert!(
             matches!(&misspelt, Unrecorded::Misspelt { misspelt, .. } if misspelt.named == "/efi/EFI/atomos"),
             "{misspelt:?}"
         );
         assert!(
             atomos_error::said(&misspelt).starts_with(&format!(
-                "{FILE} is refused as on a read-only file system, because the kernel names \
+                "{shown} is refused as on a read-only file system, because the kernel names \
                  atomos's directory on the ESP /efi/EFI/atomos, and every unit /efi/EFI/ATOMOS"
             )),
             "{}",
@@ -372,11 +378,11 @@ mod tests {
                 mounts("/efi/EFI/atomos"),
             ),
         ] {
-            let said = unwritten(path, || points)(error);
+            let said = unwritten(&place, || points)(error);
             assert!(matches!(said, Unrecorded::Unread { .. }), "{said:?}");
         }
         let asked = std::cell::Cell::new(false);
-        let _ = unwritten(path, || {
+        let _ = unwritten(&place, || {
             asked.set(true);
             None
         })(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
@@ -421,14 +427,15 @@ mod tests {
     fn a_pool_is_recorded_once_and_never_over_and_read_back() {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("pools.id");
-        assert_eq!(recorded(&file, "data").expect("read"), None);
-        record(&file, "data", 17).expect("recorded");
-        record(&file, "system", 18).expect("recorded");
-        record(&file, "data", 17).expect("recorded already");
-        assert_eq!(recorded(&file, "data").expect("read"), Some(17));
-        assert_eq!(recorded(&file, "system").expect("read"), Some(18));
-        assert_eq!(recorded(&file, "other").expect("read"), None);
-        let again = record(&file, "data", 19).expect_err("never over");
+        let kept = esp(directory.path());
+        assert_eq!(recorded(&kept, "data").expect("read"), None);
+        record(&kept, "data", 17).expect("recorded");
+        record(&kept, "system", 18).expect("recorded");
+        record(&kept, "data", 17).expect("recorded already");
+        assert_eq!(recorded(&kept, "data").expect("read"), Some(17));
+        assert_eq!(recorded(&kept, "system").expect("read"), Some(18));
+        assert_eq!(recorded(&kept, "other").expect("read"), None);
+        let again = record(&kept, "data", 19).expect_err("never over");
         assert!(matches!(
             again,
             Unrecorded::Recorded {
@@ -449,7 +456,7 @@ mod tests {
         let mut text = std::fs::read_to_string(&file).expect("read");
         text.push_str("back");
         std::fs::write(&file, &text).expect("written");
-        record(&file, "backup", 20).expect("recorded");
+        record(&kept, "backup", 20).expect("recorded");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
             "data 17\nsystem 18\nbackup 20\n"
@@ -457,8 +464,8 @@ mod tests {
         // A line that is no pool's binds nothing, read or written.
         std::fs::write(&file, "data 17\nnonsense\n").expect("written");
         for error in [
-            recorded(&file, "data").expect_err("unreadable"),
-            record(&file, "other", 3).expect_err("unreadable"),
+            recorded(&kept, "data").expect_err("unreadable"),
+            record(&kept, "other", 3).expect_err("unreadable"),
         ] {
             assert!(
                 error.to_string().ends_with(
@@ -484,20 +491,21 @@ mod tests {
         for step in Step::ALL {
             let directory = tempfile::tempdir().expect("a directory");
             let file = directory.path().join("pools.id");
-            record(&file, "data", 17).expect("recorded");
+            let kept = esp(directory.path());
+            record(&kept, "data", 17).expect("recorded");
             let staging = injected::unnamed_files_refused();
             let crash = injected::crash_before(step);
-            let stopped = record(&file, "system", 18);
+            let stopped = record(&kept, "system", 18);
             drop((crash, staging));
             let case = format!("a crash before {step:?}");
             assert_eq!(stopped.is_err(), step != Step::Link, "{case}");
-            assert_eq!(recorded(&file, "data").expect("read"), Some(17), "{case}");
+            assert_eq!(recorded(&kept, "data").expect("read"), Some(17), "{case}");
             let text = std::fs::read_to_string(&file).expect("read");
             assert!(
                 text == "data 17\n" || text == "data 17\nsystem 18\n",
                 "{case}: {text:?}"
             );
-            record(&file, "system", 18).expect("recorded at the next start");
+            record(&kept, "system", 18).expect("recorded at the next start");
             assert_eq!(
                 std::fs::read_to_string(&file).expect("read"),
                 "data 17\nsystem 18\n",
@@ -526,18 +534,19 @@ mod tests {
     fn pools_recorded_at_once_are_each_recorded() {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("pools.id");
+        let kept = esp(directory.path());
         let pools: Vec<String> = (0..16).map(|pool| format!("pool{pool}")).collect();
         std::thread::scope(|scope| {
             for (index, pool) in pools.iter().enumerate() {
-                let file = &file;
+                let kept = &kept;
                 scope.spawn(move || {
-                    record(file, pool, u64::try_from(index).expect("small") + 1).expect("recorded");
+                    record(kept, pool, u64::try_from(index).expect("small") + 1).expect("recorded");
                 });
             }
         });
         for (index, pool) in pools.iter().enumerate() {
             assert_eq!(
-                recorded(&file, pool).expect("read"),
+                recorded(&kept, pool).expect("read"),
                 Some(u64::try_from(index).expect("small") + 1),
                 "{pool}"
             );
@@ -549,41 +558,42 @@ mod tests {
     #[test]
     fn without_the_esp_nothing_is_read_or_recorded() {
         let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("EFI/ATOMOS/pools.id");
-        for error in [
-            recorded(&file, "data").expect_err("no ESP"),
-            record(&file, "data", 1).expect_err("no ESP"),
-        ] {
-            assert!(
-                error.to_string().ends_with(
-                    "is not there, so the ESP the machine booted from is not at /efi, \
-                                where the GUID of each pool it creates is kept"
-                ),
-                "{}",
-                atomos_error::said(&error)
-            );
-        }
+        let error = place(directory.path()).expect_err("no ESP");
+        assert!(
+            error.to_string().ends_with(
+                "EFI/ATOMOS is not there, so the ESP the machine booted from is not at /efi, \
+                 where the GUID of each pool it creates is kept"
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        std::fs::create_dir_all(directory.path().join(atomos_syscall_process::kept::ESP))
+            .expect("made");
+        let kept = place(directory.path()).expect("the ESP's place");
+        assert_eq!(recorded(&kept, "data").expect("read"), None);
         // A record that is no file to read.
         let directory = tempfile::tempdir().expect("a directory");
-        let file = directory.path().join("pools.id");
-        std::fs::create_dir(&file).expect("made");
+        let kept = esp(directory.path());
+        std::fs::create_dir(directory.path().join(FILE)).expect("made");
         assert!(matches!(
-            recorded(&file, "data"),
+            recorded(&kept, "data"),
             Err(Unrecorded::Unread { .. })
         ));
         assert!(matches!(
-            record(&file, "data", 1),
+            record(&kept, "data", 1),
             Err(Unrecorded::Unread { .. })
         ));
-        // And one that cannot be opened at all: a link to itself.
-        let looped = directory.path().join("looped.id");
+        // And one that cannot be opened at all: a link, never followed.
+        let directory = tempfile::tempdir().expect("a directory");
+        let kept = esp(directory.path());
+        let looped = directory.path().join(FILE);
         std::os::unix::fs::symlink(&looped, &looped).expect("linked");
         assert!(matches!(
-            recorded(&looped, "data"),
+            recorded(&kept, "data"),
             Err(Unrecorded::Unread { .. })
         ));
         assert!(matches!(
-            record(&looped, "data", 1),
+            record(&kept, "data", 1),
             Err(Unrecorded::Unread { .. })
         ));
     }
@@ -597,38 +607,28 @@ mod tests {
         use atomos_syscall_process::replacement::{Existing, Name, moved};
 
         let directory = tempfile::tempdir().expect("a directory");
-        let esp = directory.path().join("esp");
-        std::fs::create_dir(&esp).expect("made");
-        let file = esp.join("pools.id");
+        let kept = esp(directory.path());
+        let file = directory.path().join(FILE);
         std::fs::write(&file, b"data 17\n").expect("written");
-        let opened = || std::fs::File::open(&file).expect("opened");
-        assert!(current(&file, opened()).expect("held").is_some());
+        let opened = || kept.open(OsStr::new(FILE)).expect("opened");
+        assert!(current(&kept, opened()).expect("held").is_some());
         // Replaced by another writer before the lock: not the one held.
         let first = opened();
-        std::fs::write(esp.join("other"), b"data 17\n").expect("written");
-        moved(
-            Name::path(&esp.join("other")),
-            Name::path(&file),
-            Existing::Replaced,
-        )
-        .expect("replaced");
-        assert!(current(&file, first).expect("read").is_none());
+        let other = directory.path().join("other");
+        std::fs::write(&other, b"data 17\n").expect("written");
+        moved(Name::path(&other), Name::path(&file), Existing::Replaced).expect("replaced");
+        assert!(current(&kept, first).expect("read").is_none());
         // Taken away: nothing held.
         let second = opened();
         std::fs::remove_file(&file).expect("removed");
-        assert!(current(&file, second).expect("read").is_none());
-        // The ESP's directory gone, a file in its place: said.
+        assert!(current(&kept, second).expect("read").is_none());
+        // A link in its place, which is never followed: said.
         std::fs::write(&file, b"data 17\n").expect("written");
         let third = opened();
-        moved(
-            Name::path(&esp),
-            Name::path(&directory.path().join("aside")),
-            Existing::Refused,
-        )
-        .expect("moved");
-        std::fs::write(&esp, b"a file").expect("written");
+        std::fs::remove_file(&file).expect("removed");
+        std::os::unix::fs::symlink(&other, &file).expect("linked");
         assert!(matches!(
-            current(&file, third),
+            current(&kept, third),
             Err(Unrecorded::Unread { .. })
         ));
     }

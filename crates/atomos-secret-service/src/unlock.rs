@@ -24,14 +24,21 @@
 //! from being taken for its own. When the login daemon hands the key
 //! over, this file and the function go.
 
+use std::ffi::OsStr;
 use std::io::{Read as _, Write as _};
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::{Path, PathBuf};
 
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::random;
 use atomos_secret::{KEY, Key, SecretBox};
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::kept::{Directory, Reader};
+use atomos_syscall_process::replacement::{Attributes, Existing};
+
+/// What the name of a key a start is writing begins with until it takes
+/// [`FILE`]: the provider's own, so that the next start takes away what a
+/// start a crash stopped left -- a whole copy of the person's key, on a file
+/// system without unnamed files (a home on FUSE) -- and nothing of others'.
+pub const STAGING: &str = ".key-";
 
 /// The file the stand-in's key is kept in, in the provider's directory.
 pub const FILE: &str = "key";
@@ -40,33 +47,30 @@ pub const FILE: &str = "key";
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The key's file could not be read or made.
-    #[error("the store's key {} could not be {doing}", path.display())]
+    #[error("the store's key {path} could not be {doing}")]
     File {
         /// `read` or `made`.
         doing: &'static str,
         /// The file.
-        path: PathBuf,
+        path: String,
         /// Why.
         #[source]
         source: std::io::Error,
     },
     /// The file is not a key: another length than a key's.
-    #[error("the store's key {} is {length} bytes long, not a key's {KEY}", path.display())]
+    #[error("the store's key {path} is {length} bytes long, not a key's {KEY}")]
     Length {
         /// The file.
-        path: PathBuf,
+        path: String,
         /// Its length.
         length: usize,
     },
     /// The file is readable or writable by others than the person: the
     /// key is no longer theirs alone, and is not used.
-    #[error(
-        "the store's key {} has the mode {mode:o}: others than the person may reach it",
-        path.display()
-    )]
+    #[error("the store's key {path} has the mode {mode:o}: others than the person may reach it")]
     Exposed {
         /// The file.
-        path: PathBuf,
+        path: String,
         /// Its permissions.
         mode: u32,
     },
@@ -78,27 +82,43 @@ pub enum Error {
     Unmade(#[from] random::Unmade),
 }
 
-/// The key kept in `directory`, made there at the first start: the
-/// stand-in for the login daemon's hand-over.
+/// The key kept in `directory`, the provider's kept place, made there at
+/// the first start: the stand-in for the login daemon's hand-over.
 ///
-/// A key made is written by the one replacement (CONTRIBUTING.md §5d rule
-/// 52), refusing a file there: a start that ends at any point -- a crash, a
-/// full disk -- leaves no key file short of a key, which no later start
-/// could open the store with, and a key that appeared meanwhile -- by
-/// another start at once -- is never replaced, but read instead.
+/// A key made is written by the place's one write, the one replacement
+/// (CONTRIBUTING.md §5d rule 52), refusing a file there: a start that ends
+/// at any point -- a crash, a full disk -- leaves no key file short of a
+/// key, which no later start could open the store with, and a key that
+/// appeared meanwhile -- by another start at once -- is never replaced, but
+/// read instead.
 ///
 /// # Errors
 ///
 /// [`Error`]: a file that cannot be read or made, or that is not a key.
-/// A file that is there is never replaced: a store sealed under it would
-/// be lost.
-pub fn kept(directory: &Path) -> Result<Key, Error> {
-    let path = directory.join(FILE);
+/// A file that is there is never replaced by another key: a store sealed
+/// under it would be lost. Found, it is written again with its own bytes.
+///
+/// Each start holds the place alone while it reads or makes the key, and
+/// first takes away what a start a crash stopped left under [`STAGING`]:
+/// a copy of the person's key, which no later write would otherwise ever
+/// take away.
+pub fn kept(directory: &Directory) -> Result<Key, Error> {
+    let path = directory.shown(OsStr::new(FILE)).to_string();
+    let _alone = directory.exclusive().map_err(failed("held alone", &path))?;
+    match directory.swept(STAGING) {
+        // On FAT a name is never taken away through the kernel's driver
+        // (decision 0067); a person's data place is no FAT volume atomos
+        // makes, and what is left there stays.
+        Err(error) if error.kind() != std::io::ErrorKind::Unsupported => {
+            return Err(failed("cleared of a stopped start's copy", &path)(error));
+        }
+        _ => {}
+    }
     // Opened as a key's file is, held to being a regular file: a named pipe
     // in its place is refused, never waited on by the session's start.
-    match atomos_syscall_process::file::regular(&path) {
-        Ok(file) => read(file, path),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => made(path),
+    match directory.regular(OsStr::new(FILE)) {
+        Ok(file) => read(file, path.clone()).and_then(|key| proven(directory, key, &path)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => made(directory, &path),
         Err(source) => Err(Error::File {
             doing: "read",
             path,
@@ -108,7 +128,7 @@ pub fn kept(directory: &Path) -> Result<Key, Error> {
 }
 
 /// What `doing` to `path` failed with, as an [`Error::File`].
-fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Error {
+fn failed(doing: &'static str, path: &str) -> impl FnOnce(std::io::Error) -> Error {
     let path = path.to_owned();
     move |source| Error::File {
         doing,
@@ -118,7 +138,7 @@ fn failed(doing: &'static str, path: &Path) -> impl FnOnce(std::io::Error) -> Er
 }
 
 /// The key `file`, at `path`, read: a key's length, the person's alone.
-fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
+fn read(mut file: Reader, path: String) -> Result<Key, Error> {
     // One byte more than a key, to see a longer file for what it is; read
     // into secret memory that wipes it.
     let mut read = SecretBox::<[u8; KEY + 1]>::default();
@@ -143,22 +163,43 @@ fn read(mut file: std::fs::File, path: PathBuf) -> Result<Key, Error> {
     Ok(key)
 }
 
-/// A key made and laid at `path`, or the key another start laid there
-/// meanwhile.
-fn made(path: PathBuf) -> Result<Key, Error> {
+/// `key`, found as [`FILE`] in `directory`, shown as `path`, proven on the
+/// disk: a name found is no proof that it was synced -- a start before
+/// this one in the same boot may have named it and failed its directory's
+/// sync, and a sync answering none now proves nothing of that one
+/// (assurance-r6-1) -- so its same bytes are written over it whole by the
+/// one replacement, synced with the directory, before it is used. The
+/// file holds the key, or the same key again, at every point of it.
+fn proven(directory: &Directory, key: Key, path: &str) -> Result<Key, Error> {
+    directory
+        .replace(
+            OsStr::new(FILE),
+            (Attributes::mode(0o600), Existing::Replaced),
+            STAGING,
+            |content| content.write_all(key.expose_secret()),
+        )
+        .map_err(failed("proven", path))?;
+    Ok(key)
+}
+
+/// A key made and laid as [`FILE`] in `directory`, shown as `path`, or the
+/// key another start laid there meanwhile.
+fn made(directory: &Directory, path: &str) -> Result<Key, Error> {
     let key = random::key(KeyKind::SecretService)?;
-    match replace(
-        &path,
-        Attributes::mode(0o600),
-        Existing::Refused,
-        |mut file| file.write_all(key.expose_secret()),
+    match directory.replace(
+        OsStr::new(FILE),
+        (Attributes::mode(0o600), Existing::Refused),
+        STAGING,
+        |content| content.write_all(key.expose_secret()),
     ) {
         Ok(()) => Ok(key),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-            let file = std::fs::File::open(&path).map_err(failed("read", &path))?;
-            read(file, path)
+            let file = directory
+                .open(OsStr::new(FILE))
+                .map_err(failed("read", path))?;
+            read(file, path.to_owned()).and_then(|key| proven(directory, key, path))
         }
-        Err(source) => Err(failed("made", &path)(source)),
+        Err(source) => Err(failed("made", path)(source)),
     }
 }
 
@@ -166,15 +207,21 @@ fn made(path: PathBuf) -> Result<Key, Error> {
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use atomos_syscall_process::replacement::{STAGING_PREFIX, Step, injected};
+    use atomos_syscall_process::kept::Directory;
+    use atomos_syscall_process::replacement::{Step, injected};
 
-    use super::{FILE, kept, made};
+    use super::{FILE, STAGING, kept, made};
     use crate::store::{self, Store};
+
+    /// The provider's kept place at `path`, as its program opens it.
+    fn handed(path: &std::path::Path) -> Directory {
+        Directory::handed(path).expect("handed")
+    }
 
     #[test]
     fn the_key_is_made_once_the_person_s_alone_and_read_ever_after() {
         let dir = tempfile::tempdir().expect("a directory");
-        let made = kept(dir.path()).expect("made");
+        let made = kept(&handed(dir.path())).expect("made");
         let file = dir.path().join(FILE);
         let permissions = std::fs::metadata(&file)
             .expect("there")
@@ -182,7 +229,7 @@ mod tests {
             .mode();
         assert_eq!(permissions & 0o777, 0o600);
         assert_eq!(std::fs::read(&file).expect("read"), made.expose_secret());
-        let read = kept(dir.path()).expect("read");
+        let read = kept(&handed(dir.path())).expect("read");
         assert_eq!(read.expose_secret(), made.expose_secret());
         assert_ne!(made.expose_secret(), &[0; 32]);
     }
@@ -208,7 +255,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a directory");
         let keys: Vec<Vec<u8>> = std::thread::scope(|scope| {
             let starts: Vec<_> = (0..8)
-                .map(|_| scope.spawn(|| kept(dir.path()).expect("a key")))
+                .map(|_| scope.spawn(|| kept(&handed(dir.path())).expect("a key")))
                 .collect();
             starts
                 .into_iter()
@@ -227,7 +274,8 @@ mod tests {
     /// the replacement's `fault-injection`. Oracle: the invariant -- the
     /// start ends at its error; the next start reads the key the first laid
     /// where it was laid whole, or makes one where none was, and a file
-    /// left beside it is a whole key under a name of the replacement's own.
+    /// left beside it is a whole key under the provider's own name, which the
+    /// next start takes away.
     #[test]
     fn a_power_cut_at_any_step_leaves_no_key_or_a_whole_one() {
         for unnamed_refused in [false, true] {
@@ -235,12 +283,24 @@ mod tests {
                 let dir = tempfile::tempdir().expect("a directory");
                 let staging = unnamed_refused.then(injected::unnamed_files_refused);
                 let crash = injected::crash_before(step);
-                let first = kept(dir.path());
+                let first = kept(&handed(dir.path()));
                 drop((crash, staging));
                 let case =
                     format!("a crash before {step:?}, unnamed files refused: {unnamed_refused}");
                 let laid = std::fs::read(dir.path().join(FILE)).ok();
-                let next = kept(dir.path()).expect("the next start's key");
+                // What the stop left beside the key: a whole key under the
+                // provider's own name.
+                for name in names(dir.path()) {
+                    if name != FILE {
+                        assert!(name.starts_with(STAGING), "{case}: {name}");
+                        assert_eq!(
+                            std::fs::read(dir.path().join(&name)).expect("read").len(),
+                            32,
+                            "{case}: a whole key"
+                        );
+                    }
+                }
+                let next = kept(&handed(dir.path())).expect("the next start's key");
                 match (&first, &laid) {
                     // Stopped before the name was given: no key yet, and
                     // the next start made one.
@@ -253,16 +313,8 @@ mod tests {
                 if let Ok(made) = &first {
                     assert_eq!(made.expose_secret(), next.expose_secret(), "{case}");
                 }
-                for name in names(dir.path()) {
-                    if name != FILE {
-                        assert!(name.starts_with(STAGING_PREFIX), "{case}: {name}");
-                        assert_eq!(
-                            std::fs::read(dir.path().join(&name)).expect("read").len(),
-                            32,
-                            "{case}: a whole key"
-                        );
-                    }
-                }
+                // The next start took it away: no copy of the key is left.
+                assert_eq!(names(dir.path()), [FILE.to_owned()], "{case}");
             }
         }
     }
@@ -277,20 +329,19 @@ mod tests {
     /// file is left; both starts hold the one key the store opens under.
     #[test]
     fn a_start_that_links_second_takes_the_first_start_s_key() {
-        use std::os::unix::fs::MetadataExt as _;
         let dir = tempfile::tempdir().expect("a directory");
         let file = dir.path().join(FILE);
         // The first start: no key there, so it makes and links its own,
         // and the person's store is sealed under it.
-        let first = kept(dir.path()).expect("the first start's key");
-        let linked = std::fs::metadata(&file).expect("the first start's key file");
+        let first = kept(&handed(dir.path())).expect("the first start's key");
         let sealed = Store::first(1).bytes();
         store::keep(&sealed, dir.path(), &first).expect("the store sealed");
         // The second start, its open behind it: its own key, linked second.
-        let second = made(file.clone()).expect("the first start's key taken");
+        let second = made(&handed(dir.path()), &file.display().to_string())
+            .expect("the first start's key taken");
         assert_eq!(second.expose_secret(), first.expose_secret());
-        let after = std::fs::metadata(&file).expect("the key file");
-        assert_eq!((after.dev(), after.ino()), (linked.dev(), linked.ino()));
+        // The file holds the first start's key, written again with its own
+        // bytes to prove it, never the second's.
         assert_eq!(std::fs::read(&file).expect("read"), first.expose_secret());
         assert_eq!(names(dir.path()), [FILE.to_owned(), store::FILE.to_owned()]);
         let opened = Store::open(dir.path(), &second, 2).expect("opened under the key taken");
@@ -304,7 +355,7 @@ mod tests {
         // start's key appeared, the link refuses, and that key is read.
         let file = dir.path().join(FILE);
         std::os::unix::fs::symlink("nowhere", &file).expect("a link");
-        let said = kept(dir.path()).expect_err("unread").to_string();
+        let said = kept(&handed(dir.path())).expect_err("unread").to_string();
         assert!(said.ends_with("/key could not be read"), "{said}");
         assert_eq!(names(dir.path()), [FILE.to_owned()]);
         assert_eq!(
@@ -321,7 +372,7 @@ mod tests {
             std::fs::write(&file, vec![7; length]).expect("written");
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600))
                 .expect("the person's alone");
-            let said = kept(dir.path()).expect_err("refused").to_string();
+            let said = kept(&handed(dir.path())).expect_err("refused").to_string();
             assert!(
                 said.ends_with(&format!("is {} bytes long, not a key's 32", length.min(33))),
                 "{said}"
@@ -338,7 +389,7 @@ mod tests {
             std::fs::write(&file, [7; 32]).expect("written");
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode))
                 .expect("exposed");
-            let said = kept(dir.path()).expect_err("refused").to_string();
+            let said = kept(&handed(dir.path())).expect_err("refused").to_string();
             assert!(
                 said.ends_with(&format!(
                     "has the mode {mode:o}: others than the person may reach it"
@@ -349,25 +400,25 @@ mod tests {
         }
         // The person's alone, the same key is taken (the control).
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).expect("kept");
-        assert_eq!(kept(dir.path()).expect("taken").expose_secret(), &[7; 32]);
+        assert_eq!(
+            kept(&handed(dir.path())).expect("taken").expose_secret(),
+            &[7; 32]
+        );
     }
 
     #[test]
     fn a_key_that_cannot_be_read_or_made_says_where() {
         let dir = tempfile::tempdir().expect("a directory");
         std::fs::create_dir(dir.path().join(FILE)).expect("made");
-        let said = kept(dir.path()).expect_err("unread").to_string();
+        let said = kept(&handed(dir.path())).expect_err("unread").to_string();
         assert!(said.ends_with("/key could not be read"), "{said}");
-        let said = kept(&dir.path().join("missing"))
-            .expect_err("unmade")
-            .to_string();
-        assert!(said.ends_with("missing/key could not be made"), "{said}");
-        // A file where the directory would be: no directory to open in.
-        std::fs::write(dir.path().join("a-file"), b"").expect("written");
-        let said = kept(&dir.path().join("a-file"))
-            .expect_err("unread")
-            .to_string();
-        assert!(said.ends_with("a-file/key could not be read"), "{said}");
+        // The place gone under the provider: no key there, and none made.
+        let gone = dir.path().join("gone");
+        std::fs::create_dir(&gone).expect("made");
+        let held = handed(&gone);
+        std::fs::remove_dir(&gone).expect("removed");
+        let said = kept(&held).expect_err("unmade").to_string();
+        assert!(said.ends_with("gone/key could not be made"), "{said}");
         // A named pipe nobody writes in its place: refused at once, by its
         // kind, never waited on (REQ-VAULT-249, fault-injection).
         let piped = tempfile::tempdir().expect("a directory");
@@ -375,10 +426,36 @@ mod tests {
             atomos_testkit::faults::Placed::NamedPipe,
             &piped.path().join(FILE),
         );
-        let refused = atomos_error::said(&kept(piped.path()).expect_err("refused"));
+        let refused = atomos_error::said(&kept(&handed(piped.path())).expect_err("refused"));
         assert!(
             refused.contains("it is a named pipe, not a regular file"),
             "{refused}"
         );
+    }
+
+    /// Verifies: REQ-FILE-2. Technique: fault injection and counting -- a
+    /// key found at its name, its rewrite's syncs counted, then failed,
+    /// through the replacement's seam. Oracle: specification
+    /// (assurance-r6-1) -- a found key is written again with its own bytes
+    /// and synced with its directory before it is used, and where that
+    /// sync fails it is not used and the file still holds it.
+    #[test]
+    fn a_key_found_is_proven_on_the_disk_before_it_is_used() {
+        let dir = tempfile::tempdir().expect("a directory");
+        let made = kept(&handed(dir.path())).expect("made");
+        let counted = injected::syncs_counted();
+        let found = kept(&handed(dir.path())).expect("found");
+        assert_eq!(counted.taken(), 2, "the file's sync and its directory's");
+        drop(counted);
+        assert_eq!(found.expose_secret(), made.expose_secret());
+        let failing = injected::syncs_failing(0, 1);
+        let said = kept(&handed(dir.path())).expect_err("unproven").to_string();
+        drop(failing);
+        assert!(said.ends_with("/key could not be proven"), "{said}");
+        assert_eq!(
+            std::fs::read(dir.path().join(FILE)).expect("read"),
+            made.expose_secret()
+        );
+        assert_eq!(names(dir.path()), [FILE]);
     }
 }

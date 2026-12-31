@@ -14,16 +14,19 @@
 //! journal to say once (decision 0122's rule for what is lost: said, never
 //! silent).
 //!
-//! A file is written beside its name, synced, renamed, and the directory
-//! synced, so that a reading kept is there whole after a crash or a
-//! power cut, or not there; a file left beside its name by a run that
-//! ended half way is taken away as the buffer is opened. The directory
-//! shares the journal's fate (decision 0094): on the pool where the
-//! journal is, in memory where it is.
+//! A file is written by the one replacement (CONTRIBUTING.md §5d rule
+//! 52) -- beside its name, synced, named, and the directory synced -- so
+//! that a reading kept is there whole after a crash or a power cut, or not
+//! there; a file left beside its name, under the buffer's own prefix, by a
+//! run that ended half way is taken away as the buffer is opened. The
+//! directory shares the journal's fate (decision 0094): on the pool where
+//! the journal is, in memory where it is.
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
+
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, Unflushed};
 
 /// The most bytes the buffer keeps: a day of the brake's and the feeds'
 /// readings at a minute apart, and more.
@@ -32,8 +35,14 @@ pub const BOUND: u64 = 64 << 20;
 /// How many digits a reading's name has: every `u64`.
 const DIGITS: usize = 20;
 
-/// What is kept beside a name while it is written.
-const BESIDE: &str = ".new";
+/// The prefix of the name a reading's file is kept under beside its own
+/// while it is written, where the file system has no unnamed file: the
+/// buffer's own, which its opening sweeps.
+const BESIDE: &str = ".new-";
+
+/// What a reading's file is given: the mode a new file of the writer's is
+/// made with, the umask taken off, as before the one replacement wrote it.
+const ATTRIBUTES: Attributes = Attributes::masked(0o666);
 
 /// The readings kept.
 #[derive(Debug)]
@@ -61,7 +70,7 @@ impl Buffer {
             let entry = entry?;
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            if name.ends_with(BESIDE) {
+            if name.starts_with(BESIDE) {
                 std::fs::remove_file(entry.path())?;
             } else if let Some(number) = numbered(&name) {
                 held.insert(number, entry.metadata()?.len());
@@ -121,36 +130,27 @@ impl Buffer {
             dropped += 1;
         }
         // The number is spent whether or not the reading is kept, so that
-        // a file a failed write left beside its name is in no later one's
-        // way.
+        // no later reading is written over what a failed write may have
+        // left under it.
         let number = self.next;
         self.next = number + 1;
-        let path = self.file(number);
-        let mut beside = path.as_os_str().to_owned();
-        beside.push(BESIDE);
-        let beside = PathBuf::from(beside);
-        let written = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&beside)
-            .and_then(|mut file| {
-                file.write_all(request)?;
-                file.sync_all()
-            })
-            .and_then(|()| {
-                atomos_syscall_process::replacement::moved(
-                    atomos_syscall_process::replacement::Name::path(&beside),
-                    atomos_syscall_process::replacement::Name::path(&path),
-                    atomos_syscall_process::replacement::Existing::Replaced,
-                )
-            });
-        if let Err(error) = written {
-            // Half written: taken away, as an open would.
-            let _ = std::fs::remove_file(&beside);
-            return Err(error);
+        let replacement = Replacement::beside_with_prefix(
+            &self.file(number),
+            ATTRIBUTES,
+            Existing::Replaced,
+            BESIDE,
+        )?;
+        replacement.file().write_all(request)?;
+        match replacement.commit() {
+            Ok(()) => {}
+            // In place, its directory not synced: held, and the error said.
+            Err(error) if Unflushed::is(&error) => {
+                self.held.insert(number, size);
+                return Err(error);
+            }
+            Err(error) => return Err(error),
         }
         self.held.insert(number, size);
-        std::fs::File::open(&self.directory)?.sync_all()?;
         Ok(dropped)
     }
 
@@ -203,7 +203,9 @@ fn numbered(name: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Buffer, numbered};
+    use atomos_syscall_process::replacement::{Step, injected};
+
+    use super::{BESIDE, Buffer, numbered};
 
     /// State transitions of the buffer: readings kept in order, the oldest
     /// first out, each taken away once sent -- and what is kept is there
@@ -222,13 +224,12 @@ mod tests {
         assert_eq!((buffer.len(), buffer.bytes()), (3, 11));
         assert_eq!(buffer.oldest().expect("read"), Some((0, b"one".to_vec())));
         buffer.taken(0).expect("taken");
-        std::fs::write(directory.path().join("00000000000000000009.new"), b"half")
-            .expect("left half");
+        std::fs::write(directory.path().join(".new-half"), b"half").expect("left half");
         std::fs::write(directory.path().join("other"), b"not ours").expect("written");
         let mut again = Buffer::open(directory.path(), 100).expect("opened again");
         assert_eq!(again.len(), 2);
         assert_eq!(again.oldest().expect("read"), Some((1, b"two".to_vec())));
-        assert!(!directory.path().join("00000000000000000009.new").exists());
+        assert!(!directory.path().join(".new-half").exists());
         // Numbered on after the newest kept, never again from nought.
         again.kept(b"four").expect("kept");
         assert!(directory.path().join("00000000000000000003").exists());
@@ -261,14 +262,14 @@ mod tests {
     }
 
     /// Error guessing: a reading that could not be written leaves nothing
-    /// in a later one's way -- its number spent, its file beside the name
-    /// taken away where it can be.
+    /// in a later one's way -- its number spent, and what it wrote beside
+    /// the name taken away with the replacement.
     #[test]
     fn a_failed_write_holds_up_no_later_reading() {
         let directory = tempfile::tempdir().expect("a directory");
         let mut buffer = Buffer::open(directory.path(), 100).expect("opened");
-        // Something in the way of the first reading's file beside its name.
-        std::fs::create_dir(directory.path().join("00000000000000000000.new")).expect("made");
+        // A directory in the way of the first reading's name.
+        std::fs::create_dir(directory.path().join("00000000000000000000")).expect("made");
         assert!(buffer.kept(b"one").is_err());
         assert_eq!(buffer.kept(b"two").expect("kept"), 0);
         assert_eq!(buffer.oldest().expect("read"), Some((1, b"two".to_vec())));
@@ -282,9 +283,68 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         assert!(Buffer::open(&directory.path().join("gone"), 10).is_err());
         let mut buffer = Buffer::open(directory.path(), 10).expect("opened");
-        std::fs::create_dir(directory.path().join("00000000000000000000.new")).expect("in the way");
+        std::fs::create_dir(directory.path().join("00000000000000000000")).expect("in the way");
         assert!(buffer.kept(b"a").is_err());
         assert!(buffer.is_empty());
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: fault injection -- a
+    /// crash before each step of a reading's write, both stagings, through
+    /// the replacement's `fault-injection`. Oracle: specification -- the
+    /// buffer opened again holds the reading before it whole, and the new
+    /// one whole or not at all; a file left beside them holds the new one
+    /// whole under the buffer's own prefix, and the opening takes it away.
+    #[test]
+    fn a_power_cut_at_any_step_of_a_write_leaves_no_reading_or_the_whole_one() {
+        for unnamed_refused in [false, true] {
+            for step in Step::ALL {
+                let directory = tempfile::tempdir().expect("a directory");
+                let mut buffer = Buffer::open(directory.path(), 100).expect("opened");
+                buffer.kept(b"before").expect("kept");
+                let staging = unnamed_refused.then(injected::unnamed_files_refused);
+                let crash = injected::crash_before(step);
+                let first = buffer.kept(b"whole");
+                drop((crash, staging));
+                let case =
+                    format!("a crash before {step:?}, unnamed files refused: {unnamed_refused}");
+                for entry in std::fs::read_dir(directory.path()).expect("listed") {
+                    let entry = entry.expect("an entry");
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if name.starts_with(BESIDE) {
+                        assert_eq!(
+                            std::fs::read(entry.path()).expect("read"),
+                            b"whole",
+                            "{case}"
+                        );
+                    } else {
+                        assert!(numbered(&name).is_some(), "{case}: {name}");
+                    }
+                }
+                let mut again = Buffer::open(directory.path(), 100).expect("opened again");
+                assert_eq!(
+                    again.oldest().expect("read"),
+                    Some((0, b"before".to_vec())),
+                    "{case}"
+                );
+                again.taken(0).expect("taken");
+                match again.oldest().expect("read") {
+                    Some(laid) => assert_eq!(laid, (1, b"whole".to_vec()), "{case}"),
+                    None => assert!(first.is_err(), "{case}: a reading kept and not laid"),
+                }
+                let left = std::fs::read_dir(directory.path())
+                    .expect("listed")
+                    .filter(|entry| {
+                        entry
+                            .as_ref()
+                            .expect("an entry")
+                            .file_name()
+                            .to_string_lossy()
+                            .starts_with(BESIDE)
+                    })
+                    .count();
+                assert_eq!(left, 0, "{case}");
+            }
+        }
     }
 
     /// Partition of names: twenty digits are a reading's; fewer, more, or

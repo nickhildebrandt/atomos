@@ -796,16 +796,21 @@ impl Faked {
             block: self.directory.path().join("sys"),
             dev: self.directory.path().join("dev"),
             hostid: self.directory.path().join("etc/hostid"),
-            record: self.directory.path().join("efi/EFI/ATOMOS/pools.id"),
+            esp: self.directory.path().join("efi"),
             members: self.directory.path().join("efi/EFI/ATOMOS/members.id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
         }
     }
 
+    /// Where the machine keeps the pools it created.
+    pub(crate) fn record(&self) -> std::path::PathBuf {
+        self.directory.path().join("efi/EFI/ATOMOS/pools.id")
+    }
+
     /// What the machine keeps of the pools it created.
     fn recorded(&self) -> String {
-        std::fs::read_to_string(self.machine().record).unwrap_or_default()
+        std::fs::read_to_string(self.record()).unwrap_or_default()
     }
 
     /// The partition `name` with `labels` written at their places.
@@ -962,7 +967,7 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
         block: Path::new("/nonexistent/sys").to_owned(),
         dev: Path::new("/nonexistent/dev").to_owned(),
         hostid: Path::new("/nonexistent/hostid").to_owned(),
-        record: Path::new("/nonexistent/pools.id").to_owned(),
+        esp: Path::new("/nonexistent/efi").to_owned(),
         members: Path::new("/nonexistent/members.id").to_owned(),
         arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
         arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
@@ -1513,7 +1518,7 @@ fn a_member_on_usb_of_a_pool_that_does_not_say_external_is_refused_whatever_the_
     );
     // Created already, by an image that said external: imported by none
     // that does not.
-    std::fs::write(faked.machine().record, "data 17\n").expect("written");
+    std::fs::write(faked.record(), "data 17\n").expect("written");
     for asked in [internal, arguments(&["recorded", "data", "internal"])] {
         let why = answered(&asked, &faked.machine(), Instant::now()).expect_err("refused");
         assert_eq!(why.to_string(), said);
@@ -1528,7 +1533,7 @@ fn a_member_on_usb_of_a_pool_that_does_not_say_external_is_refused_whatever_the_
         .ok(),
         Some("recorded 17 /dev/sdap1".to_owned())
     );
-    std::fs::write(faked.machine().record, "").expect("written");
+    std::fs::write(faked.record(), "").expect("written");
     let mut noticed = super::Noticed::default();
     let created = super::creation(
         &Pool::of(&arguments(&["data", "1", "0", "external"])).expect("a pool"),
@@ -1563,7 +1568,7 @@ fn a_listed_guid_on_two_partitions_is_a_copy_and_neither_is_created_nor_imported
     let why = answered(&single, &faked.machine(), Instant::now()).expect_err("refused");
     assert_eq!(why.to_string(), said);
     assert_eq!(faked.recorded(), "");
-    std::fs::write(faked.machine().record, "data 17\n").expect("written");
+    std::fs::write(faked.record(), "data 17\n").expect("written");
     for asked in [single, arguments(&["recorded", "data", "internal"])] {
         let why = answered(&asked, &faked.machine(), Instant::now()).expect_err("refused");
         assert_eq!(why.to_string(), said);
@@ -1589,7 +1594,7 @@ fn a_partition_beside_the_members_that_carries_the_pool_is_never_imported_beside
     // partition GUID, or onto a whole disk with no table. The import
     // names the members alone, and is refused while such a copy is there.
     let faked = with_one_member(&committed_of(80 * MIB, &ours()));
-    std::fs::write(faked.machine().record, format!("data {GUID}\n")).expect("written");
+    std::fs::write(faked.record(), format!("data {GUID}\n")).expect("written");
     let import = arguments(&["recorded", "data", "internal"]);
     let asked = |faked: &Faked| answered(&import, &faked.machine(), Instant::now());
     assert_eq!(
@@ -1724,7 +1729,7 @@ fn a_list_without_the_transport_creates_and_imports_nothing() {
         ),
         "{why:?}"
     );
-    std::fs::write(faked.machine().record, "data 17\n").expect("written");
+    std::fs::write(faked.record(), "data 17\n").expect("written");
     let why = answered(
         &arguments(&["recorded", "data", "internal"]),
         &faked.machine(),

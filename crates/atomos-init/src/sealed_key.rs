@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_init_interface::policy;
 use atomos_init_interface::sealed_key::{Kept, LARGEST, Refusal, check};
+use atomos_syscall_process::kept::Directory;
 
 /// What came of the sealed secret on the ESP.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -108,22 +109,28 @@ pub fn held_to_the_policy(file: &[u8], policy_key: &Path) -> Result<(), Refusal>
     }
 }
 
-/// The installation's mark at `mark` taken away, and its directory synced
-/// so that the removal is on the disk: whether there was one.
+/// The installation's mark at `mark` taken away through its directory's
+/// kept place's handle, which syncs the directory by the one directory
+/// sync (CONTRIBUTING.md §5d rule 52) so that the removal is on the disk:
+/// whether there was one -- none where neither it nor its directory is
+/// there.
 ///
 /// # Errors
 ///
 /// What the kernel said where it could not be taken away, or the
 /// directory not synced.
 pub fn unmarked(mark: &Path) -> Result<bool, std::io::Error> {
-    match std::fs::remove_file(mark) {
-        Ok(()) => {}
-        Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+    let not_there = |why: &std::io::Error| why.kind() == std::io::ErrorKind::NotFound;
+    let directory = match Directory::handed(mark.parent().unwrap_or(Path::new("/"))) {
+        Ok(directory) => directory,
+        Err(why) if not_there(&why) => return Ok(false),
         Err(why) => return Err(why),
+    };
+    match directory.removed(mark.file_name().unwrap_or_default()) {
+        Ok(()) => Ok(true),
+        Err(why) if not_there(&why) => Ok(false),
+        Err(why) => Err(why),
     }
-    std::fs::File::open(mark.parent().unwrap_or(Path::new("/")))
-        .and_then(|directory| directory.sync_all())
-        .map(|()| true)
 }
 
 /// The installation's mark of `kept` on the ESP mounted at `esp` taken

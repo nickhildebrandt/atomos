@@ -685,9 +685,7 @@ impl<S: Store, G: Signer> Log<S, G> {
             anchored,
             pruned: self.reader.head.pruned,
         };
-        for (tile, bytes) in &pending {
-            self.put(*tile, bytes)?;
-        }
+        self.put_all(&pending)?;
         self.moved(head)?;
         self.untidied = pending.keys().copied().collect();
         self.tidied().map_err(Error::Untidied)?;
@@ -766,21 +764,29 @@ impl<S: Store, G: Signer> Log<S, G> {
         Ok(filled)
     }
 
-    /// `bytes` at `tile`'s path, replacing what a writer cut off left
-    /// there: a tile the head does not cover yet.
-    fn put(&self, tile: Tile, bytes: &[u8]) -> Result<(), Error> {
-        let key = tile.path();
+    /// The tiles `pending` holds written together, as one batch of the
+    /// store's ([`Store::create_all`]), each where nothing is or the same
+    /// bytes are -- before the head that names them is swapped in, alone and
+    /// last, so that no head ever names a tile that is not on the disk; one
+    /// that collides, a tile the head does not cover yet that a writer cut
+    /// off left, replaced: taken away and written again by itself.
+    fn put_all(&self, pending: &BTreeMap<Tile, Vec<u8>>) -> Result<(), Error> {
         let store = &self.reader.store;
-        match store.create(&key, bytes)? {
-            Created::Written | Created::Present => Ok(()),
-            Created::Collided(_) => {
-                store.remove(&key)?;
-                match store.create(&key, bytes)? {
-                    Created::Written | Created::Present => Ok(()),
-                    Created::Collided(_) => Err(Error::Moved),
+        let files: Vec<(String, Vec<u8>)> = pending
+            .iter()
+            .map(|(tile, bytes)| (tile.path(), bytes.clone()))
+            .collect();
+        let created = store.create_all(&files)?;
+        for ((key, bytes), created) in files.iter().zip(created) {
+            if let Created::Collided(_) = created {
+                store.remove(key)?;
+                match store.create(key, bytes)? {
+                    Created::Written | Created::Present => {}
+                    Created::Collided(_) => return Err(Error::Moved),
                 }
             }
         }
+        Ok(())
     }
 
     /// The entries and leaf tiles of the tiles wholly below `minimum`
