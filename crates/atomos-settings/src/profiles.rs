@@ -49,8 +49,7 @@
 //! key NetworkManager asks by, and the entry's name -- which the keyring
 //! reads to know what it may answer, and to whom.
 
-use std::fmt::Write as _;
-
+use atomos_desktop_entry::keyfile::{self, KeyFile, Line};
 use atomos_ip_address::Prefix;
 use atomos_network_plan::{A_SOCKET, Authentication, Card, Renewal, pppoe_port, pppoe_vlan};
 
@@ -305,19 +304,24 @@ impl Peer {
     /// Its group of a `WireGuard` profile, after the blank line that sets
     /// it apart: its key in the group's name, what it may send from, and
     /// where it is reached and kept open, where it is.
-    fn section(&self) -> String {
-        let mut out = format!(
-            "\n[wireguard-peer.{}]\nallowed-ips={};\n",
-            self.public,
-            self.allowed.join(";")
-        );
+    ///
+    /// # Errors
+    ///
+    /// [`keyfile::Unwritable`] where a part holds what no keyfile holds as
+    /// it is.
+    fn section(&self) -> Result<Vec<Line>, keyfile::Unwritable> {
+        let mut lines = vec![
+            Line::Blank,
+            group(&format!("wireguard-peer.{}", self.public)),
+            listed("allowed-ips", &self.allowed)?,
+        ];
         if let Some(endpoint) = &self.endpoint {
-            let _ = writeln!(out, "endpoint={endpoint}");
+            lines.push(pair("endpoint", endpoint)?);
         }
         if self.keepalive {
-            let _ = writeln!(out, "persistent-keepalive={KEEPALIVE}");
+            lines.push(pair("persistent-keepalive", &KEEPALIVE.to_string())?);
         }
-        out
+        Ok(lines)
     }
 }
 
@@ -406,6 +410,17 @@ pub enum Unbound {
          rule of their own, asked before main, and no more"
     )]
     Untabled(String),
+    /// A value of a network's that no keyfile holds so that NetworkManager
+    /// reads it back: a control character no escape writes, a peer's key
+    /// that would close its group's name.
+    #[error("the profile of {network} cannot be written so that NetworkManager reads it back")]
+    Unwritable {
+        /// The network, or the tunnel's interface.
+        network: String,
+        /// What cannot be written.
+        #[source]
+        why: keyfile::Unwritable,
+    },
 }
 
 /// Where the keyfiles go.
@@ -425,7 +440,8 @@ const LINKS: &str = "etc/systemd/network";
 /// # Errors
 ///
 /// [`Unbound`], naming the network: one the settings leave out or invent, one
-/// tagged without an id, or one whose profile is not built yet.
+/// tagged without an id, one whose profile is not built yet, or one with a
+/// value no keyfile holds as it is.
 pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>, Unbound> {
     let machine = named(declared, settings)?;
     let mut files = Vec::new();
@@ -437,11 +453,14 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
             Bound::Tagged { id, parent } => {
                 if let Some((username, authentication)) = dialled {
                     let device = pppoe_vlan(&network.name);
-                    files.push(quiet(
-                        machine,
-                        &device,
-                        &format!("[vlan]\nid={id}\nparent={parent}\nflags=1\n"),
-                    ));
+                    let carrier = Carrier::Vlan {
+                        id,
+                        parent: &parent,
+                    };
+                    files.push(profile_of(
+                        &network.name,
+                        quiet(machine, &device, &carrier),
+                    )?);
                     Kind::Pppoe {
                         over: device,
                         username,
@@ -457,22 +476,25 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 above,
             } => {
                 for socket in &bond.sockets {
-                    files.push(bonded(
-                        machine,
-                        &device,
-                        bond,
-                        &identified(&network.name, socket)?,
-                    ));
+                    files.push(profile_of(
+                        &network.name,
+                        bonded(machine, &device, bond, &identified(&network.name, socket)?),
+                    )?);
+                }
+                // A session's device and a link's parent alike: quiet.
+                if dialled.is_some() || above {
+                    files.push(profile_of(
+                        &network.name,
+                        quiet(machine, &device, &Carrier::Bond(bond)),
+                    )?);
                 }
                 if let Some((username, authentication)) = dialled {
-                    files.push(quiet(machine, &device, &bonding(bond)));
                     Kind::Pppoe {
                         over: device,
                         username,
                         authentication,
                     }
                 } else if above {
-                    files.push(quiet(machine, &device, &bonding(bond)));
                     Kind::Above { parent: device }
                 } else {
                     Kind::Bond(bond)
@@ -484,15 +506,20 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 above,
             } => {
                 files.push(link(&device, &identified(&network.name, socket)?));
+                // A session's device and a link's parent alike: quiet.
+                if dialled.is_some() || above {
+                    files.push(profile_of(
+                        &network.name,
+                        quiet(machine, &device, &Carrier::Socket),
+                    )?);
+                }
                 if let Some((username, authentication)) = dialled {
-                    files.push(quiet(machine, &device, ""));
                     Kind::Pppoe {
                         over: device,
                         username,
                         authentication,
                     }
                 } else if above {
-                    files.push(quiet(machine, &device, ""));
                     Kind::Above { parent: device }
                 } else {
                     match &network.wlan {
@@ -502,15 +529,16 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 }
             }
         };
-        files.push(keyfile(machine, network, &kind));
+        files.push(profile_of(
+            &network.name,
+            network_profile(machine, network, &kind),
+        )?);
     }
     // Every tunnel's, a network of its own or one beside a wire, each with
     // its routing.
-    files.extend(
-        routed(declared)?
-            .iter()
-            .map(|routed| tunnelled(machine, routed)),
-    );
+    for routed in routed(declared)? {
+        files.push(profile_of(routed.network, tunnelled(machine, &routed))?);
+    }
     files.extend(secrets(machine, declared));
     files.extend(sessions_only_profiles(declared, settings, machine)?);
     files.sort_by(|one, other| one.path.cmp(&other.path));
@@ -677,7 +705,9 @@ pub(crate) fn sessions_only(settings: &Settings) -> Vec<&str> {
 ///
 /// # Errors
 ///
-/// [`Unbound::Unplannable`] for a socket that names no card.
+/// [`Unbound::Unplannable`] for a socket that names no card, and
+/// [`Unbound::Unwritable`], naming the socket's device, for a value no
+/// keyfile holds as it is.
 fn sessions_only_profiles(
     declared: &[Declared],
     settings: &Settings,
@@ -686,20 +716,19 @@ fn sessions_only_profiles(
     let mut files = Vec::new();
     for socket in sessions_only(settings) {
         let device = device_of(declared, settings, socket);
-        if let Some(bond) = settings.bond(socket) {
+        let carrier = if let Some(bond) = settings.bond(socket) {
             for bundled in &bond.sockets {
-                files.push(bonded(
-                    machine,
+                files.push(profile_of(
                     &device,
-                    bond,
-                    &identified(&device, bundled)?,
-                ));
+                    bonded(machine, &device, bond, &identified(&device, bundled)?),
+                )?);
             }
-            files.push(quiet(machine, &device, &bonding(bond)));
+            Carrier::Bond(bond)
         } else {
             files.push(link(&device, &identified(&device, socket)?));
-            files.push(quiet(machine, &device, ""));
-        }
+            Carrier::Socket
+        };
+        files.push(profile_of(&device, quiet(machine, &device, &carrier))?);
     }
     Ok(files)
 }
@@ -788,93 +817,139 @@ const LINK_CHECKED_EVERY: u32 = 100;
 /// address, under the bond's device -- which has the name of the network on
 /// it, or its port's -- and with no address of its own, which NetworkManager
 /// does not give a port.
-fn bonded(machine: &str, network: &str, bond: &Bond, card: &Card) -> File {
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn bonded(
+    machine: &str,
+    network: &str,
+    bond: &Bond,
+    card: &Card,
+) -> Result<File, keyfile::Unwritable> {
     let socket = card.to_string();
     let id = format!("{network}-port-{}", socket.replace([':', '.'], ""));
+    let mut lines = vec![
+        comment(&format!(
+            "Written by atomos: a socket of the bond {}, which carries the network",
+            bond.name
+        )),
+        comment(&format!("{network} of {machine}.")),
+        group("connection"),
+        pair("id", &id)?,
+        pair("uuid", &uuid(&[machine, "port", &socket]))?,
+        pair("type", "ethernet")?,
+        pair("controller", network)?,
+        pair("port-type", "bond")?,
+        Line::Blank,
+    ];
     // Found by its hardware address, or by the slot it is in, which udev
     // calls the device's path -- a list to NetworkManager, written the way it
     // writes one back.
-    let found = match card {
-        Card::Path(path) => format!("[match]\npath={path};\n"),
-        Card::PermanentAddress(address) => format!(
-            "[ethernet]\nmac-address={}\n",
-            address.to_string().to_ascii_uppercase()
-        ),
-    };
-    File {
-        path: format!("{KEYFILES}/{id}.nmconnection"),
-        mode: 0o600,
-        contents: format!(
-            "# Written by atomos: a socket of the bond {bond}, which carries the network\n\
-             # {network} of {machine}.\n\
-             [connection]\n\
-             id={id}\n\
-             uuid={}\n\
-             type=ethernet\n\
-             controller={network}\n\
-             port-type=bond\n\
-             \n\
-             {found}",
-            uuid(&[machine, "port", &socket]),
-            bond = bond.name,
-        ),
+    match card {
+        Card::Path(path) => {
+            lines.extend([group("match"), listed("path", &[path.to_string()])?]);
+        }
+        Card::PermanentAddress(address) => {
+            lines.extend([
+                group("ethernet"),
+                pair("mac-address", &address.to_string().to_ascii_uppercase())?,
+            ]);
+        }
     }
+    profile(&id, lines)
 }
 
 /// How a bond's sockets share the traffic, as its keyfile says it.
-fn bonding(bond: &Bond) -> String {
-    let mut section = format!(
-        "[bond]\nmode={}\nmiimon={LINK_CHECKED_EVERY}\n",
-        bond.mode.kernel()
-    );
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn bonding(bond: &Bond) -> Result<Vec<Line>, keyfile::Unwritable> {
+    let mut section = vec![
+        group("bond"),
+        pair("mode", bond.mode.kernel())?,
+        pair("miimon", &LINK_CHECKED_EVERY.to_string())?,
+    ];
     // LACP's own messages every second rather than every thirty: a bond whose
     // partner answers late -- a switch that boots after it -- carries traffic
     // within seconds rather than half a minute, and one whose partner is gone
     // stops sending to it after three seconds rather than ninety.
     if bond.mode == Mode::Lacp {
-        section.push_str("lacp_rate=fast\n");
+        section.push(pair("lacp_rate", "fast")?);
     }
-    section
+    Ok(section)
+}
+
+/// What a PPPoE session or a network's link above it runs over, and the
+/// group that says so in its quiet profile.
+enum Carrier<'a> {
+    /// The socket itself: no group of its own.
+    Socket,
+    /// A VLAN device tagged `id` on `parent`.
+    Vlan {
+        /// The VLAN id.
+        id: u16,
+        /// The device it is tagged on.
+        parent: &'a str,
+    },
+    /// A bond of sockets.
+    Bond(&'a Bond),
+}
+
+/// A VLAN device's group, tagged `id` on `parent`, its headers reordered:
+/// what every other VLAN device looks like to the programs above it.
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn tagging(id: u16, parent: &str) -> Result<Vec<Line>, keyfile::Unwritable> {
+    Ok(vec![
+        group("vlan"),
+        pair("id", &id.to_string())?,
+        pair("parent", parent)?,
+        pair("flags", "1")?,
+    ])
 }
 
 /// The keyfile of a device a PPPoE session runs over -- its socket, its bond,
 /// its VLAN device -- or a network's link above it: up, and with no address
 /// of either family, so that it carries the frames of what is on it and
 /// nothing that could be spoken to.
-fn quiet(machine: &str, device: &str, section: &str) -> File {
-    let kind = if section.starts_with("[vlan]") {
-        "vlan"
-    } else if section.starts_with("[bond]") {
-        "bond"
-    } else {
-        "ethernet"
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn quiet(machine: &str, device: &str, carrier: &Carrier<'_>) -> Result<File, keyfile::Unwritable> {
+    let (kind, section) = match carrier {
+        Carrier::Socket => ("ethernet", Vec::new()),
+        Carrier::Vlan { id, parent } => ("vlan", tagging(*id, parent)?),
+        Carrier::Bond(bond) => ("bond", bonding(bond)?),
     };
-    File {
-        path: format!("{KEYFILES}/{device}.nmconnection"),
-        mode: 0o600,
-        contents: format!(
-            "# Written by atomos for {machine}: what a network's frames run over, and\n\
-             # nothing else -- no address of its own.\n\
-             [connection]\n\
-             id={device}\n\
-             uuid={}\n\
-             type={kind}\n\
-             interface-name={device}\n\
-             {}\
-             \n\
-             [ipv4]\n\
-             method=disabled\n\
-             \n\
-             [ipv6]\n\
-             method=disabled\n",
-            uuid(&[machine, "device", device]),
-            if section.is_empty() {
-                String::new()
-            } else {
-                format!("\n{section}")
-            },
-        ),
+    let mut lines = vec![
+        comment(&format!(
+            "Written by atomos for {machine}: what a network's frames run over, and"
+        )),
+        comment("nothing else -- no address of its own."),
+        group("connection"),
+        pair("id", device)?,
+        pair("uuid", &uuid(&[machine, "device", device]))?,
+        pair("type", kind)?,
+        pair("interface-name", device)?,
+    ];
+    if !section.is_empty() {
+        lines.push(Line::Blank);
+        lines.extend(section);
     }
+    lines.extend([
+        Line::Blank,
+        group("ipv4"),
+        pair("method", "disabled")?,
+        Line::Blank,
+        group("ipv6"),
+        pair("method", "disabled")?,
+    ]);
+    profile(device, lines)
 }
 
 /// The `.link` file that gives a socket its network's name. A socket named
@@ -940,40 +1015,59 @@ const KEEPALIVE_FAILURES: u32 = 3;
 /// provider atomos knows of requires it (Q-547's answer). PAP is refused
 /// unless the set admits it (A-7), and CHAP never. In the order
 /// NetworkManager writes the keys.
-fn ppp(authentication: Authentication) -> String {
-    let mut section = format!(
-        "\n[ppp]\nlcp-echo-interval={KEEPALIVE_INTERVAL}\nlcp-echo-failure={KEEPALIVE_FAILURES}\n"
-    );
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn ppp(authentication: Authentication) -> Result<Vec<Line>, keyfile::Unwritable> {
+    let mut section = vec![
+        Line::Blank,
+        group("ppp"),
+        pair("lcp-echo-interval", &KEEPALIVE_INTERVAL.to_string())?,
+        pair("lcp-echo-failure", &KEEPALIVE_FAILURES.to_string())?,
+    ];
     // Only what is refused: the rest is NetworkManager's default, which it
     // would not write back.
-    section.push_str("refuse-eap=true\n");
+    section.push(pair("refuse-eap", "true")?);
     if !authentication.admits_pap() {
-        section.push_str("refuse-pap=true\n");
+        section.push(pair("refuse-pap", "true")?);
     }
-    section.push_str("refuse-mschap=true\nrefuse-mschapv2=true\n");
-    section
+    section.extend([
+        pair("refuse-mschap", "true")?,
+        pair("refuse-mschapv2", "true")?,
+    ]);
+    Ok(section)
 }
 
 /// The keyfile of one network.
-fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn network_profile(
+    machine: &str,
+    network: &Declared,
+    kind: &Kind<'_>,
+) -> Result<File, keyfile::Unwritable> {
     let name = &network.name;
-    let mut contents = format!(
-        "# Written by atomos for the network {name} of {machine}.\n\
-         [connection]\n\
-         id={name}\n\
-         uuid={}\n\
-         type={}\n\
-         interface-name={name}\n",
-        network_uuid(machine, name),
-        match kind {
-            Kind::Ethernet => "ethernet",
-            Kind::Vlan { .. } => "vlan",
-            Kind::Wireless { .. } => "wifi",
-            Kind::Bond(_) => "bond",
-            Kind::Above { .. } => "macvlan",
-            Kind::Pppoe { .. } => "pppoe",
-        }
-    );
+    let device = match kind {
+        Kind::Ethernet => "ethernet",
+        Kind::Vlan { .. } => "vlan",
+        Kind::Wireless { .. } => "wifi",
+        Kind::Bond(_) => "bond",
+        Kind::Above { .. } => "macvlan",
+        Kind::Pppoe { .. } => "pppoe",
+    };
+    let mut lines = vec![
+        comment(&format!(
+            "Written by atomos for the network {name} of {machine}."
+        )),
+        group("connection"),
+        pair("id", name)?,
+        pair("uuid", &network_uuid(machine, name))?,
+        pair("type", device)?,
+        pair("interface-name", name)?,
+    ];
     // A session dialled again however long its line is gone, and a wired
     // network's address asked for again however long its DHCP server is:
     // NetworkManager gives up after four tries otherwise, of 45 seconds
@@ -987,15 +1081,16 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     // once where none gives it -- refused by the provider, twenty times in
     // a second and a half, before the vault was open (2026-12-25).
     if matches!(kind, Kind::Pppoe { .. }) {
-        contents.push_str("autoconnect=false\n");
+        lines.push(pair("autoconnect", "false")?);
     }
     if matches!(kind, Kind::Pppoe { .. }) || asks {
-        contents.push_str("autoconnect-retries=0\n");
+        lines.push(pair("autoconnect-retries", "0")?);
     }
     match kind {
         Kind::Ethernet => {}
         Kind::Bond(bond) => {
-            let _ = write!(contents, "\n{}", bonding(bond));
+            lines.push(Line::Blank);
+            lines.extend(bonding(bond)?);
         }
         Kind::Pppoe {
             over,
@@ -1003,16 +1098,18 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             authentication,
         } => {
             // The password is an agent's (Q-115), never the profile's.
-            let _ = write!(
-                contents,
-                "\n[pppoe]\nparent={over}\nusername={username}\npassword-flags=1\n"
-            );
-            contents.push_str(&ppp(*authentication));
+            lines.extend([
+                Line::Blank,
+                group("pppoe"),
+                pair("parent", over)?,
+                pair("username", username)?,
+                pair("password-flags", "1")?,
+            ]);
+            lines.extend(ppp(*authentication)?);
         }
         Kind::Vlan { id, parent } => {
-            // Reordered headers: what every other VLAN device looks like to
-            // the programs above it.
-            let _ = write!(contents, "\n[vlan]\nid={id}\nparent={parent}\nflags=1\n");
+            lines.push(Line::Blank);
+            lines.extend(tagging(*id, parent)?);
         }
         Kind::Above { parent } => {
             // NetworkManager's mode 4, the kernel's `passthru`: the one link
@@ -1020,10 +1117,13 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             // promiscuous, the kernel's `nopromisc` (NetworkManager allows it
             // of this mode alone): the parent keeps the card's filter of
             // hardware addresses as it was.
-            let _ = write!(
-                contents,
-                "\n[macvlan]\nmode=4\nparent={parent}\npromiscuous=false\n"
-            );
+            lines.extend([
+                Line::Blank,
+                group("macvlan"),
+                pair("mode", "4")?,
+                pair("parent", parent)?,
+                pair("promiscuous", "false")?,
+            ]);
         }
         Kind::Wireless { ssid } => {
             // WPA3-Personal alone (the cryptography standard of
@@ -1034,29 +1134,47 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             // Hash-to-element is used wherever the access point offers it;
             // NetworkManager tells wpa_supplicant `SaePwe=2` and has no
             // setting that requires it (docs/modules/networks.md).
-            let _ = write!(
-                contents,
-                "\n[wifi]\nmode=infrastructure\nssid={}\n\n\
-                 [wifi-security]\nkey-mgmt=sae\npmf=3\npsk-flags=1\n",
-                ssid_value(ssid)
-            );
+            lines.extend([
+                Line::Blank,
+                group("wifi"),
+                pair("mode", "infrastructure")?,
+                ssid_line(ssid)?,
+                Line::Blank,
+                group("wifi-security"),
+                pair("key-mgmt", "sae")?,
+                pair("pmf", "3")?,
+                pair("psk-flags", "1")?,
+            ]);
         }
     }
-    contents.push_str("\n[ipv4]\n");
+    lines.extend(addressing(network)?);
+    lines.extend([Line::Blank, group("ipv6"), pair("method", "disabled")?]);
+    profile(name, lines)
+}
+
+/// A network's `[ipv4]` group, after the blank line that sets it apart:
+/// its address, fixed or asked for, its router and resolvers beside a fixed
+/// one, and whether -- and where among several -- it is a way out.
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn addressing(network: &Declared) -> Result<Vec<Line>, keyfile::Unwritable> {
+    let mut lines = vec![Line::Blank, group("ipv4")];
     match &network.address {
         Address::Manual(address) | Address::Tunnel(Tunnel { address, .. }) => {
-            let _ = write!(contents, "method=manual\naddress1={address}\n");
+            lines.extend([pair("method", "manual")?, pair("address1", address)?]);
             if let Some(gateway) = &network.gateway {
-                let _ = writeln!(contents, "gateway={gateway}");
+                lines.push(pair("gateway", gateway)?);
             }
             if !network.resolvers.is_empty() {
-                let _ = writeln!(contents, "dns={};", network.resolvers.join(";"));
+                lines.push(listed("dns", &network.resolvers)?);
             }
         }
-        Address::Dhcp | Address::Pppoe { .. } => contents.push_str("method=auto\n"),
+        Address::Dhcp | Address::Pppoe { .. } => lines.push(pair("method", "auto")?),
     }
     if !network.way_out {
-        contents.push_str("never-default=true\n");
+        lines.push(pair("never-default", "true")?);
     } else if let Some(place) = &network.place {
         // Its place among several ways out (Q-272): its routes in its own
         // table, `main` holding no default; the first's taken while its link
@@ -1069,20 +1187,18 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
             marked,
             in_its_place,
         } = place;
-        let _ = writeln!(
-            contents,
-            "route-metric={metric}\nroute-table={table}\n\
-             routing-rule1=priority {neighbours} table {table} suppress_prefixlength 0\n\
-             routing-rule2=priority {marked} fwmark {table} table {table}\n\
-             routing-rule3=priority {in_its_place} table {table}"
-        );
+        let neighbours = format!("priority {neighbours} table {table} suppress_prefixlength 0");
+        let marked = format!("priority {marked} fwmark {table} table {table}");
+        let in_its_place = format!("priority {in_its_place} table {table}");
+        lines.extend([
+            pair("route-metric", &metric.to_string())?,
+            pair("route-table", &table.to_string())?,
+            pair("routing-rule1", &neighbours)?,
+            pair("routing-rule2", &marked)?,
+            pair("routing-rule3", &in_its_place)?,
+        ]);
     }
-    contents.push_str("\n[ipv6]\nmethod=disabled\n");
-    File {
-        path: format!("{KEYFILES}/{name}.nmconnection"),
-        mode: 0o600,
-        contents,
-    }
+    Ok(lines)
 }
 
 /// Which of the profiles' secrets are which vault entries, for the vault's
@@ -1150,53 +1266,61 @@ fn secrets(machine: &str, declared: &[Declared]) -> Option<File> {
 /// peer's for `ip4-auto-default-route` to put in a table of its own. The
 /// rule is written as NetworkManager writes one back, `from 0.0.0.0/0`
 /// naming its family: every source, a rule with no selector to the kernel.
-fn tunnelled(machine: &str, routed: &Routed<'_>) -> File {
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a value cannot be written as it is.
+fn tunnelled(machine: &str, routed: &Routed<'_>) -> Result<File, keyfile::Unwritable> {
     let (name, tunnel, routing) = (routed.network, routed.tunnel, routed.routing);
     let interface = &tunnel.interface;
     let what = match &tunnel.to {
-        Some(other) => format!("link between sites, to {other} (Q-274)"),
-        None if *interface == name => "network of its own (Q-132)".to_owned(),
-        None => "tunnel beside the wire, which its peers\n# join as its clients (Q-132)".to_owned(),
+        Some(other) => vec![format!("link between sites, to {other} (Q-274).")],
+        None if *interface == name => vec!["network of its own (Q-132).".to_owned()],
+        None => vec![
+            "tunnel beside the wire, which its peers".to_owned(),
+            "join as its clients (Q-132).".to_owned(),
+        ],
     };
-    let mut contents = format!(
-        "# Written by atomos for the network {name} of {machine}: a WireGuard\n\
-         # {what}.\n\
-         [connection]\n\
-         id={interface}\n\
-         uuid={}\n\
-         type=wireguard\n\
-         interface-name={interface}\n\
-         \n\
-         [wireguard]\n\
-         listen-port={}\n\
-         peer-routes=false\n\
-         private-key-flags=1\n",
-        network_uuid(machine, interface),
-        tunnel.port
-    );
+    let mut lines = vec![comment(&format!(
+        "Written by atomos for the network {name} of {machine}: a WireGuard"
+    ))];
+    lines.extend(what.iter().map(|line| comment(line)));
+    lines.extend([
+        group("connection"),
+        pair("id", interface)?,
+        pair("uuid", &network_uuid(machine, interface))?,
+        pair("type", "wireguard")?,
+        pair("interface-name", interface)?,
+        Line::Blank,
+        group("wireguard"),
+        pair("listen-port", &tunnel.port.to_string())?,
+        pair("peer-routes", "false")?,
+        pair("private-key-flags", "1")?,
+    ]);
     for peer in &tunnel.peers {
-        contents.push_str(&peer.section());
+        lines.extend(peer.section()?);
     }
-    let _ = write!(
-        contents,
-        "\n[ipv4]\nmethod=manual\naddress1={}\n",
-        tunnel.address
-    );
+    lines.extend([
+        Line::Blank,
+        group("ipv4"),
+        pair("method", "manual")?,
+        pair("address1", &tunnel.address)?,
+    ]);
     for (number, route) in routing.routes.iter().enumerate() {
-        let _ = writeln!(contents, "route{}={route}", number + 1);
+        lines.push(pair(&format!("route{}", number + 1), &route.to_string())?);
     }
-    let _ = write!(
-        contents,
-        "route-table={table}\nrouting-rule1=priority {priority} from 0.0.0.0/0 table {table}\n\n\
-         [ipv6]\nmethod=disabled\n",
-        table = routing.table,
-        priority = routing.priority
+    let rule = format!(
+        "priority {} from 0.0.0.0/0 table {}",
+        routing.priority, routing.table
     );
-    File {
-        path: format!("{KEYFILES}/{interface}.nmconnection"),
-        mode: 0o600,
-        contents,
-    }
+    lines.extend([
+        pair("route-table", &routing.table.to_string())?,
+        pair("routing-rule1", &rule)?,
+        Line::Blank,
+        group("ipv6"),
+        pair("method", "disabled")?,
+    ]);
+    profile(interface, lines)
 }
 
 /// The profile of the tunnel `interface`, `written` as [`profiles`] wrote it,
@@ -1209,13 +1333,20 @@ fn tunnelled(machine: &str, routed: &Routed<'_>) -> File {
 /// What a test image lets the test's own device in by (Q-251): a profile of
 /// the image's, the same byte for byte but for the device's group, which
 /// every start of the profile keeps in the tunnel.
-#[must_use]
-pub fn with_peer(interface: &str, written: &str, peer: &Peer) -> File {
-    File {
-        path: format!("{KEYFILES}/{interface}.nmconnection"),
-        mode: 0o600,
-        contents: format!("{written}{}", peer.section()),
-    }
+///
+/// # Errors
+///
+/// [`Unbound::Unwritable`], naming the interface, where the peer's key or
+/// a value of its holds what no keyfile holds as it is.
+pub fn with_peer(interface: &str, written: &str, peer: &Peer) -> Result<File, Unbound> {
+    let made = peer
+        .section()
+        .and_then(|section| profile(interface, section))
+        .map(|group| File {
+            contents: format!("{written}{}", group.contents),
+            ..group
+        });
+    profile_of(interface, made)
 }
 
 /// How often a peer that nothing else reaches keeps the way to its other
@@ -1227,30 +1358,88 @@ fn network_uuid(machine: &str, network: &str) -> String {
     uuid(&[machine, "network", network])
 }
 
-/// An SSID as NetworkManager's keyfile writer puts it: printable ASCII as text
-/// -- a semicolon escaped, since `1;2;` unescaped is read as the two bytes 1
-/// and 2, then a backslash doubled and a leading space written `\s`, which the
-/// key file reader would otherwise take as an escape or drop -- and anything
-/// else as the list of its bytes.
-fn ssid_value(ssid: &str) -> String {
-    if !ssid.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
-        return ssid.bytes().fold(String::new(), |mut out, byte| {
-            let _ = write!(out, "{byte};");
-            out
-        });
+/// A wireless network's SSID as NetworkManager's keyfile writer puts it
+/// (`ssid_writer`, `libnm-core-impl/nm-keyfile.c`): printable ASCII as a
+/// string, each `;` given a backslash before it -- NetworkManager's own
+/// escape, so that `1;2;` is not read as the bytes 1 and 2 -- and then
+/// escaped as GLib escapes a string; anything else as NetworkManager's list
+/// of its bytes.
+///
+/// # Errors
+///
+/// None that a value of these characters meets: [`keyfile::Unwritable`] as
+/// [`pair`] and [`listed`] say.
+fn ssid_line(ssid: &str) -> Result<Line, keyfile::Unwritable> {
+    if ssid.bytes().all(|byte| (b' '..=b'~').contains(&byte)) {
+        pair("ssid", &ssid.replace(';', "\\;"))
+    } else {
+        let bytes: Vec<String> = ssid.bytes().map(|byte| byte.to_string()).collect();
+        listed("ssid", &bytes)
     }
-    let mut out = String::new();
-    let mut leading = true;
-    for character in ssid.chars() {
-        leading &= character == ' ';
-        match character {
-            ' ' if leading => out.push_str("\\s"),
-            '\\' => out.push_str("\\\\"),
-            ';' => out.push_str("\\\\;"),
-            other => out.push(other),
-        }
+}
+
+/// A comment's line: `#`, a space and `text`.
+fn comment(text: &str) -> Line {
+    Line::Comment(format!(" {text}"))
+}
+
+/// A group's header.
+fn group(name: &str) -> Line {
+    Line::Group(name.to_owned())
+}
+
+/// The key `key` holding the string `value`, escaped as GLib, which
+/// NetworkManager reads and writes its keyfiles by, escapes one.
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where the key or the value cannot be written so
+/// that it reads back: a control character no escape writes.
+fn pair(key: &str, value: &str) -> Result<Line, keyfile::Unwritable> {
+    let value = keyfile::Value::from_glib_string(value)?;
+    Ok(Line::Pair(keyfile::Pair::new(key, None, value)?))
+}
+
+/// The key `key` holding the list `elements`, as GLib writes one.
+///
+/// # Errors
+///
+/// As [`pair`].
+fn listed<S: AsRef<str>>(key: &str, elements: &[S]) -> Result<Line, keyfile::Unwritable> {
+    let value = keyfile::Value::from_glib_list(elements)?;
+    Ok(Line::Pair(keyfile::Pair::new(key, None, value)?))
+}
+
+/// The keyfile `lines` of the device or tunnel `name`: written by the one
+/// writer of the format, where NetworkManager reads it, root's alone.
+///
+/// # Errors
+///
+/// [`keyfile::Unwritable`] where a line would not read back as itself: a
+/// group's name or a comment of what no line holds.
+fn profile(name: &str, lines: Vec<Line>) -> Result<File, keyfile::Unwritable> {
+    let mut file = KeyFile::default();
+    for line in lines {
+        file.push(line)?;
     }
-    out
+    Ok(File {
+        path: format!("{KEYFILES}/{name}.nmconnection"),
+        mode: 0o600,
+        contents: file.to_string(),
+    })
+}
+
+/// `made`, a profile of `network`'s, or why it cannot be written, said of
+/// the network.
+///
+/// # Errors
+///
+/// [`Unbound::Unwritable`] where `made` is a refusal.
+fn profile_of(network: &str, made: Result<File, keyfile::Unwritable>) -> Result<File, Unbound> {
+    made.map_err(|why| Unbound::Unwritable {
+        network: network.to_owned(),
+        why,
+    })
 }
 
 /// A uuid that is the same for the same thing of the same machine, and

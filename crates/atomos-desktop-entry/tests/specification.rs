@@ -13,7 +13,7 @@ use std::path::Path;
 
 use atomos_desktop_entry::entry::{self, Error, Flag, Kind, List, Localised};
 use atomos_desktop_entry::exec::{self, Argument, Code, Command, Launch, Part, Target};
-use atomos_desktop_entry::keyfile::{self, KeyFile, Line, Locale, Malformed, Pair, Value};
+use atomos_desktop_entry::keyfile::{self, Dialect, KeyFile, Line, Locale, Malformed, Pair, Value};
 use proptest::prelude::*;
 
 /// The specification's "Example Desktop Entry File", word for word.
@@ -632,6 +632,37 @@ fn line() -> impl Strategy<Value = Line> {
     ]
 }
 
+/// A line of a bus's service file, ended by a line feed: of the parts both
+/// dbus-daemon and GLib read, mostly, and of each that they read otherwise
+/// -- a blank before the line or beside `=`, a key's other characters, a
+/// group named again, a key given again, an escape of `;`.
+fn service_line() -> impl Strategy<Value = String> {
+    // Mostly what both read alike, so that a text is often read whole.
+    let seldom =
+        |alike: &'static str, otherwise: &'static str| prop_oneof![6 => alike, 1 => otherwise];
+    let before = || seldom("", "[ \t\u{c}]{1,2}");
+    let around = || seldom(" {0,2}", "[ \t\u{c}]{1,2}");
+    let value = "([ -Z^-~\u{e4}\t]|\\\\[snrt\\\\]){0,8}|\\\\;";
+    prop_oneof![
+        2 => (before(), seldom("D-BUS Service|Other", "G\u{fc}n"), seldom("", "[ \t]"))
+            .prop_map(|(before, name, after)| format!("{before}[{name}]{after}\n")),
+        6 => (
+            before(),
+            seldom("Name|Exec|User|SystemdService", "X_Y|A B"),
+            around(),
+            around(),
+            value,
+        )
+            .prop_map(|(before, key, ahead, behind, value)| {
+                format!("{before}{key}{ahead}={behind}{value}\n")
+            }),
+        1 => (before(), "Name|X_Y", "de|sr@latin", value)
+            .prop_map(|(before, key, locale, value)| format!("{before}{key}[{locale}]={value}\n")),
+        1 => (before(), "[ -~]{0,8}").prop_map(|(before, text)| format!("{before}#{text}\n")),
+        1 => before().prop_map(|blanks| format!("{blanks}\n")),
+    ]
+}
+
 /// A command line's argument: texts of any character a command holds and
 /// field codes, as `read` would have made it.
 fn argument() -> impl Strategy<Value = Vec<Part>> {
@@ -679,6 +710,20 @@ proptest! {
         prop_assert_eq!(keyfile::read(&file.to_string()), Ok(file));
     }
 
+    /// Verifies: REQ-SEC-249. Technique: property. Oracle: relation.
+    /// What the daemon's dialect reads, GLib's reads to the same lines.
+    #[test]
+    fn a_service_file_the_daemon_s_dialect_reads_is_glib_s_reading_of_it(
+        lines in proptest::collection::vec(service_line(), 0..10),
+    ) {
+        let text = lines.concat();
+        if let Ok(file) = keyfile::read_in(&text, Dialect::DBus) {
+            let glib = keyfile::read(&text);
+            prop_assert_eq!(glib.as_ref(), Ok(&file));
+            prop_assert_eq!(keyfile::read_in(&file.to_string(), Dialect::DBus), Ok(file));
+        }
+    }
+
     /// Verifies: REQ-SEC-19. Technique: property. Oracle: relation.
     #[test]
     fn a_text_written_as_a_value_reads_back_as_that_text(
@@ -686,6 +731,11 @@ proptest! {
         list in proptest::collection::vec("[ -~\u{e4}\t\n\r]{0,8}", 0..4),
     ) {
         prop_assert_eq!(Value::from_string(&text).expect("a value").string(), Ok(text.clone()));
+        prop_assert_eq!(
+            Value::from_glib_string(&text).expect("a value").string(),
+            Ok(text.clone())
+        );
+        prop_assert_eq!(Value::from_glib_list(&list).expect("a value").list(), Ok(list.clone()));
         prop_assert_eq!(Value::from_list(&list).expect("a value").list(), Ok(list));
         prop_assert_eq!(
             Value::from_whole_list(&text).expect("a value").whole_list(),

@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A bus's service file, read by the one reader of the freedesktop.org key
+# file in dbus-daemon's dialect (decision 0342, amended 2026-12-27): a leaf.
+atomos-desktop-entry = { workspace = true }
 # A connection as a source of the one event loop, asked before each of the
 # loop's waits whether it holds a message read already
 # (`waiting::Source`): linked only by the programs that run the loop
