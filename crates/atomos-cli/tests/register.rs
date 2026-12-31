@@ -200,7 +200,7 @@ fn a_machine_is_admitted_locked_wiped_revoked_and_lifted_by_the_one_administrato
     let ada = opened(&common::administrator_key(&at))
         .public()
         .expect("public");
-    let founding = &read.entries[0].act.act;
+    let founding = read.entries[0].act.act();
     assert_eq!(founding.kind, Kind::Grant);
     // Until the day the project's file says her key expires.
     let expiring = atomos_config::schema::administrators::admitted(
@@ -253,7 +253,7 @@ fn a_machine_is_admitted_locked_wiped_revoked_and_lifted_by_the_one_administrato
     let kinds: Vec<Kind> = register(&at)
         .entries
         .iter()
-        .map(|entry| entry.act.act.kind.clone())
+        .map(|entry| entry.act.act().kind.clone())
         .collect();
     assert_eq!(
         kinds,
@@ -404,7 +404,7 @@ fn the_administrator_lists_acts_are_judged_by_the_register_before_the_file_is_wr
     let kinds: Vec<Kind> = read
         .entries
         .iter()
-        .map(|entry| entry.act.act.kind.clone())
+        .map(|entry| entry.act.act().kind.clone())
         .collect();
     assert_eq!(kinds, [Kind::Grant, Kind::Recovery, Kind::Admit]);
     assert_eq!(read.register.recovery(), recovery(&at).as_ref());
@@ -516,7 +516,7 @@ fn a_renewal_the_register_missed_is_finished_by_the_next_run_and_not_made_again(
     let renewals = read
         .entries
         .iter()
-        .filter(|entry| entry.act.act.kind == Kind::Renewal)
+        .filter(|entry| entry.act.act().kind == Kind::Renewal)
         .count();
     assert_eq!((renewals, read.entries.len()), (1, 3));
     // Finished, the key before goes.
@@ -598,8 +598,8 @@ fn a_renewed_key_is_one_act_granting_the_same_person_the_new_key_in_place_of_the
     // One entry: the renewal, signed by the key before alone.
     assert_eq!(read.entries.len(), entries + 1);
     let renewal = &read.entries[entries].act;
-    assert_eq!(renewal.act.kind, Kind::Renewal);
-    assert_eq!(renewal.signatures.len(), 1);
+    assert_eq!(renewal.act().kind, Kind::Renewal);
+    assert_eq!(renewal.signatures().len(), 1);
     // The one administrator's own new key: the same person, the same
     // rights, until the day the project's file says it expires.
     let new = read.register.administrator(&after).expect("granted");
@@ -1071,7 +1071,7 @@ fn the_register_names_the_recovery_key_at_its_making_and_at_every_replacement() 
     let recoveries = read
         .entries
         .iter()
-        .filter(|entry| entry.act.act.kind == Kind::Recovery)
+        .filter(|entry| entry.act.act().kind == Kind::Recovery)
         .count();
     assert_eq!(recoveries, 3);
 }
@@ -1513,7 +1513,7 @@ fn a_renewal_is_refused_before_anything_is_asked_while_the_register_takes_no_act
     assert!(ok, "{said}");
     let read = register(&at);
     assert_eq!(read.entries.len(), entries + 1);
-    assert_eq!(read.entries[entries].act.act.kind, Kind::Renewal);
+    assert_eq!(read.entries[entries].act.act().kind, Kind::Renewal);
 }
 
 /// Verifies: D-20261225-0413-3. Technique: state-transition. Oracle:

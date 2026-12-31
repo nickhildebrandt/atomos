@@ -1,15 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A statement and its signatures: as a ledger keeps it, read, and checked.
+//! A statement and its signatures: as a ledger keeps it, held apart,
+//! read, and checked.
+//!
+//! Its signatures are held apart from its lines by their mark alone
+//! ([`separated`]), before any line of it is read, and both bounds of the
+//! form -- [`LONGEST`] bytes, [`SIGNATURES`] signatures -- are held there,
+//! before any signature is checked. So a reader that must check before it
+//! reads (an update's manifest, REQ-SIGN-215) and one that reads, then asks
+//! who may sign ([`read`]: a ledger's entry, a register's act) take the
+//! same bytes by the same bounds.
 
-use atomos_vault::administrator::{self, PrivateKey, PublicKey, Schemed, Signature};
+use atomos_vault::administrator::{
+    self, MARK, PrivateKey, PublicKey, Schemed, Separated, Signature,
+};
 
 use crate::statement::{Malformed, Statement};
 
-/// The most a signed statement is, in bytes: what one entry of a ledger
-/// holds -- an entry bundle of C2SP's tlog-tiles writes its length in two
-/// bytes (`atomos_ledger::bundle::LONGEST`).
+/// The most a signed statement is, in bytes, its lines and its signatures:
+/// what one entry of a ledger holds -- an entry bundle of C2SP's
+/// tlog-tiles writes its length in two bytes
+/// (`atomos_ledger::bundle::LONGEST`) -- and the one bound of every signed
+/// text of the form, a register's act and an update's manifest among them.
 pub const LONGEST: usize = 65_535;
+
+/// The most signatures a statement carries: its actor's, a further
+/// signer's where a kind asks one, and room beside them for a scheme added
+/// (roadmap M4.41).
+pub const SIGNATURES: usize = 8;
 
 /// Why bytes are no signed statement.
 #[derive(Debug, thiserror::Error)]
@@ -35,6 +53,14 @@ pub enum Error {
     /// No signature after the lines: nobody vouches for them.
     #[error("the statement carries no signature: nobody vouches for it")]
     Unsigned,
+    /// More signatures than a statement carries.
+    #[error(
+        "the statement carries {count} signatures, and a statement carries at most {SIGNATURES}"
+    )]
+    Many {
+        /// How many it carries.
+        count: usize,
+    },
     /// The signatures after the lines do not read.
     #[error("the statement's signatures do not read")]
     Signatures(#[source] administrator::Malformed),
@@ -49,10 +75,12 @@ pub enum Error {
 #[derive(Debug, thiserror::Error)]
 pub enum Unverified {
     /// A signature that is not over the statement, in its namespace.
-    #[error("signature {place} is not over the statement in its namespace")]
+    #[error("signature {place}, by {fingerprint}, is not over the statement in its namespace")]
     Signature {
         /// Its place in the list, from one.
         place: usize,
+        /// The fingerprint of the key it names.
+        fingerprint: String,
         /// Why.
         #[source]
         why: administrator::Error,
@@ -65,6 +93,19 @@ pub enum Unverified {
         /// The key's fingerprint.
         fingerprint: String,
     },
+}
+
+/// Why a statement of a kind was not signed: one failure of the one form
+/// for every kind -- a value no field of the form holds, or a key that
+/// could not sign -- whose subject, an act or a manifest, the caller says.
+#[derive(Debug, thiserror::Error)]
+pub enum Unsigned {
+    /// A value no field of the form holds.
+    #[error("it is no statement of the one form")]
+    Form(#[source] Malformed),
+    /// What the key could not do.
+    #[error("the key did not sign it")]
+    Key(#[source] administrator::Error),
 }
 
 /// A statement and the signatures over it, the actor's first and each
@@ -88,6 +129,17 @@ impl Signed {
         };
         signed.sign(key)?;
         Ok(signed)
+    }
+
+    /// The statement a kind wrote -- or why its values are none the form
+    /// holds -- signed by `key`: how every kind of the form is signed.
+    ///
+    /// # Errors
+    ///
+    /// [`Unsigned::Form`] for the value the form refused, and
+    /// [`Unsigned::Key`] for what the key could not do.
+    pub fn of(statement: Result<Statement, Malformed>, key: &PrivateKey) -> Result<Self, Unsigned> {
+        Self::made(statement.map_err(Unsigned::Form)?, key).map_err(Unsigned::Key)
     }
 
     /// One signature more over it, with `key`: a further signer's, where a
@@ -123,11 +175,15 @@ impl Signed {
     /// as [`read`] reads it and a ledger keeps it.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
-        let mut bytes = self.statement.bytes();
-        for signature in &self.signatures {
-            bytes.extend_from_slice(signature.to_string().as_bytes());
-        }
-        bytes
+        self.text().into_bytes()
+    }
+
+    /// It written out as the text it is, printable ASCII a line each.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut text = self.statement.text();
+        text.push_str(&written(&self.signatures));
+        text
     }
 
     /// The key behind each signature, in order -- the actor's first --
@@ -144,10 +200,14 @@ impl Signed {
         let namespace = self.statement.namespace().word();
         let mut signers: Vec<PublicKey> = Vec::with_capacity(self.signatures.len());
         for (place, Schemed::Ed25519(signature)) in (1..).zip(&self.signatures) {
+            let signer = signature.signer();
             signature
                 .verify(namespace, &bytes)
-                .map_err(|why| Unverified::Signature { place, why })?;
-            let signer = signature.signer();
+                .map_err(|why| Unverified::Signature {
+                    place,
+                    fingerprint: signer.fingerprint(),
+                    why,
+                })?;
             if signers.contains(signer) {
                 return Err(Unverified::Twice {
                     place,
@@ -160,60 +220,76 @@ impl Signed {
     }
 }
 
-/// The signed statement `bytes` write, in the one way [`Signed::bytes`]
-/// writes it: the statement's lines, then one signature or more.
+/// `signatures` written out, each its line and its armour: their one way.
+fn written(signatures: &[Schemed]) -> String {
+    signatures.iter().map(ToString::to_string).collect()
+}
+
+/// The lines of the signed statement `bytes` write, held apart from its
+/// signatures by their mark alone -- the first line that begins
+/// `signature `, which no line of a statement begins with -- no line of
+/// them read: what a verifier checks the signatures over, before anything
+/// parses the lines (REQ-SIGN-215), and what [`read`] reads them from.
 ///
 /// # Errors
 ///
-/// [`Error::Long`], [`Error::Text`] for what is no text of its lines,
-/// [`Error::Line`] for a line that is not the form's, [`Error::Unsigned`]
-/// for no signature, [`Error::Signatures`] for signatures that do not
-/// read, and [`Error::Written`] for signatures written another way than
-/// [`Signed::bytes`] writes them. Whether they hold is
-/// [`Signed::signers`]'s.
-pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
+/// [`Error::Long`] for more than [`LONGEST`] bytes, [`Error::Unsigned`]
+/// for no signature and [`Error::Many`] for more than [`SIGNATURES`] --
+/// both counted by their mark, before any signature is read --
+/// [`Error::Signatures`] for signatures that do not read, and
+/// [`Error::Written`] for signatures written another way than
+/// [`Signed::bytes`] writes them -- each before any signature is checked.
+pub fn separated(bytes: &[u8]) -> Result<Separated<'_>, Error> {
     if bytes.len() > LONGEST {
         return Err(Error::Long {
             length: bytes.len(),
         });
     }
-    let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
-    let printable = text
-        .bytes()
-        .all(|byte| byte == b'\n' || (b' '..=b'~').contains(&byte));
-    if !printable || !text.ends_with('\n') {
-        return Err(Error::Text);
+    // Each signature begins a line with its mark, which no line of a
+    // statement and no armour holds: counted over the raw bytes, so that
+    // none and too many are refused before any signature is read.
+    let mark = MARK.as_bytes();
+    let count = usize::from(bytes.starts_with(mark))
+        + bytes
+            .windows(mark.len() + 1)
+            .filter(|window| window.first() == Some(&b'\n') && window.ends_with(mark))
+            .count();
+    match count {
+        0 => return Err(Error::Unsigned),
+        count if count > SIGNATURES => return Err(Error::Many { count }),
+        _ => {}
     }
-    // The statement ends where the first signature begins: no field's key
-    // is `signature`.
-    let ends = text
-        .match_indices('\n')
-        .map(|(at, _)| at + 1)
-        .find(|&at| text[at..].starts_with("signature "))
-        .unwrap_or(text.len());
-    let (lines, signatures) = text.split_at(ends);
-    let statement =
-        Statement::read(lines.lines()).map_err(|(line, why)| Error::Line { line, why })?;
-    if signatures.is_empty() {
-        return Err(Error::Unsigned);
-    }
-    let signatures =
-        Schemed::read(signatures, lines.lines().count() + 1).map_err(Error::Signatures)?;
-    let signed = Signed {
-        statement,
-        signatures,
-    };
-    if signed.bytes() != bytes {
+    let separated = Schemed::separated(bytes, LONGEST).map_err(Error::Signatures)?;
+    // The armour's reader takes its lines wrapped anyhow, as OpenSSH
+    // writes and reads them; a statement's signatures have one writing.
+    if bytes.strip_prefix(separated.statement) != Some(written(&separated.signatures).as_bytes()) {
         return Err(Error::Written);
     }
-    Ok(signed)
+    Ok(separated)
+}
+
+/// The signed statement `bytes` write, in the one way [`Signed::bytes`]
+/// writes it: the statement's lines, then one signature or more, held
+/// apart first ([`separated`]) and the lines read after.
+///
+/// # Errors
+///
+/// What [`separated`] refuses, then [`Error::Text`] for lines that are no
+/// text of the form and [`Error::Line`] for a line that is not the form's.
+/// Whether the signatures hold is [`Signed::signers`]'s.
+pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
+    let separated = separated(bytes)?;
+    Ok(Signed {
+        statement: Statement::read(separated.statement)?,
+        signatures: separated.signatures,
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_vault::administrator::PrivateKey;
 
-    use super::{Error, LONGEST, Signed, Unverified, read};
+    use super::{Error, LONGEST, SIGNATURES, Signed, Unsigned, Unverified, read, separated};
     use crate::statement::{Field, Malformed, Namespace, Statement};
 
     fn statement(kind: &str) -> Statement {
@@ -290,7 +366,8 @@ mod tests {
         };
         let error = moved.signers().expect_err("refused");
         assert!(
-            matches!(error, Unverified::Signature { place: 1, .. }),
+            matches!(&error, Unverified::Signature { place: 1, fingerprint, .. }
+                if *fingerprint == actor.public().expect("a key").fingerprint()),
             "{}",
             atomos_error::said(&error)
         );
@@ -322,7 +399,7 @@ mod tests {
         type Case = (String, fn(&Error) -> bool);
         let signed = Signed::made(statement("act"), &key()).expect("signed");
         let text = String::from_utf8(signed.bytes()).expect("text");
-        let cases: [Case; 9] = [
+        let cases: [Case; 10] = [
             (
                 text.replacen("atomos-statement\n", "atomos-statement 1\n", 1),
                 |error| matches!(error, Error::Line { line: 1, why: None }),
@@ -369,8 +446,18 @@ mod tests {
             (text.replacen("day", "d\tay", 1), |error| {
                 matches!(error, Error::Text)
             }),
+            (
+                text.replacen(
+                    "signature ed25519\n",
+                    "day 2026-12-24signature ed25519\n",
+                    1,
+                ),
+                |error| matches!(error, Error::Unsigned),
+            ),
+            // The signatures are held apart first: an unended last line is
+            // an armour that does not end.
             (text.trim_end().to_owned(), |error| {
-                matches!(error, Error::Text)
+                matches!(error, Error::Signatures(_))
             }),
             (
                 text.replacen("signature ed25519", "signature rsa", 1),
@@ -381,7 +468,87 @@ mod tests {
             let error = read(case.as_bytes()).expect_err(&case);
             assert!(expected(&error), "{case:?}: {}", atomos_error::said(&error));
         }
-        assert!(matches!(read(&[0xff, b'\n']), Err(Error::Text)));
+        assert!(matches!(read(&[0xff, b'\n']), Err(Error::Unsigned)));
+    }
+
+    /// Technique: partition -- a statement the kind wrote, and a value it
+    /// could not write. Oracle: decision 0349 as amended 2026-12-31 (one
+    /// form, one way of signing every kind). It verifies no bound: the one
+    /// refusal of the signer, its subject the caller's to say.
+    #[test]
+    fn every_kind_is_signed_by_one_way_that_says_why_it_was_not() {
+        let key = key();
+        let signed = Signed::of(Ok(statement("lock")), &key).expect("signed");
+        assert_eq!(
+            read(&signed.bytes()).expect("read").statement(),
+            &statement("lock")
+        );
+        let refused = Malformed::Value {
+            key: "day".to_owned(),
+        };
+        let unsigned = Signed::of(Err(refused.clone()), &key).expect_err("refused");
+        assert!(
+            matches!(&unsigned, Unsigned::Form(malformed) if *malformed == refused),
+            "{unsigned:?}"
+        );
+        assert_eq!(unsigned.to_string(), "it is no statement of the one form");
+    }
+
+    /// Verifies: REQ-SIGN-215. Technique: boundary, partition. Oracle: specification.
+    /// The form's bounds are held, and the lines held apart unread, before
+    /// any signature is read or checked.
+    #[test]
+    fn the_lines_are_held_apart_unread_and_the_bounds_held_before_a_signature_is_checked() {
+        // Technique: boundary values at the count of signatures, and lines
+        // no reader takes; oracle: decision 0349 as amended by onestatement
+        // -- one bound of signatures and one of length, held before any
+        // signature is checked, and the lines held apart by the mark alone
+        // (REQ-SIGN-215), so that what is not text still reaches a
+        // verifier as raw bytes and no line of it is read.
+        let key = key();
+        let mut signed = Signed::made(statement("act"), &key).expect("signed");
+        for _ in 1..SIGNATURES {
+            signed.sign(&self::key()).expect("signed again");
+        }
+        let bytes = signed.bytes();
+        assert_eq!(
+            read(&bytes).expect("the most").signatures().len(),
+            SIGNATURES
+        );
+        signed.sign(&self::key()).expect("one more");
+        let error = read(&signed.bytes()).expect_err("one too many");
+        assert!(
+            matches!(error, Error::Many { count } if count == SIGNATURES + 1),
+            "{}",
+            atomos_error::said(&error)
+        );
+        // Counted by their marks before any is read: marks over armours
+        // that would not read are refused as too many, none of them read.
+        let unread = [
+            statement("act").bytes(),
+            "signature none\n".repeat(SIGNATURES + 1).into_bytes(),
+        ]
+        .concat();
+        assert!(matches!(
+            read(&unread),
+            Err(Error::Many { count }) if count == SIGNATURES + 1
+        ));
+        // No text, signed: held apart as raw bytes, the reader of the lines
+        // refusing it only after.
+        let lines = b"\xff\xfe not a line\n";
+        let signature =
+            atomos_vault::administrator::Signature::made(&key, "atomos-test/act", lines)
+                .expect("a signature");
+        let mut raw = lines.to_vec();
+        raw.extend_from_slice(
+            atomos_vault::administrator::Schemed::Ed25519(signature)
+                .to_string()
+                .as_bytes(),
+        );
+        let apart = separated(&raw).expect("held apart");
+        assert_eq!(apart.statement, lines);
+        assert_eq!(apart.signatures.len(), 1);
+        assert!(matches!(read(&raw), Err(Error::Text)));
     }
 
     #[test]

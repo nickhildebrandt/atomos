@@ -86,7 +86,8 @@ fn exercise(signer: &Signer, data: &[u8]) {
             assert!(manifest.held(part).bytes <= part.largest());
         }
         // Written as the lines were, and signed by the one who signed them.
-        assert_eq!(manifest.statement().as_bytes(), lines.as_slice());
+        let statement = manifest.statement().expect("what was read is a statement");
+        assert_eq!(statement.bytes(), lines);
         assert_eq!(read.signer().name, "fuzz");
     }
 }

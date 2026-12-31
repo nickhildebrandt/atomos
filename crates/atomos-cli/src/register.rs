@@ -181,6 +181,19 @@ fn now() -> Result<u64, Error> {
     u64::try_from(since.as_millis()).context("the clock stands past what a register counts")
 }
 
+/// `act`, signed with `key`: the form's refusal said with what was being
+/// signed, the act's kind, as the form leaves its subject to its caller.
+///
+/// # Errors
+///
+/// The key did not sign the act, or the act is no statement of the one
+/// form (`atomos_statement::Unsigned`), each said with the act's kind.
+fn signed_by(act: Act, key: &PrivateKey) -> Result<Signed, Error> {
+    let kind = act.kind.to_string();
+    act.signed(key)
+        .with_context(|| format!("signing the register's act `{kind}`"))
+}
+
 /// An act of the register of `project`: `kind` of the subject `about`, a
 /// `subject`, carrying `body`, with an id of its own.
 ///
@@ -744,11 +757,14 @@ fn founding(
         expires: owner.expires,
         rights: Grants::full(),
     };
-    let mut founding = vec![act(&read.name, Kind::Grant, about, body)?.signed(key)?];
+    let mut founding = vec![signed_by(act(&read.name, Kind::Grant, about, body)?, key)?];
     if let Some(recovery) = &read.recovery {
         let about = (Subject::Administrator, register.key_id(recovery));
         let body = Body::Recovery(recovery.clone());
-        founding.push(act(&read.name, Kind::Recovery, about, body)?.signed(key)?);
+        founding.push(signed_by(
+            act(&read.name, Kind::Recovery, about, body)?,
+            key,
+        )?);
     }
     Ok(founding)
 }
@@ -757,7 +773,7 @@ fn founding(
 /// `fingerprint` -- say of the register of `name`, which `is` or would be
 /// founded.
 fn founded(name: &str, fingerprint: &str, founding: &[Signed], is: bool) -> String {
-    let recovery = match founding.get(1).map(|signed| &signed.act.body) {
+    let recovery = match founding.get(1).map(|signed| &signed.act().body) {
         Some(Body::Recovery(recovery)) => format!(
             ", and its second names the project's recovery key {}",
             recovery.fingerprint()
@@ -798,7 +814,7 @@ fn judged(
     }
     register
         .apply(signed)
-        .with_context(|| format!("{} {machine}", signed.act.kind))?;
+        .with_context(|| format!("{} {machine}", signed.act().kind))?;
     Ok((register, founding))
 }
 
@@ -825,10 +841,10 @@ fn said_rehearsed(
         output.note(&founded(&read.name, &fingerprint, &founding, false));
     }
     let standing = register
-        .subject(&signed.act.about)
+        .subject(&signed.act().about)
         .map_or("not on the register", |held| held.standing.word());
     let mut summary = Summary::new("Rehearsed, and nothing written");
-    summary.row(["Act", signed.act.kind.word()]);
+    summary.row(["Act", signed.act().kind.word()]);
     summary.row(["Machine", machine]);
     summary.row(["Standing", standing]);
     summary.row(["Register", &directory(project).display().to_string()]);
@@ -898,10 +914,10 @@ fn admission(
 ) -> Result<Admission, Error> {
     let name = |what: &str, written: &str| {
         anyhow::ensure!(
-            atomos_register::act::is_name(written),
+            atomos_brake::kept::is_name(written, atomos_brake::kept::NAME),
             "{what} {written:?} is no name the register writes: lowercase letters, digits and \
-             dashes, at most {} bytes",
-            atomos_register::act::NAME
+             hyphens, a letter first, no hyphen last, at most {} bytes",
+            atomos_brake::kept::NAME
         );
         Ok(written.to_owned())
     };
@@ -970,7 +986,7 @@ pub(crate) fn admit(
         about,
         body: Body::Admission(admission),
     };
-    let signed = (&key, act.signed(&key)?);
+    let signed = (&key, signed_by(act, &key)?);
     if rehearsed {
         return said_rehearsed(project, (&read, known), signed, machine, output);
     }
@@ -1032,7 +1048,7 @@ pub(crate) fn decide(
         about,
         body: Body::Bare,
     };
-    let signed = (&key, act.signed(&key)?);
+    let signed = (&key, signed_by(act, &key)?);
     if rehearsed {
         return said_rehearsed(project, (&read, register), signed, machine, output);
     }
@@ -1138,9 +1154,9 @@ fn written(
         }
         output.note(&said);
     }
-    let kind = signed.act.kind.clone();
-    let id = signed.act.id;
-    let about = signed.act.about;
+    let kind = signed.act().kind.clone();
+    let id = signed.act().id;
+    let about = signed.act().about;
     let logged = kept
         .offer(signed, at, &limits)
         .with_context(|| format!("{kind} {machine}"))?;
@@ -1329,7 +1345,7 @@ pub(crate) fn renewed(
         expires,
         rights: administrator.rights,
     };
-    let renewal = act(&read.name, Kind::Renewal, about, body)?.signed(old)?;
+    let renewal = signed_by(act(&read.name, Kind::Renewal, about, body)?, old)?;
     let logged = kept
         .offer(renewal, at, &limits)
         .context("the renewal in the register")?;
@@ -1418,12 +1434,12 @@ fn pending(
         return Ok(None);
     };
     let about = (Subject::Administrator, register.key_id(public));
-    let signed = act(&read.name, kind, about, body)?.signed(key)?;
+    let signed = signed_by(act(&read.name, kind, about, body)?, key)?;
     kept.weigh(&signed, now()?, &limits).with_context(|| {
         format!(
             "the register of {} refuses the {} of the key {}, and nothing was changed",
             read.name,
-            signed.act.kind,
+            signed.act().kind,
             public.fingerprint()
         )
     })?;
@@ -1578,9 +1594,9 @@ fn finished(
     };
     let signed = atomos_register::act::read(&text)
         .with_context(|| format!("{} holds no act of the register's", file.display()))?;
-    let (kind, id) = (signed.act.kind.clone(), signed.act.id);
+    let (kind, id) = (signed.act().kind.clone(), signed.act().id);
     if !kept.register().holds(&id) {
-        if says(project, read, kept.register(), &signed.act) {
+        if says(project, read, kept.register(), signed.act()) {
             let limits = crate::brake::project_limits(project)?;
             let logged = kept
                 .offer(signed, now()?, &limits)
@@ -1611,9 +1627,38 @@ mod tests {
     use atomos_vault::project;
 
     use super::{
-        BEGUN, Lost, Missing, Project, SEED, VERIFIER, directory, opened, reopened, seed_of, signer,
+        BEGUN, Lost, Missing, Project, SEED, VERIFIER, directory, opened, reopened, seed_of,
+        signed_by, signer,
     };
     use crate::vault;
+
+    /// Technique: error guessing. Oracle: the form leaves an unsigned
+    /// statement's subject to its caller (decision 0349 as amended
+    /// 2026-12-31): what the register's commands could not sign is said
+    /// with the act it is, its kind -- here one the form refuses, an unknown
+    /// kind under a known kind's word.
+    #[test]
+    fn an_act_the_form_does_not_sign_is_said_with_the_act_it_is() {
+        use atomos_register::act::{Body, Kind};
+        use atomos_register::identity::{Id, Subject};
+
+        let key = PrivateKey::generate().expect("a key");
+        let act = super::act(
+            "office",
+            Kind::Unknown("lock".to_owned()),
+            (Subject::Device, Id([7; 32])),
+            Body::Fields(Vec::new()),
+        )
+        .expect("an act");
+        let said = format!("{:#}", signed_by(act, &key).expect_err("refused"));
+        assert!(
+            said.starts_with(
+                "signing the register's act `lock`: it is no statement of the one form: \
+                 \"atomos-register/lock\" is no namespace"
+            ),
+            "{said}"
+        );
+    }
 
     /// A vault whose entry is no seed of the key's length makes no key, and
     /// says so: the vault laid down through its one writer, the guard, as no

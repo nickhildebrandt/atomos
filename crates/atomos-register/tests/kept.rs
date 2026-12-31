@@ -21,7 +21,9 @@ use atomos_register::kept::{self, Error, Kept};
 use atomos_register::standing::Standing;
 use atomos_vault::administrator::PrivateKey;
 
-use common::{ANNA, BEN, PROJECT, act, admission, bare, grant, key, public, signed, signer};
+use common::{
+    ANNA, BEN, PROJECT, act, admission, bare, expires, grant, key, public, signed, signer,
+};
 
 /// Its verifier.
 fn verifier(seed: u8) -> Verifier {
@@ -178,19 +180,21 @@ fn a_refused_or_braked_act_is_never_appended() {
 }
 
 #[test]
-fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
+fn an_act_that_would_not_read_back_is_refused_before_it_is_judged() {
     let directory = tempfile::tempdir().expect("a directory");
     let (anna, recovery) = (key(), key());
     let mut kept = begun(directory.path(), &anna, &recovery);
-    let (id, mut admitted) = admission(Subject::Device, "laptop-2", None, Role::Endpoint, None);
-    // One key more than the act's reader takes.
-    admitted.keys = (0..=atomos_register::act::KEYS)
+    let (id, admitted) = admission(Subject::Device, "laptop-2", None, Role::Endpoint, None);
+    // One key more than the act's reader takes: signed, and refused before
+    // the register's rule judges it.
+    let mut keyed = admitted.clone();
+    keyed.keys = (0..=atomos_register::act::KEYS)
         .map(|at| [u8::try_from(at).expect("a byte"); 32])
         .collect();
     let refused = kept
         .offer(
             signed(
-                act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
+                act(Kind::Admit, Subject::Device, id, Body::Admission(keyed)),
                 &[&anna],
             ),
             NOW,
@@ -199,8 +203,29 @@ fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
         .expect_err("seventeen keys");
     assert!(
         atomos_error::said(&refused).starts_with(
-            "the act's entry would not read back, and is not logged: the entry's act does not \
-             read"
+            "the act would not read back, and is not logged: line 25 of the act is not a key \
+             bound to it"
+        ),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    // Signed over once more than the form carries: refused before the
+    // register's rule judges it, and nothing logged.
+    let anna_nine = [&anna; atomos_statement::SIGNATURES + 1];
+    let refused = kept
+        .offer(
+            signed(
+                act(Kind::Admit, Subject::Device, id, Body::Admission(admitted)),
+                &anna_nine,
+            ),
+            NOW,
+            &Limits::default(),
+        )
+        .expect_err("nine signatures");
+    assert!(
+        atomos_error::said(&refused).starts_with(
+            "the act would not read back, and is not logged: the act is no signed statement of \
+             the one form: the statement carries 9 signatures, and a statement carries at most 8"
         ),
         "{}",
         atomos_error::said(&refused)
@@ -210,6 +235,112 @@ fn an_act_whose_entry_would_not_read_back_is_refused_before_the_append() {
         kept::read(directory.path(), PROJECT, &[verifier(1)]).expect("the register reads still");
     assert_eq!(read.checkpoint.size, 4);
     assert_eq!(read.register.subject(&id), None);
+}
+
+/// A grant of ben's key on the four scoped rights over `names` machines of
+/// 63 bytes, dealt in turn, and `last` beside them under the last right:
+/// as wide an act as the form takes.
+fn wide(
+    id: atomos_register::identity::Id,
+    ben: &PrivateKey,
+    names: usize,
+    last: Option<&str>,
+) -> atomos_register::act::Act {
+    use atomos_vault::administrator::rights::{self, Grant, Grants, Right};
+    let scoped = [
+        Right::Rollout,
+        Right::Enrol,
+        Right::Diagnostics,
+        Right::Lock,
+    ];
+    let grants = scoped
+        .iter()
+        .enumerate()
+        .map(|(at, right)| {
+            let mut machines: std::collections::BTreeSet<String> = (0..names)
+                .filter(|name| name % scoped.len() == at)
+                .map(|name| format!("m{name:0>62}"))
+                .collect();
+            if at + 1 == scoped.len() {
+                machines.extend(last.map(str::to_owned));
+            }
+            Grant {
+                right: *right,
+                scope: rights::Scope::Machines(machines),
+            }
+        })
+        .collect();
+    act(
+        Kind::Grant,
+        Subject::Administrator,
+        id,
+        Body::Grant {
+            person: BEN,
+            key: public(ben),
+            expires: expires(),
+            rights: Grants::new(grants).expect("grants"),
+        },
+    )
+}
+
+#[test]
+fn an_act_that_reads_back_but_whose_entry_the_log_cannot_hold_is_refused_as_such() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let (anna, recovery, ben) = (key(), key(), key());
+    let mut kept = begun(directory.path(), &anna, &recovery);
+    let id = kept.register().key_id(&public(&ben));
+    let largest = atomos_register::entry::LARGEST;
+    // Ben's key, the second administrator's: the recovery key's to grant.
+    let length = |names: usize, last: Option<&str>| {
+        signed(wide(id, &ben, names, last), &[&recovery])
+            .text()
+            .len()
+    };
+    // As many names as the form's length takes, then one shorter name
+    // filling the act to the form's last byte: an act that reads back,
+    // whose entry's own lines put it past the log's entry.
+    let mut names = 4;
+    while length(names + 1, None) <= largest {
+        names += 1;
+    }
+    let left = largest - length(names, None);
+    let last = (left > 1).then(|| format!("z{}", "0".repeat(left - 2)));
+    let widest = signed(wide(id, &ben, names, last.as_deref()), &[&recovery]);
+    assert!((largest - 1..=largest).contains(&widest.text().len()));
+    atomos_register::act::read(widest.text().as_bytes()).expect("the act reads back");
+    let refused = kept
+        .offer(widest, NOW, &Limits::default())
+        .expect_err("an entry past the log's");
+    let said = atomos_error::said(&refused);
+    assert!(
+        matches!(
+            &refused,
+            Error::Unloggable {
+                why: atomos_register::entry::Error::Large { size },
+            } if *size > largest
+        ),
+        "{said}"
+    );
+    assert!(
+        said.starts_with(
+            "the act's entry would be longer than the register's log holds, and is not logged: \
+             the entry is "
+        ),
+        "{said}"
+    );
+    assert!(
+        said.ends_with(&format!(" bytes, and an entry is at most {largest}")),
+        "{said}"
+    );
+    assert_eq!(kept.read().checkpoint.size, 4);
+    // Eight names fewer, its entry within the log's: logged.
+    kept.offer(
+        signed(wide(id, &ben, names - 8, last.as_deref()), &[&recovery]),
+        NOW,
+        &Limits::default(),
+    )
+    .expect("logged");
+    assert_eq!(kept.read().checkpoint.size, 5);
 }
 
 #[test]
@@ -665,7 +796,7 @@ fn an_admission_made_against_a_checkpoint_the_register_never_certified_is_refuse
         let Body::Admission(written) = &kept.read().entries
             [usize::try_from(logged.index).expect("small")]
         .act
-        .act
+        .act()
         .body
         else {
             panic!("{name}: an admission");

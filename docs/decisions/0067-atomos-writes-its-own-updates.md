@@ -29,7 +29,8 @@ to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
 manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
 reader, the project's side verified first too); roadmap M9.105 (2026-12-30:
 every image's system sorted by one key, and the writer's new version asked
-to rank first)
+to rank first); roadmap M9.109 (2026-12-31: the manifest a statement of the
+one form, `atomos-update/manifest`, its bounds the form's)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -396,6 +397,25 @@ to rank first)
 > amendment, named before `atomos` in the alphabet, is so refused every
 > newer version, and is installed anew: no compatibility before 1.0.
 >
+> **Amended 2026-12-31** (block onestatement, roadmap M9.109; decision
+> 0349 as amended that day): **the manifest is a statement of the one
+> form**, `atomos-statement`, in the namespace `atomos-update/manifest`
+> -- its first two lines the form's name and that namespace, its fields
+> as before, and its signature made in that namespace
+> (`ssh-keygen -Y sign -n atomos-update/manifest`). Its bounds are the
+> form's: at most 65,535 bytes with its signatures and at most 8
+> signatures, held where the signatures are held apart by their mark
+> alone (`atomos_statement::separated`), before any signature is checked;
+> they replace the 64 KiB and the 4 KiB of signatures below. Verified,
+> then read, as below: the lines a signature held over are read by the
+> form's reader (`Statement::read`) and then by the manifest's. No
+> compatibility (decision 0082): a manifest of the former form is
+> refused; a machine takes a version only from a publisher of this form.
+> A machine whose running image was built before this amendment has a
+> writer that reads only the former form (`atomos-update` first): it
+> refuses every manifest published after it, and is installed anew, not
+> updated.
+
 > **Amended 2026-12-27** (verifybeforeparse; the coordinator's ruling R3
 > of coretech-r30, REQ-SIGN-215): **the manifest is verified, then
 > read.** The writer reads it whole, at most 64 KiB, and holds its lines

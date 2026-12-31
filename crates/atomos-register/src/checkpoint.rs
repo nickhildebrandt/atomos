@@ -6,11 +6,10 @@
 //! runs over a checkpoint anyone brings it, before any signature is
 //! checked: strict, bounded, and written back as it was read.
 
+use atomos_brake::kept::{NAME, is_name};
 use atomos_ledger::checkpoint::{self, Checkpoint};
 use atomos_ledger::key::Verifier;
 use atomos_ledger::note::{self, Note};
-
-use crate::act::is_name;
 
 /// The most bytes of a register's checkpoint a reader takes: its three
 /// lines and the signatures of its writer and acceptors.
@@ -75,7 +74,7 @@ pub fn read(text: &str) -> Result<Read, Error> {
     let project = checkpoint
         .origin
         .strip_prefix(PREFIX)
-        .filter(|project| is_name(project))
+        .filter(|project| is_name(project, NAME))
         .ok_or_else(|| Error::Origin {
             origin: checkpoint.origin.clone(),
         })?

@@ -10,8 +10,9 @@
 //! its own.
 //!
 //! - [`identity`]: the subjects and their identity ids.
-//! - [`act`]: an act, its signatures in its kind's namespace, and its
-//!   strict reader.
+//! - [`act`]: an act, a statement of the one form (`atomos-statement`) in
+//!   its kind's namespace, and its signatures, read by the form's one
+//!   reader within its one pair of bounds.
 //! - [`standing`]: what the register says now, and the one rule of who
 //!   signs what, which the writer and every acceptor run before an entry is
 //!   logged -- over the register alone, reading no clock -- and which a

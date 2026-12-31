@@ -589,7 +589,8 @@ fn an_unsigned_manifest_is_refused_and_nothing_is_written() {
             Update::of(NEWER, &machine.key)
                 .manifest
                 .statement()
-                .into_bytes(),
+                .expect("a statement")
+                .bytes(),
         );
         Handing::of(served)
     });

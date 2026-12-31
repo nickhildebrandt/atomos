@@ -33,7 +33,9 @@ renewal beyond its days each one holder's of `full`);
 [0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
 (2026-12-28: item 4, the acceptor on the site's router; item 12, a
 declaration against a continued line, and two declarations; item 13, the
-owner's answer where the majority is lost for good) · **Research:** the coordination's study reports
+owner's answer where the majority is lost for good); block onestatement,
+2026-12-31 (item 1: an act is a statement of the one form, the project
+ledger's decision as amended that day, roadmap M9.109) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
 record)
@@ -174,6 +176,17 @@ project, kind, subject and a unique id, and has bounded sizes. Persons'
 names and mail are never in it. It replaces the approval list (roadmap
 M18.8), the device directory's decisions (Q-486) and the administrator
 list's grants (Q-491); Identity shows it.
+
+> **Amended 2026-12-31** (block onestatement, roadmap M9.109): an act is
+> a statement of the one form every signed text of atomos keeps
+> ([decision 0349](0349-the-project-ledger.md) as amended that day): its
+> namespace `atomos-register/<kind>` is its second line and the namespace
+> of its signatures, in place of `atomos-register-<kind>` and a `kind`
+> line; it names its project, unique id and subject in its fields; its
+> bounds are the form's, 65,535 bytes and 8 signatures, held before any
+> signature is checked; and every name it carries follows the one grammar
+> of names (`atomos_brake::kept::is_name`), so that the register takes no
+> name `validate` refuses. No compatibility (decision 0082).
 
 > **Amended 2026-12-25** (the coordinator's rulings on the review of the
 > block register, its findings 2 and 3): two acts more. **The recovery

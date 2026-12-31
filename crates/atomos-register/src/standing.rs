@@ -53,10 +53,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_statement::Unverified;
 use atomos_vault::administrator::rights::{Grants, Place, Right, Scope};
-use atomos_vault::administrator::{Day, PublicKey, Schemed};
+use atomos_vault::administrator::{Day, PublicKey};
 
-use crate::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed, namespace};
+use crate::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed};
 use crate::identity::{Id, Subject};
 
 /// Where a subject or an administrator's key stands.
@@ -495,7 +496,7 @@ impl Register {
     /// the act does not apply to, an admission whose id is not its
     /// identity's, or signers the act does not take.
     pub fn judge(&self, signed: &Signed) -> Result<Signers, Refusal> {
-        let act = &signed.act;
+        let act = signed.act();
         if act.project != self.project {
             return Err(Refusal::Project {
                 found: act.project.clone(),
@@ -599,7 +600,7 @@ impl Register {
     /// reader replaying a register it read whole does again, without
     /// judging it a second time ([`crate::kept::Replay`]).
     pub(crate) fn enact(&mut self, signed: &Signed) {
-        let act = &signed.act;
+        let act = signed.act();
         self.acts.insert(act.id);
         let standing = match act.kind {
             Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
@@ -758,9 +759,19 @@ impl Register {
     /// Who signed `signed`, each signature held over the act in its
     /// namespace.
     fn eyes<'a>(&'a self, signed: &Signed) -> Result<Eyes<'a>, Refusal> {
-        let act = &signed.act;
-        let namespace = namespace(&act.kind);
-        let statement = act.statement();
+        let act = signed.act();
+        // Each signature checked over the act's statement in its namespace,
+        // a key signing twice refused: the form's one check.
+        let keys = signed
+            .statement()
+            .signers()
+            .map_err(|refused| match refused {
+                Unverified::Signature { fingerprint, .. } => Refusal::Forged {
+                    fingerprint,
+                    namespace: signed.statement().statement().namespace().to_string(),
+                },
+                Unverified::Twice { fingerprint, .. } => Refusal::Twice { fingerprint },
+            })?;
         let owner = match &act.body {
             Body::Bare => self
                 .subjects
@@ -779,21 +790,8 @@ impl Register {
             founder: false,
             actor: None,
         };
-        let mut seen: Vec<&PublicKey> = Vec::new();
-        for schemed in &signed.signatures {
-            let Schemed::Ed25519(signature) = schemed;
-            let key = signature.signer();
+        for key in &keys {
             let fingerprint = key.fingerprint();
-            if signature.verify(&namespace, statement.as_bytes()).is_err() {
-                return Err(Refusal::Forged {
-                    fingerprint,
-                    namespace,
-                });
-            }
-            if seen.contains(&key) {
-                return Err(Refusal::Twice { fingerprint });
-            }
-            seen.push(key);
             // An owner who is also an administrator is both eyes.
             let owns = owner == Some(key);
             eyes.owner |= owns;
