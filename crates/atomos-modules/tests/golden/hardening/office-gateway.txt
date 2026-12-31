@@ -64,7 +64,7 @@ OOMScoreAdjust=-999
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-zfs-arc
+ExecStart=/usr/sbin/apparmor_parser --replace --skip-cache -- /etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-pcrphase-pools /etc/apparmor.d/atomos-zfs-arc
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit loads the enforced services' AppArmor profiles into the kernel's policy, root's alone to write with CAP_MAC_ADMIN, before the services start under them.
@@ -72,7 +72,7 @@ User=root
 Group=root
 PrivatePIDs=yes
 ReadWritePaths=/sys/kernel/security/apparmor
-ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/abi/4.0
+ReadOnlyPaths=/etc/apparmor.d/atomos-device-vault-kept /etc/apparmor.d/atomos-device-vault-record /etc/apparmor.d/atomos-pcrphase-pools /etc/apparmor.d/atomos-zfs-arc /etc/apparmor.d/abi/4.0
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).

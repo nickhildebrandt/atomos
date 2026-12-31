@@ -12,8 +12,12 @@
 //!   names, and the device vault in `KEPT-IN` where the machine keeps one
 //!   -- as its unit starts it, the layout a person types the passphrase in
 //!   before the command where it asks one;
-//! - `atomos-keyring [--keyboard=LAYOUT] early WAY`: the early unit
-//!   (Q-399);
+//! - `atomos-keyring [--keyboard=LAYOUT] early WAY [without-early-key]`:
+//!   the early unit (Q-399; roadmap M4.60), without the early key where
+//!   no dataset is its;
+//! - `atomos-keyring shut`: whether the vault's seal is shut, what the
+//!   claim `vault:seal_shut/tpm` runs once its moment is over (roadmap
+//!   M4.60);
 //! - `atomos-keyring keep ENTRY FILE`: what a unit runs to hand a file over
 //!   (decision 0033);
 //! - `atomos-keyring opened`: what `atomos-vault-opened.service` runs;
@@ -75,6 +79,7 @@ static ROOT: Command = Command {
         &PASSPHRASE,
         &HYPERVISOR,
         &EARLY,
+        &SHUT,
         &KEEP,
         &OPENED,
         &KEPT_ASKED,
@@ -124,19 +129,57 @@ pub static HYPERVISOR: Command = Command {
     )
 };
 
-/// `early WAY`.
+/// `early WAY [without-early-key]`.
 pub static EARLY: Command = Command {
-    description: "Opens the vault the way the vault opens, derives the early key from the \
-                  unlock key that opened it, and gives it to the unit that loads it into the \
-                  device vault's and the journal's datasets (Q-399). Ends with the declared \
-                  status where the machine's measured state changed.",
-    operands: &[Operand::new(
-        Argument::choice::<Way>("WAY"),
-        Arity::One,
-        "how the vault is opened: tpm, passphrase or hypervisor",
-    )],
+    description: "Opens the vault the way the vault opens -- where the TPM opens it, before \
+                  any pool is read, the one unit that opens the seal (roadmap M4.60) --, \
+                  derives the early key from the unlock key that opened it, and gives it to \
+                  the unit that loads it into the device vault's and the journal's datasets \
+                  (Q-399), and the unlock key to the keyring; with without-early-key, the \
+                  unlock key alone. Ends with the declared status where the machine's \
+                  measured state changed.",
+    operands: &[
+        Operand::new(
+            Argument::choice::<Way>("WAY"),
+            Arity::One,
+            "how the vault is opened: tpm, passphrase or hypervisor",
+        ),
+        Operand::new(
+            Argument::choice::<Keyless>("EARLY-KEY"),
+            Arity::Optional,
+            "without-early-key where no dataset is the early key's",
+        ),
+    ],
     exits: &EXITS,
     ..Command::named("early", "Give the first pool's early key")
+};
+
+/// The word after the early unit's way that leaves the early key out
+/// ([`atomos_vault::WITHOUT_EARLY_KEY`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Keyless {
+    /// `without-early-key`: no dataset is the early key's.
+    WithoutEarlyKey,
+}
+
+/// Its one word.
+impl Choice for Keyless {
+    const NAMES: &'static [&'static [&'static str]] = &[&[atomos_vault::WITHOUT_EARLY_KEY]];
+    const VALUES: &'static [Self] = &[Self::WithoutEarlyKey];
+}
+
+/// `shut` ([`atomos_vault::SEAL_SHUT`]).
+pub static SHUT: Command = Command {
+    description: "Asks the TPM to open the vault's seal, as the early unit asks it, and ends \
+                  well only where the TPM refuses it for its policy: the seal is shut. Fails \
+                  where it opened, which is an alarm, or could not be asked. The claim \
+                  vault:seal_shut/tpm runs it once the moment the seal opens in is over \
+                  (roadmap M4.60).",
+    exits: &[&SUCCESS, &FAILURE, &USAGE],
+    ..Command::named(
+        atomos_vault::SEAL_SHUT,
+        "Say whether the vault's seal is shut",
+    )
 };
 
 /// `keep ENTRY FILE`.
@@ -217,11 +260,16 @@ pub enum Role {
         /// The device vault's directory.
         kept_in: Option<PathBuf>,
     },
-    /// The early unit, the vault opened `way`.
+    /// The early unit, the vault opened `way`, deriving the early key
+    /// where `early_key`.
     Early {
         /// How the vault is opened.
         way: Way,
+        /// Whether the early key is derived and given.
+        early_key: bool,
     },
+    /// Whether the vault's seal is shut.
+    Shut,
     /// A file handed over to keep.
     Keep {
         /// The entry it is kept as.
@@ -257,7 +305,10 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
     } else if std::ptr::eq(command, &raw const EARLY) {
         Some(Role::Early {
             way: invocation.operand::<Way>(0).ok()?.into_iter().next()?,
+            early_key: invocation.operand::<Keyless>(1).ok()?.is_empty(),
         })
+    } else if std::ptr::eq(command, &raw const SHUT) {
+        Some(Role::Shut)
     } else if std::ptr::eq(command, &raw const OPENED) {
         Some(Role::Opened)
     } else if std::ptr::eq(command, &raw const KEPT_ASKED) {
@@ -301,16 +352,18 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- each way with and
-    /// without the runtime vault, the early unit by each way, and a file
-    /// handed over. Oracle: specification (decision 0031's ways, decision
-    /// 0033's `keep`, Q-399's early unit).
+    /// without the runtime vault, the early unit by each way, with and
+    /// without the early key, whether the seal is shut, and a file handed
+    /// over. Oracle: specification (decision 0031's ways, decision 0033's
+    /// `keep`, Q-399's early unit, roadmap M4.60's `shut` and
+    /// `without-early-key`, as the unit builder writes them).
     #[test]
     fn every_command_is_reached_with_its_operands() {
         let hold = |way, kept_in: Option<&str>| Role::Hold {
             way,
             kept_in: kept_in.map(PathBuf::from),
         };
-        let cases: [(&[&str], Role); 10] = [
+        let cases: [(&[&str], Role); 12] = [
             (&["tpm"], hold(Way::Tpm, None)),
             (&["passphrase"], hold(Way::Passphrase, None)),
             (
@@ -321,13 +374,28 @@ mod tests {
                 &["tpm", "/var/lib/atomos-keyring/vault"],
                 hold(Way::Tpm, Some("/var/lib/atomos-keyring/vault")),
             ),
-            (&["early", "tpm"], Role::Early { way: Way::Tpm }),
+            (
+                &["early", "tpm"],
+                Role::Early {
+                    way: Way::Tpm,
+                    early_key: true,
+                },
+            ),
+            (
+                &["early", "tpm", "without-early-key"],
+                Role::Early {
+                    way: Way::Tpm,
+                    early_key: false,
+                },
+            ),
             (
                 &["--keyboard", "de", "early", "passphrase"],
                 Role::Early {
                     way: Way::Passphrase,
+                    early_key: true,
                 },
             ),
+            (&["shut"], Role::Shut),
             (
                 &["--keyboard=de", "passphrase"],
                 hold(Way::Passphrase, None),
@@ -365,13 +433,15 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- no command, a way of
-    /// no word, a word more after the device vault, `keep` and `early`
-    /// short of an operand, and a way of no word to the early unit.
+    /// no word, a word more after the device vault and after `shut`,
+    /// `keep` and `early` short of an operand, a way of no word to the
+    /// early unit, and a word after its way that is not
+    /// `without-early-key`.
     /// Oracle: specification (GNU's refusals, as `atomos-arguments` words
     /// them: a unit's wrong line is refused, never read as a way).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 6] = [
+        let cases: [(&[&str], &str); 9] = [
             (&[], "missing command"),
             (&["pin"], "unknown command 'pin'"),
             (
@@ -385,6 +455,16 @@ mod tests {
                 "invalid argument 'pin' for 'WAY'\nValid arguments are:\n  - 'tpm'\n  - \
                  'passphrase'\n  - 'hypervisor'",
             ),
+            (
+                &["early", "tpm", "with-it"],
+                "invalid argument 'with-it' for 'EARLY-KEY'\nValid arguments are:\n  - \
+                 'without-early-key'",
+            ),
+            (
+                &["early", "tpm", "without-early-key", "again"],
+                "extra operand 'again'",
+            ),
+            (&["shut", "tpm"], "extra operand 'tpm'"),
         ];
         for (words, why) in cases {
             let refused = played(words).err();

@@ -391,6 +391,13 @@ pub fn approval(approved: &[u8; 32], reference: &[u8]) -> [u8; 32] {
 /// `enter-initrd` nor `leave-initrd` is on it (decision 0065).
 pub const READY_PATH: [&str; 2] = ["sysinit", "ready"];
 
+/// [`READY_PATH`] on a machine whose barrier measures the phase word
+/// `atomos-pools` into PCR 11 before any pool is read -- one that keeps its
+/// device vault on a pool (decision 0065 as amended 2026-12-29, roadmap
+/// M4.60): that word heads the path, before `sysinit` (decision 0065 as
+/// amended 2026-12-30, laid by whichever of the two landed second).
+pub const POOLS_READY_PATH: [&str; 3] = ["atomos-pools", "sysinit", "ready"];
+
 /// A phase of the boot a `.pcrsig` signs PCR 11 for, each by a PCR policy
 /// key of its own, so that what is sealed under the one key's policy opens
 /// in its phase alone and never in the other's (decision 0065).

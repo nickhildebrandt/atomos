@@ -92,8 +92,9 @@ const BARRIER: &str = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10
 
 #[test]
 fn the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid() {
-    // Decision 0258 as amended 2026-12-23: the keyring opens the seal
-    // itself, so the TPM's way plans what every way plans -- the libraries,
+    // Decision 0258 as amended 2026-12-29: the early unit opens the seal
+    // and the keyring takes the key from it, so the TPM's way plans what
+    // every way plans -- the libraries,
     // the TPM's stack among them for every way, and the units -- and no
     // step that seals or runs a tool of the TPM's.
     let (asked, steps) = asked_and_steps(&common::on(TPM.0, TPM.1));
@@ -125,8 +126,9 @@ fn the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid() {
 
 #[test]
 fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone() {
-    // Decision 0258 as amended 2026-12-23: the keyring opens the seal from
-    // the ESP itself, through the TPM in its role, before sysinit.target --
+    // Decision 0258 as amended 2026-12-29: the keyring takes the unlock key
+    // the early unit opened from the seal; it keeps the TPM in its role, to
+    // say the cause where it was handed nothing, before sysinit.target --
     // the moment the image's signed policy opens it -- and after every unit
     // of systemd's that measures into a PCR before then; ordered before
     // nothing the network is up by, and a vault that does not open halts
@@ -142,8 +144,11 @@ fn the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone
         // And after systemd's tmpfiles, which make the bus's directory its
         // `/run` binds (decision 0327 as amended 2026-12-28).
         "\nAfter=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service\n",
-        "\nWants=systemd-tmpfiles-setup.service\n",
+         systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
+         atomos-early-unlock.service\n",
+        // The early unit, which opens the seal and hands it the unlock key
+        // (REQ-VAULT-117, roadmap M4.60).
+        "\nWants=systemd-tmpfiles-setup.service atomos-early-unlock.service\n",
         "\nDevicePolicy=closed\n",
         "\nDeviceAllow=/dev/tpmrm0 rw\n",
         "\nSupplementaryGroups=tss\n",
@@ -176,4 +181,155 @@ fn the_barrier_is_one_file_of_one_writer_where_the_host_key_is_sealed_too() {
         assert!(image.exists(unit), "{unit}");
     }
     assert!(image.exists("/etc/systemd/system/atomos-ssh-host-key-seal.service"));
+}
+
+/// A machine whose vault its TPM opens and whose first pool is encrypted:
+/// the early key opens its journal's and the device vault's datasets.
+fn tpm_pooled(encrypted: bool) -> String {
+    format!(
+        "{}pools:\n  - name: data\n    disks: 1\n{}    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+        TPM.1,
+        if encrypted {
+            "    encrypted: true\n"
+        } else {
+            ""
+        }
+    )
+}
+
+/// The units `unit` of `image` names in every line of `directive`.
+fn units_named_in(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    unit: &str,
+    directive: &str,
+) -> Vec<String> {
+    let prefix = format!("{directive}=");
+    text(image, &format!("/etc/systemd/system/{unit}"))
+        .lines()
+        .filter_map(|line| line.strip_prefix(&prefix))
+        .flat_map(str::split_whitespace)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether systemd starts `first` before `then`: `then` after it, or it
+/// before `then`, and `then` failing where `first` fails where `needed`.
+fn starts_before(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    (first, then): (&str, &str),
+    needed: bool,
+) -> bool {
+    let ordered = units_named_in(image, then, "After")
+        .iter()
+        .any(|unit| unit == first)
+        || units_named_in(image, first, "Before")
+            .iter()
+            .any(|unit| unit == then);
+    let requires = units_named_in(image, then, "Requires")
+        .iter()
+        .any(|unit| unit == first)
+        || units_named_in(image, then, "BindsTo")
+            .iter()
+            .any(|unit| unit == first);
+    ordered && (requires || !needed)
+}
+
+/// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the start's
+/// order where the TPM opens the vault: the early unit opens the unlock key
+/// from the seal on the ESP; the barrier measures `atomos-pools`, which
+/// closes the seal; only then is a pool created or imported, by the identity
+/// the ESP holds; then the early key loaded and the early datasets mounted;
+/// and the keyring, which takes the unlock key the early unit hands it,
+/// after them -- each step failing where the one before it fails, and
+/// nothing of a pool ordered before the seal is opened. Technique: state
+/// transition -- the start's units as the states, systemd's ordering and
+/// requirement lines as the transitions -- over an encrypted and a plain
+/// pool. Oracle: systemd.unit(5): `After=`/`Before=` order a start,
+/// `Requires=`/`BindsTo=` fail it with what it needs.
+#[test]
+fn the_tpm_s_seal_is_opened_and_closed_before_a_pool_is_read_and_the_key_loaded_after() {
+    const EARLY: &str = "atomos-early-unlock.service";
+    const PHASE: &str = "atomos-pcrphase-pools.service";
+    const CREATE: &str = "atomos-pool-create-data.service";
+    const IMPORT: &str = "atomos-pool-import-data.service";
+    const KEY: &str = "atomos-early-key.service";
+    const KEYRING_UNIT: &str = "atomos-keyring.service";
+    const DEVICE_VAULT: &str = "var-lib-atomos\\x2dkeyring-vault.mount";
+    let image = common::build_on(TPM.0, &tpm_pooled(true), &Recording::default());
+    for (step, needed) in [
+        ((EARLY, PHASE), false),
+        ((PHASE, CREATE), true),
+        ((PHASE, IMPORT), true),
+        ((CREATE, IMPORT), true),
+        ((IMPORT, KEY), true),
+        ((EARLY, KEY), true),
+    ] {
+        assert!(starts_before(&image, step, needed), "{step:?}");
+    }
+    // The early datasets mounted with the early key, and the keyring after
+    // the device vault's.
+    let mounts: Vec<String> = image
+        .placed_units()
+        .keys()
+        .filter(|path| {
+            std::path::Path::new(path)
+                .extension()
+                .is_some_and(|extension| extension == "mount")
+        })
+        .filter_map(|path| path.rsplit('/').next())
+        .map(str::to_owned)
+        .filter(|mount| {
+            units_named_in(&image, mount, "Requires")
+                .iter()
+                .any(|unit| unit == KEY)
+        })
+        .collect();
+    assert!(!mounts.is_empty(), "the early datasets' mounts");
+    for mount in &mounts {
+        assert!(starts_before(&image, (KEY, mount), true), "{mount}");
+    }
+    assert!(mounts.contains(&DEVICE_VAULT.to_owned()), "{mounts:?}");
+    assert!(starts_before(&image, (DEVICE_VAULT, KEYRING_UNIT), false));
+    // The keyring takes the unlock key the early unit holds for it, which
+    // ends with it.
+    assert!(
+        units_named_in(&image, EARLY, "BindsTo").contains(&KEYRING_UNIT.to_owned()),
+        "the early unit bound to the keyring"
+    );
+    // Nothing of a pool before the seal is opened: the early unit is after
+    // no pool's unit, and requires none.
+    for directive in ["After", "Requires", "Wants"] {
+        assert!(
+            !units_named_in(&image, EARLY, directive)
+                .iter()
+                .any(|unit| unit.starts_with("atomos-pool-")),
+            "{directive}"
+        );
+    }
+    // A plain pool: the seal opened and closed before it all the same, no
+    // early key.
+    let plain = common::build_on(TPM.0, &tpm_pooled(false), &Recording::default());
+    for step in [(EARLY, PHASE), (PHASE, CREATE), (PHASE, IMPORT)] {
+        assert!(starts_before(&plain, step, step.0 != EARLY), "{step:?}");
+    }
+    assert!(!plain.exists(&format!("/etc/systemd/system/{KEY}")));
+    // Pulled in by the keyring, which takes what it hands on, there being
+    // no early key to want it.
+    assert!(
+        units_named_in(&plain, KEYRING_UNIT, "Wants").contains(&EARLY.to_owned()),
+        "the keyring wants the early unit"
+    );
+    assert!(starts_before(&plain, (EARLY, KEYRING_UNIT), false));
+    // A person's passphrase: the barrier before the pools too, the early unit
+    // after the pool it needs, as nothing of the vault is sealed to the
+    // moment.
+    let typed = common::build_on(
+        TPM.0,
+        &tpm_pooled(true).replace("unlock: tpm", "unlock: passphrase"),
+        &Recording::default(),
+    );
+    for step in [(PHASE, IMPORT), (IMPORT, EARLY), (EARLY, KEY)] {
+        assert!(starts_before(&typed, step, true), "{step:?}");
+    }
 }
