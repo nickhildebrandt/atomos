@@ -2951,6 +2951,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-ingress-definition",
  "atomos-journal",
  "atomos-lease-names-definition",
