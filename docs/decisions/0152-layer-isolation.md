@@ -231,8 +231,8 @@ third of its pace beside a busy workload at equal shares and all of it at
    205,357,056 bytes and holds 358 tasks, a pod 89) --; and
    `pod-max-pids` a quarter of that, one at the least: two pods at their
    bounds at once leave the others half of it. *The tightest margin is an
-   estimate, named as one, until the platform's pods are measured on a
-   member (roadmap M5.288):* a database's pod -- PostgreSQL with 100
+   estimate, named as one, until a member's margin is measured with a
+   database cluster on it (roadmap M5.292):* a database's pod -- PostgreSQL with 100
    connections, about 150 tasks (the coordinator's estimate of
    2026-12-28) -- is more than the smallest member's pod bound of 89, a
    margin below one, and the 200 MiB its pods are given hold neither its

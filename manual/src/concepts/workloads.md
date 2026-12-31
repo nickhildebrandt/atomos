@@ -209,7 +209,9 @@ A pod past the most a machine runs is not started there: the scheduler
 places it on a member with room, and where no member has any it waits,
 `Pending`, and `kubectl describe pod` says `Too many pods`. `atomos
 validate` cannot refuse a project for it: a member's memory is known only
-on the machine, once it runs.
+on the machine, once it runs. It says instead, for each member on which
+something stands, from what size it holds it, and from what size twice
+(see [How a configuration is checked](how-a-configuration-is-checked.md)).
 
 When a pod reaches its bound, the kernel refuses it the next process or
 thread: the program sees `fork` or `clone` fail (`EAGAIN`, "Resource

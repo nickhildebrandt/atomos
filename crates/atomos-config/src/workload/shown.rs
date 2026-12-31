@@ -60,6 +60,19 @@ pub struct Shown {
     pub said: Vec<Said>,
     /// What their lines raise.
     pub findings: Vec<Warning>,
+    /// What each machine is asked for, which [`sizes`] says a member's
+    /// size by.
+    pub asked: Asked,
+}
+
+/// What the project asks of its machines' memory, as [`Shown`]'s lines
+/// sum it.
+#[derive(Debug, Default)]
+pub struct Asked {
+    /// What stands on each machine named, by its name.
+    pub placed: BTreeMap<String, crate::requirements::Standing>,
+    /// What the scheduler spreads over the machines that may run it.
+    pub spread: crate::requirements::Standing,
 }
 
 /// One line, of `subject`'s `aspect`.
@@ -153,9 +166,11 @@ pub fn of(
     }
     said.extend(super::objectives::said(&platform));
     said.extend(super::objectives::hours(project));
-    said.extend(memory(&platform));
+    let (memory_said, asked) = memory(&platform);
+    said.extend(memory_said);
     Ok(Shown {
         said,
+        asked,
         findings: findings::weighed(
             findings::raised(&platform)
                 .into_iter()
@@ -317,19 +332,25 @@ fn said_of<T: fmt::Display>(answer: &Answer<T>) -> String {
 /// most copies, what its load may ask (decision 0431). The project holds no
 /// record of a machine's hardware -- an inventory is read where the machine
 /// is -- so the sum is printed for a person to compare, not compared.
-fn memory(platform: &Platform<'_>) -> Vec<Said> {
+fn memory(platform: &Platform<'_>) -> (Vec<Said>, Asked) {
     let mut placed: BTreeMap<String, (u64, Vec<String>)> = BTreeMap::new();
     let mut spread = (0_u64, Vec::new());
-    let mut add = |placement: &Placement, name: &str, bytes: u64| {
+    let mut asked = Asked::default();
+    let mut add = |placement: &Placement, name: &str, bytes: u64, tasks: u64| {
         if let Some(machines) = placement.machines() {
             for machine in machines {
                 let (sum, names) = placed.entry(machine.clone()).or_default();
                 *sum = sum.saturating_add(bytes);
                 names.push(name.to_owned());
+                let standing = asked.placed.entry(machine.clone()).or_default();
+                standing.memory = standing.memory.saturating_add(bytes);
+                standing.tasks = standing.tasks.max(tasks);
             }
         } else {
             spread.0 = spread.0.saturating_add(bytes);
             spread.1.push(name.to_owned());
+            asked.spread.memory = asked.spread.memory.saturating_add(bytes);
+            asked.spread.tasks = asked.spread.tasks.max(tasks);
         }
     };
     for cluster in &platform.database_clusters {
@@ -338,6 +359,7 @@ fn memory(platform: &Platform<'_>) -> Vec<Said> {
                 &cluster.placement,
                 &cluster.declared.name.value,
                 memory.value.bytes(),
+                crate::requirements::DATABASE_POD_TASKS,
             );
         }
     }
@@ -347,6 +369,7 @@ fn memory(platform: &Platform<'_>) -> Vec<Said> {
                 &store.placement,
                 &store.declared.name.value,
                 memory.value.bytes(),
+                0,
             );
         }
     }
@@ -357,6 +380,7 @@ fn memory(platform: &Platform<'_>) -> Vec<Said> {
                 &running.declaration.placement,
                 &workload.name.value,
                 memory.value.bytes().saturating_mul(u64::from(most)),
+                0,
             );
         }
     }
@@ -393,5 +417,52 @@ fn memory(platform: &Platform<'_>) -> Vec<Said> {
             None,
         ));
     }
-    said
+    (said, asked)
+}
+
+/// For each member of a site's cluster on which something stands -- what
+/// is placed on it, and its part of what the scheduler spreads over the
+/// members -- the least size of a machine that holds it, and the least
+/// that holds it twice ([`crate::requirements::member_holding`], roadmap
+/// M5.288): one line each, a size a person can buy by, said as estimated
+/// until a member's margin is measured with a database cluster on it
+/// (roadmap M5.292); the reckoning is the manual's
+/// (`how-a-configuration-is-checked`). `members` are the
+/// members' names with their machines' configurations.
+#[must_use]
+pub fn sizes(asked: &Asked, members: &[(&str, &crate::schema::Config)]) -> Vec<Said> {
+    let count = u64::try_from(members.len()).unwrap_or(u64::MAX).max(1);
+    let size = |bytes: Option<u64>| {
+        bytes.map_or_else(
+            || "more than 1 TiB".to_owned(),
+            |bytes| match bytes >> 30 {
+                1024 => "1 TiB".to_owned(),
+                gibibytes => format!("{gibibytes} GiB"),
+            },
+        )
+    };
+    members
+        .iter()
+        .filter_map(|(name, config)| {
+            let placed = asked.placed.get(*name).copied().unwrap_or_default();
+            let standing = crate::requirements::Standing {
+                memory: placed
+                    .memory
+                    .saturating_add(asked.spread.memory.div_ceil(count)),
+                tasks: placed.tasks.max(asked.spread.tasks),
+            };
+            (standing != crate::requirements::Standing::default()).then(|| {
+                line(
+                    &format!("machine {name}"),
+                    "size",
+                    format!(
+                        "holds what stands on it from {}; comfortable from {} (estimated)",
+                        size(crate::requirements::member_holding(config, standing, 1)),
+                        size(crate::requirements::member_holding(config, standing, 2)),
+                    ),
+                    None,
+                )
+            })
+        })
+        .collect()
 }
