@@ -34,7 +34,9 @@
 //! is refused before anything is selected, never taken for every crate.
 //! The affected stage's tests job ([`crate::test_steps`]) and the first answer
 //! ([`crate::first_answer`]) ask the one selection, [`selected`], and so
-//! read a change alike: a file moved at its old path as at its new.
+//! read a change alike: a file moved at its old path as at its new. The
+//! counts stage ([`crate::counts`]), which reads the change itself, asks
+//! the same selection of it ([`reaching`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
@@ -469,10 +471,32 @@ pub fn selected(root: &Path, base: &str) -> Result<(Selection, Vec<String>), Err
 /// As [`selected`]'s.
 fn of(root: &Path, base: &str, cargo: &Program) -> Result<(Selection, Vec<String>), Error> {
     let paths = repository::changed(root, base)?;
+    Ok((among(root, &paths, cargo)?, paths))
+}
+
+/// The crates the paths `changed` of the repository at `root` reach, as
+/// [`selected`] selects them: the selection of a change its caller has
+/// read already -- the counts stage's, which reads the change for its own
+/// words too ([`crate::counts`]).
+///
+/// # Errors
+///
+/// As [`selected`]'s, but for the base.
+pub fn reaching(root: &Path, changed: &[String]) -> Result<Selection, Error> {
+    among(root, changed, &Program::cargo())
+}
+
+/// The crates `paths` reach among the workspace's at `root`, said by
+/// `cargo`, by what their sources read ([`reached`]).
+///
+/// # Errors
+///
+/// As [`selected`]'s, but for the base.
+fn among(root: &Path, paths: &[String], cargo: &Program) -> Result<Selection, Error> {
     let members = members(root, cargo)?;
     let files = repository::working(root, &["crates/"])?;
     let reads = unrooted(reads(files.under(&[""]), &members)?)?;
-    Ok((reached(&paths, &members, &reads), paths))
+    Ok(reached(paths, &members, &reads))
 }
 
 /// The reads of [`reads`]' answer `read`, where no place of a crate names
