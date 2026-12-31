@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/mod.rs`; its option reader's crate
 //! renamed, its items documented and the helpers the builtins' tests share
 //! added.
@@ -278,7 +278,7 @@ mod tests {
             // Only the Shell's own thread, this one, takes changes from
             // the kernel; one it has not taken yet stays to be waited for.
             let known = self.shell.parser().job_get_from_pid(pid).is_none_or(|job| {
-                job.processes()
+                job.processes
                     .iter()
                     .filter(|process| process.pid() == Some(pid))
                     .all(seen)
@@ -361,9 +361,9 @@ mod tests {
             WString::from_str(command),
         );
         let mut process = Process::new();
-        process.set_argv(vec![L!("sh").to_owned()]);
+        process.argv = vec![L!("sh").to_owned()];
         process.set_pid(Pid::new(pid));
-        *job.processes_mut() = vec![process].into_boxed_slice();
+        job.processes = vec![process].into_boxed_slice();
         job.group = Some(group);
         job.mark_constructed();
         let job = Rc::new(job);

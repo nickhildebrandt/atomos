@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/builtins/disown.rs`; the builtin's name read by a
 //! guard, its names by atomos's rules and its tests added.
 //!
@@ -32,7 +32,7 @@ fn disown_job(cmd: &wstr, streams: &mut IoStreams, job: &Job) {
         error_format!(
             "job %d ('%s') was stopped and has been signalled to continue.",
             job.job_id(),
-            job.command()
+            &job.command_str
         )
         .cmd(cmd)
         .finish(streams);

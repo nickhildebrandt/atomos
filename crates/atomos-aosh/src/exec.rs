@@ -1,16 +1,47 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-// Functions for executing a program.
-//
-// Some of the code in this file is based on code from the Glibc manual, though the changes
-// performed have been massive.
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/exec.rs`; the message catalogue's look-up and
-//! every other platform's branches cut.
+//! every other platform's branches cut; a process that fails to launch said
+//! by a type of its own, the standard streams flushed through the Shell's one
+//! helper, the replacement of the Shell by `exec` a function of its own, a
+//! block's internal process logged by an empty name where fish panicked, and
+//! its names, errors, documentation and tests by atomos's rules.
+//!
+//! Running a job: each of its processes started in turn -- an external
+//! command by `posix_spawn`, or by `fork` and `execve`, a builtin, a function
+//! or a block inside the Shell -- with the pipes between them and their
+//! redirections, the output of a builtin written by an internal process, and
+//! a command substitution's output read back.
+//!
+//! Some of the code in this file is based on code from the Glibc manual,
+//! though the changes performed have been massive.
+
+use std::ffi::CStr;
+use std::io::Read as _;
+use std::mem::MaybeUninit;
+use std::num::NonZeroU32;
+use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd};
+use std::slice;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock};
+
+use atomos_aosh_common::{ScopeGuard, exit_without_destructors, truncate_at_nul, write_loop};
+use atomos_aosh_widestring::{ToWString as _, bytes2wcstring, wcs2bytes, wcs2zstring};
+use libc::{
+    EXIT_FAILURE, EXIT_SUCCESS, SIGINT, SIGQUIT, STDERR_FILENO, STDIN_FILENO, STDOUT_FILENO,
+};
+use nix::{
+    errno::Errno,
+    fcntl::OFlag,
+    sys::stat,
+    unistd::{getpgrp, getpid},
+};
 
 use crate::builtins::{
     ErrorCode, STATUS_CMD_ERROR, STATUS_CMD_UNKNOWN, STATUS_NOT_EXECUTABLE, STATUS_READ_TOO_MUCH,
     builtin_run,
 };
+use crate::common::flush_standard_streams;
 use crate::env::{EnvMode, EnvSetMode, EnvStack, Environment as _, READ_BYTE_LIMIT, Statuses};
 use crate::env_dispatch::use_posix_spawn;
 use crate::fds::{
@@ -45,35 +76,11 @@ use crate::threads::{ThreadPool, is_forked_child};
 use crate::trace::trace_if_enabled_with_args;
 use crate::tty_handoff::TtyHandoff;
 use crate::wutil::{fish_wcstol, perror_nix};
-use atomos_aosh_common::{ScopeGuard, exit_without_destructors, truncate_at_nul, write_loop};
-use atomos_aosh_widestring::{ToWString as _, bytes2wcstring, wcs2bytes, wcs2zstring};
-use libc::{
-    EXIT_FAILURE, EXIT_SUCCESS, SIGINT, SIGQUIT, STDERR_FILENO, STDIN_FILENO, STDOUT_FILENO,
-};
-use nix::{
-    errno::Errno,
-    fcntl::OFlag,
-    sys::stat,
-    unistd::{getpgrp, getpid},
-};
-use std::sync::LazyLock;
-use std::{
-    ffi::CStr,
-    io::{Read as _, Write as _},
-    mem::MaybeUninit,
-    num::NonZeroU32,
-    os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd, RawFd},
-    slice,
-    sync::{
-        Arc,
-        atomic::{AtomicUsize, Ordering},
-    },
-};
 
 /// The singleton shared exec thread pool.
 /// This is used to write the output of internal processes (e.g. builtins)
 /// to their target fds.
-/// TODO: this IO could be multiplexed using FdMonitor.
+/// TODO: this IO could be multiplexed using `FdMonitor`.
 fn exec_thread_pool() -> &'static Arc<ThreadPool> {
     // Use an unbounded queue because otherwise we risk deadlock.
     static EXEC_THREAD_POOL: LazyLock<Arc<ThreadPool>> =
@@ -81,10 +88,15 @@ fn exec_thread_pool() -> &'static Arc<ThreadPool> {
     &EXEC_THREAD_POOL
 }
 
-/// Execute the processes specified by `j` in the parser \p.
+/// Execute the processes specified by `job` in the parser `parser`.
 /// On a true return, the job was successfully launched and the parser will take responsibility for
 /// cleaning it up. On a false return, the job could not be launched and the caller must clean it
 /// up.
+///
+/// # Panics
+///
+/// Where the job holds no process, or was marked constructed before: a job the parser makes
+/// holds one process at least, and is executed once.
 pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
     // If fish was invoked with -n or --no-execute, then no_exec will be set and we do nothing.
     if no_exec() {
@@ -92,34 +104,9 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
     }
 
     // Handle an exec call.
-    if job.processes()[0].is_exec() {
-        // If we are interactive, perhaps disallow exec if there are background jobs.
-        if !allow_exec_with_background_jobs(parser) {
-            for p in job.processes().iter() {
-                p.mark_aborted_before_launch();
-            }
-            return false;
-        }
-
-        // Apply foo=bar variable assignments
-        for assignment in &job.processes()[0].variable_assignments {
-            parser.set_var(
-                &assignment.variable_name,
-                ParserEnvSetMode::new(EnvMode::LOCAL_EXPORTED),
-                assignment.values.clone(),
-            );
-        }
-
-        internal_exec(parser.vars(), parser.is_repainting(), job, block_io);
-        // internal_exec only returns if it failed to set up redirections.
-        // In case of an successful exec, this code is not reached.
-        let status = if job.flags().negate { 0 } else { 1 };
-        parser.set_last_statuses(Statuses::just(status));
-
+    if job.processes[0].is_exec() {
+        exec_replacing_the_shell(parser, job, block_io);
         // A false return tells the caller to remove the job from the list.
-        for p in job.processes().iter() {
-            p.mark_aborted_before_launch();
-        }
         return false;
     }
 
@@ -146,8 +133,8 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
     let mut pipe_next_read: Option<OwnedFd> = None;
     let mut aborted_pipeline = false;
     let mut procs_launched = 0;
-    for i in 0..job.processes().len() {
-        let p = &job.processes()[i];
+    for i in 0..job.processes.len() {
+        let p = &job.processes[i];
         // proc_pipes is the pipes applied to this process. That is, it is the read end
         // containing the output of the previous process (if any), plus the write end that will
         // output to the next process (if any).
@@ -193,7 +180,10 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
 
         // Transfer tty?
         if p.leads_pgrp && job.group().wants_terminal() {
-            handoff.to_job_group(job.group.as_ref().unwrap());
+            let Some(group) = &job.group else {
+                panic!("a job's group, which wants_terminal read just now, is still there");
+            };
+            handoff.to_job_group(group);
         }
     }
     drop(pipe_next_read);
@@ -208,14 +198,14 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
 
     // Ok, at least one thing got launched.
     // Handle any deferred process.
-    if let Some(dp) = deferred_process {
-        if
-        // Some other process already aborted our pipeline.
-        aborted_pipeline
+    if let Some(deferred) = deferred_process
+        && (
+            // Some other process already aborted our pipeline.
+            aborted_pipeline
             // The deferred proc itself failed to launch.
             || exec_process_in_job(
                 parser,
-                &job.processes()[dp],
+                &job.processes[deferred],
                 job,
                 block_io.clone(),
                 deferred_pipes,
@@ -223,16 +213,16 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
                 true,
             )
             .is_err()
-        {
-            job.processes()[dp].mark_aborted_before_launch();
-        }
+        )
+    {
+        job.processes[deferred].mark_aborted_before_launch();
     }
 
     flogf!(
         exec_job_exec,
         "Executed job %d from command '%s'",
         job.job_id(),
-        job.command()
+        &job.command_str
     );
 
     job.mark_constructed();
@@ -261,14 +251,48 @@ pub fn exec_job(parser: &mut Parser, job: &Job, block_io: IoChain) -> bool {
     true
 }
 
-/// Evaluate a command.
+/// Runs a job whose first process is `exec`: the Shell replaced by the command, its variable
+/// assignments exported first. Where the person is warned of background jobs instead, or the
+/// redirections cannot be set up, the Shell stays, the job's processes are marked aborted and
+/// the status set.
+fn exec_replacing_the_shell(parser: &mut Parser, job: &Job, block_io: IoChain) {
+    // If we are interactive, perhaps disallow exec if there are background jobs.
+    if !allow_exec_with_background_jobs(parser) {
+        for p in &job.processes {
+            p.mark_aborted_before_launch();
+        }
+        return;
+    }
+
+    // Apply foo=bar variable assignments
+    for assignment in &job.processes[0].variable_assignments {
+        parser.set_var(
+            &assignment.variable_name,
+            ParserEnvSetMode::new(EnvMode::LOCAL_EXPORTED),
+            assignment.values.clone(),
+        );
+    }
+
+    internal_exec(parser.vars(), parser.is_repainting(), job, block_io);
+    // internal_exec only returns if it failed to set up redirections.
+    // In case of an successful exec, this code is not reached.
+    let status = i32::from(!job.flags().negate);
+    parser.set_last_statuses(Statuses::just(status));
+
+    for p in &job.processes {
+        p.mark_aborted_before_launch();
+    }
+}
+
+/// Evaluate the command `cmd` with `parser`, and where `outputs` is given, add its output to it,
+/// a line an element. `$status` is set by the command where `apply_exit_status` is true, and
+/// left as it was otherwise.
 ///
-/// \param cmd the command to execute
-/// \param parser the parser with which to execute code
-/// \param outputs if set, the list to insert output into.
-/// \param apply_exit_status if set, update $status within the parser, otherwise do not.
+/// # Errors
 ///
-/// Return a value appropriate for populating $status.
+/// The command's status where it is not 0, the value `$status` is set to: the status of the
+/// command's last job, `STATUS_CMD_ERROR` where no pipe could be made for its output, and
+/// `STATUS_READ_TOO_MUCH` where the output passed the limit of `fish_read_limit`.
 pub fn exec_subshell(
     cmd: &wstr,
     parser: &mut Parser,
@@ -287,10 +311,16 @@ pub fn exec_subshell(
     )
 }
 
-/// Like exec_subshell, but only returns expansion-breaking errors. That is, a zero return means
-/// "success" (even though the command may have failed), a non-zero return means that we should
-/// halt expansion. If the `pgid` is supplied, then any spawned external commands should join that
-/// pgroup.
+/// Like [`exec_subshell`], but only returns expansion-breaking errors. That is, a zero return
+/// means "success" (even though the command may have failed), a non-zero return means that we
+/// should halt expansion. If the `job_group` is supplied, then any spawned external commands
+/// should join that group's process group.
+///
+/// # Errors
+///
+/// A status that halts the expansion: `STATUS_CMD_ERROR` where no pipe could be made for the
+/// output, `STATUS_READ_TOO_MUCH` where the output passed its limit, and the status of a command
+/// that broke the expansion (a cancelled one) where it is not 0.
 pub fn exec_subshell_for_expand(
     cmd: &wstr,
     parser: &mut Parser,
@@ -311,17 +341,17 @@ pub fn exec_subshell_for_expand(
     if break_expand { ret } else { Ok(()) }
 }
 
-/// Number of calls to fork() or posix_spawn().
+/// Number of calls to `fork()` or `posix_spawn()`.
 static FORK_COUNT: AtomicUsize = AtomicUsize::new(0);
 
-/// A launch_result_t indicates when a process failed to launch, and therefore the rest of the
-/// pipeline should be aborted. This includes failed redirections, fd exhaustion, fork() failures,
-/// etc.
-type LaunchResult = Result<(), ()>;
+/// A process failed to launch, and therefore the rest of its pipeline is aborted: a failed
+/// redirection, the descriptors exhausted, a failed `fork()`, and the like.
+#[derive(Debug)]
+struct LaunchFailed;
 
-/// Given an error `err` returned from either posix_spawn or exec, Return a process exit code.
-fn exit_code_from_exec_error(err: Errno) -> libc::c_int {
-    match err {
+/// Given an error `error` returned from either `posix_spawn` or exec, Return a process exit code.
+fn exit_code_from_exec_error(error: Errno) -> libc::c_int {
+    match error {
         Errno::ENOENT | Errno::ENOTDIR => {
             // This indicates either the command was not found, or a file redirection was not found.
             // We do not use posix_spawn file redirections so this is always command-not-found.
@@ -339,8 +369,9 @@ fn exit_code_from_exec_error(err: Errno) -> libc::c_int {
 }
 
 /// This is a 'looks like text' check.
-/// Return true if either there is no NUL byte, or there is a line containing a lowercase letter
-/// before the first NUL byte.
+/// Return true if either there is no NUL byte, or a newline follows a lowercase letter, `$` or a
+/// backquote anywhere in `p`. fish's own comment said "before the first NUL byte", which its code
+/// never checked; the code is kept as fish runs it (REQ-SHELL-472).
 fn is_thompson_shell_payload(p: &[u8]) -> bool {
     if !p.contains(&b'\0') {
         return true;
@@ -358,7 +389,7 @@ fn is_thompson_shell_payload(p: &[u8]) -> bool {
 }
 
 /// This function checks the beginning of a file to see if it's safe to
-/// pass to the system interpreter when execve() returns ENOEXEC.
+/// pass to the system interpreter when `execve()` returns `ENOEXEC`.
 ///
 /// The motivation is to be able to run classic shell scripts which
 /// didn't have shebang, while protecting the user from accidentally
@@ -368,6 +399,7 @@ fn is_thompson_shell_payload(p: &[u8]) -> bool {
 /// flexible enough to permit scripts with concatenated binary content,
 /// such as Actually Portable Executable.
 /// N.B.: this is called after fork, it must not allocate heap memory.
+#[must_use]
 pub fn is_thompson_shell_script(path: &CStr) -> bool {
     // Paths ending in ".fish" are never considered Thompson shell scripts.
     if path.to_bytes().ends_with(".fish".as_bytes()) {
@@ -377,16 +409,16 @@ pub fn is_thompson_shell_script(path: &CStr) -> bool {
     else {
         return false;
     };
-    let mut buf = [b'\0'; 256];
-    let Ok(got) = file.read(&mut buf) else {
+    let mut head = [b'\0'; 256];
+    let Ok(got) = file.read(&mut head) else {
         return false;
     };
-    is_thompson_shell_payload(&buf[..got])
+    is_thompson_shell_payload(&head[..got])
 }
 
-/// This function is executed by the child process created by a call to fork(). It should be called
-/// after \c child_setup_process. It calls execve to replace the fish process image with the command
-/// specified in \c p. It never returns. Called in a forked child! Do not allocate memory, etc.
+/// This function is executed by the child process created by a call to `fork()`. It should be
+/// called after `child_setup_process`. It calls execve to replace the fish process image with the
+/// command `actual_cmd`. It never returns. Called in a forked child! Do not allocate memory, etc.
 fn signal_safe_launch_process(
     _p: &Process,
     actual_cmd: &CStr,
@@ -396,14 +428,14 @@ fn signal_safe_launch_process(
     // This function never returns, so we take certain liberties with constness.
 
     unsafe { libc::execve(actual_cmd.as_ptr(), argv.get(), envv.get()) };
-    let err = Errno::last();
+    let error = Errno::last();
 
     // The shebang wasn't introduced until UNIX Seventh Edition, so if
     // the kernel won't run the binary we hand it off to the interpreter
     // after performing a binary safety check, recommended by POSIX: a
     // line needs to exist before the first \0 with a lowercase letter
 
-    if err == Errno::ENOEXEC && is_thompson_shell_script(actual_cmd) {
+    if error == Errno::ENOEXEC && is_thompson_shell_script(actual_cmd) {
         // Construct new argv.
         // We must not allocate memory, so only 128 args are supported.
         const MAXARGS: usize = 128;
@@ -424,17 +456,20 @@ fn signal_safe_launch_process(
         }
     }
 
-    signal_safe_report_exec_error(err, actual_cmd, argv, envv);
-    exit_without_destructors(exit_code_from_exec_error(err));
+    signal_safe_report_exec_error(error, actual_cmd, argv, envv);
+    exit_without_destructors(exit_code_from_exec_error(error));
 }
 
-/// This function is similar to launch_process, except it is not called after a fork (i.e. it only
-/// calls exec) and therefore it can allocate memory.
+/// This function is similar to `signal_safe_launch_process`, except it is not called after a fork
+/// (i.e. it only calls exec) and therefore it can allocate memory.
 fn launch_process_nofork(vars: &EnvStack, p: &Process) -> ! {
-    assert!(!is_forked_child());
+    assert!(
+        !is_forked_child(),
+        "a process is launched without a fork only by the Shell itself, never in a forked child"
+    );
 
     // Construct argv. Ensure the strings stay alive for the duration of this function.
-    let narrow_strings = p.argv().iter().map(|s| wcs2zstring(s)).collect();
+    let narrow_strings = p.argv.iter().map(|s| wcs2zstring(s)).collect();
     let argv = OwningNullTerminatedArray::new(narrow_strings);
 
     // Construct envp.
@@ -447,11 +482,12 @@ fn launch_process_nofork(vars: &EnvStack, p: &Process) -> ! {
     signal_safe_launch_process(p, &actual_cmd, &argv, &envp);
 }
 
-// Returns whether we can use posix spawn for a given process in a given job.
-//
-// To avoid the race between the caller calling tcsetpgrp() and the client checking the
-// foreground process group, we don't use posix_spawn if we're going to foreground the process. (If
-// we use fork(), we can call tcsetpgrp after the fork, before the exec, and avoid the race).
+/// Returns whether we can use posix spawn for a given process in a given job.
+///
+/// To avoid the race between the caller calling `tcsetpgrp()` and the client checking the
+/// foreground process group, we don't use `posix_spawn` if we're going to foreground the process.
+/// (If we use `fork()`, we can call `tcsetpgrp` after the fork, before the exec, and avoid the
+/// race).
 fn can_use_posix_spawn_for_job(job: &Job, dup2s: &Dup2List) -> bool {
     // Is it globally disabled?
     if !use_posix_spawn() {
@@ -475,10 +511,15 @@ fn can_use_posix_spawn_for_job(job: &Job, dup2s: &Dup2List) -> bool {
     !wants_terminal
 }
 
+/// Replaces the Shell by the job's first process, its redirections applied and `SHLVL` lowered;
+/// returns only where the redirections cannot be set up.
 fn internal_exec(vars: &EnvStack, is_repainting: bool, j: &Job, block_io: IoChain) {
     // Do a regular launch -  but without forking first...
     let mut all_ios = block_io;
-    if !all_ios.append_from_specs(j.processes()[0].redirection_specs(), &vars.get_pwd_slash()) {
+    if !all_ios.append_from_specs(
+        &j.processes[0].proc_redirection_specs,
+        &vars.get_pwd_slash(),
+    ) {
         return;
     }
 
@@ -506,12 +547,11 @@ fn internal_exec(vars: &EnvStack, is_repainting: bool, j: &Job, block_io: IoChai
         if is_interactive_session() {
             let shlvl_var = vars.getf(L!("SHLVL"), EnvMode::GLOBAL_EXPORTED);
             let mut shlvl_str = L!("0").to_owned();
-            if let Some(shlvl_var) = shlvl_var {
-                if let Ok(shlvl) = fish_wcstol(&shlvl_var.as_string()) {
-                    if shlvl > 0 {
-                        shlvl_str = (shlvl - 1).to_wstring();
-                    }
-                }
+            if let Some(shlvl_var) = shlvl_var
+                && let Ok(shlvl) = fish_wcstol(&shlvl_var.as_string())
+                && shlvl > 0
+            {
+                shlvl_str = (shlvl - 1).to_wstring();
             }
             vars.set_one(
                 L!("SHLVL"),
@@ -521,27 +561,25 @@ fn internal_exec(vars: &EnvStack, is_repainting: bool, j: &Job, block_io: IoChai
         }
 
         // launch_process _never_ returns.
-        launch_process_nofork(vars, &j.processes()[0]);
+        launch_process_nofork(vars, &j.processes[0]);
     }
 }
 
-/// Construct an internal process for the process p. In the background, write the data `outdata` to
-/// stdout and `errdata` to stderr, respecting the io chain `ios`. For example if target_fd is 1
-/// (stdout), and there is a dup2 3->1, then we need to write to fd 3. Then exit the internal
+/// Construct an internal process for the process p. In the background, write the data `output_data` to
+/// stdout and `error_data` to stderr, respecting the io chain `ios`. For example if the target fd is
+/// 1 (stdout), and there is a dup2 3->1, then we need to write to fd 3. Then exit the internal
 /// process.
-fn run_internal_process(p: &Process, outdata: Vec<u8>, errdata: Vec<u8>, ios: &IoChain) {
-    p.check_generations_before_launch();
-
+fn run_internal_process(p: &Process, output_data: Vec<u8>, error_data: Vec<u8>, ios: &IoChain) {
     // We want both the dup2s and the io_chain_ts to be kept alive by the background thread, because
     // they may own an fd that we want to write to. Move them all to a shared_ptr. The strings as
     // well (they may be long).
     // Construct a little helper struct to make it simpler to move into our closure without copying.
     struct WriteFields {
-        src_outfd: RawFd,
-        outdata: Vec<u8>,
+        source_output_fd: RawFd,
+        output_data: Vec<u8>,
 
-        src_errfd: RawFd,
-        errdata: Vec<u8>,
+        source_error_fd: RawFd,
+        error_data: Vec<u8>,
 
         ios: IoChain,
         dup2s: Dup2List,
@@ -551,12 +589,14 @@ fn run_internal_process(p: &Process, outdata: Vec<u8>, errdata: Vec<u8>, ios: &I
     }
     impl WriteFields {
         fn skip_out(&self) -> bool {
-            self.outdata.is_empty() || self.src_outfd < 0
+            self.output_data.is_empty() || self.source_output_fd < 0
         }
-        fn skip_err(&self) -> bool {
-            self.errdata.is_empty() || self.src_errfd < 0
+        fn skip_error(&self) -> bool {
+            self.error_data.is_empty() || self.source_error_fd < 0
         }
     }
+
+    p.check_generations_before_launch();
 
     // Construct and assign the internal process to the real process.
     let internal_proc = Arc::new(InternalProc::new());
@@ -566,11 +606,11 @@ fn run_internal_process(p: &Process, outdata: Vec<u8>, errdata: Vec<u8>, ios: &I
         "Replaced p.internal_proc, but it already had a value!"
     );
     let mut f = Box::new(WriteFields {
-        src_outfd: -1,
-        outdata,
+        source_output_fd: -1,
+        output_data,
 
-        src_errfd: -1,
-        errdata,
+        source_error_fd: -1,
+        error_data,
 
         ios: IoChain::default(),
         dup2s: Dup2List::new(),
@@ -583,7 +623,7 @@ fn run_internal_process(p: &Process, outdata: Vec<u8>, errdata: Vec<u8>, ios: &I
         proc_internal_proc,
         "Created internal proc %u to write output for proc '%s'",
         internal_proc.get_id(),
-        p.argv0().unwrap()
+        p.argv0().unwrap_or_default()
     );
 
     // Resolve the IO chain.
@@ -594,12 +634,12 @@ fn run_internal_process(p: &Process, outdata: Vec<u8>, errdata: Vec<u8>, ios: &I
 
     // Figure out which source fds to write to. If they are closed (unlikely) we just exit
     // successfully.
-    f.src_outfd = f.dup2s.fd_for_target_fd(STDOUT_FILENO);
-    f.src_errfd = f.dup2s.fd_for_target_fd(STDERR_FILENO);
+    f.source_output_fd = f.dup2s.fd_for_target_fd(STDOUT_FILENO);
+    f.source_error_fd = f.dup2s.fd_for_target_fd(STDERR_FILENO);
 
     // If we have nothing to write we can elide the thread.
     // TODO: support eliding output to /dev/null.
-    if f.skip_out() && f.skip_err() {
+    if f.skip_out() && f.skip_error() {
         internal_proc.mark_exited(p.status());
         return;
     }
@@ -614,41 +654,41 @@ fn run_internal_process(p: &Process, outdata: Vec<u8>, errdata: Vec<u8>, ios: &I
 
     exec_thread_pool().perform(move || {
         let mut status = f.success_status;
-        if !f.skip_out() {
-            if let Err(err) = write_loop(&f.src_outfd, &f.outdata) {
-                if err != Errno::EPIPE {
-                    perror_nix("write", err);
-                }
-                if status.is_success() {
-                    status = ProcStatus::from_exit_code(1);
-                }
+        if !f.skip_out()
+            && let Err(error) = write_loop(&f.source_output_fd, &f.output_data)
+        {
+            if error != Errno::EPIPE {
+                perror_nix("write", error);
+            }
+            if status.is_success() {
+                status = ProcStatus::from_exit_code(1);
             }
         }
-        if !f.skip_err() {
-            if let Err(err) = write_loop(&f.src_errfd, &f.errdata) {
-                if err != Errno::EPIPE {
-                    perror_nix("write", err);
-                }
-                if status.is_success() {
-                    status = ProcStatus::from_exit_code(1);
-                }
+        if !f.skip_error()
+            && let Err(error) = write_loop(&f.source_error_fd, &f.error_data)
+        {
+            if error != Errno::EPIPE {
+                perror_nix("write", error);
+            }
+            if status.is_success() {
+                status = ProcStatus::from_exit_code(1);
             }
         }
         f.internal_proc.mark_exited(status);
     });
 }
 
-/// If `outdata` or `errdata` are both empty, then mark the process as completed immediately.
+/// If `output_data` or `error_data` are both empty, then mark the process as completed immediately.
 /// Otherwise, run an internal process.
 fn run_internal_process_or_short_circuit(
     parser: &mut Parser,
     j: &Job,
     p: &Process,
-    outdata: Vec<u8>,
-    errdata: Vec<u8>,
+    output_data: Vec<u8>,
+    error_data: Vec<u8>,
     ios: &IoChain,
 ) {
-    if outdata.is_empty() && errdata.is_empty() {
+    if output_data.is_empty() && error_data.is_empty() {
         p.completed.store(true);
         if p.is_last_in_job {
             flogf!(
@@ -666,24 +706,27 @@ fn run_internal_process_or_short_circuit(
                 // If there is no status, but negation was requested,
                 // take the last status and negate it.
                 let mut last_statuses = parser.last_statuses();
-                last_statuses.status = if last_statuses.status == 0 { 1 } else { 0 };
+                last_statuses.status = i32::from(last_statuses.status == 0);
                 parser.set_last_statuses(last_statuses);
             }
         }
     } else {
-        run_internal_process(p, outdata, errdata, ios);
+        run_internal_process(p, output_data, error_data, ios);
     }
 }
 
 /// Different ways to assign a pgroup for a process.
-#[derive(Copy, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub enum PgroupPolicy {
-    Inherit,           // Inherit fish's pgroup.
-    Join(libc::pid_t), // Join a specific pgroup.
-    Lead,              // The new process is the leader of a new pgroup.
+    /// Inherit fish's pgroup.
+    Inherit,
+    /// Join a specific pgroup.
+    Join(libc::pid_t),
+    /// The new process is the leader of a new pgroup.
+    Lead,
 }
 
-/// Call fork() as part of executing a process in a job. Set up process groups.
+/// Call `fork()` as part of executing a process in a job. Set up process groups.
 /// Execute `child_action` in the context of the child.
 fn fork_child_for_process(
     job: &Job,
@@ -691,11 +734,17 @@ fn fork_child_for_process(
     dup2s: &Dup2List,
     pgroup_policy: PgroupPolicy,
     child_action: impl FnOnce(&Process),
-) -> LaunchResult {
+) -> Result<(), LaunchFailed> {
     // Claim the tty from fish, if the job wants it and we are the pgroup leader.
     let claim_tty_from = if p.leads_pgrp && job.group().wants_terminal() {
         // getpgrp(2) cannot fail and always returns the (positive) caller's pgid
-        Some(NonZeroU32::new(getpgrp().as_raw() as u32).unwrap())
+        let Some(own_group) = u32::try_from(getpgrp().as_raw())
+            .ok()
+            .and_then(NonZeroU32::new)
+        else {
+            panic!("getpgrp answers the caller's positive process group");
+        };
+        Some(own_group)
     } else {
         None
     };
@@ -714,14 +763,14 @@ fn fork_child_for_process(
 
     // Narrow the command name for error reporting before fork,
     // to avoid allocations in the forked child.
-    let narrow_cmd = wcs2zstring(job.command());
+    let narrow_cmd = wcs2zstring(&job.command_str);
     let narrow_argv0 = wcs2zstring(p.argv0().unwrap_or_default());
     let job_id = job.job_id().as_num();
 
     // Time to fork.
     let fork_res = execute_fork();
     if fork_res < 0 {
-        return Err(());
+        return Err(LaunchFailed);
     }
 
     // Determine the child pid.
@@ -734,30 +783,31 @@ fn fork_child_for_process(
 
     // Send the process to a new pgroup if requested.
     // Do this in BOTH the parent and child, to resolve the well-known race.
-    if let Some(pgid) = match pgroup_policy {
+    let new_group = match pgroup_policy {
         PgroupPolicy::Inherit => None,
-        PgroupPolicy::Join(pgid) => Some(pgid),
+        PgroupPolicy::Join(group) => Some(group),
         PgroupPolicy::Lead => Some(pid),
-    } {
-        if let Err(err) = execute_setpgid(pid, pgid, is_parent) {
-            // Note this error is not fatal.
-            report_setpgid_error(
-                err,
-                is_parent,
-                pid,
-                pgid,
-                job_id,
-                &narrow_cmd,
-                &narrow_argv0,
-            );
-        }
+    };
+    if let Some(group_id) = new_group
+        && let Err(error) = execute_setpgid(pid, group_id, is_parent)
+    {
+        // Note this error is not fatal.
+        report_setpgid_error(
+            error,
+            is_parent,
+            pid,
+            group_id,
+            job_id,
+            &narrow_cmd,
+            &narrow_argv0,
+        );
     }
 
     if !is_parent {
         // Set up the child process and run its action.
         child_setup_process(claim_tty_from, blocked_signals, true, dup2s);
         child_action(p);
-        panic!("Child process returned control to fork_child!");
+        panic!("a forked child's action replaces the process or exits, and never returns");
     }
 
     // We are the parent. Record the pid and store the pgid for the job if it should lead the pgroup.
@@ -773,13 +823,13 @@ fn fork_child_for_process(
         "Fork #%d, pid %d fork external command for '%s'",
         count,
         pid,
-        p.argv0().unwrap()
+        p.argv0().unwrap_or_default()
     );
     Ok(())
 }
 
 /// Return an newly allocated output stream for the given fd, which is typically stdout or stderr.
-/// This inspects the io_chain and decides what sort of output stream to return.
+/// This inspects the `io_chain` and decides what sort of output stream to return.
 /// If `piped_output_needs_buffering` is set, and if the output is going to a pipe, then the other
 /// end then synchronously writing to the pipe risks deadlock, so we must buffer it.
 fn create_output_stream_for_builtin(
@@ -796,8 +846,10 @@ fn create_output_stream_for_builtin(
         IoMode::BufferFill => {
             // Our IO redirection is to an internal buffer, e.g. a command substitution.
             // We will write directly to it.
-            let buffer = io.as_bufferfill().unwrap().buffer();
-            OutputStream::Buffered(BufferedOutputStream::new(buffer.clone()))
+            let Some(bufferfill) = io.as_bufferfill() else {
+                panic!("a redirection in the mode of a buffer fill is a buffer fill");
+            };
+            OutputStream::Buffered(BufferedOutputStream::new(bufferfill.buffer().clone()))
         }
         IoMode::Close => {
             // Like 'echo foo >&-'
@@ -823,32 +875,30 @@ fn create_output_stream_for_builtin(
     }
 }
 
-/// Handle output from a builtin, by printing the contents of builtin_io_streams to the redirections
-/// given in io_chain.
+/// Handle output from a builtin, by printing the contents of its output streams to the
+/// redirections given in `io_chain`.
 fn handle_builtin_output(
     parser: &mut Parser,
     j: &Job,
     p: &Process,
     io_chain: &IoChain,
-    out: &OutputStream,
-    err: &OutputStream,
+    output: &OutputStream,
+    error_output: &OutputStream,
 ) {
     assert!(p.is_builtin(), "Process is not a builtin");
 
     // Figure out any data remaining to write. We may have none, in which case we can short-circuit.
-    let outbuff = wcs2bytes(out.contents());
-    let errbuff = wcs2bytes(err.contents());
+    let output_bytes = wcs2bytes(output.contents());
+    let error_bytes = wcs2bytes(error_output.contents());
 
-    // Some historical behavior.
-    if !outbuff.is_empty() {
-        _ = std::io::stdout().flush();
-    }
-    if !errbuff.is_empty() {
-        _ = std::io::stderr().flush();
+    // Some historical behaviour: what the Shell itself printed goes out before the builtin's
+    // output does. Rust's standard error keeps nothing back, so only standard output needs it.
+    if !output_bytes.is_empty() {
+        flush_standard_streams();
     }
 
     // Construct and run our background process.
-    run_internal_process_or_short_circuit(parser, j, p, outbuff, errbuff, io_chain);
+    run_internal_process_or_short_circuit(parser, j, p, output_bytes, error_bytes, io_chain);
 }
 
 /// Executes an external command.
@@ -859,10 +909,10 @@ fn exec_external_command(
     j: &Job,
     p: &Process,
     proc_io_chain: &IoChain,
-) -> LaunchResult {
+) -> Result<(), LaunchFailed> {
     assert!(p.is_external(), "Process is not external");
     // Get argv and envv before we fork.
-    let narrow_argv = p.argv().iter().map(|s| wcs2zstring(s)).collect();
+    let narrow_argv = p.argv.iter().map(|s| wcs2zstring(s)).collect();
     let argv = OwningNullTerminatedArray::new(narrow_argv);
 
     // Convert our IO chain to a dup2 sequence.
@@ -895,11 +945,11 @@ fn exec_external_command(
         });
         let pid = match pid {
             Ok(pid) => pid,
-            Err(err) => {
-                signal_safe_report_exec_error(err, &actual_cmd, &argv, &envv);
+            Err(error) => {
+                signal_safe_report_exec_error(error, &actual_cmd, &argv, &envv);
                 p.status
-                    .set(ProcStatus::from_exit_code(exit_code_from_exec_error(err)));
-                return Err(());
+                    .set(ProcStatus::from_exit_code(exit_code_from_exec_error(error)));
+                return Err(LaunchFailed);
             }
         };
         flogf!(
@@ -915,7 +965,7 @@ fn exec_external_command(
                 .unwrap_or(L!("<no file>"))
         );
 
-        // these are all things do_fork() takes care of normally (for forked processes):
+        // these are all things `fork_child_for_process` takes care of normally (for forked processes):
         let pid = Pid::new(pid);
         p.set_pid(pid);
         if p.leads_pgrp {
@@ -935,8 +985,8 @@ fn exec_external_command(
     })
 }
 
-// Given that we are about to execute a function, push a function block and set up the
-// variable environment.
+/// Given that we are about to execute a function, push a function block and set up the
+/// variable environment.
 fn function_prepare_environment(
     parser: &mut Parser,
     mut argv: Vec<WString>,
@@ -964,12 +1014,12 @@ fn function_prepare_environment(
     let mode = parser.convert_env_set_mode(ParserEnvSetMode::user(EnvMode::LOCAL));
 
     let mut overwrite_argv = false;
-    for (idx, named_arg) in props.named_arguments.iter().enumerate() {
+    for (index, named_arg) in props.named_arguments.iter().enumerate() {
         if named_arg == L!("argv") {
             overwrite_argv = true;
         }
-        if idx < argv.len() {
-            vars.set_one(named_arg, mode, argv[idx].clone());
+        if index < argv.len() {
+            vars.set_one(named_arg, mode, argv[index].clone());
         } else {
             vars.set_empty(named_arg, mode);
         }
@@ -988,7 +1038,7 @@ fn function_prepare_environment(
     fb
 }
 
-// Given that we are done executing a function, restore the environment.
+/// Given that we are done executing a function, restore the environment.
 fn function_restore_environment(parser: &mut Parser, block: BlockId) {
     parser.pop_block(block);
 
@@ -996,41 +1046,43 @@ fn function_restore_environment(parser: &mut Parser, block: BlockId) {
     parser.libdata_mut().returning = false;
 }
 
-// The "performer" function of a block or function process.
-// This accepts a place to execute as `parser` and then executes the result, returning a status.
-// This is factored out in this funny way in preparation for concurrent execution.
+/// The "performer" function of a block or function process.
+/// This accepts a place to execute as `parser` and then executes the result, returning a status.
+/// This is factored out in this funny way in preparation for concurrent execution.
 type ProcPerformer =
     dyn FnOnce(&mut Parser, Option<&mut OutputStream>, Option<&mut OutputStream>) -> ProcStatus;
 
-// Return a function which may be to run the given block node process 'p'.
+/// Return a function which may be to run the given block node process `p`.
 fn get_performer_for_block_node(p: &Process, job: &Job, io_chain: &IoChain) -> Box<ProcPerformer> {
     let ProcessType::BlockNode(node) = &p.typ else {
-        panic!("Expected a block node process");
+        panic!("a block's performer is asked only of a block node process");
     };
 
     // We want to capture the job group.
     let job_group = job.group.clone();
     let io_chain = io_chain.clone();
     let node = node.clone();
-    Box::new(move |parser: &mut Parser, _out, _err| {
+    Box::new(move |parser: &mut Parser, _output, _error_output| {
         parser
             .eval_node(&node, &io_chain, job_group.as_ref(), BlockType::Top)
             .status
     })
 }
 
-// Return a performer for the given process 'p'.
+/// Return a performer for the given process `p`.
 fn get_performer_for_function(p: &Process, job: &Job, io_chain: &IoChain) -> Box<ProcPerformer> {
-    assert!(p.is_function());
     // We want to capture the job group.
     let job_group = job.group.clone();
     let io_chain = io_chain.clone();
-    let ProcessType::Function { props } = &p.typ else {
-        panic!();
+    let ProcessType::Function { props: Some(props) } = &p.typ else {
+        panic!(
+            "a function's performer is asked only of a function process, which carries the \
+             function's properties once its arguments are expanded"
+        );
     };
-    let props = props.as_ref().unwrap().clone();
-    let argv = p.argv().clone();
-    Box::new(move |parser: &mut Parser, _out, _err| {
+    let props = props.clone();
+    let argv = p.argv.clone();
+    Box::new(move |parser: &mut Parser, _output, _error_output| {
         // Pull out the job list from the function.
         let fb = function_prepare_environment(parser, argv, &props);
         let body_node = props.func_node.child_ref(|n| &n.jobs);
@@ -1053,8 +1105,11 @@ fn exec_block_or_func_process(
     p: &Process,
     mut io_chain: IoChain,
     piped_output_needs_buffering: bool,
-) -> LaunchResult {
-    assert!(p.is_block_node() || p.is_function());
+) -> Result<(), LaunchFailed> {
+    assert!(
+        p.is_block_node() || p.is_function(),
+        "a block or function process is run as one"
+    );
     // Create an output buffer if we're piping to another process.
     let mut block_output_bufferfill = None;
     if piped_output_needs_buffering {
@@ -1065,7 +1120,7 @@ fn exec_block_or_func_process(
                 io_chain.push(tmp.clone());
                 block_output_bufferfill = Some(tmp);
             }
-            Err(_) => return Err(()),
+            Err(_) => return Err(LaunchFailed),
         }
     }
 
@@ -1076,12 +1131,13 @@ fn exec_block_or_func_process(
     };
     let status = performer(parser, None, None);
     p.status.set(status);
-    // Match the behavior of handle_child_status to cancel a job group.
-    if status.signal_exited() {
-        let sig = status.signal_code();
-        if is_interactive_session() && [SIGINT, SIGQUIT].contains(&sig) {
-            j.group().cancel_with_signal(RawSignal::new(sig));
-        }
+    // Match the behaviour of handle_child_status to cancel a job group.
+    if status.signal_exited()
+        && is_interactive_session()
+        && [SIGINT, SIGQUIT].contains(&status.signal_code())
+    {
+        j.group()
+            .cancel_with_signal(RawSignal::new(status.signal_code()));
     }
 
     // If we have a block output buffer, populate it now.
@@ -1098,31 +1154,24 @@ fn exec_block_or_func_process(
         j,
         p,
         buffer_contents,
-        vec![], /* errdata */
+        vec![], /* error_data */
         &io_chain,
     );
 
     Ok(())
 }
 
+/// Return a performer for the builtin process `p`, which runs the builtin with its arguments and
+/// the streams it is handed.
 fn get_performer_for_builtin(p: &Process, j: &Job, io_chain: &IoChain) -> Box<ProcPerformer> {
     assert!(p.is_builtin(), "Process must be a builtin");
 
-    // Determine if we have a "direct" redirection for stdin.
-    let mut stdin_is_directly_redirected = false;
-    if !p.is_first_in_job {
-        // We must have a pipe
-        stdin_is_directly_redirected = true;
-    } else {
-        // We are not a pipe. Check if there is a redirection local to the process
-        // that's not io_mode_t::close.
-        for redir in p.redirection_specs() {
-            if redir.fd == STDIN_FILENO && !redir.is_close() {
-                stdin_is_directly_redirected = true;
-                break;
-            }
-        }
-    }
+    // Determine if we have a "direct" redirection for stdin: a pipe where we are not the first
+    // process, or else a redirection local to the process that does not close it.
+    let stdin_is_directly_redirected = !p.is_first_in_job
+        || p.proc_redirection_specs
+            .iter()
+            .any(|redirection| redirection.fd == STDIN_FILENO && !redirection.is_close());
 
     // Pull out some fields which we want to copy. We don't want to store the process or job in the
     // returned closure.
@@ -1131,15 +1180,16 @@ fn get_performer_for_builtin(p: &Process, j: &Job, io_chain: &IoChain) -> Box<Pr
 
     // Be careful to not capture p or j by value, as the intent is that this may be run on another
     // thread.
-    let argv = p.argv().clone();
+    let argv = p.argv.clone();
     Box::new(
         move |parser: &mut Parser,
               output_stream: Option<&mut OutputStream>,
               errput_stream: Option<&mut OutputStream>| {
-            let output_stream = output_stream.unwrap();
-            let errput_stream = errput_stream.unwrap();
+            let (Some(output_stream), Some(errput_stream)) = (output_stream, errput_stream) else {
+                panic!("a builtin's performer is handed its output and its error output");
+            };
             let out_io = io_chain.io_for_fd(STDOUT_FILENO);
-            let err_io = io_chain.io_for_fd(STDERR_FILENO);
+            let error_io = io_chain.io_for_fd(STDERR_FILENO);
 
             // Figure out what fd to use for the builtin's stdin.
             let mut local_builtin_stdin = Some(BorrowedFdFile::stdin());
@@ -1166,9 +1216,9 @@ fn get_performer_for_builtin(p: &Process, j: &Job, io_chain: &IoChain) -> Box<Pr
             streams.stdin_file = local_builtin_stdin;
             streams.stdin_is_directly_redirected = stdin_is_directly_redirected;
             streams.out_is_redirected = out_io.is_some();
-            streams.error_is_redirected = err_io.is_some();
+            streams.error_is_redirected = error_io.is_some();
             streams.out_is_piped = out_io.is_some_and(|io| io.io_mode() == IoMode::Pipe);
-            streams.error_is_piped = err_io.is_some_and(|io| io.io_mode() == IoMode::Pipe);
+            streams.error_is_piped = error_io.is_some_and(|io| io.io_mode() == IoMode::Pipe);
 
             // Disallow nul bytes in the arguments, as they are not allowed in builtins.
             let mut shim_argv: Vec<&wstr> =
@@ -1186,20 +1236,21 @@ fn exec_builtin_process(
     p: &Process,
     io_chain: &IoChain,
     piped_output_needs_buffering: bool,
-) -> LaunchResult {
+) {
     assert!(p.is_builtin(), "Process is not a builtin");
-    let mut out =
+    let mut output =
         create_output_stream_for_builtin(STDOUT_FILENO, io_chain, piped_output_needs_buffering);
-    let mut err =
+    let mut error_output =
         create_output_stream_for_builtin(STDERR_FILENO, io_chain, piped_output_needs_buffering);
 
     let performer = get_performer_for_builtin(p, j, io_chain);
-    let status = performer(parser, Some(&mut out), Some(&mut err));
+    let status = performer(parser, Some(&mut output), Some(&mut error_output));
     p.status.set(status);
-    handle_builtin_output(parser, j, p, io_chain, &out, &err);
-    Ok(())
+    handle_builtin_output(parser, j, p, io_chain, &output, &error_output);
 }
 
+/// The ends of the pipes a process of a pipeline is given: the one it reads from, and the one it
+/// writes to.
 #[derive(Default)]
 struct PartialPipes {
     /// Read end of the pipe.
@@ -1208,7 +1259,7 @@ struct PartialPipes {
     write: Option<OwnedFd>,
 }
 
-/// Executes a process \p `in` `job`, using the pipes `pipes` (which may have invalid fds if this
+/// Executes the process `p` in the job `j`, using the pipes `pipes` (which may have invalid fds if this
 /// is the first or last process).
 /// `deferred_pipes` represents the pipes from our deferred process; if set ensure they get closed
 /// in any child. If `is_deferred_run` is true, then this is a deferred run; this affects how
@@ -1223,7 +1274,7 @@ fn exec_process_in_job(
     pipes: PartialPipes,
     deferred_pipes: &PartialPipes,
     is_deferred_run: bool,
-) -> LaunchResult {
+) -> Result<(), LaunchFailed> {
     // The write pipe (destined for stdout) needs to occur before redirections. For example,
     // with a redirection like this:
     //
@@ -1254,7 +1305,7 @@ fn exec_process_in_job(
 
     // Maybe trace this process.
     // TODO: 'and' and 'or' will not show.
-    trace_if_enabled_with_args(parser, L!(""), p.argv());
+    trace_if_enabled_with_args(parser, L!(""), &p.argv);
 
     // The IO chain for this process.
     let mut process_net_io_chain = block_io;
@@ -1270,9 +1321,9 @@ fn exec_process_in_job(
     // Append IOs from the process's redirection specs.
     // This may fail, e.g. a failed redirection.
     if !process_net_io_chain
-        .append_from_specs(p.redirection_specs(), &parser.vars().get_pwd_slash())
+        .append_from_specs(&p.proc_redirection_specs, &parser.vars().get_pwd_slash())
     {
-        return Err(());
+        return Err(LaunchFailed);
     }
 
     // Read pipe goes last.
@@ -1294,13 +1345,13 @@ fn exec_process_in_job(
         parser.libdata_mut().exec_count += 1;
     }
 
-    let mut block_id = None;
+    let mut assignment_block = None;
     if !p.variable_assignments.is_empty() {
-        block_id = Some(parser.push_block(Block::variable_assignment_block()));
+        assignment_block = Some(parser.push_block(Block::variable_assignment_block()));
     }
     let parser = &mut **ScopeGuard::new(parser, |parser| {
-        if let Some(block_id) = block_id {
-            parser.pop_block(block_id);
+        if let Some(assignment_block) = assignment_block {
+            parser.pop_block(assignment_block);
         }
     });
     for assignment in &p.variable_assignments {
@@ -1332,49 +1383,54 @@ fn exec_process_in_job(
             process_net_io_chain,
             piped_output_needs_buffering,
         ),
-        ProcessType::Builtin => exec_builtin_process(
-            parser,
-            j,
-            p,
-            &process_net_io_chain,
-            piped_output_needs_buffering,
-        ),
+        ProcessType::Builtin => {
+            exec_builtin_process(
+                parser,
+                j,
+                p,
+                &process_net_io_chain,
+                piped_output_needs_buffering,
+            );
+            Ok(())
+        }
         ProcessType::External => {
             exec_external_command(parser, j, p, &process_net_io_chain)?;
             // It's possible (though unlikely) that this is a background process which recycled a
             // pid from another, previous background process. Forget any such old process.
-            parser.mut_wait_handles().remove_by_pid(p.pid().unwrap());
+            if let Some(pid) = p.pid() {
+                parser.mut_wait_handles().remove_by_pid(pid);
+            }
             Ok(())
         }
         ProcessType::Exec => {
             // We should have handled exec up above.
             panic!(
-                "process_type_t::exec process found in pipeline, where it should never be. Aborting."
+                "an exec process stands first in its job and replaces the Shell before any \
+                 pipeline runs, so none is executed as a process of one"
             );
         }
     }
 }
 
-// Do we have a fish internal process that pipes into a real process? If so, we are going to
-// launch it last (if there's more than one, just the last one). That is to prevent buffering
-// from blocking further processes. See fish-shell issue 1396.
-// Example:
-//   for i in (seq 1 5); sleep 1; echo $i; end | cat
-// This should show the output as it comes, not buffer until the end.
-// Any such process (only one per job) will be called the "deferred" process.
+/// Do we have a fish internal process that pipes into a real process? If so, we are going to
+/// launch it last (if there's more than one, just the last one). That is to prevent buffering
+/// from blocking further processes. See fish-shell issue 1396.
+/// Example: `for i in (seq 1 5); sleep 1; echo $i; end | cat`
+/// This should show the output as it comes, not buffer until the end.
+/// Any such process (only one per job) will be called the "deferred" process.
 fn get_deferred_process(j: &Job) -> Option<usize> {
     // Common case is no deferred proc.
-    if j.processes().len() <= 1 {
+    if j.processes.len() <= 1 {
         return None;
     }
 
     // Skip execs, which can only appear at the front.
-    if matches!(j.processes()[0].typ, ProcessType::Exec) {
+    if matches!(j.processes[0].typ, ProcessType::Exec) {
         return None;
     }
 
     // Find the last non-external process, and return it if it pipes into an external process.
-    for (i, p) in j.processes().iter().enumerate().rev() {
+    for (i, p) in j.processes.iter().enumerate().rev() {
         if !p.is_external() {
             return if p.is_last_in_job { None } else { Some(i) };
         }
@@ -1382,17 +1438,17 @@ fn get_deferred_process(j: &Job) -> Option<usize> {
     None
 }
 
-/// Given that we failed to execute process `failed_proc` in job `job`, mark that process and
+/// Given that we failed to execute the process at `offset` in job `job`, mark that process and
 /// every subsequent process in the pipeline as aborted before launch.
 fn abort_pipeline_from(job: &Job, offset: usize) {
-    for p in job.processes().iter().skip(offset) {
+    for p in job.processes.iter().skip(offset) {
         p.mark_aborted_before_launch();
     }
 }
 
-// Given that we are about to execute an exec() call, check if the parser is interactive and there
-// are extant background jobs. If so, warn the user and do not exec().
-// Return true if we should allow exec, false to disallow it.
+/// Given that we are about to execute an `exec()` call, check if the parser is interactive and
+/// there are extant background jobs. If so, warn the user and do not `exec()`.
+/// Return true if we should allow exec, false to disallow it.
 fn allow_exec_with_background_jobs(parser: &mut Parser) -> bool {
     // If we're not interactive, we cannot warn.
     if !parser.is_interactive() {
@@ -1446,18 +1502,17 @@ fn populate_subshell_output(lst: &mut Vec<WString>, buffer: &SeparatedBuffer, sp
                 lst.push(bytes2wcstring(&data[cursor..stop]));
 
                 // If we hit a separator, skip over it; otherwise we're at the end.
-                cursor = stop + if hit_separator { 1 } else { 0 };
+                cursor = stop + usize::from(hit_separator);
             }
         } else {
             // We're not splitting output, but we still want to trim off a trailing newline.
-            let trailing_newline = if data.last() == Some(&b'\n') { 1 } else { 0 };
+            let trailing_newline = usize::from(data.last() == Some(&b'\n'));
             lst.push(bytes2wcstring(&data[..data.len() - trailing_newline]));
         }
     }
 }
 
-/// Execute `cmd` in a subshell in `parser`. If `lst` is not null, populate it with the output.
-/// Return $status in `out_status`.
+/// Execute `cmd` in a subshell in `parser`. Where `lst` is given, populate it with the output.
 /// If `job_group` is set, any spawned commands should join that job group.
 /// If `apply_exit_status` is false, then reset $status back to its original value.
 /// `is_subcmd` controls whether we apply a read limit.
@@ -1522,5 +1577,181 @@ fn exec_subshell_internal(
     match eval_res.status.status_value() {
         0 => Ok(()),
         code => Err(code),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::CString;
+    use std::os::fd::AsRawFd as _;
+    use std::os::unix::ffi::OsStrExt as _;
+    use std::path::Path;
+
+    use libc::EXIT_FAILURE;
+    use nix::errno::Errno;
+
+    use super::{
+        exit_code_from_exec_error, is_thompson_shell_payload, is_thompson_shell_script,
+        populate_subshell_output,
+    };
+    use crate::builtins::{STATUS_CMD_UNKNOWN, STATUS_NOT_EXECUTABLE};
+    use crate::flog::{activate_flog_categories_by_pattern, set_flog_file_fd};
+    use crate::io::{IoChain, SeparatedBuffer, SeparationType};
+    use crate::prelude::*;
+    use crate::tests::prelude::{TestParser, serial, test_init};
+
+    /// Verifies: REQ-SHELL-472. Technique: partition. Oracle: the requirement, and POSIX `execve`
+    /// (a file the kernel refuses with `ENOEXEC` is run by the system's shell where it reads as
+    /// text).
+    ///
+    /// A file's head is a script for the system's shell where it holds no NUL, or a newline
+    /// follows a lowercase letter, `$` or a backquote anywhere in it, a NUL before them included;
+    /// a binary head is none.
+    #[test]
+    fn a_head_is_a_script_without_a_nul_or_with_a_newline_after_a_lowercase_letter() {
+        assert!(is_thompson_shell_payload(b"echo hello\n"));
+        assert!(is_thompson_shell_payload(b""));
+        assert!(is_thompson_shell_payload(b"exec x\n\0\x7fELF"));
+        assert!(is_thompson_shell_payload(b"A=$B\n\0"));
+        assert!(is_thompson_shell_payload(b"X `Y`\n\0"));
+        assert!(!is_thompson_shell_payload(b"\x7fELF\x02\x01\0\0lower"));
+        assert!(!is_thompson_shell_payload(b"\x89PNG\r\n\x1a\n\0"));
+        assert!(!is_thompson_shell_payload(b"lowercase but no newline\0"));
+        assert!(is_thompson_shell_payload(b"\x7fELF\0\0x\n"));
+    }
+
+    /// Verifies: REQ-SHELL-472. Technique: partition. Oracle: the requirement (the name's
+    /// `.fish` and the first 256 bytes decide).
+    ///
+    /// A text file is a script for the system's shell unless its name ends in `.fish`; a file
+    /// whose binary head has its first newline after a lowercase letter beyond byte 256 is none,
+    /// and neither is a file that cannot be opened.
+    #[test]
+    fn a_file_is_a_script_by_its_first_256_bytes_unless_its_name_ends_in_fish() {
+        let directory = atomos_aosh_tempfile::new_dir().expect("a directory");
+        let script = |name: &str, contents: &[u8]| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, contents).expect("the file is written");
+            path_of(&path)
+        };
+
+        assert!(!is_thompson_shell_script(&script(
+            "x.fish",
+            b"echo hello\n"
+        )));
+        assert!(is_thompson_shell_script(&script("x", b"echo hello\n")));
+        let mut binary = b"\x7fELF\0".to_vec();
+        binary.resize(300, b'A');
+        binary.extend_from_slice(b"x\n");
+        assert!(!is_thompson_shell_script(&script("binary", &binary)));
+        assert!(!is_thompson_shell_script(&path_of(
+            &directory.path().join("missing")
+        )));
+    }
+
+    /// The C string of `path`.
+    fn path_of(path: &Path) -> CString {
+        CString::new(path.as_os_str().as_bytes()).expect("a path holds no NUL")
+    }
+
+    /// The log sent to a file and the two internal-process categories on while it lives;
+    /// dropped, a failed assertion's unwinding included, the categories are off and the log
+    /// goes to standard error again.
+    struct InternalProcessLog;
+
+    impl InternalProcessLog {
+        /// Sends the log to `file` and turns the categories on.
+        fn start(file: &std::fs::File) -> Self {
+            set_flog_file_fd(file.as_raw_fd());
+            activate_flog_categories_by_pattern(L!("proc-internal-proc,proc-reap-internal"));
+            Self
+        }
+    }
+
+    impl Drop for InternalProcessLog {
+        fn drop(&mut self) {
+            activate_flog_categories_by_pattern(L!("-proc-internal-proc,-proc-reap-internal"));
+            set_flog_file_fd(libc::STDERR_FILENO);
+        }
+    }
+
+    /// Verifies: REQ-SHELL-474. Technique: scenario. Oracle: the requirement (fish 4.10.0
+    /// panicked on the missing name).
+    ///
+    /// A block piped into a builtin writes its output through an internal process, which both
+    /// categories' lines name by an empty name.
+    #[test]
+    fn a_block_s_internal_process_is_logged_by_an_empty_name() {
+        let _serial = serial();
+        test_init();
+        let directory = atomos_aosh_tempfile::new_dir().expect("a directory");
+        let log_path = directory.path().join("log");
+        let log = std::fs::File::create(&log_path).expect("the log is made");
+        let mut parser = TestParser::new();
+        {
+            let _log = InternalProcessLog::start(&log);
+            parser.eval(L!("begin; echo x; end | string length -q"), &IoChain::new());
+        }
+
+        let logged = std::fs::read_to_string(&log_path).expect("the log is read");
+        assert!(logged.contains("to write output for proc ''"), "{logged}");
+        assert!(logged.contains("Reaped internal process '' ("), "{logged}");
+    }
+
+    /// Verifies: REQ-SHELL-452. Technique: partition. Oracle: fish 4.10.0's language
+    /// documentation (127 for a command not found, 126 for one not executable).
+    ///
+    /// A command not found ends with 127, one not executable with 126, and any other refusal
+    /// of the start with the generic failure.
+    #[test]
+    fn a_refused_start_ends_with_127_126_or_the_generic_failure() {
+        assert_eq!(exit_code_from_exec_error(Errno::ENOENT), STATUS_CMD_UNKNOWN);
+        assert_eq!(
+            exit_code_from_exec_error(Errno::ENOTDIR),
+            STATUS_CMD_UNKNOWN
+        );
+        assert_eq!(STATUS_CMD_UNKNOWN, 127);
+        assert_eq!(
+            exit_code_from_exec_error(Errno::EACCES),
+            STATUS_NOT_EXECUTABLE
+        );
+        assert_eq!(
+            exit_code_from_exec_error(Errno::ENOEXEC),
+            STATUS_NOT_EXECUTABLE
+        );
+        assert_eq!(STATUS_NOT_EXECUTABLE, 126);
+        assert_eq!(exit_code_from_exec_error(Errno::E2BIG), EXIT_FAILURE);
+        assert_eq!(exit_code_from_exec_error(Errno::ENOMEM), EXIT_FAILURE);
+    }
+
+    /// Verifies: REQ-SHELL-50. Technique: partition. Oracle: fish 4.10.0's language
+    /// documentation (a command substitution split into one word per line, trailing newlines
+    /// removed; explicitly separated output not split further).
+    ///
+    /// A command substitution's output is split at each newline where it is split, kept whole
+    /// but for its trailing newline where it is not, and an explicitly separated element is
+    /// taken as it stands.
+    #[test]
+    fn a_substitution_s_output_is_split_by_lines_or_kept_whole_without_its_last_newline() {
+        let mut buffer = SeparatedBuffer::new(0);
+        assert!(buffer.append(b"one\ntwo\n\nthree", SeparationType::Inferred));
+        assert!(buffer.append(b"kept\nwhole", SeparationType::Explicitly));
+        assert!(buffer.append(b"last\n", SeparationType::Inferred));
+
+        let mut split = Vec::new();
+        populate_subshell_output(&mut split, &buffer, true);
+        assert_eq!(
+            split,
+            words(&["one", "two", "", "three", "kept\nwhole", "last"])
+        );
+
+        let mut whole = Vec::new();
+        populate_subshell_output(&mut whole, &buffer, false);
+        assert_eq!(whole, words(&["one\ntwo\n\nthree", "kept\nwhole", "last"]));
+    }
+
+    /// The wide strings of `texts`, in their order.
+    fn words(texts: &[&str]) -> Vec<WString> {
+        texts.iter().copied().map(WString::from_str).collect()
     }
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-2.0-only
-// Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
+// Modified for atomos (the atomos Shell, aosh) on 2026-12-31 (GPLv2 2(a) notice).
 //! Follows `fish-shell`: `src/parse_execution.rs`; the message catalogue's
 //! look-up cut, English only; its node references held without `unsafe`, every
 //! top-level evaluation bounded, and its tests added.
@@ -885,8 +885,8 @@ impl<'tree> ExecutionContext<'tree> {
             *props = resolved_props;
         }
         proc.typ = process_type;
-        proc.set_argv(cmd_args);
-        proc.set_redirection_specs(redirections);
+        proc.argv = cmd_args;
+        proc.proc_redirection_specs = redirections;
         proc.actual_cmd = external_cmd;
         EndExecutionReason::Ok
     }
@@ -915,7 +915,7 @@ impl<'tree> ExecutionContext<'tree> {
         let reason = self.determine_redirections(ctx, args_or_redirs, &mut redirections);
         if reason == EndExecutionReason::Ok {
             proc.typ = ProcessType::BlockNode(NodeRef::branded(self.pstree, statement));
-            proc.set_redirection_specs(redirections);
+            proc.proc_redirection_specs = redirections;
         }
         reason
     }
@@ -1710,7 +1710,7 @@ impl<'tree> ExecutionContext<'tree> {
 
         finalize_profile_item(
             ctx,
-            job.command().to_owned(),
+            job.command_str.clone(),
             pop_result != EndExecutionReason::Ok,
         );
 
@@ -1898,7 +1898,7 @@ impl<'tree> ExecutionContext<'tree> {
             if parsed_pipe.stderr_merge {
                 // This was a pipe like &| which redirects both stdout and stderr.
                 // Also redirect stderr to stdout.
-                current.redirection_specs_mut().push(get_stderr_merge());
+                current.proc_redirection_specs.push(get_stderr_merge());
             }
 
             // Store the process and populate the next one (maybe with an error).
@@ -1916,7 +1916,7 @@ impl<'tree> ExecutionContext<'tree> {
         // Return what happened.
         if result == EndExecutionReason::Ok {
             // Link up the processes.
-            *j.processes_mut() = processes.into_boxed_slice();
+            j.processes = processes.into_boxed_slice();
         }
         result
     }
@@ -1934,19 +1934,19 @@ impl<'tree> ExecutionContext<'tree> {
             return;
         }
 
-        if j.processes()[0].is_internal() || !Self::use_job_control(ctx) {
+        if j.processes[0].is_internal() || !Self::use_job_control(ctx) {
             // This job either doesn't have a pgroup (e.g. a simple block), or lives in fish's pgroup.
-            j.group = Some(JobGroup::create(j.command().to_owned(), j.wants_job_id()));
+            j.group = Some(JobGroup::create(j.command_str.clone(), j.wants_job_id()));
         } else {
             // This is a "real job" that gets its own pgroup.
-            j.processes_mut()[0].leads_pgrp = true;
+            j.processes[0].leads_pgrp = true;
             let wants_terminal = !ctx.parser().scope().is_event;
             j.group = Some(JobGroup::create_with_job_control(
-                j.command().to_owned(),
+                j.command_str.clone(),
                 wants_terminal,
             ));
         }
-        j.group().is_foreground.store(!j.is_initially_background());
+        j.group().set_is_foreground(!j.is_initially_background());
         j.flags_mut().is_group_root = true;
     }
 
