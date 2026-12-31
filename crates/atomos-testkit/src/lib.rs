@@ -166,6 +166,9 @@
 //! the tree says.
 //! And a kept answer's key held to every input of the answer, each changed
 //! alone: [`cache_key`].
+//! And the one table of a confined program's breaker of memory it could
+//! run, asked of its probe under its own layers and without its filter:
+//! [`runnable`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -236,6 +239,7 @@ pub mod retained;
 pub mod run;
 mod run_streams;
 mod run_waits;
+pub mod runnable;
 pub mod said_lines;
 pub mod screen;
 pub mod secure_boot;
