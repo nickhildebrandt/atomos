@@ -655,28 +655,7 @@ fn a_take_over_the_run_saw_holds_the_build_until_acknowledged_and_is_recorded() 
     .expect("it reads");
     let said = said_of(&answered);
     assert!(said.iter().all(|said| !warnings::stops(said)), "{said:?}");
-    let verity =
-        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
-    let version = "20261209t0130z";
-    let record = super::the_record(
-        (
-            &answered,
-            crate::moment::of_version(version).expect("a version"),
-            version,
-        ),
-        (&upstream, &plan, &report),
-        &said,
-        (&crate::manifest::Builder::default(), &[]),
-        (b"MZ, the UKI", &verity.verity),
-        Vec::new(),
-        "trixie",
-        (
-            Vec::new(),
-            crate::manifest::Tooling::default(),
-            (Vec::new(), Vec::new()),
-            crate::manifest::Accounts::default(),
-        ),
-    );
+    let record = recorded(&answered, &said, (report, upstream, plan));
     let kept: Vec<(&str, &str, &str)> = record
         .conflicts
         .conflicts
@@ -700,6 +679,86 @@ fn a_take_over_the_run_saw_holds_the_build_until_acknowledged_and_is_recorded() 
         .unwrap_or_else(|| panic!("the finding is recorded: {:?}", record.warnings));
     assert_eq!(finding.subject.as_deref(), Some("path:/etc/issue"));
     assert_eq!(finding.digest.as_deref(), Some(digest.as_str()));
+}
+
+/// The record [`super::the_record`] writes of a build of `config` that
+/// said `said`, its run `report`ed, its archive `upstream` and its `plan`
+/// as given, and the rest of what it assembled and was handed empty: what
+/// the record reads of a run that took a file over.
+fn recorded(
+    config: &atomos_config::schema::Config,
+    said: &[atomos_config::warnings::Said],
+    (report, upstream, plan): (
+        crate::run::Report,
+        crate::upstream::Asked,
+        crate::plan::Plan,
+    ),
+) -> crate::manifest::Manifest {
+    let verity =
+        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
+    let version = "20261209t0130z";
+    // What the record reads of the build: the run's report, the archive
+    // asked and the plan -- the rest of what was assembled is empty.
+    let assembled = super::Assembled {
+        report,
+        upstream,
+        catalogue: std::sync::Arc::default(),
+        warnings: Vec::new(),
+        plan,
+        lock: None,
+        rootfs: atomos_modulekit::rootfs::Rootfs::new(),
+        ids: super::accounts::Ids {
+            given: std::collections::BTreeMap::new(),
+            kept: std::collections::BTreeMap::new(),
+        },
+        material: crate::material::Material::default(),
+        fetched: atomos_oci::fetch::Totals::default(),
+        mirror: None,
+        containers: None,
+    };
+    let signer = crate::secure_boot::Signer::of_a_test_run().expect("a key");
+    let policy = crate::pcr_policy::PolicyKey::generate().expect("a key");
+    let accounting = crate::accounting::Accounting::of_the_clock_alone(
+        "a test of the record, whose steps' cost it does not read",
+    );
+    let delivery = super::Delivery {
+        init: &[],
+        programs: &crate::deliver::Programs::new(),
+        manual: None,
+        desktop: None,
+        crates: &crate::sbom::crates::Lists::new(),
+        vault: None,
+        variables: &[],
+        file: "gw.atomos.yaml",
+        builder: &crate::manifest::Builder::default(),
+        version: Some(version),
+        progress: &crate::progress::Silent,
+        signer: &signer,
+        policy: &policy,
+        ends: None,
+        accounting: &accounting,
+        beside: None,
+        service_base: None,
+    };
+    super::the_record(
+        (
+            config,
+            crate::moment::of_version(version).expect("a version"),
+            version,
+        ),
+        &assembled,
+        said,
+        &delivery,
+        (b"MZ, the UKI", &verity.verity),
+        Vec::new(),
+        "trixie",
+        (
+            Vec::new(),
+            crate::manifest::Tooling::default(),
+            (Vec::new(), Vec::new()),
+            crate::manifest::Accounts::default(),
+        ),
+    )
 }
 
 #[test]

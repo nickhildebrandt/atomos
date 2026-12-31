@@ -415,8 +415,8 @@ fn a_take_over_is_kept_whether_or_not_its_step_came_from_the_cache() {
             .keep(
                 &step.key,
                 &layer,
-                (&changed, &by_module),
-                &std::collections::BTreeSet::new(),
+                ((&changed, &by_module), &std::collections::BTreeSet::new()),
+                ("a step", "a module"),
             )
             .expect("kept");
     }

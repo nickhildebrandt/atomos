@@ -57,7 +57,7 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use atomos_config::expectations::{derive, fresh_run, reading, wire as wired};
+use atomos_config::expectations::{fresh_run, reading};
 use atomos_config::schema::journal::RETENTION;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::time::{
@@ -2337,7 +2337,8 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     // agree, so the clock is stepped back once, and each server is asked
     // for keys again, its certificate now judged by the clock.
     let off = Off::Ahead(PAST_ITS_END);
-    let ((said, every), starts_at, around) = kept_by_the_world(TWO_OPERATORS, off, (Hidden::Bench, &[]));
+    let ((said, every), starts_at, around) =
+        kept_by_the_world(TWO_OPERATORS, off, (Hidden::Bench, &[]));
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "sth1.nts.netnod.se"] {
         for line in [
@@ -2378,7 +2379,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_within_seconds_where_
     // the same bound after the keys as where nothing is lost; the silence
     // is said once. PTB, listed in `NO_BURST`, is asked without one.
     let off = Off::Ahead(PAST_ITS_END);
-    let ((said, _), starts_at, around) = kept_by_the_world(
+    let ((said, every), starts_at, around) = kept_by_the_world(
         TWO_OPERATORS,
         off,
         (Hidden::Bench, &[("sth1.nts.netnod.se", 1)]),
@@ -2400,7 +2401,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_within_seconds_where_
         "no answer of sth1.nts.netnod.se's to its last request was taken: it is asked again";
     assert_eq!(told.matches(silent).count(), 1, "{told}");
     let (step, _) = stepped_once_on_the_console(&told);
-    stepped_soon_after_the_keys(&told);
+    journal::stepped_soon_after_the_keys(&told, &every);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     assert!(
         !told.contains(REFUSED_A_STEP),
@@ -2453,7 +2454,8 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     // A certificate not valid yet is taken while the clock is not set, none
     // is lapsed, and the servers step the clock forward once.
     let off = Off::Behind(Duration::from_hours(8760));
-    let ((said, every), starts_at, around) = kept_by_the_world(TWO_OPERATORS, off, (Hidden::Bench, &[]));
+    let ((said, every), starts_at, around) =
+        kept_by_the_world(TWO_OPERATORS, off, (Hidden::Bench, &[]));
     let told = the_time_service_s(&said);
     assert!(
         !told.contains(LAPSED),

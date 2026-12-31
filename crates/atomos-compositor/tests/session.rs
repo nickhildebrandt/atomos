@@ -24,6 +24,7 @@ use atomos_statistics::{Level, Sample};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::quota;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1;
 use atomos_wayland_server::bounds::INCOMING_BYTES;
 use wayland_client::protocol::{wl_buffer, wl_compositor, wl_surface};
 
@@ -2232,6 +2233,8 @@ fn focus_beside(
             })
             .collect();
     let person = world.window();
+    // Started by the person, through the launcher: the focus goes to it.
+    world.launch(&person.surface);
     world.show(&person.surface, 40, 40, RED);
     let layers: Vec<(wl_surface::WlSurface, wl_buffer::WlBuffer, (i32, i32))> = if video {
         vec![(
@@ -2385,6 +2388,15 @@ fn a_click_moves_the_focus_from_a_video_to_a_waiting_window_read_from_the_next_f
     // and focused, as the window shown last.
     let (mut player, videos) = sandboxed_windows(&mut world, "video", 1);
     let video = world.as_guest(&mut player, |world| world.buffer(1920, 1080, RED));
+    // Started by the person, through the launcher, whose token the player
+    // hands on: a window gains the focus by the person's act alone.
+    let token = world.launch_token().expect("the launcher's token");
+    world.as_guest(&mut player, |world| {
+        let activation: xdg_activation_v1::XdgActivationV1 = world.bind("xdg_activation_v1", 1);
+        activation.activate(common::wire(&token), &videos[0].surface);
+        world.connection.flush().expect("the activation sent");
+        world.read_sent();
+    });
     let pacer = world.bare();
     let mut shown = Vec::new();
     let mut seen = 0;

@@ -328,6 +328,10 @@ pub struct ObservableSourceState {
 
 /// A server, asked over NTS.
 #[derive(Debug)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a fact of its own about the server, set and cleared at its own moment: the kind of its last answer -- a negative acknowledgement, a `RATE` kiss, a server following this machine -- and whether its initial burst runs"
+)]
 pub struct NtpSource {
     /// The session the key exchange agreed.
     nts: NtsSession,

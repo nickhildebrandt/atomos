@@ -1421,7 +1421,8 @@ mod tests {
     /// and puts none of them past theirs; of the 1,766 left among the
     /// others, 4's 176 and 0's 575 are within a third and are read whole,
     /// 2, asking 1,016 of a share of 1,000, reads in turn and does not fit
-    /// in the 1,015 left, and 3 reads nothing.
+    /// in the 1,015 left, and 3 reads nothing. 0, read longer ago, is read
+    /// before 4, in the order deficit round robin visits the holders.
     #[test]
     fn a_holder_the_hand_took_past_its_share_puts_no_other_past_theirs() {
         let waiting = [
@@ -1435,11 +1436,15 @@ mod tests {
             tree(2, (0, 0), 1016, Precedence::Turn),
         ];
         let mut chosen = all(&[3], Debt::Forgiven);
-        chosen.extend(all(&[5, 0, 2, 4, 6], Debt::Kept));
+        chosen.extend(all(&[0, 2, 4, 5, 6], Debt::Kept));
         assert_eq!(
-            turn(&waiting, (3108, 3220), SHARE, |holder| u64::from(
-                *holder == 4
-            )),
+            turn(
+                &waiting,
+                (3108, 3220),
+                SHARE,
+                |holder| u64::from(*holder == 4),
+                &mut Credits::default()
+            ),
             chosen
         );
     }
@@ -1464,10 +1469,13 @@ mod tests {
         let mut chosen = all(&[0], Debt::Forgiven);
         chosen.extend(all(&[1, 2], Debt::Kept));
         assert_eq!(
-            turn(&waiting, (2500, 2500), SHARE, |holder| turns
-                .get(holder)
-                .copied()
-                .unwrap_or_default()),
+            turn(
+                &waiting,
+                (2500, 2500),
+                SHARE,
+                |holder| turns.get(holder).copied().unwrap_or_default(),
+                &mut Credits::default()
+            ),
             chosen
         );
     }

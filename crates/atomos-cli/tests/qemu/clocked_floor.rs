@@ -185,7 +185,7 @@ fn the_world_again(prober_at: &Path, again: &Path, configuration: &Path) -> Mach
             memory: atomos_qemu::machine::mebibytes(1536),
             disks: vec![booted_from(&started_from(prober_at))],
             cards: vec![card(THE_PROBER_S_CARD, None, wire(again, 0, true))],
-            handed: handed_to_its_prober(again, configuration, Duration::ZERO),
+            handed: handed_to_its_prober(again, configuration, Duration::ZERO, &[]),
             tpm: described(prober_at).tpm,
             directory: enclosing(&[prober_at, again]),
             ..described(again)
@@ -229,7 +229,7 @@ fn attacked(
         &[PASSPHRASE],
     );
     let prober_at = workspace.directory("prober");
-    let prober = started_as_the_world(&prober_at, &configuration, AHEAD);
+    let prober = started_as_the_world(&prober_at, &configuration, AHEAD, &[]);
     let vouched = vouched_and_left(&at, &prober_at, forgotten);
     drop(prober);
 

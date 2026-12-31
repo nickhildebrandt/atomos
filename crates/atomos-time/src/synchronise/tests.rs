@@ -544,12 +544,11 @@ fn a_server_s_first_source_alone_bursts_and_none_once_the_clock_is_set_or_after_
     // other one.
     assert!(synchroniser.servers[1].burst);
     assert!(!synchroniser.servers[2].burst, "a listed operator bursts");
-    let asked = |synchroniser: &Synchroniser, index: usize| match &synchroniser.servers[index]
-        .standing
-    {
-        Standing::Asking(asked) => (asked.source.bursting(), asked.timer),
-        standing => panic!("not asked: {standing:?}"),
-    };
+    let asked =
+        |synchroniser: &Synchroniser, index: usize| match &synchroniser.servers[index].standing {
+            Standing::Asking(asked) => (asked.source.bursting(), asked.timer),
+            standing => panic!("not asked: {standing:?}"),
+        };
     let marker = directory.path().join(super::clock::BURST);
     assert!(!marker.exists());
     synchroniser.asking(0, agreed(8).0, address, &mut journal);
@@ -563,8 +562,7 @@ fn a_server_s_first_source_alone_bursts_and_none_once_the_clock_is_set_or_after_
     heard(&responder, &mut datagram);
     let next = asked(&synchroniser, 0).1.expect("a timer");
     assert!(
-        next >= before + Duration::from_millis(2020)
-            && next <= after + Duration::from_millis(2100),
+        next >= before + Duration::from_millis(2020) && next <= after + Duration::from_millis(2100),
         "{:?} after the round",
         next.saturating_duration_since(before)
     );
@@ -595,9 +593,9 @@ fn a_server_s_first_source_alone_bursts_and_none_once_the_clock_is_set_or_after_
         .collect();
     assert_eq!(lines.len(), 4, "{lines:?}");
     assert!(
-        lines[0].starts_with(
-            "keys agreed with localhost, 8 cookie(s); asking the time at 127.0.0.1:"
-        ) && lines[0].ends_with(", in a burst of up to three requests until it answers"),
+        lines[0]
+            .starts_with("keys agreed with localhost, 8 cookie(s); asking the time at 127.0.0.1:")
+            && lines[0].ends_with(", in a burst of up to three requests until it answers"),
         "{lines:?}"
     );
     assert!(

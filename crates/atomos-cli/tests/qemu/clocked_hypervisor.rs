@@ -22,7 +22,7 @@ use super::world::{Hidden, PAST_ITS_END, TWO_OPERATORS, kept_by_the_world, withh
 use super::{
     KEYS_AGREED, Off, STEPPED, UNITS, a_second_s_pause, as_the_clock_starts, each_held,
     monotonic_microseconds, slewed_away, stepped_by_what_it_was_off, stepped_once_on_the_console,
-    stepped_soon_after_the_keys, the_time_service_s,
+    the_time_service_s,
 };
 use crate::acceptance::booted::tail;
 use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
@@ -64,7 +64,7 @@ fn a_virtual_machine_whose_hypervisor_s_clock_is_withheld_is_set_by_its_servers_
     // waits for nothing; the world's servers step the clock back once, as
     // on a bench.
     let off = Off::Ahead(PAST_ITS_END);
-    let ((said, _), starts_at, around) =
+    let ((said, every), starts_at, around) =
         kept_by_the_world(TWO_OPERATORS, off, (Hidden::Withheld, &[]));
     assert!(
         said.contains("Booting paravirtualized kernel on KVM"),
@@ -86,7 +86,7 @@ fn a_virtual_machine_whose_hypervisor_s_clock_is_withheld_is_set_by_its_servers_
     };
     assert!(at(NOT_THERE) <= at(KEYS_AGREED), "{told}");
     let (step, _) = stepped_once_on_the_console(&told);
-    stepped_soon_after_the_keys(&told);
+    super::journal::stepped_soon_after_the_keys(&told, &every);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(
         &said,

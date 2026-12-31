@@ -94,7 +94,8 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                 })?;
             }
             (Kind::Unanswered, [server, count]) => {
-                out.unanswered.push((server.clone(), unanswered(index, count)?));
+                out.unanswered
+                    .push((server.clone(), unanswered(index, count)?));
             }
             (Kind::Page, page) => {
                 out.pages

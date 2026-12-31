@@ -544,8 +544,15 @@ fn a_distribution_s_own_files_beside_atomos_s_are_no_defect() {
         blacklist matroxfb_base\nblacklist mb862xxfb\nblacklist neofb\nblacklist pm2fb\n\
         blacklist pm3fb\nblacklist s3fb\nblacklist savagefb\nblacklist sisfb\n\
         blacklist tdfxfb\nblacklist tridentfb\nblacklist vt8623fb\n";
-    for forwards in [false, true] {
-        let hardening = atomos_config::expectations::kernel_settings(forwards)
+    let scopes = [
+        atomos_config::expectations::PtraceScope::Administrators,
+        atomos_config::expectations::PtraceScope::Descendants,
+    ];
+    for (forwards, ptrace) in [false, true]
+        .into_iter()
+        .flat_map(|forwards| scopes.map(|ptrace| (forwards, ptrace)))
+    {
+        let hardening = atomos_config::expectations::kernel_settings(forwards, ptrace)
             .map(|setting| {
                 let (key, value) = setting.parameter();
                 format!("{key} = {value}\n")
@@ -590,7 +597,7 @@ fn a_distribution_s_own_files_beside_atomos_s_are_no_defect() {
                 &[(HARDENING, "hardening")],
             ),
             Vec::new(),
-            "forwards: {forwards}"
+            "forwards: {forwards}, ptrace: {ptrace:?}"
         );
     }
 }
