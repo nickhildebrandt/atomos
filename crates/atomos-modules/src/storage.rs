@@ -2056,6 +2056,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             start_before: &[],
             stop: &[],
             reloaded: &[],
+            reload_cleared: false,
         },
     )?;
     systemd::harden(

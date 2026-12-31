@@ -17,10 +17,16 @@ configuration decides four things about it, none by a field of its own.
 
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
-makes it true. The claims read each setting back with `sysctl -n`, so the
-module installs `procps`, `sysctl`'s package, itself: no other package of an
-image need bring it (the clock's former keeper did, through `ucf`, until
-the [time service](time.md) took its place, decision 0207).
+makes it true. The claims read each setting back as the kernel holds it,
+under `/proc/sys`, by the test daemon itself (`kernel-setting`,
+[testd](../boot/testd.md)), and the daemon breaks each by writing another
+value there: no image carries a program for a test's sake, and none carries
+`procps` for `sysctl`, which `systemd-sysctl` makes unnecessary at run time.
+A machine with none of procps's other dependents carries none: its whole
+build is `tests/hardening_built.rs`'s (network). Where another package
+depends on `procps` -- Debian's `openssh-server`, `ucf`, `dconf-service` and
+`cups-daemon` do -- that package brings it, and says why in its own
+dependencies, until atomos builds its own (roadmap M24.19).
 
 ## Parameters
 
@@ -995,9 +1001,9 @@ Not taken, each with its reason:
 
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
-| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `redirects/secure`, `source_route`, `source_route/default`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `io_uring`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | `sysctl -n <key>` on the running machine | The kernel is running with the value, not only a file asking for it. Thirty-five claims, one per key marked claimed above |
-| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `sysctl --all --pattern` over every interface's value says no `= 1` | No interface accepts, sends or trusts a redirect — `lo` and the card included, which `all` alone left at `1` |
-| `hardening:ip_forward` | L3 | `sysctl -n net.ipv4.ip_forward` is `1` with a provider network and `0` without | Forwarding follows the role — the negative half is the one that catches a router nobody asked for |
+| `hardening:syncookies`, `rp_filter/…`, `arp_filter/…`, `redirects/accept`, `redirects/send`, `redirects/secure`, `source_route`, `source_route/default`, `martians`, `martians/default`, `icmp/…`, `aslr`, `kptr`, `dmesg`, `ipv6/…`, `ptrace`, `core_dumps`, `core_dumps/setuid`, `ldisc_autoload`, `kexec`, `io_uring`, `panic/reboots`, `sysrq`, `bpf/…`, `perf`, `protected/…`, `tiocsti`, `userfaultfd` | L3 | The setting under `/proc/sys` on the running machine, read by the test daemon (`kernel-setting`) | The kernel is running with the value, not only a file asking for it -- the whole value, word by word, never a part of it. Thirty-five claims, one per key marked claimed above |
+| `hardening:redirects/accept/everywhere`, `redirects/send/everywhere`, `redirects/secure/everywhere` | L3 | `net.ipv4.conf.*.<direction>_redirects` under `/proc/sys`, every interface's (`kernel-setting`), is `0`; a name that matches no interface fails | No interface accepts, sends or trusts a redirect -- `lo` and the card included, which `all` alone left at `1`. Broken on the last interface the name matches |
+| `hardening:ip_forward` | L3 | `net.ipv4.ip_forward` under `/proc/sys` (`kernel-setting`) is `1` with a provider network and `0` without | Forwarding follows the role -- the negative half is the one that catches a router nobody asked for |
 | `hardening:modules/signed_only` | L2 | `/sys/module/module/parameters/sig_enforce` says `Y` | The kernel enforces module signatures |
 | `hardening:modules/lockdown` | L2 | `/sys/kernel/security/lockdown` brackets `[integrity]` | The kernel is in integrity lockdown |
 | `hardening:kernel/init_on_alloc`, `kernel/init_on_free` | L2 | This boot's kernel log, `journalctl --dmesg --boot`, says `heap alloc:on` and `heap free:on` after `mem auto-init:` | The kernel wipes memory both ways — said by the kernel as it set itself up, which a word it did not understand would not make it say. None of the claims of a word reads `/proc/cmdline`, which keeps such a word as faithfully as any other |

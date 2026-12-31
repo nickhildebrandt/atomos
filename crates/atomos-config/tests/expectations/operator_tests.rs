@@ -134,9 +134,29 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     );
     assert_eq!(
         forwarding.check,
-        Check::FileEquals {
-            path: "/proc/sys/net/ipv4/ip_forward".to_owned(),
-            content: "1".to_owned()
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "1".to_owned(),
+            held: true,
+        }
+    );
+}
+
+#[test]
+fn an_operators_kernel_setting_test_turned_round_holds_another_value() {
+    // Q-186: `holds: false` turns a setting's claim round, as it does every
+    // kind: the setting holds another value than the one named.
+    let routed = test_claim(
+        "  - name: forwarding\n    sysctl: net.ipv4.ip_forward\n    value: \"0\"\n    \
+         holds: false\n",
+        "forwarding",
+    );
+    assert_eq!(
+        routed.check,
+        Check::KernelSetting {
+            name: "net.ipv4.ip_forward".to_owned(),
+            value: "0".to_owned(),
+            held: false,
         }
     );
 }

@@ -261,6 +261,7 @@ fn a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_doe
         groups: &[],
         stop: &[],
         reloaded: &[],
+        reload_cleared: false,
     };
     let keep: &[&str] = &["/usr/lib/atomos/atomos-keyring", "keep", "k", "/etc/ssh/k"];
     let beside = "a command beside its program ends by itself, perhaps before journald has read its last lines";

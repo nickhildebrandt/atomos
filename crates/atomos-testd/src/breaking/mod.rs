@@ -43,6 +43,7 @@ use crate::taken::{Hosted, timed};
 
 mod ended;
 mod network;
+mod setting;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
 pub(crate) const BREAKERS: &str = "/usr/lib/atomos/breakers";
@@ -209,6 +210,9 @@ fn stop_of(kind: &str) -> Option<Stop> {
 enum Undo {
     /// The file's content as it was.
     Write(PathBuf, Vec<u8>),
+    /// Each file's content as it was, put back in order: a kernel setting,
+    /// and what the kernel derived from its change after it.
+    Writes(Vec<(PathBuf, Vec<u8>)>),
     /// A path moved aside, moved back.
     Rename { aside: PathBuf, back: PathBuf },
     /// A link pointed elsewhere, pointed where it did.
@@ -246,6 +250,9 @@ impl Undo {
                     said(&error)
                 )
             }),
+            Self::Writes(contents) => contents
+                .into_iter()
+                .try_for_each(|(path, content)| Self::Write(path, content).apply(units)),
             // Over what may have been made there since: the path is put back
             // as it was, as a directory copied aside is filled again.
             Self::Rename { aside, back } => {
@@ -417,6 +424,15 @@ enum ByItsKind {
     /// another: the prober's kinds, which a firewall and the kernel's tables
     /// decide.
     Scripted { breaks: String, mends: String },
+    /// The kernel settings a name matches under a root -- `/proc/sys` --,
+    /// held to a value -- or, not `held`, to another -- the last of them
+    /// given another value, or that one, and the value it held given back.
+    Set {
+        root: PathBuf,
+        name: String,
+        value: String,
+        held: bool,
+    },
     /// What the machine holds changed by commands, and changed back by
     /// others, each a program and its arguments: the kinds of the machine's
     /// sockets.
@@ -473,6 +489,12 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
+            root: PathBuf::from(atomos_testd::setting::ROOT),
+            name: (*name).to_owned(),
+            value: (*value).to_owned(),
+            held: kind == "kernel-setting",
+        },
         // What the start wrote, as recorded when the daemon started,
         // given a path no model declares.
         (crate::written::KIND, _) => ByItsKind::Replaced(
@@ -585,6 +607,12 @@ fn applied(planned: ByItsKind, units: held::Units<'_>) -> Result<Undo, String> {
         ByItsKind::Planted(root, name, content) => planted(&root, name, content),
         ByItsKind::Keymap => keymap_broken(Path::new(answer::CONSOLE_SETUP), KEYMAP_BROKEN),
         ByItsKind::Scripted { breaks, mends } => scripted(&breaks, mends),
+        ByItsKind::Set {
+            root,
+            name,
+            value,
+            held,
+        } => setting::set_otherwise(&root, &name, &value, held),
         ByItsKind::Commanded { breaks, mends } => {
             match breaks.iter().try_for_each(|argv| commanded(argv)) {
                 Ok(()) => Ok(Undo::Commands(mends)),

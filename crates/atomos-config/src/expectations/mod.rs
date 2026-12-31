@@ -324,6 +324,27 @@ pub enum Check {
         /// The option: `favordynmods`.
         option: String,
     },
+    /// The kernel setting `name` holds `value` -- or, not `held`, holds
+    /// another -- as the test daemon reads it under `/proc/sys` itself, no
+    /// program asked.
+    ///
+    /// `name` is spelled as `sysctl.d(5)` spells it: its parts separated by
+    /// `.`, a dot within a part -- a VLAN's interface, `eth0.10` -- written
+    /// `/`; or, its first separator a `/`, the path under `/proc/sys`
+    /// itself, where a dot is a dot (`net/ipv4/conf/eth0.10/rp_filter`). A
+    /// `*` within a part stands for any run of characters there, so that one
+    /// claim holds every interface to a setting
+    /// (`net.ipv4.conf.*.accept_redirects`); a name that matches no setting
+    /// fails the claim, never holds it. A value is compared word by word,
+    /// as the kernel prints a setting of several (`32768\t60999`).
+    KernelSetting {
+        /// The setting, or every setting a `*` matches.
+        name: String,
+        /// The value.
+        value: String,
+        /// Whether every setting matched holds the value, else another.
+        held: bool,
+    },
     /// The file exists and contains this substring.
     FileContains {
         /// Absolute path inside the image.
@@ -2152,32 +2173,26 @@ pub enum Why {
     Elsewhere,
 }
 
-/// A breaker for a kernel setting held at `value`: another value, and back
-/// (Q-230). `key` as `sysctl` takes it, slashes between its parts where a
-/// device's name may hold a dot.
-fn reassigned(key: &str, value: &str) -> Breaker {
-    let other = match value {
-        "0" | "2" => "1",
-        "1" => "0",
-        "3" => "2",
-        // A number of seconds, or another count: one of it, which the
-        // kernel takes of every such setting -- none of it it refuses of
-        // some (`kernel.keys.root_maxkeys` and `root_maxbytes`, whose
-        // least is one).
-        number if number.parse::<u32>().is_ok() => "1",
-        _ => "core",
-    };
-    Breaker::Commands {
-        breaks: assigned(key, other),
-        mends: assigned(key, value),
+/// That the kernel setting `name` holds `value`, as the test daemon reads it
+/// ([`Check::KernelSetting`]).
+fn kernel_setting(name: &str, value: &str) -> Check {
+    Check::KernelSetting {
+        name: name.to_owned(),
+        value: value.to_owned(),
+        held: true,
     }
 }
 
-/// The command that sets the kernel setting `key` to `value`, as every
-/// breaker and mend of a kernel setting runs it: the one form, so that how a
-/// breaker sets a setting changes in one place.
-fn assigned(key: &str, value: &str) -> String {
-    format!("sysctl -q -w {}", quoted(&format!("{key}={value}")))
+/// What a breaker's script runs to give the kernel setting at `path` --
+/// its path under `/proc/sys`, a dot within a part a dot -- the value
+/// `value`: written to its file, as `sysctl.d(5)` writes it, no program
+/// asked.
+fn setting_written(path: &str, value: &str) -> String {
+    format!(
+        "echo {} > {}",
+        quoted(value),
+        quoted(&format!("/proc/sys/{path}"))
+    )
 }
 
 /// A breaker that drops what this machine sends that `matched` -- an
