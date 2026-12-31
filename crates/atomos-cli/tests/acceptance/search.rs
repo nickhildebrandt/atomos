@@ -53,15 +53,126 @@ const NO_HOME_DATASET: [&str; 2] = [
     "no home dataset atomos made",
 ];
 
+/// The claim: the search service walks the home under its unit's whole
+/// unprivileged baseline -- `RestrictSUIDSGID=yes` among it, whose seccomp
+/// filter answers `openat2(2)` `ENOSYS` as a whole (systemd.exec(5)) --
+/// as the walk opens each directory name by name with `openat(2)` (roadmap
+/// M22.741, confinedwalk): a file laid three folders deep while the service
+/// is stopped, which only its walk at its start can find, is found by the
+/// shell's search once the service, started again, said its walk; and the
+/// running service's unit holds the directive and its process a seccomp
+/// filter (`Seccomp: 2`, proc(5)), read from systemd and the kernel, not
+/// from the unit's file. The session starts the service at login, so it is
+/// stopped first.
+pub(crate) fn the_home_is_walked_under_the_search_unit_s_whole_baseline(desktop: &Desktop) {
+    let wanted = "file:///home/ada/Walked/Deeper/Deepest/walked-claim-741.txt";
+    let since = desktop.as_root("date +%s");
+    let since = since.trim();
+    let laid = desktop.as_ada(
+        "systemctl --user stop atomos-search.service && \
+         mkdir -p ~/Walked/Deeper/Deepest && : > ~/Walked/Deeper/Deepest/walked-claim-741.txt && \
+         systemctl --user start atomos-search.service && \
+         systemctl --user show -p ActiveState --value atomos-search.service",
+    );
+    assert_eq!(
+        laid.trim(),
+        "active",
+        "started again after the file was laid"
+    );
+    let walked = desktop.line_of(
+        &format!("{SERVICE} --since=@{since}"),
+        |line| line.contains("[search-home-walked] walked: "),
+        Timeout::Answer.duration(),
+    );
+    let found = desktop.as_ada(&format!(
+        "busctl --user --timeout={}s {CAUGHT_UP} && {SEARCHED} walked-claim-741",
+        Timeout::Answer.duration().as_secs()
+    ));
+    let confined = desktop.as_ada(
+        "systemctl --user show -p RestrictSUIDSGID --value atomos-search.service; \
+         main=$(systemctl --user show -p MainPID --value atomos-search.service); \
+         test \"$main\" -gt 0 && grep -E '^Seccomp:' /proc/$main/status",
+    );
+    println!("search: {walked}\nsearch: {found}\nsearch: {confined}");
+    assert!(
+        found.contains(wanted),
+        "not found by the walk: {found}\n{}",
+        desktop.journal(SERVICE)
+    );
+    assert_eq!(
+        confined.lines().map(str::trim).collect::<Vec<_>>(),
+        ["yes", "Seccomp:\t2"],
+        "the unit's directive and its process's filter"
+    );
+}
+
+/// The confinement of the search unit that bears on a process's system
+/// calls, as `systemctl show` names it: every directive of its baseline but
+/// `UnsetEnvironment=`, which filters no call.
+const CONFINEMENT: &str = "-p NoNewPrivileges -p LockPersonality -p RestrictRealtime \
+                           -p RestrictSUIDSGID -p SystemCallArchitectures \
+                           -p RestrictAddressFamilies";
+
+/// The breaker of [`the_home_is_walked_under_the_search_unit_s_whole_baseline`],
+/// after it: the search unit's confinement, as systemd holds it for the
+/// running unit, laid on a transient unit of `ada`'s service manager that
+/// runs `atomos-testd opened-beneath` over the folder the claim laid -- its
+/// `openat2(2)` answered `ENOSYS`, its `openat(2)` name by name opened --
+/// and the same confinement but `RestrictSUIDSGID=no` on another, where
+/// `openat2` opens it: so the refusal is `RestrictSUIDSGID=`'s filter's,
+/// laid in the person's manager and refusing what the walk once called,
+/// and the walk's way is let through it.
+pub(crate) fn the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through(
+    desktop: &Desktop,
+) {
+    let held = desktop.as_ada(&format!(
+        "systemctl --user show {CONFINEMENT} atomos-search.service"
+    ));
+    let properties: Vec<String> = held
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| format!("--property={line}"))
+        .collect();
+    assert!(
+        properties
+            .iter()
+            .any(|property| property == "--property=RestrictSUIDSGID=yes"),
+        "the search unit's confinement: {held}"
+    );
+    let opened_under = |also: &str| {
+        desktop.as_ada(&format!(
+            "systemd-run --user --wait --pipe --collect --quiet {} {also} \
+             /usr/lib/atomos/atomos-testd opened-beneath \"$HOME\" Walked",
+            properties.join(" ")
+        ))
+    };
+    let confined = opened_under("");
+    let unrestricted = opened_under("--property=RestrictSUIDSGID=no");
+    println!("search: {held}\nsearch: {confined}\nsearch: {unrestricted}");
+    assert_eq!(
+        confined.trim(),
+        format!(
+            "openat2: errno {}\nopenat: opened",
+            atomos_syscall_process::Errno::NOSYS.raw_os_error()
+        ),
+        "under the search unit's confinement"
+    );
+    assert_eq!(
+        unrestricted.trim(),
+        "openat2: opened\nopenat: opened",
+        "under it but RestrictSUIDSGID="
+    );
+}
+
 /// The breaker: a home that is no home dataset atomos made is never
 /// granted the feed of a whole file system -- the feed's service refuses
 /// it, the person's service says the refusal and follows the home by its
 /// own marks, which the kernel checks against the person's permissions
 /// (decision 0205, point 6) -- and the home was walked.
 pub(crate) fn the_home_is_refused_the_feed_and_followed_by_its_own_marks(desktop: &Desktop) {
-    // Started by its name, as the shell's first search starts it: the
-    // compositor finds no screen to draw on here, so the session's
-    // graphical target, which starts it too, is never reached.
+    // Asked by its name, as the shell's first search asks it (and starts
+    // it, where the session has not).
     let first = desktop.as_ada(&format!("{SEARCHED} first"));
     assert!(first.starts_with("as "), "answered: {first}");
     let refused = desktop.line_of(

@@ -760,13 +760,17 @@ mod tests {
         );
         // One started with words after its program, each as systemd hands
         // it back -- a space quoted, a percent sign and a dollar doubled --
-        // that opens local sockets alone.
-        const { assert!(atomos_programs::SEARCH.opens_beneath) };
+        // that opens local sockets alone, its row saying it opens beneath a
+        // directory (as the search's did until its walk opened name by name).
+        let opening: &'static Program = Box::leak(Box::new(Program {
+            opens_beneath: true,
+            ..atomos_programs::SEARCH
+        }));
         let search = Unit::Infrastructure {
             name: "search".to_owned(),
             description: "Search".to_owned(),
             bus_name: "de.ts13.Search".to_owned(),
-            program: &atomos_programs::SEARCH,
+            program: opening,
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
             unswapped: true,
@@ -794,8 +798,9 @@ mod tests {
                 left_out()
             )
         );
-        // The same program, were its row to say it opens nothing beneath,
-        // keeps the whole baseline: the row decides, nothing else.
+        // The same program, its row saying it opens nothing beneath -- the
+        // search's own row now -- keeps the whole baseline: the row decides,
+        // nothing else.
         let unopened: &'static Program = Box::leak(Box::new(Program {
             opens_beneath: false,
             ..atomos_programs::SEARCH

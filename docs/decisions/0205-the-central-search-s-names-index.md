@@ -7,7 +7,7 @@ open) · **Amends:**
 search folds through `atomos-matching`), [decision
 0125](0125-atomos-syscall.md) (SC-10, a descriptor passed over a socket);
 the records' "no indexer" (decided.md, roadmap M22.23) is reversed by the
-owner · **Measurements:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md), [0518](../measurements/0518-files-folder-listing-by-the-folder-s-descriptor.md)
+owner · **Measurements:** [0151](../measurements/0151-the-names-index-s-memory-and-speed.md), [0518](../measurements/0518-files-folder-listing-by-the-folder-s-descriptor.md), [0538](../measurements/0538-a-walk-opened-name-by-name.md)
 · **Paragraphs:** §4, §5, §7, §13a · **Amended by:**
 [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 [0366](0366-one-percent-encoding-and-one-file-uri.md)
@@ -95,11 +95,11 @@ walk by descriptor**.
   found: no walk stands in for an index that is there and failing, so a
   broken index is seen. Files' own ranking is gone (its views never sorted
   by it), and so is its bound of 64 folders deep: the index holds names
-  at any depth, and a walk's depth is bounded by `PATH_MAX`, which
-  `openat2(2)` holds every path it opens to. The file chooser, which Files
+  at any depth, and a walk's depth is bounded by `PATH_MAX`, to which the
+  walk holds every path it opens. The file chooser, which Files
   draws (05-portalchooser), searches the same way with it.
-- *One walk.* 3.'s walk -- a directory opened beneath the root by
-  `openat2(2)` (`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`), held to the
+- *One walk.* 3.'s walk -- a directory opened beneath the root name by
+  name (amended below, block confinedwalk), held to the
   mounts the walk is allowed by `statx(2)`'s mount identifier, its entries
   read from its descriptor with their types, by several threads while the
   caller's thread alone decides what is walked next -- is the crate
@@ -114,6 +114,37 @@ walk by descriptor**.
   0.63 to 0.72 of the time before.
 - *Contents.* Find answers names alone; the contents index (M22.51) is to
   answer through it too, and M22.54's part of contents waits for it.
+
+**Amended 2026-12-29** (block confinedwalk, roadmap M22.741;
+[measurement 0538](../measurements/0538-a-walk-opened-name-by-name.md)):
+**the walk opens each directory name by name**, never by `openat2(2)`.
+systemd's `RestrictSUIDSGID=`, which Files' and its thumbnailer's units
+keep (the coordinator's ruling of 2026-12-29: it is not loosened for a
+walk), answers `openat2` `ENOSYS` as a whole, as its filter cannot read the
+call's flags; a walk by it read nothing in such a unit. atomos's one
+opener beneath a directory, `atomos_syscall::fs::open_beneath`, opens each
+name of a path with `openat(2)` from the directory the name before it
+opened (`O_PATH` for the names before the last, as the kernel's own
+resolution only searches them), with `O_NOFOLLOW` on every name, a name
+that is empty, `.` or `..` refused before anything is opened, and the
+path held to `PATH_MAX`: a chain of lookups one directory down, none
+through a link. What `RESOLVE_BENEATH` gives beyond it on such a path is
+`complete_walk`'s last check that the file reached still lies beneath the
+root, which refuses a directory on the path renamed out of the tree during
+the call; the walk judges the directory's mount as before. Each reading
+thread of a walk opens through a descent of its own
+(`atomos_tree_walk::Descent`), which keeps the directories on its way down
+-- 32 at most, a deeper one opened from the deepest kept -- so that a
+directory beside the last is opened by one `openat`: a walk by one thread
+takes about `openat2`'s time, where opening each directory from the root
+took twice it. A kept directory is the one its name named when it was
+opened, so no link put in its place is walked through; one renamed out of
+the tree while it is kept leads the walk on where it went until the walk
+leaves its path (the coordinator, 2026-12-29). A directory asked by its
+path alone -- a change the feed tells -- is opened from the root. The
+search service's lift of `RestrictSUIDSGID=` (its crate's
+`opens_beneath`) is gone with it: the service runs under the whole
+unprivileged baseline.
 
 ## Context
 
@@ -294,7 +325,10 @@ depends on -- a model crate may (R3.1 amended).
    is scanned in parts of at least 256 KiB on up to eight threads. The
    index searches names, not paths: "atlas map" does not find
    `atlas/map.svg`; the path is shown beside the name.
-3. **The walk** opens every directory by its path from the home's
+3. **The walk** (amended 2026-12-29, block confinedwalk, above: each
+   directory opened name by name with `openat(2)` and `O_NOFOLLOW`, by
+   each reading thread's descent from the directories it keeps, no longer
+   with `openat2(2)`) opens every directory by its path from the home's
    descriptor with `openat2(2)` beneath it, following no link
    (`RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS`), and keeps it only where it
    lies on the home's own mount or a granted dataset's (6.), as `statx(2)`
@@ -618,7 +652,9 @@ names a mount by, and the part of its file system it shows.
   `Exception::ChangeFeed`'s, with its reason in the unit, harmless because
   the feed writes nowhere (`ProtectSystem=strict`, no writable path,
   `NoNewPrivileges=yes`), which the unit's test holds; the person's
-  service's own lift is a named case too (`person::Exception::NamesIndex`).
+  service's own lift was its program's declaration that it opens beneath
+  a directory (`opens_beneath`, read by `person::baseline_of`; gone since
+  the block confinedwalk, amended above).
   The relay's bound of 256 reads (above) bounds the person's service's
   reading of its own group as well, so the index's lock is let go however
   fast the home changes; the names one reading removes from a directory

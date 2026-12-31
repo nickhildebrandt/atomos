@@ -2186,17 +2186,26 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
     // walk is found by the provider, asked on the person's session bus as
     // the shell asks it; Files' own question answered as Files lists it
     // (roadmap M22.54); and what any person sends the feed's socket ends
-    // each of its instances successfully.
+    // each of its instances successfully. First of all, the home walked
+    // under the service unit's whole baseline, `RestrictSUIDSGID=` among it
+    // (roadmap M22.741): a file laid deep before the service starts is
+    // found; and its breaker, that confinement refusing `openat2(2)` to a
+    // unit of the person's manager and letting the walk's `openat(2)`
+    // through, where without `RestrictSUIDSGID=` `openat2` is let through.
     use acceptance::alarms::a_desktop_to_log_in_to;
     use acceptance::search::{
         a_file_made_in_the_home_is_found_by_the_shell_s_search,
         files_search_asks_the_index_its_own_question,
         the_home_is_refused_the_feed_and_followed_by_its_own_marks,
+        the_home_is_walked_under_the_search_unit_s_whole_baseline,
+        the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through,
         what_anybody_sends_the_feed_ends_each_of_its_instances_successfully,
     };
 
     let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
+    the_home_is_walked_under_the_search_unit_s_whole_baseline(&desktop);
+    the_search_unit_s_filter_refuses_openat2_and_lets_the_walk_s_way_through(&desktop);
     the_home_is_refused_the_feed_and_followed_by_its_own_marks(&desktop);
     a_file_made_in_the_home_is_found_by_the_shell_s_search(&desktop);
     files_search_asks_the_index_its_own_question(&desktop);
