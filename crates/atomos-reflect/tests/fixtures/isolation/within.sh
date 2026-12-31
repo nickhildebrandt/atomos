@@ -5,21 +5,23 @@
 # reflectors of multicast DNS and of SSDP, on the one port of a switch that is
 # not kept apart; a server and two clients each on a port of its own, kept
 # apart from the others (the bridge's `isolated` flag, a protected port). One
-# client, the asker, asks by multicast DNS and by SSDP; the server answers
-# what the router asks it; the other client listens to everything that
-# reaches it. Run inside `unshare --map-root-user --net`, which is the router;
+# client, the asker, asks by multicast DNS -- for an answer by multicast, and
+# again for one by unicast -- and by SSDP; the server answers what the router
+# asks it; the other client listens to everything that reaches it. Run inside `unshare --map-root-user --net`, which is the router;
 # the switch is a bridge beside it, each device a namespace of its own;
 # nothing of the host is touched.
 #
 # "$1" is the reflectors' table, "$2" a directory of the test's own, which the
 # test removes, for the pipes and what each device says; "$3" the reflector;
 # "$4" and "$5" the asker's question and the server's answer by multicast DNS,
-# "$6" and "$7" by SSDP, each in hexadecimal. What is said and where to are
+# "$6" and "$7" by SSDP, "$8" the asker's question again with the
+# unicast-response bit set, each in hexadecimal. What is said and where to are
 # arguments, never part of a program.
 #
 # Said, one line each:
 #   server: <mdns|ssdp> <source address> <source port> <datagram in hex>
-#   asker: <mdns|ssdp> <source address> <datagram in hex> | asker: <...> none
+#   asker: <mdns|mdns-unicast|ssdp> <source address> <destination address>
+#     <datagram in hex> | asker: <...> none
 #   other: <mdns|ssdp> <source address> <source port> <datagram in hex>
 set -e
 P=/usr/sbin
@@ -133,31 +135,51 @@ done
 
 # The asker: its question by multicast DNS from port 5353 to the group, and
 # its search by SSDP to the group, each asked again every half second until
-# the router answers it, for at most four seconds.
+# the router answers it, for at most four seconds. Its multicast DNS is a
+# conforming querier's (RFC 6762): a member of the group, it takes a
+# response only from port 5353 (section 6), and the answer to its question
+# with the unicast-response bit clear only at the group (sections 5.4 and
+# 6) -- a unicast answer to it is not taken; then the same question with
+# the bit set, whose answer it takes only at its own address (section
+# 5.4). Each datagram's destination is the one its header named
+# (`IP_PKTINFO`).
 nsenter --net=/proc/"$pid_asker"/ns/net python3 -c '
 import socket, sys, time
-def ask(s, data, to, kind):
+def ask(s, data, to, kind, wanted):
     s.settimeout(0.5)
     end = time.monotonic() + 4
     while time.monotonic() < end:
         s.sendto(data, to)
         try:
             while True:
-                got, source = s.recvfrom(9000)
-                if source[0] == "192.168.10.1":
-                    print("asker:", kind, source[0], got.hex(), flush=True)
+                got, ancillary, _, source = s.recvmsg(9000, socket.CMSG_SPACE(12))
+                destination = "-"
+                for level, kind_of, value in ancillary:
+                    if level == socket.IPPROTO_IP and kind_of == socket.IP_PKTINFO:
+                        destination = socket.inet_ntoa(value[8:12])
+                if source[0] == "192.168.10.1" and wanted(source, destination, got):
+                    print("asker:", kind, source[0], destination, got.hex(), flush=True)
                     return
         except socket.timeout:
             pass
     print("asker:", kind, "none", flush=True)
+def response(got):
+    return len(got) > 2 and (got[2] & 0x80) != 0
 m = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
 m.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+m.setsockopt(socket.IPPROTO_IP, socket.IP_PKTINFO, 1)
 m.bind(("0.0.0.0", 5353))
-ask(m, bytes.fromhex(sys.argv[1]), ("224.0.0.251", 5353), "mdns")
+m.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton("224.0.0.251") + socket.inet_aton("0.0.0.0"))
+ask(m, bytes.fromhex(sys.argv[1]), ("224.0.0.251", 5353), "mdns",
+    lambda source, destination, got: source[1] == 5353 and destination == "224.0.0.251" and response(got))
+ask(m, bytes.fromhex(sys.argv[3]), ("224.0.0.251", 5353), "mdns-unicast",
+    lambda source, destination, got: source[1] == 5353 and destination == "192.168.10.7" and response(got))
 d = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+d.setsockopt(socket.IPPROTO_IP, socket.IP_PKTINFO, 1)
 d.bind(("0.0.0.0", 0))
-ask(d, bytes.fromhex(sys.argv[2]), ("239.255.255.250", 1900), "ssdp")
-' "$4" "$6"
+ask(d, bytes.fromhex(sys.argv[2]), ("239.255.255.250", 1900), "ssdp",
+    lambda source, destination, got: True)
+' "$4" "$6" "$8"
 
 # The control: "control" from the router to both groups, which every device
 # hears -- so that the other client hearing nothing else is no deafness.

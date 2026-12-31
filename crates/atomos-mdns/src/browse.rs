@@ -93,9 +93,10 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::random;
 use atomos_dns::message::{
-    CLASS_IN, Data, Flag, Message, Question, TYPE_A, TYPE_AAAA, TYPE_PTR, TYPE_SRV, TYPE_TXT,
+    CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_A, TYPE_AAAA, TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_dns::writer::{Compression, Writer};
 use atomos_ip_address::Scope;
 use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
 use atomos_netlink::{Answer, Heard, LinkMessage, Requests, RouteNetlinkMessage};
@@ -145,8 +146,6 @@ const LONGEST_DATAGRAM: usize = 9_000;
 /// The most bytes of one query: what an Ethernet frame carries of UDP over
 /// IPv4, so that no query is fragmented.
 const LONGEST_QUERY: usize = 1_472;
-/// A message's header, before its questions.
-const HEADER: usize = 12;
 /// The span [`QUERIES_A_SECOND`] counts in.
 const PACE: Duration = Duration::from_secs(1);
 /// The hop limit of a query, as RFC 6762 section 11 asks of every mDNS
@@ -1067,21 +1066,25 @@ fn question(name: &Name, kind: u16) -> Question {
 }
 
 /// `questions` in queries of at most [`LONGEST_QUERY`] bytes each, in
-/// their order.
+/// their order, each as long as written with its names compressed (RFC
+/// 6762 section 18.14): a question that would make a query longer begins
+/// the next.
 fn batches(questions: impl IntoIterator<Item = Question>) -> Vec<Vec<Question>> {
+    let questions: Vec<Question> = questions.into_iter().collect();
     let mut batches: Vec<Vec<Question>> = Vec::new();
-    let mut length = 0;
-    for question in questions {
-        let size = question.name.wire_length() + 4;
+    let mut writer = Writer::new(0, Flags::default(), Compression::Multicast);
+    for question in &questions {
+        let fits = writer.question_within(question, LONGEST_QUERY);
+        if !fits {
+            writer = Writer::new(0, Flags::default(), Compression::Multicast);
+        }
+        // A question alone fits a query, a name being at most 255 bytes
+        // (RFC 1035 section 2.3.4): one that did not would be asked in
+        // none.
+        let asked = fits || writer.question_within(question, LONGEST_QUERY);
         match batches.last_mut() {
-            Some(batch) if length + size <= LONGEST_QUERY => {
-                batch.push(question);
-                length += size;
-            }
-            _ => {
-                batches.push(vec![question]);
-                length = HEADER + size;
-            }
+            Some(batch) if fits => batch.push(question.clone()),
+            _ => batches.extend(asked.then(|| vec![question.clone()])),
         }
     }
     batches
@@ -1391,8 +1394,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ANSWERS_KEPT, Asked, Asking, Browse, Cards, Destination, Found, HEADER, INSTANCES_KEPT,
-        Joined, LONGEST_DATAGRAM, LONGEST_QUERY, Listed, MULTICAST, MULTICAST_V6, PACE, PORT, Pace,
+        ANSWERS_KEPT, Asked, Asking, Browse, Cards, Destination, Found, INSTANCES_KEPT, Joined,
+        LONGEST_DATAGRAM, LONGEST_QUERY, Listed, MULTICAST, MULTICAST_V6, PACE, PORT, Pace,
         Pending, QUERIES_A_SECOND, QUIET, Sockets, Unasked, WINDOW, batches, bound, ended,
         identifier, instances, missing, on_link, out_of, question, received, relisted, sent_on,
     };
@@ -2397,22 +2400,21 @@ mod tests {
             lengths.iter().all(|length| *length <= LONGEST_QUERY),
             "{lengths:?}"
         );
-        // Each but the last is full: the next question, of 36 bytes, did
-        // not fit.
-        let question_length = instance("Instance 000")
-            .labels()
-            .map(<[u8]>::len)
-            .sum::<usize>()
-            + 4
-            + 4
-            + 1;
-        assert!(
-            lengths[..lengths.len() - 1]
-                .iter()
-                .all(|length| length + question_length > LONGEST_QUERY),
-            "{lengths:?}"
+        // Each but the last is full: the first question of the next did not
+        // fit, written compressed beside it.
+        for (batch, next) in packed.iter().zip(&packed[1..]) {
+            let with_next = [&batch[..], &next[..1]].concat();
+            let length = crate::message::query(1, &with_next).expect("written").len();
+            assert!(length > LONGEST_QUERY, "{length}");
+        }
+        // The first question whole; each after it its own label and a
+        // pointer to the service's name, then its type and class.
+        let first = instance("Instance 000").wire_length() + 4;
+        let later = 1 + "Instance 001".len() + 2 + 4;
+        assert_eq!(
+            lengths[0],
+            atomos_dns::message::HEADER + first + later * (packed[0].len() - 1)
         );
-        assert_eq!(lengths[0] - HEADER, question_length * packed[0].len());
         assert_eq!(batches(Vec::new()), Vec::<Vec<Question>>::new());
     }
 
