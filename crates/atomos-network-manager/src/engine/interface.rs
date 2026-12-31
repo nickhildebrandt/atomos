@@ -12,13 +12,13 @@
 //! has (`SocketUser=` of the engines' socket, mode 0600), and is read
 //! strictly all the same: a parameter the method does not take, a slot
 //! named twice, a link's name the plan could not hold, descriptors of
-//! another count than the slots, or a line without its three slots or its
+//! another count than the slots, or a line without its four slots or its
 //! slots without a line refuse it.
 
 use std::collections::BTreeSet;
 
 use atomos_json::{Map, Value, json};
-use atomos_network_plan::{Authentication, InterfaceName, SecretReference};
+use atomos_network_plan::{Authentication, InterfaceName};
 use atomos_network_pppoe::{Established, Fact, LeftBehind};
 use atomos_pppoe::session::Id;
 use atomos_varlink::message::{Call, Reply};
@@ -82,10 +82,6 @@ pub struct Line {
     pub hardware: [u8; 6],
     /// The account the provider issued.
     pub account: String,
-    /// The credential its password is in: a file of the engine's
-    /// credentials directory, read before the engine is confined, so that
-    /// the password never crosses the connection.
-    pub password: SecretReference,
     /// The methods the session admits (A-7, Q-547's answer).
     pub authentication: Authentication,
     /// Whether a payload of 1500 is offered (RFC 4638): the card carries
@@ -186,11 +182,10 @@ fn read_hardware(value: Option<&Value>) -> Option<[u8; 6]> {
 
 /// A line's parameter, read strictly.
 fn read_line(value: &Value) -> Result<Line, Failure> {
-    const REQUIRED: [&str; 6] = [
+    const REQUIRED: [&str; 5] = [
         "network",
         "hardware",
         "account",
-        "password",
         "authentication",
         "largerPayload",
     ];
@@ -240,9 +235,6 @@ fn read_line(value: &Value) -> Result<Line, Failure> {
         account: text("account")
             .filter(|account| account.len() <= atomos_pppoe::ppp::pap::LONGEST)
             .ok_or_else(|| invalid("line.account"))?,
-        password: text("password")
-            .and_then(|word| SecretReference::try_from(word).ok())
-            .ok_or_else(|| invalid("line.password"))?,
         authentication: text("authentication")
             .and_then(|word| Authentication::from_word(&word).ok())
             .ok_or_else(|| invalid("line.authentication"))?,
@@ -273,10 +265,6 @@ fn line_parameter(line: &Line) -> Value {
         Value::String(atomos_hexadecimal::encode(line.hardware)),
     );
     fields.insert("account".to_owned(), Value::String(line.account.clone()));
-    fields.insert(
-        "password".to_owned(),
-        Value::String(line.password.word().to_owned()),
-    );
     fields.insert(
         "authentication".to_owned(),
         Value::String(line.authentication.word().to_owned()),

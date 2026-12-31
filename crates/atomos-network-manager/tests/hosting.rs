@@ -13,16 +13,17 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_ENGINE_SERVES, NETWORK_MANAGER_LINE_IPV4,
     NETWORK_MANAGER_LINE_LET_GO, NETWORK_MANAGER_LINE_NOT_KEPT, NETWORK_MANAGER_LINE_NOTICE,
-    NETWORK_MANAGER_LINE_RECORD_UNREAD, NETWORK_MANAGER_LINE_SESSION,
-    NETWORK_MANAGER_LINE_SESSION_ENDED, NETWORK_MANAGER_LINE_STEP_REFUSED,
-    NETWORK_MANAGER_LINE_TAKEN_UP, NETWORK_MANAGER_LINE_UNIT_MADE_ANEW,
+    NETWORK_MANAGER_LINE_RECORD_UNREAD, NETWORK_MANAGER_LINE_SECRET_WITHHELD,
+    NETWORK_MANAGER_LINE_SESSION, NETWORK_MANAGER_LINE_SESSION_ENDED,
+    NETWORK_MANAGER_LINE_STEP_REFUSED, NETWORK_MANAGER_LINE_TAKEN_UP,
+    NETWORK_MANAGER_LINE_UNIT_MADE_ANEW,
 };
 use atomos_json::{Map, Value, json};
 use atomos_netlink::route::{KernelKind, KernelLink, Observed, OperationalState};
@@ -35,7 +36,7 @@ use atomos_network_manager::hosting::reply::{
     Broken, LONGEST_REASON, LONGEST_SHOWN, MOST_FACTS, Neighbour, NeighbourKey, Told, read,
 };
 use atomos_network_manager::hosting::{
-    Engines, FIRST_RESTART, Heard, LAST_RESTART, LONGEST_REPLY, PACE, kept, lldp_filter,
+    Engines, FIRST_RESTART, Heard, LAST_RESTART, LONGEST_REPLY, PACE, kept, lldp_filter, secret,
     session_filter,
 };
 use atomos_network_plan::{Authentication, InterfaceName, Renewal, SecretReference, Session};
@@ -44,11 +45,14 @@ use atomos_pppoe::session::Id;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::filter::Filter;
 use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketType};
-use atomos_varlink::connection::{Connection, Filled};
+use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use proptest::prelude::{prop, proptest};
 
-use common::{Hosting, called, engine_reply, name, switch_port, switch_port_gone};
+use common::{
+    Hosting, Keyring, PASSWORD, called, called_with, engine_reply, name, switch_port,
+    switch_port_gone,
+};
 
 /// The kernel holding `links`, each by its name, index and whether it is
 /// up.
@@ -988,11 +992,14 @@ fn the_lldp_socket_s_filter_is_a_program_the_kernel_takes() {
     assert!(Filter::new(&program).is_ok());
 }
 
-/// Verifies: REQ-NET-809. Technique: partition -- a socket that listens,
-/// and none. Oracle: unix(7), a stream socket connected by its path.
+/// Verifies: REQ-NET-809, REQ-VAULT-138. Technique: partition -- a socket
+/// that listens, and none. Oracle: unix(7), a stream socket connected by
+/// its path; inotify(7), a file made in a directory watched.
 ///
-/// The machine's host reaches the engines' socket where it listens, and
-/// says why where nothing does.
+/// The machine's host reaches the engines' socket and the keyring's where
+/// they listen, and says why where nothing does; the keyring's socket,
+/// watched while nothing listens, is told as it is bound, and as it is
+/// bound anew; one whose directory is not there cannot be watched.
 #[test]
 #[expect(
     clippy::disallowed_methods,
@@ -1005,6 +1012,7 @@ fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
     let socket = directory.path().join("engine");
     let mut machine = Machine {
         socket: socket.clone(),
+        keyring: directory.path().join("keyring"),
         notify: None,
     };
     let refused = machine.connect().expect_err("nothing listens");
@@ -1022,6 +1030,75 @@ fn the_machine_s_host_connects_to_the_engines_socket_where_it_listens() {
         Some(socket.as_path())
     );
     drop(accepted);
+    // The keyring's socket: not there, its way watched, and the watch told
+    // as it is bound, where a connection reaches it.
+    let absent = machine.keyring().expect_err("no keyring listens");
+    assert!(
+        secret::not_listening(&absent),
+        "{}",
+        atomos_error::said(&absent)
+    );
+    let mut watch = machine.keyring_watched().expect("its way watched");
+    assert!(!watch.told(), "nothing is told before the socket is bound");
+    let keyring = std::os::unix::net::UnixListener::bind(&machine.keyring).expect("bound");
+    assert!(
+        atomos_testkit::peers::readable_now(&watch.as_fd()),
+        "the loop's descriptor is ready as the socket is bound"
+    );
+    assert!(watch.told(), "the watch is told as the socket is bound");
+    let asked = machine.keyring().expect("connected to the keyring");
+    let (answering, _) = keyring.accept().expect("accepted");
+    drop((asked, answering));
+    // A keyring started anew: its socket taken away and bound again, which
+    // a watch made while the first listened is told.
+    let mut anew = machine.keyring_watched().expect("its socket watched");
+    assert!(!anew.told(), "nothing is told while the socket stands");
+    drop(keyring);
+    std::fs::remove_file(&machine.keyring).expect("the socket's file taken away");
+    let _again = std::os::unix::net::UnixListener::bind(&machine.keyring).expect("bound anew");
+    assert!(anew.told(), "the watch is told as the keyring starts anew");
+    // A socket whose directory is not there cannot be watched.
+    let unwatched = secret::KeyringWatch::new(&directory.path().join("no-directory/keyring"))
+        .expect_err("no directory to watch");
+    assert!(
+        atomos_error::said(&unwatched).contains("inotify_add_watch"),
+        "{}",
+        atomos_error::said(&unwatched)
+    );
+}
+
+/// Verifies: REQ-NET-809. Technique: boundary. Oracle: unix(7) -- a
+/// connect to a socket whose queue stays full waits in connect(2) for room
+/// -- and D-20261230-1153: the wait is bounded, and timed out there.
+///
+/// The machine's host waits for a keyring whose queue of connections stays
+/// full no longer than [`KEYRING_WITHIN`], and says it timed out -- which
+/// is no keyring that does not listen yet, so none is watched for.
+#[test]
+fn the_machine_s_host_waits_for_a_full_keyring_no_longer_than_its_bound() {
+    use atomos_network_manager::hosting::{Host as _, KEYRING_WITHIN, Machine};
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut machine = Machine {
+        socket: directory.path().join("engine"),
+        keyring: directory.path().join("keyring"),
+        notify: None,
+    };
+    let (_listener, _queued) = atomos_testkit::listening::full(&machine.keyring);
+    let started = Instant::now();
+    let full = machine
+        .keyring()
+        .expect_err("no room in the keyring's queue");
+    assert!(
+        started.elapsed() >= KEYRING_WITHIN,
+        "waited until the bound"
+    );
+    assert_eq!(
+        full.kind(),
+        std::io::ErrorKind::TimedOut,
+        "{}",
+        atomos_error::said(&full)
+    );
+    assert!(!secret::not_listening(&full));
 }
 
 /// Verifies: REQ-NET-168, REQ-NET-325. Technique: fault-injection -- a
@@ -1043,6 +1120,7 @@ fn the_machine_s_host_holds_no_line_the_kernel_does_not_carry_and_keeps_nothing_
     let directory = tempfile::tempdir().expect("a directory");
     let mut machine = Machine {
         socket: directory.path().join("engine"),
+        keyring: directory.path().join("keyring"),
         notify: None,
     };
     for slot in [Slot::Discovery, Slot::Session] {
@@ -1055,11 +1133,13 @@ fn the_machine_s_host_holds_no_line_the_kernel_does_not_carry_and_keeps_nothing_
             );
         }
     }
-    assert_eq!(
-        machine.socket(Slot::Unit, 1).err(),
-        Some(Errno::INVAL),
-        "a unit is no socket"
-    );
+    for slot in [Slot::Unit, Slot::Secret] {
+        assert_eq!(
+            machine.socket(slot, 1).err(),
+            Some(Errno::INVAL),
+            "{slot:?} is no socket"
+        );
+    }
     assert!(machine.line("lo").is_err(), "a unit made without the right");
     let file = tempfile::tempfile().expect("a file");
     assert!(
@@ -1249,7 +1329,7 @@ fn wan() -> Session {
         over: name("lan_a"),
         username: "ISP-user".to_owned(),
         authentication: Authentication::Chap,
-        password: SecretReference::try_from("pppoe_password".to_owned()).expect("a credential"),
+        password: SecretReference::try_from("pppoe_password".to_owned()).expect("an entry"),
         renewal: Renewal::default(),
     }
 }
@@ -1308,14 +1388,16 @@ fn line_called(hosting: &Hosting) -> (Connection, Serve) {
     (engine, serve)
 }
 
-/// Verifies: REQ-NET-167, REQ-NET-168. Technique: scenario. Oracle:
-/// specification (decision 0145, items 1 to 3, as amended 2026-12-30).
+/// Verifies: REQ-NET-167, REQ-NET-168, REQ-VAULT-138. Technique: scenario.
+/// Oracle: specification (decision 0145, items 1 to 3, as amended
+/// 2026-12-30; decision 0032, as amended 2026-12-31).
 ///
 /// A session of the plan is dialled by an engine of its own, beside the
 /// engine of the link's neighbours: its unit made once, its two packet
 /// sockets made on the card and a copy of the unit handed beside its call,
-/// which names the line by the card's address, the account, the credential
-/// its password is in and its methods -- never the password.
+/// and its password, as the keyring answered it, in a sealed memory file
+/// last; the call names the line by the card's address, the account and
+/// its methods -- never the password.
 #[test]
 fn a_line_is_dialled_by_an_engine_of_its_own_handed_its_sockets_and_its_unit() {
     let (mut engines, hosting) = lines(&["lan_a"]);
@@ -1338,16 +1420,29 @@ fn a_line_is_dialled_by_an_engine_of_its_own_handed_its_sockets_and_its_unit() {
     engines.read(now);
     let mut neighbours = hosting.engine();
     assert_eq!(called(&mut neighbours).1, 1);
-    let (_engine, serve) = line_called(&hosting);
+    let mut engine = hosting.engine();
+    let (call, handed) = called_with(&mut engine);
+    let serve = read_serve(&call, handed.len()).expect("a call an engine serves");
     assert_eq!(serve.link, name("lan_a"));
     assert_eq!(serve.slots, Slot::LINE);
+    let [_, _, _, secret] = <[OwnedFd; 4]>::try_from(handed).expect("four slots");
+    let mut password = Vec::new();
+    std::io::Read::read_to_end(&mut std::fs::File::from(secret), &mut password)
+        .expect("the secret read");
+    assert_eq!(password, PASSWORD);
+    assert!(
+        !call
+            .json()
+            .windows(PASSWORD.len())
+            .any(|said| said == PASSWORD),
+        "the call never carries the password"
+    );
     let line = serve.line.expect("the line");
     assert_eq!(
         (
             line.network,
             line.hardware,
             line.account.as_str(),
-            line.password.word(),
             line.authentication,
             line.larger_payload,
             line.preferred,
@@ -1357,12 +1452,501 @@ fn a_line_is_dialled_by_an_engine_of_its_own_handed_its_sockets_and_its_unit() {
             name("wan"),
             CARD,
             "ISP-user",
-            "pppoe_password",
             Authentication::Chap,
             false,
             None,
             None
         )
+    );
+}
+
+/// The call the reconciler asked the keyring on its `nth` connection, as
+/// the keyring reads it.
+fn keyring_asked(hosting: &Hosting, nth: usize) -> Call {
+    let stream = hosting.keyrings.borrow()[nth]
+        .try_clone()
+        .expect("a copy of the keyring's end");
+    let mut keyring = Connection::new(stream, 1 << 16, Descriptors::Refused);
+    let Message::Call(call) = received(&mut keyring) else {
+        panic!("a reply came where a call was awaited");
+    };
+    call
+}
+
+/// The one message `connection` reads next.
+fn received(connection: &mut Connection) -> Message {
+    loop {
+        if let Some(received) = connection.received().expect("a message") {
+            return received.message;
+        }
+        assert_eq!(connection.fill().expect("read"), Filled::Read, "a message");
+    }
+}
+
+/// The password the next line's engine is handed at its slot `secret`,
+/// read once `engines` sent its call at `now`: none where no engine was
+/// started.
+fn handed_password(engines: &mut Engines, hosting: &Hosting, now: Instant) -> Option<Vec<u8>> {
+    if hosting.engines.borrow().is_empty() {
+        return None;
+    }
+    engines.read(now);
+    let mut engine = hosting.engine();
+    let (call, handed) = called_with(&mut engine);
+    let serve = read_serve(&call, handed.len()).expect("a call an engine serves");
+    assert_eq!(serve.slots, Slot::LINE);
+    let [_, _, _, secret] = <[OwnedFd; 4]>::try_from(handed).expect("four slots");
+    let mut password = Vec::new();
+    std::io::Read::read_to_end(&mut std::fs::File::from(secret), &mut password)
+        .expect("the secret read");
+    Some(password)
+}
+
+/// Verifies: REQ-VAULT-138. Technique: state-transition. Oracle:
+/// specification (decision 0032 as amended 2026-12-31: the engine dials
+/// once its secret is answered and not before).
+///
+/// A line's secret is asked of the keyring by the line's network, and no
+/// engine of the line is started -- no unit made, nothing dialled -- while
+/// the keyring holds the call; once it answers, the next round starts the
+/// engine handed it.
+#[test]
+fn a_line_is_not_dialled_until_the_keyring_answers_its_secret() {
+    let (mut engines, hosting) = lines(&[]);
+    hosting.keyring.set(Keyring::Holds);
+    let now = Instant::now();
+    let kernel = hardwired(&[("lan_a", 4, true)]);
+    assert_eq!(engines.steer(&kernel, now), Heard::default());
+    let asked = keyring_asked(&hosting, 0);
+    assert_eq!(asked.method, secret::METHOD);
+    assert_eq!(asked.parameters.get("network"), Some(&json!("wan")));
+    assert_eq!(asked.parameters.len(), 1, "{asked:?}");
+    assert!(!engines.ready(), "no answer read whole waits");
+    let waiting = engines.watched();
+    assert_eq!(waiting.len(), 1, "the keyring's connection is waited on");
+    assert_eq!(waiting[0].1, PollFlags::IN);
+    for _ in 0..3 {
+        assert_eq!(engines.read(now), Heard::default());
+        assert_eq!(engines.steer(&kernel, now), Heard::default());
+    }
+    assert!(hosting.engines.borrow().is_empty(), "nothing dialled");
+    assert!(hosting.ppp.borrow().is_empty(), "no unit made");
+    let keyring = hosting.keyrings.borrow_mut().remove(0);
+    common::answer_secret(keyring, PASSWORD);
+    assert_eq!(engines.read(now), Heard::default());
+    assert_eq!(engines.steer(&kernel, now), Heard::default());
+    assert_eq!(
+        handed_password(&mut engines, &hosting, now).as_deref(),
+        Some(PASSWORD)
+    );
+    assert_eq!(*hosting.ppp.borrow(), ["unit on lan_a"]);
+}
+
+/// Verifies: REQ-VAULT-138. Technique: state-transition. Oracle:
+/// specification (decision 0032 as amended 2026-12-31; decision 0136).
+///
+/// Where the keyring's socket is not there yet, the line waits on a watch
+/// of its way -- no clock, no second try until the watch is told --, and
+/// asks once it is told: answered, the engine starts.
+#[test]
+fn a_line_waits_on_the_keyring_s_way_and_asks_once_it_is_told() {
+    let (mut engines, hosting) = lines(&[]);
+    hosting.keyring.set(Keyring::Absent);
+    let now = Instant::now();
+    let kernel = hardwired(&[("lan_a", 4, true)]);
+    assert_eq!(engines.steer(&kernel, now), Heard::default());
+    assert_eq!(hosting.watches.borrow().len(), 1);
+    assert_eq!(engines.watched().len(), 1, "the watch is waited on");
+    assert_eq!(engines.due(), None, "no clock");
+    hosting.keyring.set(Keyring::Answers);
+    assert_eq!(engines.read(now), Heard::default());
+    assert_eq!(engines.steer(&kernel, now), Heard::default());
+    assert!(
+        hosting.keyrings.borrow().is_empty(),
+        "not asked again untold"
+    );
+    assert_eq!(handed_password(&mut engines, &hosting, now), None);
+    let told = hosting.watches.borrow_mut().remove(0);
+    std::io::Write::write_all(&mut std::fs::File::from(told), b"x").expect("told");
+    assert_eq!(engines.read(now), Heard::default());
+    assert_eq!(engines.steer(&kernel, now), Heard::default());
+    assert_eq!(hosting.keyrings.borrow().len(), 1);
+    assert_eq!(
+        handed_password(&mut engines, &hosting, now).as_deref(),
+        Some(PASSWORD)
+    );
+}
+
+/// Verifies: REQ-VAULT-138. Technique: partition -- each answer that is no
+/// secret of the line's. Oracle: specification (decision 0032 as amended
+/// 2026-12-31).
+///
+/// A secret the keyring refuses, or answers as anything but the line's
+/// password in one memory file, ends the line's engine as an engine that
+/// ends does -- said once as a warning, the line not dialled -- and is
+/// asked again after its wait: a device vault whose pool was not there yet
+/// may be open by then.
+#[test]
+fn a_secret_the_keyring_does_not_answer_is_said_and_asked_again_after_its_wait() {
+    let memory = || {
+        vec![OwnedFd::from(
+            atomos_syscall::fs::memfd_sealed(c"a secret", b"a passphrase").expect("sealed"),
+        )]
+    };
+    for (what, answer, handed, reason) in [
+        (
+            "the keyring's refusal",
+            br#"{"error":"de.ts13.atomos.Keyring.Unheld","parameters":{"network":"wan"}}"#.to_vec(),
+            Vec::new(),
+            "de.ts13.atomos.Keyring.Unheld: wan",
+        ),
+        (
+            "a refusal without a reason",
+            br#"{"error":"de.ts13.atomos.Keyring.Unheld"}"#.to_vec(),
+            Vec::new(),
+            "de.ts13.atomos.Keyring.Unheld",
+        ),
+        (
+            "another secret",
+            br#"{"parameters":{"secret":"passphrase"}}"#.to_vec(),
+            memory(),
+            "the keyring answered no password in one memory file",
+        ),
+        (
+            "no memory file",
+            br#"{"parameters":{"secret":"password"}}"#.to_vec(),
+            Vec::new(),
+            "the keyring answered no password in one memory file",
+        ),
+        (
+            "two memory files",
+            br#"{"parameters":{"secret":"password"}}"#.to_vec(),
+            memory().into_iter().chain(memory()).collect(),
+            "the keyring answered no password in one memory file",
+        ),
+        (
+            "a call",
+            br#"{"method":"de.ts13.atomos.Keyring.NetworkSecret"}"#.to_vec(),
+            Vec::new(),
+            "the keyring sent a call, where it answers",
+        ),
+    ] {
+        let (mut engines, hosting) = lines(&[]);
+        hosting.keyring.set(Keyring::Holds);
+        let mut now = Instant::now();
+        let kernel = hardwired(&[("lan_a", 4, true)]);
+        engines.steer(&kernel, now);
+        let mut keyring = Connection::new(
+            hosting.keyrings.borrow()[0]
+                .try_clone()
+                .expect("the keyring's end"),
+            1 << 16,
+            Descriptors::Refused,
+        );
+        keyring.send(&answer, handed);
+        assert!(keyring.flush().expect("sent"), "{what}");
+        let refused = engines.read(now);
+        assert_eq!(
+            warned(&refused),
+            format!(
+                "the engine of the line wan ended -- the keyring refused its line's secret: \
+                 {reason} -- and another is started after waits from 1s to 30s"
+            ),
+            "{what}"
+        );
+        assert!(engines.watched().is_empty(), "{what}: nothing waited on");
+        assert_eq!(engines.due(), Some(now + FIRST_RESTART), "{what}");
+        assert_eq!(engines.steer(&kernel, now), Heard::default(), "{what}");
+        assert_eq!(
+            hosting.keyrings.borrow().len(),
+            1,
+            "{what}: not before its wait"
+        );
+        now += FIRST_RESTART;
+        assert_eq!(
+            engines.steer(&kernel, now),
+            Heard::default(),
+            "{what}: said once"
+        );
+        assert_eq!(hosting.keyrings.borrow().len(), 2, "{what}: asked again");
+        assert_eq!(handed_password(&mut engines, &hosting, now), None, "{what}");
+    }
+}
+
+/// Verifies: REQ-VAULT-138. Technique: state-transition -- a refusal that
+/// stands while the keyring runs. Oracle: specification (decision 0032 as
+/// amended 2026-12-31; Q-499: a vault shut stays shut until the keyring's
+/// next start; the keyring reads its plan once).
+///
+/// A secret the keyring withholds -- the plan names none, or its vault is
+/// shut -- holds the line: said once, the line not dialled and not asked
+/// again on any clock, however long it waits; only a change of the
+/// keyring's socket, as a keyring started anew makes, asks again.
+#[test]
+fn a_secret_withheld_while_the_keyring_runs_holds_the_line_until_it_starts_anew() {
+    for (error, reason) in [
+        (
+            br#"{"error":"de.ts13.atomos.Keyring.VaultShut","parameters":{"cause":"shut"}}"#
+                .to_vec(),
+            format!("{}: shut", secret::VAULT_SHUT),
+        ),
+        (
+            br#"{"error":"de.ts13.atomos.Keyring.NoSecret","parameters":{"network":"wan"}}"#
+                .to_vec(),
+            format!("{}: wan", secret::NO_SECRET),
+        ),
+    ] {
+        let (mut engines, hosting) = lines(&[]);
+        hosting.keyring.set(Keyring::Holds);
+        let mut now = Instant::now();
+        let kernel = hardwired(&[("lan_a", 4, true)]);
+        engines.steer(&kernel, now);
+        let mut keyring = Connection::new(
+            hosting.keyrings.borrow()[0]
+                .try_clone()
+                .expect("the keyring's end"),
+            1 << 16,
+            Descriptors::Refused,
+        );
+        keyring.send(&error, Vec::new());
+        assert!(keyring.flush().expect("sent"), "{reason}");
+        let withheld = engines.read(now);
+        assert_eq!(withheld.said.len(), 1, "{withheld:?}");
+        let ((priority, message, words), link) = &withheld.said[0];
+        assert_eq!(*priority, Priority::Warning, "{words}");
+        assert_eq!(*message, &NETWORK_MANAGER_LINE_SECRET_WITHHELD, "{words}");
+        assert_eq!(*link, name("lan_a"), "{words}");
+        assert_eq!(
+            *words,
+            format!(
+                "the keyring withholds the secret of the line wan for as long as it runs: \
+                 {reason} -- the line waits, and asks again once the keyring starts anew"
+            )
+        );
+        assert_eq!(engines.due(), None, "{reason}: no clock");
+        assert_eq!(engines.watched().len(), 1, "{reason}: the keyring's way");
+        hosting.keyring.set(Keyring::Answers);
+        now += LAST_RESTART * 4;
+        assert_eq!(engines.steer(&kernel, now), Heard::default(), "{reason}");
+        assert_eq!(engines.read(now), Heard::default(), "{reason}: said once");
+        assert_eq!(hosting.keyrings.borrow().len(), 1, "{reason}: held");
+        assert_eq!(handed_password(&mut engines, &hosting, now), None);
+        let told = hosting.watches.borrow_mut().remove(0);
+        std::io::Write::write_all(&mut std::fs::File::from(told), b"x").expect("told");
+        assert_eq!(engines.read(now), Heard::default());
+        assert_eq!(engines.steer(&kernel, now), Heard::default());
+        assert_eq!(hosting.keyrings.borrow().len(), 2, "{reason}: asked anew");
+        assert_eq!(
+            handed_password(&mut engines, &hosting, now).as_deref(),
+            Some(PASSWORD),
+            "{reason}"
+        );
+    }
+}
+
+/// Verifies: REQ-VAULT-138. Technique: state-transition -- the keyring's
+/// socket that cannot be watched, at the first ask (it does not listen
+/// yet) and after a secret withheld for as long as the keyring runs.
+/// Oracle: specification (decision 0032 as amended 2026-12-31; the
+/// coordinator's ruling of 2027-01-02 on ordersheld-r36-7: no clock).
+///
+/// A line whose keyring's socket cannot be watched is held as a refusal
+/// that stands holds it: said once as a warning, with no restart due and
+/// never asked again on a clock -- only a reconciler started anew asks.
+#[test]
+fn a_line_whose_keyring_cannot_be_watched_is_held_with_no_clock() {
+    for withheld_first in [false, true] {
+        let (mut engines, hosting) = lines(&[]);
+        let mut now = Instant::now();
+        let kernel = hardwired(&[("lan_a", 4, true)]);
+        let heard = if withheld_first {
+            hosting.keyring.set(Keyring::Holds);
+            engines.steer(&kernel, now);
+            hosting.keyring.set(Keyring::Unwatched);
+            let mut keyring = Connection::new(
+                hosting.keyrings.borrow()[0]
+                    .try_clone()
+                    .expect("the keyring's end"),
+                1 << 16,
+                Descriptors::Refused,
+            );
+            keyring.send(
+                br#"{"error":"de.ts13.atomos.Keyring.NoSecret"}"#,
+                Vec::new(),
+            );
+            assert!(keyring.flush().expect("sent"));
+            engines.read(now)
+        } else {
+            hosting.keyring.set(Keyring::Unwatched);
+            engines.steer(&kernel, now)
+        };
+        assert_eq!(heard.said.len(), 1, "{withheld_first}: {heard:?}");
+        let ((priority, message, words), link) = &heard.said[0];
+        assert_eq!(*priority, Priority::Warning, "{words}");
+        assert_eq!(*message, &NETWORK_MANAGER_LINE_SECRET_WITHHELD, "{words}");
+        assert_eq!(*link, name("lan_a"), "{words}");
+        assert!(
+            words.starts_with("the keyring's socket cannot be watched for the line wan: ")
+                && words
+                    .ends_with("the line waits, and asks again once the reconciler starts anew"),
+            "{words}"
+        );
+        assert_eq!(engines.due(), None, "{withheld_first}: no clock");
+        let asked = hosting.keyrings.borrow().len();
+        hosting.keyring.set(Keyring::Answers);
+        now += LAST_RESTART * 4;
+        assert_eq!(
+            engines.steer(&kernel, now),
+            Heard::default(),
+            "{withheld_first}"
+        );
+        assert_eq!(
+            engines.read(now),
+            Heard::default(),
+            "{withheld_first}: said once"
+        );
+        assert_eq!(
+            hosting.keyrings.borrow().len(),
+            asked,
+            "{withheld_first}: held"
+        );
+        assert_eq!(handed_password(&mut engines, &hosting, now), None);
+    }
+}
+
+/// What the test's keyring does with a request it holds.
+enum KeyringHeld {
+    /// Nothing: it was never held.
+    Nothing,
+    /// Its end closed, as a keyring that stopped.
+    Stopped,
+    /// These bytes written on it.
+    Wrote(Vec<u8>),
+}
+
+/// Verifies: REQ-VAULT-138. Technique: fault-injection -- the keyring
+/// stopped mid-request or before the call, an answer that is no message or
+/// longer than any answer, and a keyring that cannot be reached for another reason than its
+/// socket not listening, at the first try or the second. Oracle:
+/// specification (decision 0032 as amended 2026-12-31).
+///
+/// A request the keyring ends before its answer, or one that cannot be
+/// made, ends the line's engine as an engine that ends does: said once as
+/// a warning, and asked again after its wait.
+#[test]
+fn a_keyring_stopped_mid_request_ends_the_line_s_engine_and_it_is_asked_again() {
+    let unanswered =
+        "the engine of the line wan ended -- the keyring did not answer its line's secret";
+    let unasked =
+        "the engine of the line wan ended -- the keyring could not be asked for its line's secret";
+    for (what, keyring, then, held, said) in [
+        (
+            "stopped mid-request",
+            Keyring::Holds,
+            None,
+            KeyringHeld::Stopped,
+            unanswered,
+        ),
+        (
+            "stopped before the call",
+            Keyring::Closed,
+            None,
+            KeyringHeld::Nothing,
+            unanswered,
+        ),
+        (
+            "an answer that is no message",
+            Keyring::Holds,
+            None,
+            KeyringHeld::Wrote(b"no message\0".to_vec()),
+            unanswered,
+        ),
+        (
+            "an answer past any answer's length",
+            Keyring::Holds,
+            None,
+            KeyringHeld::Wrote(vec![b'x'; secret::LONGEST_ANSWER + 1]),
+            unanswered,
+        ),
+        (
+            "refused to the reconciler",
+            Keyring::Broken,
+            None,
+            KeyringHeld::Nothing,
+            unasked,
+        ),
+        (
+            "refused at the second try",
+            Keyring::Absent,
+            Some(Keyring::Broken),
+            KeyringHeld::Nothing,
+            unasked,
+        ),
+    ] {
+        let (mut engines, hosting) = lines(&[]);
+        hosting.keyring.set(keyring);
+        hosting.then.set(then);
+        let mut now = Instant::now();
+        let kernel = hardwired(&[("lan_a", 4, true)]);
+        let mut heard = engines.steer(&kernel, now);
+        match held {
+            KeyringHeld::Nothing => {}
+            KeyringHeld::Stopped => {
+                drop(hosting.keyrings.borrow_mut().remove(0));
+                heard = engines.read(now);
+            }
+            KeyringHeld::Wrote(bytes) => {
+                let mut end = hosting.keyrings.borrow()[0]
+                    .try_clone()
+                    .expect("the keyring's end");
+                std::io::Write::write_all(&mut end, &bytes).expect("written");
+                heard = engines.read(now);
+            }
+        }
+        assert!(warned(&heard).starts_with(said), "{what}: {heard:?}");
+        assert_eq!(engines.due(), Some(now + FIRST_RESTART), "{what}");
+        hosting.keyring.set(Keyring::Answers);
+        assert_eq!(engines.steer(&kernel, now), Heard::default(), "{what}");
+        assert_eq!(
+            handed_password(&mut engines, &hosting, now),
+            None,
+            "{what}: not before its wait"
+        );
+        now += FIRST_RESTART;
+        engines.steer(&kernel, now);
+        assert_eq!(
+            handed_password(&mut engines, &hosting, now).as_deref(),
+            Some(PASSWORD),
+            "{what}"
+        );
+    }
+}
+
+/// Verifies: REQ-VAULT-138. Technique: state-transition -- the keyring
+/// comes up between the reconciler's first try and its watch. Oracle:
+/// specification (decision 0032 as amended 2026-12-28 and 2026-12-31: the
+/// watch made before the try that follows it).
+///
+/// A keyring whose socket listens by the second try, made once the way is
+/// watched, is asked then and its answer handed at once: nothing waits on
+/// a watch that would never be told.
+#[test]
+fn a_keyring_that_comes_up_between_two_tries_is_asked_at_the_second() {
+    let (mut engines, hosting) = lines(&[]);
+    hosting.keyring.set(Keyring::Absent);
+    hosting.then.set(Some(Keyring::Answers));
+    let kernel = hardwired(&[("lan_a", 4, true)]);
+    let now = Instant::now();
+    assert_eq!(engines.steer(&kernel, now), Heard::default());
+    assert_eq!(hosting.watches.borrow().len(), 1, "its way watched");
+    assert_eq!(
+        handed_password(&mut engines, &hosting, now).as_deref(),
+        Some(PASSWORD)
+    );
+    assert_eq!(
+        engines.watched().len(),
+        1,
+        "the engine's connection alone waited on"
     );
 }
 

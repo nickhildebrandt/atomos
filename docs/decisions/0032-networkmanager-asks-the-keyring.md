@@ -6,7 +6,8 @@ answers through Debian's libdbus, synchronous, and §15.8 is withdrawn;
 the secret agent itself stands until the atomos Network Manager's switch,
 roadmap M21.27, which amends this record -- decision 0121, its netlink,
 replaces nothing of it, and the keyring answers a request per network
-secret in the agent's place (roadmap M21.25) · **Questions:** Q-115, Q-120 · **Plan:** [the vault at
+secret in the agent's place (roadmap M21.25), built beside the agent
+2026-12-31 (below) · **Questions:** Q-115, Q-120 · **Plan:** [the vault at
 boot](../planning/the-vault-at-boot.md), piece 2 · **Superseded in part
 by:** [0041](0041-libdbus.md) · **Amended by:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md)
 
@@ -295,6 +296,113 @@ NetworkManager took it. Two other ways were weighed and are worse: ordering
 `dbus.socket` before the keyring moves systemd's own early boot for one
 client, and an agent split off into a unit ordered after the bus would be a
 second process holding the secrets NetworkManager is given.
+
+**Amended 2026-12-31** (block netaround2, roadmap M21.25 part 2 of 3,
+REQ-VAULT-138): the atomos Network Manager's request per network secret is
+built beside the agent, which stays until the switch (M21.27) as the status
+above says; the roadmap's table of what was replaced now says so too.
+
+- **Who asks.** The reconciler, not the engine: the keyring tells who asks
+  by the pidfd of the process on the other end and the unit of the system's
+  manager it runs in (decision 0216), and an engine is an instance of a
+  template started for each connection (`Accept=yes`), whose unit's name
+  ties it to no network -- an engine that asked would be believed of
+  whichever network it named. The Network Manager's unit,
+  `atomos-network-manager.service`, is the one unit answered; anyone else
+  is answered `PermissionDenied` before a byte of its call is read.
+- **How.** Over Varlink (decision 0136), the keyring's one interface
+  `de.ts13.atomos.Keyring` on `/run/atomos-keyring-networks/networks`, one
+  call a connection: `NetworkSecret(network)`. The socket has a directory
+  of its own, none of the keyring's other sockets': made at every start by
+  systemd's tmpfiles as root's, its group the Network Manager's account's,
+  `2750`, and shown to the keyring in its own `/run`; the socket is `0660`
+  and takes the directory's group, so the accounts of the Network Manager's
+  group reach it and no other account does (the coordinator's ruling of
+  2026-12-31 on this block's review). That group is also the one a client
+  of the Network Manager's model is given (`atomos_config::accounts`), so a
+  client such as Settings reaches the socket too: the guard is the
+  keyring's look at who asks, the pidfd's process in the Network Manager's
+  own unit, which refuses it before a byte of its call is read
+  (netaround2-review2, finding 5). Only where the image carries a
+  network plan -- where the atomos Network Manager owns the links -- is
+  the socket made at all. The keyring answers by the machine's
+  network plan, the file the reconciler acts on, read by its one reader:
+  `Plan::secret` says which secret a network comes up with -- a `PPPoE`
+  session's password, a wireless network's passphrase, the private key of
+  the `WireGuard` link it is on -- and which vault entry it is in, so a call
+  is answered that network's own secret and never another's, nor an entry a
+  caller names. The secret is in no message: the reply says what it is and
+  carries one descriptor, a memory file sealed against every change, which
+  the reconciler hands the line's engine unread at its slot `secret`; the
+  engine reads it before it confines itself and closes it. Each answer is an
+  audit record (`keyring-network-secret-answered`) naming the network and
+  what its secret is; each refusal a warning
+  (`keyring-network-secret-refused`).
+- **When.** The keyring binds the socket before it opens the vault, so a
+  call made meanwhile waits in the socket's queue; it answers the
+  project's secrets -- the uplink's credential among them -- as soon as
+  the vault is open, whatever the pool does, and never on the pool's
+  event; its unit is not reordered. An entry the vault the image carries
+  holds is taken from it without the device vault's lock, which a write to
+  a pool that hangs holds: no project secret waits on the pool. An entry
+  the device vault keeps is taken by the one rule every answer of the
+  keyring's takes an entry by (`give::held`): only from the device vault
+  on the pool, open at this start, never from one made in memory; refused
+  as `Unheld` while the pool is pending or where its import failed, and
+  the whole call as `VaultShut`, with the cause and the way back, where
+  the vault stays shut (Q-499). The keyring answers at once and holds no
+  refusal back: the reconciler asks again after its wait, by which a
+  device vault its pool opened since is open -- but not a refusal that
+  stands while the keyring runs, `VaultShut` and `NoSecret` (the plan,
+  read once, names none): those hold the line, said once
+  (`network-manager-line-secret-withheld`), and it is asked again only
+  once the keyring's socket changes, as a keyring started anew changes it.
+  Neither the socket nor the plan stops the keyring: one that cannot be
+  had is said at error, and the vault held for everything else.
+- **The dial waits for it.** No engine of a line is started until its
+  secret is answered (decision 0145's line, its password now at the slot
+  `secret` in place of the engine's credential): where the keyring's
+  socket is not there yet or nothing listens, the reconciler waits for a
+  change of the socket's file by atomos-event-loop's `FileWatch` (the one
+  watch of the file system, decision 0149), in a loop of its own whose
+  epoll descriptor the reconciler's loop polls, and asks on that change.
+  The watch watches the socket's file through its directory,
+  `/run/atomos-keyring-networks`, which tmpfiles makes at every start
+  before either program runs; where that directory is not there, or not in
+  the reconciler's view of `/run` (its unit's grant of it comes with the
+  switch, M21.27), the watch cannot be made, and the line is held as a
+  refusal that stands holds it: said once as a warning, with no restart
+  due, and asked again only when the reconciler starts anew. No clock:
+  the directory is absent only outside the reconciler's view, which no
+  event changes while it runs (the coordinator's ruling of 2027-01-02 on
+  ordersheld-r36-7).
+  Unlike the synchronous client's wait, which follows a directory not
+  there yet by its nearest ancestor, the loop's watch follows no directory
+  above it that is not there yet (netaround2-interdiff1, finding 2).
+  The watch bind of the 2026-12-28 amendment
+  (`atomos_syscall::net::listening`) stays the synchronous D-Bus client's
+  alone: a wrapper that hands a granted call on to a new caller widens the
+  grant (the coordinator's ruling of 2026-12-31 on netaround2-review2).
+  Where the keyring holds the call, it waits for the answer on the
+  connection -- a passphrase a person types
+  takes what it takes, and the keyring bounds each connection it took on
+  its side. A refusal for now (`Unheld`: an entry that cannot be had, or a
+  device vault's entry asked while another of the keyring's threads holds
+  the device vault's lock -- a credential given, a keep, or a write to its
+  pool, which may hang -- which the one answering thread never waits for,
+  netaround2-review2 finding 1), or a connection that ends before
+  its answer, ends the line's engine as an engine that ends does: said once
+  as a warning, and asked again after its wait (1 s doubling to 30 s).
+- **Not yet.** Only the `PPPoE` line's engine takes its secret this way:
+  the Wi-Fi Personal station and the `WireGuard` writer are not wired into
+  the reconciler, so the keyring answers their secrets with no asker yet
+  (the Wi-Fi Personal station's, with its QEMU claim, 47-wifiengine's). The
+  Network Manager's unit's view of `/run` and its AppArmor profile on the
+  image, which must grant it the socket's directory, the router's claim
+  that it dials its uplink with its pool's disk withheld and its breaker,
+  and the claim `networks:pppoe_dials_with_its_password/<network>` with the
+  real keyring are 12-netswitch2's, on its switched images (the preview
+  refuses a `PPPoE` session until the switch).
 
 ## The dependency
 

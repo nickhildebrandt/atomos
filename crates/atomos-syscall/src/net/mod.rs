@@ -20,6 +20,7 @@ mod address;
 pub mod alg;
 pub mod datagrams;
 pub mod filter;
+pub mod listening;
 pub(crate) mod message;
 pub mod netdb;
 pub mod netdevice;

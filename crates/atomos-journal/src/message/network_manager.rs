@@ -670,6 +670,31 @@ messages! {
         finding: None,
     };
 
+    /// A line's secret is withheld for as long as the keyring or the Network Manager runs.
+    NETWORK_MANAGER_LINE_SECRET_WITHHELD = {
+        id: "network-manager-line-secret-withheld",
+        message_id: 0x54c0_a9e9_a082_4bba_8017_4ea9_7c48_bdce,
+        kind: Operational,
+        category: Reliability,
+        title: "A line's secret is withheld for as long as the keyring or the Network Manager runs",
+        explanation: "The keyring refused the secret of a PPPoE line's network with a refusal that \
+                      stands while it runs: the network plan names no secret for the network, \
+                      or the vault is shut at the keyring's start. Or the keyring's socket cannot \
+                      be watched: its directory is outside the Network Manager's view until its \
+                      unit's grant (roadmap M21.27). The line is not dialled, and is not asked \
+                      for again on a clock: the Network Manager waits on the keyring's socket \
+                      and asks again once the keyring starts anew -- or, where that socket \
+                      cannot be watched, once the Network Manager starts anew. The entry's text \
+                      names the line and the reason, with the vault's cause and the way back \
+                      where it is shut.",
+        remedy: "Where the vault is shut, take the way back the reason names, which starts the \
+                 keyring anew; where the plan names no secret, give the network one in the \
+                 project and deliver the image again; where the keyring's socket cannot be \
+                 watched, the image's Network Manager unit lacks its grant of the directory: \
+                 deliver an image that carries it.",
+        finding: None,
+    };
+
     /// What a restart kept of a line no longer planned was let go.
     NETWORK_MANAGER_LINE_LET_GO = {
         id: "network-manager-line-let-go",

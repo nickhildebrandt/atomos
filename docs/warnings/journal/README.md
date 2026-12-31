@@ -498,6 +498,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-device-vault-gate-unanswered`](#keyring-device-vault-gate-unanswered) | `atomos-keyring` | The keyring did not answer the device vault's gate |
 | [`keyring-device-vault-write-unfinished`](#keyring-device-vault-write-unfinished) | `atomos-keyring` | The device vault was written, and something was left undone |
 | [`keyring-network-secret-given`](#keyring-network-secret-given) | `atomos-keyring` | NetworkManager was given a network's secret |
+| [`keyring-network-secret-answered`](#keyring-network-secret-answered) | `atomos-keyring` | The atomos Network Manager was given a network's secret |
+| [`keyring-network-secret-refused`](#keyring-network-secret-refused) | `atomos-keyring` | A request for a network's secret was refused |
 | [`keyring-bus-messages-let-go`](#keyring-bus-messages-let-go) | `atomos-keyring` | Messages of the system bus were let go, and NetworkManager is asked for again |
 | [`keyring-agent-not-taken`](#keyring-agent-not-taken) | `atomos-keyring` | NetworkManager did not take the keyring as its secret agent |
 | [`keyring-dial-held`](#keyring-dial-held) | `atomos-keyring` | A PPPoE session is not dialled, as the vault is not open |
@@ -613,6 +615,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`network-manager-line-record-unread`](#network-manager-line-record-unread) | `atomos-network-manager` | What a restart kept of a PPPoE line's session could not be read |
 | [`network-manager-line-unit-made-anew`](#network-manager-line-unit-made-anew) | `atomos-network-manager` | A PPPoE line's kept unit could not be taken up |
 | [`network-manager-line-taken-up`](#network-manager-line-taken-up) | `atomos-network-manager` | A PPPoE line was taken up as a restart kept it |
+| [`network-manager-line-secret-withheld`](#network-manager-line-secret-withheld) | `atomos-network-manager` | A line's secret is withheld for as long as the keyring or the Network Manager runs |
 | [`network-manager-line-let-go`](#network-manager-line-let-go) | `atomos-network-manager` | What a restart kept of a line no longer planned was let go |
 | [`network-manager-card-event-unread`](#network-manager-card-event-unread) | `atomos-network-manager` | A message of udev's of the cards cannot be read |
 | [`network-manager-enumeration-unread`](#network-manager-enumeration-unread) | `atomos-network-manager` | What the hardware enumerated cannot be read |
@@ -7059,6 +7062,30 @@ An audit record: NetworkManager asked the keyring for a secret of a network's co
 
 Nothing.
 
+## keyring-network-secret-answered
+
+**The atomos Network Manager was given a network's secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d09028ab05a22d508407b760f6993faf`
+
+### What it says
+
+An audit record: the atomos Network Manager asked the keyring for the secret of a network of the machine's network plan -- a PPPoE session's password, a Wi-Fi network's passphrase, a WireGuard link's private key -- and was given it, that network's alone. The entry names the network and what its secret is, never the secret. Said whole however many times it asks.
+
+### What to do
+
+Nothing.
+
+## keyring-network-secret-refused
+
+**A request for a network's secret was refused.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ae075a8218e46428ac89c01c449c9e1d`
+
+### What it says
+
+A process asked the keyring for a network's secret and was given none: it is not the atomos Network Manager, the network plan names no secret for the network, the vault is shut at this start, the secret's entry is the device vault's while it is not open, or its call could not be read or answered. The entry says which. The network stays down until it has its secret.
+
+### What to do
+
+Where the entry names a process that is not the atomos Network Manager, find what started it. Where the vault is shut, read `keyring-vault-not-opened` for the way back. Where the plan names no secret or the vault holds no entry, mend the configuration and build the image again.
+
 ## keyring-bus-messages-let-go
 
 **Messages of the system bus were let go, and NetworkManager is asked for again.** · Said by `atomos-keyring` · Kind: [operational](../../findings.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=834c1cd44bca4e66906251bc6c0c1495`
@@ -8438,6 +8465,18 @@ A restart of the Network Manager found a PPPoE line's unit kept in systemd's sto
 ### What to do
 
 Nothing.
+
+## network-manager-line-secret-withheld
+
+**A line's secret is withheld for as long as the keyring or the Network Manager runs.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=54c0a9e9a0824bba80174ea97c48bdce`
+
+### What it says
+
+The keyring refused the secret of a PPPoE line's network with a refusal that stands while it runs: the network plan names no secret for the network, or the vault is shut at the keyring's start. Or the keyring's socket cannot be watched: its directory is outside the Network Manager's view until its unit's grant (roadmap M21.27). The line is not dialled, and is not asked for again on a clock: the Network Manager waits on the keyring's socket and asks again once the keyring starts anew -- or, where that socket cannot be watched, once the Network Manager starts anew. The entry's text names the line and the reason, with the vault's cause and the way back where it is shut.
+
+### What to do
+
+Where the vault is shut, take the way back the reason names, which starts the keyring anew; where the plan names no secret, give the network one in the project and deliver the image again; where the keyring's socket cannot be watched, the image's Network Manager unit lacks its grant of the directory: deliver an image that carries it.
 
 ## network-manager-line-let-go
 

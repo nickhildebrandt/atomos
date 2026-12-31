@@ -8,8 +8,9 @@ use std::fmt::Display;
 
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_KEY, KEYRING_DEVICE_VAULT_WRITE_UNFINISHED, KEYRING_DIAL_NOT_LET,
-    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_NOT_HANDED_OVER, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
-    KEYRING_PAIR_CERTIFICATE_NOT_KEPT, KEYRING_PASSPHRASE_REFUSED,
+    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_NETWORK_SECRET_REFUSED, KEYRING_NOT_HANDED_OVER,
+    KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
+    KEYRING_PASSPHRASE_REFUSED,
 };
 use atomos_journal::{Journal, Priority, Said};
 
@@ -32,6 +33,14 @@ pub fn dial_not_let(journal: &mut dyn Journal, text: impl Display) {
 #[track_caller]
 pub fn device_key(journal: &mut dyn Journal, text: impl Display) {
     journal.say(Priority::Info, &KEYRING_DEVICE_KEY, text);
+}
+
+/// Says to `journal` that a network's secret is not given to the atomos
+/// Network Manager, `text` saying which and why, at `priority`: an error
+/// where the socket cannot serve at all, a warning for one answer refused.
+#[track_caller]
+pub fn network_secret_refused(journal: &mut dyn Journal, priority: Priority, text: impl Display) {
+    journal.say(priority, &KEYRING_NETWORK_SECRET_REFUSED, text);
 }
 
 /// Says to `journal` that a passphrase a person typed does not open the
