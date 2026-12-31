@@ -102,7 +102,7 @@ fn granted(register: &Register, key: &PrivateKey, person: Person, rights: Grants
                 .and_then(|identity| identity.public())
                 .expect("its keys"),
             expires: "2027-12-25".parse().expect("a day"),
-            rights,
+            rights: rights.into(),
         },
     )
 }
@@ -1241,6 +1241,68 @@ fn setup_takes_a_key_that_holds_enrol_alone_where_the_machine_is() {
             && said.contains("sign with your enrolment key"),
         "{said}"
     );
+}
+
+#[test]
+fn setup_counts_a_right_this_version_does_not_know_beyond_enrol() {
+    // Requirement: a right a later version granted, which this version
+    // holds nowhere, is still a right beside `enrol` for Setup, as the
+    // version that knows it honours it (roadmap M8.14; decision 0379 item
+    // 3). Technique: decision table over the grant's `right` lines --
+    // `enrol` and a right this version does not know, that right alone,
+    // `enrol` on a kind of scope it does not know. Oracle: M8.14's rule,
+    // the unknown right named by its right; `enrol` on a kind of place this
+    // version does not know reaches no machine here.
+    let (anna, recovery) = (key(), key());
+    let at_berlin = Place {
+        machine: MACHINE,
+        site: Some("berlin"),
+    };
+    for (lines, beyond) in [
+        ("right enrol\nright administer images laptops\n", true),
+        ("right administer\n", true),
+        ("right enrol images laptops\n", false),
+    ] {
+        let mut register = Register::new(PROJECT);
+        let founding = granted(&register, &anna, Person([1; 16]), Grants::full());
+        register
+            .apply(&signed(founding, &[&anna]))
+            .expect("founded");
+        let recovered = act(
+            Kind::Recovery,
+            Subject::Administrator,
+            register.key_id(&public(&recovery)),
+            Body::Recovery(public(&recovery)),
+        );
+        register.apply(&signed(recovered, &[&anna])).expect("named");
+        let eve = key();
+        let enrol = grants(&[(Right::Enrol, Scope::Project)]);
+        let text = signed(granted(&register, &eve, Person([5; 16]), enrol), &[&anna]).text();
+        let first = text.find("\nright ").expect("a right line") + 1;
+        let signature = text.find("signature ").expect("a signature");
+        let later = format!("{}{lines}{}", &text[..first], &text[signature..]);
+        let later = atomos_register::act::read(later.as_bytes()).expect("it reads");
+        register
+            .apply(&signed(later.act, &[&recovery]))
+            .expect("granted");
+        let fingerprint = public(&eve).fingerprint();
+        let refused = if beyond {
+            Enrolling::Beyond {
+                fingerprint,
+                rights: "`administer`".to_owned(),
+            }
+        } else {
+            Enrolling::Elsewhere {
+                fingerprint,
+                machine: MACHINE.to_owned(),
+            }
+        };
+        assert_eq!(
+            enrolling(&register, &public(&eve), at_berlin).expect_err(lines),
+            refused,
+            "{lines:?}"
+        );
+    }
 }
 
 proptest! {

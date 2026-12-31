@@ -1180,14 +1180,19 @@ pub(crate) fn remove(
     else {
         anyhow::bail!("{display} lists nobody called {name:?}");
     };
-    let rotations = before_leaving(project, (name, &read_before), (rotate_recovery, writing))?;
+    let rotations = before_leaving(
+        project,
+        (name, &read_before),
+        (rotate_recovery, writing),
+        output,
+    )?;
     let held_the_vault = read_before
         .administrators
         .iter()
         .any(|entry| entry.name.value == name && entry_held_the_vault(entry));
     // A register that takes no act now refuses the removal before anything
     // is asked (D-20261225-0413-3).
-    crate::register::writable(project)?;
+    crate::register::writable(project, output)?;
     asking.ready(&vault::opening_asks(project))?;
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
@@ -1295,6 +1300,7 @@ fn before_leaving(
     project: &Path,
     (name, read_before): (&str, &atomos_config::project::Project),
     (rotate_recovery, writing): (bool, recovery::Writing<'_>),
+    output: &Output,
 ) -> Result<Rotations, Error> {
     let given = [
         ("--recovery-key-file", writing.0),
@@ -1317,7 +1323,7 @@ fn before_leaving(
          replaces it as they leave"
     );
     if rotate_recovery {
-        recovery::replaceable(project, writing)?;
+        recovery::replaceable(project, writing, output)?;
     }
     Ok(crate::derived::rotations(project))
 }
