@@ -1170,7 +1170,17 @@ pub(crate) fn platform(project: &Resolution) -> Result<Platform, Error> {
         .iter()
         .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
         .collect();
-    let shown = atomos_config::workload::shown::of(&project.project, &project.display, &read)?;
+    let mut shown = atomos_config::workload::shown::of(&project.project, &project.display, &read)?;
+    // From what size each member of a site's cluster holds what stands on
+    // it (roadmap M5.288), by its machine's configuration as assembled.
+    let members: Vec<(&str, &atomos_config::schema::Config)> = project
+        .machines()?
+        .iter()
+        .filter(|machine| machine.config.cluster.is_some())
+        .map(|machine| (machine.name.as_str(), &machine.config))
+        .collect();
+    let sizes = atomos_config::workload::shown::sizes(&shown.asked, &members);
+    shown.said.extend(sizes);
     // Each workload's people's dashboards of the project's own file, read
     // and checked beside it as a machine's services' are beside its file
     // (decision 0278 section 7).

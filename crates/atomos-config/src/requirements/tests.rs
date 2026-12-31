@@ -11,7 +11,8 @@ use atomos_hardware::level::BASELINE;
 use atomos_layer_memory::Own;
 
 use super::{
-    BOOT_DISK, CONTRIBUTORS, Configuration, GENERATED, Image, RULES, derived, documented, memory,
+    BOOT_DISK, CONTRIBUTORS, Configuration, DATABASE_POD_TASKS, GENERATED, Image, K3S, RULES,
+    SIZES, Standing, derived, documented, member_holding, memory,
 };
 use crate::schema::Config;
 
@@ -1698,4 +1699,99 @@ fn the_system_s_basis_says_the_rule_its_memory_is_derived_by() {
         memory(0) >= super::THE_REST.share(1),
         "the rest of the machine within it"
     );
+}
+
+/// The machine `text` describes as a member of a site's cluster, told of
+/// it as the project assembles it.
+fn member_of_a_cluster(text: &str) -> Config {
+    let mut member = config(text);
+    member.cluster = Some(crate::project::Cluster {
+        name: "berlin".to_owned(),
+        network: "lan".to_owned(),
+        network_written: false,
+        members: Vec::new(),
+        address: String::new(),
+        entered: crate::error::Location { line: 1, column: 1 },
+        objects: String::new(),
+        secrets: Vec::new(),
+        generations: crate::workload::projection::Generations::new(),
+    });
+    member
+}
+
+/// What the kubelet gives the pods of `member` on a machine of `installed`
+/// bytes, as `atomos-node` lays it: their memory, and one pod's bound.
+fn pods_given(member: &Config, installed: u64) -> (u64, u64) {
+    use crate::project::{K3S_PARTS, POD_PARTS};
+    let kept = crate::memory::Shares::of(member).kept();
+    let total = super::mem_total(installed);
+    let within = super::own(member).within(total);
+    let laid = atomos_layer_memory::of(total, kept, within);
+    let pods = atomos_layer_memory::pods(total, kept, within, K3S.share(1));
+    let tasks = laid
+        .tasks
+        .saturating_sub((laid.tasks / K3S_PARTS).max(1))
+        .min(pods.tasks);
+    (pods.memory, (tasks / POD_PARTS).max(1))
+}
+
+/// Technique: boundary. Oracle: the kubelet's rule as `atomos-node` lays
+/// it.
+#[test]
+fn a_member_holds_what_stands_on_it_from_the_least_size_sold_that_gives_its_pods_it() {
+    let member = member_of_a_cluster("");
+    // A database cluster at its recommended memory, its pod at its
+    // estimated tasks: the smallest member holds neither.
+    let database = Standing {
+        memory: 1 << 30,
+        tasks: DATABASE_POD_TASKS,
+    };
+    let from = member_holding(&member, database, 1).expect("a size");
+    let comfortable = member_holding(&member, database, 2).expect("a size");
+    assert!(from >= 4 << 30, "{from}");
+    assert!(comfortable > from, "{comfortable}");
+    for (holding, times) in [(from, 1), (comfortable, 2)] {
+        assert!(SIZES.iter().any(|gibibytes| gibibytes << 30 == holding));
+        let (memory, pod) = pods_given(&member, holding);
+        assert!(memory >= database.memory * times && pod >= database.tasks * times);
+        // The size sold below it does not.
+        let below = SIZES
+            .iter()
+            .map(|gibibytes| gibibytes << 30)
+            .take_while(|size| *size < holding)
+            .last()
+            .expect("a size below");
+        let (memory, pod) = pods_given(&member, below);
+        assert!(memory < database.memory * times || pod < database.tasks * times);
+    }
+    // Nothing standing is held by the least size; what no size holds is
+    // said as none.
+    assert_eq!(
+        member_holding(&member, Standing::default(), 1),
+        Some(1 << 30)
+    );
+    let everything = Standing {
+        memory: 2 << 40,
+        tasks: 0,
+    };
+    assert_eq!(member_holding(&member, everything, 1), None);
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Technique: property. Oracle: invariant -- more standing, or the
+    /// same twice, is never held by a smaller member.
+    #[test]
+    fn more_standing_on_a_member_never_asks_a_smaller_one(
+        memory in 0_u64..(64 << 30),
+        more in 0_u64..(8 << 30),
+        tasks in 0_u64..2_000,
+    ) {
+        let member = member_of_a_cluster("");
+        let standing = Standing { memory, tasks };
+        let larger = Standing { memory: memory + more, tasks };
+        let at = |standing, times| member_holding(&member, standing, times).unwrap_or(u64::MAX);
+        proptest::prop_assert!(at(standing, 1) <= at(larger, 1));
+        proptest::prop_assert!(at(standing, 1) <= at(standing, 2));
+    }
 }

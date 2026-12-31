@@ -1617,6 +1617,63 @@ pub const K3S: Measured = Measured {
     peaks: Peaks::Running,
 };
 
+/// The sizes of memory machines are sold with, in gibibytes, the least
+/// first: what [`member_holding`] says a member needs, rounded up to one a
+/// person can buy.
+const SIZES: [u64; 19] = [
+    1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 1024,
+];
+
+/// What stands on a member of a site's cluster, as the project declares it
+/// (roadmap M5.288).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Standing {
+    /// The memory its pods are asked for, in bytes.
+    pub memory: u64,
+    /// The most tasks one of its pods is known to hold: a database's pod's
+    /// estimate ([`DATABASE_POD_TASKS`]) where a database cluster stands
+    /// on it, none otherwise.
+    pub tasks: u64,
+}
+
+/// The tasks a database's pod holds at 100 connections -- PostgreSQL's
+/// server, a process for each connection, a dozen of its own, and its
+/// operator's manager: an estimate, named as one, until a member's margin
+/// is measured with a database cluster on it (roadmap M5.292; decision 0152
+/// §4 as amended 2026-12-31).
+pub const DATABASE_POD_TASKS: u64 = 150;
+
+/// The least of the sizes machines are sold with ([`SIZES`]), in bytes,
+/// on which a member of a site's cluster like `config` gives its pods
+/// `times` what stands on it ([`Standing`]): their memory, and one pod's
+/// bound of tasks -- by the kubelet's rule `atomos-node` lays at every
+/// start (`atomos_layer_memory::pods`, k3s keeping its measured share,
+/// [`K3S`]), within the memory the kernel counts ([`mem_total`]) less what
+/// the machine holds of its own ([`own`]) and what its other slices keep.
+/// None where no size up to a tebibyte does.
+#[must_use]
+pub fn member_holding(config: &Config, standing: Standing, times: u64) -> Option<u64> {
+    use crate::project::{K3S_PARTS, POD_PARTS};
+    let kept = crate::memory::Shares::of(config).kept();
+    let own = own(config);
+    let k3s = K3S.share(1);
+    SIZES
+        .iter()
+        .map(|gibibytes| gibibytes << 30)
+        .find(|installed| {
+            let total = mem_total(*installed);
+            let within = own.within(total);
+            let laid = atomos_layer_memory::of(total, kept, within);
+            let given = atomos_layer_memory::pods(total, kept, within, k3s);
+            let pods = laid
+                .tasks
+                .saturating_sub((laid.tasks / K3S_PARTS).max(1))
+                .min(given.tasks);
+            given.memory >= standing.memory.saturating_mul(times)
+                && (pods / POD_PARTS).max(1) >= standing.tasks.saturating_mul(times)
+        })
+}
+
 /// The memory recommended for k3s on a member, for the workloads a cluster
 /// runs beside k3s itself, which no measurement has read yet (measurement
 /// 0136, open until M5.9): two gibibytes.
