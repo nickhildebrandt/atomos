@@ -18,10 +18,11 @@ use atomos_firewall::declaration::{Declaration, Declared};
 use atomos_firewall::owner::{Drift, Failed, Owner};
 use atomos_firewall_interface::call::{Change, Element};
 use atomos_firewall_interface::reply::Refusal;
+use atomos_netlink::flags::DUMP;
 use atomos_netlink::nftables::batch::{Batch, Ownership, Refused};
 use atomos_netlink::nftables::sets::{Field, Flags, Key, Set};
 use atomos_netlink::nftables::{TableFamily, TableName, Tables};
-use atomos_netlink::{Heard, NLM_F_DUMP, Requests};
+use atomos_netlink::{Heard, Requests};
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_testkit::namespaces::Test;
@@ -565,8 +566,8 @@ fn dumped_elements(
     set: &str,
 ) -> Vec<atomos_netlink::nftables::sets::Held> {
     let request = Requests::default().framed(
-        atomos_netlink::nftables::sets::SetElements::of(&table(name), set).expect("names"),
-        NLM_F_DUMP,
+        &atomos_netlink::nftables::sets::SetElements::of(&table(name), set).expect("names"),
+        DUMP,
     );
     atomos_syscall::net::sendto(socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .expect("sent");
@@ -649,7 +650,7 @@ fn an_owner_taken_again_on_its_kept_socket_holds_the_table_throughout() {
     assert_eq!(refused.error().errno(), Some(libc::EPERM));
     // The first owner ended between a request and its answer: what it
     // left unread is no answer of the next one's.
-    let request = Requests::default().framed(Tables, NLM_F_DUMP);
+    let request = Requests::default().framed(&Tables, DUMP);
     atomos_syscall::net::sendto(&kept, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .expect("sent");
     let mut again = Owner::take_on(kept, declared.clone()).expect("taken again");

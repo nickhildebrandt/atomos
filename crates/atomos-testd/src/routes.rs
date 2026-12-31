@@ -28,8 +28,9 @@
 use std::net::IpAddr;
 
 use atomos_ip_address::{Family, Prefix};
-use atomos_netlink::route::{KernelRoute, Lookup, lookup_message, route};
-use atomos_netlink::{Answer as Heard, NLM_F_ACK, Requests, RouteNetlinkMessage};
+use atomos_netlink::flags::ACKNOWLEDGE;
+use atomos_netlink::route::{KernelRoute, Lookup, RouteNetlinkMessage, lookup_message, route};
+use atomos_netlink::{Answer as Heard, Requests};
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink};
 
@@ -995,10 +996,8 @@ pub(crate) fn looked_up(lookup: &Lookup) -> Result<KernelRoute, String> {
 fn kernel_answer(lookup: &Lookup) -> Result<Result<KernelRoute, atomos_netlink::Error>, String> {
     let socket = netlink(ROUTE).map_err(|error| atomos_error::said(&error))?;
     let mut requests = Requests::default();
-    let request = requests.framed(
-        RouteNetlinkMessage::GetRoute(lookup_message(lookup)),
-        NLM_F_ACK,
-    );
+    let asked = lookup_message(lookup).map_err(|error| atomos_error::said(&error))?;
+    let request = requests.framed(&RouteNetlinkMessage::GetRoute(asked), ACKNOWLEDGE);
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .map_err(|error| atomos_error::said(&error))?;
     let mut answer: Heard = request.answer();
@@ -1867,7 +1866,7 @@ mod tests {
     /// would be says how it ended.
     #[test]
     fn what_is_no_route_is_none_and_a_failing_program_is_said() {
-        use atomos_netlink::{RouteMessage, RouteNetlinkMessage};
+        use atomos_netlink::route::{RouteMessage, RouteNetlinkMessage};
 
         assert_eq!(
             super::routed(RouteNetlinkMessage::GetRoute(RouteMessage::default())),

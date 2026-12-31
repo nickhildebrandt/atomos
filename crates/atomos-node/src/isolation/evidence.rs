@@ -34,8 +34,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::IpAddr;
 
-use atomos_netlink::NeighbourState;
 use atomos_netlink::route::KernelNeighbour;
+use atomos_netlink::route::NeighbourState;
 
 use super::settings::Kept;
 
@@ -254,8 +254,8 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-    use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
+    use atomos_netlink::route::NeighbourState;
     use proptest::prelude::{Just, Strategy, prop, prop_oneof, proptest};
 
     use super::{Change, Findings, HardwareAddress, Leak, Verdict, confirmed, leak, leaks};
@@ -311,7 +311,7 @@ mod tests {
         NeighbourState::Delay,
         NeighbourState::Probe,
         NeighbourState::Failed,
-        NeighbourState::Noarp,
+        NeighbourState::NoArp,
         NeighbourState::Permanent,
         NeighbourState::None,
     ];
@@ -358,7 +358,7 @@ mod tests {
                 } else {
                     Verdict::Apart
                 };
-                assert_eq!(leak(&kept, LINK, &table), expected, "{state} {class:?}");
+                assert_eq!(leak(&kept, LINK, &table), expected, "{state:?} {class:?}");
             }
         }
     }
