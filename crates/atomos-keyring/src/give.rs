@@ -23,7 +23,7 @@ use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock, TryLockError};
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -297,35 +297,17 @@ fn handed(
         });
     } else {
         let kept = giver.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        // An entry a unit keeps, where the device vault is not open: refused
-        // as the device vault is (D-20261225-0413-3), never looked for in
-        // the vault the image carries.
-        if let Some(why) = kept.shut()
-            && giver.table.kept_entry(entry)
-            && !giver.vault.holds(entry)
-        {
-            return Err(Error::Shut {
+        held(&giver.table, &giver.vault, &kept, entry).map_err(|unheld| match unheld {
+            Unheld::Shut(why) => Error::Shut {
                 unit: unit.to_owned(),
                 credential: credential.to_owned(),
                 why,
-            });
-        }
-        // A pool's key derived for the pool the table names, as it is asked
-        // for; a kept entry from the device vault; any other the vault's.
-        if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {
-            giver
-                .vault
-                .pool_key(pool)
-                .map(|key| Buffer::from(&key.expose_secret()[..]))
-        } else if kept.holds(entry) {
-            kept.get(entry)
-        } else {
-            giver.vault.get(entry)
-        }
-        .map_err(|why| Error::Unopened {
-            unit: unit.to_owned(),
-            credential: credential.to_owned(),
-            why,
+            },
+            Unheld::Unopened(why) => Error::Unopened {
+                unit: unit.to_owned(),
+                credential: credential.to_owned(),
+                why,
+            },
         })?
     };
     stream
@@ -336,6 +318,95 @@ fn handed(
             why,
         })?;
     Ok(format!("{unit} was given its credential {credential}"))
+}
+
+/// Why an entry is not to be had.
+#[derive(Debug, thiserror::Error)]
+pub enum Unheld {
+    /// It is the device vault's, which is not open at this start.
+    #[error(transparent)]
+    Shut(crate::device_vault::Failure),
+    /// The vault that holds it could not give it.
+    #[error(transparent)]
+    Unopened(atomos_vault::Error),
+}
+
+/// The secret of `entry`, from the one vault that holds it -- the one rule
+/// every answer of the keyring's takes an entry by, the credentials it
+/// gives systemd and the network secrets it answers the atomos Network
+/// Manager ([`crate::networks`]): a pool's key derived for the pool the
+/// entry names, as it is asked for; an entry the device vault holds from
+/// it; any other from the vault the image carries, `vault`. An entry
+/// `table` names as a unit's to keep, where the device vault `kept` is not
+/// open, is refused as the device vault is (D-20261225-0413-3), never
+/// looked for in the vault the image carries.
+pub(crate) fn held(
+    table: &Table,
+    vault: &Vault,
+    kept: &Kept,
+    entry: &str,
+) -> Result<Buffer, Unheld> {
+    if let Some(why) = kept.shut()
+        && table.kept_entry(entry)
+        && !vault.holds(entry)
+    {
+        return Err(Unheld::Shut(why));
+    }
+    if let Some(pool) = entry.strip_prefix(crate::credentials::POOL_KEY) {
+        vault
+            .pool_key(pool)
+            .map(|key| Buffer::from(&key.expose_secret()[..]))
+    } else if kept.holds(entry) {
+        kept.get(entry)
+    } else {
+        vault.get(entry)
+    }
+    .map_err(Unheld::Unopened)
+}
+
+/// Why `held_beside` gave no secret.
+#[derive(Debug, thiserror::Error)]
+pub enum Beside {
+    /// `held`'s refusal: [`Unheld`].
+    #[error(transparent)]
+    Unheld(#[from] Unheld),
+    /// The device vault is held by another of the keyring's threads -- a
+    /// credential given, an entry decided or kept, a member's issue, or a
+    /// write to its pool, which may hang as long as the pool does: which
+    /// one is not known, and it is not waited for, so that the one thread
+    /// that answers goes on answering.
+    #[error(
+        "the device vault is held by another of the keyring's threads (a credential given, a \
+         keep, or a write to its pool, which may hang)"
+    )]
+    Busy,
+}
+
+/// [`held`] by the same rule, with the device vault `kept` looked at only
+/// where the entry may be the device vault's, and never waited for: an
+/// entry the vault the image carries holds -- which the device vault never
+/// holds too (its two halves never share a name) -- is taken from that
+/// vault at once, and one that may be the device vault's is refused
+/// [`Beside::Busy`] while another holds its lock. A pool that hangs while
+/// the device vault writes to it, holding its lock, so holds back no
+/// secret of the project's and no ask after it (D-20261225-0413-3: those
+/// are answered whatever the pool does); the asker asks the device vault's
+/// again after its wait.
+pub(crate) fn held_beside(
+    table: &Table,
+    vault: &Vault,
+    kept: &Mutex<Kept>,
+    entry: &str,
+) -> Result<Buffer, Beside> {
+    if !entry.starts_with(crate::credentials::POOL_KEY) && vault.holds(entry) {
+        return Ok(vault.get(entry).map_err(Unheld::Unopened)?);
+    }
+    let kept = match kept.try_lock() {
+        Ok(kept) => kept,
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        Err(TryLockError::WouldBlock) => return Err(Beside::Busy),
+    };
+    Ok(held(table, vault, &kept, entry)?)
 }
 
 #[cfg(test)]

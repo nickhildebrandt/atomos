@@ -32,7 +32,7 @@
 //! The list is `data/engine-system-calls`, compiled in: the calls the
 //! engine's trace by `atomos_confinement::trace` shows it making once
 //! confined, and a margin, each with its reason, of calls a run may make
-//! that the trace need not show. An engine handed a line's three slots
+//! that the trace need not show. An engine handed a line's four slots
 //! adds `data/engine-line-system-calls` and the line's restrictions to it;
 //! an engine of a link's neighbours may make none of a line's calls -- the
 //! list is keyed by the slots its call hands it (roadmap M21.6). Beside

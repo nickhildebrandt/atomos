@@ -24,6 +24,13 @@ fn the_keyring_answers_where_the_build_tells_units_it_does() {
         atomos_keyring::early::KEYRING_UNIT,
         "atomos-keyring.service"
     );
+    // Where the atomos Network Manager asks for a network's secret, and
+    // the one unit answered: the Network Manager's (roadmap M21.25).
+    assert_eq!(atomos_keyring::networks::SOCKET, vault::NETWORKS);
+    assert_eq!(
+        Some(atomos_keyring::networks::ASKER),
+        atomos_config::state::NETWORK.unit
+    );
 }
 
 #[test]
