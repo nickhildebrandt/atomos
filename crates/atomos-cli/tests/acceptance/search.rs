@@ -197,24 +197,33 @@ pub(crate) fn the_home_is_refused_the_feed_and_followed_by_its_own_marks(desktop
     println!("search: {refused}\nsearch: {walked}\nsearch: {mounted}");
 }
 
+/// Verifies: R21.6. Technique: scenario, partition. Oracle: observation.
+///
 /// The claim: a file `ada` makes in the home after the walk is found by
 /// the shell's search, by its name folded (`Caf\u{e9}` typed `cafe`), its
-/// identifier its file's URI. The service says no name of the home: in one
-/// login, after the file is made, the service is asked to catch up -- it
-/// answers once it has read the home's changes after the call and taken
-/// in every one that waited, which the kernel queued as the file was made
-/// -- and then the search is asked once.
+/// identifier its file's URI; its hidden twin, a folder named as the file
+/// folded, without its extension, in `~/.local/state` as an app's state
+/// lies there, is not offered (decision 0205, point 8 as amended
+/// 2026-12-31): the answer is the file's one identifier. The service says
+/// no name of the home: in one login, after both are made, the service is
+/// asked to catch up -- it answers once it has read the home's changes
+/// after the call and taken in every one that waited, which the kernel
+/// queued as they were made -- and then the search is asked once.
 pub(crate) fn a_file_made_in_the_home_is_found_by_the_shell_s_search(desktop: &Desktop) {
-    let wanted = "file:///home/ada/Documents/Caf%C3%A9-claim-24.odt";
+    let wanted = "as 1 \"file:///home/ada/Documents/Caf%C3%A9-claim-24.odt\"";
     let found = desktop.as_ada(&format!(
-        "mkdir -p ~/Documents && : > ~/Documents/Caf\u{e9}-claim-24.odt && \
+        "mkdir -p ~/Documents ~/.local/state/cafe-claim-24 && \
+         : > ~/Documents/Caf\u{e9}-claim-24.odt && \
          busctl --user --timeout={}s {CAUGHT_UP} && {SEARCHED} cafe-claim",
         Timeout::Answer.duration().as_secs()
     ));
     println!("search: {found}");
-    assert!(
-        found.contains(wanted),
-        "not found once the index caught up: {found}\n{}",
+    // `busctl`'s line of the answer, an array of strings.
+    let answered = found.lines().find(|line| line.starts_with("as "));
+    assert_eq!(
+        answered,
+        Some(wanted),
+        "not the visible file alone once the index caught up: {found}\n{}",
         desktop.journal(SERVICE)
     );
 }
