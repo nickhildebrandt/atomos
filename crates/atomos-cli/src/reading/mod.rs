@@ -342,7 +342,7 @@ pub(crate) fn located(named: Option<&Path>) -> Result<Located, Error> {
 pub(crate) fn located_without_reminders(named: &Path) -> Result<Located, Error> {
     match what_was_given(Some(named))? {
         Given::Alone(place) => Ok(Located::alone(place)),
-        Given::Project(project, only) => of_the_project(&project, only, |_, _| Ok(Vec::new())),
+        Given::Project(project, only) => of_the_project(&project, only, |_, _, _| Ok(Vec::new())),
     }
 }
 
@@ -445,11 +445,11 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
 fn of_the_project(
     project: &Path,
     only: Only,
-    reminded: impl Fn(&str, &atomos_config::project::Project) -> Result<Vec<Warning>, Error>,
+    reminded: impl Fn(&Path, &str, &atomos_config::project::Project) -> Result<Vec<Warning>, Error>,
 ) -> Result<Located, Error> {
     let resolution = resolution(project)?;
     let (display, read) = (&resolution.display, &resolution.project);
-    let reminders = reminded(display, read)?;
+    let reminders = reminded(project, display, read)?;
     let machines: Vec<Place> = read
         .machines
         .iter()
@@ -502,9 +502,14 @@ fn of_the_project(
 /// What is said of the project shown as `display`, read as `read`, by every
 /// command that reads its machines: an administrator's key near or past its
 /// day (Q-389) -- one past renewing itself refused before any is built --
-/// and every use of the recovery key no administrator confirmed yet
-/// (Q-384).
-fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec<Warning>, Error> {
+/// every use of the recovery key no administrator confirmed yet (Q-384),
+/// and an emergency sheet that says otherwise than the project, whose file
+/// is `project`, does now (roadmap M18.28).
+fn reminded(
+    project: &Path,
+    display: &str,
+    read: &atomos_config::project::Project,
+) -> Result<Vec<Warning>, Error> {
     let today = atomos_vault::administrator::Day::today();
     let mut reminders = atomos_config::schema::administrators::reminders(
         display,
@@ -517,6 +522,15 @@ fn reminded(display: &str, read: &atomos_config::project::Project) -> Result<Vec
         (read.recovery.as_ref(), &read.administrators),
         today,
     )?);
+    let root = crate::admin::sheet::root(project);
+    let now = atomos_config::schema::recovery::Now {
+        name: &read.name.value,
+        domain: read.domain.as_ref().map(|domain| domain.value.as_str()),
+        root: root.as_deref(),
+    };
+    let sheet = (read.recovery.as_ref(), read.administrators.as_slice());
+    let outdated = atomos_config::schema::recovery::outdated;
+    reminders.extend(outdated(display, sheet, now)?);
     reminders.extend(recovery_warnings());
     Ok(reminders)
 }

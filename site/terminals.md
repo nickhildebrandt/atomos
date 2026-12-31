@@ -51,9 +51,15 @@ the same passphrase again:
 │ Write it    by hand, word by word as numbered, on paper, and keep the paper where a safe keeps   │
 │             things: it is shown once, and atomos keeps it nowhere, not in the vault, not in the  │
 │             project                                                                              │
+│ Where       Keep the paper in the business, apart from every administrator's computer -- a bag   │
+│             that carries the computer and the paper together gives a thief as much of the        │
+│             project as its administrator has -- and apart from any access to the project's       │
+│             copies outside its sites; keep the paper and that access where a fire at the site    │
+│             reaches neither. Whoever holds the paper holds the project.                          │
 │ On a sheet  `--blank-sheet-output <file>`, given to the command that shows the words, writes     │
-│             their blank sheet before them -- the title and 27 numbered boxes, no word -- for any │
-│             printer; the words go in by hand, never through a printer, as its spool keeps what   │
+│             their emergency sheet before them, as PDF for any printer -- the project, the key's  │
+│             27 numbered boxes, empty, and where the paper is kept -- and the cold-start card     │
+│             after it; the words go in by hand, never through a printer, as its spool keeps what  │
 │             it prints                                                                            │
 │ Then        type the 27 words back below, from the paper: nothing is made until they match       │
 │ Use it      `atomos admin add --recovery <name>` admits an administrator with it when none is    │

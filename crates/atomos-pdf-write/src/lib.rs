@@ -20,6 +20,8 @@
 //!   it.
 //! - [`object`]: the objects the writer holds and writes, owned and
 //!   compared by value, and taken whole from the reader's.
+//! - [`image`] and [`text`]: new documents, of image pages and of text
+//!   for paper.
 //!
 //! What it writes reads back as what it wrote: one spelling for each
 //! object, and the proof refuses a save whose fresh read says anything
@@ -76,5 +78,6 @@ pub mod object;
 pub mod overlay;
 pub mod pages;
 pub mod reopen;
+pub mod text;
 
 pub use incremental::Unappendable;
