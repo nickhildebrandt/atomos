@@ -9,8 +9,10 @@ uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197); amended 2026-12-29, the hypervisor's clock
 taken from its first reading wherever nothing waits for it (item 4's
 last paragraph, the builder's; roadmap M0.621, measurement 0522);
-amended 2026-12-31, the time held within the span (item 4's selection;
-the coordinator's, recorded in decision 0207) ·
+amended 2026-12-31, the time held within the span, and an operator
+whose standard deviation holds every centre in the span vouching without
+giving the time (item 4's selection; the coordinator's, recorded in
+decision 0207) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -92,10 +94,15 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    does; an operator whose servers do not meet counts as wrong. Over the
    operators' intervals the selection is RFC 5905 section 11.2.1's, after
    Marzullo: allowing for `f` wrong operators of `m` while `2f < m`, the
-   lowest and highest points where `m - f` intervals overlap, with no more
-   than `f` centres outside. The operators whose centre lies in that span
-   survive with all their servers, the time they give held within that
-   span (amended 2026-12-31), and the clock is set only where they
+   lowest and highest points where `m - f` intervals overlap, with at
+   least one centre inside and no more than `f` centres outside -- a
+   centre outside counting only where its operator does not vouch, every
+   centre inside within one of its standard deviations. The operators
+   whose centre lies in that span survive with all their servers and give
+   the time, held within that span and every voucher's core; those that
+   vouch agree without giving it, and every operator that agrees votes
+   the leap second (amended 2026-12-31). The clock is set only where the
+   operators that agree
    are a strict majority of the operators and at least
    `Synchronisation::agreeing_operators` known ones -- two by default --
    and `Synchronisation::agreeing_unattributed` servers of none known (two
@@ -273,8 +280,10 @@ take, and `ci/adopted/ntp-proto.units` records those units.
 - What a server must have is written once: the serve slice adds its key
   set, its cookies and its key exchange server, not a second packet
   writer.
-- A tie between two stretches of agreement, and two agreeing operators
-  whose centres lie outside each other's intervals, set nothing. A clock
+- A tie between two stretches of agreement, and two operators whose
+  centres lie outside each other's intervals, set nothing; two of unequal
+  width agree where the narrow centre lies within the wide one's standard
+  deviation, the narrow one giving the time (amended 2026-12-31). A clock
   left alone a while is the lesser harm, and three operators by default
   (decision 0207) make the case rare.
 

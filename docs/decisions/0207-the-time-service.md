@@ -96,6 +96,16 @@ server's own offset weighed in the combination, so a lying operator's
 server of small uncertainty whose interval only met the span set the
 clock up to 0.25 s past the honest operator's interval. Written in
 *Agreement is counted per operator*. ·
+**Amended again 2026-12-31** (the coordinator, 2026-12-31, after the
+year-before clock test of the block timefirstanswer waited 16.5 s with
+two operators' overlapping answers in hand, and a security reading of
+the first form): **an operator whose centre lies outside the agreed span
+vouches for the time the others give where every centre in the span
+lies within one of its standard deviations of its own; it agrees, and
+gives no time** -- RFC 5905's count of centres outside counted the wide
+one of two honest operators against the span wherever its centre fell
+outside the narrow one's whole interval. Written in *Agreement is
+counted per operator*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -282,6 +292,35 @@ in (*amended 2026-12-31*): each server's own offset weighs in the
 combination, so one of an operator that agrees may say a time outside
 it, and a lying operator's server of small uncertainty would otherwise
 pull the clock past the honest operator's interval.
+
+(*Amended again 2026-12-31*, the coordinator.) An operator whose centre
+lies outside the span RFC 5905's select finds, but within one of whose
+standard deviations (`vouching_statistical_weight`) every centre in the
+span lies, **vouches for the time without giving it**: it is no centre
+counted against the span, it counts for the majority and the quorum, and
+it is no part of the combination -- the time is held within its core as
+well as the span. The leap second is voted by every operator that
+agrees, so that one giving the time alone decides none: of two, a leap
+is taken only where both say it. A source whose certificate had lapsed
+needs a second operator that gives the same time, not one that vouches.
+A span holds one centre at least: two operators that only touch, or
+meet beside both their centres, still set nothing; an interval wider on
+a side than `maximum_source_uncertainty`, 0.25 s, neither counts nor
+vouches. What it admits stays within today's reach: the case only
+vouching sets lies within one honest standard deviation of the honest
+centre, while RFC 5905's select alone let one lying operator reach 0.625
+of the honest round trip while filters start (a starting filter's
+deviation is half its round trip) and the honest interval's edge once
+they are stable; of two operators, every case it set is set the same
+(of more, an operator it counted outside may now vouch, which only
+narrows where the time is held). About a third of
+honest pairs of unequal width still wait for a later answer, as before:
+two honest centres differ by about the wide one's deviation, normally
+distributed, so the narrow centre lies within one of it two times in
+three (68 %, 67.5 % for the year-before pair's ratio of 0.18) -- the
+rest, 32 %, is no fault. Before, such pairs waited until a later answer
+happened to fall inside the narrow interval: 16.5 s in the year-before
+test of 2026-12-31.
 
 An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's

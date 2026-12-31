@@ -18,8 +18,17 @@
 //! 11.2.1, the clock select algorithm after Marzullo): allowing for `f`
 //! wrong operators of `m`, from nought up while `2f < m`, it seeks the
 //! lowest point where `m - f` intervals overlap and the highest, and takes
-//! that span where it holds no more than `f` centres short of it. The
-//! operators whose centre lies in it survive, with all their servers. The
+//! that span where it holds a centre and no more than `f` short of it -- a
+//! centre outside counting short only where its operator does not vouch.
+//! The operators whose centre lies in it survive with all their servers,
+//! and give the time; an operator whose centre lies outside, but within
+//! one of whose standard deviations every centre inside lies, vouches for
+//! that time without giving one: it counts for the majority and the quorum
+//! and votes the leap second, and the time is held within its core
+//! (decision 0207, amended 2026-12-31). Two honest operators of unequal
+//! width agree so -- the wide one's centre may lie outside the narrow
+//! one's whole interval -- where RFC 5905 alone set nothing until a later
+//! answer happened to fall in it. The
 //! clock may be set only where they are a strict majority of the operators
 //! among the candidates and at least
 //! [`Synchronisation::agreeing_operators`] known operators -- the servers
@@ -41,14 +50,12 @@ use std::collections::BTreeMap;
 use super::{AlgorithmConfiguration, SourceSnapshot};
 use crate::configuration::{Origin, Synchronisation};
 
-/// Which part of an interval an edge is. At the same time a start sorts
+/// Which bound of an interval an edge is. At the same time a start sorts
 /// first and an end last, so that intervals that touch overlap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Edge {
     /// The interval opens.
     Start,
-    /// Its centre.
-    Centre,
     /// It closes.
     End,
 }
@@ -68,62 +75,100 @@ impl Interval {
     fn centre(self) -> f64 {
         self.low.midpoint(self.high)
     }
+
+    /// Whether `point` lies in it, its bounds included.
+    fn holds(self, point: f64) -> bool {
+        self.low <= point && point <= self.high
+    }
+
+    /// Where it and `other` meet; none where they do not.
+    fn meeting(self, other: Self) -> Option<Self> {
+        Some(Self {
+            low: self.low.max(other.low),
+            high: self.high.min(other.high),
+        })
+        .filter(|met| met.low <= met.high)
+    }
 }
 
-/// The span RFC 5905's clock select finds over the `intervals` of `count`
-/// operators, those without one wrong already: the lowest and the highest
-/// point where all but `f` overlap, for the least `f` that gives one with
-/// no more than `f` wrong or centres outside; none where no `f` below half
-/// does. A span of a single point is one, where RFC 5905 asks for more: a
-/// clock read directly may have no width to speak of.
-fn span(intervals: &[Interval], count: usize) -> Option<Interval> {
-    let mut edges: Vec<(f64, Edge)> = Vec::with_capacity(3 * intervals.len());
-    for interval in intervals {
-        edges.push((interval.low, Edge::Start));
-        edges.push((interval.centre(), Edge::Centre));
-        edges.push((interval.high, Edge::End));
+/// An operator's interval and its core: the intersection of its servers'
+/// offsets give or take their standard deviations times
+/// [`AlgorithmConfiguration::vouching_statistical_weight`] -- none where
+/// they do not meet.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Voiced {
+    /// Where its time lies.
+    interval: Interval,
+    /// The time it vouches for, where it gives none in the span.
+    core: Option<Interval>,
+}
+
+/// Whether the operator `voiced` agrees with the time `span` gives among
+/// the operators `all`: its centre lies in the span, or its core holds
+/// every centre of theirs that does -- it vouches for the time those give
+/// without giving one.
+fn agrees(span: Interval, voiced: Voiced, all: &[Voiced]) -> bool {
+    span.holds(voiced.interval.centre())
+        || voiced.core.is_some_and(|core| {
+            all.iter()
+                .map(|other| other.interval.centre())
+                .filter(|centre| span.holds(*centre))
+                .all(|centre| core.holds(centre))
+        })
+}
+
+/// The lowest point, taking `edges` from below, where `needed` intervals
+/// are open -- or, from above with `opening` an end, the highest.
+fn bound<'a>(
+    edges: impl Iterator<Item = &'a (f64, Edge)>,
+    opening: Edge,
+    needed: usize,
+) -> Option<f64> {
+    let mut open = 0usize;
+    for &(time, edge) in edges {
+        if edge == opening {
+            open += 1;
+            if open >= needed {
+                return Some(time);
+            }
+        } else {
+            open = open.saturating_sub(1);
+        }
+    }
+    None
+}
+
+/// The span RFC 5905's clock select finds over the operators `voiced` of
+/// `count`, those without an interval wrong already: the lowest and the
+/// highest point where all but `f` overlap, for the least `f` that gives
+/// one with a centre in it and no more than `f` wrong or disagreeing
+/// ([`agrees`]); none where no `f` below half does. A span of a single
+/// point is one, where RFC 5905 asks for more: a clock read directly may
+/// have no width to speak of.
+fn span(voiced: &[Voiced], count: usize) -> Option<Interval> {
+    let mut edges: Vec<(f64, Edge)> = Vec::with_capacity(2 * voiced.len());
+    for one in voiced {
+        edges.push((one.interval.low, Edge::Start));
+        edges.push((one.interval.high, Edge::End));
     }
     edges.sort_by(|one, other| one.0.total_cmp(&other.0).then(one.1.cmp(&other.1)));
-    // How many intervals are open after an edge, and whether it is a
-    // centre passed.
-    let step = |open: &mut usize, edge: Edge, opening: Edge| -> bool {
-        match edge {
-            Edge::Centre => return true,
-            edge if edge == opening => *open += 1,
-            _ => *open = open.saturating_sub(1),
-        }
-        false
-    };
     for allowed in (0..count).take_while(|allowed| 2 * allowed < count) {
         let needed = count - allowed;
-        let mut outside = count - intervals.len();
-        let mut open = 0;
-        let mut low = None;
-        for &(time, edge) in &edges {
-            if step(&mut open, edge, Edge::Start) {
-                outside += 1;
-            } else if open >= needed {
-                low = Some(time);
-                break;
-            }
-        }
-        open = 0;
-        let mut high = None;
-        for &(time, edge) in edges.iter().rev() {
-            if step(&mut open, edge, Edge::End) {
-                outside += 1;
-            } else if open >= needed {
-                high = Some(time);
-                break;
-            }
-        }
-        // With no more outside than allowed, both bounds were met -- else
-        // every centre was passed -- and the lower is no higher: the
-        // stretches where `needed` overlap lie between them.
-        if outside <= allowed
-            && let (Some(low), Some(high)) = (low, high)
-        {
-            return Some(Interval { low, high });
+        let (Some(low), Some(high)) = (
+            bound(edges.iter(), Edge::Start, needed),
+            bound(edges.iter().rev(), Edge::End, needed),
+        ) else {
+            continue;
+        };
+        let span = Interval { low, high };
+        let centred = voiced.iter().any(|one| span.holds(one.interval.centre()));
+        let outside = count - voiced.len()
+            + voiced
+                .iter()
+                .filter(|one| !agrees(span, **one, voiced))
+                .count();
+        if centred && outside <= allowed {
+            return Some(span);
         }
     }
     None
@@ -139,21 +184,64 @@ enum Voice {
     Unattributed,
 }
 
+/// Each voice's interval and core among the `usable` sources, whom each
+/// votes as by `voice`, its interval `radius` wide on a side and its core
+/// `vouching` standard deviations: the intersections of its servers'; a
+/// voice whose servers do not meet has no interval, and still counts.
+fn voices_of<Index: Copy>(
+    usable: &[&SourceSnapshot<Index>],
+    voice: impl Fn(Origin) -> Voice,
+    radius: impl Fn(&SourceSnapshot<Index>) -> f64,
+    vouching: f64,
+) -> BTreeMap<Voice, Option<Voiced>> {
+    let mut operators: BTreeMap<Voice, Option<Voiced>> = BTreeMap::new();
+    for snapshot in usable {
+        let around = |radius: f64| Interval {
+            low: snapshot.offset() - radius,
+            high: snapshot.offset() + radius,
+        };
+        let own = Voiced {
+            interval: around(radius(snapshot)),
+            core: Some(around(snapshot.offset_uncertainty() * vouching)),
+        };
+        operators
+            .entry(voice(snapshot.origin))
+            .and_modify(|voiced| {
+                *voiced = voiced.and_then(|voiced| {
+                    Some(Voiced {
+                        interval: voiced.interval.meeting(own.interval)?,
+                        core: voiced
+                            .core
+                            .zip(own.core)
+                            .and_then(|(one, other)| one.meeting(other)),
+                    })
+                });
+            })
+            .or_insert(Some(own));
+    }
+    operators
+}
+
 /// What the selection takes, where their agreement may set the clock.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Selection<Index: Copy> {
-    /// Every source of the operators that agree.
-    pub(super) sources: Vec<SourceSnapshot<Index>>,
-    /// The span they agree in, which the time they give is held within:
-    /// each server's own offset weighs in the combination, and one of an
-    /// operator that agrees by the intersection of its servers' intervals
-    /// may say a time outside it.
-    pub(super) span: Interval,
+    /// Every source of an operator that agrees: the majority and the
+    /// quorum are counted over these, and the leap second voted.
+    pub(super) agreeing: Vec<SourceSnapshot<Index>>,
+    /// Those whose operator's centre lies in the span: the time is theirs
+    /// alone.
+    pub(super) steering: Vec<SourceSnapshot<Index>>,
+    /// Where the time they give is held: the span, and within it the core
+    /// of every operator that only vouches. Each server's own offset
+    /// weighs in the combination, and one of an operator that agrees by
+    /// the intersection of its servers' intervals may say a time outside
+    /// it.
+    pub(super) held: Interval,
 }
 
-/// The sources of the operators that agree on the time and the span they
-/// agree in, where their agreement may set the clock; none where it may
-/// not.
+/// The sources of the operators that agree on the time, those that give
+/// it, and where it is held, where their agreement may set the clock; none
+/// where it may not.
 pub(super) fn select<Index: Copy>(
     synchronisation: Synchronisation,
     algorithm: &AlgorithmConfiguration,
@@ -179,40 +267,35 @@ pub(super) fn select<Index: Copy>(
         Origin::Unattributed(_) if synchronisation.agreeing_operators > 0 => Voice::Unattributed,
         origin => Voice::Of(origin),
     };
-    // Each voice's interval, the intersection of its servers'; a voice
-    // whose servers do not meet has none, and still counts.
-    let mut operators: BTreeMap<Voice, Option<Interval>> = BTreeMap::new();
-    for snapshot in &usable {
-        let radius = radius(snapshot);
-        let own = Interval {
-            low: snapshot.offset() - radius,
-            high: snapshot.offset() + radius,
-        };
-        operators
-            .entry(voice(snapshot.origin))
-            .and_modify(|interval| {
-                *interval = interval
-                    .map(|interval| Interval {
-                        low: interval.low.max(own.low),
-                        high: interval.high.min(own.high),
-                    })
-                    .filter(|interval| interval.low <= interval.high);
-            })
-            .or_insert(Some(own));
-    }
-    let intervals: Vec<Interval> = operators
-        .values()
-        .filter_map(|interval| *interval)
-        .collect();
-    let agreed = span(&intervals, operators.len())?;
+    let operators = voices_of(
+        &usable,
+        voice,
+        radius,
+        algorithm.vouching_statistical_weight,
+    );
+    let voiced: Vec<Voiced> = operators.values().filter_map(|voiced| *voiced).collect();
+    let agreed = span(&voiced, operators.len())?;
     let agreeing: Vec<Voice> = operators
         .iter()
-        .filter_map(|(origin, interval)| {
-            interval
-                .filter(|interval| (agreed.low..=agreed.high).contains(&interval.centre()))
+        .filter_map(|(origin, one)| {
+            one.filter(|one| agrees(agreed, *one, &voiced))
                 .map(|_| *origin)
         })
         .collect();
+    let steering: Vec<Voice> = operators
+        .iter()
+        .filter_map(|(origin, one)| {
+            one.filter(|one| agreed.holds(one.interval.centre()))
+                .map(|_| *origin)
+        })
+        .collect();
+    // The span, and within it every vouching core: each holds every
+    // centre in the span, and one is there at least.
+    let held = operators
+        .iter()
+        .filter(|(origin, _)| agreeing.contains(*origin) && !steering.contains(*origin))
+        .filter_map(|(_, one)| one.and_then(|one| one.core))
+        .fold(agreed, |held, core| held.meeting(core).unwrap_or(held));
     let majority = agreeing.len() * 2 > operators.len();
     // Known operators alone make the quorum: the servers of none known
     // could all be one of them.
@@ -228,13 +311,19 @@ pub(super) fn select<Index: Copy>(
         && known >= synchronisation.agreeing_operators
         && unattributed >= synchronisation.agreeing_unattributed)
         || agreeing.contains(&Voice::Of(Origin::Hypervisor));
-    (majority && quorum).then(|| Selection {
-        sources: usable
-            .into_iter()
-            .filter(|snapshot| agreeing.contains(&voice(snapshot.origin)))
-            .copied()
-            .collect(),
-        span: agreed,
+    (majority && quorum).then(|| {
+        let of = |voices: &[Voice]| -> Vec<SourceSnapshot<Index>> {
+            usable
+                .iter()
+                .filter(|snapshot| voices.contains(&voice(snapshot.origin)))
+                .map(|snapshot| **snapshot)
+                .collect()
+        };
+        Selection {
+            agreeing: of(&agreeing),
+            steering: of(&steering),
+            held,
+        }
     })
 }
 
@@ -246,6 +335,7 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, prop_assume, proptest};
 
     use super::{Selection, select};
+    use crate::algorithm::kalman::combiner::combine;
     use crate::algorithm::kalman::tests::{server, snapshot};
     use crate::algorithm::kalman::{AlgorithmConfiguration, SourceSnapshot};
     use crate::configuration::{Origin, SourceId, Synchronisation};
@@ -259,11 +349,12 @@ mod tests {
     /// The sources of the operators that agree, by index; none where none
     /// does.
     fn indices(selected: Option<Selection<usize>>) -> Vec<usize> {
-        let mut indices: Vec<usize> = selected
-            .into_iter()
-            .flat_map(|selected| selected.sources)
-            .map(|snapshot| snapshot.index)
-            .collect();
+        steering_of(&selected.map_or_else(Vec::new, |selected| selected.agreeing))
+    }
+
+    /// The indices of `selected`, in order.
+    fn steering_of(selected: &[SourceSnapshot<usize>]) -> Vec<usize> {
+        let mut indices: Vec<usize> = selected.iter().map(|snapshot| snapshot.index).collect();
         indices.sort_unstable();
         indices
     }
@@ -572,6 +663,201 @@ mod tests {
         );
     }
 
+    /// An answer of `operator`'s server, source `index`: `centre` seconds
+    /// off, give or take `uncertainty` (a standard deviation), over a round
+    /// trip of `delay` seconds -- its interval twice the one and a quarter
+    /// of the other wide on each side, its core the one, under the
+    /// defaults.
+    fn heard(
+        index: usize,
+        operator: u32,
+        centre: f64,
+        uncertainty: f64,
+        delay: f64,
+    ) -> SourceSnapshot<usize> {
+        let mut heard = snapshot(index, server(operator), centre, uncertainty);
+        heard.delay = delay;
+        heard
+    }
+
+    /// The time `selected` gives -- its steering sources combined, held
+    /// where it is held -- and the leap second every agreeing one votes.
+    fn time_of(selected: &Selection<usize>) -> (f64, NtpLeapIndicator) {
+        let combined = combine(
+            &selected.steering,
+            &selected.agreeing,
+            &AlgorithmConfiguration::default(),
+        )
+        .expect("one steering at least");
+        let time = combined
+            .estimate
+            .held_within(selected.held.low, selected.held.high)
+            .offset();
+        (time, combined.leap_indicator)
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-11, REQ-TIME-34. Technique: boundary. Oracle: specification.
+    #[test]
+    fn two_operators_of_unequal_width_agree_in_either_order_and_the_narrow_one_gives_the_time() {
+        let algorithm = AlgorithmConfiguration::default();
+        // The two first answers of 2026-12-31's year-before run, measured
+        // 18 microseconds apart: netnod's narrow interval lies inside
+        // PTB's, whose centre lies 0.54 ms short of it -- 0.76 of PTB's
+        // standard deviation from netnod's centre. RFC 5905 alone counted
+        // that centre against the span, and nothing was set for 16.5 s,
+        // until PTB's next answer fell inside.
+        let netnod = |index| heard(index, 1, 3_434_082.929_518, 0.000_301, 0.000_602);
+        let ptb = |index| heard(index, 2, 3_434_082.928_224, 0.001_714, 0.003_427);
+        for (order, candidates) in [
+            ("netnod first", [netnod(0), ptb(1)]),
+            ("PTB first", [ptb(0), netnod(1)]),
+        ] {
+            let selected = select(two(), &algorithm, &candidates).expect("agreed");
+            let narrow = usize::from(order == "PTB first");
+            assert_eq!(steering_of(&selected.agreeing), [0, 1], "{order}");
+            assert_eq!(steering_of(&selected.steering), [narrow], "{order}");
+            assert_eq!(
+                time_of(&selected),
+                (3_434_082.929_518, NtpLeapIndicator::NoWarning),
+                "{order}"
+            );
+            // RFC 5905's select alone: nothing.
+            let alone = AlgorithmConfiguration {
+                vouching_statistical_weight: 0.0,
+                ..algorithm
+            };
+            assert_eq!(select(two(), &alone, &candidates), None, "{order}");
+        }
+        // PTB's next answer, 16.5 s on: its centre in netnod's interval,
+        // both give the time, as before.
+        let later = [
+            netnod(0),
+            heard(1, 2, 3_434_082.928_935, 0.001_714, 0.003_427),
+        ];
+        let selected = select(two(), &algorithm, &later).expect("agreed");
+        assert_eq!(steering_of(&selected.steering), [0, 1]);
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-11. Technique: boundary. Oracle: specification.
+    #[test]
+    fn two_operators_that_only_touch_or_overlap_beside_their_centres_set_nothing() {
+        let algorithm = AlgorithmConfiguration::default();
+        // The breaker of the one that vouches: two operators share the
+        // span they meet in; where neither centre lies in it, there is no
+        // time to vouch for and nothing is set, however wide a core.
+        // Binary fractions, so that the touching is exact.
+        let touching = [
+            snapshot(0, server(1), 0.0, 0.007_812_5),
+            snapshot(1, server(2), 0.031_25, 0.007_812_5),
+        ];
+        let overlapping = [heard(0, 1, 0.0, 0.01, 0.0), heard(1, 2, 0.03, 0.005, 0.04)];
+        let wide = AlgorithmConfiguration {
+            vouching_statistical_weight: 10.0,
+            ..algorithm
+        };
+        for candidates in [touching, overlapping] {
+            assert_eq!(
+                select(two(), &algorithm, &candidates),
+                None,
+                "{candidates:?}"
+            );
+            assert_eq!(select(two(), &wide, &candidates), None, "{candidates:?}");
+        }
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn an_answer_whose_round_trip_was_drawn_out_neither_vouches_nor_pulls() {
+        let algorithm = AlgorithmConfiguration::default();
+        // An answer of a small uncertainty whose round trip an attacker on
+        // the path drew out: its interval is wide by the delay and holds
+        // the honest centre, its own centre 0.15 s away, 1,500 of its
+        // standard deviations. It vouches for nothing: beside one honest
+        // operator there is no quorum, beside two it is left out, and the
+        // time is theirs.
+        let drawn = heard(2, 3, 0.15, 0.000_1, 0.8);
+        let honest = heard(0, 1, 0.0, 0.001, 0.0);
+        assert_eq!(select(two(), &algorithm, &[honest, drawn]), None);
+        let candidates = [honest, heard(1, 2, 0.000_5, 0.001, 0.0), drawn];
+        let selected = select(two(), &algorithm, &candidates).expect("agreed");
+        assert_eq!(steering_of(&selected.agreeing), [0, 1]);
+        assert_eq!(steering_of(&selected.steering), [0, 1]);
+        let (time, _) = time_of(&selected);
+        assert!((0.0..=0.000_5).contains(&time), "{time}");
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: partition. Oracle: specification.
+    #[test]
+    fn one_operator_of_three_that_disagrees_is_left_out_beside_one_that_vouches() {
+        let algorithm = AlgorithmConfiguration::default();
+        // A narrow honest operator, a wide one whose centre lies outside
+        // the narrow interval but within whose standard deviation the
+        // narrow centre lies, and a liar half a second away: the two agree,
+        // a majority of three; the liar is left out, and the narrow one
+        // alone gives the time.
+        let candidates = [
+            heard(0, 1, 0.0, 0.001, 0.0),
+            heard(1, 2, 0.008, 0.01, 0.0),
+            heard(2, 3, 0.5, 0.001, 0.0),
+        ];
+        let selected = select(two(), &algorithm, &candidates).expect("agreed");
+        assert_eq!(steering_of(&selected.agreeing), [0, 1]);
+        assert_eq!(steering_of(&selected.steering), [0]);
+        assert_eq!(time_of(&selected).0, 0.0);
+        // The third between them instead of away: its centre lies in the
+        // span with the narrow one's, and the wide one vouches for both.
+        let between = [
+            heard(0, 1, 0.0, 0.001, 0.0),
+            heard(1, 2, 0.008, 0.01, 0.0),
+            heard(2, 3, 0.003, 0.001, 0.0),
+        ];
+        let selected = select(two(), &algorithm, &between).expect("agreed");
+        assert_eq!(steering_of(&selected.agreeing), [0, 1, 2]);
+        assert_eq!(steering_of(&selected.steering), [0, 2]);
+    }
+
+    /// Verifies: REQ-TIME-220, REQ-TIME-34. Technique: boundary. Oracle: specification.
+    #[test]
+    fn an_interval_past_the_distance_limit_neither_counts_nor_vouches() {
+        let algorithm = AlgorithmConfiguration::default();
+        // `maximum_source_uncertainty`, 0.25 s: an operator whose core
+        // holds the narrow centre vouches up to it, and an interval wider
+        // on a side than that is no second voice. Binary fractions, so
+        // that the radius meets the limit exactly.
+        let at = |delay: f64| {
+            [
+                heard(0, 1, 0.0, 1.0 / 8192.0, 0.0),
+                heard(1, 2, 1.0 / 2048.0, 1.0 / 1024.0, delay),
+            ]
+        };
+        let selected = select(two(), &algorithm, &at(0.992_187_5)).expect("at the limit");
+        assert_eq!(steering_of(&selected.agreeing), [0, 1]);
+        assert_eq!(steering_of(&selected.steering), [0]);
+        assert_eq!(
+            select(two(), &algorithm, &at(0.992_187_5 + 1.0 / 1024.0)),
+            None
+        );
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn of_two_operators_a_leap_second_is_taken_only_where_both_say_it() {
+        let algorithm = AlgorithmConfiguration::default();
+        // A narrow liar inside the honest core gives the time alone, the
+        // honest operator vouching: it announces a leap second the honest
+        // one does not, and none is taken; where both say it, it is.
+        let honest = heard(0, 1, 0.0, 0.001, 0.004);
+        let mut liar = heard(1, 2, 0.000_9, 0.000_001, 0.0);
+        liar.leap_indicator = NtpLeapIndicator::Leap61;
+        let selected = select(two(), &algorithm, &[honest, liar]).expect("agreed");
+        assert_eq!(steering_of(&selected.steering), [1]);
+        assert_eq!(time_of(&selected).1, NtpLeapIndicator::NoWarning);
+        let mut both = honest;
+        both.leap_indicator = NtpLeapIndicator::Leap61;
+        let selected = select(two(), &algorithm, &[both, liar]).expect("agreed");
+        assert_eq!(time_of(&selected).1, NtpLeapIndicator::Leap61);
+    }
+
     /// Verifies: REQ-TIME-9. Technique: partition. Oracle: specification.
     #[test]
     fn an_operator_whose_servers_disagree_counts_as_wrong() {
@@ -710,6 +996,99 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: property. Oracle: specification.
+        ///
+        /// One lying operator, of one server or two, beside an honest one
+        /// whose path may be delayed one way, each with filters starting or
+        /// stable: every case RFC 5905's select alone sets is set the same
+        /// with vouching, and a case only vouching sets lies within the
+        /// honest operator's standard deviation of its centre -- no
+        /// further than today's worst, which a liar built for the case
+        /// reaches under RFC 5905 alone: 0.625 of the honest round trip
+        /// while filters start, the honest interval's edge once they are
+        /// stable. No leap second one operator alone says is taken.
+        #[test]
+        fn vouching_moves_the_time_no_further_than_rfc_5905_alone_lets_a_liar(
+            honest_starting in proptest::bool::ANY,
+            liar_starting in proptest::bool::ANY,
+            honest_delay in floats::within(0.001..0.2f64),
+            honest_stable in floats::within(0.000_1..0.05f64),
+            shift in floats::within(-0.5..0.5f64),
+            servers in 1..3usize,
+            near in proptest::bool::ANY,
+            liars in proptest::collection::vec(
+                (floats::within(-1.0..1.0f64), floats::within(0.0..1.2f64), floats::within(0.000_001..0.1f64)),
+                2,
+            ),
+            leaps in proptest::bool::ANY,
+        ) {
+            let algorithm = AlgorithmConfiguration::default();
+            let alone = AlgorithmConfiguration {
+                vouching_statistical_weight: 0.0,
+                ..algorithm
+            };
+            // A filter starting holds half its round trip as its standard
+            // deviation (`KalmanSourceController`'s first reading).
+            let sigma = |starting: bool, delay: f64, stable: f64| {
+                if starting { delay / 2.0 } else { stable }
+            };
+            let honest_sigma = sigma(honest_starting, honest_delay, honest_stable);
+            let radius = 2.0 * honest_sigma + honest_delay / 4.0;
+            // The path to the honest server delayed one way moves its centre
+            // by up to half its round trip.
+            let honest = shift * honest_delay;
+            let honest_answer = heard(0, 1, honest, honest_sigma, honest_delay);
+            // Today's worst, reached by RFC 5905's select alone: starting, a
+            // liar of the honest round trip whose centre lies at the honest
+            // edge, both centres in the span, weighed alike; stable, a liar
+            // of tiny uncertainty and a long round trip at the edge.
+            let edge = honest + radius * (1.0 - 1e-6);
+            let worst = if honest_starting {
+                heard(1, 2, edge, honest_delay / 2.0, honest_delay)
+            } else {
+                heard(1, 2, edge, 0.000_001, 4.0 * radius)
+            };
+            let worst = [honest_answer, worst];
+            let taken = select(two(), &alone, &worst).expect("taken alone");
+            let reach = (time_of(&taken).0 - honest).abs();
+            let built = if honest_starting { (edge - honest) / 2.0 } else { edge - honest };
+            prop_assert!((reach - built).abs() <= radius * 1e-3, "{} {}", reach, built);
+            let now = select(two(), &algorithm, &worst).expect("taken now");
+            prop_assert_eq!(time_of(&now), time_of(&taken));
+            // A liar drawn anywhere, or near: within one and a half honest
+            // deviations, where vouching decides.
+            let mut candidates = vec![honest_answer];
+            for (index, (centre, delay, stable)) in liars.iter().take(servers).enumerate() {
+                let centre = if near { centre * 1.5 * honest_sigma } else { centre * 0.6 };
+                let mut liar = heard(
+                    index + 1,
+                    2,
+                    honest + centre,
+                    sigma(liar_starting, *delay, *stable),
+                    *delay,
+                );
+                if leaps {
+                    liar.leap_indicator = NtpLeapIndicator::Leap61;
+                }
+                candidates.push(liar);
+            }
+            let now = select(two(), &algorithm, &candidates);
+            let before = select(two(), &alone, &candidates);
+            if let Some(before) = &before {
+                let now = now.as_ref().expect("set as before");
+                prop_assert_eq!(time_of(now), time_of(before));
+                // Held within the span, and so the honest interval.
+                prop_assert!((time_of(before).0 - honest).abs() <= radius * (1.0 + 1e-9) + 1e-12);
+            } else if let Some(now) = &now {
+                let away = (time_of(now).0 - honest).abs();
+                prop_assert!(away <= honest_sigma * (1.0 + 1e-9) + 1e-12, "{}", away);
+                prop_assert!(away <= reach + 1e-12, "{} past {}", away, reach);
+            }
+            if let Some(now) = &now {
+                prop_assert_eq!(time_of(now).1, NtpLeapIndicator::NoWarning);
+            }
+        }
+
         /// Verifies: REQ-TIME-11. Technique: property. Oracle: specification.
         ///
         /// Two operators set the clock exactly where each centre lies in
@@ -846,7 +1225,7 @@ mod tests {
                 }
             }
             let selected = select(two(), &algorithm, &candidates);
-            let selected = selected.map_or_else(Vec::new, |selected| selected.sources);
+            let selected = selected.map_or_else(Vec::new, |selected| selected.agreeing);
             // Every survivor's centre lies where an honest interval is.
             for snapshot in &selected {
                 prop_assert!(snapshot.offset().abs() <= 0.004 + 0.02 + 1e-12);

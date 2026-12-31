@@ -272,11 +272,15 @@ fn an_answer_held_back_moves_the_clock_no_further_than_half_its_round_trip() {
     assert!((step - 2.0).abs() <= held_back, "{step}");
     assert_eq!(system.used_sources().len(), 2);
     // Beside an operator measured more closely, whose interval leaves out
-    // the time it says, the two do not agree (RFC 5905's count of centres
-    // outside the span): nothing is set.
+    // the time it says: within its own deviation, half its round trip,
+    // lies the close one's time, which it vouches for and does not give
+    // (decision 0207, amended 2026-12-31) -- the step is the close one's,
+    // within its 12.5 ms. RFC 5905's count of centres outside the span set
+    // nothing here.
     let (clock, system) = first_answers(&[(2, delayed), (1, Travel::even(2.0, 0.010))]);
-    assert_eq!(stepped(&clock), None, "{clock:?}");
-    assert!(!system.system_snapshot().synchronised);
+    let step = stepped(&clock).expect("a step");
+    assert!((step - 2.0).abs() <= 0.012_5, "{step}");
+    assert_eq!(system.used_sources().len(), 2);
     // Alone -- one operator, however many of its servers -- it sets nothing.
     let (clock, system) = first_answers(&[(2, delayed), (2, Travel::even(2.0, 0.010))]);
     assert_eq!(stepped(&clock), None, "{clock:?}");
