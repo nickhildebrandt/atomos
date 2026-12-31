@@ -14,11 +14,11 @@
 
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixListener;
-use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
 
+use atomos_syscall::seccomp::SystemCall;
+use atomos_testkit::blocked::Task;
 use atomos_testkit::timeout::Timeout;
 use atomos_unbound_control::command::{self, Command, Data, Record};
 use atomos_unbound_control::reply::Reply;
@@ -27,35 +27,30 @@ use atomos_unbound_control::tell;
 /// One test at a time: a stop stops every thread of the process.
 static ALONE: Mutex<()> = Mutex::new(());
 
-/// The system calls a thread blocked on a socket waits in, numbered as
-/// x86-64 numbers them -- the one architecture atomos builds for (§5):
-/// `read` and `recvfrom` for a read, `write` and `sendto` for a write.
-const READS: [&str; 2] = ["0", "45"];
-const WRITES: [&str; 2] = ["1", "44"];
+/// The system calls a thread blocked on a socket sleeps in: `read` and
+/// `recvfrom` for a read, `write` and `sendto` for a write.
+const READS: [&str; 2] = ["read", "recvfrom"];
+const WRITES: [&str; 2] = ["write", "sendto"];
 
-/// Returns once the thread at `task` waits in one of `calls`.
+/// Returns once `thread` is asleep in one of `calls`, as the kernel says it
+/// (`atomos_testkit::blocked`).
 ///
 /// # Panics
 ///
-/// Where it does not within [`Timeout::Answer`].
-fn awaited(task: &Path, calls: &[&str]) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let waits = std::fs::read_to_string(task.join("syscall")).is_ok_and(|said| {
-            said.split_whitespace()
-                .next()
-                .is_some_and(|call| calls.contains(&call))
-        });
-        if waits {
-            return;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "{} never came to wait in {calls:?}",
-            task.display()
-        );
-        std::thread::yield_now();
-    }
+/// Where it is not within [`Timeout::Answer`], with what the kernel said
+/// last; and where the kernel refuses the look, with its answer.
+fn awaited(thread: &Task, names: &[&str]) {
+    let calls: Vec<SystemCall> = names
+        .iter()
+        .map(|name| name.parse().expect("a call"))
+        .collect();
+    let waiting = thread.until(Timeout::Answer, |now| {
+        calls.iter().any(|call| now.is(*call))
+    });
+    assert!(
+        waiting.is_ok(),
+        "{thread:?} never came to wait in {names:?}: {waiting:?}"
+    );
 }
 
 /// The test's process stopped and continued by a shell of its own.
@@ -117,12 +112,10 @@ fn told_across_a_stop(
     });
     let (task, tasked) = mpsc::channel();
     let telling = std::thread::spawn(move || {
-        task.send(std::fs::read_link("/proc/thread-self").expect("the kernel's /proc"))
-            .expect("said");
+        task.send(Task::current()).expect("said");
         tell(&socket, &command, Timeout::Answer.duration())
     });
-    let task = PathBuf::from("/proc").join(tasked.recv().expect("the thread's task"));
-    awaited(&task, calls);
+    awaited(&tasked.recv().expect("the thread's task"), calls);
     stopped_and_continued();
     go.send(()).expect("let go");
     let reply = telling.join().expect("the client").expect("an answer");

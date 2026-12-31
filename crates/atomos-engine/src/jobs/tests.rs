@@ -8,10 +8,11 @@ use std::cell::Cell;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
-use std::time::Instant;
 
 use atomos_syscall::event::{EventfdFlags, eventfd};
+use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::jobserver::Named;
+use atomos_testkit::blocked::Task;
 use atomos_testkit::timeout::Timeout;
 use proptest::prelude::*;
 
@@ -178,18 +179,19 @@ fn a_pipe_that_cannot_be_had_is_a_failure_that_names_its_cause() {
     );
 }
 
-/// Wait until the thread `tid` of this process waits in `ppoll(2)`,
-/// number 271 on x86-64, as the kernel has it (`proc(5)`,
-/// `/proc/self/task/<tid>/syscall`), within [`Timeout::Start`].
+/// Wait until the thread `tid` of this process sleeps in `ppoll(2)`, as the
+/// kernel says it (`proc(5)`, its `syscall`), within [`Timeout::Start`]:
+/// looked at until it does, never judged by one look (CONTRIBUTING).
 fn waiting_in_poll(tid: atomos_syscall_process::process::Pid) {
-    let syscall = format!("/proc/self/task/{}/syscall", tid.as_raw_nonzero());
-    let deadline = Instant::now() + Timeout::Start.duration();
-    let mut waits = false;
-    while !waits {
-        std::thread::yield_now();
-        assert!(Instant::now() < deadline, "it never waited for a token");
-        waits = std::fs::read_to_string(&syscall).is_ok_and(|now| now.starts_with("271 "));
-    }
+    let ppoll: SystemCall = "ppoll".parse().expect("a call");
+    Task::of_this_process(tid)
+        .asleep_in(ppoll, Timeout::Start)
+        .unwrap_or_else(|unseen| {
+            panic!(
+                "it never waited for a token: {}",
+                atomos_error::said(&unseen)
+            )
+        });
 }
 
 /// Verifies: REQ-BUILD-782. Technique: state transition of the engine's own

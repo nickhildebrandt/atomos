@@ -396,8 +396,10 @@ mod tests {
     use std::time::Duration;
 
     use atomos_http::coding::{self, Coding};
+    use atomos_syscall::seccomp::SystemCall;
 
     use super::{Received, Receiver, SETTINGS, bodies, codings, server};
+    use crate::blocked::Task;
     use crate::http::Serving;
     use crate::timeout::Timeout;
 
@@ -684,10 +686,6 @@ mod tests {
         assert_eq!(received.refused(), 1);
     }
 
-    /// The system call a thread waiting on a condition variable is in:
-    /// `futex`, numbered as x86-64 numbers it.
-    const FUTEX: &str = "202";
-
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -777,8 +775,9 @@ mod tests {
     /// What `wait` answers, called on a thread of its own, where `tell` is
     /// done once the thread waits: the waiter's patience is longer than
     /// this waits for its answer, so that only the signal `tell` gives ends
-    /// the wait in time. `tell` is done once the kernel lists the waiter in
-    /// the wait itself: a futex wait with a deadline, which only the
+    /// the wait in time. `tell` is done once the kernel says the waiter is
+    /// asleep in the wait itself ([`crate::blocked`]): a futex wait with a
+    /// deadline, its fourth argument the deadline's address, which only the
     /// condition variable's timed wait makes -- a lock it might block on
     /// first is waited for without one.
     fn told_while_waiting<T: Send>(wait: impl FnOnce() -> T + Send, tell: impl FnOnce()) -> T {
@@ -786,30 +785,18 @@ mod tests {
             let (task_told, task) = std::sync::mpsc::channel();
             let (answer_told, answer) = std::sync::mpsc::channel();
             scope.spawn(move || {
-                let task = std::fs::read_link("/proc/thread-self").expect("its own entry");
-                task_told.send(task).expect("the test listens");
+                task_told.send(Task::current()).expect("the test listens");
                 answer_told.send(wait()).expect("the test listens");
             });
             let task = task
                 .recv_timeout(Timeout::Answer.duration())
                 .expect("the waiter's entry");
-            let syscall = std::path::Path::new("/proc").join(task).join("syscall");
-            let waits = || {
-                let said = std::fs::read_to_string(&syscall).expect("its system call");
-                let fields: Vec<&str> = said.split_whitespace().collect();
-                // futex(2), numbered as x86-64 numbers it (the one
-                // architecture atomos builds for, §5); its fourth argument
-                // the deadline's address.
-                fields.first() == Some(&FUTEX) && fields.get(4).is_some_and(|at| *at != "0x0")
-            };
-            let deadline = std::time::Instant::now() + Timeout::Answer.duration();
-            while !waits() {
-                assert!(
-                    std::time::Instant::now() < deadline,
-                    "the waiter never waited"
-                );
-                std::thread::yield_now();
-            }
+            let futex: SystemCall = "futex".parse().expect("a call");
+            let waiting = task.until(Timeout::Answer, |now| {
+                now.arguments_in(futex)
+                    .is_some_and(|[_, _, _, deadline, ..]| deadline != 0)
+            });
+            assert!(waiting.is_ok(), "the waiter never waited: {waiting:?}");
             tell();
             answer
                 .recv_timeout(Timeout::Answer.duration())
