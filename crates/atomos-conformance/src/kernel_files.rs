@@ -118,7 +118,6 @@ pub(crate) const OWNERS: &[(&str, &str, &[&str])] = &[
             "crates/atomos-hardware-harness/src/claims/memory.rs",
             "crates/atomos-hardware-harness/src/closing.rs",
             "crates/atomos-hardware/src/free.rs",
-            "crates/atomos-init/src/main.rs",
             "crates/atomos-system-monitor-model/src/proc/meminfo.rs",
             "crates/atomos-testd/src/answer/mod.rs",
             "crates/atomos-testd/src/arc.rs",

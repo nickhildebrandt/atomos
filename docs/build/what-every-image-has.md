@@ -97,7 +97,7 @@ that exists only while it runs and is found by name meanwhile (Q-232).
 | `/etc/systemd/zram-generator.conf` | Half the memory as compressed swap, zstd | [`memory`](../modules/memory.md) |
 | `/etc/systemd/system/user.slice.d/20-atomos-logins.conf`, `/etc/systemd/system/session-.scope.d/20-atomos-login.conf`, `/etc/systemd/system/user-.slice.d/20-atomos-account.conf` | Every login together holds a quarter of the memory, each a fifth and each account a quarter, none of it in swap (Q-229); with a desktop session, every login together three fifths and three twentieths more in swap, protected from the machine's background work (measurement 0193) | [`memory`](../modules/memory.md) |
 | With a seat session: `/etc/systemd/system/system.slice.d/20-atomos-services.conf`, `/etc/systemd/system/user-<id>.slice.d/30-atomos-seat-account.conf` for each account it runs its programs as -- a desktop session's people, a kiosk's `user` --, `user-<id>-session.slice.d/30-atomos-seat-account.conf` for each of a desktop session's people, and `20-atomos-survives.conf` over `systemd-logind.service`, `systemd-journald.service`, `NetworkManager.service`, `atomos-time.service` and `atomos-time-steer.service` | The services guaranteed 8 % of the memory, and each that must survive its measured working set; the seat session's account holding what every login together may (measurement 0193) | [`memory`](../modules/memory.md), [`desktop`](../modules/desktop.md), [`kiosk`](../modules/kiosk.md) |
-| `/etc/systemd/system/base.slice`, `/etc/systemd/system/workload.slice`, `/etc/systemd/system/init.scope.d/50-atomos-cpu.conf` | The base's slice, under which every base layer's slice is, and the workload's, bounded in its processes, and each's share of a busy processor, and the service manager's share, the base's; `atomos-init` lays the base's floor of memory and the workload's bounds of memory and swap over them at every start, under `/run` | [`layers`](../modules/layers.md) |
+| `/etc/systemd/system/base.slice`, `/etc/systemd/system/workload.slice`, `/etc/systemd/system/init.scope.d/50-atomos-cpu.conf` | The base's slice, under which every base layer's slice is, and the workload's, bounded in its processes, and each's share of a busy processor, and the service manager's share, the base's; `atomos-layers-generator`, a systemd generator linked under `/etc/systemd/system-generators`, lays the base's floor of memory and the workload's bounds of memory, swap and tasks over them at every start, under `/run/systemd/generator` | [`layers`](../modules/layers.md) |
 | `/usr/share/pam-configs/atomos-logins`, `/etc/security/namespace.conf` | `pam_namespace` in every login's session, and a `/tmp`, `/var/tmp` and `/dev/shm` of each login's own, a tenth of the memory each | [`memory`](../modules/memory.md) |
 | `/etc/systemd/journald.conf.d/` `syslog.conf`, `atomos.conf` | Everything in the journal, kept where and as long as decided | [`journal`](../modules/journal.md) |
 | `/etc/default/keyboard`, `/etc/vconsole.conf` | The keymap — `us` unless `keyboard` says | [`keyboard`](../modules/keyboard.md) |
@@ -174,6 +174,12 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the power service, which keeps the power profiles and powers the machine
   off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
   [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
+- **`atomos-layers-generator`**, as `/usr/lib/atomos/atomos-layers-generator`,
+  on every machine, linked under `/etc/systemd/system-generators`: the
+  systemd generator that lays the base's floor of memory and the
+  workload's bounds over the two slices at every start, worked out of the
+  machine's memory ([`layers`](../modules/layers.md),
+  [decision 0152](../decisions/0152-layer-isolation.md)).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).
