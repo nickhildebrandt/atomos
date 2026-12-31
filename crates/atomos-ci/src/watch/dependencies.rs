@@ -14,6 +14,7 @@ use jiff::civil::Date;
 
 use super::feeds::Entry;
 use super::items::{Found, Key, Urgency};
+use super::lag::Lag;
 use super::survey::release_of;
 
 /// The registry a lock names crates.io by.
@@ -137,11 +138,11 @@ pub fn behind(
         .map(|(release, behind)| {
             let days = (today - behind.published).get_days();
             let locks: Vec<&str> = behind.locks.iter().copied().collect();
-            Found {
-                key: Key::new(&locks.join(" and "), name, &release),
-                urgency: Urgency::Routine,
-                due: behind.due,
-                what: format!(
+            Found::version(
+                Key::new(&locks.join(" and "), name, &release),
+                Urgency::Routine,
+                behind.due,
+                format!(
                     "{name} {} {} pinned; {release} came out on {}, {days} day(s) ago, past the \
                      intake's week: take it (cargo update, or the requirement of the manifests \
                      that name {name} where it is of a newer series)",
@@ -153,9 +154,45 @@ pub fn behind(
                     },
                     behind.published,
                 ),
-            }
+            )
         })
         .collect())
+}
+
+/// How far each version of crate `name` that `versions` holds pinned is
+/// behind the releases crates.io's index lists in `entries`, read on
+/// `today`: a part for each version, placed in the locks that pin it.
+#[must_use]
+pub fn lags(
+    name: &str,
+    versions: &BTreeMap<String, BTreeSet<&'static str>>,
+    entries: &[Entry],
+    today: Date,
+) -> Vec<Lag> {
+    let releases: Vec<super::lag::Release<'_>> = entries
+        .iter()
+        .filter(|entry| !entry.yanked)
+        .filter_map(|entry| {
+            Some((
+                release_of(&entry.version)?,
+                entry.version.as_str(),
+                entry.published,
+            ))
+        })
+        .filter(|(version, _, _)| !version.is_development(false))
+        .collect();
+    versions
+        .iter()
+        .filter_map(|(version, locks)| {
+            let locks: Vec<&str> = locks.iter().copied().collect();
+            super::lag::measured(
+                (&locks.join(" and "), name),
+                version,
+                releases.iter().cloned(),
+                today,
+            )
+        })
+        .collect()
 }
 
 /// The release an item of a crate the index lists no more is of: none a
@@ -175,18 +212,18 @@ pub fn unlisted(
     let locks: BTreeSet<&str> = versions.values().flatten().copied().collect();
     let locks: Vec<&str> = locks.into_iter().collect();
     let pinned: Vec<&str> = versions.keys().map(String::as_str).collect();
-    Found {
-        key: Key::new(&locks.join(" and "), name, UNLISTED),
-        urgency: Urgency::Urgent,
-        due: today,
-        what: format!(
+    Found::version(
+        Key::new(&locks.join(" and "), name, UNLISTED),
+        Urgency::Urgent,
+        today,
+        format!(
             "{name} {} {} pinned, and crates.io's index lists no crate {name}: read why it was \
              taken down, and take it out of every lock (the requirement of the manifests that \
              name it)",
             pinned.join(" and "),
             if pinned.len() == 1 { "is" } else { "are" }
         ),
-    }
+    )
 }
 
 /// Whether the locks pin every version of `name` at `release` or a newer

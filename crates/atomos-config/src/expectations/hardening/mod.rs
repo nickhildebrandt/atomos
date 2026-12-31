@@ -577,8 +577,8 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
 /// page whose "Cut to atomos" section reads the package's sources
 /// (CONTRIBUTING §12e), the day that research was last checked, and the day
 /// it is due again, half a year on (§12e's recheck of 183 days). This
-/// crate's tests hold each row to its page's own **Checked:** date, and fail
-/// once the day due has passed.
+/// crate's tests hold each row to its page's own **Checked:** date; the
+/// upstream watch opens the page's date item before the day due.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Researched {
     /// The unit, or a `case` pattern of units, as [`AS_SHIPPED`] names it.

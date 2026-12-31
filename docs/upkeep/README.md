@@ -69,9 +69,12 @@ written").
 
 One watch, the scheduled job `upstream-watch` ([scheduled
 jobs](../ci.md#scheduled-jobs); decision 0125 §6 as amended), turns what
-it finds into **dated work items** -- today the watch's own
-(`atomos_ci::watch::items`), and once the block watchall lands one type
-for every kind, the intake's (`atomos_intake::item`):
+it finds into **dated work items**, each of a kind of part (`source`,
+`credential`, `departure`, `service`) and of one of three triggers --
+today the watch's own (`atomos_ci::watch::items`); the intake's item
+(`atomos_intake::item`), which decision 0412 names as the one type, holds
+a version's intake alone; the block watchall2 folds the two into it
+(roadmap M0.698):
 
 - **a newer version** -- due by the intake's one rule, `atomos_intake::rule`:
   a week after it came out (`RELEASE_HOLD`); where the project maintains
@@ -91,13 +94,24 @@ overdue, closes or is withdrawn, and is said once at each. Its deadline is
 14 days after it is due, 2 where it is urgent, as something in it speaks
 of security (`ROUTINE_DAYS`, `URGENT_DAYS`); an urgent item is to be read
 within 2 days of the day it is found or raised (`READ_DAYS`), a person
-saying so with `cargo xtask schedule read-item`. Today the watch reads the upstreams of adopted and generated
-crates and the crates of both locks; it reads none of the recipes, the
-toolchains of the base, the data sets, the credentials, the departures or
-the services, keeps its items in its own state on the router's VM, and
-publishes no table. The block watchall makes it read every part and every
-date, publish its items, and say a job that has stopped; the base line's
-advisories are the block basefeed's (roadmap M24.10).
+saying so with `cargo xtask schedule read-item`. A date item opens at its
+kind's lead before the day it lapses and is overdue that day
+(`atomos_ci::watch::dates`): 14 days for a departure, 60 for a
+certificate or a contract (Q-162), six months for a trust anchor's change,
+a year for a series' end, 7 days for the release index's expiry, to the
+owner (decisions-r6). Today the watch reads the upstreams of adopted and
+generated crates, the crates of both locks, the register of technology
+choices' looks and the module pages' checks (14 days before each lapses);
+it reads none of the recipes, the toolchains of the base, the data sets,
+the credentials, the departures or the services yet. It keeps its items in
+its own state on the router's VM and publishes them beside it, with each
+part's lag (roadmap M0.681): `published/items.tsv`, `lag.tsv`, `kinds.tsv`
+and `read.tsv`, the last naming each source it could not read stale past
+its lifetime, each saying when it goes stale
+([scheduled jobs](../ci.md#scheduled-jobs)). The blocks watchall2 to watchall4 make it
+read every part and every date and say a job that has stopped; the
+advisories, and so the weakness trigger, are the block basefeed's (roadmap
+M24.10).
 
 ## The roll
 
@@ -158,7 +172,7 @@ queue holds until its condition).
 | Gap | Carrier |
 | --- | --- |
 | the record's missing fields, the register, the generated per-part pages | upkeepregister |
-| the watch reading recipes, toolchains, data sets, firmware and every date; its items published; a stopped job said | watchall |
+| the watch reading recipes, toolchains, data sets, firmware and every date; a stopped job said | watchall2, watchall3, watchall4 |
 | the base line's advisories (CVE, OSV's Git ranges, the kernel's, CISA's KEV) | basefeed (roadmap M24.10) |
 | the roll | autoroll, on devaudit's commands |
 | one `Lifetime` for every credential, tested with the clock moved | lifetimes |

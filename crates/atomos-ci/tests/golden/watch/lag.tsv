@@ -1,0 +1,9 @@
+# How far each part the upstream watch reads for versions is behind its upstream
+# (decision 0412 point 3): releases and days behind, since its first newer release,
+# the day of its newest release, and its open public advisories.
+# kind: data
+# written: 2099-01-25T04:53:20Z
+# stale after: 2099-01-27T04:53:20Z
+# columns:	place	subject	kind	follows	newest	behind	days	since	last	advisories
+crates/atomos-a	lib	source	1.0.0	1.1.0	1	30	2098-12-03	2098-12-03	1
+Cargo.lock	dep	source	0.2.0		0	0			0

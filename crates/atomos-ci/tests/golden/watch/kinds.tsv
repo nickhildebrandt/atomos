@@ -1,0 +1,10 @@
+# The upstream watch's lag summed per kind of part (decision 0412 point 3), for the
+# release notes: every kind, a row each.
+# kind: data
+# written: 2099-01-25T04:53:20Z
+# stale after: 2099-01-27T04:53:20Z
+# columns:	kind	parts	behind	versions	days	oldest	advisories
+source	2	1	1	30	30	1
+credential	0	0	0	0	0	0
+departure	0	0	0	0	0	0
+service	0	0	0	0	0	0
