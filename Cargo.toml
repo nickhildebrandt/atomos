@@ -397,6 +397,13 @@ members = [
     "crates/atomos-resident-interface",
     "crates/atomos-lookup",
     "crates/atomos-selinux-compiler",
+    "crates/atomos-aosh-fallback",
+    "crates/atomos-aosh-feature-flags",
+    "crates/atomos-aosh-printf",
+    "crates/atomos-aosh-util",
+    "crates/atomos-aosh-wcstringutil",
+    "crates/atomos-aosh-widecharwidth",
+    "crates/atomos-aosh-widestring",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -1002,6 +1009,18 @@ atomos-trash = { path = "crates/atomos-trash", version = "0.1.0" }
 atomos-lookup = { path = "crates/atomos-lookup", version = "0.1.0" }
 atomos-selinux-policy = { path = "crates/atomos-selinux-policy", version = "0.1.0" }
 atomos-selinux-compiler = { path = "crates/atomos-selinux-compiler", version = "0.1.0" }
+
+atomos-aosh-fallback = { path = "crates/atomos-aosh-fallback", version = "0.1.0" }
+atomos-aosh-feature-flags = { path = "crates/atomos-aosh-feature-flags", version = "0.1.0" }
+atomos-aosh-printf = { path = "crates/atomos-aosh-printf", version = "0.1.0" }
+atomos-aosh-util = { path = "crates/atomos-aosh-util", version = "0.1.0" }
+atomos-aosh-wcstringutil = { path = "crates/atomos-aosh-wcstringutil", version = "0.1.0" }
+atomos-aosh-widecharwidth = { path = "crates/atomos-aosh-widecharwidth", version = "0.1.0" }
+atomos-aosh-widestring = { path = "crates/atomos-aosh-widestring", version = "0.1.0" }
+# The atomos Shell's dependencies (fish's, published releases; D-20261223-0532: it links
+# nothing of atomos).
+unicode-segmentation = "1.12.0"
+widestring = "1.2.0"
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code
