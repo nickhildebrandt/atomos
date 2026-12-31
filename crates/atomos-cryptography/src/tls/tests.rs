@@ -775,15 +775,15 @@ fn a_refusal_says_whom_what_it_offered_and_the_exception_to_write() {
         refusal_of("dynupdate.no-ip.com", Offered::OlderVersion),
         "TLS with dynupdate.no-ip.com: it speaks TLS 1.2 or older alone. atomos agrees \
          nothing older with it but by a declared exception named for it and acknowledged: \
-         `cryptographic_exceptions: [{server: dynupdate.no-ip.com, allows: tls_1_2}]` in the \
-         project's file (D-20261227-2253-12)"
+         `cryptographic_exceptions: [{server: dynupdate.no-ip.com, protocol: tls, allows: \
+         tls_1_2}]` in the project's file (D-20261227-2253-12)"
     );
     assert_eq!(
         refusal_of("s3.example.net", Offered::OlderExchange),
         "TLS with s3.example.net: it agreed none of the key exchanges asked of it -- \
          SecP384r1MLKEM1024 or X25519MLKEM768 under a 256-bit suite. atomos agrees nothing \
          older with it but by a declared exception named for it and acknowledged: \
-         `cryptographic_exceptions: [{server: s3.example.net, allows: \
+         `cryptographic_exceptions: [{server: s3.example.net, protocol: tls, allows: \
          classical_key_agreement}]` in the project's file (D-20261227-2253-12)"
     );
     let site = |offered| {
