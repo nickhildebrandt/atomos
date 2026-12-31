@@ -15,7 +15,8 @@ use crate::write::tag;
 use crate::{
     Affine, Area, Border, Clip, ClipShape, Colour, Error, Fault, Fragment, Item, Layer, MOST_DEPTH,
     MOST_ITEMS, MOST_MASKS, Mask, MaskKind, MaskRun, Node, Opacity, Outline, Radii, Rectangle,
-    RoundedRectangle, Scene, Shadow, Texture, TextureHandle, TextureKind, Transform, Widths,
+    Reference, RoundedRectangle, Scene, Shadow, Texture, TextureHandle, TextureKind, Transform,
+    Widths,
 };
 
 /// The scene `input` is the serial form of.
@@ -270,7 +271,11 @@ impl Reader<'_> {
                 area: self.area()?,
                 items: self.items(depth + 1)?,
             }),
-            _ => Item::Node(Node(self.u32()?)),
+            _ => Item::Node(Reference {
+                node: Node(self.u32()?),
+                x: self.i32()?,
+                y: self.i32()?,
+            }),
         })
     }
 
