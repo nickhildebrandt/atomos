@@ -121,6 +121,45 @@ pub fn secret(what: &str) -> Result<SecretBox<str>, Error> {
     secret_from(what, std::io::stdin().as_fd())
 }
 
+/// Ask for a new secret, offering `proposal` -- a passphrase atomos
+/// generated -- as `offered` says it: shown on the terminal where a person
+/// is there, and taken where they answer with an empty line; never shown
+/// where no terminal is, where an empty line stays an empty answer.
+///
+/// # Errors
+///
+/// As [`secret`].
+pub fn secret_or_proposal(
+    what: &str,
+    offered: &str,
+    proposal: &SecretBox<str>,
+) -> Result<SecretBox<str>, Error> {
+    let input = std::io::stdin();
+    let shown = attended();
+    if shown {
+        // The proposal written as it is, copied into no string of its own
+        // that would outlive it unwiped.
+        prompt(&format!("{offered}\n\n    "))?;
+        prompt(proposal.expose_secret())?;
+        prompt(
+            "\n\nPress Enter to take it -- typing it once more then shows it is written down \
+             -- or type a passphrase of your own.\n",
+        )?;
+    }
+    let typed = secret_from(what, input.as_fd())?;
+    Ok(taken(typed, shown, proposal))
+}
+
+/// What a person answered: `proposal` where it was `shown` and the answer
+/// is empty, the answer otherwise.
+fn taken(typed: SecretBox<str>, shown: bool, proposal: &SecretBox<str>) -> SecretBox<str> {
+    if shown && typed.expose_secret().is_empty() {
+        SecretBox::new(Box::from(proposal.expose_secret()))
+    } else {
+        typed
+    }
+}
+
 /// [`secret`], asked of `input`.
 #[expect(
     clippy::disallowed_methods,
@@ -368,9 +407,11 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::AsFd as _;
 
+    use atomos_secret::SecretBox;
+
     use super::{
         Error, answer_from, answered_within, confirm_beside_a_log_on, flushed, one_line,
-        secret_from,
+        secret_from, taken,
     };
 
     /// What [`secret_from`] reads of `written`, sent down a pipe -- no
@@ -598,5 +639,23 @@ mod tests {
             .to_string()
             .starts_with("the secret is longer than 65536 bytes")
         );
+    }
+
+    /// Verifies: REQ-CRYPTO-152. Technique: decision table. Oracle:
+    /// specification -- a proposal is taken only where it was shown and
+    /// the answer is empty; an answer typed is the answer, and an empty one
+    /// where nothing was shown stays empty (the passphrase rules refuse it).
+    #[test]
+    fn a_proposal_is_taken_by_an_empty_answer_only_where_it_was_shown() {
+        let proposal = SecretBox::<str>::new(Box::from("eleven words of the list"));
+        let said = |typed: &str, shown| {
+            taken(SecretBox::new(Box::from(typed)), shown, &proposal)
+                .expose_secret()
+                .to_owned()
+        };
+        assert_eq!(said("", true), "eleven words of the list");
+        assert_eq!(said("my own", true), "my own");
+        assert_eq!(said("", false), "");
+        assert_eq!(said("my own", false), "my own");
     }
 }

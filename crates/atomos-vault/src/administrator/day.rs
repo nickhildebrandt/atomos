@@ -39,8 +39,7 @@ impl Day {
         Self::of(SystemTime::now())
     }
 
-    /// The day the moment `seconds` after 1970 falls on, at UTC: what a
-    /// commit's time says.
+    /// The day the moment `seconds` after 1970 falls on, at UTC.
     #[must_use]
     pub fn at(seconds: i64) -> Self {
         Self(seconds.div_euclid(SECONDS))

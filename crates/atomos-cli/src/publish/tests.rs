@@ -691,6 +691,11 @@ fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
             body: Body::Grant {
                 person: Person([1; 16]),
                 key: public,
+                seeded: atomos_vault::administrator::seed::Seed::generate()
+                    .expect("a seed")
+                    .identity()
+                    .and_then(|identity| identity.public())
+                    .expect("its keys"),
                 expires: atomos_vault::administrator::Day::at(1_000_000_000),
                 rights: atomos_vault::administrator::rights::Grants::full(),
             },

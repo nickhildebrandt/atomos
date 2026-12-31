@@ -134,17 +134,19 @@ waits for Identity's persons (roadmap M6.25, M6.26).
 ## Your administrator key
 
 Each administrator has one key of their own, an Ed25519 key in OpenSSH's
-format. It signs what they do in a project -- an admission, a version
-and, where they choose, their Git commits -- and it opens the vault where
-they are an owner.
+format. It signs what they do in a project -- an admission, a version --
+and it opens the vault where they are an owner.
 
 `atomos admin init` lists you in a project. Where you have no key, it makes
 one, at the path `ATOMOS_ADMIN_KEY` names or at `~/.ssh/id_atomos`, beside
 OpenSSH's own keys, under a passphrase it asks for twice. The key is yours
 for every project you administer, so whoever comes by its file -- from a
 backup, or a laptop left behind -- can try passphrases against it offline
-for as long as they like. The passphrase is therefore held to the password
-policy's standard, whatever a project sets for its users:
+for as long as they like. atomos proposes a passphrase of eleven words from
+the recovery key's word list, about 121 bits, shown on your terminal only:
+write it down where you keep the recovery words, press Enter to take it,
+and type it once more from what you wrote. Your own passphrase is held to the password policy's standard,
+whatever a project sets for its users:
 
 - At least fifteen characters.
 - Not on the list of compromised passwords that each release of atomos
@@ -154,10 +156,39 @@ policy's standard, whatever a project sets for its users:
   full-width letters or a ligature in it, would open the key in one program
   and not in the other.
 
+Beside the key, at `~/.ssh/id_atomos.seed`, `atomos admin init` keeps your
+seed: 32 random bytes sealed under the same passphrase. From the seed come
+the keys atomos moves to before 1.0 -- a post-quantum signing key, a
+post-quantum key for the vault to be encrypted to, and your SSH login key --
+each made the same way every time, so the one file is all there is to keep.
+
 Where you have a key already, `atomos admin init` asks for its passphrase
-once and makes nothing. Your entry in the project file holds your name, your
-mail address, your public key, the day the key was made and the day it
-expires, a year later.
+once, and makes the seed under it where there is none yet -- where it is a
+passphrase a new key would be made under. A key under a weaker one is
+given no seed: make a key anew. Your entry in the project file holds your
+name, your mail address, your public key, the day the key was made and the
+day it expires, a year later, and the public halves of your seed's keys
+(`signing`, `recipient` and `login`), with your key's signature over them
+(`proof`), so that nobody who writes the file puts other keys in their
+place. `atomos admin init` prints the three keys' fingerprints: read them
+out to whoever admits you, as you read your key's, and `atomos admin add`
+shows them the same three.
+
+An entry made before atomos kept a seed names none of these keys, and no
+command adds them to it: the administrator is removed with `atomos admin
+remove`, runs `atomos admin init` again, and is admitted anew with `atomos
+admin add`. A project whose only owner they are is founded anew, and so is
+a project that keeps an admission register: its acts carry the three keys
+now, and a register written before does not read.
+
+Your SSH login key is never written to a file. `atomos ssh add` hands it to
+your SSH agent (`SSH_AUTH_SOCK`) for eight hours, under two conditions the
+agent keeps: it asks you before each use, and it signs only for the
+machines whose host keys the project recorded (`atomos ssh admit`). An
+agent that cannot keep both -- OpenSSH's before 8.9 -- is given nothing,
+and `atomos ssh add` says which it lacks. The agent asks you through the
+program `SSH_ASKPASS` names; OpenSSH's agent takes the key without one, and
+refuses at your first login instead.
 
 In a project with no administrator yet, you are its first: admitted by
 yourself, holding `full`, with the vault made for your key. A vault that is
@@ -176,12 +207,6 @@ founded so: its first administrator admitted, the choices `atomos
 validate` names written and its secrets put in with `atomos vault set`;
 the build asks the passphrase of your administrator key before its first
 step, and without the vault it is refused, naming the step that makes it.
-
-With `--sign-commits`, `atomos admin init` also sets up the project's Git
-repository to sign every commit and tag with your key: it writes
-`gpg.format ssh`, `user.signingKey`, `commit.gpgSign` and `tag.gpgSign`
-into the repository's configuration -- for a worktree, into its
-repository's. It finds the repository before it makes anything.
 
 ## Signed when an administrator is admitted
 
@@ -223,8 +248,6 @@ after:
   the old one. Once every project is renewed, `atomos key retire
   administrator` removes the old key; it is refused while this project
   still lists it.
-- Where the repository signs commits with your key's file, it goes on doing
-  so.
 
 Everything is checked before anything is written. Each file is written
 next to itself and renamed into place, and a failure puts back what was
@@ -580,6 +603,10 @@ contract needs, and let their key expire when the contract ends.
 
 ## What is not built yet
 
+- Your SSH login key is in the agent, and no machine accepts it yet: the
+  certificate a machine trusts it by comes with the administrators'
+  SSH certificates, and the other keys of your seed take over signing and
+  the vault from your Ed25519 key in the releases before 1.0.
 - Closing an alarm of the velocity brake: no command closes one yet, and
   the device's updater still blocks an owner past a limit and asks the
   consents decision 0418 ended, until the work roadmap M4.56's note of

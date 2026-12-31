@@ -109,6 +109,9 @@ const ADMITTED: &str = "it needs a machine the project's admission register admi
 /// project keeps none until `atomos admin` writes its entries.
 const LEDGER: &str = "it reads the project ledger, which no command writes yet (roadmap M9.43)";
 
+/// Why an example that hands a key to the person's SSH agent is not run.
+const AGENT: &str = "it hands a key to the SSH agent of the person's session, which asks them";
+
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
@@ -654,6 +657,15 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             does: "Trust the project's machines from this computer, by their certificates.",
             line: "atomos ssh trust",
             runs: Runs::Elsewhere(AFTER_BUILDS),
+        }],
+    ),
+    (
+        "atomos ssh add",
+        &[Example {
+            does: "Hand your SSH login key to your SSH agent for eight hours, asked before each \
+                   use and for the project's machines alone.",
+            line: "atomos ssh add",
+            runs: Runs::Elsewhere(AGENT),
         }],
     ),
     (

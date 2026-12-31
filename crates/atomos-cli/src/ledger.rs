@@ -791,6 +791,11 @@ mod tests {
         let granted = |person, key: &PrivateKey| Acted::Grant {
             person,
             key: key.public().expect("a key"),
+            seeded: atomos_vault::administrator::seed::Seed::generate()
+                .expect("a seed")
+                .identity()
+                .and_then(|identity| identity.public())
+                .expect("its keys"),
             expires: "2099-12-31".parse().expect("a day"),
             rights: Grants::full(),
         };

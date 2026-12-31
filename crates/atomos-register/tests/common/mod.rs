@@ -6,7 +6,9 @@
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
+use atomos_cryptography::identity::{Identity, Public as Seeded};
 use atomos_ledger::key::Composite;
 use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed};
 use atomos_register::checkpoint::origin;
@@ -32,6 +34,19 @@ pub(crate) fn key() -> PrivateKey {
 /// Its public half.
 pub(crate) fn public(key: &PrivateKey) -> PublicKey {
     key.public().expect("a public key")
+}
+
+/// The public halves of the keys one fixed seed makes, as a grant carries
+/// them: made once, for a composite signer's key is dear to make.
+pub(crate) fn seeded() -> Seeded {
+    static SEEDED: OnceLock<Seeded> = OnceLock::new();
+    SEEDED
+        .get_or_init(|| {
+            Identity::from_seed(&atomos_secret::SecretBox::new(Box::new([7; 32])))
+                .and_then(|identity| identity.public())
+                .expect("an identity")
+        })
+        .clone()
 }
 
 /// The person `number`.
@@ -100,6 +115,7 @@ pub(crate) fn grant(register: &Register, key: &PrivateKey, person: Person, right
         Body::Grant {
             person,
             key,
+            seeded: seeded(),
             expires: expires(),
             rights,
         },
@@ -133,6 +149,7 @@ pub(crate) fn renewal(
             replaces: register.key_id(&public(replaces)),
             person,
             key,
+            seeded: seeded(),
             expires: "2028-12-25".parse().expect("a day"),
             rights,
         },

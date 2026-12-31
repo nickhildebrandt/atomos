@@ -42,8 +42,8 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# The program Git asks for a passphrase, written so that starting it is never
-# refused as busy (§5d rule 36).
+# The pinned ssh-keygen the oracles ask (decision 0077), and the property
+# tests' one configuration.
 atomos-testkit = { workspace = true }
 # Property tests over the file format (§7: every parser boundary). A vault
 # file's afl targets stop before the key derivation: a file whose header

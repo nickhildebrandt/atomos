@@ -518,7 +518,8 @@ const UNATTENDED: &[&[&str]] = &[
         "gw.atomos.yaml",
     ],
     // Each ends at the configuration, a machine of no project: a host key
-    // is recorded, revoked and trusted for a project.
+    // is recorded, revoked and trusted for a project, and the login key
+    // handed to an agent for one.
     &[
         "ssh",
         "admit",
@@ -531,6 +532,7 @@ const UNATTENDED: &[&[&str]] = &[
     ],
     &["ssh", "revoke", "gw.atomos.yaml", "gw"],
     &["ssh", "trust", "gw.atomos.yaml"],
+    &["ssh", "add", "-p", "gw.atomos.yaml"],
     &["completion", "bash"],
     &["validate", "--settings", "machine.yaml"],
     // Ends at the configuration, a machine of no project, before any

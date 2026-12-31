@@ -80,6 +80,7 @@ the account databases	atomos-accounts	reads and writes	-	read_accounts_line	deci
 YAML	atomos-yaml	reads	-	read_yaml	decision 0126: atomos-yaml
 QR codes	atomos-qr	reads	-	read_qr_code	decision 0265: QR codes read by atomos-qr
 the vault	atomos-vault	reads and writes	-	read_vault,read_project_vault	decision 0012: the vault format
+an administrator's seed file	atomos-vault	reads and writes	-	read_administrator_seed	decision 0452: the administrator's seed file
 WebP	atomos-manual-build	writes	image-webp	-	decision 0070: the manual's pictures
 PO catalogues	atomos-gettext	reads and writes	-	read_po_catalogue	decision 0105: one reader of a PO file, and an MO writer
 the journal's files	atomos-journal	reads	-	read_journal_entries	decision 0122 item 1: one reader of journald's file format
