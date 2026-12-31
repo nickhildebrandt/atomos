@@ -212,6 +212,7 @@ impl Reference {
                     format!("{fixture}\ndesktop:\n  users: [ada]\n{SLEEPS}{operator_test}")
                 });
                 looked_up_as_recommended(at);
+                crate::acceptance::desktop::starting_clean(at, &file);
                 file
             }
         };

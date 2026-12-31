@@ -349,15 +349,20 @@ const MICROCODE: &[(&str, &str, &str)] = &[
     ),
 ];
 
-/// The share of memory the writable layer may take, first on the kernel
-/// command line every image carries.
+/// The kernel command line's parameter naming the share of memory the
+/// writable layer may take, first on the line every image carries; the
+/// share itself is the state model's
+/// ([`atomos_config::state::UPPER_SHARE`]), which [`cmdline`] writes after
+/// it and which the warning of what a machine without a pool keeps in
+/// memory and the claim `memory:upper` read too.
 ///
-/// Written out although it is also the default: a value somebody can read in
-/// the image they are holding is worth more than one they have to look up in
-/// a document about a program. Half of the memory: the writable layer filled
-/// with what does not compress leaves a machine of 1 GiB a hundred megabytes
-/// and every service running, where 80 % left it none and the kernel killed
-/// NetworkManager and the clock (Q-229, measurement 0052).
+/// The share is written out although it is also the default: a value
+/// somebody can read in the image they are holding is worth more than one
+/// they have to look up in a document about a program. Half of the memory:
+/// the writable layer filled with what does not compress leaves a machine
+/// of 1 GiB a hundred megabytes and every service running, where 80 % left
+/// it none and the kernel killed NetworkManager and the clock (Q-229,
+/// measurement 0052).
 ///
 /// What follows it hardens the kernel ([`kernel_command_line`]): the three
 /// that decide which modules may load (§12) -- module loading stays open,
@@ -367,7 +372,7 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// recommends that an atomos machine can afford (measurement 0063), the
 /// word the machine's ptrace scope decides last (Q-577). The list is the
 /// claims', which ask the running kernel rather than read this line.
-const UPPER_SIZE: &str = "atomos.upper_size=50%";
+const UPPER_SIZE_PARAMETER: &str = "atomos.upper_size";
 
 /// Where a kernel that panics writes the end of its log, named as the one
 /// store `pstore` takes ([`CRASH_STORE`], decision 0250): the firmware's
@@ -434,7 +439,10 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 /// ([`atomos_init::measurement::VARIABLE`]): before the parameters a test's
 /// line adds, so that its test image carries it too.
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
-    let mut line = UPPER_SIZE.to_owned();
+    let mut line = format!(
+        "{UPPER_SIZE_PARAMETER}={}%",
+        atomos_config::state::UPPER_SHARE
+    );
     let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);
     let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
     let hardening = kernel_command_line(booted.ptrace);

@@ -32,7 +32,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{claim_held, every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{Starting, around, build_from, enrolled_firmware, output, started_from};
-use super::desktop::{its_hardware, the_desktop_raised};
+use super::desktop::{its_hardware, starting_clean, the_desktop_raised};
 use super::kept::with_ssh_forwarded;
 use super::login::{
     BOUNDED_CONFIGURATION, EXAMPLE_KEY, HELD_CONFIGURATION, SLEEPS, logged_in_as, output_as,
@@ -310,6 +310,7 @@ fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Targe
         )
     });
     looked_up_as_recommended(at);
+    starting_clean(at, &configuration);
     let image = build_from(at, &configuration.display().to_string());
     match target {
         Target::Vm => started_from(at),
