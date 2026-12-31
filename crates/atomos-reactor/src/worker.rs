@@ -114,7 +114,10 @@ struct Worker<S: Service> {
     settings: Arc<Settings<S>>,
     counts: Arc<Counts>,
     handle: LoopHandle<Self>,
-    connections: Vec<Option<Connection<S::Handler>>>,
+    /// The connections, each in a box of its own: one is taken from its
+    /// place while it is driven, and put back, at every event -- a move of
+    /// a pointer rather than of the connection (measurement 0568).
+    connections: Vec<Option<Box<Connection<S::Handler>>>>,
     /// The places no connection holds.
     vacant: Vec<usize>,
     held: usize,
@@ -153,11 +156,11 @@ struct Connection<H> {
     input: Input,
     output: Output,
     peer: Peer,
-    /// The phase it is in, and since when.
+    /// The phase it is in.
     phase: Phase,
-    since: Instant,
-    /// When it was accepted.
-    born: Instant,
+    /// The end of its life: [`crate::Bounds::lifetime`] after it was
+    /// accepted.
+    ends: Instant,
     deadline: Option<DeadlineKey>,
     /// Whether it goes on, or is closed once its answer is sent.
     course: Course,
@@ -245,12 +248,18 @@ pub(crate) fn run<S: Service>(
     // reactor, and the thread stops at its next turn.
     let _ = started.send(Ok(wakeup));
     while !worker.stopping {
-        let timeout = worker.timeout();
-        let unwaited = timeout == Some(Duration::ZERO);
+        let unwaited = worker.unwaited();
         worker.events = 0;
-        event_loop
-            .dispatch(timeout, &mut worker)
-            .map_err(Error::Loop)?;
+        let dispatched = if unwaited {
+            event_loop.dispatch(Some(Duration::ZERO), &mut worker)
+        } else {
+            // The next deadline handed as it is: the loop arms its timer
+            // descriptor again only where that deadline moves
+            // (measurement 0568).
+            let until = worker.deadlines.next_deadline();
+            event_loop.dispatch_until(until, &mut worker)
+        };
+        dispatched.map_err(Error::Loop)?;
         worker.expire();
         worker.unpark();
         worker.serve_again();
@@ -346,18 +355,14 @@ impl<S: Service> Worker<S> {
         self.settings.clock.now()
     }
 
-    /// How long the next wait may last: not at all where a connection
-    /// waits to be served again, until the next deadline, or for ever.
-    fn timeout(&self) -> Option<Duration> {
+    /// Whether the next wait only looks: a connection waits to be served
+    /// again. Else it lasts until the next deadline, or for ever; the
+    /// listener's rest is a timer of the loop's own.
+    fn unwaited(&self) -> bool {
         // A block given back after the parked were looked at serves one
         // of them at once.
         let unparks = !self.parked.is_empty() && self.pool.available() > 0;
-        if !self.again.is_empty() || unparks {
-            return Some(Duration::ZERO);
-        }
-        // The listener's rest is a timer of the loop's own.
-        let next = self.deadlines.next_deadline();
-        next.map(|at| at.saturating_duration_since(self.now()))
+        !self.again.is_empty() || unparks
     }
 
     /// The connection `socket` of `peer` taken in, where its source and
@@ -443,7 +448,7 @@ impl<S: Service> Worker<S> {
         self.connections.resize_with(held, || None);
         let now = self.now();
         let handler = self.settings.service.connected(self.thread, &peer);
-        let mut connection = Connection {
+        let mut connection = Box::new(Connection {
             handler,
             transport,
             token: Some(token),
@@ -452,14 +457,13 @@ impl<S: Service> Worker<S> {
             peer,
             _place: place,
             phase: Phase::Head,
-            since: now,
-            born: now,
+            ends: later(now, self.settings.bounds.lifetime),
             deadline: None,
             course: Course::Open,
             stalled: false,
             waiting: Awaiting::Socket,
-        };
-        self.arm(at, &mut connection);
+        });
+        self.arm(at, &mut connection, now);
         self.connections[at] = Some(connection);
         self.held += 1;
         self.counts.accepted();
@@ -733,12 +737,8 @@ impl<S: Service> Worker<S> {
         net::shutdown(connection.transport.held(), Shutdown::Write).map_err(Severed::Shut)?;
         self.told(connection, Ending::Closed);
         connection.course = Course::Lingering { drained: 0 };
-        let _ = connection
-            .deadline
-            .take()
-            .and_then(|key| self.deadlines.cancel(key));
         let at = later(self.now(), self.settings.bounds.linger);
-        connection.deadline = Some(self.deadlines.insert(at, place));
+        self.due(place, connection, at);
         let mut drained = 0;
         let most = self.settings.bounds.linger_bytes;
         let driven = drain(connection.transport.held(), &mut drained, most);
@@ -785,10 +785,6 @@ impl<S: Service> Worker<S> {
     /// The connection's handler served with what it has; its phase and
     /// count of requests taken from what it said.
     fn serve(&mut self, place: usize, connection: &mut Connection<S::Handler>) -> Verdict {
-        let protocol = match &connection.transport {
-            Transport::Tls(session) => session.protocol(),
-            Transport::Plain(_) => None,
-        };
         let mut io = Io {
             input: &mut connection.input,
             output: &mut connection.output,
@@ -797,7 +793,7 @@ impl<S: Service> Worker<S> {
             phase: None,
             served: 0,
             ended: connection.course == Course::Ended,
-            protocol,
+            transport: &connection.transport,
             peer: &connection.peer,
             thread: self.thread,
         };
@@ -808,8 +804,8 @@ impl<S: Service> Worker<S> {
         }
         if let Some(phase) = phase {
             connection.phase = phase;
-            connection.since = self.now();
-            self.rearm(place, connection);
+            let now = self.now();
+            self.arm(place, connection, now);
         }
         verdict
     }
@@ -841,26 +837,27 @@ impl<S: Service> Worker<S> {
         }
     }
 
-    /// The deadline of the connection at `place` set from its phase and
-    /// its lifetime.
-    fn arm(&mut self, place: usize, connection: &mut Connection<S::Handler>) {
+    /// The deadline of the connection at `place` set from its phase, begun
+    /// at `since`, and the end of its life.
+    fn arm(&mut self, place: usize, connection: &mut Connection<S::Handler>, since: Instant) {
         let bounds = &self.settings.bounds;
         let phase = match connection.phase {
             Phase::Head => bounds.head,
             Phase::Body => bounds.body,
             Phase::Idle => bounds.idle,
         };
-        let at = later(connection.since, phase).min(later(connection.born, bounds.lifetime));
-        connection.deadline = Some(self.deadlines.insert(at, place));
+        let at = later(since, phase).min(connection.ends);
+        self.due(place, connection, at);
     }
 
-    /// The deadline of `connection`, at `place`, set anew.
-    fn rearm(&mut self, place: usize, connection: &mut Connection<S::Handler>) {
-        let _ = connection
+    /// `connection`, at `place`, due `at`: its entry in the thread's
+    /// deadlines moved there in one step where it holds one -- a deadline
+    /// set anew at each request (measurement 0568) --, else inserted.
+    fn due(&mut self, place: usize, connection: &mut Connection<S::Handler>, at: Instant) {
+        let moved = connection
             .deadline
-            .take()
-            .and_then(|key| self.deadlines.cancel(key));
-        self.arm(place, connection);
+            .and_then(|key| self.deadlines.reschedule(key, at));
+        connection.deadline = Some(moved.unwrap_or_else(|| self.deadlines.insert(at, place)));
     }
 
     /// The connections whose deadline passed, closed.
@@ -1147,7 +1144,7 @@ mod tests {
         assert_eq!(turn(&mut worker), 1);
         // It rests: the wait's bound is its own timer's, the store holds
         // nothing.
-        assert_eq!(worker.timeout(), None);
+        assert_eq!(worker.deadlines.next_deadline(), None);
         // A connection of its thread closes before the rest's end: no turn
         // came between, so nothing can have ended it.
         worker.counts.accepted();
@@ -1167,13 +1164,14 @@ mod tests {
             ..Bounds::default()
         });
         let worker = &mut made.worker;
-        assert_eq!(worker.timeout(), None);
+        assert!(!worker.unwaited());
         let block = worker.pool.take().expect("the one block");
         worker.parked.push(0);
         // Lent out: nothing to wait for but the loop.
-        assert_eq!(worker.timeout(), None);
+        assert!(!worker.unwaited());
+        assert_eq!(worker.deadlines.next_deadline(), None);
         worker.pool.give(block);
-        assert_eq!(worker.timeout(), Some(std::time::Duration::ZERO));
+        assert!(worker.unwaited());
     }
 
     /// Verifies: REQ-SERVING-12. Technique: state-transition. Oracle:
@@ -1224,9 +1222,10 @@ mod tests {
     /// Verifies: REQ-SERVING-1. Technique: boundary. Oracle: specification.
     ///
     /// A connection's deadline is reckoned on the reactor's clock: on a
-    /// test's, the thread waits for what that clock says is left of it, and
-    /// the connection is closed once the clock is moved to its deadline,
-    /// not a nanosecond before, with no time passing.
+    /// test's, the thread waits until that clock's moment of it, which
+    /// stays as the clock moves, and the connection is closed once the
+    /// clock is moved to its deadline, not a nanosecond before, with no
+    /// time passing.
     #[test]
     fn a_connection_s_deadline_falls_on_the_reactor_s_clock() {
         let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
@@ -1253,16 +1252,17 @@ mod tests {
             .dispatch(Some(Duration::ZERO), &mut worker)
             .expect("dispatched");
         assert_eq!(worker.counts.read().held, 1);
-        assert_eq!(worker.timeout(), Some(head));
+        let deadline = clock.now() + head;
+        assert_eq!(worker.deadlines.next_deadline(), Some(deadline));
         clock.advance(head.saturating_sub(Duration::from_nanos(1)));
         worker.expire();
-        assert_eq!(worker.timeout(), Some(Duration::from_nanos(1)));
+        assert_eq!(worker.deadlines.next_deadline(), Some(deadline));
         assert_eq!(worker.counts.read().held, 1);
         clock.advance(Duration::from_nanos(1));
         worker.expire();
         let counts = worker.counts.read();
         assert_eq!((counts.held, counts.expired), (0, 1));
-        assert_eq!(worker.timeout(), None);
+        assert_eq!(worker.deadlines.next_deadline(), None);
     }
 
     /// A Unix socket at `path` for a worker, which does not wait.
@@ -1290,7 +1290,7 @@ mod tests {
             io.consume(came);
             let answer: Arc<[u8]> = Arc::from(vec![b'a'; 4 << 20]);
             // Answered at the first bytes alone.
-            let _ = io.send_shared(answer);
+            let _ = io.send_shared(&answer);
             Verdict::Keep
         }
     }
