@@ -65,10 +65,11 @@
 //! a class's devices, which would share one certificate, wait for the
 //! device key each TPM makes for itself (M18.10).
 
-use atomos_uri::{Authority, Fault, Reference};
+use atomos_uri::{Authority, Fault, Written};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::address::Url;
 use super::{Config, at};
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
@@ -107,7 +108,9 @@ pub struct Telemetry {
     /// The receiver's address: `https://`, its host -- a name, never an
     /// address -- its port where it is not 443, and a path where it is
     /// under one: the base of OTLP/HTTP's paths, `/v1/logs` after it.
-    pub to: Spanned<String>,
+    /// Read as written ([`Url`]): its text goes to the shipper's settings
+    /// alone.
+    pub to: Spanned<Url>,
     /// The certificate of the authority that certifies a receiver outside
     /// the project's domain, PEM: the one the shipper takes it by. None
     /// where the receiver is under the domain, which the project's CA
@@ -117,20 +120,15 @@ pub struct Telemetry {
 }
 
 /// The host of a receiver's address `to`, as atomos-uri's one reader of
-/// URI references reads it: a name in lower case, or an address, an IPv6
-/// one in its brackets; `to` whole where it is no URI with a host, which
-/// the check refuses.
+/// URI references read it: a name in lower case, or an address, an IPv6
+/// one in its brackets; none where it is no URI with a host, which the
+/// check refuses.
 #[must_use]
-pub fn host_of(to: &str) -> String {
-    Reference::read(to)
-        .ok()
-        .and_then(|reference| {
-            reference
-                .authority()
-                .and_then(Authority::host)
-                .map(ToString::to_string)
-        })
-        .unwrap_or_else(|| to.to_owned())
+pub fn host_of(to: &Written) -> Option<String> {
+    to.reference()?
+        .authority()
+        .and_then(Authority::host)
+        .map(ToString::to_string)
 }
 
 /// Whether `to` names its receiver by an address, however it is written:
@@ -139,20 +137,22 @@ pub fn host_of(to: &str) -> String {
 /// address (`10.2`, `167772674`, `0xa.0.2.2`; WHATWG URL, "ends in a
 /// number") and atomos-uri therefore refuses as a name, or an IPv6 address
 /// written without its brackets.
-fn by_address(to: &str) -> bool {
-    match Reference::read(to) {
-        Ok(reference) => reference
+fn by_address(to: &Written) -> bool {
+    match (to.reference(), to.refusal()) {
+        (Some(reference), _) => reference
             .authority()
             .and_then(Authority::host)
             .is_some_and(|host| host.address().is_some()),
-        Err(error) => matches!(error.fault, Fault::Numeric(_) | Fault::Unbracketed(_)),
+        (None, refusal) => refusal.is_some_and(|refusal| {
+            matches!(refusal.fault(), Fault::Numeric(_) | Fault::Unbracketed(_))
+        }),
     }
 }
 
 impl Telemetry {
     /// The receiver's host, as `to` names it ([`host_of`]).
     #[must_use]
-    pub fn host(&self) -> String {
+    pub fn host(&self) -> Option<String> {
         host_of(&self.to.value)
     }
 
@@ -160,7 +160,9 @@ impl Telemetry {
     /// certifies: the domain's own name or one below it.
     #[must_use]
     pub fn under(&self, domain: &str) -> bool {
-        let host = self.host().to_ascii_lowercase();
+        let Some(host) = self.host() else {
+            return false;
+        };
         let domain = domain.to_ascii_lowercase();
         host == domain || host.ends_with(&format!(".{domain}"))
     }
@@ -326,37 +328,36 @@ pub fn providers(config: &Config) -> Vec<Provider> {
 pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Error> {
     let to = &block.value.to;
     if by_address(&to.value) {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(to),
-            field: "telemetry.to".to_owned(),
-            problem: "a receiver named by an address".to_owned(),
-            expected: "the receiver's name: https://telemetry.office.example.com:4318".to_owned(),
-            found: format!("{:?}", to.value),
-            remedy: "name the receiver: no certificate the shipper takes names an address -- \
-                     the project's CA certifies names under the domain alone, and another \
-                     authority is taken for the receiver's name"
-                .to_owned(),
-        }
+        return Err(crate::error::Invalid::of_address(
+            path,
+            "telemetry.to",
+            to,
+            (
+                "a receiver named by an address",
+                "the receiver's name: https://telemetry.office.example.com:4318",
+                "name the receiver: no certificate the shipper takes names an address -- the \
+                 project's CA certifies names under the domain alone, and another authority is \
+                 taken for the receiver's name",
+            ),
+        )
         .at());
     }
     if super::https_url(&to.value, false) {
         return Ok(());
     }
-    Err(crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(to),
-        field: "telemetry.to".to_owned(),
-        problem: "not the address of a receiver over HTTPS".to_owned(),
-        expected: "https://, a host, a port where it is not 443, and a path where the receiver \
-                   is under one: https://telemetry.office.example.com:4318"
-            .to_owned(),
-        found: format!("{:?}", to.value),
-        remedy: "write where the receiver of OTLP/HTTP is: the journal leaves a machine \
-                 encrypted, to an address whose certificate the machine checks, with no account \
-                 or password in it -- the machine proves who it is with its certificate"
-            .to_owned(),
-    }
+    Err(crate::error::Invalid::of_address(
+        path,
+        "telemetry.to",
+        to,
+        (
+            "not the address of a receiver over HTTPS",
+            "https://, a host, a port where it is not 443, and a path where the receiver is \
+             under one: https://telemetry.office.example.com:4318",
+            "write where the receiver of OTLP/HTTP is: the journal leaves a machine encrypted, \
+             to an address whose certificate the machine checks, with no account or password \
+             in it -- the machine proves who it is with its certificate",
+        ),
+    )
     .at())
 }
 
@@ -393,7 +394,12 @@ pub(crate) fn validate_receiver(
         }
         .at()
     };
-    let host = telemetry.host();
+    // Named only where its text holds no `@`, before which the host read
+    // may be a user ([`Written::shown_host`]).
+    let host = to
+        .value
+        .shown_host()
+        .unwrap_or_else(|| "its host".to_owned());
     match (telemetry.under(domain), &telemetry.authority) {
         (true, None) => Ok(()),
         (true, Some(authority)) => Err(invalid(
@@ -409,25 +415,24 @@ pub(crate) fn validate_receiver(
              root alone, and by no other authority",
             ),
         )),
-        (false, None) => Err(invalid(
-            at(to),
+        (false, None) => Err(crate::error::Invalid::of_address(
+            path,
             "telemetry.to",
-            (
-                format!(
-                    "a receiver outside the project's domain {domain}, with no authority named"
-                ),
-                format!("{:?}", to.value),
-            ),
+            to,
             (
                 &format!(
-                    "a receiver under {domain}, or `authority:` beside it, the certificate of the \
-                 authority that certifies {host}"
+                    "a receiver outside the project's domain {domain}, with no authority named"
                 ),
-                "name the authority that certifies the receiver, its certificate in PEM, which the \
-             shipper then takes it by for its host alone -- or move the receiver under the \
-             project's domain, where the project's CA certifies it",
+                &format!(
+                    "a receiver under {domain}, or `authority:` beside it, the certificate of the \
+                     authority that certifies {host}"
+                ),
+                "name the authority that certifies the receiver, its certificate in PEM, which \
+                 the shipper then takes it by for its host alone -- or move the receiver under \
+                 the project's domain, where the project's CA certifies it",
             ),
-        )),
+        )
+        .at()),
         (false, Some(authority)) => {
             let pem = &authority.value;
             atomos_pki::authority::a_root_alone(pem, std::time::SystemTime::now()).map_err(
@@ -458,7 +463,11 @@ pub(crate) fn validate_receiver(
 
 #[cfg(test)]
 mod tests {
-    use super::{by_address, host_of};
+    use atomos_text_location::Location;
+    use atomos_uri::Written;
+    use atomos_yaml::Spanned;
+
+    use super::{Telemetry, Url, by_address, host_of};
 
     /// Requirement: the receiver's host is its URL's, an IPv6 literal read
     /// as one host, and a receiver named by an address however written is
@@ -472,15 +481,42 @@ mod tests {
             ("https://198.51.100.7/v1", "198.51.100.7", true),
             ("https://[2001:db8::7]:8443/v1", "[2001:db8::7]", true),
             ("https://[2001:db8::7]/v1", "[2001:db8::7]", true),
-            ("https://2001:db8::7/v1", "https://2001:db8::7/v1", true),
-            ("https://10.2/v1", "https://10.2/v1", true),
-            ("no address", "no address", false),
+            ("https://2001:db8::7/v1", "", true),
+            ("https://10.2/v1", "", true),
+            ("no address", "", false),
+            ("https://ship:s3cret#PW@logs.example", "", false),
         ] {
+            let to = Written::read(to);
             assert_eq!(
-                (host_of(to), by_address(to)),
+                (host_of(&to).unwrap_or_default(), by_address(&to)),
                 (host.to_owned(), address),
-                "{to}"
+                "{}",
+                to.as_written()
             );
+        }
+    }
+
+    /// Requirement: a receiver is under the project's domain where its
+    /// host is the domain or a name below it, and no receiver without a
+    /// host is. Technique: partition, the domain, a name below it, one
+    /// that only ends in its letters, another domain, and an address with
+    /// no host. Oracle: specification, the project's CA certifies its
+    /// domain's names.
+    #[test]
+    fn a_receiver_is_under_the_domain_only_by_a_host_of_it() {
+        for (to, under) in [
+            ("https://office.example.com/", true),
+            ("https://Telemetry.Office.example.com:4318/", true),
+            ("https://notoffice.example.com/", false),
+            ("https://telemetry.example.net/", false),
+            ("no address", false),
+            ("https://ship:s3cret#PW@telemetry.office.example.com", false),
+        ] {
+            let telemetry = Telemetry {
+                to: Spanned::new(Url::read(to), Location::UNKNOWN),
+                authority: None,
+            };
+            assert_eq!(telemetry.under("Office.example.com"), under, "{to}");
         }
     }
 }

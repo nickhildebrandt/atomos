@@ -1,0 +1,5 @@
+dyndns:reads/protocol	"keeps office.example.com by dyndns2 at "
+dyndns:reads/server	" at https://dyndns.example.net/nic/update "
+dyndns:reads/username	" as office; "
+dyndns:reads/address_from	"; the address is what https://checkip.example.net/, with a query (not shown) answers, "
+dyndns:reads/every	", asked every 300 seconds"

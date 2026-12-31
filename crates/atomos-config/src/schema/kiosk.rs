@@ -35,10 +35,11 @@
 //! machine's `drivers`.
 
 use atomos_kiosk_options::Chord;
-use atomos_uri::{Authority, Component, Fault, Host, Reference};
+use atomos_uri::{Authority, Component, Fault, Host, Reference, Written};
 use atomos_yaml::Spanned;
-use serde::Deserialize;
+use serde::{Deserialize, Deserializer};
 
+use super::address::Url;
 use super::at;
 use super::units::{Duration, Program};
 use crate::error::Error;
@@ -80,10 +81,10 @@ pub struct Kiosk {
     /// declared.
     pub user: Spanned<String>,
 
-    /// The page it shows: an absolute `http` or `https` address. This or
-    /// `command`.
+    /// The page it shows: an absolute `http` or `https` address, read as
+    /// written ([`Url`]). This or `command`.
     #[serde(default)]
-    pub url: Option<Spanned<String>>,
+    pub url: Option<Spanned<Url>>,
 
     /// The application it shows instead of a page: an absolute path and its
     /// arguments, run as they are written.
@@ -94,13 +95,13 @@ pub struct Kiosk {
     /// `https://*.example.com` for a domain and every name under it,
     /// `https://example.com/docs/` for the addresses whose path starts so.
     #[serde(default)]
-    pub allow: Vec<Spanned<String>>,
+    pub allow: Vec<Spanned<Listing>>,
 
     /// Where it may not go, though `allow` or its own origin would let it:
     /// the same form. The entry that says the most about an address decides
     /// it, and where an allowing and a denying one say as much, it is denied.
     #[serde(default)]
-    pub deny: Vec<Spanned<String>>,
+    pub deny: Vec<Spanned<Listing>>,
 
     /// What an application is shown on: written beside `command`, and
     /// never beside `url`, whose page is shown on a graphical display.
@@ -326,8 +327,44 @@ impl Kiosk {
     /// host, and the port when the address says one.
     #[must_use]
     pub fn origin(&self) -> Option<String> {
-        self.url.as_ref().map(|url| origin_of(&url.value))
+        self.url.as_ref().and_then(|url| origin_of(&url.value))
     }
+}
+
+/// An entry of `allow` or `deny` as written: the wildcard, `*.` right before
+/// the host -- the entry's own syntax -- and the address it stands in, read
+/// as written ([`Url`]) without it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing {
+    /// Whether it names every name under its host as well: `*.` before it.
+    pub below: bool,
+    /// The address, without its wildcard.
+    pub address: Url,
+}
+
+impl Listing {
+    /// The entry `text` writes.
+    #[must_use]
+    pub fn read(text: &str) -> Self {
+        let (address, below) = unwildcarded(text);
+        Self {
+            below,
+            address: Url::read(address),
+        }
+    }
+}
+
+impl<'de> Deserialize<'de> for Listing {
+    /// Any text, its wildcard taken off and the rest read by the one
+    /// reader: what is wrong is the block's check to say.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        String::deserialize(deserializer).map(|text| Self::read(&text))
+    }
+}
+
+/// An entry is a URL, its wildcard before its host.
+impl Shaped for Listing {
+    const SHAPE: Shape = Shape::Value(Value::Url);
 }
 
 /// An entry of `allow` or `deny`, read: what it says about which addresses,
@@ -385,18 +422,35 @@ impl Listed {
     /// before the host, or before a host that is a single name or an
     /// address; a query or a fragment; who logs in.
     pub fn read(text: &str) -> Result<Self, Unlistable> {
-        let (unwild, below) = unwildcarded(text);
-        if unwild.contains('*') {
+        Self::of_listing(&Listing::read(text))
+    }
+
+    /// The entry `entry` writes, or what it cannot say ([`Listed::read`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Unlistable`], as [`Listed::read`] says.
+    pub fn of_listing(entry: &Listing) -> Result<Self, Unlistable> {
+        if entry.address.as_written().contains('*') {
             return Err(Unlistable::Wildcard);
         }
-        let reference = Reference::read(&unwild).map_err(|error| match error.fault {
-            Fault::Port(_) => Unlistable::Unported,
-            _ => Unlistable::Unaddressed,
-        })?;
+        let Some(reference) = entry.address.reference() else {
+            return Err(
+                match entry
+                    .address
+                    .refusal()
+                    .as_ref()
+                    .map(atomos_uri::Unquoted::fault)
+                {
+                    Some(Fault::Port(_)) => Unlistable::Unported,
+                    _ => Unlistable::Unaddressed,
+                },
+            );
+        };
         if reference.query().is_some() || reference.fragment().is_some() {
             return Err(Unlistable::Queried);
         }
-        Self::of(&reference, below)
+        Self::of(reference, entry.below)
     }
 
     /// The entry `reference` names, every name under its host as well
@@ -490,10 +544,10 @@ impl Rules {
     #[must_use]
     pub fn of(kiosk: &Kiosk) -> Option<Self> {
         let origin = kiosk.origin()?;
-        let read = |entries: &[Spanned<String>]| -> Vec<Listed> {
+        let read = |entries: &[Spanned<Listing>]| -> Vec<Listed> {
             entries
                 .iter()
-                .filter_map(|entry| Listed::read(&entry.value).ok())
+                .filter_map(|entry| Listed::of_listing(&entry.value).ok())
                 .collect()
         };
         Some(Self {
@@ -509,10 +563,10 @@ impl Rules {
     /// about it decides, a denying one where an allowing one says as much,
     /// and with none it may not.
     #[must_use]
-    pub fn allows(&self, address: &str) -> bool {
-        let Ok(address) = Reference::read(address)
-            .map_err(|_| Unlistable::Unaddressed)
-            .and_then(|reference| Listed::of(&reference, false))
+    pub fn allows(&self, address: &Written) -> bool {
+        let Some(Ok(address)) = address
+            .reference()
+            .map(|reference| Listed::of(reference, false))
         else {
             return false;
         };
@@ -531,21 +585,18 @@ impl Rules {
 }
 
 /// The origin of an address the check step has let through: everything before
-/// its path, query or fragment.
+/// its path, query or fragment; none where it is no URI reference, which the
+/// check refuses.
 #[must_use]
-pub fn origin_of(url: &str) -> String {
-    Reference::read(url).map_or_else(
-        |_| url.to_owned(),
-        |reference| {
-            format!(
-                "{}://{}",
-                reference.scheme().unwrap_or_default(),
-                reference
-                    .authority()
-                    .map_or_else(String::new, ToString::to_string)
-            )
-        },
-    )
+pub fn origin_of(url: &Written) -> Option<String> {
+    let reference = url.reference()?;
+    Some(format!(
+        "{}://{}",
+        reference.scheme().unwrap_or_default(),
+        reference
+            .authority()
+            .map_or_else(String::new, ToString::to_string)
+    ))
 }
 
 /// Check the block on its own terms. Whether the account exists, and which
@@ -554,10 +605,9 @@ pub fn origin_of(url: &str) -> String {
 /// # Errors
 ///
 /// [`Error::Invalid`] for an address that is not an absolute `http` or
-/// `https` one written as RFC 3986 writes it or that holds a user name or a
-/// password, an origin to allow that has a path, a command that is not an
-/// absolute path and its arguments, each one line, or a screen lit for less
-/// than a second or more than a day.
+/// `https` one written as RFC 3986 writes it, an origin to allow that has a
+/// path, a command that is not an absolute path and its arguments, each
+/// one line, or a screen lit for less than a second or more than a day.
 pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     if let Some(lit) = kiosk.blank_after.as_ref().filter(|lit| {
         let milliseconds = lit.value.milliseconds();
@@ -577,31 +627,32 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
         .at());
     }
     if let Some(url) = &kiosk.url {
-        address(path, url, &url.value, "kiosk.url")?;
+        address(path, url, "kiosk.url")?;
     }
     for (entries, field) in [(&kiosk.allow, "kiosk.allow"), (&kiosk.deny, "kiosk.deny")] {
         for entry in entries {
+            // The address it stands in, without its wildcard, where the
+            // entry is written: what a refusal of it shows.
+            let written = Spanned::new(entry.value.address.clone(), entry.defined);
             // A `*` anywhere but in the wildcard is said as such by the
             // entry's reader below, not as a byte no address holds.
-            let (written, _) = unwildcarded(&entry.value);
-            if !written.contains('*') {
-                address(path, entry, &written, field)?;
+            if !written.value.as_written().contains('*') {
+                address(path, &written, field)?;
             }
-            if let Err(problem) = Listed::read(&entry.value) {
-                return Err(crate::error::Invalid {
-                    path: path.to_owned(),
-                    location: at(entry),
-                    field: field.to_owned(),
-                    problem: problem.to_string(),
-                    expected: "a scheme, a host -- `*.` before it for every name under it \
-                               too -- a port if not the scheme's, and the start of a path: \
-                               https://*.example.com/docs/"
-                        .to_owned(),
-                    found: format!("{:?}", entry.value),
-                    remedy: "an entry says which addresses, by their host and the start of \
-                             their path, and nothing else"
-                        .to_owned(),
-                }
+            if let Err(problem) = Listed::of_listing(&entry.value) {
+                return Err(crate::error::Invalid::of_address(
+                    path,
+                    field,
+                    &written,
+                    (
+                        &problem.to_string(),
+                        "a scheme, a host -- `*.` before it for every name under it too -- a \
+                         port if not the scheme's, and the start of a path: \
+                         https://*.example.com/docs/",
+                        "an entry says which addresses, by their host and the start of their \
+                         path, and nothing else",
+                    ),
+                )
                 .at());
             }
         }
@@ -679,7 +730,7 @@ fn logging_in(userinfo: &str) -> (&'static str, &'static str) {
         ),
         (true, false) => (
             CREDENTIALS,
-            "an address with a password before its host (not shown)",
+            "an address with a user name left empty and a password before its host (not shown)",
         ),
         (false, false) => (
             CREDENTIALS,
@@ -689,60 +740,54 @@ fn logging_in(userinfo: &str) -> (&'static str, &'static str) {
 }
 
 /// An absolute `http` or `https` address, as RFC 3986 writes it, with no
-/// user name or password: `written`, `value`'s text, an entry's without its
+/// user name or password: `value`, the page's, or an entry's without its
 /// wildcard.
-fn address(path: &str, value: &Spanned<String>, written: &str, field: &str) -> Result<(), Error> {
-    let url = &value.value;
-    let refused = |problem: &str, found: String, remedy: &str| {
-        crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(value),
-            field: field.to_owned(),
-            problem: problem.to_owned(),
-            expected: "an absolute http or https address, such as \
-                       https://intranet.example.com/lobby"
-                .to_owned(),
-            found,
-            remedy: remedy.to_owned(),
-        }
-        .at()
+fn address(path: &str, value: &Spanned<Url>, field: &str) -> Result<(), Error> {
+    const EXPECTED: &str =
+        "an absolute http or https address, such as https://intranet.example.com/lobby";
+    let invalid = |problem: &str, remedy: &str| {
+        crate::error::Invalid::of_address(path, field, value, (problem, EXPECTED, remedy)).at()
     };
-    let invalid = |problem: &str, remedy: &str| refused(problem, format!("{url:?}"), remedy);
+    // A user name or a password is said by what the address holds, never a
+    // character of it.
+    let logging_in_refused = |problem: &str, found: &str| {
+        let mut refusal =
+            crate::error::Invalid::of_address(path, field, value, (problem, EXPECTED, LOGGING_IN));
+        found.clone_into(&mut refusal.found);
+        refusal.at()
+    };
     // Read by atomos-uri's one reader of references: what it refuses is said
-    // as the browser's address bar would have it mended. The user
-    // information comes back apart, copied nowhere.
-    let reference = match Reference::read_apart(written) {
-        Ok((_, Some(userinfo))) => {
-            let (problem, found) = logging_in(userinfo);
-            return Err(refused(problem, found.to_owned(), LOGGING_IN));
-        }
-        Ok((reference, None)) => reference,
-        // What the reader refuses in the user information is a user name
-        // or a password all the same, said without it.
-        Err(error) if error.component() == Component::Userinfo => {
-            return Err(refused(
-                CREDENTIALS,
-                "an address with a user name or a password before its host (not shown)".to_owned(),
-                LOGGING_IN,
-            ));
-        }
-        Err(error) => {
-            let found = written
-                .get(error.offset..)
-                .and_then(|rest| rest.chars().next());
-            return Err(match (&error.fault, found) {
-                (Fault::Port(_), _) => invalid("not a port", PORT),
-                (Fault::Byte { .. }, Some(character)) => invalid(
-                    &format!("{character:?} is not a character an address holds as it is"),
+    // as the browser's address bar would have it mended, the fault and its
+    // byte shown by `found:`.
+    let Some(reference) = value.value.reference() else {
+        let refusal = value.value.refusal();
+        return Err(
+            match refusal
+                .as_ref()
+                .map(|refusal| (refusal.component(), refusal.fault()))
+            {
+                // What the reader refuses in the user information is a user
+                // name or a password all the same, its fault said by its
+                // part and byte alone.
+                Some((Component::Userinfo, _)) => invalid(CREDENTIALS, LOGGING_IN),
+                Some((_, Fault::Port(_))) => invalid("not a port", PORT),
+                Some((_, Fault::Byte { .. })) => invalid(
+                    "a character an address does not hold as it is",
                     "percent-encode it, as a browser's address bar would: a space is %20",
                 ),
                 _ => invalid(
-                    &error.to_string(),
+                    "not an address as RFC 3986 writes one",
                     "write the address as a browser's address bar has it",
                 ),
-            });
-        }
+            },
+        );
     };
+    // No user name or password, whatever else the address holds: it is
+    // refused before its scheme, port and host are judged.
+    if let Some(userinfo) = reference.authority().and_then(Authority::userinfo) {
+        let (problem, found) = logging_in(userinfo);
+        return Err(logging_in_refused(problem, found));
+    }
     if !matches!(reference.scheme(), Some("http" | "https")) {
         return Err(invalid(
             "not an http or https address",
@@ -767,24 +812,31 @@ fn address(path: &str, value: &Spanned<String>, written: &str, field: &str) -> R
 
 #[cfg(test)]
 mod tests {
-    use super::{Listed, Unlistable, origin_of};
+    use atomos_uri::Written;
+
+    use super::{Listed, Unlistable};
+
+    /// The origin of `url`, read as written.
+    fn origin_of(url: &str) -> Option<String> {
+        super::origin_of(&Written::read(url))
+    }
 
     #[test]
     fn an_origin_is_the_scheme_the_host_and_its_port() {
         assert_eq!(
-            origin_of("https://Intranet.example.com/lobby?x=1#top"),
-            "https://intranet.example.com"
+            origin_of("https://Intranet.example.com/lobby?x=1#top").as_deref(),
+            Some("https://intranet.example.com")
         );
         assert_eq!(
-            origin_of("http://10.0.2.2:8080/kiosk.html"),
-            "http://10.0.2.2:8080"
+            origin_of("http://10.0.2.2:8080/kiosk.html").as_deref(),
+            Some("http://10.0.2.2:8080")
         );
         // An IPv6 literal is read as one, its port apart from its colons.
         assert_eq!(
-            origin_of("http://[FD00::2]:8080/a"),
-            "http://[fd00::2]:8080"
+            origin_of("http://[FD00::2]:8080/a").as_deref(),
+            Some("http://[fd00::2]:8080")
         );
-        assert_eq!(origin_of("no address"), "no address");
+        assert_eq!(origin_of("no address"), None);
     }
 
     #[test]
@@ -808,6 +860,7 @@ mod tests {
         for (text, why) in [
             ("example.com", Unlistable::Unaddressed),
             ("https://example.com:port/", Unlistable::Unported),
+            ("https://[fd00::2/", Unlistable::Unaddressed),
             ("https://exa mple.com/", Unlistable::Unaddressed),
             ("https://example.com/?q", Unlistable::Queried),
             ("https://example.com/#f", Unlistable::Queried),

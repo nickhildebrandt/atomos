@@ -286,6 +286,12 @@ fn what_only_one_machine_can_hold_is_refused_on_a_pair() {
             "dyndns",
             "a dynamic name on a router pair",
         ),
+        (
+            "dyndns:\n  rfc2136: ns1.example.net\n  key_name: office-update.example.net\n  key: \
+             vault:tsig\nvault:\n  unlock: passphrase\n",
+            "dyndns",
+            "a dynamic name on a router pair",
+        ),
     ];
     for (file, field, problem) in cases {
         let refusal = refused(paired(&(PROVIDED.to_owned() + file)));

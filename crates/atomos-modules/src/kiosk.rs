@@ -283,9 +283,9 @@ impl Legacy for Kiosk {
         let packages = installed(display, kiosk.url.is_some());
         let (shows, declared, summary) = match (&kiosk.url, &kiosk.command) {
             (Some(url), _) => (
-                format!("{PAGE}{}", url.value),
+                format!("{PAGE}{}", url.value.as_written()),
                 ("kiosk.url", at(url)),
-                url.value.clone(),
+                url.value.to_string(),
             ),
             (None, Some(command)) => (
                 format!("{COMMAND}{}", command.value.join("\n")),

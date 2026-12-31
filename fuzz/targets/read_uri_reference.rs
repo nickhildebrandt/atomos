@@ -8,14 +8,18 @@
 //! itself; normalised, its own normal form. The same text read as an
 //! authority alone (a `host:port` a configuration names, a request's
 //! `Host`) and as a query: refused inside the text, or written as what
-//! reads as itself.
+//! reads as itself. The same text as a person wrote it ([`Written`]):
+//! shown quoting nothing of it where it holds an `@`, and every refusal
+//! said without its text. Among its seeds, a password cut at its `#`
+//! and read as a port (`credentials-cut`), and one cut at its `/` and
+//! read as a port without a fault (`credentials-as-port`).
 //!
 //! The text is the input; the base is the first example base of RFC 3986
 //! section 5.4.
 //!
 //! Checksums: none.
 
-use atomos_uri::{Authority, Parameters, Query, Reference};
+use atomos_uri::{Authority, Fault, Parameters, Query, Reference, Written};
 
 /// One run: the text read, written, read again and resolved.
 fn exercise(data: &[u8]) {
@@ -38,10 +42,35 @@ fn exercise(data: &[u8]) {
         ),
         Err(error) => assert!(error.offset <= text.len(), "{text:?}: {error}"),
     }
+    // Shown as written: where the text holds an `@`, before which a user
+    // and a password may stand whatever the reader took them for, no part
+    // of it is quoted; a refusal says no text of it.
+    let written = Written::read(text);
+    let shown = written.to_string();
+    let refusal = written.refusal().map(|refusal| refusal.to_string());
+    assert!(
+        !text.contains('@')
+            || shown.starts_with("an address ")
+            || refusal.is_some_and(|refusal| shown.starts_with(&refusal)),
+        "{text:?} shown as {shown:?}"
+    );
     let read = match Reference::read(text) {
         Ok(read) => read,
         Err(error) => {
             assert!(error.offset <= text.len(), "{text:?}: {error}");
+            // Said without the text a host, a port or a literal holds.
+            let unquoted = error.unquoted().to_string();
+            let quoted = match &error.fault {
+                Fault::Port(text)
+                | Fault::Numeric(text)
+                | Fault::Unbracketed(text)
+                | Fault::Literal(text) => Some(format!("\"{text}\"")),
+                _ => None,
+            };
+            assert!(
+                quoted.is_none_or(|quoted| !unquoted.contains(&quoted)),
+                "{text:?}: {unquoted}"
+            );
             return;
         }
     };
