@@ -67,7 +67,7 @@ use atomos_openssl::x509::extension::{
     SubjectKeyIdentifier,
 };
 use atomos_openssl::x509::store::X509StoreBuilder;
-use atomos_openssl::x509::verify::{X509CheckFlags, X509Purpose, X509VerifyParam};
+use atomos_openssl::x509::verify::{X509Purpose, X509VerifyParam};
 use atomos_openssl::x509::{
     GeneralNameRef, X509, X509Builder, X509ExtendedKeyUsage, X509Extension, X509ExtensionRef,
     X509Name, X509NameBuilder, X509NameRef, X509Ref, X509StoreContext,
@@ -1260,9 +1260,6 @@ fn verified(
         parameters.set_purpose(purpose)?;
     }
     if let Some(host) = verification.host {
-        parameters.set_hostflags(
-            X509CheckFlags::NO_PARTIAL_WILDCARDS | X509CheckFlags::NEVER_CHECK_SUBJECT,
-        );
         parameters.set_host(host)?;
     }
     store.set_param(&parameters)?;
