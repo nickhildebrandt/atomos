@@ -4,14 +4,14 @@
 //! `ATTRIBUTION.md` says file by file.
 //!
 //! The parameters of a certificate's verification: the name or address
-//! the peer's certificate must carry, how a wildcard in it may match, the
-//! handshake it must be good for, and the time the chain is verified at.
+//! the peer's certificate must carry, matched in the one way RFC 9525
+//! allows, the handshake it must be good for, and the time the chain is
+//! verified at.
 
 use core::ffi::{c_int, c_uint};
 use std::fmt;
 use std::net::IpAddr;
 
-use bitflags::bitflags;
 use libc::time_t;
 
 use crate::error::ErrorStack;
@@ -19,22 +19,17 @@ use crate::raw::foreign::{ForeignTypeRef, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
 use crate::{cvt, cvt_p};
 
-bitflags! {
-    /// How a host name is matched against a certificate's names
-    /// (`X509_VERIFY_PARAM_set_hostflags`).
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-    #[repr(transparent)]
-    pub struct X509CheckFlags: c_uint {
-        /// A wildcard matches a whole label only: `*.example.org`, never
-        /// `w*.example.org`.
-        const NO_PARTIAL_WILDCARDS = ffi::X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS.cast_unsigned();
-        /// The subject's common name is never taken for a DNS name, also
-        /// where the certificate carries no alternative DNS name (RFC 6125
-        /// section 6.4.4 permits that fallback; atomos's certificates never
-        /// need it).
-        const NEVER_CHECK_SUBJECT = ffi::X509_CHECK_FLAG_NEVER_CHECK_SUBJECT.cast_unsigned();
-    }
-}
+/// How a host name is matched against a certificate's names
+/// (`X509_VERIFY_PARAM_set_hostflags`), the one way every verification of
+/// a name takes, set with the name itself ([`X509VerifyParamRef::set_host`]):
+/// the certificate's subject alternative names of the DNS kind alone, never
+/// its subject's Common Name -- which OpenSSL otherwise consults where the
+/// certificate carries no DNS name (RFC 9525 section 2 and Appendix A: a
+/// client must not seek a match in the Common Name) -- and a wildcard only
+/// as a whole left-most label, `*.example.org`, never `w*.example.org`
+/// (RFC 9525 section 6.3).
+const HOST_CHECK: c_uint = ffi::X509_CHECK_FLAG_NEVER_CHECK_SUBJECT.cast_unsigned()
+    | ffi::X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS.cast_unsigned();
 
 /// The handshake a chain must be good for (`X509_PURPOSE_*`): OpenSSL
 /// holds the leaf's key usage and every certificate's extended key usage of
@@ -98,22 +93,18 @@ impl fmt::Debug for X509VerifyParam {
 }
 
 impl X509VerifyParamRef {
-    /// `X509_VERIFY_PARAM_set_hostflags()` (`openssl/x509_vfy.h`): how the
-    /// host name is matched.
-    #[doc(alias = "X509_VERIFY_PARAM_set_hostflags")]
-    pub fn set_hostflags(&mut self, hostflags: X509CheckFlags) {
-        // SAFETY: OS-3: the parameters are ours through `&mut`.
-        unsafe { ffi::X509_VERIFY_PARAM_set_hostflags(self.as_ptr(), hostflags.bits()) }
-    }
-
     /// `X509_VERIFY_PARAM_set1_host()` (`openssl/x509_vfy.h`): the DNS name
-    /// the certificate must carry; the empty name asks for none.
+    /// the certificate must carry, matched by `HOST_CHECK`
+    /// (`X509_VERIFY_PARAM_set_hostflags()`); the empty name asks for none.
     ///
     /// # Errors
     ///
     /// OpenSSL's error where `host` holds a NUL, or it cannot copy it.
     #[doc(alias = "X509_VERIFY_PARAM_set1_host")]
+    #[doc(alias = "X509_VERIFY_PARAM_set_hostflags")]
     pub fn set_host(&mut self, host: &str) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: the parameters are ours through `&mut`.
+        unsafe { ffi::X509_VERIFY_PARAM_set_hostflags(self.as_ptr(), HOST_CHECK) }
         // A length of 0 makes OpenSSL measure the name with `strlen`: the
         // empty name is handed over as a string of its NUL alone.
         let name = if host.is_empty() { "\0" } else { host };
@@ -184,11 +175,23 @@ impl X509VerifyParamRef {
 mod tests {
     use std::net::IpAddr;
 
-    use super::{X509CheckFlags, X509Purpose, X509VerifyParam};
+    use super::{HOST_CHECK, X509Purpose, X509VerifyParam};
+
+    /// Verifies: REQ-CRYPTO-278. Technique: decision-table. Oracle: specification.
+    ///
+    /// Each flag of `X509_check_host(3)`, as `<openssl/x509v3.h>` defines it: the Common Name never
+    /// consulted (`X509_CHECK_FLAG_NEVER_CHECK_SUBJECT`, `0x20`, RFC 9525 section 2), a partial
+    /// wildcard never matched (`X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS`, `0x4`, section 6.3), and
+    /// nothing else asked -- not the subject always (`0x1`), not every wildcard refused (`0x2`),
+    /// not a wildcard over several labels (`0x8`), not one name's subdomains (`0x10`).
+    #[test]
+    fn a_host_is_matched_by_its_alternative_names_alone_and_whole_label_wildcards() {
+        assert_eq!(HOST_CHECK, 0x20 | 0x4);
+    }
 
     /// Verifies: OS-3, OS-6, REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
-    fn parameters_take_a_host_an_address_a_time_a_level_and_flags() {
+    fn parameters_take_a_host_an_address_a_time_and_a_level() {
         let mut parameters = X509VerifyParam::new().expect("parameters");
         parameters.set_host("example.org").expect("a host");
         parameters.set_host("").expect("no host");
@@ -198,9 +201,6 @@ mod tests {
         parameters
             .set_ip("2001:db8::1".parse::<IpAddr>().expect("an IPv6 address"))
             .expect("an IPv6 address");
-        parameters.set_hostflags(
-            X509CheckFlags::NO_PARTIAL_WILDCARDS | X509CheckFlags::NEVER_CHECK_SUBJECT,
-        );
         parameters.set_time(0);
         parameters.set_auth_level(2);
         for purpose in [X509Purpose::SslClient, X509Purpose::SslServer] {
