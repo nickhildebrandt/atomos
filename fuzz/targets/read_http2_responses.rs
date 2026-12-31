@@ -8,7 +8,12 @@
 //! that the frames after the server's first are reached; the rest is the
 //! server's. The laws: never a panic; the buffer never takes more than a
 //! frame and its head; no event for a stream the client did not open;
-//! nothing after the end; and what the client writes is whole frames.
+//! nothing after the end; and what the client writes is whole frames. The
+//! server is the one atomos asks over HTTP/2.
+//!
+//! Its seeds are written by hand: a response, one with content, an interim
+//! response and trailers, a reset and GOAWAY, settings and windows, and a
+//! PUSH_PROMISE, refused.
 //!
 //! Checksums: none.
 

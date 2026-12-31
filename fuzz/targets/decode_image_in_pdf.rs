@@ -20,6 +20,10 @@
 //! of slack, the process's address space limited so; and every byte drawn
 //! from the budget comes back once everything is dropped.
 //!
+//! Its seeds are the PDF engine's JPEG seeds, a JPEG 2000 codestream, a
+//! Group 4 and a Group 3 fax picture and a JBIG2 page of symbols. The input
+//! is a PDF from anywhere: every image it holds (decision 0254, M22.188).
+//!
 //! Checksums: none.
 
 use atomos_budget::{Budget, Limits as BudgetLimits, Resource};

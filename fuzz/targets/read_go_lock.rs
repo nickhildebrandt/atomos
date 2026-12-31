@@ -8,6 +8,11 @@
 //! of Go's module proxy, by an `h1:`, at a path that stays below the
 //! proxy's root; every refusal an entry, said with no control character.
 //!
+//! The lock comes from whoever writes the project's lock: the project's
+//! authors, and every module's author whose path the lock repeats. Its
+//! seeds are the parity project's, which the oracle test builds with Go
+//! without a network, and a lock of every kind of line and replacement.
+//!
 //! Verifies: REQ-ECOSYSTEM-12. Technique: fuzz. Oracle: invariant.
 //!
 //! Checksums: none: an `h1:` the lock holds pins a module it names, and

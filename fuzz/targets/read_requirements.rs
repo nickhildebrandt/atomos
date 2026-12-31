@@ -5,7 +5,11 @@
 //! (decision 0099, REQ-SIGN-215, §7: every parser boundary). Whatever the
 //! text is, the reader refuses it or reads requirements whose recommended
 //! level asks at least the minimum everywhere, written again as the very
-//! text they were read from -- never a crash.
+//! text they were read from -- never a crash. The two lines are the
+//! minimum's and the recommended level's, each key in its place with its
+//! value in its one way of being written. They come from the project's
+//! update address, or from whoever stands between it and the machine; the
+//! target fuzzes them past the signature, the reader called directly.
 //!
 //! Checksums: the update manifest's signature, which the writer holds over
 //! the lines' raw bytes before it reads one; the reader behind it called

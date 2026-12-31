@@ -7,21 +7,11 @@ machine's file; `atomos install` writes nothing until it is.
 
 ## What it says
 
-The machine has less of its ports than the image recommends, saying what the
-image recommends and what the machine has. It is raised where the machine's
-hardware is known: by `atomos install` before it writes anything, by
-`atomos doctor`, and on the machine before an update is written -- never by
-a build, which knows no machine's hardware ([the
-requirements](../requirements.md), [decision
-0099](../decisions/0099-hardware-requirements-per-image.md)).
+The machine has less of its ports than the image recommends, saying what the image recommends and what the machine has. Where it is raised, why nothing is raised below the image's minimum and what its acknowledgement does are said once for the five findings below the recommendation: [the catalogue's section](README.md#below-the-recommendation).
 
 ## Why it is held
 
 The machine has the wired network ports its image needs at the minimum, and fewer than it recommends.
-
-Below the image's *minimum* no finding is raised: the installer refuses the
-machine, and the machine refuses an update that needs more than the version
-it runs, as the image would not run there.
 
 ## What to do
 
@@ -32,11 +22,3 @@ acknowledge:
   - warning: below-recommended-ports
     because: <why this machine is right anyway>
 ```
-
-`atomos install` writes nothing until the warning is acknowledged. The
-build's record carries the acknowledgement, so `atomos doctor` says it as the
-installer does. On the machine, an update below the recommended level is
-written all the same and each shortfall said in the journal --
-unacknowledged where the new version raises its recommended level, since the
-acknowledgements are those of the configuration the machine was installed
-from.

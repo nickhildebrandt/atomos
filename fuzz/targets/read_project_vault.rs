@@ -13,6 +13,11 @@
 //! the vault reads one once it opened it, and as a compartment's name: the
 //! two readers of what a compartment's line holds.
 //!
+//! Each entry's generations are read into one of the three shapes a
+//! rotation passes. Its seeds are a vault of one entry, one anchored, the
+//! first line alone and one whose entries are each in a shape of a
+//! rotation.
+//!
 //! Checksums: none.
 
 use atomos_vault::compartment::{Body, Compartment};

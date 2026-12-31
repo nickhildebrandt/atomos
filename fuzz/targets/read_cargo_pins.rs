@@ -7,6 +7,15 @@
 //! address there, by a SHA-256; every refusal an entry of the lock, said
 //! with no control character.
 //!
+//! The lock comes from whoever writes the project's lock: the project's
+//! authors, and every crate's publisher whose name and version the lock
+//! repeats; for the workspace's, whoever commits to atomos. Its seeds are
+//! the parity project's lock, which the oracle test builds with Cargo
+//! without a network, a lock of every kind of entry Cargo writes, refused
+//! ones among them, the workspace's own lock cut short, which the image
+//! programs' build pins the same way, and one with a crate from a git
+//! repository.
+//!
 //! Verifies: REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10. Technique: fuzz. Oracle:
 //! invariant.
 //!
