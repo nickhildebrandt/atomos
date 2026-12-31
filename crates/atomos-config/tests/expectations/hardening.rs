@@ -2335,11 +2335,7 @@ fn the_ptrace_claims_name_the_desktop_block_that_decided_them_and_break_by_anoth
     let nothing = claims("");
     for id in ["hardening:ptrace", "hardening:kernel/proc_mem"] {
         let origin = &claim(&nothing, id).origin;
-        assert_eq!(
-            (origin.field(), origin.line()),
-            ("hardening", None),
-            "{id}"
-        );
+        assert_eq!((origin.field(), origin.line()), ("hardening", None), "{id}");
     }
     assert_eq!(
         ptrace_claim("").1,
