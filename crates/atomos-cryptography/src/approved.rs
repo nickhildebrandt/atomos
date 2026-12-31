@@ -289,7 +289,8 @@ pub const APPROVED: &[Approved] = &[
         fetched: "GovDocs1's archive of the PDF engine's corpus (`cargo xtask pdf-lab lay`): a \
                   redirect onward to Digital Corpora's own bucket, \
                   digitalcorpora.s3.amazonaws.com, which agrees X25519MLKEM768 and serves the \
-                  bytes",
+                  bytes; owed, until the corpus table fetches GovDocs1 from that bucket itself \
+                  (open-reds row 6bbe0f30b9), and then taken out",
         held: "the SHA-256 digest and the size the PDF engine's corpus table pins for each file \
                of it (crates/atomos-pdf-lab/data/corpus.tsv)",
         measured: Measured {

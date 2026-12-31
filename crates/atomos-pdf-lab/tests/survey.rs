@@ -11,9 +11,7 @@ use std::collections::BTreeSet;
 
 use atomos_pdf_lab::manifest::{Digest, Gate, Manifest};
 use atomos_pdf_lab::store::Store;
-use atomos_pdf_lab::survey::{
-    Error, Hosts, Kept, SEED_MOST_BYTES, SEEDS, survey, survey_keeping, written,
-};
+use atomos_pdf_lab::survey::{Error, Hosts, Kept, SEED_MOST_BYTES, SEEDS, survey, written};
 use atomos_testkit::hosted::{Fault, Hosted};
 
 use common::{corrupted_zip, gzip, scheduler, tar, zip};
@@ -165,7 +163,7 @@ fn every_listing_is_surveyed_and_its_table_reads_back() {
     let host = Hosted::start();
     host_every_listing(&host);
     let tables = Manifest::read_sources(TERMS, &sources(&host)).expect("the sources");
-    let surveyed = survey(&tables, &scheduler(), &hosts(&host)).expect("surveyed");
+    let surveyed = survey(&tables, &scheduler(), &hosts(&host), &Kept::none()).expect("surveyed");
 
     let found: Vec<(&str, &str, Option<&str>)> = surveyed
         .entries
@@ -290,7 +288,7 @@ fn the_seeds_are_as_many_as_chosen_and_the_same_every_time() {
     )
     .expect("the sources");
     let seeds = || -> Vec<String> {
-        survey(&tables, &scheduler(), &hosts(&host))
+        survey(&tables, &scheduler(), &hosts(&host), &Kept::none())
             .expect("surveyed")
             .entries
             .into_iter()
@@ -316,7 +314,7 @@ fn a_survey_takes_over_the_rows_whose_files_the_store_holds() {
     let host = Hosted::start();
     host_every_listing(&host);
     let tables = Manifest::read_sources(TERMS, &sources(&host)).expect("the sources");
-    let former = survey(&tables, &scheduler(), &hosts(&host)).expect("surveyed");
+    let former = survey(&tables, &scheduler(), &hosts(&host), &Kept::none()).expect("surveyed");
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let store = Store::at(directory.path());
     // The files fetched by themselves laid, and the archive's member: a
@@ -342,7 +340,7 @@ fn a_survey_takes_over_the_rows_whose_files_the_store_holds() {
         .expect("hayro's file");
     std::fs::write(store.place(&h3.digest), b"%PDF-H3").expect("damaged");
     let before = host.heard().len();
-    let again = survey_keeping(
+    let again = survey(
         &tables,
         &scheduler(),
         &hosts(&host),
@@ -412,7 +410,7 @@ fn a_source_that_cannot_be_listed_is_said() {
     let refused = |row: String| {
         let tables =
             Manifest::read_sources("open\tyes\t-\tfree to share\n", &row).expect("the sources");
-        survey(&tables, &scheduler(), &hosts(&host)).expect_err("refused")
+        survey(&tables, &scheduler(), &hosts(&host), &Kept::none()).expect_err("refused")
     };
     let elsewhere = refused("s\topen\tv1\thttps://example.org/s\ttree .\tparse\tx\n".to_owned());
     assert!(

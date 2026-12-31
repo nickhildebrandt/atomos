@@ -192,8 +192,8 @@ fn a_device_needs_its_path_and_one_argument_only() {
 }
 
 /// What the compositor says of a card that had not settled when it took
-/// the screen: here, none of the name -- one the kernel never gives
-/// ([`NO_CARD`]), or one it has no device for.
+/// the screen: here, none of the name, one the kernel never gives
+/// ([`NO_CARD`]).
 fn not_settled(card: &str) -> String {
     format!(
         "{}no GPU's card settled at {card} before the screen was taken, only the firmware's \
@@ -238,7 +238,7 @@ fn warned_before(said: &str, card: &str, ended: &str) {
 /// and a number): one that settles on no machine, so that a test of it
 /// does not read the machine's own card -- `/dev/dri/card0` settled on a
 /// build machine with a GPU's card, and no warning was said (build8 and
-/// build18, 2026-12-30).
+/// build18, 2026-12-30); `/dev/dri/card9` is a card of a machine with ten.
 const NO_CARD: &str = "/dev/dri/card-of-no-device";
 
 #[test]
@@ -254,12 +254,12 @@ fn a_device_without_a_system_bus_is_said() {
 fn a_device_that_cannot_be_read_is_said() {
     let bus = system_bus();
     let logind = LogindStandIn::start(&bus, Keeping::default());
-    let (code, said) = said_on(bus.address(), &["--device", "/dev/dri/card9"]);
+    let (code, said) = said_on(bus.address(), &["--device", NO_CARD]);
     assert_eq!(code, Some(1));
     warned_before(
         &said,
-        "/dev/dri/card9",
-        "the device /dev/dri/card9 could not be read: no device of the kernel's has this name",
+        NO_CARD,
+        &format!("the device {NO_CARD} could not be read: no device of the kernel's has this name"),
     );
     // The seat was taken, its input devices offered and refused, before
     // the card, which is no device to ask for.

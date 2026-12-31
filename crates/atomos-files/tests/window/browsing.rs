@@ -48,7 +48,7 @@ use glib::translate::IntoGlib;
 
 use super::{
     AtHome, act, aged, broken_trash, browser_of, compared, drained, enabled, loaded, mended_trash,
-    names, part, pictured_at, said, scratch, select, until, went, window_at, window_in,
+    names, part, pictured_at, said, scratch, select, unoccupied, until, went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -2081,6 +2081,7 @@ fn trash_drawn() {
 /// A drive mounted below the home folder is listed under the places, after
 /// one mounted below `/media`, and chosen there shows its files.
 fn drive_drawn() {
+    unoccupied();
     let home = glib::home_dir();
     let backup = home.join("Backup");
     for folder in ["Documents", "Photos"] {
