@@ -887,6 +887,23 @@ mod tests {
     }
 
     /// Verifies: REQ-PDF-48. Technique: boundary. Oracle:
+    /// specification (each entry of `/W` over every CID a 32-bit number
+    /// names, the later ones taking theirs and leaving it the rest: its
+    /// first and last CID, those inside the later entries' gaps and those
+    /// past them).
+    #[test]
+    fn a_range_of_every_cid_split_by_later_entries_keeps_what_they_leave() {
+        let widths = Array::from_bytes(b"[0 4294967295 500 10 [600 700] 20 30 800 25 40 900]")
+            .map_or_else(Widths::default, |a| read_widths(&a));
+        let drawn = [0, 9, 10, 11, 12, 20, 24, 25, 40, 41, u32::MAX].map(|cid| widths.get(cid));
+        let expected = [
+            500.0, 500.0, 600.0, 700.0, 500.0, 800.0, 800.0, 900.0, 900.0, 500.0, 500.0,
+        ]
+        .map(Some);
+        assert_eq!(drawn, expected);
+    }
+
+    /// Verifies: REQ-PDF-48. Technique: boundary. Oracle:
     /// specification (a later range that begins before an earlier one
     /// takes the CIDs they share and leaves the earlier its end; one that
     /// holds an earlier range whole replaces it).

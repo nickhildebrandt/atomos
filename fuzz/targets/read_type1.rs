@@ -14,7 +14,9 @@
 //! subroutines, hint replacement and encrypted charstrings, and with
 //! `seac` (`crates/atomos-pdf-font/tests/type1_seeds.rs`); beside them
 //! Foxit's Sans (`foxit-sans.pfb`), a bare CFF program named `.pfb`,
-//! which skrifa reads by the same door.
+//! which skrifa reads by the same door; and the programs of the numbers at
+//! 16.16's edge, a `/FontMatrix` and a `/FontBBox` at and past what their
+//! reader holds (`type1-matrix-*.t1`, `type1-box-*.t1`, the same test).
 //!
 //! Dictionary: `fuzz/dict/type1.dict`, the words of a Type 1 program and
 //! PFB's markers, given to AFL with `-x`.

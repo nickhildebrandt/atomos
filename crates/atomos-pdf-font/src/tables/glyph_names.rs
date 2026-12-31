@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `hayro-font`: `hayro-font/src/generated/glyph_names.rs`; the table
-//! generated from the glyph lists is atomos's own.
+//! Follows `hayro-font`: `hayro-font/src/generated/additional_glyph_names.rs`;
+//! the table generated from the glyph lists is atomos's own.
 //!
 //! The glyph list (the Adobe Glyph List, and pdf.js's names beyond it): a
 //! glyph name to the Unicode text it stands for, and a code point back to
