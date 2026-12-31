@@ -95,7 +95,7 @@ pub(crate) fn never_makes_anew_a_device_vault_it_lost(at: &Path) {
     under_their_enforced_profiles("made", &first);
     listed_enforced(port, &root);
     // The project's vault, which the build laid in `at`.
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     assert_eq!(
         first.matches(DEVICE_VAULT_MADE).count(),
         1,
