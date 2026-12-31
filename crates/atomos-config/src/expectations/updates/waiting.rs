@@ -267,7 +267,7 @@ mod tests {
         if first == Clock::NotSet {
             std::fs::write(&unset, "").expect("the clock not set");
         }
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("atomos-time"),
             format!(
                 "#!/bin/sh\necho \"wait $2\" >>{waited}\n[ ! -e {unset} ] || exit 3\nexit 0\n",
@@ -278,7 +278,7 @@ mod tests {
         );
         // The test daemon's mark: what it was asked, and as `mark` says,
         // the clock not set from then, nothing, or the kernel's refusal.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("atomos-testd"),
             format!(
                 "#!/bin/sh\necho \"$*\" >>{waited}\n{}\n",
@@ -326,7 +326,7 @@ mod tests {
                 );
             }
         }
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("systemctl"),
             format!(
                 "#!/bin/sh\ncase \"$1 $2 $3\" in \
@@ -345,7 +345,7 @@ mod tests {
             ),
             0o755,
         );
-        let ran = atomos_testkit::run::pinned("bash")
+        let ran = atomos_testkit_oracles::oracle::pinned("bash")
             .args(["-c", &rooted(at)])
             .env(
                 "PATH",

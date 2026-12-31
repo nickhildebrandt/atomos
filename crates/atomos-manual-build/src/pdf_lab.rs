@@ -359,7 +359,7 @@ mod tests {
     use atomos_pdf_lab::manifest::{Digest, Reach, SEED_CORPUS};
     use atomos_pdf_lab::store::{SAID_EVERY, Store};
     use atomos_pdf_lab::survey::Hosts;
-    use atomos_testkit::hosted::{Fault, Hosted};
+    use atomos_testkit_servers::hosted::{Fault, Hosted};
 
     use super::{Error, Lab, laid, task};
     use crate::PdfLabTask;

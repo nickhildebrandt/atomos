@@ -284,7 +284,11 @@ mod tests {
         std::fs::write(at.join("machines/gw.atomos.yaml"), "").expect("the machine");
         std::fs::write(at.join("machines/tests/readings.csv"), b"the machine's").expect("written");
         std::fs::write(at.join("tests/readings.csv"), b"the project's").expect("written");
-        atomos_testkit::executable::write(at.join("tests/import.sh"), b"#!/bin/sh\n", 0o700);
+        atomos_testkit_programs::executable::write(
+            at.join("tests/import.sh"),
+            b"#!/bin/sh\n",
+            0o700,
+        );
         directory
     }
 

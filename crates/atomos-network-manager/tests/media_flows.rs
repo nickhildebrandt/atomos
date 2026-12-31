@@ -34,9 +34,9 @@ use std::sync::{Arc, Mutex};
 
 use atomos_netlink::conntrack::{Counted, Counters};
 use atomos_network_manager::renewal::activity::{Flow, Sampler, Transport};
-use atomos_testkit::http::{Answer, Asked, Server, Settings};
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::http::{Answer, Asked, Server, Settings};
 
 /// The most sources of RTP a call's flow carries each way: a tone, a
 /// picture, and a repair stream of each (RFC 4588), as a browser bundles

@@ -20,7 +20,7 @@
 //!   `atomos_qemu::reservation`), holds it for as long as the machine lives,
 //!   and waits until the room is there -- `atomos test` the memory of every
 //!   machine of a boot in one request before the first of them starts, the
-//!   harness's `atomos_testkit::qemu::Machine` each machine's as it starts
+//!   harness's `atomos_testkit_machines::qemu::Machine` each machine's as it starts
 //!   it. A test is counted at the larger of its estimate and its machines'
 //!   reservations ([`ledger`]): what its machines are given is the least it
 //!   holds, and its history only ever raises that, never stands in for it.
@@ -154,7 +154,7 @@ pub const CASE: &str = "ATOMOS_ACCEPTANCE_CASE";
 
 /// The variable a test is told the root of Debian's pinned programs in, as
 /// the stage laid them out (`cargo xtask oracles lay`, decision 0077) and
-/// named them to the runner, which `atomos_testkit::oracle::ENVIRONMENT`
+/// named them to the runner, which `atomos_testkit_oracles::oracle::ENVIRONMENT`
 /// reads: handed on to every test where the stage named one (REQ-CI-570).
 pub const ORACLES: &str = "ATOMOS_ORACLES";
 
@@ -164,7 +164,7 @@ pub const ORACLES: &str = "ATOMOS_ORACLES";
 pub const TIER: &str = "ATOMOS_TIER";
 
 /// The variable a test is told its run is measured in, and where, which
-/// the machines' coverage sets for it and `atomos_testkit::measured` reads.
+/// the machines' coverage sets for it and `atomos_testkit_machines::measured` reads.
 pub const MEASUREMENT: &str = "ATOMOS_MEASUREMENT";
 
 /// The variables the stage and the driver place for every test it runs,

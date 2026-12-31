@@ -4,7 +4,7 @@
 //! its answer to `v.info open_fds` through `vgdb` (§7: every parser
 //! boundary): each descriptor's number, kind, what it is open on and the
 //! frames of the stack that opened it, and the head's count held to the
-//! entries, by which `atomos_testkit::retained` judges the descriptors a
+//! entries, by which `atomos_testkit_programs::retained` judges the descriptors a
 //! program keeps of work it repeats.
 //!
 //! The input is the text, as `vgdb` hands it over. Nothing panics. A text
@@ -14,7 +14,7 @@
 //!
 //! Checksums: none.
 
-use atomos_testkit::retained::descriptors::read;
+use atomos_testkit_programs::retained::descriptors::read;
 
 /// One run: read the input as a list of open descriptors, and again as the
 /// same list said around and by another process.

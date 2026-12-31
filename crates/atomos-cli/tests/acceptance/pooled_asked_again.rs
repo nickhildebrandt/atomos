@@ -9,8 +9,8 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::{
     POOLED_CONFIGURATION, Shape, as_root, changed_in_its_project, handed_as, pooled_booted,

@@ -156,7 +156,7 @@ fn the_refusals_written_are_the_errors_the_description_declares_and_read_back() 
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.SearchFeed.varlink");
     // The image's varlinkctl, Debian's pinned (decision 0077).
-    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let pinned = atomos_testkit_oracles::oracle::words("varlinkctl");
     let output = Run::new(&pinned[0])
         .args(&pinned[1..])
         .args(["validate-idl", path.to_str().expect("a path")])

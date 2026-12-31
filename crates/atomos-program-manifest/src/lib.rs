@@ -16,7 +16,7 @@
 //! A leaf but for atomos's one table of its own programs
 //! (`atomos_programs`), itself a leaf, by whose entry a manifest names one
 //! of them ([`ProgramManifest::own`]): the unit writer (`atomos-modules`),
-//! the claims (`atomos-config`) and the test oracles (`atomos-testkit`) all
+//! the claims (`atomos-config`) and the test oracles (`atomos-testkit-oracles`) all
 //! reach it, so that a fact a unit and its claims share is said once, here
 //! ([`facts`], [`Device::directives`], [`AddressFamily`]).
 //!

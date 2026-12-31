@@ -402,7 +402,11 @@ fn set_up(named: &[&str], before: &[&str], gate_host: bool) -> (Vec<String>, Pat
         std::fs::write(state("lanes"), "").expect("the group lanes");
     }
     for command in ROOT_S_COMMANDS {
-        atomos_testkit::executable::write(stand_ins.join(command), stand_in(command), 0o755);
+        atomos_testkit_programs::executable::write(
+            stand_ins.join(command),
+            stand_in(command),
+            0o755,
+        );
     }
     let script = std::fs::canonicalize(HOST_SETUP).expect("the script's path");
     let checkout = script

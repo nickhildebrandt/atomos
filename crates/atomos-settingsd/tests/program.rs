@@ -37,8 +37,8 @@ use atomos_syscall::mount::{MountFlags, MountPropagationFlags};
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::run::Run;
-use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::said_lines;
 
 use common::bus::{self, Bus};
 use common::compositor::{Compositor, Offered};
@@ -53,7 +53,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-settingsd");
 /// line of decision 0068, GNU's refusal with the usage status).
 fn the_program_answers_its_command_line_as_its_tree_says() {
     assert_eq!(
-        atomos_testkit::command_line::unanswered(
+        atomos_testkit_programs::command_line::unanswered(
             std::path::Path::new(PROGRAM),
             &atomos_settingsd::command_line::COMMAND_LINE
         ),

@@ -138,7 +138,7 @@ static ROOT: Command = Command {
 #[cfg(test)]
 mod tests {
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{COMMAND_LINE, EMERGENCY, RESCUE};
     use crate::boot::{AS_A_PROGRAM, CONSOLES_ONTO_THE_SCREEN, IN_THE_ROOT};

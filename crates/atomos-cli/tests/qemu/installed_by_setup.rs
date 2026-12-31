@@ -39,12 +39,12 @@ use std::path::{Path, PathBuf};
 use atomos_config::expectations::reading::LATE;
 use atomos_image::uki::{Payload, Section};
 use atomos_qemu::machine::{self, Bus, Disk, Reboot};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Firmware, Machine, asked, booted_from, card, credential, described_with_a_harness_line, plain,
     serial_number, user_network, workspace,
 };
-use atomos_testkit::secure_boot::ANOTHER;
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::secure_boot::ANOTHER;
 
 use crate::acceptance::atomos_test::{atomos_test_told, shared_with_every_test};
 use crate::acceptance::building::{

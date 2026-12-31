@@ -39,7 +39,7 @@ static ROOT: Command = Command {
 #[cfg(test)]
 mod tests {
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::COMMAND_LINE;
 
@@ -84,7 +84,7 @@ mod tests {
     /// program reads its words).
     #[test]
     fn every_start_line_the_modules_write_is_read_by_the_tree() {
-        let read = atomos_testkit::command_line::unread_shipped(
+        let read = atomos_testkit_programs::command_line::unread_shipped(
             &COMMAND_LINE,
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         );

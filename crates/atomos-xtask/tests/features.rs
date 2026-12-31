@@ -220,7 +220,7 @@ impl Workspace {
     /// `FIXTURE_TREE_REFUSED`.
     fn stand_in_cargo(&self) -> String {
         let cargo = self.root().join("cargo");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             "#!/bin/sh\ncase \"$1\" in\n\
              metadata) printf '%s' \"$FIXTURE_METADATA\" ;;\n\

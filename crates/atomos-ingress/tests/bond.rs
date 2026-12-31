@@ -379,6 +379,6 @@ fn a_bond_s_card_is_found_by_its_socket_outside_the_taking_and_its_network_leave
 /// The invocation `words` are, as the program's tree reads them -- the
 /// words its unit starts it with.
 fn invoked(words: &[String]) -> Invocation {
-    atomos_testkit::command_line::started(&COMMAND_LINE, words)
+    atomos_testkit_programs::command_line::started(&COMMAND_LINE, words)
         .unwrap_or_else(|why| panic!("{why}"))
 }

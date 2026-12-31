@@ -774,7 +774,7 @@ mod tests {
                 let cargo = outside.join("cargo");
                 // Its build says the messages; its run, as cargo runs
                 // what it built, starts the program.
-                atomos_testkit::executable::write(
+                atomos_testkit_programs::executable::write(
                     &cargo,
                     format!(
                         "#!/bin/sh\nif [ \"$1\" = run ]; then exec '{}' --version; fi\n\

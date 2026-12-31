@@ -164,6 +164,42 @@ fn parent_of(stat: &[u8]) -> Option<u32> {
         .ok()
 }
 
+/// `process`, and every process it started, sent `SIGKILL`: a server that
+/// never listened, ended, with what it forked -- and a program past its
+/// bound ([`crate::run`]). Each is stopped as it is found, and the
+/// processes are looked for again until nothing new appears (the stopped
+/// descendants): a child the server forked while one look read would
+/// outlive the test, a process left running, and a stopped process forks
+/// nothing. The test's own process is never signalled, nor a process that
+/// is gone already or a number no process can have. Whether `process` took
+/// it.
+#[must_use]
+pub fn stop(process: u32) -> bool {
+    if process == std::process::id() {
+        return false;
+    }
+    // Listed before any is ended: a child of a process that has ended is
+    // no longer listed as its.
+    let started = stopped_descendants(process);
+    let signalled = |pid: u32| {
+        i32::try_from(pid)
+            .ok()
+            .and_then(Pid::from_raw)
+            .is_some_and(|pid| {
+                atomos_syscall_process::process::kill_process(
+                    pid,
+                    atomos_syscall_process::process::Signal::KILL,
+                )
+                .is_ok()
+            })
+    };
+    let took = signalled(process);
+    for pid in started {
+        signalled(pid);
+    }
+    took
+}
+
 /// Whether `process` has ended within `within`: ended and not yet reaped
 /// -- a zombie -- or gone. The wait blocks until the kernel says so, its
 /// pidfd readable, or until `within` has passed. A process already reaped,

@@ -50,6 +50,8 @@ atomos-error = { workspace = true }
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

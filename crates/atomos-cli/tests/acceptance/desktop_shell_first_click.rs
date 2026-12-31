@@ -19,9 +19,9 @@ use atomos_frametrace::suites::first_presented;
 use atomos_hardware_harness::claims::at_once::Way;
 use atomos_hardware_harness::record::Verdict;
 use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
-use atomos_testkit::qemu::Machine;
-use atomos_testkit::screen::{self, AfterSuper, Picture};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
+use atomos_testkit_machines::screen::{self, AfterSuper, Picture};
 
 use super::super::desktop::{PARKED, SCREEN, every_app_stopped, first_screen_that};
 use super::super::desktop_apps::STARTING;

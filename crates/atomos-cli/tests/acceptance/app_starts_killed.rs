@@ -32,7 +32,7 @@ use atomos_hardware_harness::claims::app_starts::{
     GROUP_PREFIX, INSTANCE_PREFIX, INSTANCES, KPROBE_EVENTS,
 };
 use atomos_hardware_harness::record::Record;
-use atomos_testkit::qemu::Machine;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::desktop::{app_units, as_ada, every_app_stopped, quoted};
 use super::gestures::{PROGRAM, the_harness_put_on};

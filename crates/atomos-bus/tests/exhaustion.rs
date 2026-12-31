@@ -31,8 +31,8 @@ use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use common::bus::{PATIENCE, listening, options};
 
 /// The test's bus's supervisor: each connection judged, and the bus
-/// stopped, as the test's bus of atomos-testkit does ([`Local`]), and each
-/// connection refused as it was accepted handed to the test.
+/// stopped, as the test's bus of atomos-testkit-bus does ([`Local`]), and
+/// each connection refused as it was accepted handed to the test.
 struct Telling<'a> {
     local: Local<'a>,
     refused: mpsc::Sender<Unadmitted>,

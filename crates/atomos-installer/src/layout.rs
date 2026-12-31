@@ -496,7 +496,7 @@ mod tests {
         // what the installer handed it -- the list of the members it drew --
         // read back as a hypervisor shows the disk, in either sector size.
         // A UKI systemd-boot makes an entry of, by its `.osrel`.
-        let uki = atomos_testkit::uki::of_version("20261209t0130z", "the build's");
+        let uki = atomos_testkit_machines::uki::of_version("20261209t0130z", "the build's");
         let list = b"data:1 ... internal\n";
         let beside = [atomos_fat::write::File {
             path: atomos_image::disk::MEMBERS_FILE,

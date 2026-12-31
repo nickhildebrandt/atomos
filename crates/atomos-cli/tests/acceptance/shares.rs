@@ -15,8 +15,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_config::requirements::{Counted, MEASURED, Measured, Peaks, THE_REST};
-use atomos_testkit::qemu::{self, Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{self, Machine, plain};
 
 use super::booted::{every_attack_left_to_its_round, tail};
 

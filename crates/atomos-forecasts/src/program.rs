@@ -660,14 +660,14 @@ mod tests {
     }
 
     /// The variable that makes this test binary a run that connects to a
-    /// socket and hands its connection over (`atomos_testkit::peers`).
+    /// socket and hands its connection over (`atomos_testkit_bus::peers`).
     const HANDING: &str = "ATOMOS_FORECASTS_TEST_HANDING";
 
     /// The run's part: connect as its variable says, hand the connection
     /// over, and end.
     #[test]
     fn a_run_hands_its_connection_over_where_its_variable_says() {
-        atomos_testkit::peers::hand_over_where_asked(HANDING);
+        atomos_testkit_bus::peers::hand_over_where_asked(HANDING);
     }
 
     // Requirement: a connection is counted and answered for the user that
@@ -687,7 +687,7 @@ mod tests {
         let at = atomos_testkit::shallow::directory("forecasts").expect("a directory");
         let path = at.path().join("s");
         let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
-        let (_handed, _) = atomos_testkit::peers::handed_over(
+        let (_handed, _) = atomos_testkit_bus::peers::handed_over(
             (
                 "program::tests::a_run_hands_its_connection_over_where_its_variable_says",
                 HANDING,

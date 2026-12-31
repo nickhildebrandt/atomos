@@ -23,7 +23,7 @@ source = "crates.io"
 version = "0.11.19"
 
 [[test]]
-# Its tests run in a network of their own (atomos_testkit::network_namespace),
+# Its tests run in a network of their own (atomos_testkit_network::network_namespace),
 # which a process enters only while it has one thread.
 harness = false
 name = "network"
@@ -69,6 +69,9 @@ atomos-syscall = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the network of the network target.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `namespaces`, `network_namespace`
+# (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The readers held to any input and the connection held to its model (§7).
 proptest = { workspace = true }
 

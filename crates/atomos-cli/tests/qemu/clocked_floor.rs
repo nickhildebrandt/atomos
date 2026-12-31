@@ -39,10 +39,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_journal::message::time::{CLOCK_FLOOR_HELD, CLOCK_STEPPED, NTS_KEYS_NOT_AGREED};
 use atomos_qemu::machine::{self, Moment};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Said, Workspace, booted_from, card, described, enclosing, workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use super::journal::{JournalEntry, entries_read_by_root};
 use super::said::{each_held, the_time_service_s};

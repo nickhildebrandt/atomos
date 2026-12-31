@@ -23,7 +23,7 @@ use atomos_forecasts::fetch::Fetcher;
 use atomos_forecasts::service::{Clock, Journal, Service};
 use atomos_journal::message::Message;
 use atomos_journal::{Priority, Recorded, Recording, Sending};
-use atomos_testkit::published::{Document, Published};
+use atomos_testkit_servers::published::{Document, Published};
 
 /// Where MET publishes its complete forecasts, on the publisher.
 pub(crate) const PATH: &str = "/weatherapi/locationforecast/2.0/complete";

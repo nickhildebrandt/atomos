@@ -315,7 +315,7 @@ mod tests {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
             let cargo = root.join("cargo");
-            atomos_testkit::executable::write(&cargo, "#!/bin/sh\necho '{}'\n", 0o755);
+            atomos_testkit_programs::executable::write(&cargo, "#!/bin/sh\necho '{}'\n", 0o755);
             let setting = setting(root, &cargo, &[]);
             let (outcome, _) = ran(Job::Manual, &setting);
             assert!(
@@ -354,7 +354,7 @@ mod tests {
             } else {
                 ""
             };
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 root.join("cargo"),
                 format!(
                     "#!/bin/sh\ncase \"$1 $2\" in\n\

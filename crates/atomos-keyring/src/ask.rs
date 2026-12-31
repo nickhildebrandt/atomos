@@ -325,7 +325,7 @@ pub(crate) mod tests {
             use atomos_keyring::command_line::{COMMAND_LINE, Role, role};
             proptest::prop_assume!(!["tpm", "passphrase", "hypervisor"].contains(&way.as_str()));
             let played = |words: &[&str]| {
-                atomos_testkit::command_line::started(&COMMAND_LINE, words)
+                atomos_testkit_programs::command_line::started(&COMMAND_LINE, words)
                     .ok()
                     .and_then(|invocation| role(&invocation))
             };

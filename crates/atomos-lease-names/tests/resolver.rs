@@ -139,7 +139,7 @@ fn script(at: &Path, reload: &Path) -> String {
          r=0; {reload} 2>> \"$at/reload.log\" || r=$?; echo \"reload=$r\"\n{forgotten}\
          echo ready\nread go\n{reloaded}echo ready\nread go\n{released}echo ready\nread go\n\
          kill $unbound\nwait\n",
-        laid = atomos_testkit::oracle::laid_over(),
+        laid = atomos_testkit_oracles::oracle::laid_over(),
         at = at.display(),
         reload = reload.display(),
         start = Timeout::Start.duration().as_secs(),
@@ -207,7 +207,7 @@ fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_o
     leased(&context.kea, &laptop(3600));
     // Unbound's reload as its unit runs it: the program built from this
     // checkout (decision 0313), never its library linked here.
-    let reload = atomos_testkit::workspace::program(
+    let reload = atomos_testkit_programs::workspace::program(
         "atomos-unbound-reload",
         "atomos-unbound-reload",
         Path::new(env!("CARGO_TARGET_TMPDIR")),
@@ -399,7 +399,7 @@ fn a_zone_unbound_reads_beneath_a_local_zone_is_never_answered() {
          {{ echo 'no control socket within {start} s'; exit 1; }}; sleep 0.05; done\n\
          {lan}{reverse}{unanswered}{elsewhere}\
          kill $unbound\nwait\n",
-        laid = atomos_testkit::oracle::laid_over(),
+        laid = atomos_testkit_oracles::oracle::laid_over(),
         at = at.display(),
         start = Timeout::Start.duration().as_secs(),
         lan = ask("lan", "laptop.lan.example", "A"),

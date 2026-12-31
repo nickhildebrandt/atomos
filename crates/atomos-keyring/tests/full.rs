@@ -197,7 +197,7 @@ fn filled(at: &Path) -> std::path::PathBuf {
 /// next start, with room again, makes it.
 fn a_making_on_a_full_pool_makes_nothing_and_the_next_start_with_room_makes_it(at: &Path) {
     use atomos_keyring::device_vault::{Failure, Kept, Refusal};
-    use atomos_testkit::faults::Tree;
+    use atomos_testkit_programs::faults::Tree;
 
     let passphrase = SecretBox::new("a long passphrase".to_owned().into_boxed_str());
     let vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");

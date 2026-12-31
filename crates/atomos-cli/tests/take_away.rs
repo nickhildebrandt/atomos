@@ -14,7 +14,7 @@
 mod common;
 
 /// The words the test harness asks `atomos` with to take a test's directory
-/// away (`atomos_testkit::qemu::TAKEN_AWAY_BY`), read by the real grammar:
+/// away (`atomos_testkit_machines::qemu::TAKEN_AWAY_BY`), read by the real grammar:
 /// the hidden `__sandbox`, a path and `take-away`. The directory is one the
 /// tester cannot remove -- a file in a directory nobody may change -- so it
 /// is gone only where the shipped binary started its warden, in a namespace
@@ -40,7 +40,7 @@ fn the_harness_s_words_take_a_test_s_directory_away() {
             .kind(),
         std::io::ErrorKind::PermissionDenied
     );
-    let [sandbox, take_away] = atomos_testkit::qemu::TAKEN_AWAY_BY;
+    let [sandbox, take_away] = atomos_testkit_machines::qemu::TAKEN_AWAY_BY;
     let path = left.to_str().expect("a path in text");
 
     let unmapped = atomos_testkit::run::Run::new(atomos_testkit::run::SETPRIV)

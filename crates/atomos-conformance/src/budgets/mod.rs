@@ -500,11 +500,33 @@ pub struct Accepted {
 }
 
 /// The instrument of every absolute budget: the one judgement of
-/// `atomos_testkit::budget::Absolute` (§5d rule 45), which holds the code's
+/// `atomos_testkit_programs::budget::Absolute` (§5d rule 45), which holds the code's
 /// cost to a number of processor time on the runs alone on their core. A
 /// row it measures is an absolute budget's, its scope the test that judges
 /// it ([`Tested`]).
-pub const ABSOLUTE: &str = "crates/atomos-testkit/src/budget/mod.rs::judged_where";
+pub const ABSOLUTE: &str = "crates/atomos-testkit-programs/src/budget/mod.rs::judged_where";
+
+/// Whether the instrument `was`, the base's, and `now` are the same code
+/// in the tree `before` the step: equal, or the same function moved with
+/// its file into a crate the step brings in -- no manifest of it in
+/// `before` -- at the same path within the crate, as a crate's modules go
+/// into crates of their own (roadmap M0.655), as C-LISTS-2 carries a row
+/// moved so. Anything else measures by other code.
+fn same_instrument(was: &Instrument, now: &Instrument, before: &Tree) -> bool {
+    let (Instrument::Code(from), Instrument::Code(into)) = (was, now) else {
+        return was == now;
+    };
+    let crates = (
+        crate::domains::in_crate(&from.path),
+        crate::domains::in_crate(&into.path),
+    );
+    from == into
+        || (from.function == into.function
+            && matches!(crates, (Some(from), Some(into))
+                if from.within == into.within
+                    && from.directory != into.directory
+                    && before.file(&format!("{}/Cargo.toml", into.directory)).is_none()))
+}
 
 impl Budget {
     /// Whether the budget is an absolute one: measured by [`ABSOLUTE`].
@@ -1041,10 +1063,19 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
             base, for wall time a measurement record the change brings -- and a gate's row goes \
             only once it is a measurement",
     class: Class::Budget,
-    places: &[LIST, FORMER[0], FORMER[1], MEASUREMENTS, QUESTIONS],
+    // The manifests too: an instrument moved with its file into a crate the
+    // step brings in is the same code (`same_instrument`).
+    places: &[
+        LIST,
+        FORMER[0],
+        FORMER[1],
+        MEASUREMENTS,
+        QUESTIONS,
+        crate::lists::MANIFESTS,
+    ],
     compared: Some(Compared {
         subject: LIST,
-        places: &[LIST, FORMER[0], FORMER[1]],
+        places: &[LIST, FORMER[0], FORMER[1], crate::lists::MANIFESTS],
         present: holds_budgets,
         // The table is read from whatever it holds, a row out of its form
         // as no budget.
@@ -1408,7 +1439,8 @@ fn held_against_base(change: &Change<'_>) -> Vec<Finding> {
             || (budget.gate == was.gate && budget.bound.looser_than(was.bound))
             || (budget.gate != was.gate && was.gate.gates() && budget.gate.gates())
             || (was.gate.gates()
-                && (budget.unit != was.unit || budget.instrument != was.instrument))
+                && (budget.unit != was.unit
+                    || !same_instrument(&was.instrument, &budget.instrument, change.before)))
             || (budget.follows && !was.follows);
         if loosened && let Some(wanting) = justify.wanting(was, budget) {
             let said = format!(
@@ -1948,6 +1980,38 @@ mod tests {
             let moved = followed("<= 10", "ten steps").replacen(from, to, 1);
             assert_eq!(judged(&moved).len(), 1, "{moved}");
         }
+        // Moved with its file into a crate the step brings in, at the same
+        // path within it: the same instrument; into a crate the base has,
+        // or to another path or function, another.
+        let tree = |place: &str, crates: &[&str]| {
+            let mut tree = Tree::new();
+            tree.insert(
+                LIST,
+                table(&followed("<= 10", "ten steps").replacen(
+                    "crates/a/src/lib.rs::measured",
+                    place,
+                    1,
+                )),
+            );
+            for krate in crates {
+                tree.insert(format!("crates/{krate}/Cargo.toml"), "[package]\n");
+            }
+            tree
+        };
+        let base = tree("crates/a/src/lib.rs::measured", &["a"]);
+        let now = |place: &str| held(&base, &tree(place, &["a", "b", "c"])).len();
+        assert_eq!(now("crates/b/src/lib.rs::measured"), 0);
+        for other in [
+            "crates/b/src/other.rs::measured",
+            "crates/b/src/lib.rs::other",
+        ] {
+            assert_eq!(now(other), 1, "{other}");
+        }
+        let both = tree("crates/a/src/lib.rs::measured", &["a", "b"]);
+        assert_eq!(
+            held(&both, &tree("crates/b/src/lib.rs::measured", &["a", "b"])).len(),
+            1
+        );
         // The gate's row gone: retired only once it is a measurement.
         let dropped = judged("");
         assert!(

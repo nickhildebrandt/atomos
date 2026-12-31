@@ -13,7 +13,7 @@
 //! dataset at `/srv` written whole under a name of their own, synced,
 //! renamed over the file and the directory synced, again and again, each
 //! replacement said once it is synced -- the act's own lines, which the cut
-//! falls after ([`atomos_testkit::qemu::Moment`]). The next start imports
+//! falls after ([`atomos_testkit_machines::qemu::Moment`]). The next start imports
 //! the pool without force and every claim holds, and each file is one of
 //! its generations whole, never a mixture or cut short, at least the one
 //! said last before the cut.
@@ -38,8 +38,8 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_testkit::qemu::{Machine, Moment, Said, Step, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Moment, Said, Step, plain};
 
 use super::booted::{every_claim_it_makes_about_itself, tail};
 use super::mirrored::POOL;
@@ -364,7 +364,7 @@ fn cut_as_the_esp_is_written(
     (port, root): (u16, &Path),
     (file, writes): (OnTheEsp, Writes),
     unit: &str,
-) -> atomos_testkit::qemu::Mark {
+) -> atomos_testkit_machines::qemu::Mark {
     let mark = machine.console_mark();
     as_root(
         port,
@@ -391,7 +391,7 @@ fn cut_as_the_esp_is_written(
 
 /// What the start of `machine` after the cut that ended at `end` said, to
 /// its summary.
-fn summarised_after(machine: &Machine, end: atomos_testkit::qemu::Mark) -> Said {
+fn summarised_after(machine: &Machine, end: atomos_testkit_machines::qemu::Mark) -> Said {
     let _ = machine.waiting_for(
         "the summary of its start after the cut",
         Timeout::Boot.duration(),

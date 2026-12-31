@@ -22,10 +22,10 @@ pub(crate) fn testd_words(words: &[impl AsRef<str>]) -> Vec<String> {
 
 /// `starts`, atomos-testd's own words of each, held to this crate's golden
 /// of `place` for the daemon's own tests to read by its tree (REQ-ARG-17,
-/// `atomos_testkit::command_line::held_starts`): this crate links no
+/// `atomos_testkit_programs::command_line::held_starts`): this crate links no
 /// program's library (C-DEPS-3).
 pub(crate) fn held_by_testd(place: &str, starts: &[Vec<String>]) {
-    atomos_testkit::command_line::held_starts(
+    atomos_testkit_programs::command_line::held_starts(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         atomos_programs::TESTD.name,
         place,

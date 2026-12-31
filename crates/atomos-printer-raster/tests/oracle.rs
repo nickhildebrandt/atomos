@@ -29,8 +29,8 @@ mod common;
 
 use atomos_printer_raster::{Encoding, Format, Halftone, Page, SheetBack, Side, Sides, Tone};
 use atomos_syscall_process::random::Seeded;
-use atomos_testkit::printer_raster::Header;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::printer_raster::Header;
 
 /// Every encoding atomos writes.
 const ENCODINGS: [Encoding; 8] = [

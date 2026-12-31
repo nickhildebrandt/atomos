@@ -50,11 +50,11 @@ use atomos_modulekit::instances::Presence;
 use atomos_programs::Program;
 
 /// Where the effect stage builds `program`: beside the release's programs
-/// ([`atomos_testkit::measured::programs`]) for the release profile, and in
+/// ([`atomos_testkit_machines::measured::programs`]) for the release profile, and in
 /// its own profile's directory beside them for another (the compositor's
 /// `release-compositor`, ci/release-flags.sh's `release_desktop`).
 fn where_it_ships(program: &Program) -> PathBuf {
-    let release = atomos_testkit::measured::programs();
+    let release = atomos_testkit_machines::measured::programs();
     match release.parent() {
         Some(target) if program.profile != "release" => {
             target.join(program.profile).join(program.name)
@@ -148,7 +148,7 @@ fn needed(program: &Program) -> Vec<String> {
         path.display(),
         crate::common::released::lay()
     );
-    atomos_testkit::linked::read(&path)
+    atomos_testkit_programs::linked::read(&path)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
         .libraries
 }

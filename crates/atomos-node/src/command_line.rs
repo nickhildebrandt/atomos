@@ -244,7 +244,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_arguments::{Invocation, faults};
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{COMMAND_LINE, Role, role};
     use crate::cluster::Told;

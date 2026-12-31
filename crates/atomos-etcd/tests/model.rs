@@ -6,7 +6,7 @@
 //! [`atomos_etcd::turn`], each look by [`atomos_etcd::turn::looked_once`],
 //! the one step the updater's units wait by, on three voters of one etcd,
 //! two of which two administrators publish to, time in ticks and faults
-//! from [`atomos_testkit::simulation`].
+//! from [`atomos_testkit_simulation`].
 //!
 //! [`tests/turns.rs`](turns.rs) follows every order of the two admissions'
 //! single questions, without time -- finer than this model's tick, whose
@@ -74,7 +74,7 @@
 //! A failure names its seed and the commit; `ATOMOS_SIMULATION_SEED` set
 //! to the seed runs it alone again. The build measured for coverage runs a
 //! drawn share of both on one thread, each rule taken away's first breach
-//! kept among it ([`simulation::explore`]): coverage needs the lines they
+//! kept among it ([`atomos_testkit_simulation::explore`]): coverage needs the lines they
 //! reach, and the plain build explores every case.
 //!
 //! A pause the lease does not outlast -- a server frozen for longer than
@@ -165,8 +165,8 @@ use atomos_etcd::turn::{
     Admission, Admitted, HELD_FOR, Looked, Rejoin, Renewal, Renewed, WITHIN, looked_once,
 };
 use atomos_etcd::{Error, Etcd, Expected, Keys, Then};
-use atomos_testkit::simulation::{
-    self, Clock, Draws, Explored, Failure, Fault, Schedule, Seed, Space, orders,
+use atomos_testkit_simulation::{
+    Clock, Draws, Explored, Failure, Fault, Schedule, Seed, Space, orders,
 };
 
 use common::voters::id;
@@ -1476,7 +1476,7 @@ fn late_start() -> Scenario {
     of(
         vec![Fault {
             kind: Kind::Crash,
-            members: atomos_testkit::simulation::Members::of(&[0]),
+            members: atomos_testkit_simulation::Members::of(&[0]),
             begins: START + 1,
             ends: Some(answers - BOOTING),
         }],
@@ -1486,14 +1486,14 @@ fn late_start() -> Scenario {
 }
 
 /// Explores the scenarios this build runs under `mutant`
-/// ([`simulation::explore`]: every one on every core, or in the build
+/// ([`atomos_testkit_simulation::explore`]: every one on every core, or in the build
 /// measured for coverage a drawn share with each of `kept`, on one thread):
 /// how many ran, of how many, and how many states they followed together;
 /// or the first property broken -- the first in the scenarios' order -- the
 /// scenario's index and the scenario.
 fn explore(mutant: Mutant, kept: &[usize]) -> Result<Explored, (Broken, usize, Scenario)> {
     let scenarios = scenarios();
-    simulation::explore(&scenarios, kept, |scenario| Run::of(mutant, scenario).run())
+    atomos_testkit_simulation::explore(&scenarios, kept, |scenario| Run::of(mutant, scenario).run())
         .map_err(|(index, broken)| (broken, index, scenarios[index].clone()))
 }
 
@@ -1529,11 +1529,11 @@ fn drawn(seed: Seed) -> Scenario {
 }
 
 /// Runs the scenario of each seed of [`SEEDS`] this build runs
-/// ([`simulation::seeds_run`]) under `mutant` -- or the one
+/// ([`atomos_testkit_simulation::seeds_run`]) under `mutant` -- or the one
 /// `ATOMOS_SIMULATION_SEED` names -- on the build's threads: how many seeds
 /// ran, or the first seed whose run broke a property.
 fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
-    simulation::simulate(SEEDS, &[], |seed| {
+    atomos_testkit_simulation::simulate(SEEDS, &[], |seed| {
         let scenario = drawn(seed);
         Run::of(mutant, &scenario)
             .run()
@@ -1549,7 +1549,7 @@ fn simulated(mutant: Mutant) -> Result<usize, Failure<Found>> {
 /// breaks first, and the scenario it breaks it in first, by its index in
 /// the scenarios' order: the case the build measured for coverage keeps
 /// among its share, so that it finds the same first breach
-/// ([`simulation::explore`]).
+/// ([`atomos_testkit_simulation::explore`]).
 const MUTANTS: [(Mutant, u8, usize); 8] = [
     (Mutant::Turnless, 1, 0),
     (Mutant::HalfWritten, 1, 0),
@@ -1571,7 +1571,10 @@ fn the_shipped_turn_keeps_every_property_through_every_fault() {
         )
     });
     assert_eq!(explored.of, EXPLORED, "{explored}");
-    assert_eq!(explored.ran, simulation::explored(EXPLORED, &[]).len());
+    assert_eq!(
+        explored.ran,
+        atomos_testkit_simulation::explored(EXPLORED, &[]).len()
+    );
     assert!(
         explored.counted >= explored.ran,
         "{explored}: {} states",
@@ -1584,10 +1587,10 @@ fn the_shipped_turn_keeps_every_property_through_every_fault() {
 fn the_shipped_turn_keeps_every_property_through_every_drawn_schedule() {
     let ran =
         simulated(Mutant::Shipped).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let seeds = if std::env::var_os(simulation::SEED_VARIABLE).is_some() {
+    let seeds = if std::env::var_os(atomos_testkit_simulation::SEED_VARIABLE).is_some() {
         1
     } else {
-        let run = simulation::seeds_run(SEEDS);
+        let run = atomos_testkit_simulation::seeds_run(SEEDS);
         run.end - run.start
     };
     assert_eq!(ran, usize::try_from(seeds).expect("small"));
@@ -1622,7 +1625,7 @@ fn returned_before_its_stop() -> Scenario {
     of(
         vec![Fault {
             kind: Kind::EtcdDown,
-            members: atomos_testkit::simulation::Members::of(&[0]),
+            members: atomos_testkit_simulation::Members::of(&[0]),
             begins: 3,
             ends: Some(131),
         }],
@@ -1703,7 +1706,7 @@ fn the_turn_outlasts_a_pause_of_its_holder_whose_stop_precedes_the_next_look_aft
             faults: Schedule {
                 faults: vec![Fault {
                     kind: Kind::Freeze,
-                    members: atomos_testkit::simulation::Members::of(&[0]),
+                    members: atomos_testkit_simulation::Members::of(&[0]),
                     begins: START + 1,
                     ends: Some(START + 1 + pause),
                 }],

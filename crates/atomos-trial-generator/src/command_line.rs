@@ -74,7 +74,7 @@ mod tests {
     use std::path::PathBuf;
 
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{COMMAND_LINE, NORMAL};
 
@@ -87,7 +87,7 @@ mod tests {
 
     /// Verifies: REQ-ARG-17. Technique: partition -- the three directories
     /// systemd hands, as the QEMU test's probe
-    /// (`crates/atomos-testkit/tests/qemu/setup_try.rs`) runs it too.
+    /// (`crates/atomos-testkit-machines/tests/qemu/setup_entry.rs`) runs it too.
     /// Oracle: specification (systemd.generator(7): three output
     /// directories, the first the normal one).
     #[test]

@@ -21,9 +21,9 @@ use atomos_dbus::value::Value;
 use atomos_document_store::request::{DOCUMENTS, PATH, STORE};
 use atomos_document_store::service::{INTROSPECTION, NAME, PATIENCE};
 use atomos_namespace::ReverseDomainName;
-use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, command, ended};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 /// The program.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-document-store");

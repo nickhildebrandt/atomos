@@ -842,7 +842,7 @@ mod tests {
     /// and `many` into one of the reference grown by desks, in [`MANY`].
     fn valgrind_of_two(root: &Path, (reference, many): (&str, &str), status: u8) -> PathBuf {
         let path = root.join(format!("valgrind-{status}"));
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &path,
             format!(
                 "#!/bin/sh\n\

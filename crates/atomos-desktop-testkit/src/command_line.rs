@@ -15,7 +15,7 @@
 //!   bus cannot start, once the tree reads the app's words;
 //! - the program itself answering `--version`, `--help` and a word it does
 //!   not know as every program of atomos answers them, before it opens a
-//!   display: `atomos_testkit::command_line::unanswered`, which every
+//!   display: `atomos_testkit_programs::command_line::unanswered`, which every
 //!   program of atomos is held to.
 //!
 //! Each says what breaks a rule, one sentence each, so that a test asserts
@@ -121,7 +121,7 @@ fn start_line(line: &Program, exec: &str) -> Option<String> {
             Err(unfilled) => return Some(atomos_error::said(&unfilled)),
         }
     }
-    atomos_testkit::command_line::started(line, &given)
+    atomos_testkit_programs::command_line::started(line, &given)
         .err()
         .map(|unstarted| atomos_error::said(&unstarted))
 }

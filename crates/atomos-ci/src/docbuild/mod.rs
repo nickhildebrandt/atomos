@@ -479,7 +479,7 @@ struct Step {
 /// The transcripts' step (§8): each transcript of a page outside
 /// `manual/` whose commands read nothing but files, run by
 /// `tests/documented.rs` under the one rule of transcripts
-/// (`atomos_testkit::transcript`, decision 0087).
+/// (`atomos_testkit_programs::transcript`, decision 0087).
 const TRANSCRIPTS: Step = Step {
     what: "the documentation's transcripts",
     nothing: "no transcript was run",
@@ -603,7 +603,7 @@ mod tests {
     /// standard error, and ends with `status`, written by a process of its
     /// own (§5d rule 36).
     pub(super) fn program(path: &Path, output: &str, errors: &str, status: i32) {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             path,
             format!(
                 "#!/bin/sh\ncat <<'END'\n{output}END\ncat >&2 <<'END'\n{errors}END\nexit {status}\n"
@@ -712,7 +712,7 @@ mod tests {
             let directory = tempfile::tempdir().expect("a directory of the test's own");
             let root = directory.path();
             let cargo = root.join("cargo");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &cargo,
                 "#!/bin/sh\necho \"$* $ATOMOS_COMMIT\"\nexit 0\n",
                 0o755,
@@ -850,7 +850,7 @@ mod tests {
             );
             // What the run leaves out, a word a line, after the harness's
             // separator.
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &cargo,
                 "#!/bin/sh\necho \"$*\"\necho 'test result: ok. 1 passed;'\n",
                 0o755,
@@ -887,7 +887,7 @@ mod tests {
             // A cargo that answers only once it is ended: one that ended
             // first would answer before the job's end is seen.
             let cargo = root.join("cargo");
-            atomos_testkit::executable::write(&cargo, "#!/bin/sh\nexec sleep 60\n", 0o755);
+            atomos_testkit_programs::executable::write(&cargo, "#!/bin/sh\nexec sleep 60\n", 0o755);
             let stopped = super::super::Setting {
                 stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
                 ..setting(root, &cargo, &[])

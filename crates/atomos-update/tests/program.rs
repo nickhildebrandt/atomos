@@ -128,7 +128,7 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
     machine.write("sys/block/vda/device/vendor", "0x1af4\n");
     machine.write("sys/block/vda/size", "67108864\n");
     machine.write("sys/block/vda/removable", "0\n");
-    atomos_testkit::disks::plain_queue(machine.root(), "sys/block/vda");
+    atomos_testkit_machines::disks::plain_queue(machine.root(), "sys/block/vda");
     machine.write("sys/class/net/enp0s2/device/vendor", "0x1af4\n");
     machine.write("sys/class/net/enp0s2/type", "1\n");
 }

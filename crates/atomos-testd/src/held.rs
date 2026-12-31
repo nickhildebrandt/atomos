@@ -548,7 +548,7 @@ pub(crate) mod tests {
                 Shown::Failing => "echo 'Failed to connect to bus' >&2; exit 1".to_owned(),
             };
             let systemctl = at.join("systemctl");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &systemctl,
                 format!(
                     "#!/bin/sh\necho \"$*\" >> {calls}\ncase \"$1\" in\n\
@@ -579,7 +579,7 @@ pub(crate) mod tests {
             let journal_file = at.join("journal");
             std::fs::write(&journal_file, journal).expect("its journal");
             let journalctl = at.join("journalctl");
-            atomos_testkit::executable::write(
+            atomos_testkit_programs::executable::write(
                 &journalctl,
                 format!(
                     "#!/bin/sh\necho \"journalctl $*\" >> {calls}\ncase \"$*\" in\n\
@@ -1160,7 +1160,7 @@ pub(crate) mod tests {
         // A manager that reads the drop-in and says no state of the
         // socket that triggers the unit.
         let states = Path::new(&manager.units().runtime).with_file_name("states");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &states,
             format!(
                 "#!/bin/sh\ncase \"$1 $2\" in\n\

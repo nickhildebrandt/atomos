@@ -13,7 +13,7 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{Bus, Disk};
-use atomos_testkit::qemu::{beside, plain, serial_number};
+use atomos_testkit_machines::qemu::{beside, plain, serial_number};
 
 use super::booted::{reported, tail};
 use super::login::logged_in_as;

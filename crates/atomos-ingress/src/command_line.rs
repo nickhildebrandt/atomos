@@ -267,7 +267,7 @@ impl FromArgument for LimitingDhcp {
 mod tests {
     use atomos_arguments::{Command, faults};
     use atomos_ingress_definition::attachment::read;
-    use atomos_testkit::command_line::started;
+    use atomos_testkit_programs::command_line::started;
 
     use super::{
         ASSESS, ATTACH, ATTACH_CARD, ATTACHMENTS, CARD, CARD_ATTACHMENTS, CARDED_PLACE, CLIENTS,
@@ -425,7 +425,7 @@ mod tests {
     /// program reads its words).
     #[test]
     fn every_start_line_the_modules_write_is_read_by_the_tree() {
-        let read = atomos_testkit::command_line::unread_shipped(
+        let read = atomos_testkit_programs::command_line::unread_shipped(
             &COMMAND_LINE,
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         );
@@ -446,7 +446,7 @@ mod tests {
     /// read where it lies. Oracle: specification (the tree).
     #[test]
     fn every_start_another_crate_holds_is_read_by_the_tree() {
-        let held = atomos_testkit::command_line::unread_held(
+        let held = atomos_testkit_programs::command_line::unread_held(
             &COMMAND_LINE,
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
         );

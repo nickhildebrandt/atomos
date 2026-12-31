@@ -21,8 +21,8 @@ use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::FileChange;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Configuration};
 use atomos_update::deadline::Deadline;
 use atomos_update::restart::logind::{
     Error, Kept, LOGIND, Logind, MANAGER, MANAGER_PATH, Ran, Reasons, Restarting, Seat, Woken, run,

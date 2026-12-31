@@ -44,8 +44,10 @@ atomos-json = { workspace = true }
 # The workspace's one fetch scheduler, which fetches x509-limbo's corpus
 # for its oracle.
 atomos-oci = { workspace = true }
-# The `openssl` program as the reference a chain is verified against.
 atomos-testkit = { workspace = true }
+# The `openssl` program as the reference a chain is verified against:
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The one calendar (decision 0107): a time x509-limbo's corpus writes
 # counted to seconds since 1970 by jiff's civil calendar in UTC, never by a
 # count of the test's own or of atomos-pki's.
