@@ -192,7 +192,7 @@ impl World {
     /// The compositor with the app's window and the shell's banner, the
     /// banner made last; the shell holding a pointer.
     fn new() -> Self {
-        let mut display = Display::<Harness>::new().expect("a display");
+        let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
         let harness = Harness::new(&display.handle()).expect("the compositor");
         let app = Client::connected(&mut display);
         let shell = Client::connected(&mut display);

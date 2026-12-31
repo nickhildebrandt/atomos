@@ -18,6 +18,11 @@
 //!   it, the client is ended and the descriptor closed. What is written for
 //!   a client grows to [`bounds::OUTGOING_BYTES`], as libwayland 1.23's
 //!   buffer grows, rather than ending it at 4 KiB.
+//! - **A client's ids are bounded** ([`Display::new`]): its map of objects
+//!   grows to the highest id the client named, which wayland-backend bound
+//!   by nothing short of the server's first id; each side of it holds at
+//!   most the ids the display's owner gives, and past them the client is
+//!   ended with `wl_display.no_memory`.
 //! - **A malformed request ends its client with `wl_display.error`**, at
 //!   the turn that reads it ([`wire`]), as libwayland ends it; nothing is
 //!   waited for that the client never sent.
@@ -41,8 +46,9 @@
 //!
 //! use atomos_wayland_server::Display;
 //!
-//! // A display whose handlers act on a state of `()`, and one client.
-//! let mut display = Display::<()>::new().expect("an epoll instance");
+//! // A display whose handlers act on a state of `()`, each client taking
+//! // at most 64 ids of each side, and one client.
+//! let mut display = Display::<()>::new(64).expect("an epoll instance");
 //! let (ours, theirs) = UnixStream::pair().expect("a socket pair");
 //! let client = display
 //!     .handle()

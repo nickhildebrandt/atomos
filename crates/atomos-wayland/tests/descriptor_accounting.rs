@@ -293,7 +293,7 @@ fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_m
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
     let server = Server::made(&display.handle());
     let mut compositor = Compositor {
         display,
@@ -354,7 +354,7 @@ fn a_client_answered_at_every_turn_that_reads_all_is_passed_without_end() {
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
     let server = Server::made(&display.handle());
     let mut compositor = Compositor {
         display,
@@ -395,7 +395,7 @@ fn a_hoarder_over_several_connections_holds_its_holder_s_bound_and_the_shell_and
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
     let server = Server::made(&display.handle());
     let mut compositor = Compositor {
         display,
@@ -492,7 +492,7 @@ fn a_keyboard_whose_keymap_waits_is_told_nothing_before_it() {
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new().expect("a display");
+    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
     let server = Server::made(&display.handle());
     let mut compositor = Compositor {
         display,
@@ -570,7 +570,7 @@ proptest! {
         let _alone = DESCRIPTORS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let display = Display::<Server>::new().expect("a display");
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
         let server = Server::made(&display.handle());
         let mut compositor = Compositor {
             display,

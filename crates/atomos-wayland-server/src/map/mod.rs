@@ -1,9 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `wayland-backend`: `src/rs/map.rs`; the reserved id is atomos's own.
+//! Follows `wayland-backend`: `src/rs/map.rs`; the reserved id and the bound
+//! on each side's ids are atomos's own.
 //!
 //! A client's objects by their ids: those the client made, from 1, and
 //! those the server made, from [`SERVER_IDS`].
+//!
+//! Each side holds at most the ids its owner -- the compositor -- gives
+//! the display for one client: the client names its ids, and a map of
+//! slots grows to the highest it named, whatever it still holds, so the
+//! bound is on the ids, never on the objects alone. A client's highest id
+//! is the most ids it held at once, freed ones taken again first, as
+//! libwayland's and wayland-rs' clients take them; the server takes its
+//! own first free id. Past the bound, the next id is refused
+//! ([`Untaken::PastBound`]), and the server ends the client with
+//! `wl_display.no_memory`.
 //!
 //! An id a request names for a new object is reserved while the request is
 //! served -- the request's handler makes the object of it, with its data,
@@ -99,10 +110,23 @@ impl<D> std::fmt::Debug for Entry<D> {
     }
 }
 
+/// Why an id was not taken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Untaken {
+    /// 0, an id of the other side, one in use, or one past the next: no
+    /// id the client may take.
+    Unavailable,
+    /// The next id of a side that holds every id the bound gives it.
+    PastBound,
+}
+
 /// A client's objects.
 pub(crate) struct ObjectMap<D: 'static> {
     client: Vec<Option<Entry<D>>>,
     server: Vec<Option<Entry<D>>>,
+    /// The most ids each side may hold: the length neither slot vector
+    /// grows past.
+    ids: usize,
 }
 
 impl<D> std::fmt::Debug for ObjectMap<D> {
@@ -115,11 +139,13 @@ impl<D> std::fmt::Debug for ObjectMap<D> {
 }
 
 impl<D> ObjectMap<D> {
-    /// No object.
-    pub(crate) const fn new() -> Self {
+    /// The client's `display` at id 1 and no other object, each side to
+    /// hold at most `ids` ids, the display's among the client's.
+    pub(crate) fn new(display: Entry<D>, ids: usize) -> Self {
         Self {
-            client: Vec::new(),
+            client: vec![Some(display)],
             server: Vec::new(),
+            ids,
         }
     }
 
@@ -164,15 +190,20 @@ impl<D> ObjectMap<D> {
 
     /// `entry` put at the client's `id`: the next id of its side, or one
     /// freed before. Refused for 0, an id the server's side holds, one in
-    /// use, or one past the next.
-    pub(crate) fn insert_at(&mut self, id: u32, entry: Entry<D>) -> Result<(), Entry<D>> {
+    /// use, or one past the next ([`Untaken::Unavailable`]), and for the
+    /// next where the client's side holds the bound's ids
+    /// ([`Untaken::PastBound`]).
+    pub(crate) fn insert_at(&mut self, id: u32, entry: Entry<D>) -> Result<(), Untaken> {
         if id == 0 || id >= SERVER_IDS {
-            return Err(entry);
+            return Err(Untaken::Unavailable);
         }
         // An index past every slot, where none could hold it, is refused
         // below as one past the next.
         let index = usize::try_from(id - 1).unwrap_or(usize::MAX);
         if index == self.client.len() {
+            if index >= self.ids {
+                return Err(Untaken::PastBound);
+            }
             self.client.push(Some(entry));
             return Ok(());
         }
@@ -181,23 +212,27 @@ impl<D> ObjectMap<D> {
                 *slot = Some(entry);
                 Ok(())
             }
-            _ => Err(entry),
+            _ => Err(Untaken::Unavailable),
         }
     }
 
-    /// `entry` put at the server's first free id, which is returned; none
-    /// where every id of the server's side is taken.
-    pub(crate) fn insert_new(&mut self, entry: Entry<D>) -> Option<u32> {
-        let index = if let Some(index) = self.server.iter().position(Option::is_none) {
-            let slot = self.server.get_mut(index)?;
-            *slot = Some(entry);
-            index
-        } else {
-            self.server.push(Some(entry));
-            self.server.len() - 1
-        };
-        let id = SERVER_IDS.checked_add(u32::try_from(index).ok()?)?;
-        Some(id)
+    /// `entry` put at the server's first free id, which is returned;
+    /// refused where the server's side holds the bound's ids, every one in
+    /// use, or every id its range has.
+    pub(crate) fn insert_new(&mut self, entry: Entry<D>) -> Result<u32, Untaken> {
+        let index = self
+            .server
+            .iter()
+            .position(Option::is_none)
+            .unwrap_or(self.server.len());
+        let id = server_id(index)
+            .filter(|_| index < self.ids)
+            .ok_or(Untaken::PastBound)?;
+        match self.server.get_mut(index) {
+            Some(slot) => *slot = Some(entry),
+            None => self.server.push(Some(entry)),
+        }
+        Ok(id)
     }
 
     /// Every object and reserved id, with its id: the client's, then the
@@ -220,6 +255,11 @@ impl<D> ObjectMap<D> {
     pub(crate) fn len(&self) -> usize {
         self.all().count()
     }
+}
+
+/// The id of the server's slot `index`; none past its range's last id.
+fn server_id(index: usize) -> Option<u32> {
+    SERVER_IDS.checked_add(u32::try_from(index).ok()?)
 }
 
 #[cfg(test)]
