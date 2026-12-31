@@ -40,7 +40,9 @@ use anyhow::{Context as _, Error};
 use atomos_brake::approval::{self, Approval, Named, Refusal, Statement};
 use atomos_brake::decision::Decided;
 use atomos_output::{Output, Summary};
-use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Name, directory_synced, moved, replace,
+};
 use atomos_update::manifest::Declared;
 use atomos_vault::administrator::rights::Right;
 use atomos_vault::administrator::{Administrator, Admitted, Day, PrivateKey, PublicKey};
@@ -784,7 +786,7 @@ fn published(directory: &Path) -> Result<(), Error> {
         Name::path(&at),
         Existing::Replaced,
     )
-    .and_then(|()| std::fs::File::open(directory)?.sync_all())
+    .and_then(|()| directory_synced(Name::path(directory)))
     .with_context(|| format!("putting {} in place", at.display()))
 }
 

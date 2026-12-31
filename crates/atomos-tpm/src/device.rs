@@ -43,6 +43,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::Tpm;
 use atomos_secret::SecretBox;
+use atomos_syscall_process::replacement::{Name, directory_synced};
 use atomos_vault::administrator::PublicKey;
 use atomos_vault::{Escrow, SOURCE, UnlockKey, Vault};
 
@@ -297,14 +298,15 @@ fn kept_beside(seal: &Path, escrow: Option<&str>, master: &str) -> Result<(), st
 }
 
 /// The file at `place` taken away, where it is there, and its directory
-/// synced. No file is there where nothing is, where its directory is none,
-/// or where a directory is in its place, which no reader takes for one.
+/// synced by the one directory sync (CONTRIBUTING.md §5d rule 52). No file
+/// is there where nothing is, where its directory is none, or where a
+/// directory is in its place, which no reader takes for one.
 fn removed(place: &Path) -> Result<(), std::io::Error> {
     use std::io::ErrorKind::{IsADirectory, NotADirectory, NotFound};
     match std::fs::remove_file(place) {
         Ok(()) => {
             let directory = place.parent().unwrap_or(Path::new("."));
-            std::fs::File::open(directory)?.sync_all()
+            directory_synced(Name::path(directory))
         }
         Err(why) if matches!(why.kind(), NotFound | NotADirectory | IsADirectory) => Ok(()),
         Err(why) => Err(why),

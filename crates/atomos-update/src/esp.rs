@@ -33,7 +33,10 @@ use std::path::{Path, PathBuf};
 use atomos_image::disk;
 use atomos_init::esp::boot_count::{self, Count};
 use atomos_init::esp::trial::{self, Trial};
-use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved_durably};
+use atomos_syscall_process::kept::Directory;
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Name, directory_synced, moved_durably,
+};
 
 use crate::manifest::Held;
 use crate::prefix::{self, Begun, Prefix};
@@ -49,6 +52,12 @@ pub(crate) const REFUSED_IN: &str = atomos_init::esp::DIRECTORY;
 
 /// How many of them are kept: the newest.
 const REFUSED_KEPT: usize = 16;
+
+/// The name of `file`, a note's path on the ESP, in atomos's own directory
+/// ([`REFUSED_IN`]), which its kept place's handle reaches it by.
+fn named(file: &str) -> &std::ffi::OsStr {
+    Path::new(file).file_name().unwrap_or_default()
+}
 
 /// Where the beginning of a system a push cut short is noted on the ESP
 /// ([`crate::prefix`]): which slot holds it, the system it begins, and what
@@ -418,9 +427,7 @@ impl Esp {
     /// [`Error::Io`].
     pub fn settled(&self) -> Result<(), Error> {
         let directory = self.images();
-        std::fs::File::open(&directory)
-            .and_then(|opened| opened.sync_all())
-            .map_err(io("syncing", &directory))
+        directory_synced(Name::path(&directory)).map_err(io("syncing", &directory))
     }
 
     /// Whether the UKI of `version` has boots counted on it: a version on
@@ -583,10 +590,24 @@ impl Esp {
     /// The versions [`Self::refuse`] noted.
     fn refused(&self) -> Result<Vec<String>, Error> {
         let path = self.at.join(REFUSED);
-        match std::fs::read_to_string(&path) {
-            Ok(text) => Ok(text.lines().map(str::to_owned).collect()),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(source) => Err(io("reading", &path)(source)),
+        let Some(bytes) = self.note(REFUSED)? else {
+            return Ok(Vec::new());
+        };
+        let text = String::from_utf8(bytes).map_err(|source| {
+            io("reading", &path)(std::io::Error::new(std::io::ErrorKind::InvalidData, source))
+        })?;
+        Ok(text.lines().map(str::to_owned).collect())
+    }
+
+    /// What the note `file` on the ESP, in atomos's own directory, holds,
+    /// read through that kept place's handle: none where it is not there,
+    /// or the directory is not.
+    fn note(&self, file: &str) -> Result<Option<Vec<u8>>, Error> {
+        let read = Directory::on_esp(&self.at).and_then(|kept| kept.read(named(file)));
+        match read {
+            Ok(bytes) => Ok(Some(bytes)),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(source) => Err(io("reading", &self.at.join(file))(source)),
         }
     }
 
@@ -615,12 +636,7 @@ impl Esp {
     ///
     /// [`Error::Io`] where the note is there and cannot be read.
     pub fn prefix(&self) -> Result<Option<Result<Prefix, prefix::Unread>>, Error> {
-        let path = self.at.join(PREFIX);
-        match std::fs::read(&path) {
-            Ok(bytes) => Ok(Some(Prefix::read(&bytes))),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(source) => Err(io("reading", &path)(source)),
-        }
+        Ok(self.note(PREFIX)?.map(|bytes| Prefix::read(&bytes)))
     }
 
     /// `prefix` noted, written whole and synced, the directory with it: what
@@ -632,8 +648,7 @@ impl Esp {
     ///
     /// [`Error::Io`].
     pub fn keep_prefix(&self, prefix: &Prefix) -> Result<(), Error> {
-        self.noted(PREFIX, &prefix.text())?;
-        self.directory_settled()
+        self.noted(PREFIX, &prefix.text())
     }
 
     /// The note of a system's beginning taken away, where there is one, and
@@ -644,21 +659,21 @@ impl Esp {
     ///
     /// [`Error::Io`].
     pub fn forget_prefix(&self) -> Result<(), Error> {
-        let path = self.at.join(PREFIX);
-        match std::fs::remove_file(&path) {
-            Ok(()) => self.directory_settled(),
+        let removed = Directory::on_esp(&self.at).and_then(|kept| kept.removed(named(PREFIX)));
+        match removed {
+            Ok(()) => Ok(()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-            Err(source) => Err(io("taking away", &path)(source)),
+            Err(source) => Err(io("taking away", &self.at.join(PREFIX))(source)),
         }
     }
 
-    /// `EFI/ATOMOS/` synced: what was put in it or taken from it is on the
-    /// disk.
-    fn directory_settled(&self) -> Result<(), Error> {
+    /// atomos's own directory on this ESP ([`REFUSED_IN`]), as its kept
+    /// place's handle, made where it is not there yet.
+    fn kept(&self) -> Result<Directory, Error> {
         let directory = self.at.join(REFUSED_IN);
-        std::fs::File::open(&directory)
-            .and_then(|opened| opened.sync_all())
-            .map_err(io("syncing", &directory))
+        std::fs::create_dir_all(&directory)
+            .and_then(|()| Directory::on_esp(&self.at))
+            .map_err(io("opening", &directory))
     }
 
     /// The brake's ledger held for one writer's pass alone, until what this
@@ -679,12 +694,11 @@ impl Esp {
     /// # Errors
     ///
     /// [`Error::Io`] where the directory cannot be made, opened or locked.
-    pub fn locked(&self) -> Result<atomos_syscall_process::locked::Locked, Error> {
-        let directory = self.at.join(REFUSED_IN);
-        std::fs::create_dir_all(&directory)
-            .and_then(|()| std::fs::File::open(&directory))
-            .and_then(atomos_syscall_process::locked::Locked::exclusive)
-            .map_err(io("locking the brake's ledger in", &directory))
+    pub fn locked(&self) -> Result<atomos_syscall_process::kept::Held, Error> {
+        self.kept()?.exclusive().map_err(io(
+            "locking the brake's ledger in",
+            &self.at.join(REFUSED_IN),
+        ))
     }
 
     /// `text` written whole at `file` under the ESP over what is there, by
@@ -695,20 +709,14 @@ impl Esp {
     /// as a FAT volume writes every replacement, and with the mode the
     /// volume's mount gives every file, as FAT keeps none of its own.
     fn noted(&self, file: &str, text: &str) -> Result<(), Error> {
-        let path = self.at.join(file);
-        std::fs::create_dir_all(self.at.join(REFUSED_IN))
-            .map_err(io("making the directory of", &path))?;
-        Replacement::beside_with_prefix(
-            &path,
-            Attributes::masked(0o600),
-            Existing::Replaced,
-            atomos_init::esp::STAGING_PREFIX,
-        )
-        .and_then(|replacement| {
-            replacement.file().write_all(text.as_bytes())?;
-            replacement.commit()
-        })
-        .map_err(io("writing", &path))
+        self.kept()?
+            .replace(
+                named(file),
+                (Attributes::masked(0o600), Existing::Replaced),
+                atomos_init::esp::STAGING_PREFIX,
+                |content| content.write_all(text.as_bytes()),
+            )
+            .map_err(io("writing", &self.at.join(file)))
     }
 
     /// `reader`'s bytes written to [`Self::staged`] for `version`, held to
@@ -1604,6 +1612,17 @@ mod tests {
             "the oldest go"
         );
         assert!(esp.failed("20261229t0000z").expect("asked"));
+        // A list that is no text is said, and nothing written over it.
+        let garbled = Esp::at(&directory.path().join("garbled"));
+        std::fs::create_dir_all(directory.path().join("garbled").join(super::REFUSED_IN))
+            .expect("made");
+        std::fs::write(
+            directory.path().join("garbled").join(super::REFUSED),
+            [0xff, b'\n'],
+        )
+        .expect("written");
+        assert!(garbled.failed("20261213t1200z").is_err());
+        assert!(garbled.refuse("20261213t1200z").is_err());
         // A list that does not read is said, and nothing written over it.
         let blocked = Esp::at(&directory.path().join("blocked"));
         std::fs::create_dir_all(directory.path().join("blocked").join(super::REFUSED))

@@ -24,13 +24,12 @@
 //! write of one file is one rename, and needs no journal.
 
 use std::ffi::OsString;
-use std::fs::File;
 use std::io::Write as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall_process::locked::Locked;
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::{Existing, Name, directory_synced, moved};
 
 use super::Error;
 use super::journal::{self, Journal, PREFIX, Recorded};
@@ -179,7 +178,8 @@ impl Disk for System {
     }
 
     fn sync(&self, path: &Path) -> Result<(), std::io::Error> {
-        File::open(path)?.sync_all()
+        // The one directory sync (CONTRIBUTING.md §5d rule 52).
+        directory_synced(Name::path(path))
     }
 }
 

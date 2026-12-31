@@ -45,7 +45,7 @@ use std::path::Path;
 use atomos_init::esp::{self, boot_count};
 use atomos_init::slot::{self, CountedFile};
 use atomos_journal::Priority;
-use atomos_syscall_process::replacement::{Existing, Name, moved_durably};
+use atomos_syscall_process::replacement::{Existing, Name, directory_synced, moved_durably};
 
 use crate::machine_id::{self, Modules};
 
@@ -237,7 +237,8 @@ fn given_back(root: &Path, variable: Option<&[u8]>) -> Result<Given, Error> {
 }
 
 /// The file `name` in `directory` renamed to `back`, and the directory
-/// synced; nothing renamed where `back` is there already.
+/// synced by the one directory sync (CONTRIBUTING.md §5d rule 52); nothing
+/// renamed where `back` is there already.
 fn renamed(directory: &Path, name: &str, back: &str) -> Result<(), Error> {
     let (from, to) = (directory.join(name), directory.join(back));
     let failed = |what, path: &Path| {
@@ -256,9 +257,7 @@ fn renamed(directory: &Path, name: &str, back: &str) -> Result<(), Error> {
         }
         Err(error) => return Err(failed("renaming", &from)(error)),
     }
-    std::fs::File::open(directory)
-        .and_then(|opened| opened.sync_all())
-        .map_err(failed("syncing", directory))
+    directory_synced(Name::path(directory)).map_err(failed("syncing", directory))
 }
 
 #[cfg(test)]
