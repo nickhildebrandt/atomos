@@ -493,7 +493,7 @@ impl LimitedCompositor {
                 .try_clone_to_owned()
                 .expect("the test's control"),
         );
-        let display = Display::<Server>::new().expect("a display");
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
         let server = Server::made(&display.handle());
         let clients = Clients::new().expect("the deadline's thread");
         let event_loop = EventLoop::<Turn>::new().expect("an event loop");

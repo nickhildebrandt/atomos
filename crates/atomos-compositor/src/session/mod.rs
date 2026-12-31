@@ -516,7 +516,7 @@ impl<S: Screen> Session<S> {
         seat: Option<Seat>,
         machine: Machine,
     ) -> Result<Self, Error> {
-        let display = Display::<Desktop>::new()?;
+        let display = Display::<Desktop>::new(atomos_wayland::quota::IDS)?;
         let readbacks = Readbacks::new(screen.renderer())?;
         let shown = screen.heads();
         let (heads, outputs, untold) = laid_out(&shown);

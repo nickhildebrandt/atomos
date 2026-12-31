@@ -15,6 +15,8 @@
 //! The clients speak the wire by hand: a hostile client is one no library
 //! would let a program be, and what it sends is what the test says.
 
+#[path = "clients/globals.rs"]
+mod globals;
 #[path = "clients/stalling.rs"]
 mod stalling;
 #[path = "clients/ticking.rs"]
@@ -43,11 +45,8 @@ use atomos_wayland::quota;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_compositor::{self, WlCompositor};
-use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
-    self, WlDataDeviceManager,
-};
-use atomos_wayland_protocols::wayland::server::wl_data_source::{self, WlDataSource};
-use atomos_wayland_protocols::wayland::server::wl_output::{self, WlOutput};
+use atomos_wayland_protocols::wayland::server::wl_data_device_manager::WlDataDeviceManager;
+use atomos_wayland_protocols::wayland::server::wl_output::WlOutput;
 use atomos_wayland_protocols::wayland::server::wl_region::{self, WlRegion};
 use atomos_wayland_server::bounds::INCOMING_BYTES;
 use atomos_wayland_server::protocol::{Argument, Message};
@@ -274,106 +273,6 @@ impl Dispatch<WlRegion, ()> for Hostile {
     }
 }
 
-impl GlobalDispatch<WlOutput, ()> for Hostile {
-    fn bind(
-        state: &mut Self,
-        handle: &DisplayHandle,
-        _: &Client,
-        resource: New<WlOutput>,
-        (): &(),
-        init: &mut DataInit<'_, Self>,
-    ) -> Taken {
-        let (output, taken) = init.init(resource, ());
-        state.outputs.push((handle.clone(), output));
-        taken
-    }
-}
-
-impl Dispatch<WlOutput, ()> for Hostile {
-    fn request(
-        state: &mut Self,
-        _: &Client,
-        _: &WlOutput,
-        _: wl_output::Request,
-        (): &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        state.release.fail("a handler", &state.outputs);
-    }
-}
-
-impl GlobalDispatch<WlDataDeviceManager, ()> for Hostile {
-    fn bind(
-        _: &mut Self,
-        _: &DisplayHandle,
-        _: &Client,
-        resource: New<WlDataDeviceManager>,
-        (): &(),
-        init: &mut DataInit<'_, Self>,
-    ) -> Taken {
-        init.init(resource, ()).1
-    }
-}
-
-impl Dispatch<WlDataDeviceManager, ()> for Hostile {
-    fn request(
-        _: &mut Self,
-        _: &Client,
-        _: &WlDataDeviceManager,
-        request: wl_data_device_manager::Request,
-        (): &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        match request {
-            wl_data_device_manager::Request::Release => {}
-        }
-    }
-}
-
-impl Make<WlDataDeviceManager, ()> for Hostile {
-    fn make(
-        _: &mut Self,
-        _: &Client,
-        _: &WlDataDeviceManager,
-        making: wl_data_device_manager::Making,
-        (): &(),
-        _: &DisplayHandle,
-        init: &mut DataInit<'_, Self>,
-    ) -> Taken {
-        match making {
-            wl_data_device_manager::Making::CreateDataSource { id } => init.init(id, ()).1,
-            other @ wl_data_device_manager::Making::GetDataDevice { .. } => {
-                panic!("the tests' clients never ask {other:?}")
-            }
-        }
-    }
-}
-
-impl Dispatch<WlDataSource, ()> for Hostile {
-    fn request(
-        state: &mut Self,
-        _: &Client,
-        source: &WlDataSource,
-        request: wl_data_source::Request,
-        (): &(),
-        _: &DisplayHandle,
-        _: &mut DataInit<'_, Self>,
-    ) {
-        match request {
-            wl_data_source::Request::Offer { .. } => state.offered += 1,
-            // Every mask refused, as a handler refuses what the protocol
-            // forbids.
-            wl_data_source::Request::SetActions { .. } => source.post_error(
-                wl_data_source::Error::InvalidActionMask,
-                "the actions are refused",
-            ),
-            wl_data_source::Request::Destroy => {}
-        }
-    }
-}
-
 /// The globals' names, as the backend numbers them from 1 in the order
 /// they are made.
 const COMPOSITOR: u32 = 1;
@@ -481,7 +380,7 @@ impl Served {
     /// The display, its clients' time judged on `machine` and read on
     /// `processor`.
     fn counted(state: Hostile, machine: Machine, processor: impl ProcessorClock + 'static) -> Self {
-        let display = Display::<Hostile>::new().expect("a display");
+        let display = Display::<Hostile>::new(atomos_wayland::quota::IDS).expect("a display");
         let handle = display.handle();
         let _compositor = handle.create_global::<Hostile, WlCompositor, ()>(6, ());
         let _output = handle.create_global::<Hostile, WlOutput, ()>(4, ());
@@ -2440,6 +2339,85 @@ fn a_client_may_hold_its_bound_of_objects_and_not_one_more() {
     );
     // Its regions went with it, each destroyed.
     assert_eq!(served.state.destroyed, quota::OBJECTS - 2);
+    assert_eq!(served.clients.len(), 1);
+    assert!(still_served(&mut served, &mut well, NEXT));
+}
+
+/// What the client's socket holds, read without a wait and kept in `into`.
+fn drained(client: &mut UnixStream, into: &mut Vec<u8>) {
+    client.set_nonblocking(true).expect("not waiting");
+    let mut buffer = vec![0_u8; 65_536];
+    while let Ok(read @ 1..) = client.read(&mut buffer) {
+        into.extend_from_slice(&buffer[..read]);
+    }
+    client.set_nonblocking(false).expect("waiting");
+}
+
+/// Verifies: R22.33. Technique: boundary -- archreview-r168's probe: a
+/// client that names a fresh id at each `wl_display.sync`, each callback
+/// destroyed by the compositor once done, so that it holds nothing but its
+/// display, to the bound's last id and one past it. Oracle: specification
+/// -- every id up to [`quota::IDS`] is answered, the next ends the client
+/// with `wl_display.no_memory` in words that name the bound, said as the
+/// client's line; it is read no more, so nothing it names takes the
+/// compositor's memory further; and its neighbour is served on
+/// (archreview-r168-2).
+#[test]
+fn a_client_naming_ever_new_ids_is_ended_past_its_bound_of_ids_and_its_neighbour_served() {
+    // Its time is counted on the test's clock, which none of its requests
+    // moves ([`written`]): the bound of ids alone ends it.
+    let mut served = Served::charged(Hostile::default(), Served::no_machine());
+    let mut well = served.connect();
+    let mut hostile = served.connect();
+    let last = u32::try_from(quota::IDS).expect("ids");
+    let mut told = Vec::new();
+    // In batches, each read before the next: a client that reads none of
+    // its answers is ended for its backlog instead.
+    let syncs: Vec<Vec<u8>> = (NEXT..=last).map(wire::sync).collect();
+    for batch in syncs.chunks(2048) {
+        written(&mut served, &mut hostile, batch).expect("read");
+        drained(&mut hostile, &mut told);
+    }
+    // What the last turn could not send yet.
+    served.turn().expect("a turn");
+    drained(&mut hostile, &mut told);
+    assert_eq!(served.clients.take_dropped(), []);
+    let events = wire::events(&told);
+    assert_eq!(wire::error(&events), None);
+    let answered: Vec<u32> = events
+        .iter()
+        .filter(|event| event.object != 1 && event.opcode == 0)
+        .map(|event| event.object)
+        .collect();
+    assert_eq!(answered, (NEXT..=last).collect::<Vec<u32>>());
+    // One past the bound.
+    hostile.write_all(&wire::sync(last + 1)).expect("written");
+    let dropped = served.until_dropped();
+    let words = format!(
+        "wl_display#1.sync: new id {} is past the ids one client may take",
+        last + 1
+    );
+    assert_eq!(
+        dropped,
+        [Dropped::Refused {
+            pid: Some(i32::try_from(std::process::id()).expect("a pid")),
+            interface: "wl_display".to_owned(),
+            code: 2,
+            message: words.clone(),
+        }]
+    );
+    let said = dropped[0].to_string();
+    assert!(
+        said.ends_with(&format!(
+            "was disconnected for a protocol error: wl_display.no_memory (2); it was told {words:?}"
+        )),
+        "{said}"
+    );
+    assert_eq!(error(&mut hostile), Some((2, words)));
+    // Read no more: what it writes is refused.
+    served.turn().expect("a turn");
+    let refused = hostile.write(&wire::sync(last + 2)).expect_err("refused");
+    assert_eq!(refused.kind(), ErrorKind::BrokenPipe);
     assert_eq!(served.clients.len(), 1);
     assert!(still_served(&mut served, &mut well, NEXT));
 }
