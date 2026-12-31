@@ -9,7 +9,11 @@
 grant may carry a count of devices and an expiry);
 [0418](0418-every-act-on-its-actor-s-permission-alone.md), 2026-12-27 (no
 co-signer, no four eyes; an unlock a full administrator's act, as Q-486 as
-amended says)
+amended says);
+Q-491 (2026-12-16: a project lives in atomos's own project store, not in
+Git; this record's sentence on mail addresses in a Git history pointed
+there, and to the admission register, on 2026-12-31 by the block of
+decision 0445)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
@@ -274,6 +278,20 @@ Where each enforcement point reads the list is drawn in the manual's
 - The mail address is personal data in a Git history (GDPR Art. 17): a
   removed administrator's address stays in earlier commits. A functional
   address (`helpdesk@`) is the remedy for a person who must not be named.
+  *Amended 2026-12-31* (Q-491, the owner, voice, 2026-12-16; [decision
+  0445](0445-one-privacy-concept-every-kind-of-data-about-a-person-declared-once.md)
+  §1 item 7): a project lives in atomos's own project store, not in Git,
+  and the administrator list's grants, scopes, suspensions and removals are
+  signed acts of the admission register (decision 0379; Q-491 as amended
+  2026-12-25). A removed administrator's name and mail are kept three years
+  after the end of the year of removal and then erased, `Admin #n` staying
+  (Q-482). So that they can be erased, an act of the admission register
+  names an administrator by number and key alone, and the name and mail lie
+  in one erasable place beside the register, bound to the number (the
+  coordinator's ruling of 2026-12-31 03:25; roadmap M18.64, a condition of
+  1.0, which carries REQ-IDENTITY-106). Until it is built, the name and mail
+  stay where they were written. A functional address stays the remedy for
+  a person who must not be named.
 - Supersedes the research design's roles, delays and quorum memory; amends
   Q-392 (Identity shows the list, revokes on disable, never grants) and
   decision 0057 (who signs is an owner, no longer every administrator).
