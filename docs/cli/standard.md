@@ -324,7 +324,7 @@ test holds `atomos`'s verbs to the rows that name `atomos`.
 | `unlock` | yes | End a `lock` | `lock` | `thaw`, `resume` | `atomos` | -- |
 | `revoke` | yes | Withdraw a thing's admission: refused everywhere until `lift` | `lift` | `ban`, `block` | `atomos` | -- |
 | `lift` | yes | End a `revoke`, the admission standing again | `revoke` | `unban`, `reinstate` | `atomos` | -- |
-| `wipe` | yes | Order a locked machine to destroy what it holds | -- | `erase`, `shred` | `atomos` | -- |
+| `wipe` | yes | Log the order to wipe a locked machine, which the register then holds as to be wiped | -- | `erase`, `shred` | `atomos` | -- |
 
 The verbs the app commands brought (decision 0409, 2026-12-28), each
 argued against the rows above: `read` is the one verb for taking data out
@@ -452,7 +452,7 @@ generated from the API (M6.19) one mechanical step.
 | `backup` | A machine's backups on its hub | Q-501 |
 | `coverage` | How much of the surface a project declares its own tests reach (`reach` in its place in the ruled tree) | decision 0277 §9 |
 | `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
-| `device` | A machine's standing in the admission register: admitted, locked, revoked, wiped | decision 0379 item 15 (roadmap M18.8) |
+| `device` | A machine's standing in the admission register: admitted, locked, revoked, to be wiped | decision 0379 item 15 (roadmap M18.8) |
 | `doc` | The project's release document | Q-318, R-69 (the owner kept `atomos doc`); decision 0314 |
 | `protection` | Each machine's protection matrix: which layer holds each flow | Q-494 (roadmap M5.69); the coordinator's ruling of 2026-12-27 on train O's move onto R |
 | `ledger` | The project ledger: the project's acts, each verified where it stands | Q-491, decision 0349 (research `project-store.md` §6.14) |

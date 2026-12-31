@@ -44,11 +44,13 @@ use crate::schema::networks::{Fixed, Isolation, Network, Role, Served};
 /// DHCP is deliberately absent from the cross-network half: it is not routed
 /// at all, by anybody, so "reachable from another network" is not a state it
 /// can be in and a claim about it would be noise.
-const CORE_SERVICES: &[(&str, u16, Served)] =
-    &[("resolver", 53, Served::Dns), ("ntp", 123, Served::Ntp)];
+const CORE_SERVICES: &[(&str, u16, Served)] = &[
+    ("resolver", crate::schema::dns::CLEAR_PORT, Served::Dns),
+    ("ntp", crate::schema::time::NTP, Served::Ntp),
+];
 
-/// DHCP's server port.
-const DHCP: u16 = 67;
+/// DHCP's server port, the one the firewall opens it on.
+const DHCP: u16 = crate::openings::DHCP_PORT;
 
 /// One claim per ordered pair, plus the ports and rates and the standing
 /// promises.
@@ -617,7 +619,7 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
             check: Check::Unspoofed {
                 network: name.clone(),
                 forged: forged.name.value.clone(),
-                port: Port::tcp(53),
+                port: Port::tcp(crate::schema::dns::CLEAR_PORT),
             },
         });
     }

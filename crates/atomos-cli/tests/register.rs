@@ -3,13 +3,13 @@
 //! `atomos device` from the outside (decision 0379 item 15): the admission
 //! register of a project without a plane, written by its one
 //! administrator's command line in `atomos.project.register` -- founded by
-//! the first act, a machine admitted, locked, wiped, unlocked, revoked and
-//! lifted, an infrastructure machine locked only by its name, an act
-//! rehearsed writing nothing, an act refused making nothing, a project with
-//! a plane refused, the administrator list's acts judged by the register
-//! -- its rule and its velocity brake -- before the project's file is
-//! written, a second person's grant judged by the register's rule and
-//! logged (D-20261227-1526-31, D-20261228-0305-4), the recovery key
+//! the first act, a machine admitted, locked, ordered wiped, unlocked,
+//! revoked and lifted, an infrastructure machine locked only by its name,
+//! an act rehearsed writing nothing, an act refused making nothing, a
+//! project with a plane refused, the administrator list's acts judged by
+//! the register -- its rule and its velocity brake -- before the project's
+//! file is written, a second person's grant judged by the register's rule
+//! and logged (D-20261227-1526-31, D-20261228-0305-4), the recovery key
 //! named by the register at its founding and at every replacement, an act
 //! kept pending finished or discarded by the next command, and the register
 //! following a renewed key in one act -- a renewal it missed finished by the
@@ -180,7 +180,7 @@ fn standing_of(at: &Path, machine: &str) -> Standing {
 }
 
 #[test]
-fn a_machine_is_admitted_locked_wiped_revoked_and_lifted_by_the_one_administrator() {
+fn a_machine_is_admitted_locked_ordered_wiped_revoked_and_lifted_by_the_one_administrator() {
     let at = administered_project("standings", "");
 
     // Nothing to act on before it is admitted.
@@ -232,13 +232,13 @@ fn a_machine_is_admitted_locked_wiped_revoked_and_lifted_by_the_one_administrato
     // Each act in the standing it applies to, and refused in another.
     let (ok, said) = decided(&at, "wipe", "laptop");
     assert!(!ok && said.contains("is admitted"), "{said}");
-    for (verb, now) in [("lock", Standing::Locked), ("wipe", Standing::Wiped)] {
+    for (verb, now) in [("lock", Standing::Locked), ("wipe", Standing::WipeOrdered)] {
         let (ok, said) = decided(&at, verb, "laptop");
         assert!(ok && said.contains(now.word()), "{said}");
         assert_eq!(standing_of(&at, "laptop"), now);
     }
     let (ok, said) = decided(&at, "unlock", "laptop");
-    assert!(!ok && said.contains("is wiped"), "{said}");
+    assert!(!ok && said.contains("is to be wiped"), "{said}");
     for (verb, now) in [
         ("revoke", Standing::Revoked),
         ("lift", Standing::Admitted),
@@ -1312,7 +1312,7 @@ fn lost(said: &str, what: &str) -> bool {
 /// Verifies: D-20261225-0413-3, 0379. Technique: state-transition. Oracle:
 /// specification.
 ///
-/// A machine locked, wiped or revoked, and the register's directory taken
+/// A machine locked, to be wiped or revoked, and the register's directory taken
 /// away: every act refused with exit 1 -- the one that would end its
 /// standing, its rehearsal, an admission -- saying the register lost, and
 /// nothing begun in its place; put back whole: the machine stands as the
@@ -1323,12 +1323,12 @@ fn a_register_taken_away_refuses_every_act_until_it_is_put_back_as_it_left_its_m
         (&["lock"][..], Standing::Locked, &["unlock"][..]),
         (
             &["lock", "wipe"][..],
-            Standing::Wiped,
+            Standing::WipeOrdered,
             &["revoke", "lift"][..],
         ),
         (&["revoke"][..], Standing::Revoked, &["lift"][..]),
     ] {
-        let at = administered_project(&format!("lost-{}", standing.word()), "");
+        let at = administered_project(&format!("lost-{}", standing.word().replace(' ', "-")), "");
         let (ok, said) = admit_machine(&at, "laptop", "endpoint");
         assert!(ok, "{said}");
         for verb in decided_first {
@@ -1598,8 +1598,8 @@ fn the_device_manual_says_a_lost_register_refuses_every_push_and_act_and_the_way
         "Every push, to any machine, and every act of the register, its rehearsal too, is \
          refused with exit 1 until the directory is put back whole from the newest copy the \
          project keeps, its version control or another copy of it",
-        "a machine the register locked, wiped or revoked stays so, and no command begins a new \
-         register in its place",
+        "a machine the register holds as locked, to be wiped or revoked stays so, and no \
+         command begins a new register in its place",
     ] {
         assert!(said.contains(part), "{said}");
     }

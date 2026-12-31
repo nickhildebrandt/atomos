@@ -59,11 +59,13 @@ We keep you informed at every step until the advisory is published.
 atomos is a rolling release: the newest version is the one supported
 version. There are no fixed releases, no long-term version and no support
 period per version. A weakness is mended in the next version, which is
-published as every update is, and a machine is mended by updating to it;
-an older version receives no fix of its own. Machines take updates
-automatically by default. Until 1.0 the newest version is the newest
-commit of the branch `develop`, carried to `main`, and an image built
-from an older commit is built again from it.
+published as every update is, and a machine is mended by updating to it:
+its administrators build its image with the newest `atomos` and publish
+it to the machine (`atomos publish`), or write it to the installer stick
+of a machine that takes no push. An older version receives no fix of its
+own. Until 1.0 the newest version is the newest commit of the branch
+`develop`, carried to `main`, and an image built from an older commit is
+built again from it.
 
 How far behind the newest version a machine is, and since when, is read
 from its own version beside the newest one:

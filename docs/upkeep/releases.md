@@ -13,8 +13,8 @@ D-20261227-1936-4): the newest version is the one version. There are no
 fixed releases, no long-term version and no support period per version.
 Every version, a fix or a large change, is signed by itself once every
 test and analysis is green (D-20261223-0229), a security fix is an
-ordinary update (D-20261222-2237), and machines take updates
-automatically by default (Q-620).
+ordinary update (D-20261222-2237), and a project's machines are mended by
+the version their administrators publish.
 
 ## Trigger
 
@@ -89,15 +89,15 @@ automatically by default (Q-620).
 A rolling release makes no fix for an older version: the fix is in the
 newest, and the way to it is the update.
 
-- **A host's `atomos`** on a person's computer updates itself over HTTPS
-  from the web space, automatically by default (D-20261224-0130-3); one
+- **A host's `atomos`** on a person's computer is updated by installing
+  the newer release as [the releases page](../releases.md) shows; one
   that stays behind keeps working with what it has and gets no fix until
   it updates.
 - **A project's machines** take a new version from their administrators,
   who build it with the newer `atomos` and publish it (`atomos publish`),
-  automatically for security fixes by default (Q-620). A machine that is
-  not updated runs on with its version, and each update's manifest it is
-  handed is held to its own validity.
+  or write it to the installer stick of a machine that takes no push.
+  A machine that is not updated runs on with its version, and each
+  update's manifest it is handed is held to its own validity.
 - **From 1.0**, a version and the one before work together (Q-583), so a
   machine one version behind updates directly; one further behind passes
   through the release a minimum path names, such as the one that installs
@@ -129,7 +129,9 @@ newest, and the way to it is the update.
 3. atomos's own advisory is published with it (the block releasepublish);
    a report under embargo is published at its end ([the security
    policy](../../SECURITY.md)).
-4. Machines take it automatically (Q-620).
+4. A project's machines take it when their administrators build their
+   images with it and publish them (`atomos publish`), or write them to
+   the installer stick of a machine that takes no push.
 
 ## Checks after
 

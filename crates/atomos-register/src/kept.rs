@@ -285,7 +285,7 @@ fn weighed(register: &Register, signed: &Signed) -> Weighed {
     let act = &signed.act;
     let held = register.subject(&act.about);
     let restricted =
-        held.is_some_and(|held| matches!(held.standing, Standing::Locked | Standing::Wiped));
+        held.is_some_and(|held| matches!(held.standing, Standing::Locked | Standing::WipeOrdered));
     Weighed {
         class: brake::class_of(&act.kind, act.subject),
         weight: u64::from(!(act.kind == Kind::Revoke && restricted)),

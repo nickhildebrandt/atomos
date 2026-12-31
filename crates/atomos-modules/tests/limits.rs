@@ -6,7 +6,9 @@
 //! A limit is part of what an opening is (`atomos_config::openings::Limit`,
 //! no `Option`), decided by what the opening is for. Held here: the
 //! firewall writes each opening's limit as the opening carries it; the
-//! manual's table is the table the firewall writes from; and the flood
+//! manual's table of limits and the firewall's page's table of declared
+//! ports are the table the firewall writes from; every opening is made on
+//! a port its kind lists; and the flood
 //! oracle -- the image's own ruleset loaded where the router is, between
 //! network namespaces of the test's own -- drops one source flooding an
 //! opening above its ceiling while a second source is answered in full,
@@ -16,7 +18,8 @@ mod common;
 
 use atomos_config::ipv6;
 use atomos_config::openings::{
-    Counting, ECHO, Limit, Of, Opening, Source, kinds, openings, table_markdown,
+    Counting, ECHO, Limit, Of, Opening, Ports, Source, declared_markdown, kinds, openings,
+    table_markdown,
 };
 use atomos_config::schema::firewall::Protocol;
 
@@ -90,25 +93,53 @@ fn built_gateway() -> (atomos_config::schema::Config, String) {
     (built.config, written)
 }
 
+/// The page `page`, named from this crate's directory, with the table that
+/// first follows its line `after` -- from its first row to the blank line
+/// that ends it -- made anew as `table`, and held as the page's golden.
+fn table_held(page: &str, after: &str, table: &str) {
+    let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(page);
+    let said = std::fs::read_to_string(&page).expect("the page");
+    let line = said
+        .find(after)
+        .expect("the page holds the line its table follows");
+    let start = said[line..]
+        .find("\n| ")
+        .map(|row| line + row + 1)
+        .expect("a table follows the line");
+    let end = said[start..]
+        .find("\n\n")
+        .map_or(said.len(), |blank| start + blank + 1);
+    let made = format!("{}{table}{}", &said[..start], &said[end..]);
+    atomos_testkit::golden::held(&page, made);
+}
+
 #[test]
 fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
     // Verifies: STD-SEC-53
     // Class: C.
     // §12: "what a good value is belongs in the documentation of the service
     // it protects". Technique: golden comparison (oracle: `openings::table`,
-    // the firewall's own source of every number).
-    let page = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../manual/src/concepts/rate-limits-and-floods.md");
-    let said = std::fs::read_to_string(&page).expect("the manual's page on rate limits");
-    let header = "| Service | Counted per | Ceiling per source | Why this number |\n";
-    let start = said
-        .find(header)
-        .expect("the page holds the table of limits");
-    let end = said[start..]
-        .find("\n\n")
-        .map_or(said.len(), |blank| start + blank + 1);
-    let made = format!("{}{}{}", &said[..start], table_markdown(), &said[end..]);
-    atomos_testkit::golden::held(&page, made);
+    // the firewall's own source of every number and port).
+    table_held(
+        "../../manual/src/concepts/rate-limits-and-floods.md",
+        "## A ceiling per client",
+        &table_markdown(),
+    );
+}
+
+#[test]
+fn the_firewall_s_declared_ports_are_the_list_the_ruleset_is_written_from() {
+    // Verifies: REQ-MODULE-7
+    // Class: C.
+    // The module's page's "Declared ports": every service an image can open,
+    // with its ports, said once. Technique: golden comparison (oracle:
+    // `openings::table`, the one list the ruleset and the scans are made
+    // from).
+    table_held(
+        "../../docs/modules/firewall.md",
+        "## Declared ports",
+        &declared_markdown(),
+    );
 }
 
 #[test]
@@ -154,6 +185,133 @@ fn every_opening_s_rule_carries_the_limit_the_opening_does() {
         ECHO.nft()
     );
     assert!(written.contains(&echo), "{echo}:\n{written}");
+}
+
+/// Every configuration the properties over openings walk: the router, the
+/// gateway, the gateway with its access's port written, and a router at one
+/// end of a link between sites.
+fn walked_configurations() -> Vec<atomos_config::schema::Config> {
+    let written = TUNNELLED.replace(
+        "wireguard:\n      peers:",
+        "wireguard:\n      port: 51900\n      peers:",
+    );
+    vec![
+        built_router().0,
+        built_gateway().0,
+        common::on(&written, GATEWAY),
+        common::linked_router(),
+    ]
+}
+
+/// The ports `config` writes for an opening `of` over `protocol` whose port
+/// the configuration chooses, read from its own field: an access's `port`
+/// or `WireGuard`'s own, a link's, a service's `speaks`. None for a kind
+/// whose ports atomos fixes.
+fn written_ports(config: &atomos_config::schema::Config, of: &Of, protocol: Protocol) -> Vec<u16> {
+    match of {
+        Of::WireGuard(network) => config
+            .wireguard
+            .iter()
+            .filter(|access| access.network.value == *network)
+            .map(atomos_config::schema::wireguard::WireGuard::port_or_default)
+            .collect(),
+        Of::Link(name) => config
+            .links
+            .iter()
+            .filter(|link| link.name == *name)
+            .map(|link| link.port)
+            .collect(),
+        Of::Service(name) => config
+            .services
+            .iter()
+            .filter(|service| service.name.value == *name)
+            .flat_map(|service| service.ports().map(|(port, _)| port).collect::<Vec<_>>())
+            .filter(|port| port.protocol == protocol)
+            .map(|port| port.number)
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn every_opening_is_made_on_a_port_its_kind_lists_or_its_configuration_writes() {
+    // Verifies: REQ-FIREWALL-15
+    // Class: P.
+    // One list of ports, which the ruleset, the scans and the tables read.
+    // Technique: property over every opening of four configurations, an
+    // access's port unwritten and written, a link's and a service's (oracle:
+    // `Of::ports` for a port atomos fixes, with what answers there; the
+    // configuration's own field for one it chooses).
+    let mut chosen = Vec::new();
+    for config in walked_configurations() {
+        for opening in openings(&config) {
+            match opening.of().ports(opening.protocol()) {
+                Ports::Fixed(fixed) => assert!(
+                    fixed.iter().any(|(port, what)| {
+                        *port == opening.port() && opening.because().starts_with(what)
+                    }),
+                    "{opening:?} is none of {fixed:?}"
+                ),
+                Ports::Written { .. } => {
+                    let written = written_ports(&config, opening.of(), opening.protocol());
+                    assert!(
+                        written.contains(&opening.port()),
+                        "{opening:?} is none of {written:?}"
+                    );
+                    chosen.push((opening.of().named(opening.protocol()), opening.port()));
+                }
+            }
+        }
+    }
+    // Each way of choosing a port was walked: WireGuard's own and one
+    // written, a link's, a service's over each protocol.
+    for walked in [
+        ("WireGuard access", 51_820),
+        ("WireGuard access", 51_900),
+        ("An operator's service over TCP", 8080),
+        ("An operator's service over UDP", 8081),
+    ] {
+        assert!(chosen.contains(&walked), "{walked:?}: {chosen:?}");
+    }
+    assert!(
+        chosen
+            .iter()
+            .any(|(named, _)| *named == "WireGuard link between sites"),
+        "{chosen:?}"
+    );
+}
+
+#[test]
+fn every_opening_is_made_where_its_kind_says_it_is_reached_from() {
+    // Verifies: REQ-MODULE-7
+    // Class: P.
+    // The tables' "From" is where `openings` makes each opening. Technique:
+    // property over every opening of four configurations (oracle: the field
+    // each opening is asked for at, its origin -- a network's role, or a
+    // `reachable_from` -- which its kind's `reached_from` names).
+    let mut fields = std::collections::BTreeSet::new();
+    for config in walked_configurations() {
+        for opening in openings(&config) {
+            let field = opening.origin().field.as_str();
+            let named = match field {
+                "networks.role" => "`provider`",
+                "ssh.reachable_from" | "updates.reachable_from" | "services.reachable_from" => {
+                    field
+                }
+                _ => continue,
+            };
+            let from = opening.of().reached_from();
+            assert!(from.contains(named), "{opening:?}: {from}");
+            fields.insert(field.to_owned());
+        }
+    }
+    for field in [
+        "networks.role",
+        "ssh.reachable_from",
+        "services.reachable_from",
+    ] {
+        assert!(fields.contains(field), "{field}: {fields:?}");
+    }
 }
 
 #[test]
