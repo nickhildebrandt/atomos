@@ -668,16 +668,16 @@ Waiting, each its own block:
    `atomos-login`, the getty that follows the login screen's failure, the
    boot to the login screen (the greeter's units, account and PAM service
    are built, item 3), the polkit rule and polkit itself with its
-   hardening drop-in, `desktop:` for more than one person, and the QEMU
-   cases (a wrong password, the wait, the session starting as the right
-   person only); the console's and polkit's stacks handed to `verify`; a
-   password stack that refuses every program setting a password, so that a
-   password is changed through the daemon alone; and, as this wiring's
-   acceptance, the QEMU claims that a weak password is refused at the
-   console and in the greeter alike and that their count is one (M6.29),
-   and the greeter-mode QEMU case carried on to the session handed over
-   (`crates/atomos-cli/tests/qemu/greeter.rs`, which stops at the login
-   connection answered; roadmap M22.366, 2026-12-26).
+   hardening drop-in, and the QEMU cases (a wrong password, the wait, the
+   session starting as the right person only); the console's and polkit's
+   stacks handed to `verify`; a password stack that refuses every program
+   setting a password, so that a password is changed through the daemon
+   alone; and, as this wiring's acceptance, the QEMU claims that a weak
+   password is refused at the console and in the greeter alike and that
+   their count is one (M6.29), and the greeter-mode QEMU case carried on to
+   the session handed over (`crates/atomos-cli/tests/qemu/greeter.rs`,
+   which stops at the login connection answered; roadmap M22.366,
+   2026-12-26).
 2. **The greeter**: the program is built (2026-12-22, `atomos-greeter`
    and its model; [its port](ports/greeter.md)) on the login client,
    `atomos-login-client` -- the connection, the prompt and its password
@@ -748,3 +748,15 @@ Waiting, each its own block:
    is not the daemon's: it is `atomos-realtime`'s, a program of its own
    that holds `CAP_SYS_NICE` (decision 0253, M22.150), so that this daemon
    keeps no capability and `ProtectProc=invisible`.
+
+None of the blocks above lifts the refusal of a second person at one seat
+(REQ-LOGIN-175, 2026-12-30): it is a condition on several blocks, not a
+block of its own. `desktop:` for more than one person stays refused,
+whatever of the above has landed, until the walls between persons stand --
+the lock that refuses logind's `Unlock` and locks before a switch asked by
+a key (REQ-LOGIN-73 and REQ-LOGIN-181, M22.109; the compositor's lock role
+is granted to no unit yet), no device kept by a session at the back
+(REQ-LOGIN-171, M22.775 and the rows it names), the person's bus their own
+(REQ-LOGIN-172, M22.378), their network profiles changed on their own
+requests alone (REQ-LOGIN-173, M21.31) and the lock before a switch of
+person (REQ-LOGIN-174, M22.777).

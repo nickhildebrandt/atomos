@@ -1152,7 +1152,9 @@ once. A service's account is refused there, as is a name `users` does not
 declare, and so is a session for nobody: a machine whose screen is for
 nobody writes no `desktop` (Q-465: what a configuration has decides what a
 machine is, never a label). Until the login screen exists (roadmap M22.17)
-the session opens at boot for its **one** person, and a second is refused.
+the session opens at boot for its **one** person; a second is refused until
+the walls between persons stand (REQ-LOGIN-175), which the login screen
+alone does not build.
 
 Everything else follows from the block and is not written ([the desktop
 module](../modules/desktop.md)):

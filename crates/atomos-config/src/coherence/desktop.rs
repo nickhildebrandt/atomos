@@ -19,13 +19,20 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     for named in &desktop.value.users {
         it_is_for_a_person(path, config, named)?;
     }
-    it_is_for_one_person_until_the_login_screen(path, desktop)
+    it_is_for_one_person_until_the_walls_between_persons_stand(path, desktop)
 }
 
-/// The session opens at boot for the machine's one person, with nothing
-/// asked: there is no login screen yet (roadmap M22.16, M22.17), and without
-/// one nothing says which of two people the machine's screen is for.
-fn it_is_for_one_person_until_the_login_screen(
+/// A desktop session is for one person while any wall between two persons
+/// at one seat is not built (REQ-LOGIN-175): the lock that refuses logind's
+/// `Unlock` (REQ-LOGIN-73) and locks before a switch asked by a key
+/// (REQ-LOGIN-181), no device held or opened by a person whose session is
+/// at the back (REQ-LOGIN-171), the person's bus admitting that person and
+/// their own services alone (REQ-LOGIN-172), a person's network profiles
+/// changed on their own requests alone (REQ-LOGIN-173), and the lock before
+/// the seat is switched away otherwise (REQ-LOGIN-174). A login screen
+/// (roadmap M22.17) lifts nothing by itself: with a second person every
+/// missing wall would open at once.
+fn it_is_for_one_person_until_the_walls_between_persons_stand(
     path: &str,
     desktop: &Spanned<Desktop>,
 ) -> Result<(), Error> {
@@ -34,7 +41,8 @@ fn it_is_for_one_person_until_the_login_screen(
     };
     Err(Contradiction {
         path: path.to_owned(),
-        problem: "a desktop session for more than one person, which has no login screen yet"
+        problem: "a desktop session for more than one person, before the walls between persons \
+                  stand"
             .to_owned(),
         primary: Anchor {
             file: None,
@@ -43,8 +51,10 @@ fn it_is_for_one_person_until_the_login_screen(
             note: "a second person: the session opens at boot, for one".to_owned(),
         },
         related: Vec::new(),
-        remedy: "name the one person the machine's screen is for; the login screen, which \
-                 lets each of several people log in, is roadmap M22.17"
+        remedy: "name the one person the machine's screen is for; a second person is admitted \
+                 once the walls between persons stand -- the lock, no device kept by a session \
+                 at the back, the person's bus and network profiles their own, the lock before \
+                 a switch (REQ-LOGIN-175)"
             .to_owned(),
     }
     .at())
