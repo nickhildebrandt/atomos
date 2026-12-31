@@ -9,11 +9,14 @@ use super::expect_unreadable;
 use crate::common::projects::alone;
 use crate::common::refusals::expect_invalid;
 
+/// A kiosk that shows the page at `url`, written as YAML writes it, run as
+/// a service account.
+fn showing(url: &str) -> String {
+    format!("users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: {url}\n")
+}
+
 #[test]
 fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
-    let kiosk = |url: &str| {
-        format!("users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: {url}\n")
-    };
     for url in [
         "https://intranet.example.com/lobby",
         "http://10.0.2.2:8080/page.html?screen=1#top",
@@ -22,7 +25,8 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         "'https://intranet.example.com:/lobby'",
         "'http://[fd00::2]:8080/lobby'",
     ] {
-        alone(&kiosk(url)).unwrap_or_else(|error| panic!("{url}: {}", atomos_error::said(&error)));
+        alone(&showing(url))
+            .unwrap_or_else(|error| panic!("{url}: {}", atomos_error::said(&error)));
     }
     for (url, why) in [
         ("file:///srv/page.html", "not an http or https address"),
@@ -37,9 +41,113 @@ fn a_kiosk_shows_an_absolute_web_address_written_as_one() {
         ("'https://example.com/\"x\"'", "is not a character"),
         ("'https://[fd00::2/lobby'", "no closing `]`"),
     ] {
-        let invalid = expect_invalid(&kiosk(url));
+        let invalid = expect_invalid(&showing(url));
         assert_eq!(invalid.field, "kiosk.url");
         assert!(invalid.problem.contains(why), "{url}: {}", invalid.problem);
+    }
+}
+
+/// Technique: partition over the user information an address can hold --
+/// a user name, a user name and a password, a password alone, an `@` with
+/// nothing before it, one the reader refuses -- against addresses with
+/// none, a port, a query and a fragment among them. Oracle: specification,
+/// RFC 3986 section 3.2.1 and D-20261224-1424-2: every one is an error at
+/// the address's line, its user name and password said by what they are,
+/// never by a character of them.
+#[test]
+fn a_kiosk_s_address_holds_no_user_name_or_password() {
+    for url in ["https://h/", "'https://h:8443/x?y#z'"] {
+        alone(&showing(url))
+            .unwrap_or_else(|error| panic!("{url}: {}", atomos_error::said(&error)));
+    }
+    let written = "a user name or a password in the address";
+    let nothing = "an `@` before the host, where a user name or a password would stand";
+    for (url, problem, found) in [
+        (
+            "https://olaf@h/",
+            written,
+            "a user name before its host (not shown)",
+        ),
+        // An empty password is none.
+        (
+            "'https://olaf:@h/'",
+            written,
+            "a user name before its host (not shown)",
+        ),
+        (
+            "'https://olaf:Wq7xZ@h/'",
+            written,
+            "a user name and a password before its host (not shown)",
+        ),
+        (
+            "'https://:Wq7xZ@h/'",
+            written,
+            "a password before its host (not shown)",
+        ),
+        (
+            "https://@h/",
+            nothing,
+            "an `@` and no user name or password before it",
+        ),
+        (
+            "'https://:@h/'",
+            nothing,
+            "an `@` and no user name or password before it",
+        ),
+        // What the reader refuses in it -- a byte, an escape -- is said as
+        // a user name or a password all the same.
+        (
+            "'https://olaf:Wq7 xZ@h/'",
+            written,
+            "a user name or a password before its host (not shown)",
+        ),
+        // A password holding an `@`: the user information ends at the
+        // last one, as a browser ends it.
+        (
+            "'https://olaf:Wq7@xZ@h/'",
+            written,
+            "a user name or a password before its host (not shown)",
+        ),
+        (
+            "'https://olaf:Wq7xZ%zz@h/'",
+            written,
+            "a user name or a password before its host (not shown)",
+        ),
+        // A port 0 the reader takes and the check refuses after it: the
+        // user information is said first.
+        (
+            "'https://olaf:Wq7xZ@h:0/'",
+            written,
+            "a user name and a password before its host (not shown)",
+        ),
+    ] {
+        let source = showing(url);
+        let invalid = expect_invalid(&source);
+        let line = source
+            .lines()
+            .position(|line| line.starts_with("  url:"))
+            .expect("the address's line");
+        assert_eq!(
+            (
+                invalid.field.as_str(),
+                usize::try_from(invalid.location.line).expect("a line")
+            ),
+            ("kiosk.url", line + 1),
+            "{url}"
+        );
+        assert_eq!(invalid.problem, problem, "{url}");
+        assert_eq!(invalid.found, format!("an address with {found}"), "{url}");
+        assert!(
+            invalid
+                .remedy
+                .contains("until the vault can name a page's credentials"),
+            "{url}: {}",
+            invalid.remedy
+        );
+        let said = atomos_error::said(&Error::Invalid(Box::new(invalid)));
+        for secret in ["olaf", "Wq7"] {
+            assert!(!said.contains(secret), "{url}: {said}");
+        }
     }
 }
 
@@ -136,10 +244,11 @@ fn a_kiosk_allows_and_denies_addresses_and_runs_a_command_as_written() {
             "kiosk.deny",
             "a query or a fragment",
         ),
+        // Judged as the page's own address is.
         (
             "  url: https://a.example.com\n  deny: ['https://ada@a.example.com']\n",
             "kiosk.deny",
-            "who logs in",
+            "a user name or a password in the address",
         ),
         (
             "  url: https://a.example.com\n  allow: [cdn.example.com]\n",
