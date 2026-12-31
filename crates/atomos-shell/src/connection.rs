@@ -641,10 +641,19 @@ impl Dispatch<AtomosDesktopShellV1, ()> for Heard {
                 Event::WindowClosed { window }
             }
             atomos_desktop_shell_v1::Event::Focus { window } => Event::Focus { window },
-            atomos_desktop_shell_v1::Event::Overview { shown } => Event::Overview { shown },
-            atomos_desktop_shell_v1::Event::Workspaces { count, active } => {
-                Event::Workspaces { count, active }
-            }
+            atomos_desktop_shell_v1::Event::Overview { shown, progress } => Event::Overview {
+                shown,
+                progress: in_256ths(progress),
+            },
+            atomos_desktop_shell_v1::Event::Workspaces {
+                count,
+                active,
+                position,
+            } => Event::Workspaces {
+                count,
+                active,
+                position: in_256ths(position),
+            },
             atomos_desktop_shell_v1::Event::Switcher { windows, chosen } => {
                 Event::Switcher { windows, chosen }
             }
@@ -700,13 +709,26 @@ fn dropped(app_id: &str, error: InteriorNul, journal: &mut dyn Journal) {
     );
 }
 
+/// A fixed-point number as the wire carried it, in 256ths: exact, as the
+/// protocol's code reads it as its 32-bit integer over 256.
+fn in_256ths(value: f64) -> i32 {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a number the wire carried in 32 bits as 256ths, given back"
+    )]
+    let raw = (value * 256.0).round() as i32;
+    raw
+}
+
 /// Two groups' changes as one.
 const fn merged(one: Changes, other: Changes) -> Changes {
     Changes {
         windows: one.windows || other.windows,
         workspaces: one.workspaces || other.workspaces,
+        position: one.position || other.position,
         focus: one.focus || other.focus,
         overview: one.overview || other.overview,
+        progress: one.progress || other.progress,
         switcher: one.switcher || other.switcher,
         close_dialog: one.close_dialog || other.close_dialog,
         captions: one.captions || other.captions,
@@ -726,7 +748,15 @@ mod tests {
     use wayland_client::backend::WaylandError;
     use wayland_client::{Connection, Proxy as _};
 
-    use super::{Error, Picture, dropped, settled};
+    use super::{Error, Picture, dropped, in_256ths, settled};
+
+    #[test]
+    fn a_fixed_point_number_is_given_back_in_256ths_exactly() {
+        // As the wire carries it: its 32-bit integer over 256.
+        for raw in [0, 1, 128, 384, -256, i32::MAX, i32::MIN] {
+            assert_eq!(in_256ths(f64::from(raw) / 256.0), raw);
+        }
+    }
 
     #[test]
     fn a_picture_says_its_sizes_and_not_its_pixels() {

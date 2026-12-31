@@ -202,6 +202,8 @@ pub fn acts_in_the_session(asked: &[&str]) -> bool {
             | "touchpad-latency"
             | "overview"
             | "window-switcher"
+            | "workspace-switch"
+            | "workspace-swipe"
             | "app-motion"
             | "click-after-drag"
             | "lid"

@@ -69,6 +69,8 @@ const TILED_BOTTOM: u32 = 8;
 
 #[path = "windows/records.rs"]
 mod records;
+#[path = "windows/workspaces.rs"]
+mod workspaces;
 
 /// The windows' colours, ARGB, and as the screen reads them back, RGBA.
 const RED: u32 = 0xffff_0000;
@@ -864,11 +866,15 @@ fn workspaces_are_made_and_dropped_as_gnome_makes_them() {
         |session| session.desktop().windows().len() == 1,
         "the window gone",
     );
+    // An empty workspace goes once the desktop rests (`desktop::slide`).
+    settled(&mut world);
     let workspaces = world.session.desktop().workspaces();
     assert_eq!((workspaces.count(), workspaces.active()), (2, 0));
     // Carried alone to the next workspace, the window leaves the first
-    // empty: it is dropped, and the window's workspace is the first again.
+    // empty: it is dropped once the desktop rests, and the window's
+    // workspace is the first again.
     chord(&mut world, &[KEY_LEFTMETA, KEY_LEFTSHIFT, KEY_PAGEDOWN]);
+    settled(&mut world);
     let workspaces = world.session.desktop().workspaces();
     assert_eq!((workspaces.count(), workspaces.active()), (2, 0));
     assert_eq!(held(&world, &first).workspace, 0);

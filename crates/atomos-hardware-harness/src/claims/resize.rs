@@ -1147,7 +1147,7 @@ fn judged(resize: Resize, scene: &Scene<'_>, nodes: &(String, String), texts: &[
 /// frame, a dropped frame; with none dropped, every step was shown as
 /// soon as the first. Where no first frame was seen, the batch's own
 /// findings say why.
-fn shown_by_the_next_refresh(judgement: &Judgement) -> bool {
+pub(super) fn shown_by_the_next_refresh(judgement: &Judgement) -> bool {
     match (judgement.first_frame_p95_ns, judgement.refresh_ns) {
         (Some(first), Some(refresh)) => first <= refresh,
         _ => true,
@@ -1155,7 +1155,7 @@ fn shown_by_the_next_refresh(judgement: &Judgement) -> bool {
 }
 
 /// `run`, made invalid where a step of `trace` left its phase.
-fn timed(run: Run, trace: &Trace, period_ns: i64) -> Run {
+pub(super) fn timed(run: Run, trace: &Trace, period_ns: i64) -> Run {
     match (off_phase(trace, period_ns), run.verdict) {
         (Some((step, phase_ns)), run::Verdict::Valid(_)) => Run {
             verdict: run::Verdict::Invalid(vec![Invalidity::InputOffPhase { step, phase_ns }]),
@@ -1195,7 +1195,7 @@ fn said(index: u32, run: &Run) -> String {
 }
 
 /// The batch's numbers.
-fn measures(steps: usize, period_ns: i64, judgement: &Judgement) -> Vec<Measure> {
+pub(super) fn measures(steps: usize, period_ns: i64, judgement: &Judgement) -> Vec<Measure> {
     let count = |value: usize| i64::try_from(value).unwrap_or(i64::MAX);
     let total = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
     let mut measures = vec![

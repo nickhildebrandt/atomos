@@ -354,6 +354,7 @@ mod tests {
         queue.push(Event::GestureUpdate {
             time_us: 10,
             update: GestureUpdate::Swipe { dx: 1.0, dy: 0.0 },
+            fingers: None,
         });
         queue.push(end(11));
         queue.push(begin(12));

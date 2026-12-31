@@ -705,9 +705,11 @@ fn looks_through(world: &mut World, dock: Rectangle<Logical>, size: (u32, u32), 
 /// golden pictures blessed from the compositor's own frames and looked at.
 ///
 /// The overview opening over two windows, the dock coming in from below
-/// with them; then a search, the windows fading and the dock going out
-/// below; then the search emptied, both back -- at the start, the middle
-/// and the end of each, on an output of 320 x 240 and one of 480 x 300.
+/// with them and the search fading in as far as the overview is open
+/// (block workspacesfull's review, decision 6); then a search, the
+/// windows fading and the dock going out below; then the search emptied,
+/// both back -- at the start, the middle and the end of each, on an output
+/// of 320 x 240 and one of 480 x 300.
 #[test]
 fn the_dock_looks_so_at_the_start_the_middle_and_the_end_of_each_motion() {
     for (width, height) in [(320_u32, 240_u32), (480, 300)] {

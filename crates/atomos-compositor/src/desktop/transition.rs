@@ -153,6 +153,13 @@ impl Transition {
         self.to
     }
 
+    /// Holds it at `value` at once, wherever it was on its way: what a
+    /// person's fingers move is where they put it, frame by frame, until
+    /// they let go and it is asked to go on ([`Self::go`]).
+    pub(crate) const fn hold(&mut self, value: f64) {
+        *self = Self::resting(value, self.curve);
+    }
+
     /// How far along it is at `at_us`, in microseconds since its origin:
     /// never less than a frame started for it showed.
     fn elapsed_us(&self, since_us: i64, at_us: i64) -> i64 {
@@ -530,6 +537,24 @@ mod tests {
     )]
     fn share_of(elapsed_us: i64, duration_us: i64) -> f64 {
         elapsed_us as f64 / duration_us as f64
+    }
+
+    #[test]
+    fn held_by_the_fingers_it_rests_where_they_put_it_and_goes_on_from_there() {
+        let mut value = Transition::resting(0.0, Curve::Move);
+        value.go(1.0, 0, MICROSECONDS);
+        value.start(frame(0));
+        // Held mid-way: at once where it is held, moving no more.
+        value.hold(0.3);
+        assert!(near(value.value(50 * MS), 0.3));
+        assert!(!value.is_moving(50 * MS));
+        assert!(near(value.target(), 0.3));
+        // Let go, it goes on from there on its own curve.
+        value.go(1.0, 60 * MS, 100 * MS);
+        value.start(frame(70 * MS));
+        assert!(near(value.value(70 * MS), 0.3));
+        assert!(near(value.value(120 * MS), 0.3 + 0.7 * Curve::Move.at(0.5)));
+        assert!(near(value.value(170 * MS), 1.0));
     }
 
     #[test]

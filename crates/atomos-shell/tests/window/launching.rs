@@ -25,7 +25,7 @@ use atomos_shell::overview::Overview;
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Client, Event};
 
-use crate::{drained, registered, said, state, test, told, until_undrained};
+use crate::{drained, overview_told, registered, said, state, test, told, until_undrained};
 
 pub(crate) fn launching_tests() -> Vec<Test> {
     vec![
@@ -121,11 +121,7 @@ fn an_app_comes_up_by_activation_handed_its_token() {
     assert_eq!(second, Err(format!("the name {MUSIC} is another's")));
     // From the dock, the overview shown: the headless display gives no
     // token, and none is handed on.
-    told(
-        &state,
-        &mut Client::new(),
-        vec![Event::Overview { shown: 1 }],
-    );
+    told(&state, &mut Client::new(), vec![overview_told(1)]);
     asked.borrow_mut().clear();
     let context = gio::AppLaunchContext::new();
     glib::MainContext::default()
@@ -201,7 +197,7 @@ fn a_refusal_is_said_and_the_overview_stays() {
     let overview = Overview::new(&registered(), &state);
     overview.set_default_size(1024, 640);
     let mut client = Client::new();
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     until_undrained("the overview shown", || overview.is_visible());
     asked.borrow_mut().clear();
     let position = state
@@ -240,7 +236,10 @@ fn a_refusal_is_said_and_the_overview_stays() {
 /// answered.
 pub(crate) fn told_at_once(state: &State, client: &mut Client, shown: u32) {
     client
-        .receive(Event::Overview { shown })
+        .receive(Event::Overview {
+            shown,
+            progress: if shown == 0 { 0 } else { 256 },
+        })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let changes = client.done();
     state.apply(client.desktop(), changes);
@@ -275,7 +274,7 @@ fn a_failure_that_comes_in_a_later_opening_is_said_there_once() {
         overview.launch_failure().is_visible()
     });
     assert_eq!(overview.launch_failure().text(), MUSIC_FAILED_WITHOUT_A_BUS);
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
@@ -293,7 +292,7 @@ const MUSIC_FAILED_WITHOUT_A_BUS: &str =
 fn overview_shown(state: &State, client: &mut Client) -> Overview {
     let overview = Overview::new(&registered(), state);
     overview.set_default_size(1024, 640);
-    told(state, client, vec![Event::Overview { shown: 1 }]);
+    told(state, client, vec![overview_told(1)]);
     until_undrained("the overview shown", || overview.is_visible());
     overview
 }
@@ -340,13 +339,13 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     // hidden by the compositor --: what was said is kept for the next
     // opening, which says it once more (roadmap M22.763), and is gone at
     // the leaving after it.
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     assert!(overview.is_visible());
     assert!(overview.launch_failure().is_visible());
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(state.overview());
     assert_eq!(overview.launch_failure().text(), MUSIC_FAILED_WITHOUT_A_BUS);
-    told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
+    told(&state, &mut client, vec![overview_told(0)]);
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }
