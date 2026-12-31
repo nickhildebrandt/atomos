@@ -63,14 +63,26 @@ pub enum Slot {
     /// by: `/dev/ppp` made a unit by the reconciler, which the engine only
     /// asks how long nothing was received (`PPPIOCGIDLE`, the watch).
     Unit,
+    /// A PPPoE line's secret, its password: a memory file sealed against
+    /// every change, as the keyring answered the reconciler's request for
+    /// the line's network's secret (roadmap M21.25, REQ-VAULT-138), which
+    /// the engine reads before it confines itself and closes -- no call
+    /// is allowed on it after.
+    Secret,
 }
 
 impl Slot {
     /// Every slot.
-    pub const ALL: [Self; 4] = [Self::Neighbours, Self::Discovery, Self::Session, Self::Unit];
+    pub const ALL: [Self; 5] = [
+        Self::Neighbours,
+        Self::Discovery,
+        Self::Session,
+        Self::Unit,
+        Self::Secret,
+    ];
 
     /// The slots of a PPPoE line, in the order the reconciler hands them.
-    pub const LINE: [Self; 3] = [Self::Discovery, Self::Session, Self::Unit];
+    pub const LINE: [Self; 4] = [Self::Discovery, Self::Session, Self::Unit, Self::Secret];
 
     /// Its number.
     #[must_use]
@@ -80,6 +92,7 @@ impl Slot {
             Self::Discovery => FIRST + 1,
             Self::Session => FIRST + 2,
             Self::Unit => FIRST + 3,
+            Self::Secret => FIRST + 4,
         }
     }
 
@@ -91,6 +104,7 @@ impl Slot {
             Self::Discovery => "discovery",
             Self::Session => "session",
             Self::Unit => "unit",
+            Self::Secret => "secret",
         }
     }
 }

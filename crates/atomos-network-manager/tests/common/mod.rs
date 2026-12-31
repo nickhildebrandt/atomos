@@ -43,7 +43,7 @@ use atomos_netlink::route::{
 };
 use atomos_network_manager::control::INTERFACE;
 use atomos_network_manager::engine::slot::Slot;
-use atomos_network_manager::hosting::{Engines, Host};
+use atomos_network_manager::hosting::{Engines, Host, secret};
 use atomos_network_manager::intended::Offload;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Devices, Kernel, MAIN, Made};
@@ -1522,6 +1522,58 @@ pub(crate) struct Hosting {
     /// Whether systemd's notification socket cannot be reached: nothing
     /// kept, nothing removed.
     pub(crate) unkept: std::rc::Rc<std::cell::Cell<bool>>,
+    /// How the test's keyring answers a line's secret.
+    pub(crate) keyring: std::rc::Rc<std::cell::Cell<Keyring>>,
+    /// How it answers from its next connection on, where it changes after
+    /// the next: a keyring that comes up between two tries.
+    pub(crate) then: std::rc::Rc<std::cell::Cell<Option<Keyring>>>,
+    /// The keyring's ends of the connections the reconciler made to ask,
+    /// in order: the test reads what was asked on them.
+    pub(crate) keyrings: std::rc::Rc<std::cell::RefCell<Vec<std::os::unix::net::UnixStream>>>,
+    /// The ends a test makes each watch of the keyring's way told by, in
+    /// order.
+    pub(crate) watches: std::rc::Rc<std::cell::RefCell<Vec<std::os::fd::OwnedFd>>>,
+}
+
+/// The password the test's keyring answers a line's secret with.
+pub(crate) const PASSWORD: &[u8] = b"the line's password";
+
+/// How the test's keyring answers the reconciler's request for a line's
+/// secret (roadmap M21.25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum Keyring {
+    /// At once: [`PASSWORD`] in a sealed memory file beside the reply.
+    #[default]
+    Answers,
+    /// Not yet: the test answers on its end, or ends it.
+    Holds,
+    /// Its end closed as it is connected: the call finds it gone.
+    Closed,
+    /// Its socket is not there: a connection fails with `ENOENT`.
+    Absent,
+    /// A connection fails for another reason than its socket not
+    /// listening.
+    Broken,
+    /// Its socket is not there, and its way cannot be watched: inotify(7)
+    /// has no watch left.
+    Unwatched,
+}
+
+/// The keyring's answer to a request for a line's secret: `password` in a
+/// sealed memory file beside a reply that says it is one, sent on
+/// `keyring`, the keyring's end.
+pub(crate) fn answer_secret(keyring: std::os::unix::net::UnixStream, password: &[u8]) {
+    let memory = atomos_syscall::fs::memfd_sealed(c"a line's secret", password).expect("sealed");
+    let mut connection = atomos_varlink::connection::Connection::new(
+        keyring,
+        1 << 16,
+        atomos_varlink::connection::Descriptors::Refused,
+    );
+    connection.send(
+        br#"{"parameters":{"secret":"password"}}"#,
+        vec![std::os::fd::OwnedFd::from(memory)],
+    );
+    assert!(connection.flush().expect("sent"), "sent whole");
 }
 
 /// The lines' kernel of the test's own: each call kept in its host's
@@ -1624,6 +1676,41 @@ impl Hosting {
 }
 
 impl Host for Hosting {
+    fn keyring(&mut self) -> Result<std::os::unix::net::UnixStream, io::Error> {
+        let now = self.keyring.get();
+        if let Some(next) = self.then.take() {
+            self.keyring.set(next);
+        }
+        let (ours, theirs) = match now {
+            Keyring::Absent | Keyring::Unwatched => return Err(io::Error::from_raw_os_error(2)),
+            Keyring::Broken => return Err(io::Error::from_raw_os_error(13)),
+            Keyring::Answers | Keyring::Holds | Keyring::Closed => {
+                std::os::unix::net::UnixStream::pair()?
+            }
+        };
+        match now {
+            Keyring::Answers => answer_secret(theirs.try_clone()?, PASSWORD),
+            Keyring::Closed => return Ok(ours),
+            Keyring::Holds | Keyring::Absent | Keyring::Broken | Keyring::Unwatched => {}
+        }
+        self.keyrings.borrow_mut().push(theirs);
+        Ok(ours)
+    }
+
+    fn keyring_watched(&mut self) -> Result<Box<dyn secret::Watch>, secret::Unwatched> {
+        if self.keyring.get() == Keyring::Unwatched {
+            return Err(secret::Unwatched::Kernel {
+                call: "inotify_init1",
+                errno: Errno::NOSPC,
+            });
+        }
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        self.watches
+            .borrow_mut()
+            .push(std::os::fd::OwnedFd::from(writer));
+        Ok(Box::new(std::os::fd::OwnedFd::from(reader)))
+    }
+
     fn connect(&mut self) -> Result<std::os::unix::net::UnixStream, io::Error> {
         if self.unreachable.get() {
             return Err(io::Error::from(io::ErrorKind::ConnectionRefused));
@@ -1695,12 +1782,21 @@ impl Host for Hosting {
 /// The call an engine is made, read from its end of the connection, with
 /// how many descriptors came beside it.
 pub(crate) fn called(engine: &mut atomos_varlink::connection::Connection) -> (Call, usize) {
+    let (call, handed) = called_with(engine);
+    (call, handed.len())
+}
+
+/// The call `engine` was made, and the descriptors handed beside it, in
+/// their order.
+pub(crate) fn called_with(
+    engine: &mut atomos_varlink::connection::Connection,
+) -> (Call, Vec<std::os::fd::OwnedFd>) {
     loop {
         if let Some(received) = engine.received().expect("a message") {
             let atomos_varlink::message::Message::Call(call) = received.message else {
                 panic!("a reply came where the call was awaited");
             };
-            return (call, received.descriptors.len());
+            return (call, received.descriptors);
         }
         assert_eq!(
             engine.fill().expect("read"),

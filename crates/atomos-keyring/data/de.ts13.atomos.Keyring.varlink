@@ -1,0 +1,30 @@
+# The keyring (Q-115), the one process of a machine that holds its vault
+# open: where the atomos Network Manager asks it for a network's secret,
+# one network a call, in place of NetworkManager's secret agent (roadmap
+# M21.25, REQ-VAULT-138; decision 0032 as amended 2026-12-31). The
+# keyring answers the Network Manager's unit alone, told by the pidfd of
+# the process that asks, and each network the secret the machine's
+# network plan names for it alone. A connection carries one call.
+interface de.ts13.atomos.Keyring
+
+# The secret of `network`, a network of the machine's network plan: a
+# PPPoE session's password, a wireless network's passphrase, or the
+# private key of the WireGuard link the network is on -- said as `secret`.
+# The secret itself is never in a message: the reply carries one
+# descriptor beside it, a memory file that holds the secret's bytes from
+# its start and nothing else, sealed against every change. The keyring
+# answers once the vault is open; a call that comes while it is opened
+# waits for its answer.
+method NetworkSecret(network: string) -> (secret: string)
+
+# The network plan names no secret for `network`: it needs none, or the
+# plan does not declare it, or the image carries no plan.
+error NoSecret (network: string)
+
+# The vault did not open at this start, and stays shut until the machine
+# starts again: why, and the way back.
+error VaultShut (cause: string)
+
+# The secret of `network` cannot be had at this start: its entry is the
+# device vault's, which is not open, or the vault holds no such entry.
+error Unheld (network: string, reason: string)

@@ -66,6 +66,7 @@ use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::net::listening;
 use atomos_syscall::net::sockopt::connect_unix_stream_within;
 use atomos_syscall::net::{RecvFlags, SendFlags, SocketAddrUnix};
 use atomos_syscall::time::Timespec;
@@ -73,7 +74,6 @@ use atomos_syscall_process::Errno;
 
 use crate::address::{self, Place};
 use crate::authentication::{self, Client, GREETING};
-use crate::listening;
 use crate::matching::{self, MatchRule};
 use crate::message::{self, Kind, Message, Read};
 use crate::names::BusName;
@@ -373,7 +373,7 @@ impl Connection {
     /// nothing listens on it yet, it is waited for -- by an inotify(7)
     /// event on its path, never by a clock -- and tried again on each
     /// event until it takes the connection, as sd-bus's "watch bind"
-    /// waits (`sd_bus_set_watch_bind(3)`; the module `listening` says
+    /// waits (`sd_bus_set_watch_bind(3)`; `atomos_syscall::net::listening` says
     /// how). `waiting` is called once, with why, before the first wait.
     /// `within` bounds each try, and the authentication and greeting once
     /// connected; the wait for the socket has no bound. An abstract
@@ -1518,6 +1518,10 @@ fn connected_when_listening(
     loop {
         // The watch before the try: whatever makes the socket listen after
         // the try's answer is told.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the synchronous client's wait for its bus's socket, which has no loop to take a FileWatch: the one caller of listening::watched (decision 0150, ci/owners.tsv)"
+        )]
         let watch = listening::watched(path);
         match connect(&unix, Deadline::after(within)) {
             Err(why) if listening::not_listening(why) => {
@@ -1553,12 +1557,11 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_syscall::fs::OFlags;
-    use atomos_syscall::net::SocketAddrUnix;
     use atomos_syscall::net::sockopt::{Timeout, socket_timeout};
+    use atomos_syscall::net::{SocketAddrUnix, listening};
     use atomos_syscall_process::Errno;
 
     use super::{Credentials, Deadline, Error, NAME_HAS_NO_OWNER, Wire, connect, peer_closed};
-    use crate::listening;
     use crate::message::{Kind, Message};
     use crate::signature::Type;
     use crate::value::{Array, Value};
