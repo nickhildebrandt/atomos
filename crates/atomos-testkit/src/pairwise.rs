@@ -9,6 +9,16 @@
 //! the pairs it is. Deterministic: the same factors give the same rows, which
 //! a test that names a row by its number needs.
 //!
+//! The growth is of any strength -- the number of factors an interaction
+//! holds a level of: two here, three in [`triplewise`](crate::triplewise)
+//! -- as IPOG grows a t-way covering (Lei, Kacker, Kuhn, Okun and Lawrence,
+//! "IPOG: A General Strategy for T-Way Software Testing", ECBS 2007): the
+//! first factors' every interaction, and each step above taken over the
+//! interactions a row would hold with the factor added. An interaction
+//! left after a factor is added shares a row that holds, of each of its
+//! factors, its level or none yet. At strength two that is the growth just
+//! said, row for row.
+//!
 //! Pairs apart are constraints, and a row is valid where it holds none of
 //! them. A row is kept as it grows only while it extends to a valid whole
 //! row, as IPOG-C keeps a partial test (Yu, Nourozborazjany, Lei, Kacker
@@ -158,8 +168,11 @@ impl<'a> Model<'a> {
             .collect();
         // Each factor's part, named by a factor in it.
         let mut part: Vec<usize> = (0..levels.len()).collect();
-        for pair in every_pair(levels).filter(|pair| apart(*pair)) {
-            let (one, other) = (pair.earlier, pair.later);
+        let pairs = chosen::<2>(&every_level(levels), &[]);
+        for [one, other] in pairs
+            .into_iter()
+            .filter(|&[earlier, later]| apart(Pair { earlier, later }))
+        {
             from[one.factor][one.level].push(other);
             from[other.factor][other.level].push(one);
             let (kept, joined) = (part[one.factor], part[other.factor]);
@@ -254,15 +267,40 @@ impl<'a> Model<'a> {
             })
     }
 
-    /// `held` with `factor` at `level`, where that leaves a valid whole row
-    /// to grow towards.
-    fn with(&self, held: &[Option<usize>], factor: usize, level: usize) -> Option<Growing> {
-        if !self.fits(held, factor, level) {
-            return None;
-        }
+    /// `held` with each of `levels`, where that leaves a valid whole row to
+    /// grow towards.
+    fn with(&self, held: &[Option<usize>], levels: &[Level]) -> Option<Growing> {
         let mut held = held.to_vec();
-        held[factor] = Some(level);
+        for each in levels {
+            if !self.fits(&held, each.factor, each.level) {
+                return None;
+            }
+            held[each.factor] = Some(each.level);
+        }
         self.first(&held).map(|whole| Growing { held, whole })
+    }
+
+    /// Every valid whole row, in the order of the factors and of their
+    /// levels; none where there is no factor.
+    fn every(&self) -> Vec<Row> {
+        let mut rows: Vec<Vec<Option<usize>>> = Vec::new();
+        if !self.levels.is_empty() {
+            rows.push(vec![None; self.levels.len()]);
+        }
+        for (factor, &count) in self.levels.iter().enumerate() {
+            let mut longer = Vec::new();
+            for row in &rows {
+                for level in (0..count).filter(|level| self.fits(row, factor, *level)) {
+                    let mut grown = row.clone();
+                    grown[factor] = Some(level);
+                    longer.push(grown);
+                }
+            }
+            rows = longer;
+        }
+        rows.into_iter()
+            .map(|row| row.into_iter().flatten().collect())
+            .collect()
     }
 }
 
@@ -275,40 +313,65 @@ impl<'a> Model<'a> {
 /// [`Unfitted`] exactly where no such rows are: where a pair not apart lies
 /// in no row that keeps every pair apart out, naming every such pair.
 pub fn rows(levels: &[usize], apart: &dyn Fn(Pair) -> bool) -> Result<Vec<Row>, Unfitted> {
-    match levels {
-        [] => return Ok(Vec::new()),
-        [only] => return Ok((0..*only).map(|level| vec![level]).collect()),
-        _ => {}
-    }
+    grown::<2>(levels, apart)
+}
+
+/// Rows holding every interaction of `STRENGTH` of `levels`' factors that a
+/// valid whole row holds: the growth of [`rows`], at two, and of
+/// [`crate::triplewise::rows`], at three. An interaction no valid whole row
+/// holds is no item to cover: one holding a pair apart, and, from three
+/// factors on, one whose pairs each lie in a valid whole row though no such
+/// row holds them all, which no pair apart can say. Where there are fewer
+/// factors than the strength, an interaction of them is a combination of
+/// them all, and the rows are every valid whole row.
+///
+/// # Errors
+///
+/// [`Unfitted`] exactly where a pair not apart lies in no valid whole row,
+/// naming every such pair, whatever the strength.
+pub(crate) fn grown<const STRENGTH: usize>(
+    levels: &[usize],
+    apart: &dyn Fn(Pair) -> bool,
+) -> Result<Vec<Row>, Unfitted> {
     let model = Model::new(levels, apart);
-    // Each pair not apart, by its later factor, with the first valid whole
-    // row that holds it.
-    let mut wanted: Vec<BTreeMap<Pair, Row>> = vec![BTreeMap::new(); levels.len()];
-    let mut implied = Vec::new();
-    for pair in every_pair(levels).filter(|pair| !model.apart(pair.earlier, pair.later)) {
-        let mut held = vec![None; levels.len()];
-        held[pair.earlier.factor] = Some(pair.earlier.level);
-        held[pair.later.factor] = Some(pair.later.level);
-        match model.first(&held) {
-            Some(whole) => {
-                wanted[pair.later.factor].insert(pair, whole);
-            }
-            None => implied.push(pair),
-        }
-    }
+    let every = every_level(levels);
+    let implied: Vec<Pair> = chosen::<2>(&every, &[])
+        .into_iter()
+        .filter(|&[earlier, later]| {
+            !model.apart(earlier, later)
+                && model
+                    .first(&holding(levels.len(), &[earlier, later]))
+                    .is_none()
+        })
+        .map(|[earlier, later]| Pair { earlier, later })
+        .collect();
     if !implied.is_empty() {
         return Err(Unfitted { implied });
     }
-    let mut rows: Vec<Growing> = std::mem::take(&mut wanted[1])
+    if levels.len() < STRENGTH {
+        return Ok(model.every());
+    }
+    // Each interaction a valid whole row holds, by its last factor, with the
+    // first such row.
+    let mut wanted: Vec<BTreeMap<[Level; STRENGTH], Row>> = vec![BTreeMap::new(); levels.len()];
+    for interaction in chosen::<STRENGTH>(&every, &[]) {
+        let pairs = chosen::<2>(&interaction, &[]);
+        if pairs.iter().any(|&[one, other]| model.apart(one, other)) {
+            continue;
+        }
+        if let Some(whole) = model.first(&holding(levels.len(), &interaction)) {
+            let last = interaction[STRENGTH - 1];
+            wanted[last.factor].insert(interaction, whole);
+        }
+    }
+    let mut rows: Vec<Growing> = std::mem::take(&mut wanted[STRENGTH - 1])
         .into_iter()
-        .map(|(pair, whole)| {
-            let mut held = vec![None; levels.len()];
-            held[0] = Some(pair.earlier.level);
-            held[1] = Some(pair.later.level);
-            Growing { held, whole }
+        .map(|(interaction, whole)| Growing {
+            held: holding(levels.len(), &interaction),
+            whole,
         })
         .collect();
-    for (factor, &count) in levels.iter().enumerate().skip(2) {
+    for (factor, &count) in levels.iter().enumerate().skip(STRENGTH) {
         let wanted = &mut wanted[factor];
         across(&mut rows, factor, count, wanted, &model);
         down(&mut rows, factor, wanted, &model);
@@ -316,67 +379,97 @@ pub fn rows(levels: &[usize], apart: &dyn Fn(Pair) -> bool) -> Result<Vec<Row>, 
     Ok(rows.into_iter().map(|row| row.whole).collect())
 }
 
-/// Every pair of levels of every two of `levels`, in their order.
-fn every_pair(levels: &[usize]) -> impl Iterator<Item = Pair> + '_ {
+/// A row of `count` factors holding exactly `levels`.
+fn holding(count: usize, levels: &[Level]) -> Vec<Option<usize>> {
+    let mut held = vec![None; count];
+    for each in levels {
+        held[each.factor] = Some(each.level);
+    }
+    held
+}
+
+/// Every level of every one of `levels`, in their order.
+fn every_level(levels: &[usize]) -> Vec<Level> {
     levels
         .iter()
         .enumerate()
-        .flat_map(move |(earlier, &earlier_count)| {
-            (0..earlier_count).flat_map(move |x| {
-                levels
-                    .iter()
-                    .enumerate()
-                    .skip(earlier + 1)
-                    .flat_map(move |(later, &count)| {
-                        (0..count).map(move |y| Pair {
-                            earlier: Level {
-                                factor: earlier,
-                                level: x,
-                            },
-                            later: Level {
-                                factor: later,
-                                level: y,
-                            },
-                        })
-                    })
-            })
-        })
+        .flat_map(|(factor, &count)| (0..count).map(move |level| Level { factor, level }))
+        .collect()
 }
 
-/// The pairs `row` would hold with `factor` at `level`, beside the levels
-/// of earlier factors it holds.
-fn pairs(row: &[Option<usize>], factor: usize, level: usize) -> impl Iterator<Item = Pair> + '_ {
-    row.iter()
-        .enumerate()
+/// Every choice of `N` levels, each of a later factor than the one before:
+/// some of `from` -- levels in the order of their factors -- and after them
+/// all of `last`, whose factors come after every factor of `from`. The
+/// choices in their order: by their first levels, then by their second,
+/// and on.
+fn chosen<const N: usize>(from: &[Level], last: &[Level]) -> Vec<[Level; N]> {
+    /// The choices that begin with `taken`, the rest drawn from `from`.
+    fn grow<const N: usize>(
+        from: &[Level],
+        last: &[Level],
+        taken: &mut Vec<Level>,
+        every: &mut Vec<[Level; N]>,
+    ) {
+        if taken.len() + last.len() == N {
+            let whole: Vec<Level> = taken.iter().chain(last).copied().collect();
+            every.push(std::array::from_fn(|index| whole[index]));
+            return;
+        }
+        for (at, level) in from.iter().enumerate() {
+            if taken
+                .last()
+                .is_none_or(|before| before.factor < level.factor)
+            {
+                taken.push(*level);
+                grow(&from[at + 1..], last, taken, every);
+                taken.pop();
+            }
+        }
+    }
+    let mut every = Vec::new();
+    grow(from, last, &mut Vec::with_capacity(N), &mut every);
+    every
+}
+
+/// The interactions `row` would hold with `factor` at `level`: that level
+/// after levels of earlier factors it holds, as many as the strength asks.
+fn interactions<const STRENGTH: usize>(
+    row: &[Option<usize>],
+    factor: usize,
+    level: usize,
+) -> Vec<[Level; STRENGTH]> {
+    let earlier: Vec<Level> = row
+        .iter()
         .take(factor)
-        .filter_map(move |(earlier, held)| {
-            held.map(|held| Pair {
-                earlier: Level {
-                    factor: earlier,
-                    level: held,
-                },
-                later: Level { factor, level },
+        .enumerate()
+        .filter_map(|(earlier, held)| {
+            held.map(|level| Level {
+                factor: earlier,
+                level,
             })
         })
+        .collect();
+    chosen(&earlier, &[Level { factor, level }])
 }
 
-/// Each row given the level of `factor` that covers the most pairs
+/// Each row given the level of `factor` that covers the most interactions
 /// `wanted`, the lowest of those that cover as many, among the levels that
 /// leave it a valid whole row: the levels ranked above the one its whole
 /// row holds are tried in their rank, and where none leaves it one, that
 /// level, which leaves it the same whole row.
-fn across(
+fn across<const STRENGTH: usize>(
     rows: &mut [Growing],
     factor: usize,
     count: usize,
-    wanted: &mut BTreeMap<Pair, Row>,
+    wanted: &mut BTreeMap<[Level; STRENGTH], Row>,
     model: &Model<'_>,
 ) {
     for row in rows {
         let mut ranked: Vec<usize> = (0..count).collect();
         ranked.sort_by_cached_key(|level| {
-            let covered = pairs(&row.held, factor, *level)
-                .filter(|pair| wanted.contains_key(pair))
+            let covered = interactions::<STRENGTH>(&row.held, factor, *level)
+                .iter()
+                .filter(|interaction| wanted.contains_key(*interaction))
                 .count();
             (Reverse(covered), *level)
         });
@@ -384,31 +477,34 @@ fn across(
         let better = ranked
             .into_iter()
             .take_while(|level| *level != kept)
-            .find_map(|level| model.with(&row.held, factor, level));
+            .find_map(|level| model.with(&row.held, &[Level { factor, level }]));
         match better {
             Some(grown) => *row = grown,
             None => row.held[factor] = Some(kept),
         }
         let level = row.whole[factor];
-        for pair in pairs(&row.held, factor, level) {
-            wanted.remove(&pair);
+        for interaction in interactions::<STRENGTH>(&row.held, factor, level) {
+            wanted.remove(&interaction);
         }
     }
 }
 
-/// A row for each pair still `wanted`, sharing one that holds its later
-/// level and no level of its earlier factor yet where that one can take it.
-fn down(
+/// A row for each interaction still `wanted`, sharing one that holds each
+/// of its levels already or no level of that factor yet -- at strength two,
+/// one that holds its later level and no level of its earlier factor --
+/// where that one can take it.
+fn down<const STRENGTH: usize>(
     rows: &mut Vec<Growing>,
     factor: usize,
-    wanted: &mut BTreeMap<Pair, Row>,
+    wanted: &mut BTreeMap<[Level; STRENGTH], Row>,
     model: &Model<'_>,
 ) {
-    while let Some((pair, whole)) = wanted.pop_first() {
-        let (earlier, later) = (pair.earlier, pair.later);
+    while let Some((interaction, whole)) = wanted.pop_first() {
         let shared = rows.iter().enumerate().find_map(|(index, row)| {
-            (row.held[factor] == Some(later.level) && row.held[earlier.factor].is_none())
-                .then(|| model.with(&row.held, earlier.factor, earlier.level))
+            interaction
+                .iter()
+                .all(|each| row.held[each.factor].is_none_or(|held| held == each.level))
+                .then(|| model.with(&row.held, &interaction))
                 .flatten()
                 .map(|grown| (index, grown))
         });
@@ -416,22 +512,24 @@ fn down(
             rows[index] = grown;
             index
         } else {
-            let mut held = vec![None; model.levels.len()];
-            held[earlier.factor] = Some(earlier.level);
-            held[factor] = Some(later.level);
+            let held = holding(model.levels.len(), &interaction);
             rows.push(Growing { held, whole });
             rows.len() - 1
         };
-        for covered in pairs(&rows[index].held, factor, later.level) {
+        let later = interaction[STRENGTH - 1];
+        for covered in interactions::<STRENGTH>(&rows[index].held, factor, later.level) {
             wanted.remove(&covered);
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::ops::RangeInclusive;
+
     use proptest::collection::vec;
-    use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, prop_oneof, proptest};
+    use proptest::prelude::{Just, Strategy, prop_assert, prop_assert_eq, proptest};
+    use proptest::sample::select;
 
     use super::{Level, Model, Pair, Unfitted, rows};
 
@@ -439,7 +537,7 @@ mod tests {
     type Apart = (usize, usize, usize, usize);
 
     /// The pair of factor `a` at level `x` and factor `b` at `y`.
-    fn pair(a: usize, x: usize, b: usize, y: usize) -> Pair {
+    pub(crate) fn pair(a: usize, x: usize, b: usize, y: usize) -> Pair {
         Pair::of(
             Level {
                 factor: a,
@@ -468,17 +566,15 @@ mod tests {
     }
 
     /// The pairs `row` holds, the earlier factor's level first.
-    fn held(row: &[usize]) -> Vec<Pair> {
+    pub(crate) fn held(row: &[usize]) -> Vec<Pair> {
         (0..row.len())
             .flat_map(|a| (a + 1..row.len()).map(move |b| pair(a, row[a], b, row[b])))
             .collect()
     }
 
-    /// The oracle: every pair not apart that no valid whole row holds,
-    /// found by enumerating every combination of `levels` and keeping
-    /// those that hold no pair apart. No rows hold every pair not apart
-    /// exactly where it finds one.
-    fn implied(levels: &[usize], apart: &dyn Fn(Pair) -> bool) -> Vec<Pair> {
+    /// Every valid whole row of `levels`, in their order: every
+    /// combination, enumerated, that holds no pair `apart` keeps apart.
+    pub(crate) fn valid(levels: &[usize], apart: &dyn Fn(Pair) -> bool) -> Vec<Vec<usize>> {
         let mut every: Vec<Vec<usize>> = vec![Vec::new()];
         for &count in levels {
             every = every
@@ -492,10 +588,18 @@ mod tests {
                 })
                 .collect();
         }
-        let valid: Vec<Vec<usize>> = every
+        every
             .into_iter()
             .filter(|row| held(row).into_iter().all(|each| !apart(each)))
-            .collect();
+            .collect()
+    }
+
+    /// The oracle: every pair not apart that no valid whole row holds,
+    /// found among every combination of `levels` that holds no pair apart
+    /// ([`valid`]). No rows hold every pair not apart exactly where it
+    /// finds one.
+    pub(crate) fn implied(levels: &[usize], apart: &dyn Fn(Pair) -> bool) -> Vec<Pair> {
+        let valid = valid(levels, apart);
         let mut left = Vec::new();
         for a in 0..levels.len() {
             for x in 0..levels[a] {
@@ -887,32 +991,38 @@ mod tests {
     /// Two to five factors of one to three levels, and the pairs apart
     /// among them: each pair apart with one chance of several, from rare
     /// to most.
-    fn factors_and_apart() -> impl Strategy<Value = (Vec<usize>, Vec<Pair>)> {
-        (
-            vec(1_usize..=3, 2..=5),
-            prop_oneof![Just(0.05), Just(0.12), Just(0.3), Just(0.7)],
-        )
-            .prop_flat_map(|(levels, chance)| {
-                let pairs: Vec<Pair> = (0..levels.len())
-                    .flat_map(|a| (a + 1..levels.len()).map(move |b| (a, b)))
-                    .flat_map(|(a, b)| {
-                        let levels = levels.clone();
-                        (0..levels[a])
-                            .flat_map(move |x| (0..levels[b]).map(move |y| pair(a, x, b, y)))
-                    })
-                    .collect();
-                let count = pairs.len();
-                (
-                    Just(levels),
-                    vec(proptest::bool::weighted(chance), count).prop_map(move |chosen| {
-                        pairs
-                            .iter()
-                            .zip(chosen)
-                            .filter_map(|(each, apart)| apart.then_some(*each))
-                            .collect()
-                    }),
-                )
-            })
+    pub(crate) fn factors_and_apart() -> impl Strategy<Value = (Vec<usize>, Vec<Pair>)> {
+        factors_of(2..=5, 1..=3, vec![0.05, 0.12, 0.3, 0.7])
+    }
+
+    /// Lists of as many factors as `factors` allows, each of as many levels
+    /// as `levels` allows, and the pairs apart among them: each pair apart
+    /// with one of `chances`, drawn for the list.
+    pub(crate) fn factors_of(
+        factors: RangeInclusive<usize>,
+        levels: RangeInclusive<usize>,
+        chances: Vec<f64>,
+    ) -> impl Strategy<Value = (Vec<usize>, Vec<Pair>)> {
+        (vec(levels, factors), select(chances)).prop_flat_map(|(levels, chance)| {
+            let pairs: Vec<Pair> = (0..levels.len())
+                .flat_map(|a| (a + 1..levels.len()).map(move |b| (a, b)))
+                .flat_map(|(a, b)| {
+                    let levels = levels.clone();
+                    (0..levels[a]).flat_map(move |x| (0..levels[b]).map(move |y| pair(a, x, b, y)))
+                })
+                .collect();
+            let count = pairs.len();
+            (
+                Just(levels),
+                vec(proptest::bool::weighted(chance), count).prop_map(move |chosen| {
+                    pairs
+                        .iter()
+                        .zip(chosen)
+                        .filter_map(|(each, apart)| apart.then_some(*each))
+                        .collect()
+                }),
+            )
+        })
     }
 
     proptest! {
