@@ -90,7 +90,7 @@ pub fn query(id: u16, questions: &[Question]) -> Result<Vec<u8>, atomos_dns::Err
         questions: questions.to_vec(),
         ..Message::default()
     }
-    .bytes()
+    .multicast_bytes()
 }
 
 /// Whether `name` is the name of an instance of `service`: one label

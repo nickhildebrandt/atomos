@@ -195,6 +195,15 @@ pub const OVER_SENDER: FieldName = FieldName::new("ATOMOS_REFLECT_OVER_SENDER");
 /// The field that counts [`Counts::over_network`].
 pub const OVER_NETWORK: FieldName = FieldName::new("ATOMOS_REFLECT_OVER_NETWORK");
 
+/// The field that counts [`Counts::repeated`].
+pub const REPEATED: FieldName = FieldName::new("ATOMOS_REFLECT_REPEATED");
+
+/// The field that counts [`Counts::amplified`].
+pub const AMPLIFIED: FieldName = FieldName::new("ATOMOS_REFLECT_AMPLIFIED");
+
+/// The field that counts [`Counts::over_bytes`].
+pub const OVER_BYTES: FieldName = FieldName::new("ATOMOS_REFLECT_OVER_BYTES");
+
 /// The field that counts [`Counts::ignored`].
 pub const IGNORED: FieldName = FieldName::new("ATOMOS_REFLECT_IGNORED");
 
@@ -291,12 +300,24 @@ pub struct Counts {
     pub unsent: u64,
     /// Reads that failed for another reason than that nothing was there.
     pub unread: u64,
-    /// Records (multicast DNS) or pairs (SSDP) held back as not allowed.
+    /// Records (multicast DNS) or pairs (SSDP) held back as not allowed, or
+    /// with no room left to remember them.
     pub withheld: u64,
     /// Datagrams over their sender's budget.
     pub over_sender: u64,
     /// Datagrams over their network's budget.
     pub over_network: u64,
+    /// Records not multicast into a network as they were multicast there
+    /// within the second (multicast DNS).
+    pub repeated: u64,
+    /// Records or questions (multicast DNS), or datagrams (SSDP), not sent
+    /// to a place, as what went there for one datagram heard came to its
+    /// bound.
+    pub amplified: u64,
+    /// Records or questions (multicast DNS), or datagrams (SSDP), not sent
+    /// as they would pass the bytes their sender's or their network's
+    /// budget lets be sent.
+    pub over_bytes: u64,
     /// Datagrams ignored: the machine's own, from beyond the link,
     /// malformed, misplaced, a probe, a gateway's.
     pub ignored: u64,
@@ -323,7 +344,9 @@ pub enum Error {
 /// The engine of the protocol served.
 #[derive(Debug)]
 enum Engine {
-    Mdns(mdns::Reflector),
+    /// Multicast DNS's, which remembers far more than SSDP's.
+    Mdns(Box<mdns::Reflector>),
+    /// SSDP's.
     Ssdp(ssdp::Reflector),
 }
 
@@ -349,6 +372,14 @@ struct Card {
     own: Option<UdpSocket>,
 }
 
+/// One network's budgets: of the datagrams heard, and of the bytes sent for
+/// them.
+#[derive(Debug)]
+struct Limiters {
+    heard: Limiter,
+    sent: Limiter,
+}
+
 /// Everything the loop's callbacks work on.
 #[derive(Debug)]
 struct State {
@@ -359,7 +390,7 @@ struct State {
     /// The machine's own addresses and its pair's, on every network: what
     /// is never reflected, refused before it spends a budget.
     table: Table,
-    limiters: HashMap<String, Limiter>,
+    limiters: HashMap<String, Limiters>,
     counts: Counts,
     pending: Vec<Pending>,
     ticks: u64,
@@ -467,7 +498,9 @@ impl Reflecting {
             );
         }
         let engine = match settings.protocol {
-            Protocol::Mdns => Engine::Mdns(mdns::Reflector::new(table.clone(), settings.port)),
+            Protocol::Mdns => {
+                Engine::Mdns(Box::new(mdns::Reflector::new(table.clone(), settings.port)))
+            }
             Protocol::Ssdp => Engine::Ssdp(ssdp::Reflector::new(table.clone(), settings.port)),
         };
         Ok(Self {
@@ -523,12 +556,6 @@ impl Reflecting {
                     1
                 }
             };
-            // Only as it ends for good: started again, with the same table,
-            // it passes the same records anew, and a goodbye would only have
-            // the listeners forget them until they ask again.
-            if code == 0 {
-                self.say_goodbye();
-            }
             self.state.say_counts();
             self.state.flush(journal);
             code
@@ -574,32 +601,42 @@ impl Reflecting {
         supervisor.tell("READY=1");
         let stop = event_loop.stop();
         // Each turn tells and writes what the dispatch before it left, and
-        // ends the run once a stop signal or a changed network asked it to.
+        // ends the run once a changed network asked it to, or a stop signal
+        // did and every goodbye is said: one to a record multicast within
+        // the second goes at a later turn, once a tick has come after it.
         event_loop.run(&mut self.state, |state| {
             for told in state.told.drain(..) {
                 supervisor.tell(told);
             }
-            state.flush(journal);
-            if state.ended || state.restart {
+            if state.restart || (state.ended && state.said_goodbye(Instant::now())) {
                 stop.stop();
             }
+            state.flush(journal);
             None
         })?;
         Ok(())
     }
-
-    /// The goodbyes of every record passed, sent as the reflector stops.
-    fn say_goodbye(&mut self) {
-        if let Engine::Mdns(reflector) = &self.state.engine {
-            let goodbyes = reflector.goodbyes();
-            for sent in goodbyes {
-                self.state.send_mdns(&sent);
-            }
-        }
-    }
 }
 
 impl State {
+    /// As it ends for good, the goodbyes of every record multicast DNS
+    /// passed that may be said at `now`, and whether every one has been:
+    /// started again, with the same table, it passes the same records
+    /// anew, and a goodbye would only have the listeners forget them until
+    /// they ask again, so a restart says none.
+    fn said_goodbye(&mut self, now: Instant) -> bool {
+        let Engine::Mdns(reflector) = &mut self.engine else {
+            return true;
+        };
+        let goodbyes = reflector.goodbyes(now);
+        let said = !reflector.has_passed();
+        for sent in goodbyes {
+            let (network, by, to, bytes) = self.mdns_way(sent);
+            self.send(&network, by, to, &bytes);
+        }
+        said
+    }
+
     /// Every datagram waiting on a network's socket, up to
     /// [`MOST_AT_ONCE`], taken in turn.
     fn drain(&mut self, network: &Network, heard: Heard, socket: &UdpSocket) {
@@ -631,15 +668,20 @@ impl State {
     /// budgets, reflected by the engine, and what that comes to sent.
     fn heard(&mut self, network: &Network, heard: Heard, from: SocketAddrV4, datagram: &[u8]) {
         let now = Instant::now();
-        if self.table.is_own(*from.ip()) || !network.is_client_address(*from.ip()) {
+        // Ending, it reflects nothing more: what it passed is said goodbye
+        // to.
+        if self.ended || self.table.is_own(*from.ip()) || !network.is_client_address(*from.ip()) {
             self.counts.ignored += 1;
             return;
         }
-        let limiter = self
+        let limiters = self
             .limiters
             .entry(network.name.clone())
-            .or_insert_with(|| Limiter::new(limit::PER_SENDER, limit::PER_NETWORK, now));
-        match limiter.admit(*from.ip(), now) {
+            .or_insert_with(|| Limiters {
+                heard: Limiter::new(limit::PER_SENDER, limit::PER_NETWORK, now),
+                sent: Limiter::new(limit::PER_SENDER_SENT, limit::PER_NETWORK_SENT, now),
+            });
+        match limiters.heard.admit(*from.ip(), now) {
             Ok(()) => {}
             Err(Refusal::Sender) => {
                 self.counts.over_sender += 1;
@@ -650,67 +692,95 @@ impl State {
                 return;
             }
         }
-        let network = network.name.as_str();
-        match &mut self.engine {
-            Engine::Mdns(reflector) => match match heard {
-                Heard::Own => reflector.heard_directly(network, from, datagram, now),
-                Heard::Group | Heard::Search => reflector.heard(network, from, datagram, now),
-            } {
-                Ok(outcome) => {
-                    self.counts.withheld += u64::try_from(outcome.withheld).unwrap_or(u64::MAX);
-                    for sent in &outcome.sent {
-                        self.send_mdns(sent);
-                    }
-                }
-                Err(_) => self.counts.ignored += 1,
-            },
-            Engine::Ssdp(reflector) => {
+        let allowance = limiters.sent.allowance(*from.ip(), now);
+        let most = usize::try_from(allowance).unwrap_or(usize::MAX);
+        let network_name = network.name.as_str();
+        let outgoing: Vec<(String, Heard, SocketAddrV4, Vec<u8>)> = match &mut self.engine {
+            Engine::Mdns(reflector) => {
                 let outcome = match heard {
-                    Heard::Group | Heard::Own => reflector.heard(network, from, datagram, now),
-                    Heard::Search => reflector.answered(network, from, datagram, now),
-                };
-                match outcome {
-                    Ok(outcome) => {
-                        self.counts.withheld += u64::try_from(outcome.withheld).unwrap_or(u64::MAX);
-                        for sent in &outcome.sent {
-                            self.send_ssdp(sent);
-                        }
+                    Heard::Own => {
+                        reflector.heard_directly_within(network_name, from, datagram, most, now)
                     }
-                    Err(_) => self.counts.ignored += 1,
+                    Heard::Group | Heard::Search => {
+                        reflector.heard_within(network_name, from, datagram, most, now)
+                    }
+                };
+                if let Ok(outcome) = outcome {
+                    self.counts.withheld += u64::try_from(outcome.withheld).unwrap_or(u64::MAX);
+                    self.counts.repeated += u64::try_from(outcome.repeated).unwrap_or(u64::MAX);
+                    self.counts.amplified += u64::try_from(outcome.amplified).unwrap_or(u64::MAX);
+                    self.counts.over_bytes += u64::try_from(outcome.over_bytes).unwrap_or(u64::MAX);
+                    outcome
+                        .sent
+                        .into_iter()
+                        .map(|sent| self.mdns_way(sent))
+                        .collect()
+                } else {
+                    self.counts.ignored += 1;
+                    Vec::new()
                 }
             }
+            Engine::Ssdp(reflector) => {
+                let outcome = match heard {
+                    Heard::Group | Heard::Own => reflector.heard(network_name, from, datagram, now),
+                    Heard::Search => reflector.answered(network_name, from, datagram, now),
+                };
+                if let Ok(outcome) = outcome {
+                    self.counts.withheld += u64::try_from(outcome.withheld).unwrap_or(u64::MAX);
+                    self.counts.amplified += u64::try_from(outcome.amplified).unwrap_or(u64::MAX);
+                    outcome
+                        .sent
+                        .into_iter()
+                        .map(|sent| self.ssdp_way(sent))
+                        .collect()
+                } else {
+                    self.counts.ignored += 1;
+                    Vec::new()
+                }
+            }
+        };
+        // Each datagram sent while the bytes the budgets allow hold it:
+        // multicast DNS's engine has held what it sends to them already, so
+        // that what it remembers as sent was; SSDP's is held here.
+        let mut used: u64 = 0;
+        for (into, by, to, bytes) in outgoing {
+            let length = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+            if used + length > allowance {
+                self.counts.over_bytes += 1;
+                continue;
+            }
+            used += length;
+            self.send(&into, by, to, &bytes);
+        }
+        if let Some(limiters) = self.limiters.get_mut(&network.name) {
+            limiters.sent.spend(*from.ip(), used, now);
         }
     }
 
-    fn send_mdns(&mut self, sent: &mdns::Sent) {
-        let (network, by, to, bytes) = match sent {
+    /// Where an mDNS datagram goes: the network it leaves by, the socket
+    /// and the address it is sent to.
+    fn mdns_way(&self, sent: mdns::Sent) -> (String, Heard, SocketAddrV4, Vec<u8>) {
+        match sent {
             mdns::Sent::Multicast { network, bytes } => (
                 network,
                 Heard::Group,
                 SocketAddrV4::new(self.settings.protocol.group(), self.settings.port),
                 bytes,
             ),
-            mdns::Sent::Unicast { network, to, bytes } => (network, Heard::Group, *to, bytes),
-            mdns::Sent::Asked { network, to, bytes } => (network, Heard::Own, *to, bytes),
-        };
-        self.send(network, by, to, bytes);
+            mdns::Sent::Unicast { network, to, bytes } => (network, Heard::Group, to, bytes),
+            mdns::Sent::Asked { network, to, bytes } => (network, Heard::Own, to, bytes),
+        }
     }
 
-    fn send_ssdp(&mut self, sent: &ssdp::Sent) {
+    /// Where an SSDP datagram goes: the network it leaves by, the socket
+    /// and the address it is sent to.
+    fn ssdp_way(&self, sent: ssdp::Sent) -> (String, Heard, SocketAddrV4, Vec<u8>) {
         let group = SocketAddrV4::new(self.settings.protocol.group(), self.settings.port);
         match sent {
-            ssdp::Sent::Multicast { network, bytes } => {
-                self.send(network, Heard::Group, group, bytes);
-            }
-            ssdp::Sent::Search { network, bytes } => {
-                self.send(network, Heard::Search, group, bytes);
-            }
-            ssdp::Sent::Unicast { network, to, bytes } => {
-                self.send(network, Heard::Group, *to, bytes);
-            }
-            ssdp::Sent::Searched { network, to, bytes } => {
-                self.send(network, Heard::Search, *to, bytes);
-            }
+            ssdp::Sent::Multicast { network, bytes } => (network, Heard::Group, group, bytes),
+            ssdp::Sent::Search { network, bytes } => (network, Heard::Search, group, bytes),
+            ssdp::Sent::Unicast { network, to, bytes } => (network, Heard::Group, to, bytes),
+            ssdp::Sent::Searched { network, to, bytes } => (network, Heard::Search, to, bytes),
         }
     }
 
@@ -794,8 +864,11 @@ impl State {
             (UNSENT, counts.unsent),
             (UNREAD, counts.unread),
             (WITHHELD, counts.withheld),
+            (REPEATED, counts.repeated),
+            (AMPLIFIED, counts.amplified),
             (OVER_SENDER, counts.over_sender),
             (OVER_NETWORK, counts.over_network),
+            (OVER_BYTES, counts.over_bytes),
             (IGNORED, counts.ignored),
         ];
         self.defer(
@@ -803,14 +876,19 @@ impl State {
             &REFLECTOR_COUNTS,
             format_args!(
                 "since last said: {} heard, {} sent, {} not sent, {} not read, {} withheld as not \
-                 allowed, {} over a sender's budget, {} over a network's, {} ignored",
+                 allowed, {} not multicast again within the second, {} past what one datagram \
+                 heard may be multiplied by, {} over a sender's budget, {} over a network's, {} \
+                 over the bytes a budget lets be sent, {} ignored",
                 counts.heard,
                 counts.sent,
                 counts.unsent,
                 counts.unread,
                 counts.withheld,
+                counts.repeated,
+                counts.amplified,
                 counts.over_sender,
                 counts.over_network,
+                counts.over_bytes,
                 counts.ignored
             ),
             each.into_iter()
@@ -1049,12 +1127,15 @@ mod tests {
                 let mut journal = Recording::default();
                 let code = reflecting.serve(ended, &mut Told::default(), &mut journal);
                 assert_eq!(code, if restart { super::RESTART } else { 0 });
-                // What was sent, the goodbyes among it.
-                assert_eq!(
-                    values_of(&journal, &REFLECTOR_COUNTS, &SENT).last(),
-                    Some(&(sent + goodbyes).to_string()),
-                    "{restart}: {journal:?}"
-                );
+                // What was sent since it was passed, the goodbyes: said
+                // once the second after the record's multicast has passed
+                // (RFC 6762 section 6), the counts said in between among
+                // the entries.
+                let said: u64 = values_of(&journal, &REFLECTOR_COUNTS, &SENT)
+                    .iter()
+                    .filter_map(|count| count.parse::<u64>().ok())
+                    .sum();
+                assert_eq!(said, sent + goodbyes, "{restart}: {journal:?}");
             }
         });
     }
@@ -1162,6 +1243,153 @@ mod tests {
             }
             let counts = reflecting.state.counts;
             assert!(counts.over_network > 0, "{counts:?}");
+        });
+    }
+
+    #[test]
+    fn what_a_sender_s_datagrams_make_the_reflector_send_stops_at_its_budget_of_bytes() {
+        // Verifies: REQ-NET-865. Technique: boundary of the budget of bytes
+        // sent -- twenty responses of about 8,000 bytes from one sender at
+        // once, each of new records, which the budget of datagrams heard
+        // admits (50 at once) and which come to about 120 datagrams of
+        // 1,300 bytes and more. Oracle: the budget's definition
+        // (`limit::PER_SENDER_SENT`): at most its burst, 73,600 bytes, and
+        // what its rate earns while the test runs, is sent for one sender;
+        // a datagram past it is counted and not sent. Breaker: without the
+        // budget, every datagram is sent.
+        use atomos_dns::message::{CLASS_IN, Data, Flag, Flags, Message, Record};
+
+        use crate::limit::PER_SENDER_SENT;
+
+        isolated(Timeout::Start, || {
+            let (mut reflecting, before) = having_passed();
+            let lo = reflecting.state.cards["lo"].network.clone();
+            let port = reflecting.state.settings.port;
+            let device = std::net::SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 2), port);
+            let record = |owner: String, data: Data| Record {
+                name: owner.parse().expect("a name"),
+                class: CLASS_IN,
+                ttl: 120,
+                data,
+            };
+            let started = std::time::Instant::now();
+            for response in 0..20 {
+                let instances: Vec<String> = (0..6)
+                    .map(|instance| format!("Big{response}x{instance}._smb._tcp.local"))
+                    .collect();
+                let mut answers = vec![record(
+                    "files.local".to_owned(),
+                    Data::Address4(Ipv4Addr::new(127, 0, 0, 2)),
+                )];
+                // Each instance's service and then its text: a datagram
+                // of the two, of 1,300 bytes and more, each.
+                for instance in &instances {
+                    answers.push(record(
+                        instance.clone(),
+                        Data::Service {
+                            priority: 0,
+                            weight: 0,
+                            port: 445,
+                            target: "files.local".parse().expect("a name"),
+                        },
+                    ));
+                    answers.push(record(
+                        instance.clone(),
+                        Data::Text(vec![vec![b'x'; 255]; 5]),
+                    ));
+                }
+                let bytes = Message {
+                    flags: Flags::default().with(Flag::Response, true),
+                    answers,
+                    ..Message::default()
+                }
+                .multicast_bytes()
+                .expect("a response");
+                reflecting
+                    .state
+                    .heard(&lo, super::Heard::Group, device, &bytes);
+            }
+            let counts = reflecting.state.counts;
+            let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let earned = u64::from(PER_SENDER_SENT.rate).saturating_mul(elapsed) / 1_000;
+            // Datagrams of a service and its text, 1,300 bytes and more,
+            // within the burst and what the rate earned; and at most one
+            // shorter for each response, cut where the budget ran out.
+            let most = (u64::from(PER_SENDER_SENT.burst) + earned).div_ceil(1_300) + 20;
+            assert!(counts.over_bytes > 0, "{counts:?}");
+            assert!(
+                counts.sent - before <= most,
+                "{} sent, at most {most}: {counts:?}",
+                counts.sent - before
+            );
+        });
+    }
+
+    #[test]
+    fn what_a_sender_s_searches_make_the_ssdp_reflector_send_stops_at_its_budget_of_bytes() {
+        // Verifies: REQ-NET-865. Technique: boundary of the budget of bytes
+        // sent -- fifty searches at once from one host of the loopback,
+        // which the budget of datagrams heard admits (50 at once), each
+        // passed to forty hosts of its own network: about 160,000 bytes,
+        // past the sender's burst. Oracle: the budget's definition
+        // (`limit::PER_SENDER_SENT`), which the SSDP engine's datagrams are
+        // held to here: at most its burst, and what its rate earns while
+        // the test runs, goes out for one sender; a datagram past it is
+        // counted and not sent. Breaker: without the budget, all 2,000 go.
+        use crate::limit::PER_SENDER_SENT;
+        use crate::table::{Pair, Ports, Reach};
+
+        isolated(Timeout::Start, || {
+            let lo = Network {
+                name: "lo".to_owned(),
+                address: Ipv4Addr::LOCALHOST,
+                prefix: 8,
+                routers: Vec::new(),
+            };
+            let settings = super::Settings {
+                protocol: super::Protocol::Ssdp,
+                port: crate::ssdp::PORT,
+                tick: Duration::from_millis(10),
+                looped: false,
+            };
+            let table = Table {
+                search_port: SEARCH_PORT,
+                networks: vec![lo.clone()],
+                pairs: vec![Pair {
+                    announcer: "lo".to_owned(),
+                    listener: "lo".to_owned(),
+                    reach: (10..50)
+                        .map(|fourth| Reach {
+                            host: Some(Ipv4Addr::new(127, 0, 1, fourth)),
+                            ports: Ports::Every,
+                        })
+                        .collect(),
+                }],
+            };
+            let mut reflecting =
+                super::Reflecting::open(settings, table, &mut Recording::default())
+                    .expect("opened");
+            let search = b"M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\n\
+                           MAN: \"ssdp:discover\"\r\nMX: 1\r\nST: ssdp:all\r\n\r\n";
+            let asker = std::net::SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 2), 50_000);
+            let started = std::time::Instant::now();
+            for _ in 0..50 {
+                reflecting
+                    .state
+                    .heard(&lo, super::Heard::Group, asker, search);
+            }
+            let counts = reflecting.state.counts;
+            let elapsed = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+            let earned = u64::from(PER_SENDER_SENT.rate).saturating_mul(elapsed) / 1_000;
+            // Each search sent to a host is longer than 60 bytes: its
+            // request line, HOST, MAN and ST.
+            let most = (u64::from(PER_SENDER_SENT.burst) + earned) / 60;
+            assert!(counts.over_bytes > 0, "{counts:?}");
+            assert!(
+                counts.sent + counts.unsent <= most,
+                "{} let go, at most {most}: {counts:?}",
+                counts.sent + counts.unsent
+            );
         });
     }
 

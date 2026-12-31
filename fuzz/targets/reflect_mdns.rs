@@ -29,7 +29,15 @@
 //!   of questions alone: by multicast into `iot`, and within `lan` to the
 //!   server alone by unicast, every question asking for a unicast answer;
 //! - what comes to the router's own address is only a host's answer, sent
-//!   only to an asker whose question was asked within its network;
+//!   only to an asker whose question was asked within its network -- by
+//!   unicast, or by multicast into that network where an asker there asked
+//!   from port 5353 for a multicast answer (RFC 6762 sections 5.4 and 6);
+//! - no record is multicast into a network within a second of its last
+//!   multicast there (RFC 6762 section 6), the goodbyes said at the end
+//!   among them;
+//! - what one datagram heard makes the reflector send to one place -- a
+//!   network, an asker, a host -- is at most `AMPLIFICATION` times its bytes,
+//!   in at most as many times the datagrams of `DATAGRAM` they would fill;
 //! - nothing heard from the router's own address, or from no client of the
 //!   link, is sent anywhere;
 //! - the goodbyes said at the end follow the same rules, TTL 0;
@@ -47,7 +55,9 @@ use std::time::{Duration, Instant};
 use atomos_dns::message::{Data, Flag, Message, Record};
 use atomos_dns::name::Name;
 use atomos_mdns::link::{Datagram, Link, Way, conforming};
-use atomos_reflect::mdns::{Ignored, LEGACY_TTL, PORT, Reflector, Sent};
+use atomos_reflect::mdns::{
+    AMPLIFICATION, DATAGRAM, Ignored, LEGACY_TTL, PORT, REPEATED_WITHIN, Reflector, Sent,
+};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 
 /// The network of devices: the announcer of the route's pair.
@@ -224,6 +234,30 @@ struct Model {
     claimed: Claimed,
     /// Who asked a question within each network, by unicast to its hosts.
     asked_within: HashSet<(&'static str, SocketAddrV4)>,
+    /// The networks within which an asker from port 5353 asked a question
+    /// for a multicast answer: the unicast-response bit clear.
+    asked_for_multicast: HashSet<&'static str>,
+    /// When each record, without its TTL and cache-flush bit, was last
+    /// multicast into each network.
+    multicast: HashMap<(String, Record), Instant>,
+}
+
+impl Model {
+    /// `message`'s records multicast into `network` at `now`, none of them
+    /// within a second of its last multicast there.
+    fn multicast(&mut self, network: &str, message: &Message, now: Instant) {
+        for record in message.answers.iter().chain(&message.additionals) {
+            let mut key = record.clone();
+            key.ttl = 0;
+            key.class = record.multicast_class();
+            if let Some(last) = self.multicast.insert((network.to_owned(), key), now) {
+                assert!(
+                    now.saturating_duration_since(last) >= REPEATED_WITHIN,
+                    "{record:?} multicast into {network} again within the second"
+                );
+            }
+        }
+    }
 }
 
 impl Model {
@@ -349,6 +383,7 @@ fn judge(
             }
         }
     }
+    amplified_at_most(&outcome.sent, datagram.len());
     for sent in &outcome.sent {
         conforms(sent);
         match sent {
@@ -356,10 +391,16 @@ fn judge(
                 network: into,
                 bytes,
             } => {
-                assert!(!directly, "an answer to the router goes to its asker alone");
                 let message = atomos_dns::message::read(bytes).expect("what is sent reads");
+                if directly {
+                    assert!(
+                        into == network && model.asked_for_multicast.contains(network),
+                        "a host's answer multicast only where a multicast answer was asked"
+                    );
+                }
                 if message.flags.has(Flag::Response) {
                     assert!(response, "a response comes only of a response");
+                    model.multicast(into, &message, now);
                     records_allowed(&message, (network, into), *from.ip(), model, now);
                 } else {
                     assert!(!response, "a query comes only of a query");
@@ -419,6 +460,14 @@ fn judge(
                     "within lan, to the server alone"
                 );
                 model.asked_within.insert((network, from));
+                if from.port() == PORT
+                    && heard
+                        .questions
+                        .iter()
+                        .any(|question| !question.unicast_response())
+                {
+                    model.asked_for_multicast.insert(network);
+                }
                 let message = atomos_dns::message::read(bytes).expect("what is sent reads");
                 assert!(
                     !message.flags.has(Flag::Response)
@@ -468,21 +517,57 @@ fn exercise(data: &[u8]) {
             now,
         );
     }
-    for sent in reflector.goodbyes() {
-        conforms(&sent);
-        let Sent::Multicast { network, bytes } = sent else {
-            panic!("a goodbye is multicast");
-        };
-        assert_eq!(network, LAN, "goodbyes go into a listener");
-        let message = atomos_dns::message::read(&bytes).expect("a goodbye reads");
-        for record in message.answers.iter().chain(&message.additionals) {
-            assert_eq!(record.ttl, 0, "a goodbye's TTL is 0");
-            assert!(
-                holds(record, (IOT, LAN), None, &model.told)
-                    || holds(record, (LAN, LAN), None, &model.told),
-                "a goodbye of {record:?}, allowed of neither pair"
-            );
+    // Each goodbye once a second has passed since its record's multicast:
+    // what may not go yet goes a second later.
+    let mut at = now;
+    loop {
+        for sent in reflector.goodbyes(at) {
+            conforms(&sent);
+            let Sent::Multicast { network, bytes } = sent else {
+                panic!("a goodbye is multicast");
+            };
+            assert_eq!(network, LAN, "goodbyes go into a listener");
+            let message = atomos_dns::message::read(&bytes).expect("a goodbye reads");
+            model.multicast(&network, &message, at);
+            for record in message.answers.iter().chain(&message.additionals) {
+                assert_eq!(record.ttl, 0, "a goodbye's TTL is 0");
+                assert!(
+                    holds(record, (IOT, LAN), None, &model.told)
+                        || holds(record, (LAN, LAN), None, &model.told),
+                    "a goodbye of {record:?}, allowed of neither pair"
+                );
+            }
         }
+        if !reflector.has_passed() {
+            break;
+        }
+        at += REPEATED_WITHIN;
+    }
+}
+
+/// What `sent` for one datagram of `heard` bytes sends to each place, at
+/// most `AMPLIFICATION` times its bytes, in at most as many times the
+/// datagrams of `DATAGRAM` they fill.
+fn amplified_at_most(sent: &[Sent], heard: usize) {
+    let mut places: HashMap<String, (usize, usize)> = HashMap::new();
+    for sent in sent {
+        let (place, bytes) = match sent {
+            Sent::Multicast { network, bytes } => (network.clone(), bytes),
+            // A host is one place, whichever of its ports a datagram goes
+            // to.
+            Sent::Unicast { to, bytes, .. } | Sent::Asked { to, bytes, .. } => {
+                (format!("host {}", to.ip()), bytes)
+            }
+        };
+        let spent = places.entry(place).or_default();
+        spent.0 += bytes.len();
+        spent.1 += 1;
+    }
+    for (place, (bytes, datagrams)) in places {
+        assert!(
+            bytes <= AMPLIFICATION * heard && datagrams <= AMPLIFICATION * heard.div_ceil(DATAGRAM),
+            "{bytes} bytes in {datagrams} datagrams to {place} for {heard} heard"
+        );
     }
 }
 

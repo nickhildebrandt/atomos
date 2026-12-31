@@ -25,8 +25,9 @@ use atomos_dns::message::{
 use atomos_dns::name::Name;
 use atomos_mdns::link::{Datagram, Link, Nonconforming, Way, conforming};
 use atomos_reflect::mdns::{
-    self, DATAGRAM, Ignored, LEGACY_TTL, LEGACY_WINDOW, LONGEST, MOST_ADDRESSES, MOST_LEGACY,
-    MOST_NAMES, MOST_PASSED, MOST_QUESTIONS, PORT, Reflector, Sent,
+    self, AMPLIFICATION, Allowance, DATAGRAM, Ignored, LEGACY_TTL, LEGACY_WINDOW, LONGEST,
+    MOST_ADDRESSES, MOST_LEGACY, MOST_NAMES, MOST_PASSED, MOST_QUESTIONS, PORT, REPEATED_WITHIN,
+    Reflector, Sent,
 };
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use proptest::prelude::*;
@@ -383,12 +384,15 @@ fn a_goodbye_passes_only_for_a_record_passed_and_then_is_forgotten() {
             ..record.clone()
         })
         .collect();
+    // A second on, as a goodbye within the second of its record's
+    // multicast may not be multicast (RFC 6762 section 6).
+    let later = now + REPEATED_WITHIN;
     let first = reflector
-        .heard("printers", at(PRINTER), &response(goodbye.clone()), now)
+        .heard("printers", at(PRINTER), &response(goodbye.clone()), later)
         .expect("reflected");
     assert_eq!(into(&first.sent, "office"), goodbye);
     let again = reflector
-        .heard("printers", at(PRINTER), &response(goodbye), now)
+        .heard("printers", at(PRINTER), &response(goodbye), later)
         .expect("heard");
     assert!(again.sent.is_empty(), "already forgotten");
     let never = service("Other", "_ipp._tcp", "other.local", PRINTER, 631)
@@ -493,50 +497,71 @@ fn enumeration_reverse_and_nsec_records_follow_the_services_kept() {
 }
 
 #[test]
-fn an_nsec_whose_next_name_is_compressed_is_reflected_with_it_written_whole() {
-    // Technique: a fault a device's own encoding brings (an NSEC's next
-    // name compressed against its owner, as RFC 6762 section 18.14 lets
-    // multicast DNS write it). Oracle: section 18.14 and RFC 3597 section
-    // 4 -- the record re-sent names its owner whole, never by a pointer
-    // into a message it is no longer in, and keeps its type bitmap.
+fn an_nsec_whose_next_name_is_compressed_is_reflected_with_a_pointer_into_its_own_message() {
+    // Technique: a device's own encoding (an NSEC's next name compressed
+    // against its owner, as RFC 6762 section 18.14 lets multicast DNS write
+    // it). Oracle: section 18.14 and decision 0284 -- the record re-sent
+    // keeps its type bitmap and names its next name by a pointer the
+    // reflector made into the message it writes, never one into the
+    // message it heard; the one reader, which follows a pointer only back,
+    // reads it whole.
     let bitmap: &[u8] = &[0, 4, 0x40, 0, 0, 8];
     let mut records = ipp_and_ssh();
-    records.push(record(
+    let nsec = record(
         "laser.local",
         120,
         Data::Other {
             kind: TYPE_NSEC,
             data: [name("laser.local").wire(), bitmap].concat(),
         },
-    ));
-    let mut bytes = response(records);
-    // The NSEC is the last record: its data, whole, is the message's end.
-    let owner = name("laser.local").wire().to_vec();
-    let data_length = owner.len() + bitmap.len();
-    let data_at = bytes.len() - data_length;
-    let owner_at = data_at - 10 - owner.len();
-    assert_eq!(bytes[owner_at..owner_at + owner.len()], owner[..]);
-    let pointer = u16::try_from(owner_at).expect("near the start") | 0xC000;
-    bytes.truncate(data_at - 2);
-    let compressed_length = u16::try_from(2 + bitmap.len()).expect("short");
-    bytes.extend_from_slice(&compressed_length.to_be_bytes());
-    bytes.extend_from_slice(&pointer.to_be_bytes());
-    bytes.extend_from_slice(bitmap);
+    );
+    records.push(nsec.clone());
+    let heard = Message {
+        flags: Flags::default()
+            .with(Flag::Response, true)
+            .with(Flag::Authoritative, true),
+        answers: records,
+        ..Message::default()
+    }
+    .multicast_bytes()
+    .expect("a response");
+    assert!(
+        heard.ends_with(bitmap),
+        "the NSEC last, its bitmap at the end"
+    );
+    assert_eq!(
+        heard[heard.len() - bitmap.len() - 2] & 0xC0,
+        0xC0,
+        "compressed"
+    );
     let outcome = reflector()
-        .heard("printers", at(PRINTER), &bytes, Instant::now())
+        .heard("printers", at(PRINTER), &heard, Instant::now())
         .expect("reflected");
-    let nsec: Vec<Record> = into(&outcome.sent, "office")
+    let sent: Vec<&Vec<u8>> = outcome
+        .sent
+        .iter()
+        .filter_map(|sent| match sent {
+            Sent::Multicast { network, bytes } if network == "office" => Some(bytes),
+            _ => None,
+        })
+        .collect();
+    let read: Vec<Record> = into(&outcome.sent, "office")
         .into_iter()
         .filter(|record| record.kind() == TYPE_NSEC)
         .collect();
-    assert_eq!(nsec.len(), 1, "{:?}", outcome.sent);
-    assert_eq!(
-        nsec[0].data,
-        Data::Other {
-            kind: TYPE_NSEC,
-            data: [name("laser.local").wire(), bitmap].concat(),
-        }
+    assert_eq!(read, [nsec], "{:?}", outcome.sent);
+    let with_nsec = sent
+        .iter()
+        .find(|bytes| bytes.ends_with(bitmap))
+        .expect("the NSEC last in its datagram");
+    let pointer = &with_nsec[with_nsec.len() - bitmap.len() - 2..with_nsec.len() - bitmap.len()];
+    let to = usize::from(u16::from_be_bytes([pointer[0] & 0x3F, pointer[1]]));
+    assert_eq!(pointer[0] & 0xC0, 0xC0, "the next name a pointer");
+    assert!(
+        to < with_nsec.len() - bitmap.len() - 2,
+        "back, into its own message"
     );
+    assert_eq!(&with_nsec[to..to + 6], b"\x05laser", "to the name it names");
 }
 
 #[test]
@@ -875,8 +900,11 @@ fn a_legacy_answer_fits_one_datagram_and_answers_only_what_was_asked() {
 
 #[test]
 fn the_oldest_legacy_question_gives_way_to_a_new_one_beyond_the_bound() {
-    // Boundary (MOST_LEGACY waiting, and one more); oracle: the bound
-    // documented on MOST_LEGACY -- the oldest is dropped.
+    // Boundary (MOST_LEGACY waiting, and one more, all of one host);
+    // oracle: the bound documented on MOST_LEGACY -- the oldest is dropped
+    // -- and AMPLIFICATION's: one host, whichever of its ports, is
+    // answered from the oldest query waiting on, within twice the
+    // response.
     let mut reflector = reflector();
     let now = Instant::now();
     let asked = query(
@@ -915,8 +943,8 @@ fn the_oldest_legacy_question_gives_way_to_a_new_one_beyond_the_bound() {
             Sent::Multicast { .. } | Sent::Asked { .. } => None,
         })
         .collect();
-    assert_eq!(askers.len(), MOST_LEGACY);
-    assert!(!askers.contains(&30_000), "the oldest gave way");
+    assert!((1..=AMPLIFICATION).contains(&askers.len()), "{askers:?}");
+    assert_eq!(askers.first(), Some(&30_001), "the oldest gave way");
 }
 
 #[test]
@@ -1012,7 +1040,7 @@ fn as_it_stops_the_reflector_says_goodbye_to_what_it_passed_and_has_not_expired(
     reflector
         .heard("printers", at(PRINTER), &response(records.clone()), now)
         .expect("reflected");
-    let goodbyes = reflector.goodbyes();
+    let goodbyes = reflector.goodbyes(now + REPEATED_WITHIN);
     let said: BTreeSet<(String, u16, u32)> = into(&goodbyes, "office")
         .iter()
         .map(|record| (record.name.to_string(), record.kind(), record.ttl))
@@ -1022,8 +1050,9 @@ fn as_it_stops_the_reflector_says_goodbye_to_what_it_passed_and_has_not_expired(
         .map(|record| (record.name.to_string(), record.kind(), 0))
         .collect();
     assert_eq!(said, expected);
-    reflector.expire(now + Duration::from_secs(4_501));
-    assert!(reflector.goodbyes().is_empty(), "everything expired");
+    let expired = now + Duration::from_secs(4_501);
+    reflector.expire(expired);
+    assert!(reflector.goodbyes(expired).is_empty(), "everything expired");
 }
 
 #[test]
@@ -1182,10 +1211,11 @@ fn responses_are_cut_into_datagrams_and_a_record_no_message_holds_is_left_out() 
             Data::Text(vec![vec![b'x'; 255]; bytes / 256]),
         )
     };
-    let small: Vec<Record> = (0..60)
+    // Each about 23 bytes, its name's own label and a pointer to `local`.
+    let small: Vec<Record> = (0..120)
         .map(|index| record(&format!("host{index}.local"), 120, Data::Address4(PRINTER)))
         .collect();
-    let messages = mdns::responses(&small[..40], &small[40..]);
+    let messages = mdns::responses(&small[..80], &small[80..], Allowance::own()).datagrams;
     assert!(messages.len() > 1);
     let mut read = Vec::new();
     for bytes in &messages {
@@ -1195,10 +1225,16 @@ fn responses_are_cut_into_datagrams_and_a_record_no_message_holds_is_left_out() 
         read.extend(message.additionals);
     }
     assert_eq!(read, small, "every record, in order");
-    let alone = mdns::responses(&[small[0].clone(), long_text(4_000), small[1].clone()], &[]);
+    let alone = mdns::responses(
+        &[small[0].clone(), long_text(4_000), small[1].clone()],
+        &[],
+        Allowance::own(),
+    )
+    .datagrams;
     assert_eq!(alone.len(), 3);
     assert!(alone[1].len() > DATAGRAM && alone[1].len() <= LONGEST);
-    let left_out = mdns::responses(&[long_text(9_500)], &[small[0].clone()]);
+    let left_out =
+        mdns::responses(&[long_text(9_500)], &[small[0].clone()], Allowance::own()).datagrams;
     assert_eq!(left_out.len(), 1);
     assert_eq!(
         message::read(&left_out[0]).expect("a response").additionals,
@@ -1267,6 +1303,194 @@ fn the_pairs_together_pass_no_more_than_the_bound_of_records() {
     let later = now + Duration::from_secs(4_501);
     reflector.expire(later);
     assert_eq!(server(later, &mut reflector), 4, "room again");
+}
+
+#[test]
+fn a_qm_answer_within_a_network_with_no_room_left_is_withheld_and_counted() {
+    // Boundary (another pair holding MOST_PASSED records, then a host's
+    // answer within office to a QM asker); oracle: the bound documented on
+    // MOST_PASSED, every pair's together, and Outcome::withheld's own
+    // words -- a record with no room left to remember it as multicast is
+    // held back and counted, never dropped unsaid.
+    let mut reflector = reflector();
+    let now = Instant::now();
+    reflector
+        .heard(
+            "printers",
+            at(PRINTER),
+            &response(vec![record("laser.local", 4_500, Data::Address4(PRINTER))]),
+            now,
+        )
+        .expect("learnt");
+    for chunk in (0..MOST_PASSED).collect::<Vec<_>>().chunks(32) {
+        let records = chunk
+            .iter()
+            .map(|index| {
+                record(
+                    &format!("L{index}._ipp._tcp.local"),
+                    4_500,
+                    Data::Service {
+                        priority: 0,
+                        weight: 0,
+                        port: 631,
+                        target: name("laser.local"),
+                    },
+                )
+            })
+            .collect();
+        reflector
+            .heard("printers", at(PRINTER), &response(records), now)
+            .expect("reflected");
+    }
+    let asked = query(
+        9,
+        vec![Question {
+            name: name("_smb._tcp.local"),
+            kind: TYPE_PTR,
+            class: CLASS_IN,
+        }],
+    )
+    .bytes()
+    .expect("a query");
+    reflector
+        .heard("office", at(CLIENT), &asked, now)
+        .expect("asked");
+    let files = service("Files", "_smb._tcp", "server.local", SERVER, 445);
+    let answered = reflector
+        .heard_directly("office", at(SERVER), &response(files), now)
+        .expect("answered");
+    assert!(
+        into(&answered.sent, "office").is_empty(),
+        "no room to remember it as multicast: {:?}",
+        answered.sent
+    );
+    assert_eq!(answered.withheld, 4, "each record counted as withheld");
+}
+
+#[test]
+fn a_question_past_the_budget_of_bytes_goes_nowhere_and_is_counted_for_each_place() {
+    // Verifies: REQ-NET-865. Technique: boundary -- a question asked within
+    // office, which goes to printers' group and to office's server, with
+    // no byte of the budget left. Oracle: the budget's rule -- what it
+    // does not hold is not sent, and is counted for each place it would
+    // have gone to.
+    let mut reflector = reflector();
+    let asked = query(
+        3,
+        vec![Question {
+            name: name("_smb._tcp.local"),
+            kind: TYPE_PTR,
+            class: CLASS_IN,
+        }],
+    )
+    .bytes()
+    .expect("a query");
+    let outcome = reflector
+        .heard_within("office", at(CLIENT), &asked, 0, Instant::now())
+        .expect("heard");
+    assert_eq!(
+        (outcome.sent.len(), outcome.over_bytes),
+        (0, 2),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn a_unicast_answer_past_the_budget_of_bytes_is_counted_and_not_sent() {
+    // Verifies: REQ-NET-865. Technique: boundary -- a host's answer within
+    // office to a question asking for a unicast answer (RFC 6762 section
+    // 5.4), with 20 bytes of the budget left: a header's twelve, and no
+    // record. Oracle: the budget's rule -- an answer that would hold no
+    // record is not sent, and the records it was to answer with are
+    // counted as past the budget.
+    let mut reflector = reflector();
+    let now = Instant::now();
+    let asked = query(
+        9,
+        vec![Question {
+            name: name("_smb._tcp.local"),
+            kind: TYPE_PTR,
+            class: CLASS_IN | message::MULTICAST_BIT,
+        }],
+    )
+    .bytes()
+    .expect("a query");
+    reflector
+        .heard("office", at(CLIENT), &asked, now)
+        .expect("asked");
+    let files = service("Files", "_smb._tcp", "server.local", SERVER, 445);
+    let answered = reflector
+        .heard_directly_within("office", at(SERVER), &response(files), 20, now)
+        .expect("answered");
+    assert_eq!(
+        (answered.sent.len(), answered.over_bytes),
+        (0, 1),
+        "the one pointer answering: {answered:?}"
+    );
+}
+
+#[test]
+fn a_unicast_answer_within_a_network_whose_pair_holds_the_bound_is_withheld() {
+    // Boundary (office's own pair holding MOST_PASSED records, then a
+    // host's answer within office to a question asking for a unicast
+    // answer); oracle: the bound documented on MOST_PASSED -- what the
+    // pair has no room for is judged withheld for an asker alone too, as
+    // it would be multicast, and counted.
+    let mut reflector = reflector();
+    let now = Instant::now();
+    let seed = service("Seed", "_smb._tcp", "server.local", SERVER, 445);
+    let mut passed = into(
+        &reflector
+            .heard("office", at(SERVER), &response(seed), now)
+            .expect("passed")
+            .sent,
+        "office",
+    )
+    .len();
+    for chunk in (passed..MOST_PASSED).collect::<Vec<_>>().chunks(32) {
+        let records = chunk
+            .iter()
+            .map(|index| {
+                record(
+                    &format!("S{index}._smb._tcp.local"),
+                    4_500,
+                    Data::Service {
+                        priority: 0,
+                        weight: 0,
+                        port: 445,
+                        target: name("server.local"),
+                    },
+                )
+            })
+            .collect();
+        let outcome = reflector
+            .heard("office", at(SERVER), &response(records), now)
+            .expect("passed");
+        passed += into(&outcome.sent, "office").len();
+    }
+    assert_eq!(passed, MOST_PASSED);
+    let asked = query(
+        9,
+        vec![Question {
+            name: name("_smb._tcp.local"),
+            kind: TYPE_PTR,
+            class: CLASS_IN | message::MULTICAST_BIT,
+        }],
+    )
+    .bytes()
+    .expect("a query");
+    reflector
+        .heard("office", at(CLIENT), &asked, now)
+        .expect("asked");
+    let files = service("Files", "_smb._tcp", "files.local", SERVER, 445);
+    let answered = reflector
+        .heard_directly("office", at(SERVER), &response(files), now)
+        .expect("answered");
+    assert_eq!(
+        (answered.sent.len(), answered.withheld),
+        (0, 4),
+        "{answered:?}"
+    );
 }
 
 #[test]
@@ -1851,18 +2075,24 @@ fn a_server_s_reach_passes_only_what_the_server_says_of_itself() {
         .expect("heard");
     assert_eq!(into(&said.sent, "office").len(), 4, "said by itself");
     let gone = goodbyes_of(&files);
+    // A second on: a goodbye within the second of its record's multicast
+    // may not be multicast (RFC 6762 section 6).
+    let later = now + REPEATED_WITHIN;
     let forged = reflector
-        .heard("office", at(CLIENT), &response(gone.clone()), now)
+        .heard("office", at(CLIENT), &response(gone.clone()), later)
         .expect("heard");
     assert!(
         into(&forged.sent, "office").is_empty(),
         "a goodbye spoken for"
     );
     let left = reflector
-        .heard("office", at(SERVER), &response(gone), now)
+        .heard("office", at(SERVER), &response(gone), later)
         .expect("heard");
     assert_eq!(into(&left.sent, "office").len(), 4, "its own goodbye");
-    assert!(reflector.goodbyes().is_empty(), "nothing left to say");
+    assert!(
+        reflector.goodbyes(later + REPEATED_WITHIN).is_empty(),
+        "nothing left to say"
+    );
 }
 
 #[test]
@@ -1881,14 +2111,18 @@ fn a_shared_record_is_said_goodbye_to_by_the_last_of_its_senders_alone() {
         Data::Pointer(name("_ipp._tcp.local")),
     );
     let inkjet = Ipv4Addr::new(10, 0, 2, 6);
-    for (sender, instance, host) in [
-        (PRINTER, "Laser", "laser.local"),
-        (inkjet, "Inkjet", "inkjet.local"),
+    // A second apart: the shared record is not multicast again within one
+    // (RFC 6762 section 6).
+    let later = now + REPEATED_WITHIN;
+    let last = later + REPEATED_WITHIN;
+    for (sender, instance, host, at_when) in [
+        (PRINTER, "Laser", "laser.local", now),
+        (inkjet, "Inkjet", "inkjet.local", later),
     ] {
         let mut records = service(instance, "_ipp._tcp", host, sender, 631);
         records.push(enumeration.clone());
         let outcome = reflector
-            .heard("printers", at(sender), &response(records), now)
+            .heard("printers", at(sender), &response(records), at_when)
             .expect("heard");
         assert!(
             into(&outcome.sent, "office").contains(&enumeration),
@@ -1898,7 +2132,7 @@ fn a_shared_record_is_said_goodbye_to_by_the_last_of_its_senders_alone() {
     let gone = goodbyes_of(std::slice::from_ref(&enumeration));
     for _ in 0..2 {
         let outcome = reflector
-            .heard("printers", at(PRINTER), &response(gone.clone()), now)
+            .heard("printers", at(PRINTER), &response(gone.clone()), last)
             .expect("heard");
         assert!(
             into(&outcome.sent, "office").is_empty(),
@@ -1910,32 +2144,100 @@ fn a_shared_record_is_said_goodbye_to_by_the_last_of_its_senders_alone() {
             "printers",
             at(inkjet),
             &response([gone.clone(), gone.clone()].concat()),
-            now,
+            last,
         )
         .expect("heard");
     assert_eq!(into(&outcome.sent, "office"), gone, "the last, said once");
 }
 
+/// What `sent` holds for the askers of the test of a host's answer within
+/// its network: no unicast answer to the QM asker; a unicast response to the QU one (RFC
+/// 6762 section 6: id 0, no question, its cache-flush bits); and section
+/// 6.7's answer to the legacy one, repeating `asked`.
+fn each_unicast_answer_is_its_askers_own(
+    sent: &[Sent],
+    (multicast_asker, unicast_asker, legacy): (SocketAddrV4, SocketAddrV4, SocketAddrV4),
+    asked: &Question,
+) {
+    let mut to = Vec::new();
+    for one in sent {
+        if let Sent::Unicast {
+            network,
+            to: asker,
+            bytes,
+        } = one
+        {
+            assert_eq!(network, "office");
+            to.push((*asker, message::read(bytes).expect("an answer")));
+        }
+    }
+    assert_eq!(to.len(), 2, "{sent:?}");
+    assert!(
+        !to.iter().any(|(asker, _)| *asker == multicast_asker),
+        "the QM asker hears the multicast"
+    );
+    let (_, plain) = to
+        .iter()
+        .find(|(asker, _)| *asker == unicast_asker)
+        .expect("the QU asker");
+    assert_eq!(
+        (plain.id, plain.questions.len()),
+        (0, 0),
+        "RFC 6762 section 6"
+    );
+    assert!(
+        plain
+            .answers
+            .iter()
+            .chain(&plain.additionals)
+            .any(Record::cache_flush)
+    );
+    let (_, old) = to
+        .iter()
+        .find(|(asker, _)| *asker == legacy)
+        .expect("the legacy asker");
+    assert_eq!(
+        (old.id, old.questions.clone()),
+        (9, vec![asked.clone()]),
+        "section 6.7"
+    );
+    assert!(
+        old.answers
+            .iter()
+            .chain(&old.additionals)
+            .all(|record| record.ttl <= LEGACY_TTL && !record.cache_flush())
+    );
+}
+
 #[test]
-fn a_host_s_answer_within_its_network_goes_to_each_asker_alone_and_is_remembered_nowhere() {
-    // Technique: state transition (asked within office by an asker on
-    // port 5353 and a legacy one, answered by the host to the machine's
-    // own address, the window ending) over a partition of answers (one to
-    // the question, one to none, one of another device's). Oracle:
-    // decision 0284 (review finding 3) -- the answer to the asker alone,
-    // never to the group, remembered nowhere -- RFC 6762 section 6 (a
-    // unicast response: id 0, no question) and section 6.7 (a legacy
-    // answer: its id and question, TTLs of at most 10 s, no cache-flush).
+fn a_host_s_answer_within_its_network_is_multicast_to_a_qm_asker_and_sent_to_the_others_alone() {
+    // Technique: state transition (asked within office by an asker on port
+    // 5353 asking for a multicast answer, one asking for a unicast answer,
+    // and a legacy one; answered by the host to the machine's own address;
+    // the window ending) over a partition of answers (one to the
+    // questions, one to none, one of another device's). Oracle: decision
+    // 0284 as amended 2026-12-30 (mdnsqm-1 (a)) -- a QM question answered
+    // by multicast into the asker's network and remembered as passed, so
+    // that its goodbye follows; a QU question (RFC 6762 section 5.4) by a
+    // unicast response (section 6: id 0, no question) and a legacy one by
+    // section 6.7's answer (its id and question, TTLs of at most 10 s, no
+    // cache-flush), each to its asker alone and remembered nowhere.
     let mut reflector = reflector();
     let now = Instant::now();
-    let question = Question {
+    let question = |class: u16| Question {
         name: name("_smb._tcp.local"),
         kind: TYPE_PTR,
-        class: CLASS_IN,
+        class,
     };
-    let the_query = query(9, vec![question.clone()]).bytes().expect("a query");
+    let multicast_asker = at(CLIENT);
+    let unicast_asker = at(Ipv4Addr::new(10, 0, 1, 21));
     let legacy = SocketAddrV4::new(CLIENT, 40_000);
-    for asker in [at(CLIENT), legacy] {
+    for (asker, class) in [
+        (multicast_asker, CLASS_IN),
+        (unicast_asker, CLASS_IN | message::MULTICAST_BIT),
+        (legacy, CLASS_IN),
+    ] {
+        let the_query = query(9, vec![question(class)]).bytes().expect("a query");
         let outcome = reflector
             .heard("office", asker, &the_query, now)
             .expect("asked");
@@ -1958,52 +2260,31 @@ fn a_host_s_answer_within_its_network_goes_to_each_asker_alone_and_is_remembered
     let answered = reflector
         .heard_directly("office", at(SERVER), &response(files.clone()), now)
         .expect("answered");
-    let mut to = Vec::new();
-    for sent in &answered.sent {
-        let Sent::Unicast {
-            network,
-            to: asker,
-            bytes,
-        } = sent
-        else {
-            panic!("to the asker alone: {sent:?}");
-        };
-        assert_eq!(network, "office");
-        to.push((*asker, message::read(bytes).expect("an answer")));
-    }
-    assert_eq!(to.len(), 2, "{:?}", answered.sent);
-    let (_, plain) = to
-        .iter()
-        .find(|(asker, _)| *asker == at(CLIENT))
-        .expect("the 5353 asker");
     assert_eq!(
-        (plain.id, plain.questions.len()),
-        (0, 0),
-        "RFC 6762 section 6"
+        into(&answered.sent, "office").len(),
+        4,
+        "multicast into office: {:?}",
+        answered.sent
     );
+    each_unicast_answer_is_its_askers_own(
+        &answered.sent,
+        (multicast_asker, unicast_asker, legacy),
+        &question(CLASS_IN),
+    );
+    let again = reflector
+        .heard_directly("office", at(SERVER), &response(files.clone()), now)
+        .expect("answered again");
     assert!(
-        plain
-            .answers
-            .iter()
-            .chain(&plain.additionals)
-            .any(Record::cache_flush)
+        into(&again.sent, "office").is_empty(),
+        "not multicast again within the second"
     );
-    let (_, old) = to
-        .iter()
-        .find(|(asker, _)| *asker == legacy)
-        .expect("the legacy asker");
+    assert_eq!(again.repeated, 4);
+    let goodbyes = reflector.goodbyes(now + REPEATED_WITHIN);
     assert_eq!(
-        (old.id, old.questions.clone()),
-        (9, vec![question]),
-        "section 6.7"
+        into(&goodbyes, "office").len(),
+        4,
+        "what was multicast is said goodbye to"
     );
-    assert!(
-        old.answers
-            .iter()
-            .chain(&old.additionals)
-            .all(|record| record.ttl <= LEGACY_TTL && !record.cache_flush())
-    );
-    assert!(reflector.goodbyes().is_empty(), "remembered nowhere");
     let printing = service("Print", "_ipp._tcp", "server.local", SERVER, 445);
     let unasked = reflector
         .heard_directly("office", at(SERVER), &response(printing), now)
@@ -2395,17 +2676,14 @@ fn within_an_isolated_network_a_legacy_question_beyond_the_zones_is_answered_by_
         .heard_directly("office", at(SERVER), &response(files), now)
         .expect("heard");
     assert!(
-        answer
-            .sent
-            .iter()
-            .any(|sent| matches!(sent, Sent::Unicast { to, .. } if *to == at(CLIENT))),
-        "{answer:?}"
+        !into(&answer.sent, "office").is_empty(),
+        "a QM asker answered by multicast: {answer:?}"
     );
     for sent in answer
         .sent
         .iter()
         .chain(&within.sent)
-        .chain(&reflector.goodbyes())
+        .chain(&reflector.goodbyes(now + REPEATED_WITHIN))
     {
         assert_eq!(conforms(sent), Ok(()), "{sent:?}");
     }
@@ -2518,7 +2796,7 @@ proptest! {
                 prop_assert_eq!(conforms(&sent), Ok(()), "{:?}", sent);
             }
         }
-        for sent in reflector.goodbyes() {
+        for sent in reflector.goodbyes(now + REPEATED_WITHIN) {
             prop_assert_eq!(conforms(&sent), Ok(()), "{:?}", sent);
         }
     }

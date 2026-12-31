@@ -2,7 +2,7 @@
 
 //! A DNS message (RFC 1035 section 4.1): its header, its questions, and the
 //! records of its answer, authority and additional sections -- read from
-//! any bytes, and written whole and uncompressed.
+//! any bytes, and written with their names compressed ([`crate::writer`]).
 //!
 //! The reader is total ([`read`]). Every name in a message is read by
 //! [`name::read`], each pointer held to point before where the name, or
@@ -25,8 +25,11 @@
 //! say.
 //!
 //! Every message read, written again, reads back as itself -- or is
-//! refused as longer than 65,535 bytes, where names it held compressed,
-//! written whole, make it so: neither side carries a longer message.
+//! refused as longer than 65,535 bytes, where its sender compressed it by
+//! pointers the writer does not make (into a label's middle, or into data
+//! of a type the writer writes as its bytes): neither side carries a
+//! longer message. A message the writer wrote, read and written again, is
+//! the same bytes.
 //!
 //! What a class's top bit means to multicast DNS -- a question's "unicast
 //! response wanted", a record's "cache flush" (RFC 6762 sections 5.4 and
@@ -38,6 +41,7 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::name::{self, Name};
 use crate::tsig::Signature;
+use crate::writer::{Compression, Section, Writer};
 use crate::{Error, Fault};
 
 /// The header, before the first question.
@@ -114,9 +118,9 @@ pub const RCODE_NOTZONE: u8 = 10;
 
 /// The obsolete and experimental types of RFC 1035 whose data is one name
 /// that may be compressed: MD, MF, MB, MG and MR.
-const ONE_NAME_TYPES: [u16; 5] = [3, 4, 7, 8, 9];
+pub(crate) const ONE_NAME_TYPES: [u16; 5] = [3, 4, 7, 8, 9];
 /// RFC 1035's MINFO, whose data is two names that may be compressed.
-const TYPE_MINFO: u16 = 14;
+pub(crate) const TYPE_MINFO: u16 = 14;
 
 /// A one-bit flag of the header (RFC 1035 section 4.1.1, RFC 4035 section
 /// 3.2).
@@ -385,7 +389,9 @@ pub struct Message {
 }
 
 impl Message {
-    /// It on the wire, its names uncompressed.
+    /// It on the wire as unicast DNS writes it: its names compressed
+    /// (RFC 1035 section 4.1.4), within a record's data only where RFC
+    /// 3597 section 4 lets them be ([`writer`](crate::writer)).
     ///
     /// # Errors
     ///
@@ -394,33 +400,37 @@ impl Message {
     /// data longer than 65,535, a signing time beyond 48 bits, or more than
     /// 65,535 bytes in all (RFC 1035 section 4.2), which [`read`] refuses.
     pub fn bytes(&self) -> Result<Vec<u8>, Error> {
-        let mut out = Vec::with_capacity(512);
-        out.extend_from_slice(&self.id.to_be_bytes());
-        out.extend_from_slice(&self.flags.bits().to_be_bytes());
-        for count in [
-            self.questions.len(),
-            self.answers.len(),
-            self.authorities.len(),
-            self.additionals.len(),
-        ] {
-            let count =
-                u16::try_from(count).map_err(|_| Error::new(out.len(), Fault::SectionTooLong))?;
-            out.extend_from_slice(&count.to_be_bytes());
-        }
+        self.written(Compression::Unicast)
+    }
+
+    /// It on the wire as multicast DNS writes it: as [`Message::bytes`],
+    /// but that the names within the data of the types RFC 6762 section
+    /// 18.14 lists are compressed -- an SRV's target and an NSEC's next
+    /// name among them -- and those of no other type.
+    ///
+    /// # Errors
+    ///
+    /// As [`Message::bytes`].
+    pub fn multicast_bytes(&self) -> Result<Vec<u8>, Error> {
+        self.written(Compression::Multicast)
+    }
+
+    /// It written by `compression`'s rules.
+    fn written(&self, compression: Compression) -> Result<Vec<u8>, Error> {
+        let mut writer = Writer::new(self.id, self.flags, compression);
         for question in &self.questions {
-            out.extend_from_slice(question.name.wire());
-            out.extend_from_slice(&question.kind.to_be_bytes());
-            out.extend_from_slice(&question.class.to_be_bytes());
+            writer.question(question)?;
         }
-        for record in self
-            .answers
-            .iter()
-            .chain(&self.authorities)
-            .chain(&self.additionals)
-        {
-            record.write(&mut out)?;
+        for (section, records) in [
+            (Section::Answer, &self.answers),
+            (Section::Authority, &self.authorities),
+            (Section::Additional, &self.additionals),
+        ] {
+            for record in records {
+                writer.record(section, record)?;
+            }
         }
-        bounded(out)
+        writer.finish()
     }
 }
 
@@ -430,70 +440,6 @@ pub(crate) fn bounded(out: Vec<u8>) -> Result<Vec<u8>, Error> {
         return Err(Error::new(LONGEST, Fault::MessageTooLong));
     }
     Ok(out)
-}
-
-impl Record {
-    /// It on the wire after `out`.
-    pub(crate) fn write(&self, out: &mut Vec<u8>) -> Result<(), Error> {
-        out.extend_from_slice(self.name.wire());
-        out.extend_from_slice(&self.kind().to_be_bytes());
-        out.extend_from_slice(&self.class.to_be_bytes());
-        out.extend_from_slice(&self.ttl.to_be_bytes());
-        let start = out.len() + 2;
-        let mut data = Vec::new();
-        match &self.data {
-            Data::Address4(address) => data.extend_from_slice(&address.octets()),
-            Data::Address6(address) => data.extend_from_slice(&address.octets()),
-            Data::NameServer(name) | Data::CanonicalName(name) | Data::Pointer(name) => {
-                data.extend_from_slice(name.wire());
-            }
-            Data::StartOfAuthority {
-                primary,
-                mailbox,
-                serial,
-                refresh,
-                retry,
-                expire,
-                minimum,
-            } => {
-                data.extend_from_slice(primary.wire());
-                data.extend_from_slice(mailbox.wire());
-                for field in [serial, refresh, retry, expire, minimum] {
-                    data.extend_from_slice(&field.to_be_bytes());
-                }
-            }
-            Data::Text(strings) => {
-                for string in strings {
-                    let length = u8::try_from(string.len())
-                        .map_err(|_| Error::new(start + data.len(), Fault::TextStringTooLong))?;
-                    data.push(length);
-                    data.extend_from_slice(string);
-                }
-            }
-            Data::Service {
-                priority,
-                weight,
-                port,
-                target,
-            } => {
-                for field in [priority, weight, port] {
-                    data.extend_from_slice(&field.to_be_bytes());
-                }
-                data.extend_from_slice(target.wire());
-            }
-            Data::TransactionSignature(signature) => {
-                signature
-                    .write(&mut data)
-                    .map_err(|fault| Error::new(start, fault))?;
-            }
-            Data::Other { data: bytes, .. } => data.extend_from_slice(bytes),
-        }
-        let length =
-            u16::try_from(data.len()).map_err(|_| Error::new(start, Fault::DataTooLong))?;
-        out.extend_from_slice(&length.to_be_bytes());
-        out.extend_from_slice(&data);
-        Ok(())
-    }
 }
 
 /// The message `input` is.

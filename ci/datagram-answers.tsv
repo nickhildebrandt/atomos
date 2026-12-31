@@ -1,0 +1,16 @@
+# The bounds of what atomos sends for a datagram anyone on a network may
+# send it (CONTRIBUTING.md §12, "An answer to a datagram is bounded by a
+# stated factor of it", C-AMPLIFICATION-1; archreview-r123 R123-7): every
+# program of atomos's own that answers, or passes on, a datagram over UDP
+# before it knows who sent it, each with the constant or function its code
+# bounds what it sends for one datagram by, the factor of the datagram's
+# bytes and datagrams that is at most sent for it, and why that factor.
+# Each line: the bound as a Rust path, the factor, a whole number of one
+# or more, and why. C-AMPLIFICATION-1 holds each bound to an item its
+# crate defines and a constant's value to its factor; that the list names
+# every such program is the review's.
+# kind: data
+# columns:	bound	factor	why
+atomos_reflect::mdns::AMPLIFICATION	2	the mDNS reflector passes a host's response on to the networks that may hear it, and answers a question from what it has passed, by compressed messages; to each place -- a network's group, or one host whichever of its ports -- at most twice the bytes and twice the datagrams it heard, so that a response whose names another host spelled out whole still passes in one datagram, and a stranger's datagram multiplies by two at most toward any one host (decision 0284, amended 2026-12-30)
+atomos_ntp::server::request::unamplified	1	the time server answers no NTP or NTS request with more bytes than it came in (RFC 8915 §5.7, decision 0207)
+atomos_reflect::ssdp::AMPLIFICATION	2	the SSDP reflector passes an announcement and a search on as heard, asks a host by a search written anew that is never twice the one heard, and passes an answer heard to each search waiting for it; to each place -- a network's group, or one host whichever of its ports -- at most twice the bytes and two datagrams, so that a host that searched from many ports, or a stranger who wrote its address into many searches, is sent at most two copies of one answer (decision 0284, amended 2026-12-30)

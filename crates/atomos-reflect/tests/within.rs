@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Within a network whose clients are kept apart (decision 0284, review
-//! finding 3), on a switch whose ports are kept apart in network
-//! namespaces: what one client asks, by multicast DNS and by SSDP, reaches
-//! the network's server alone, by unicast from the router, and the server's
-//! answer that client alone; another client of the network hears neither
-//! the question nor its target nor the answer.
+//! finding 3, amended 2026-12-30 by the ruling mdnsqm-1 (a)), on a switch
+//! whose ports are kept apart in network namespaces: what one client asks,
+//! by multicast DNS and by SSDP, reaches the network's server alone, by
+//! unicast from the router; the server's answer comes to a multicast DNS
+//! question as it asked -- by multicast into the network where it asked
+//! with the unicast-response bit clear, by unicast to it alone where it set
+//! the bit -- and to an SSDP search to that client alone; another client of
+//! the network hears neither the question nor the search nor its answer,
+//! and of multicast DNS's answers only the one multicast.
 
 use std::net::Ipv4Addr;
 
-use atomos_dns::message::{CLASS_IN, Data, Flag, Flags, Message, Question, Record, TYPE_PTR};
+use atomos_dns::message::{
+    CLASS_IN, Data, Flag, Flags, MULTICAST_BIT, Message, Question, Record, TYPE_PTR,
+};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use atomos_testkit::timeout::Timeout;
 
@@ -60,14 +66,21 @@ fn table() -> Table {
     }
 }
 
-/// The asker's question by multicast DNS, and the server's answer: its web
-/// service, `Web._http._tcp.local` at `web.local`, port 80 (RFC 6763).
-fn multicast_dns() -> (Vec<u8>, Vec<u8>) {
-    let question = Message {
+/// The asker's own address.
+const ASKER: &str = "192.168.10.7";
+
+/// The group of multicast DNS (RFC 6762 section 3).
+const GROUP: &str = "224.0.0.251";
+
+/// The asker's question by multicast DNS, its unicast-response bit clear
+/// (QM) and set (QU, RFC 6762 section 5.4), and the server's answer: its
+/// web service, `Web._http._tcp.local` at `web.local`, port 80 (RFC 6763).
+fn multicast_dns() -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    let asked = |class: u16| Message {
         questions: vec![Question {
             name: "_http._tcp.local".parse().expect("a name"),
             kind: TYPE_PTR,
-            class: CLASS_IN,
+            class,
         }],
         ..Message::default()
     };
@@ -109,8 +122,11 @@ fn multicast_dns() -> (Vec<u8>, Vec<u8>) {
         ..Message::default()
     };
     (
-        question.bytes().expect("a question"),
-        answer.bytes().expect("an answer"),
+        asked(CLASS_IN).multicast_bytes().expect("a question"),
+        answer.multicast_bytes().expect("an answer"),
+        asked(CLASS_IN | MULTICAST_BIT)
+            .multicast_bytes()
+            .expect("a question"),
     )
 }
 
@@ -208,7 +224,7 @@ fn told_by_the_script(work: &std::path::Path) -> String {
     std::fs::write(&written, table().json()).expect("the table written");
     let said = work.join("said");
     std::fs::create_dir(&said).expect("a directory for what is said");
-    let (question, mdns_answer) = multicast_dns();
+    let (question, mdns_answer, unicast_question) = multicast_dns();
     let (search, ssdp_answer) = ssdp();
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -228,6 +244,7 @@ fn told_by_the_script(work: &std::path::Path) -> String {
                 atomos_hexadecimal::encode(&mdns_answer),
                 atomos_hexadecimal::encode(&search),
                 atomos_hexadecimal::encode(&ssdp_answer),
+                atomos_hexadecimal::encode(&unicast_question),
             ]),
     )
     .unwrap_or_else(|error| panic!("the script: {}", atomos_error::said(&error)));
@@ -244,24 +261,32 @@ fn told_by_the_script(work: &std::path::Path) -> String {
 const INSIDE: &str = "ATOMOS_REFLECT_WITHIN_INSIDE";
 
 /// The test's name, which it runs itself again by.
-const NAME: &str = "a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_the_client_alone";
+const NAME: &str = "a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_comes_as_it_asked";
 
 #[test]
 #[ignore = "an oracle: needs unshare, nsenter, ip, timeout and python3, and the mechanism stage runs it"]
-fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_the_client_alone()
+fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_its_answer_comes_as_it_asked()
  {
     if std::env::var_os(INSIDE).is_none() {
         namespaced();
         return;
     }
-    // Technique: a system test of both reflectors over a switch whose ports
-    // are kept apart, three devices in namespaces of their own. Oracle:
+    // Verifies: REQ-NET-863. Technique: a system test of both reflectors over
+    // a switch whose ports are kept apart, three devices in namespaces of
+    // their own, the asker a conforming querier of multicast DNS. Oracle:
     // decision 0284 (review finding 3) -- the question asked of the server
     // alone, by unicast from the router, the unicast-response bit set for
-    // multicast DNS (RFC 6762 section 5.4) and a unicast search for SSDP
-    // (UDA 2.0 section 1.3.2); the answers to the asker alone; and the
-    // other client, which isolation keeps from the asker's own multicast,
-    // hearing neither what was asked nor what was answered.
+    // multicast DNS (RFC 6762 section 5.4) and a unicast search for SSDP (UDA
+    // 2.0 section 1.3.2) -- as amended 2026-12-30 (mdnsqm-1 (a)): the answer
+    // to a question with the bit clear by multicast into the network, from
+    // port 5353 (RFC 6762 section 6), which a conforming querier takes and
+    // would not take by unicast; with the bit set, by unicast to the asker
+    // alone (section 5.4); SSDP's answer to the asker alone; and the other
+    // client, which isolation keeps from the asker's own multicast, hearing no
+    // question, no search and no SSDP answer, and of multicast DNS the
+    // multicast answer alone. Breaker: the answer to a question with the bit
+    // clear sent by unicast, as before the ruling, which the asker does not
+    // take.
     let work = tempfile::Builder::new()
         .prefix("reflect-within-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -308,27 +333,39 @@ fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_i
             "a unicast search of the server: {told}"
         );
     }
-    // The asker: each answer, from the router.
+    // The asker: each answer, from the router, to where it asked for it.
     let asker = lines("asker");
-    for (kind, answered) in [
-        ("mdns", &b"Web"[..]),
-        ("ssdp", b"LOCATION: http://192.168.10.20"),
+    for (kind, to, answered) in [
+        ("mdns", GROUP, &b"Web"[..]),
+        ("mdns-unicast", ASKER, b"Web"),
+        ("ssdp", ASKER, b"LOCATION: http://192.168.10.20"),
     ] {
         let words = asker
             .iter()
             .find(|words| words[0] == kind)
             .unwrap_or_else(|| panic!("the asker said nothing of {kind}: {told}"));
-        assert_eq!(words[1], ROUTER, "{kind} answered: {told}");
-        assert!(holds(&words[2], answered), "{kind}: {told}");
+        assert_eq!(
+            (words[1].as_str(), words.get(2).map(String::as_str)),
+            (ROUTER, Some(to)),
+            "{kind} answered: {told}"
+        );
+        assert!(holds(&words[3], answered), "{kind}: {told}");
     }
-    // The other client: neither the question, its target nor the answer.
+    // The other client: no question, search or SSDP answer; of multicast
+    // DNS, the answer multicast into the network, from the router, alone.
+    let mut multicast = 0;
     for words in heard_beside_the_control(lines("other")) {
-        for secret in [
-            &b"_http"[..],
-            b"web.local",
-            TARGET.as_bytes(),
-            b"192.168.10.20:80",
-        ] {
+        if words[0] == "mdns" {
+            let heard =
+                atomos_hexadecimal::decode_either_case::<Vec<u8>>(&words[3]).expect("hexadecimal");
+            let read = atomos_mdns::message::read(&heard).expect("a message");
+            assert!(
+                read.flags.has(Flag::Response) && words[1] == ROUTER && words[2] == "5353",
+                "the other client heard a question, or another's answer: {told}"
+            );
+            multicast += 1;
+        }
+        for secret in [TARGET.as_bytes(), b"192.168.10.20:80"] {
             assert!(
                 !holds(&words[3], secret),
                 "the other client heard {}: {told}",
@@ -336,4 +373,8 @@ fn a_client_s_question_within_an_isolated_network_reaches_the_server_alone_and_i
             );
         }
     }
+    assert!(
+        multicast >= 1,
+        "the answer was multicast into the network: {told}"
+    );
 }

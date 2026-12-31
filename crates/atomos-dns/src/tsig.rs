@@ -13,6 +13,7 @@
 
 use crate::message::{self, CLASS_ANY, HEADER};
 use crate::name::Name;
+use crate::writer::Writer;
 use crate::{Error, Fault};
 
 /// HMAC-SHA256's name on the wire, as a signature names its algorithm.
@@ -162,14 +163,17 @@ pub fn signed(message: &[u8], key: &Name, signature: &Signature) -> Result<Vec<u
         .checked_add(1)
         .ok_or(Error::new(10, Fault::SectionTooLong))?;
     out[10..12].copy_from_slice(&additionals.to_be_bytes());
-    message::Record {
+    // Written whole: its algorithm may not be compressed (RFC 8945 section
+    // 4.2), and the names of `message` are not known here to point to.
+    let record = message::Record {
         name: key.clone(),
         class: CLASS_ANY,
         ttl: 0,
         data: message::Data::TransactionSignature(signature.clone()),
-    }
-    .write(&mut out)?;
-    message::bounded(out)
+    };
+    let mut writer = Writer::after(out);
+    writer.record_after_count(&record)?;
+    writer.finish()
 }
 
 /// `bytes` after their length in two bytes.
