@@ -851,7 +851,8 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   The intermediate lasts ninety days and a build issues another with sixty
   left; a machine not updated for ninety days serves the time plain, and
   says so; its key held in the machine's vault is a named debt against
-  Q-343 and Q-489, NTS its one user, until roadmap M4.207
+  Q-343 and Q-489, NTS and (on a machine that carries one for NTS, as
+  amended 2027-01-01) DNS over TLS its two users, until roadmap M4.207
   ([decision 0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)).
 - **Key strength** (Q-202): Secure Boot RSA-2048 — UEFI obliges firmware to
   that size only, and a larger one can keep a machine from booting; the
