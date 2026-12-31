@@ -391,8 +391,9 @@ fn kept_for_by_its_unit() -> String {
 /// its whole sandbox, as written -- or as written, where none: its result
 /// and its run's journal lines.
 ///
-/// The run's lines are its unit's after a cursor taken before the start
-/// ([`reading::run_of`]), its timer stopped so that no other run is among
+/// The run's lines are its unit's after the cursor `service-manager run`
+/// took once a run before had ended, just before its start ([`fresh_run`],
+/// [`reading::run_of`]), its timer stopped so that no other run is among
 /// them, read once journald has read the run's stream -- never by the
 /// run's invocation: the program writes its last lines as it ends, and a
 /// stream journald takes up only once the run has ended carries its unit
@@ -424,29 +425,25 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
     });
     // Started for a run of its own, begun after the drop-in -- a run its
     // timer began before the timer was stopped is waited out, never
-    // joined (`service-manager run`, [`fresh_run`]) -- and that run's
-    // invocation said on a line of its own among the script's errors,
-    // whether or not the run ended well: a run that failed is named as
-    // well.
+    // joined (`service-manager run`, [`fresh_run`]) -- and the cursor its
+    // lines are read after said on a line of its own among the script's
+    // errors, whether or not the run ended well: a run that failed is read
+    // as well.
     let started = fresh_run::started(&unit, RUN_WITHIN);
     let lines = as_root(
         port,
         root,
         &format!(
             "rm -f {dropped} && systemctl daemon-reload{changed} && systemctl cat {unit} | grep \
-             '^ExecStart=' >&2; cursor=$({}) || exit 1; {started}; printf 'run=%s\\n' \"$run\" \
-             >&2; {}",
-            reading::cursor(),
+             '^ExecStart=' >&2; {started}; printf 'cursor=%s\\n' \"$cursor\" >&2; {}",
             reading::read(&entries::arguments(&reading::run_of(&unit), &["_PID"])),
         ),
     );
-    let run = lines
-        .lines()
-        .find_map(|line| line.strip_prefix("run="))
-        .unwrap_or_default();
-    assert_eq!(
-        run.len(),
-        32,
+    assert!(
+        lines
+            .lines()
+            .filter_map(|line| line.strip_prefix("cursor="))
+            .any(|cursor| !cursor.is_empty()),
         "the retention's unit was not started for a run of its own:\n{lines}"
     );
     let result = as_root(port, root, &format!("systemctl show -P Result {unit}"));

@@ -173,10 +173,10 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
         origin: sent(backup),
         // A run of its own, begun after any the timer began, and its lines
         // waited for, as journald reads them from its stream after the run
-        // has ended, and read whole: the unit's after a cursor taken before
-        // the start ([`run`]).
+        // has ended, and read whole: the unit's after the cursor the step
+        // took before the start ([`run`]).
         check: started_script(format!(
-            "cursor=$({cursor}) && {started} && {said} && said=$({read}) \
+            "{started} && {said} && said=$({read}) \
              && taken=$(printf '%s\\n' \"$said\" | sed -n 's/.*@\\({SNAPSHOT_PREFIX}[0-9TZ]*\\) \
              {SNAPSHOTTED}.*/\\1/p') && [ -n \"$taken\" ] && while read -r name _; do \
              case $name in '#'*|'') continue ;; esac; \
@@ -189,7 +189,6 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
              \"{NAMESPACE} $machine {pool}/$name@$taken $guid\" | ssh-keygen -q -Y verify -f \
              {ALLOWED_SIGNERS} -I \"$machine\" -n {NAMESPACE} -s \"$signature\" >/dev/null || exit 1; \
              done < {DATASETS}/{pool}",
-            cursor = reading::cursor(),
             started = fresh_run::started(&unit, RUNS_WITHIN),
             said = reading::says(&run(&unit), &[&quoted(SNAPSHOTTED)], reading::LATE),
             read = reading::read(&run(&unit)),
@@ -197,8 +196,9 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
     }
 }
 
-/// The lines of `unit`'s run that a script started after it took the
-/// journal's cursor (`cursor=$(...)`), as it asks the journal for them: its
+/// The lines of `unit`'s run that a script started for a run of its own
+/// ([`fresh_run::started`], which holds the journal's end it took before
+/// the start in `$cursor`), as it asks the journal for them: its
 /// processes' lines after the cursor ([`reading::run_of`]), never the run's
 /// invocation, which a stream journald takes up once the run has ended
 /// does not carry (measurement 0523).
@@ -313,14 +313,15 @@ const HUB_CATCHES_UP: u32 = 240;
 /// its program ran, which leaves the program's status 0 -- fails at once,
 /// saying why -- and checked as [`restorable`] has them, the check saying
 /// `said` of them, and what the fetch left released. What the check said,
-/// or refused, is waited for in the journal after a cursor taken before it
-/// ran, as journald reads it from the check's stream: a run's invocation is
-/// not what its lines carry once it has ended. Under a `timeout` of its
-/// own, which is how long the daemon gives it.
+/// or refused, is waited for in the journal by its unit after the cursor
+/// its run of its own was started after ([`fresh_run::started`]), as
+/// journald reads it from the check's stream: a run's invocation is not
+/// what its lines carry once it has ended. Under a `timeout` of its own,
+/// which is how long the daemon gives it.
 fn fetched_and_checked(pool: &str, said: &str) -> Check {
     let after =
         |unit: &str| format!("--quiet --output=cat --unit={unit} --after-cursor=\"$cursor\"");
-    let checked = after(&check_unit(pool));
+    let checked = run(&check_unit(pool));
     let own_error = format!("{} --priority=err", run(&check_unit(pool)));
     let fetch = fetch_unit(pool);
     let text = format!(
@@ -344,9 +345,9 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
          [ \"$(date +%s)\" -lt \"$deadline\" ] || {{ printf 'the hub held no backup of {pool} \
          as of %s within {HUB_CATCHES_UP} s, the newest fetched: %s\\n' \"$taken\" \
          \"${{fetched:-none}}\" >&2; exit 1; }}; sleep 3; done && \
-         {{ {started} || {{ case $run in *InvocationID=*) ;; *) exit 1 ;; esac; {refused} \
-         2>/dev/null; printf 'the check \
-         refused it: %s\\n' \"$({refusal} | head -n 1)\" >&2; exit 1; }}; }} && \
+         {{ {started} || {{ case $step in *InvocationID=*) ;; *) exit 1 ;; esac; {refused} \
+         2>/dev/null; printf 'the check refused it: %s\\n' \"$({refusal} | head -n 1)\" >&2; \
+         exit 1; }}; }} && \
          {{ {said} || {{ printf 'the check said: %s\\n' \"$({read})\" >&2; exit 1; }}; }} && \
          systemctl start {}",
         release_unit(pool),
@@ -649,11 +650,10 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
              result=$(systemctl show --property=Result --value {unit}) && \
              if [ ! -e {mark} ]; then : > {mark}; [ \"$result\" != start-limit-hit ] || {{ echo \
              \"{unit} hit its start limit before this start's first ask of the claim, by \
-             itself: $was, its last result $result\" >&2; exit 1; }}; fi && cursor=$({}) && {{ \
-             systemctl reset-failed {unit} && {started} || {{ echo \"{unit} did not pull; \
-             {before}\" >&2; exit 1; }}; }} && {{ {} || {{ echo \"{unit} pulled nothing it \
-             said; {before}\" >&2; exit 1; }}; }}",
-            reading::cursor(),
+             itself: $was, its last result $result\" >&2; exit 1; }}; fi && {{ systemctl \
+             reset-failed {unit} && {started} || {{ echo \"{unit} did not pull; {before}\" >&2; \
+             exit 1; }}; }} && {{ {} || {{ echo \"{unit} pulled nothing it said; {before}\" >&2; \
+             exit 1; }}; }}",
             reading::says(&run(&unit), &[&quoted(PULLED)], reading::LATE),
             started = fresh_run::started(&unit, RUNS_WITHIN),
         )),
