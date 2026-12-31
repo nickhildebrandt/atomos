@@ -85,6 +85,10 @@ mod stop_kept;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// The starts of her places unit a desktop session's shell test fails on
+// purpose, told from a unit that failed to start.
+#[path = "qemu/desktop_places.rs"]
+mod desktop_places;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).
