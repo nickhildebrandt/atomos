@@ -17,6 +17,22 @@ its SSH controller gone with the block labagent;
 [0407](0407-no-nvidia-graphics-in-atomos-1-0.md) (2026-12-27): the claim
 `undriven-graphics`
 
+> **Amended 2026-12-30** (block eventlogholds, finding norms-r4-8,
+> REQ-TPM-34): `boot-authority` judges PCR 7 through the one gate the PCR 7
+> prediction applies (`Verified::believed` of atomos-attestation): an
+> event of PCR 7 whose type its digest does not bind -- an authority or
+> `db` relabelled so, the replay still holding -- fails the claim naming
+> the event, and so does the separator's error form, whose digest the
+> replay now holds to the value 1 (PFP section 3.3.2.2) in every SHA-2
+> bank the log carries, as the firmware's measurement error; a firmware's
+> SPDM events (`EV_EFI_SPDM_DEVICE_POLICY`, `EV_EFI_SPDM_DEVICE_AUTHORITY`,
+> whose digests PFP 1.06 table 27 makes of their data, a variable of
+> `devdb`) are held to their data and believed where they name `devdb`,
+> and not judged, so an SPDM-capable machine holds the claim as any other;
+> the firmware's debug mode measured in PCR 7 is said as a warning and
+> counted (`firmware-debug-mode`), never a verdict by itself
+> (D-20261223-0423-2).
+
 > **Amended 2026-12-29** (block laptopzfs): the claims `seal-opening`
 > and `restore-rate`, what only the test laptop can show of its TPM's
 > opening and its disk's rate before it leaves on 2027-01-02.
@@ -596,7 +612,7 @@ Q-489 and this decision:
 
 | Claim | Asks | Requirements |
 | --- | --- | --- |
-| `boot-authority` | the firmware's event log replayed to the PCR 7 the kernel reads; every `EV_EFI_VARIABLE_AUTHORITY` of `db` an entry of the `db` the same log measured, each measured once -- never the image's signer, so images of two signers under one `db` certificate give one PCR 7 (L2); each variable's event held to the digest it extended, since the replay proves the digests and the claim judges the data; unmet while Secure Boot is off, invalid where the log is not this boot's | M9.67, Q-489, 0065, 0263 |
+| `boot-authority` | the firmware's event log replayed to the PCR 7 the kernel reads; every `EV_EFI_VARIABLE_AUTHORITY` of `db` an entry of the `db` the same log measured, each measured once -- never the image's signer, so images of two signers under one `db` certificate give one PCR 7 (L2); each variable's event held to the digest it extended, since the replay proves the digests and the claim judges the data; PCR 7's events believed by the prediction's one gate, an event its digest does not bind, an SPDM event of no `devdb`, or the separator's error form failing it, a firmware's SPDM events of `devdb` believed and not judged, the firmware's debug mode a warning (amended 2026-12-30); unmet while Secure Boot is off, invalid where the log is not this boot's | M9.67, Q-489, 0065, 0263 |
 | `unlock-policy` | the TPM opens decision 0065's seal as systemd opens it -- `PolicyPCR` of PCR 11, `PolicyAuthorize`, then `PolicyPCR` of PCR 7 and 12 by their values -- in its per-signer form (0065 as amended) and its delegated form (47-planesigner1's addendum, reference `atomos-floor`), each by its signed approvals of PCR 11 as it is, and refuses seven breakers -- a stranger's key, another image's PCR 11, a signer never delegated to, the administrators' `.pcrsig`-shaped approval, an approval offered under another reference, a delegated signer's stale approval, a seal made under another PCR 7; each breaker refused by the command and the format-1 error number the design rests on (the parameter, handle and session bits masked), a refusal otherwise failing the claim; a format-0 warning (no room, yielded, a rate) no refusal and the claim invalid; the TPM's digests and Names held to what a build computes offline; its lockout counter read before and after, and unmoved (L3's TPM half). Left out: the addendum's floor term and epoch term, `PolicyNV` over indices the claim would have to define and write -- 47-planesigner1's on swtpm | M9.67, Q-489, 0065, Q-202, 0263 |
 | `tpm-parameters` | `TPM2_TestParms` of RSA 2048, 3072 and 4096 and P-256, P-384, and of 1000 bits, which every TPM refuses; each RSA size taken made, signing and its signature checked in the TPM; RSA-2048 required (every PCR policy key), the rest recorded (L5) | M9.67, Q-489, Q-202, 0263 |
 

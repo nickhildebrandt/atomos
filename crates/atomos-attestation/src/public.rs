@@ -87,8 +87,10 @@ pub const LARGEST_DIGEST: usize = 64;
 /// below it).
 pub const LARGEST: usize = 1024;
 
-/// A name algorithm atomos works a Name out by.
-fn name_hash(identifier: u16) -> Option<Sha2> {
+/// The SHA-2 of the TCG's identifier `identifier`, where atomos computes
+/// it: a name algorithm it works a Name out by, a bank of a firmware's
+/// event log whose digests it holds.
+pub(crate) fn sha2(identifier: u16) -> Option<Sha2> {
     match identifier {
         0x000B => Some(Sha2::Sha256),
         0x000C => Some(Sha2::Sha384),
@@ -428,7 +430,7 @@ fn read_public(reader: &mut Reader<'_>) -> Result<Public, Malformed> {
         return Err(reader.fault(format!("its type {kind:#06x} is no object's")));
     }
     let name_identifier = reader.u16("its name algorithm")?;
-    let name_hash = name_hash(name_identifier).ok_or_else(|| {
+    let name_hash = sha2(name_identifier).ok_or_else(|| {
         reader.fault(format!(
             "its name algorithm {name_identifier:#06x} is none of SHA-256, SHA-384 and SHA-512"
         ))

@@ -15,11 +15,13 @@
 
 mod common;
 
-use atomos_attestation::event_log::Kind;
 use atomos_attestation::event_log::prediction::{Change, Components, Database, Error, Loaded};
 use atomos_attestation::event_log::replay;
 use atomos_attestation::event_log::variable::Variable;
-use atomos_cryptography::digest::{Standard, standard};
+use atomos_attestation::event_log::{
+    DEBUG_MODE, DEVICE_DATABASE, DEVICE_SECURITY_DATABASE, Kind, MEASUREMENT_ERROR,
+};
+use atomos_cryptography::digest::Sha2;
 use atomos_image::gpt::Guid;
 use atomos_image::signature_list::{
     self, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509,
@@ -27,8 +29,8 @@ use atomos_image::signature_list::{
 use proptest::prelude::*;
 
 use common::{
-    EMBEDDED, HeldToItself, LOADER, OPTION_ROM, Start, certificate, configuration, database, event,
-    log, measuring, pcr_7, relabelled,
+    EMBEDDED, HeldToItself, LOADER, OPTION_ROM, Start, certificate, configuration, database, entry,
+    event, log, measured_as, measuring, pcr_7, relabelled, verified,
 };
 
 /// The project's key every start below trusts.
@@ -247,7 +249,8 @@ fn a_measurement_of_pcr_7_that_cannot_be_measured_anew_is_refused() {
         forged.verify(&[(7, pcr_7)]),
         Err(replay::Disagreement::Digest {
             event: 0,
-            kind: "EV_EFI_VARIABLE_DRIVER_CONFIG"
+            kind: "EV_EFI_VARIABLE_DRIVER_CONFIG",
+            bank: Sha2::Sha256
         })
     );
     assert_eq!(
@@ -607,17 +610,13 @@ fn an_authority_in_pfp_1_05_s_form_is_judged_by_the_entry_it_names() {
         forged.verify(&[(7, read_7)]),
         Err(replay::Disagreement::Digest {
             event: 15,
-            kind: "EV_EFI_VARIABLE_AUTHORITY"
+            kind: "EV_EFI_VARIABLE_AUTHORITY",
+            bank: Sha2::Sha256
         })
     );
     let db = database(&[(X509, &project()), (X509, &certificate("behind"))]);
     let variable = atomos_attestation::event_log::variable::read(&data).expect("a variable");
-    events[15] = measuring(
-        7,
-        Kind::VariableAuthority,
-        &data,
-        standard(Standard::TcgPcClientEvent, &variable.data),
-    );
+    events[15] = measured_as(7, Kind::VariableAuthority, &data, &variable.data);
     let mut next = Start {
         allowed: db.clone(),
         ..Start::of(&project())
@@ -1008,23 +1007,52 @@ fn a_component_verified_without_an_authority_of_db_is_no_pfp_firmware_s_log_and_
 fn an_event_of_pcr_7_relabelled_where_its_digest_still_holds_predicts_nothing() {
     // Forged logs, by the partitions of the type a forger gives
     // SecureBoot's event (event 1): one whose digest is of something else,
-    // where its data become the forger's too; an action, whose digest
-    // binds its data, which stay a variable's; an authority, of its data
-    // as they were or wrapped as the entry, the PFP's two forms.
+    // where its data become the forger's too; an action or an SPDM event,
+    // whose digest binds its data, which stay a variable's; an authority,
+    // of its data as they were or wrapped as the entry, the PFP's two
+    // forms.
     let events = Start::of(&project()).log().events().to_vec();
     let start = log(events.clone());
-    for kind in [
-        Kind::SpdmDevicePolicy,
-        Kind::SpdmDeviceAuthority,
-        Kind::PlatformFirmwareBlob,
-        Kind::Separator,
-        Kind::Other(0x8000_00ff),
-    ] {
+    for kind in [Kind::PlatformFirmwareBlob, Kind::Other(0x8000_00ff)] {
         let forged = relabelled(&events, 1, kind, Some(b"anything"));
         assert_eq!(pcr_7(&forged), pcr_7(&start), "{kind:?}: the replay holds");
         assert_eq!(
             forged.predicted(&[], Components::Unknown),
             Err(Error::Unbelieved { event: 1 }),
+            "{kind:?}"
+        );
+    }
+    // Relabelled the separator's error form, whose digest is the value 1's
+    // whatever its data, it is refused before any prediction: its digest is
+    // no longer what the PFP says.
+    let separator = relabelled(&events, 1, Kind::Separator, Some(b"anything"));
+    assert_eq!(pcr_7(&separator), pcr_7(&start));
+    assert_eq!(
+        separator.verify(&[(7, pcr_7(&start))]),
+        Err(replay::Disagreement::Digest {
+            event: 1,
+            kind: "EV_SEPARATOR",
+            bank: Sha2::Sha256
+        })
+    );
+    // An SPDM device's policy or authority keeps SecureBoot's data, which
+    // name no variable of devdb; given other data, its digest no longer
+    // holds.
+    for kind in [Kind::SpdmDevicePolicy, Kind::SpdmDeviceAuthority] {
+        let forged = relabelled(&events, 1, kind, None);
+        assert_eq!(pcr_7(&forged), pcr_7(&start), "{kind:?}: the replay holds");
+        assert_eq!(
+            forged.predicted(&[], Components::Unknown),
+            Err(Error::Unbelieved { event: 1 }),
+            "{kind:?}"
+        );
+        assert_eq!(
+            relabelled(&events, 1, kind, Some(b"anything")).verify(&[(7, pcr_7(&start))]),
+            Err(replay::Disagreement::Digest {
+                event: 1,
+                kind: kind.word(),
+                bank: Sha2::Sha256
+            }),
             "{kind:?}"
         );
     }
@@ -1039,7 +1067,8 @@ fn an_event_of_pcr_7_relabelled_where_its_digest_still_holds_predicts_nothing() 
         text.verify(&[(7, pcr_7(&start))]),
         Err(replay::Disagreement::Digest {
             event: 1,
-            kind: "EV_EFI_ACTION"
+            kind: "EV_EFI_ACTION",
+            bank: Sha2::Sha256
         })
     );
     let wrapped = Variable::new(IMAGE_SECURITY_DATABASE, "db", events[1].data.clone()).bytes();
@@ -1059,6 +1088,154 @@ fn an_event_of_pcr_7_relabelled_where_its_digest_still_holds_predicts_nothing() 
     kept.insert(14, event(7, Kind::Separator, &[0xff; 4]));
     let kept = log(kept);
     assert_eq!(kept.predicted(&[], Components::Unknown), Ok(pcr_7(&kept)));
+}
+
+/// Verifies: REQ-TPM-34. Technique: partition by the variable an SPDM
+/// event's data name. Oracle: specification (PFP section 3.3.4.8, items 4
+/// and 5, and table 27; UEFI 2.11, section 32.7.2).
+#[test]
+fn a_firmware_s_spdm_events_of_devdb_are_believed_and_kept_in_the_prediction() {
+    // A firmware that validates SPDM devices measures devdb into PCR 7 as
+    // an EV_EFI_SPDM_DEVICE_POLICY, and the entry that validated a device
+    // as an EV_EFI_SPDM_DEVICE_AUTHORITY, each a variable of devdb.
+    let mut events = Start::of(&project()).log().events().to_vec();
+    let device = |kind, data| {
+        event(
+            7,
+            kind,
+            &Variable::new(DEVICE_SECURITY_DATABASE, DEVICE_DATABASE, data).bytes(),
+        )
+    };
+    events.insert(
+        14,
+        device(
+            Kind::SpdmDevicePolicy,
+            database(&[(X509, &b"device root"[..])]),
+        ),
+    );
+    events.push(device(Kind::SpdmDeviceAuthority, entry(b"device root")));
+    let spdm = log(events.clone());
+    assert_eq!(verified(&spdm).believed(), Ok(()));
+    assert_eq!(spdm.predicted(&[], Components::Unknown), Ok(pcr_7(&spdm)));
+    // Of another variable than devdb -- db's own name under devdb's
+    // vendor, devdb's name under db's -- they are not what they say.
+    for (vendor, name) in [
+        (DEVICE_SECURITY_DATABASE, "db"),
+        (IMAGE_SECURITY_DATABASE, DEVICE_DATABASE),
+    ] {
+        for kind in [Kind::SpdmDevicePolicy, Kind::SpdmDeviceAuthority] {
+            let mut other = events.clone();
+            other[14] = event(7, kind, &Variable::new(vendor, name, vec![1]).bytes());
+            assert_eq!(
+                verified(&log(other)).believed(),
+                Err(Error::Unbelieved { event: 14 }),
+                "{kind:?} of {name}"
+            );
+        }
+    }
+    // Data that are no variable at all are not believed either.
+    let mut no_variable = events;
+    no_variable[14] = event(7, Kind::SpdmDevicePolicy, b"no variable");
+    assert_eq!(
+        verified(&log(no_variable)).believed(),
+        Err(Error::Unbelieved { event: 14 })
+    );
+}
+
+/// Verifies: REQ-TPM-34. Technique: decision-table. Oracle: specification
+/// (PFP section 3.3.2.2).
+#[test]
+fn the_separator_s_error_form_in_pcr_7_is_the_firmware_s_measurement_error() {
+    // PFP section 3.3.2.2: a firmware that could not measure caps the PCRs
+    // 0 to 7 with the value 1 and logs a separator of its own word; the
+    // log holds, and PCR 7 records no policy to predict from.
+    let events = Start::of(&project()).log().events().to_vec();
+    let separator = 14;
+    assert_eq!(
+        (events[separator].pcr, events[separator].kind),
+        (7, Kind::Separator)
+    );
+    let error_form = |pcr| {
+        measured_as(
+            pcr,
+            Kind::Separator,
+            b"the firmware could not measure its drivers",
+            &MEASUREMENT_ERROR,
+        )
+    };
+    let mut capped = events.clone();
+    capped[separator] = error_form(7);
+    let capped = log(capped);
+    assert_eq!(
+        capped.predicted(&[], Components::Unknown),
+        Err(Error::MeasurementError { event: separator })
+    );
+    assert_eq!(
+        verified(&capped).believed(),
+        Err(Error::MeasurementError { event: separator })
+    );
+    // Before any event of PCR 7 the gate would not believe, it is named
+    // first; after one, that one is.
+    let mut relabelled_first = events.clone();
+    relabelled_first[separator] = error_form(7);
+    relabelled_first[1].kind = Kind::SpdmDevicePolicy;
+    assert_eq!(
+        verified(&log(relabelled_first)).believed(),
+        Err(Error::Unbelieved { event: 1 })
+    );
+    // The gate is PCR 7's: the error form in PCR 0 alone leaves it whole.
+    let mut elsewhere = events;
+    elsewhere[7] = error_form(0);
+    let elsewhere = log(elsewhere);
+    assert_eq!(verified(&elsewhere).believed(), Ok(()));
+    assert_eq!(
+        elsewhere.predicted(&[], Components::Unknown),
+        Ok(pcr_7(&elsewhere))
+    );
+}
+
+/// Verifies: REQ-TPM-34. Technique: partition. Oracle: specification (PFP
+/// section 3.3.4.8 and table 30; D-20261223-0423-2).
+#[test]
+fn the_firmware_s_debug_mode_is_read_where_pcr_7_measured_it_and_refuses_nothing() {
+    // PFP section 3.3.4.8: the action "UEFI Debug Mode" in PCR 7 before
+    // the debugger may be used; its text, without quotes or a nought, is
+    // what its digest is of.
+    let events = Start::of(&project()).log().events().to_vec();
+    let mut debugged = events.clone();
+    debugged.insert(14, event(7, Kind::EfiAction, DEBUG_MODE));
+    let debugged = log(debugged);
+    assert_eq!(verified(&debugged).debug_mode(), Ok(Some(14)));
+    assert_eq!(verified(&debugged).believed(), Ok(()));
+    assert_eq!(
+        debugged.predicted(&[], Components::Unknown),
+        Ok(pcr_7(&debugged))
+    );
+    assert_eq!(DEBUG_MODE, b"UEFI Debug Mode");
+    for (pcr, text) in [
+        (7, &b"UEFI Debug Mode\0"[..]),
+        (7, &b"DMA Protection Disabled"[..]),
+        (5, DEBUG_MODE),
+    ] {
+        let mut other = events.clone();
+        other.insert(14, event(pcr, Kind::EfiAction, text));
+        assert_eq!(
+            verified(&log(other)).debug_mode(),
+            Ok(None),
+            "{pcr} {text:?}"
+        );
+    }
+    assert_eq!(verified(&log(events)).debug_mode(), Ok(None));
+    // Read of a log held to the TPM's PCR 7 alone.
+    let pcrs = debugged.replay().expect("one bank");
+    let without_pcr_7 = debugged
+        .verify(&[(4, pcrs.value(4).expect("allotted"))])
+        .expect("held");
+    assert_eq!(
+        without_pcr_7.debug_mode(),
+        Err(Error::Unverified { pcr: 7 })
+    );
+    assert_eq!(without_pcr_7.believed(), Err(Error::Unverified { pcr: 7 }));
 }
 
 #[test]
@@ -1118,8 +1295,14 @@ fn secure_boot_unproven_is_never_taken_as_on_and_predicts_nothing() {
     for (error, said) in [
         (
             Error::Unbelieved { event: 1 },
-            "event 1 of PCR 7 is of a type its digest does not bind to its data: it may be a \
-             variable of the policy, relabelled",
+            "event 1 of PCR 7 is of a type its digest does not bind to its data, or its data are \
+             not what its type says: it may be a variable of the policy or an authority, \
+             relabelled",
+        ),
+        (
+            Error::MeasurementError { event: 14 },
+            "event 14 of PCR 7 is the firmware's measurement error, the separator's error form \
+             (PFP section 3.3.2.2): the firmware could not measure, and PCR 7 records no policy",
         ),
         (
             Error::SecureBootUnmeasured,
@@ -1140,13 +1323,27 @@ fn secure_boot_unproven_is_never_taken_as_on_and_predicts_nothing() {
 fn a_component_relabelled_is_still_held_to_dbx() {
     // The digests of PCRs 2 and 4 are of images and blobs, never of an
     // event's data: the option ROM's driver as a firmware blob and the
-    // loader as the error separator, each of the forger's data, replay as
-    // they did.
+    // loader as a type the PFP does not define, each of the forger's data,
+    // replay as they did.
     let events = Start::of(&project()).log().events().to_vec();
     let mut forged = events.clone();
     forged[6].kind = Kind::PlatformFirmwareBlob;
     forged[6].data = vec![0; 16];
-    forged[16].kind = Kind::Separator;
+    forged[16].kind = Kind::Other(0x8000_00ff);
+    // As the separator's error form, the loader's digest is no longer the
+    // PFP's, the value 1's: the log is refused before anything is listed.
+    let mut separator = forged.clone();
+    separator[16].kind = Kind::Separator;
+    let separator = log(separator);
+    let pcr_4 = separator.replay().expect("one bank").value(4);
+    assert_eq!(
+        separator.verify(&[(4, pcr_4.expect("allotted"))]),
+        Err(replay::Disagreement::Digest {
+            event: 16,
+            kind: "EV_SEPARATOR",
+            bank: Sha2::Sha256
+        })
+    );
     let forged = log(forged);
     assert_eq!(
         forged.loaded(),
@@ -1160,7 +1357,7 @@ fn a_component_relabelled_is_still_held_to_dbx() {
             Loaded {
                 event: 16,
                 pcr: 4,
-                kind: Kind::Separator,
+                kind: Kind::Other(0x8000_00ff),
                 authenticode: LOADER,
             },
         ])

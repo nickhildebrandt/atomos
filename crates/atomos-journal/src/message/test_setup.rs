@@ -65,6 +65,54 @@ messages! {
         finding: None,
     };
 
+    /// The firmware of the TPM that seals measured its debug mode into
+    /// PCR 7: the seal binds that state.
+    TEST_SETUP_FIRMWARE_DEBUG_MODE = Message {
+        id: 0x4ab7_e281_f8f0_4c32_a196_c5f3_c24b_737e,
+        name: "test-setup-firmware-debug-mode",
+        subject: "The test's stand-in for Setup sealed to a PCR 7 recording the firmware's debug mode",
+        explanation: "The firmware's event log, held to the PCR 7 the TPM holds, \
+                      shows that the firmware measured its debug mode into PCR 7 \
+                      (\"UEFI Debug Mode\", TCG PC Client Platform Firmware \
+                      Profile section 3.3.4.8): its debugger could change what \
+                      the firmware ran. The stand-in for atomos Setup sealed the \
+                      device's key all the same, to that PCR 7, which the next \
+                      start measures alike. The entry names the event.",
+        remedy: "Turn the firmware's debugger off in its setup and install the \
+                 test machine again, unless the test is of a firmware that is \
+                 debugged.",
+        finding: None,
+    };
+
+    /// The firmware's event log says nothing of the firmware's debug mode
+    /// in the PCR 7 the seal binds.
+    TEST_SETUP_FIRMWARE_UNJUDGED = Message {
+        id: 0x660a_5c0d_b627_4f17_80c4_c1a8_4fe2_f87d,
+        name: "test-setup-firmware-unjudged",
+        subject: "The test's stand-in for Setup could not judge the firmware's event log",
+        explanation: "Before it sealed the device's key, the stand-in for atomos \
+                      Setup read the firmware's event log of the TPM to learn \
+                      whether the firmware measured its debug mode into PCR 7, \
+                      and the log could not be read, is no event log, is not \
+                      the record of the PCR 7 the TPM holds, or its PCR 7 is \
+                      not believed for what it says: an event whose type its \
+                      digest does not bind, an SPDM event of no variable of \
+                      devdb, or the firmware's measurement error, the \
+                      separator's error form by which a firmware says it \
+                      could not measure. It sealed all the same; \
+                      whether the seal binds a debugged firmware is not known. \
+                      The entry says why.",
+        remedy: "Read the cause. A log that is not the record of PCR 7 means \
+                 that something extended PCR 7 without the firmware recording \
+                 it, and an event not believed that the log says one thing \
+                 where the firmware measured another: see the test machine's \
+                 firmware and what it started. The firmware's measurement \
+                 error means that it could not measure what it started: see \
+                 the firmware's own record of the start, and repair or update \
+                 the firmware.",
+        finding: None,
+    };
+
     /// The device's own key was made; its fingerprint is said, never the
     /// key.
     TEST_SETUP_KEY_MADE = Message {

@@ -26,15 +26,17 @@
 //! TPM reads names no event: where the replay of a PCR and the TPM's value
 //! differ, the error names the PCR and the last of its events in the log,
 //! after which the two are known to differ, never the event that was
-//! changed. What can be named is an event whose recorded digest is not the
-//! digest of its own data, where the PFP says the digest is of the data
+//! changed. What can be named is an event whose recorded digest, in any
+//! SHA-2 bank the log declares, is not the digest of what the PFP says it
+//! is of -- its own data, or, for the separator's error form, the value 1
 //! ([`Log::verify`]): there the log and the firmware first part, and that
-//! event is named.
+//! event is named, with the bank.
 
-use atomos_cryptography::digest::{Standard, standard};
+use atomos_cryptography::digest::{Sha2, tcg_event};
 use atomos_image::pcr::{SHA256_BANK, extend};
 
 use super::{Event, Kind, Log, variable};
+use crate::public::sha2;
 
 /// How many PCRs a PC client's TPM has (PFP table 1): 0 to 23.
 pub const PCRS: usize = 24;
@@ -87,17 +89,21 @@ pub enum Disagreement {
     /// The log yields no values to hold to the TPM's.
     #[error(transparent)]
     Unreplayable(#[from] Error),
-    /// An event's SHA-256 digest is not the digest of its own data, where
-    /// the PFP says it is.
+    /// An event's digest in a SHA-2 bank is not the digest of what the PFP
+    /// says it is of: its own data, or, for the separator's error form, the
+    /// value 1.
     #[error(
-        "event {event} ({kind}) records a SHA-256 digest that is not its data's: the log says \
-         another thing than was measured"
+        "event {event} ({kind}) records a {} digest that is not of what the PFP says it \
+         measured: the log says another thing than was measured",
+        word(*.bank)
     )]
     Digest {
         /// The event's index among the log's events.
         event: usize,
         /// Its type's label.
         kind: &'static str,
+        /// The bank.
+        bank: Sha2,
     },
     /// A PCR the TPM read holds another value than the log yields.
     #[error(
@@ -204,30 +210,26 @@ fn startup_locality(data: &[u8]) -> Option<u8> {
     }
 }
 
-/// Whether the PFP says an event of `kind` records the digest of its own
-/// data (table 27) -- of those a replay of PCR 7 meets: a variable's value,
-/// the entry of db that verified an image, an action and the separator.
-/// The separator's error form, whose digest is of the value 1 and whose
-/// data is the firmware's to choose (PFP section 3.3.2), is not held, nor
-/// is the PFP 1.05 form of an authority, whose digest is of the entry
-/// alone (table 27's note).
-fn measures_its_data(event: &Event) -> bool {
-    match event.kind {
-        Kind::VariableDriverConfiguration | Kind::EfiAction => true,
-        Kind::Separator => matches!(&event.data[..], [0, 0, 0, 0] | [0xff, 0xff, 0xff, 0xff]),
-        _ => false,
+/// The name of `bank`, as a message says it.
+fn word(bank: Sha2) -> &'static str {
+    match bank {
+        Sha2::Sha256 => "SHA-256",
+        Sha2::Sha384 => "SHA-384",
+        Sha2::Sha512 => "SHA-512",
     }
 }
 
-/// Whether `event`'s SHA-256 digest, `digest`, is what the PFP says it is
-/// of: its data's, or, for an authority, its data's or its entry's.
-fn digest_holds(event: &Event, digest: &[u8]) -> bool {
+/// Whether `event`'s digest in `bank`, `digest`, is of what the PFP says it
+/// is of ([`Event::measured`]), hashed as that bank hashes: an authority's
+/// of its data or of its entry alone, PFP 1.05's form (table 27's note); a
+/// type whose digest is of nothing the log holds, as an image's, is not
+/// held here.
+fn digest_holds(event: &Event, bank: Sha2, digest: &[u8]) -> bool {
+    let of = |bytes: &[u8]| digest == tcg_event(bank, bytes);
     if event.kind == Kind::VariableAuthority {
-        return digest == standard(Standard::TcgPcClientEvent, &event.data)
-            || variable::read(&event.data)
-                .is_ok_and(|entry| digest == standard(Standard::TcgPcClientEvent, &entry.data));
+        return of(&event.data) || variable::read(&event.data).is_ok_and(|entry| of(&entry.data));
     }
-    !measures_its_data(event) || digest == standard(Standard::TcgPcClientEvent, &event.data)
+    event.measured().is_none_or(of)
 }
 
 impl Log {
@@ -314,14 +316,18 @@ impl Log {
 
     /// The log held to `read`, the values of the SHA-256 bank a TPM read,
     /// each with its PCR: every event of a PCR read whose digest the PFP
-    /// says is of its data records its data's, and every PCR read holds
-    /// what the log yields. The log as verified, where it holds: what a
-    /// prediction is made from.
+    /// says is of bytes the log holds or fixes records their digest -- a
+    /// separator's error form that of the value 1 -- in every SHA-2 bank it
+    /// carries, and every PCR read holds what the log yields. A bank of
+    /// another hash, SHA-1's or SM3's, no part of atomos reads, and it is
+    /// not held. The log as verified, where it holds: what a prediction is
+    /// made from.
     ///
     /// # Errors
     ///
     /// [`Disagreement::Digest`], naming the first event of a PCR read whose
-    /// digest is not its data's, then [`Disagreement::Value`] for the PCR read that
+    /// digest is not of what the PFP says, and the first such bank in the
+    /// event's order, then [`Disagreement::Value`] for the PCR read that
     /// differs whose last event comes first in the log (a PCR of no event
     /// before all), and [`Disagreement::Unallotted`] for a value read of a
     /// PCR the PFP allots no firmware; [`Disagreement::Unreplayable`] for a
@@ -330,14 +336,19 @@ impl Log {
         let extensions = self.extensions()?;
         let pcrs = self.folded(&extensions)?;
         for (index, event) in self.events.iter().enumerate() {
-            if let Some(digest) = event.digest(SHA256_BANK)
-                && read.iter().any(|(pcr, _)| *pcr == event.pcr)
-                && !digest_holds(event, digest)
-            {
-                return Err(Disagreement::Digest {
-                    event: index,
-                    kind: event.kind.word(),
-                });
+            if !read.iter().any(|(pcr, _)| *pcr == event.pcr) {
+                continue;
+            }
+            for recorded in &event.digests {
+                if let Some(bank) = sha2(recorded.algorithm)
+                    && !digest_holds(event, bank, &recorded.value)
+                {
+                    return Err(Disagreement::Digest {
+                        event: index,
+                        kind: event.kind.word(),
+                        bank,
+                    });
+                }
             }
         }
         let mut parted: Option<(Option<usize>, Disagreement)> = None;
