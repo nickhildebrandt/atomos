@@ -43,8 +43,9 @@ data of anyone.
 1. **Acknowledgement within 7 days.** You receive an answer to your report
    within seven days of its arrival, from the same address.
 2. **Assessment.** We reproduce the weakness, determine the versions and
-   the machines it affects and how severe it is, and tell you what we
-   found. If we judge that it is not a vulnerability of atomos, we say why.
+   the machines it affects and how severe it is, rated by the base metrics
+   of CVSS 4.0, and tell you what we found. If we judge that it is not a
+   vulnerability of atomos, we say why.
 3. **A fix and an advisory.** The fix is made in the next version (see
    the supported version below). With it, an advisory is published:
    what the weakness is, the versions it affects, its impact and
@@ -89,8 +90,13 @@ runbook](docs/upkeep/releases.md#a-machine-that-stays-behind).
 ## Coordinated disclosure
 
 We agree with you on the date the weakness is disclosed, and until that
-date neither of us publishes its details. The advisory is published on that
-date, or earlier if you agree.
+date neither of us publishes its details. Until then the fix is made and
+tested on a branch that the public repository never receives, and nothing
+built on it is published. On that date, or earlier if you agree, the fix
+lands on `develop`, which makes it public, and the advisory is published
+with it; until 1.0 that commit is the newest version (see the supported
+version above). The release that carries the fix follows once the
+release's tests have passed on it and it is signed.
 
 What atomos keeps of the frameworks for handling vulnerabilities:
 
@@ -111,4 +117,7 @@ What atomos keeps of the frameworks for handling vulnerabilities:
   tells every user of atomos the risk and its remedy.
 - **IEC 62443-4-1:2018**, Security for industrial automation and control
   systems -- Part 4-1: Secure product development lifecycle requirements:
-  its management of security-related issues and of security updates.
+  how a report is handled, from its arrival to its advisory, is written in
+  [the releases' runbook](docs/upkeep/releases.md#a-reported-weakness),
+  guided by the standard's management of security-related issues and of
+  security updates.
