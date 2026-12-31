@@ -689,7 +689,7 @@ fn reminded(
     )?;
     reminders.extend(atomos_config::schema::recovery::notices(
         display,
-        (read.recovery.as_ref(), &read.administrators),
+        read.recovery.as_ref(),
         today,
     )?);
     let root = crate::admin::sheet::root(project);
@@ -714,9 +714,9 @@ pub(crate) fn own_public_key() -> Option<atomos_vault::administrator::PublicKey>
 }
 
 /// What [`located`] found to say of the project's administrators' keys, said
-/// as the command's other warnings are: at its end.
+/// as the command's other warnings are: at its end ([`crate::brake::to_say`]).
 pub(crate) fn remind(output: &Output, reminders: &[Warning]) {
-    for reminder in reminders {
+    for reminder in crate::brake::to_say(output, reminders) {
         warn(output, reminder);
     }
 }
