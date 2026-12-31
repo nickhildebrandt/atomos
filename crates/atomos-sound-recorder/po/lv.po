@@ -420,6 +420,10 @@ msgstr "Nav pievienots neviens mikrofons"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Nedarbojas neviens skaņas serviss, tāpēc nevar atrast mikrofonu"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Nevar nolasīt skaņas ierīci, tāpēc nevar atrast mikrofonu"
+
 msgid "Export Recording"
 msgstr "Eksportēt ierakstu"
 

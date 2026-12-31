@@ -16,6 +16,16 @@
 //! one whose server does not answer; a wait for the next event has no
 //! end, as a server says nothing while nothing changes.
 //!
+//! A reading whose replies came whole and in order but whose defaults,
+//! sources or cards cannot be read -- a device of any program described
+//! with bytes that are no UTF-8, which `atomos-pulseaudio`'s reader
+//! refuses -- is said to the reader as [`Unreadable`], and the connection
+//! followed on: it is read again on the server's next event, so that the
+//! sources are read once the device has gone (the norms round 26, finding
+//! 1). What breaks the stream of packets itself -- a packet's frame, a
+//! reply that is no reply, the handshake -- ends the connection, as the
+//! next packet could not be found in it.
+//!
 //! It sends no change: which port a source uses is chosen in Settings and
 //! the quick settings alone (the coordinator's ruling on finding 3 of the
 //! soundnames review).
@@ -47,7 +57,7 @@ pub struct Reading {
     pub cards: Vec<Card>,
 }
 
-/// Why the sources could not be read, or are read no more.
+/// Why the sources are read no more: the connection failed.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The socket could not be reached, read or written.
@@ -56,7 +66,8 @@ pub enum Error {
     /// The server ended the connection.
     #[error("the sound server ended the connection")]
     Ended,
-    /// What came breaks the protocol.
+    /// What came breaks the protocol: a packet's frame, or a reply of the
+    /// handshake.
     #[error("the sound server's packet breaks the protocol")]
     Protocol(#[from] pulse::Error),
     /// The server answered a request with an error.
@@ -65,6 +76,54 @@ pub enum Error {
     /// The server answered a request not within [`ANSWER`].
     #[error("the sound server did not answer within {0:?}")]
     Silent(Duration),
+}
+
+/// A part of a reading, as it is asked of the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Part {
+    /// The server's defaults.
+    Defaults,
+    /// Its sources.
+    Sources,
+    /// Its cards.
+    Cards,
+}
+
+impl std::fmt::Display for Part {
+    /// What of the part cannot be read: the defaults, or one of the
+    /// sources or the cards.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Defaults => "the sound server's defaults",
+            Self::Sources => "a source of the sound server's",
+            Self::Cards => "a card of the sound server's",
+        })
+    }
+}
+
+/// A reading that came whole, on a connection followed on, of which a part
+/// cannot be read: as where a device is described with bytes that are no
+/// UTF-8. The next reading may read it.
+#[derive(Debug, thiserror::Error)]
+#[error("{part} cannot be read")]
+pub struct Unreadable {
+    /// The part.
+    pub part: Part,
+    /// Why it cannot be read.
+    #[source]
+    pub source: pulse::Error,
+}
+
+/// The server's state read from the values of the replies to its three
+/// requests -- `defaults`, `sources` and `cards`; the part that cannot be
+/// read, where one cannot.
+fn decoded(defaults: &[u8], sources: &[u8], cards: &[u8]) -> Result<Reading, Unreadable> {
+    let unreadable = |part| move |source| Unreadable { part, source };
+    Ok(Reading {
+        defaults: pulse::defaults(defaults).map_err(unreadable(Part::Defaults))?,
+        sources: pulse::devices(sources, Direction::Input).map_err(unreadable(Part::Sources))?,
+        cards: pulse::cards::cards(cards).map_err(unreadable(Part::Cards))?,
+    })
 }
 
 /// A connection to the server, its requests tagged in order.
@@ -139,18 +198,14 @@ impl Connection {
         self.reply(tag).await
     }
 
-    /// The server's state read whole; whether an event came while it was
-    /// read.
-    async fn reading(&mut self) -> Result<(Reading, bool), Error> {
+    /// The server's state read whole, or the part of it that cannot be
+    /// read; whether an event came while it was read.
+    async fn reading(&mut self) -> Result<(Result<Reading, Unreadable>, bool), Error> {
         let (defaults, first) = self.asked(&Request::Server).await?;
         let (sources, second) = self.asked(&Request::Devices(Direction::Input)).await?;
         let (cards, third) = self.asked(&Request::Cards).await?;
         Ok((
-            Reading {
-                defaults: pulse::defaults(&defaults)?,
-                sources: pulse::devices(&sources, Direction::Input)?,
-                cards: pulse::cards::cards(&cards)?,
-            },
+            decoded(&defaults, &sources, &cards),
             first || second || third,
         ))
     }
@@ -163,14 +218,18 @@ impl Connection {
 }
 
 /// Follows the server listening at `socket`: `read` with its state now and
-/// after each change, until the connection fails; why it failed.
-pub async fn followed(socket: &Path, read: impl Fn(Reading)) -> Error {
+/// after each change -- or with the part of it that cannot be read, the
+/// connection followed on -- until the connection fails; why it failed.
+pub async fn followed(socket: &Path, read: impl Fn(Result<Reading, Unreadable>)) -> Error {
     let Err(error) = follow(socket, read).await;
     error
 }
 
 /// Follows the server listening at `socket`, as [`followed`] does.
-async fn follow(socket: &Path, read: impl Fn(Reading)) -> Result<Infallible, Error> {
+async fn follow(
+    socket: &Path,
+    read: impl Fn(Result<Reading, Unreadable>),
+) -> Result<Infallible, Error> {
     let stream = gio::SocketClient::new()
         .connect_future(&gio::UnixSocketAddress::new(socket))
         .await

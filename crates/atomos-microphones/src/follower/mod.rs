@@ -13,6 +13,15 @@
 //! ([`Microphones::unavailable`]), until they are stopped and started
 //! anew.
 //!
+//! A reading that cannot be read -- a device the server lists, of any
+//! program, described with bytes that are no UTF-8 -- ends nothing (the
+//! norms round 26, finding 1): it is said in the journal once, with its
+//! cause, the list stays as it was last read, and the server is followed
+//! on, so that the next reading after the device has gone lists the
+//! sources again. While it cannot be read, a recording can be made where
+//! the list last read holds a microphone; where it holds none, the reason
+//! is the device that cannot be read.
+//!
 //! The start is made once. The sound server's socket is there before any
 //! app runs -- the person's manager listens on it from `sockets.target`,
 //! which every app's unit is ordered after, and starts the server on the
@@ -29,7 +38,7 @@ mod imp;
 use std::path::PathBuf;
 
 use atomos_gettext::Message;
-use atomos_journal::message::microphones::MICROPHONES_NOT_LISTED;
+use atomos_journal::message::microphones::{MICROPHONES_NOT_LISTED, MICROPHONES_UNREADABLE};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -81,17 +90,22 @@ impl Microphones {
     }
 
     /// Why no recording can be made, where none can: the sources are
-    /// read and none is a microphone, or the server could not be followed.
+    /// read and none is a microphone, the server could not be followed, or
+    /// a device it lists cannot be read and none read before is a
+    /// microphone.
     #[must_use]
     pub fn unavailable(&self) -> Option<Unavailable> {
         let imp = self.imp();
         let found = imp.found.borrow();
         let sources: Vec<choice::Source<'_>> = found.iter().flatten().map(Found::source).collect();
-        choice::unavailable(match (imp.unlistable.get(), found.is_some()) {
-            (true, _) => Listing::Unlistable,
-            (false, true) => Listing::Listed(&sources),
-            (false, false) => Listing::Pending,
-        })
+        choice::unavailable(
+            match (imp.unlistable.get(), imp.unread.get(), found.is_some()) {
+                (true, _, _) => Listing::Unlistable,
+                (false, true, _) => Listing::Unreadable(&sources),
+                (false, false, true) => Listing::Listed(&sources),
+                (false, false, false) => Listing::Pending,
+            },
+        )
     }
 
     /// The preferences' choice of microphone where the one named `chosen`
@@ -162,7 +176,8 @@ impl Microphones {
     /// Follows the sound server listening at `socket`: its sources read,
     /// and read again as they change; a server that cannot be followed is
     /// said in the journal, leaves the list as it is and makes the
-    /// microphones unlistable.
+    /// microphones unlistable; a reading that cannot be read is said in
+    /// the journal and leaves the list as it is, the server followed on.
     pub fn start(&self, socket: PathBuf) {
         let imp = self.imp();
         if imp.started.replace(true) {
@@ -172,7 +187,10 @@ impl Microphones {
         let read = glib::clone!(
             #[weak(rename_to = microphones)]
             self,
-            move |reading: server::Reading| microphones.set_found(Found::of(&reading))
+            move |reading: Result<server::Reading, server::Unreadable>| match reading {
+                Ok(reading) => microphones.read_anew(Found::of(&reading)),
+                Err(unreadable) => microphones.unread(&unreadable),
+            }
         );
         let refused = glib::clone!(
             #[weak(rename_to = microphones)]
@@ -183,6 +201,37 @@ impl Microphones {
             refused(server::followed(&socket, read).await);
         });
         imp.follower.replace(Some(follower));
+    }
+
+    /// The sources read anew, `found`: the list replaced, readable again,
+    /// and said so where either changed.
+    fn read_anew(&self, found: Vec<Found>) {
+        let imp = self.imp();
+        if !imp.unread.replace(false) {
+            self.set_found(found);
+            return;
+        }
+        imp.found.replace(Some(found));
+        self.emit_by_name::<()>("changed", &[]);
+    }
+
+    /// A reading of the server's could not be read, for `unreadable`: said
+    /// in the journal once until one is read again, and the list kept as
+    /// it was read last, said so as it may leave no microphone to record
+    /// from.
+    fn unread(&self, unreadable: &server::Unreadable) {
+        if self.imp().unread.replace(true) {
+            return;
+        }
+        atomos_journal::say(
+            atomos_journal::Priority::Warning,
+            &MICROPHONES_UNREADABLE,
+            format_args!(
+                "the microphones cannot be read anew, those read last kept: {}",
+                atomos_error::said(unreadable)
+            ),
+        );
+        self.emit_by_name::<()>("changed", &[]);
     }
 
     /// The server could not be followed: said in the journal, and the
@@ -215,5 +264,6 @@ impl Microphones {
         imp.started.set(false);
         imp::ended(imp.follower.take());
         imp.found.replace(None);
+        imp.unread.set(false);
     }
 }

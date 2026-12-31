@@ -449,7 +449,8 @@ impl Window {
     }
 
     /// Why no recording can be made, where none can: no microphone is
-    /// connected, or no sound server answers.
+    /// connected, no sound server answers, or a device cannot be read and
+    /// no microphone was read before it.
     #[must_use]
     pub fn unavailable(&self) -> Option<Unavailable> {
         self.microphones().unavailable()
@@ -473,6 +474,7 @@ impl Window {
             translated(match unavailable {
                 Unavailable::NoMicrophone => messages::NO_MICROPHONE,
                 Unavailable::NoSoundServer => messages::NO_SOUND_SERVER,
+                Unavailable::UnreadableDevice => messages::UNREADABLE_DEVICE,
             })
         });
         let record = imp

@@ -416,6 +416,10 @@ msgstr "Er is geen microfoon aangesloten"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Er draait geen geluidsdienst, dus er kan geen microfoon worden gevonden"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Een geluidsapparaat kan niet worden gelezen, dus er kan geen microfoon worden gevonden"
+
 msgid "Export Recording"
 msgstr "Opname exporteren"
 

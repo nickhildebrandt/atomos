@@ -18,9 +18,11 @@
 //!
 //! [`server`] plays a sound server that holds it, or any graph a test lays
 //! out, so that each reader reads it over the protocol as it reads the
-//! person's.
+//! person's; [`unreadable`], a source among them described with bytes that
+//! are no UTF-8.
 
 pub mod server;
+pub mod unreadable;
 
 use atomos_pulseaudio::cards::Card;
 use atomos_pulseaudio::channels::Position;

@@ -91,6 +91,19 @@ pub(crate) fn plug(microphones: &[Plugged]) {
     });
 }
 
+/// Adds a source described with bytes that are no UTF-8 beside what is
+/// plugged in, as a program of the session adds a virtual one so, where
+/// `present`, or takes it away; said to the client.
+pub(crate) fn undescribed(present: bool) {
+    SERVER.1.change(|graph| {
+        graph.unreadable = if present {
+            vec![node(&Plugged::microphone("virtual.odd", "Odd Source", 2))]
+        } else {
+            Vec::new()
+        };
+    });
+}
+
 /// The source of `plugged`, as the sound server lists one: on no card, its
 /// one port.
 fn node(plugged: &Plugged) -> Node {
