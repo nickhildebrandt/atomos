@@ -80,7 +80,7 @@ const OWN: [&str; 10] = [
 /// The programs of atomos's that read their words by hand still, no tree
 /// of theirs declared yet: their start lines are not read here. A debt
 /// that only shrinks -- each program leaves it as its tree comes.
-const BY_HAND: [&str; 8] = [
+const BY_HAND: [&str; 9] = [
     // Reads its words by hand in its `act.rs`; 02-backupport, which ports
     // the backup's programs into it, gives it its tree and takes this row.
     "atomos-backup",
@@ -93,6 +93,10 @@ const BY_HAND: [&str; 8] = [
     "atomos-node-health",
     "atomos-pools",
     "atomos-setup",
+    // The resolver's reload (c6f9b672038): its run refuses every word by
+    // hand in its `lib.rs` (`run`), started with none by the resolver's
+    // ExecReload=; its tree comes with its port to `atomos-arguments`.
+    "atomos-unbound-reload",
     "atomos-update",
 ];
 
