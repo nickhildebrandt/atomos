@@ -982,30 +982,31 @@ fn an_undefined_format_of_long_offsets_the_repair_cannot_rewrite_is_refused_and_
     }
 }
 
-/// Verifies: REQ-PDF-213, REQ-PDF-46. Technique: boundary (a composite of
-/// one component more than `read-fonts` lets a glyph hold, read as written
-/// and by the repair, and one whose components hold more points than it
-/// lets an outline hold). Oracle:
-/// specification (CONTRIBUTING section 6a: a glyph skrifa refuses to
-/// prepare is said broken with its cause, never drawn as nothing in
-/// silence; the walk that judges a glyph's rules stops at the same bounds,
-/// its work no more than drawing's).
+/// Verifies: REQ-PDF-213, REQ-PDF-250, REQ-PDF-46. Technique: boundary (a
+/// composite of one component more than `read-fonts` lets a drawing follow,
+/// read as written and by the repair, and one whose components hold more
+/// points than it lets an outline hold). Oracle: specification
+/// (CONTRIBUTING section 6a: a glyph skrifa refuses to prepare is said
+/// broken with its cause, never drawn as nothing in silence; a composite
+/// whose records pass the bound a drawing reads is drawn as nothing and
+/// said invalid as the program is read, alike with and without the
+/// repair, the walk that judges it stopping at the same bound).
 #[test]
-fn a_glyph_past_the_reader_s_limits_is_drawn_as_nothing_and_said_broken() {
+fn a_glyph_past_the_reader_s_limits_is_drawn_as_nothing_and_said() {
     // 4 to 8: a glyph of 65,535 points each.
     let mut glyphs: Vec<Vec<u8>> = (0..5)
         .map(|_| simple_glyph(&[65_534], 65_535, &[]))
         .collect();
     // 9: the five together, more points than an outline may hold.
     glyphs.push(composite_of(&[4, 5, 6, 7, 8]));
-    // 10: one component more than a glyph may hold.
+    // 10: one component more than a drawing may read.
     glyphs.push(composite_of(&[1; 2049]));
     let drawn = "its data lies outside the glyf table, or it exceeds a limit of the reader's";
-    let repaired = "it exceeds a limit of the reader's";
+    let records = "its components hold more than 2048 records through every level";
     // As written, and with glyph 10's pair descending, its last offset
     // set to 0: the repair, which measures it by its own data, stops at
     // the same bound, and leaves it empty.
-    for (entries, cause) in [(&[][..], drawn), (&[(11, 0)][..], repaired)] {
+    for entries in [&[][..], &[(11, 0)][..]] {
         let document = truetype(&with_glyphs_and_entries(glyphs.clone(), entries));
         let font = font_of(&document);
         assert!(glyph_box(&font, 4).is_some());
@@ -1014,8 +1015,120 @@ fn a_glyph_past_the_reader_s_limits_is_drawn_as_nothing_and_said_broken() {
         }
         assert_eq!(
             glyph_causes(&document, Code::FontGlyphBroken),
-            [(9, Some(drawn)), (10, Some(cause))]
+            [(9, Some(drawn))]
         );
-        assert_eq!(glyph_causes(&document, Code::FontGlyphInvalid), []);
+        assert_eq!(
+            glyph_causes(&document, Code::FontGlyphInvalid),
+            [(10, Some(records))]
+        );
     }
+}
+
+/// Verifies: REQ-PDF-250, REQ-PDF-211. Technique: boundary (the records a
+/// drawing of a composite reads through two levels: 40 of a composite of 51
+/// records, 2,080 in all, and 40 of one of 50, 2,040). Oracle:
+/// specification (`read-fonts` 0.47.0 `src/tables/glyf/outline/plan.rs:
+/// 209-235` reads every record of each composite it follows, each time it
+/// follows it; a drawing reads no more than 2,048 records, so a glyph whose
+/// drawing would read more is drawn as nothing and said -- attack-r30's
+/// F12, 2,048 composites of two million records each), and the composite
+/// within the bound is drawn.
+#[test]
+fn a_composite_whose_drawing_reads_more_records_than_the_bound_is_drawn_as_nothing() {
+    let records = "its components hold more than 2048 records through every level";
+    for (inner, within) in [(51, false), (50, true)] {
+        let program = with_glyphs(vec![
+            // 4: a composite of `inner` records of glyph 1.
+            composite_of(&vec![1; inner]),
+            // 5: 40 records of glyph 4.
+            composite_of(&[4; 40]),
+            rectangle_glyph(6),
+            rectangle_glyph(7),
+            rectangle_glyph(8),
+            rectangle_glyph(9),
+            rectangle_glyph(10),
+        ]);
+        let document = truetype(&program);
+        let font = font_of(&document);
+        assert!(glyph_box(&font, 4).is_some(), "{inner}");
+        assert_eq!(glyph_box(&font, 5).is_some(), within, "{inner}");
+        assert!(same_box(glyph_box(&font, 6).unwrap(), rectangle(6)));
+        let said = glyph_causes(&document, Code::FontGlyphInvalid);
+        if within {
+            assert_eq!(said, [], "{inner}");
+        } else {
+            assert_eq!(said, [(5, Some(records))], "{inner}");
+        }
+    }
+}
+
+/// Verifies: REQ-PDF-250, REQ-PDF-211. Technique: equivalence partitioning
+/// (a component naming its glyph in three bytes: one that breaks the
+/// table's rules, one that keeps them). Oracle: `read-fonts` 0.47.0
+/// `src/tables/glyf.rs:649-655`, by which `skrifa` draws a component whose
+/// flags hold 0x2000 as the glyph its three bytes name; the glyph judged is
+/// that glyph (attack-r30's F14: read in two bytes, the record named glyph
+/// 0, and a broken glyph was drawn past the crate's checks).
+#[test]
+fn a_component_named_in_three_bytes_is_judged_as_the_glyph_drawn() {
+    let three_bytes = |component: u8| {
+        let mut data = (-1_i16).to_be_bytes().to_vec();
+        for field in [50_i16, 0, 100, 700] {
+            data.extend_from_slice(&field.to_be_bytes());
+        }
+        // GID_IS_24BIT and ARGS_ARE_XY_VALUES, byte arguments 0 and 0.
+        data.extend_from_slice(&0x2002_u16.to_be_bytes());
+        data.extend_from_slice(&[0, 0, component, 0, 0]);
+        data
+    };
+    let program = with_glyphs(vec![
+        // 4: two contours whose ends do not increase.
+        simple_glyph(&[2, 2], 3, &[]),
+        // 5: a component of glyph 4, named in three bytes.
+        three_bytes(4),
+        // 6: a component of glyph 2, named in three bytes.
+        three_bytes(2),
+        rectangle_glyph(7),
+        rectangle_glyph(8),
+        rectangle_glyph(9),
+        rectangle_glyph(10),
+    ]);
+    let document = truetype(&program);
+    let font = font_of(&document);
+    assert_eq!(glyph_box(&font, 5), None);
+    assert!(same_box(glyph_box(&font, 6).unwrap(), rectangle(2)));
+    assert_eq!(
+        glyph_causes(&document, Code::FontGlyphInvalid),
+        [
+            (4, Some("its contours' last points do not increase")),
+            (5, Some("its contours' last points do not increase")),
+        ]
+    );
+}
+
+/// Verifies: REQ-PDF-211. Technique: boundary (a chain of composites, each
+/// of the one below it, over one whole glyph: the composite 64 levels
+/// above it and the one 65 levels above). Oracle: specification
+/// (`read-fonts`' `MAX_RECURSION_DEPTH`, 64, the deepest its drawing
+/// follows components: the composite past it is drawn as nothing and said
+/// once, those within it judged whole).
+#[test]
+fn a_chain_of_components_past_64_levels_is_drawn_as_nothing_and_said() {
+    let characters: Vec<char> = (0x100..0x143).filter_map(char::from_u32).collect();
+    let design = Design::new("Test Face", &characters);
+    // 0 and 1: whole glyphs; from 2 on, each a composite of the one before.
+    let mut glyphs = vec![rectangle_glyph(0), rectangle_glyph(1)];
+    glyphs.extend((2..=66).map(|glyph| composite_glyph(glyph - 1)));
+    let (glyf, loca) = glyf_and_loca(&glyphs);
+    let document = truetype(&font_file_with(
+        &design,
+        vec![(*b"glyf", glyf), (*b"loca", loca)],
+    ));
+    let font = font_of(&document);
+    assert!(same_box(glyph_box(&font, 2).unwrap(), rectangle(1)));
+    assert_eq!(glyph_box(&font, 66), None);
+    assert_eq!(
+        glyph_causes(&document, Code::FontGlyphInvalid),
+        [(66, Some("its components nest deeper than 64 glyphs"))]
+    );
 }

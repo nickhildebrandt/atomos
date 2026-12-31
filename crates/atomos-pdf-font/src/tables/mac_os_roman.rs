@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `hayro-font`: `hayro-font/src/generated/mac_os_roman.rs`; the tables
+//! Follows `hayro-font`: `hayro-font/src/generated/mac_roman.rs`; the tables
 //! generated from PDFBox's encoding are atomos's own.
 //!
 //! The codes the Mac OS Roman character set adds to `MacRomanEncoding`, by

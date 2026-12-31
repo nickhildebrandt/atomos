@@ -16,6 +16,14 @@
 //! Each seed's program is named by its source: the programs of pdf.js's
 //! test files (`fixtures/pdfjs-fonts/`), decoded by the engine itself, or the programs the tests write
 //! (`common/sfnt.rs`, `common/cff.rs`).
+//!
+//! Beside them, the seeds of the fuzz target `interpret_pdf_document`
+//! that embed a font, whole files of one page whose text a font draws from
+//! a program of each kind it embeds -- Type 1 by `/FontFile`, a bare CFF
+//! program, TrueType, OpenType --, each once as written and once behind
+//! `/FlateDecode`, so that a run reaches the font layer through the
+//! interpreter as a document's helper does (attack-r30: no seed of the
+//! target embedded a program).
 
 mod common;
 
@@ -27,7 +35,7 @@ use atomos_pdf_syntax::document::Document;
 use atomos_pdf_syntax::object::{Array, Dictionary, Stream};
 use atomos_testkit::golden;
 
-use common::cff::Program;
+use common::cff::{Program, Type1};
 use common::sfnt::{Design, Loca, font_file, opentype_file};
 use common::{Pdf, codes, context, font_dict, fonts_of, open};
 
@@ -212,5 +220,117 @@ fn each_program_seed_s_font_is_read_from_its_own_program() {
             "{}: {said:?}",
             seed.file
         );
+    }
+}
+
+/// `data` as a zlib stream (RFC 1950) of stored deflate blocks (RFC 1951
+/// section 3.2.4): the bytes as they are, behind `/FlateDecode`.
+fn stored_zlib(data: &[u8]) -> Vec<u8> {
+    let mut stream = vec![0x78, 0x01];
+    let mut blocks = data.chunks(usize::from(u16::MAX)).peekable();
+    if blocks.peek().is_none() {
+        stream.extend_from_slice(&[1, 0, 0, 0xFF, 0xFF]);
+    }
+    while let Some(block) = blocks.next() {
+        stream.push(u8::from(blocks.peek().is_none()));
+        let length = u16::try_from(block.len()).unwrap();
+        stream.extend_from_slice(&length.to_le_bytes());
+        stream.extend_from_slice(&(!length).to_le_bytes());
+        stream.extend_from_slice(block);
+    }
+    let (mut low, mut high) = (1_u32, 0_u32);
+    for &byte in data {
+        low = (low + u32::from(byte)) % 65_521;
+        high = (high + low) % 65_521;
+    }
+    stream.extend_from_slice(&((high << 16) | low).to_be_bytes());
+    stream
+}
+
+/// The whole files of `interpret_pdf_document`'s font seeds, each by its
+/// name: a page whose `/F1` draws `ABC` from an embedded program of each
+/// kind, as written and deflated.
+fn document_seeds() -> Vec<(String, Document, Vec<u8>)> {
+    let letters = Design::new("Test Face", &['A', 'B', 'C']);
+    let named = Program::named("TestCFF", &["A", "B", "C"]);
+    let kinds = [
+        (
+            "type1",
+            TYPE1,
+            "/FontFile",
+            "",
+            Type1::new("SeedT1", &["A", "B", "C"], b"ABC").bytes(),
+        ),
+        (
+            "cff",
+            TYPE1,
+            "/FontFile3",
+            "/Subtype /Type1C",
+            named.bytes(),
+        ),
+        (
+            "true-type",
+            TRUE_TYPE,
+            "/FontFile2",
+            "",
+            font_file(&letters),
+        ),
+        (
+            "open-type",
+            TYPE1,
+            "/FontFile3",
+            "/Subtype /OpenType",
+            opentype_file(letters.opentype_tables(named.bytes(), true)),
+        ),
+    ];
+    let mut seeds = Vec::new();
+    for (kind, dictionary, key, subtype, program) in kinds {
+        for deflated in [false, true] {
+            let (name, entries, data) = if deflated {
+                (
+                    format!("font-{kind}-deflated"),
+                    format!("{subtype} /Filter /FlateDecode"),
+                    stored_zlib(&program),
+                )
+            } else {
+                (format!("font-{kind}"), subtype.to_owned(), program.clone())
+            };
+            let pdf = Pdf::with_font(dictionary)
+                .object(
+                    3,
+                    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] \
+                     /Resources << /Font << /F1 4 0 R >> >> /Contents 8 0 R >>",
+                )
+                .stream(5, &entries, &data)
+                .object(
+                    6,
+                    &format!("<< /Type /FontDescriptor /Flags 32 {key} 5 0 R >>"),
+                )
+                .stream(8, "", b"BT /F1 24 Tf 10 10 Td (ABC) Tj ET");
+            seeds.push((name, pdf.open(), pdf.bytes()));
+        }
+    }
+    seeds
+}
+
+/// Verifies: REQ-PDF-46, REQ-PDF-249. Technique: golden file and
+/// equivalence partitioning (each kind of program a font embeds, as
+/// written and deflated). Oracle: specification (each seed is what is
+/// made here now; `ATOMOS_BLESS=1` writes it again; and each is read from
+/// its own program, never a substitute, so that a run starts in the
+/// program's reader).
+#[test]
+fn the_font_seeds_of_interpret_pdf_document_are_what_is_made_here_and_read_whole() {
+    let directory =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/interpret_pdf_document");
+    for (name, document, bytes) in document_seeds() {
+        let font = fonts_of(&document, SystemFonts::empty()).read(&font_dict(&document, "F1"));
+        assert!(font.is_some(), "{name}");
+        let said = codes(&document);
+        assert!(
+            !said.contains(&Code::FontProgramBroken) && !said.contains(&Code::FontSubstituted),
+            "{name}: {said:?}"
+        );
+        golden::held(directory.join(&name), bytes);
     }
 }

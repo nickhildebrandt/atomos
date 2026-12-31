@@ -2,7 +2,7 @@
 
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
-| hayro-font | git+https://github.com/LaurenzV/hayro | abc33a272b68c018b12c9f56b918925fe97e54d4 | abc33a272b68c018b12c9f56b918925fe97e54d4 | Apache-2.0 OR MIT |
+| hayro-font | git+https://github.com/LaurenzV/hayro | abc33a272b68c018b12c9f56b918925fe97e54d4 | 4c4460b191665fe76c94e4721f2e0c8f3c7e86c8 | Apache-2.0 OR MIT |
 | hayro-cmap | git+https://github.com/LaurenzV/hayro | abc33a272b68c018b12c9f56b918925fe97e54d4 | abc33a272b68c018b12c9f56b918925fe97e54d4 | Apache-2.0 OR MIT |
 
 This crate, the font layer of atomos's PDF engine, is adopted code: the
@@ -92,8 +92,8 @@ fonts are drawn from (decision 0254 section 5), each a bare CFF program
 (Adobe's Technical Note 5176) whatever its name says, no Type 1 program:
 metric-compatible faces that Foxit Software made and gave to PDFium. hayro
 took them from PDFium; this crate takes them from hayro
-(`hayro-font/assets/`, the same bytes in the release 0.6.0 and at commit
-`abc33a272`), byte for byte. hayro's `assets/README.md` says, word for
+(`hayro-font/assets/`, the same bytes in the release 0.6.0 and at the
+commits `abc33a272` and `4c4460b19`), byte for byte. hayro's `assets/README.md` says, word for
 word:
 
     The pfb files in this directory were extracted from Pdfium
@@ -296,20 +296,30 @@ The code stands on hayro's commit
 `abc33a272b68c018b12c9f56b918925fe97e54d4` of `main` (hayro's pull
 request 2178, which removes the type parameter of hayro-syntax's
 `MaybeRef`), the commit `atomos-pdf-syntax` follows, so that the engine's
-crates follow one state of upstream. The manifest declares both upstreams
+crates follow one state of upstream; `hayro-font` follows a later commit,
+`4c4460b191665fe76c94e4721f2e0c8f3c7e86c8` (hayro's pull request 2237,
+which replaces its last `phf` maps with sorted slices), read for the
+watch's item that twelve commits of `hayro-font:` had passed the one
+followed. None of the twelve asks a change of this
+crate's code now (`## Changes taken` names each: three already so here,
+five left to the queued blocks that move or speed the code they touch,
+two declined, one of upstream's tests and one of hayro-syntax's keys), so
+the code stands as it stood and the point followed moves; `hayro-cmap`
+has no commit since and stays. The manifest declares both upstreams
 in rule 47's Git form, as every crate that declares hayro does: the
-repository as the source, that commit as the version and as the point
-followed, and the release nearest below it on crates.io by which
+repository as the source, the commit the code comes from as the version,
+the commit followed as the point followed, and the release nearest below
+it on crates.io by which
 advisories are judged -- **`hayro-font` 0.6.0** (crates.io's
 `hayro-font-0.6.0.crate`, SHA-256
 `7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08`) and
 **`hayro-cmap` 0.1.2** (`hayro-cmap-0.1.2.crate`, SHA-256
 `06be914cba56425c59b792fcfbb8af6ffa1e9c75c8bdb0fbca56037459c182e3`). The
-files followed are hashed at the commit, by their paths from the
-repository's root, in `ci/adopted/hayro-font.sha256` and
+files followed are hashed at the commit each follows, by their paths from
+the repository's root, in `ci/adopted/hayro-font.sha256` and
 `ci/adopted/hayro-cmap.sha256`, and their units listed in the `.units`
-beside them. The commit is newer than both releases: upstream split three
-modules out of `hayro-font`'s crate root after 0.6.0 (the commit's
+beside them. Both commits are newer than both releases: upstream split
+three modules out of `hayro-font`'s crate root after 0.6.0 (the commit's
 `glyph_name`, `query` and `simple`, each followed in `## Files`), and
 changed every other file of `hayro-font` this crate follows and every
 file of `hayro-cmap` but its data; `## Changes taken` names each pull
@@ -353,7 +363,7 @@ by the code space ranges of its `CMap` (section 9.7.6.2). The standard
 behind a feature and a resolver. hayro's generated tables are generated
 anew from their published sources (`## Licence`), so that each file of
 `src/generated/` is followed by its reader alone, the tables sorted slices
-searched by bisection in place of `phf` maps. hayro-font's `assets/*.pfb`
+in parts searched by bisection. hayro-font's `assets/*.pfb`
 are `data/standard/`, byte for byte, with `assets/LICENSE_FOXIT` as
 `data/standard/LICENSE`; hayro-cmap's `assets/cmaps.brotli` is
 `data/cmaps/cmaps.brotli`, byte for byte, with `assets/LICENSE.txt` as
@@ -400,6 +410,31 @@ glyph at one stray entry; an undefined `indexToLocFormat` is read by
 outside 16 to 16384 is refused; and a glyph that breaks the format's
 rules is drawn as nothing.
 
+A font program never reaches a panic of the libraries that read it
+(attack-r30's findings F1 and F12 to F15). A Type 1 program's clear text
+is read first by `atomos-pdf-syntax`'s PostScript lexer
+(`program::cleartext`): a value of `/FontMatrix`, `/FontBBox`,
+`/WeightVector`, `/BlendDesignPositions` or `/BlendDesignMap` that 16.16
+fixed point cannot hold at its read scale, whose sum read-fonts 0.47.0
+does not check (`src/ps/type1.rs:2416`), a value holding a token by which
+the lexer and read-fonts' reader part (a string, the `RD` or `-|` of a
+binary blob), or a `/CIDCount` past atomos's own bound of 65,536 CIDs (ISO
+32000-2 section 9.7.2; Annex C, Table C.1 records it as a recommendation),
+for which read-fonts reserves before it reads (`src/ps/type1/cid.rs:201`),
+is refused as a broken program and its font substituted. A glyph is drawn
+unhinted always, a program FreeType's list names hint-reliant too, which
+skrifa's `ScalerFont::unhinted` would hint. That has a known cost, the
+price of decision 0254 section 5's unhinted drawing, which no block
+carries: such a program (`MingLiU`, `PMingLiU`, `DFKai-SB`, the `DLC`
+faces among FreeType's names) puts its glyphs together by its
+instructions, so that a glyph of it drawn unhinted may stand with parts
+out of place; a report of such a drawing is that cost, not a new defect. A
+component's glyph of three bytes (flag `0x2000`) is the glyph judged, as
+skrifa draws it, and a composite whose drawing would read more than 2,048
+component records through every level, empty ones too, is drawn as nothing
+and said (`FontGlyphInvalid`), where skrifa counts the components it draws
+alone.
+
 ### What is not taken within the files taken
 
 Hinting: `HintingCache`, `OutlineGlyph::hinted_outline` and skrifa's
@@ -435,10 +470,11 @@ hayro-interpret onto `atomos-paint`.
 
 ## Changes taken
 
-The crate follows hayro's commit `abc33a272`, and its sources cite the
+The crate follows hayro's commits `abc33a272` (`hayro-cmap`) and
+`4c4460b19` (`hayro-font`), and its sources cite the
 pull requests upstream merged into a followed file between the releases
-by which advisories are judged and that commit, so each is named here
-with the files that carry it. Five of them are
+by which advisories are judged and those commits, so each is named here
+with the files that carry it. Five of those before `abc33a272` are
 not carried: pull requests 2013 and 2014 order hayro-cmap's and
 hayro-font's items by visibility, an order this crate does not keep;
 pull request 2083's memo cache for fonts, programs and hinted scalers is
@@ -446,6 +482,30 @@ the document's one store here (decision 0254); pull request 2087's
 SipHash-128 of a font program is a serial number of the process here;
 and pull request 2093's renamed getters and fields have this crate's own
 names (`## Names`).
+
+Of the twelve commits of `hayro-font:` after `abc33a272`, three are
+already so here and stand as lines below (2232,
+2236, 2237). Pull request 2189 rewrites upstream's tests, ported in
+`## Upstream tests`; pull request 2199 renames hayro-syntax's keys, and
+the one key it reaches in this crate's files, `/FontStretch`, is not read
+here. Five are left to the queued blocks that own the code they touch:
+pull requests 1987 (a substitute's glyph for a character found by its
+program's own charmap, in place of the glyph list's reverse names), 2229
+(glyph names looked up in read-fonts' Adobe Glyph List, which skrifa's
+`type1` feature already compiles in, in place of this crate's own table)
+and 1810 (a suffixed name's standard width its base's) to 05-pdffontone,
+which moves this crate's character maps and glyph lists onto
+`atomos-font` and whose item 2 is 1810's width rule; pull requests 2226
+and 2235 (each code's glyph and standard width cached on first use) to
+04-pdffontspeed, whose R89-13 (a) builds the code table once and names
+2226 as its model. Two are declined: pull request 2227's one table of
+widths for the Latin faces saves read-only data alone, where each face's
+widths here are generated from its own AFM file and held to it
+(CONTRIBUTING section 5d rule 7); pull request 2234's encodings as arrays
+of 256 save a search of at most eight comparisons, made when a font's
+codes are read, unmeasured -- its merge of Mac OS Roman's codes into Mac
+Roman's table is followed by `src/tables/mac_os_roman.rs`, which keeps
+them apart as PDFBox's `MacOSRomanEncoding.java` does.
 
 - `hayro-cmap` pull request 1729, commit `3de8bb0401f0410b71f37a52524b7607433ace13` -> `src/cmap/parse.rs`, `tests/cmap.rs` -- a `bfchar` or `bfrange` entry with an empty destination is passed over and the section's other entries kept; in 0.1.2 already, cited by `src/cmap/parse.rs`
 - `hayro-font` issue 1933 -> `src/type3.rs` -- upstream interprets a Type 3 glyph's procedure again at every occurrence; here `Type3Glyph::identity` is the key under which the interpreter (roadmap M22.192) keeps each procedure's display list, drawn once, in the document's store
@@ -479,6 +539,9 @@ names (`## Names`).
 - `hayro-font` pull request 2095, commit `e1edc5ba3d052be4a5aaa2fc6605b7f0873aae8c` -> `src/simple.rs` -- a huge code in `/Differences` no longer overflows the codes after it
 - `hayro-font` pull request 2174, commit `01e79dbdeae7b22e7c3cd729c488acc62b4c70f3` -> `src/composite.rs` -- a CIDFont's `/W` is read element by element
 - `hayro-cmap` pull request 2175, commit `a7153e9f185f2240545a31d50c58b733126f7436` -> `src/cmap/binary/predefined.rs` -- the compiled-in set is decoded by `brotli-decompressor`, the decoder of the `BrotliDecode` filter
+- `hayro-font` pull request 2232, commit `61338362585bcd6025ec677f41ac592406e55f99` -> `src/composite.rs` -- a character a substitute face lacks draws `.notdef`, never the glyph of the CID's number; already so here (`CompositeFont::map_code`), which also says `FontCodeUnmapped`
+- `hayro-font` pull request 2236, commit `a2e094a0f8b67e9eac951c46282eb0cfd455809b` -> `src/glyph_list.rs` -- a glyph name is looked up in the Adobe Glyph List before pdf.js's and TeX's names; already so here
+- `hayro-font` pull request 2237, commit `4c4460b191665fe76c94e4721f2e0c8f3c7e86c8` -> `src/tables/mod.rs`, `src/tables/metrics/mod.rs`, `src/tables/tex_glyph_names.rs` -- the tables are sorted slices searched by halves, no `phf` maps; already so here, in parts (`Table`)
 
 ## Upstream tests
 
@@ -486,12 +549,15 @@ Rule 47 of CONTRIBUTING §5d: every upstream test that applies to the
 interface atomos keeps is ported, each named with the atomos test that
 ports it or why it does not apply. hayro's crates carry their tests inside
 their source files; neither crate has a `tests/` directory, in the
-releases or at the commit. At the commit hayro-font has seven tests (two
-in `src/glyph_name.rs`, one in `src/cid.rs`, one in `src/lib.rs`, three
-in `src/simple.rs`) and hayro-cmap forty-three (all in `src/lib.rs`), the
-two glyph-name tests moved out of `src/lib.rs` after 0.6.0 and six added.
-Every one of the 50 is ported below, each named by its place at the
-commit. The tests ported into `tests/cmap.rs` keep their names' sense in
+releases or at the commits. At the commit it follows hayro-font has
+fifteen tests (four in `src/glyph_name.rs`, three in `src/cid.rs`, three
+in `src/simple.rs`, one each in `src/lib.rs`, `src/standard_font.rs`,
+`src/program/pen.rs`, `src/generated/mod.rs` and
+`src/generated/mac_roman.rs`) and hayro-cmap forty-three (all in
+`src/lib.rs`), the two glyph-name tests moved out of `src/lib.rs` after
+0.6.0 and fourteen added. Every one of the 58 is named below, by its
+place at the commit, with its port or why it is not ported. The tests
+ported into `tests/cmap.rs` keep their names' sense in
 atomos's naming; `src/cmap/mod.rs` and `src/cmap/binary/mod.rs` hold the
 ports that read the crate's private items.
 
@@ -513,6 +579,14 @@ of the class are nine files of pdf.js's test suite, in
 - `hayro-font:hayro-font/src/glyph_name.rs` `agl_specification_examples` -> `src/glyph_list.rs` `the_glyph_list_specification_s_examples_map_as_it_says` -- in `src/lib.rs` in 0.6.0
 - `hayro-font:hayro-font/src/glyph_name.rs` `components` -> `src/glyph_list.rs` `each_component_of_a_name_maps_by_its_own_form` -- in `src/lib.rs` in 0.6.0
 - `hayro-font:hayro-font/src/cid.rs` `non_embedded_cjk_fonts` -> `tests/pdfjs_fonts.rs` `a_cid_font_not_embedded_draws_chinese_from_a_face_of_the_machine_that_covers_it` -- on pdf.js's `issue8372.pdf`, its face the test's own
+- `hayro-font:hayro-font/src/cid.rs` `width_ranges` -> `src/composite.rs` `a_range_of_every_cid_split_by_later_entries_keeps_what_they_leave` -- the commit's (pull request 2189)
+- `hayro-font:hayro-font/src/cid.rs` `non_embedded_glyphs` -- not ported: it tests pull request 1987's charmap lookup, left with it to 05-pdffontone; its last case, `.notdef` for a character the face lacks (pull request 2232), is `tests/fonts.rs`'s `FontCodeUnmapped` cases
+- `hayro-font:hayro-font/src/glyph_name.rs` `dingbat_names` -> `src/glyph_list.rs` `tex_names_and_zapf_dingbats_names_map_where_they_apply` -- the commit's (pull request 2229)
+- `hayro-font:hayro-font/src/glyph_name.rs` `single_characters` -- not ported: it tests pull request 2229's `glyph_name_to_char`, left with it to 05-pdffontone
+- `hayro-font:hayro-font/src/standard_font.rs` `suffixed_glyph_name_width` -- not ported: it tests pull request 1810's width rule, 05-pdffontone's item 2
+- `hayro-font:hayro-font/src/program/pen.rs` `segments_before_the_first_move_to` -> `src/program/pen.rs` `segments_before_the_first_move_are_dropped_and_the_rest_kept` -- the commit's (pull request 2189); upstream's asserts no panic alone, the port the path kept too
+- `hayro-font:hayro-font/src/generated/mod.rs` `names_are_sorted` -> `src/tables/mod.rs` `every_glyph_list_entry_is_found_under_its_own_key` -- the commit's (pull request 2237), with `every_encoding_entry_is_found_under_its_own_key` and `every_width_is_found_under_its_glyph_name`, which find each entry by the search that needs the order
+- `hayro-font:hayro-font/src/generated/mac_roman.rs` `inverse` -> `src/tables/mod.rs` `mac_os_roman_names_its_additions_and_finds_their_codes` -- the commit's (pull request 2234), over the Mac OS Roman codes this crate keeps apart
 - `hayro-font:hayro-font/src/lib.rs` `standard_font_without_resolved_program` -> `tests/fonts.rs` `a_font_named_for_a_standard_font_is_drawn_from_its_face_at_its_widths` -- the commit's (pull request 1769); the standard 14 are compiled in, so no resolver can miss one
 - `hayro-font:hayro-font/src/simple.rs` `widths_are_indexed_by_code` -> `src/simple.rs` `widths_are_indexed_from_the_first_code_and_stop_at_the_last_byte` -- the commit's (pull request 2028)
 - `hayro-font:hayro-font/src/simple.rs` `widths_with_huge_first_char` -> `src/simple.rs` `a_first_code_beyond_a_byte_states_no_width` -- the commit's (pull request 2028)
@@ -652,8 +726,9 @@ and the commit that a file carries.
 - `hayro-font:hayro-font/src/simple.rs` -> `src/simple.rs` -- its `Encoding`, `SimpleEncoding` and `Widths`, shared by every simple font, the differences in an ordered map of at most 256 codes in place of an FxHash map, and a `/LastChar` before `/FirstChar` read as no widths where upstream refuses the font: keys a document chooses are not hashed by FxHash, which a hostile file can flood (decision 0254), and a font whose widths are wrong keeps its program's own advances
 - `hayro-font:hayro-font/src/glyph_name.rs` -> `src/glyph_list.rs` -- the glyph-name rules, with a `uniXXXX` or `uXXXX` name refused where a digit is not hexadecimal, and atomos's own documentation: upstream's `from_str_radix` reads a leading `+`, which is no part of the Adobe Glyph List Specification's forms
 - `hayro-font:hayro-font/src/outline.rs` -> `src/outline.rs` -- `Arc` in place of `Rc`, a Type 0 font named `Composite`, `.notdef` hidden for every substituted font, composite ones too, the synthesis of a substitute's weight and slant, the program's identity in place of a hash of its bytes, the commit's one dispatch of every outline font, and no `OutlineFontData`: fonts are shared between the renderer helper's threads (decision 0254 section 4), a substitute is drawn as its document asks, and upstream's SVG and PDF writers, which read that data, are not adopted
-- `hayro-font:hayro-font/src/program/mod.rs` -> `src/program/mod.rs` -- a program's identity a serial number of the process in place of a SipHash-128 of its bytes, programs held on the document's budget, the `loca` repair drawn from the budget with checked offsets and refusing table records that share bytes, an advance for every kind of program and none for a glyph past the count or a head of zero units, a broken program read as FreeType reads it where FreeType is right -- a `loca` out of order rebuilt from each glyph's own length (`src/program/glyf.rs`), an undefined `indexToLocFormat` read by `loca`'s length and an undefined `post` version as 3.0, a `unitsPerEm` outside 16 to 16384 refused, a glyph that breaks the format's rules drawn as nothing, each choice said --, no hinting and none of the metadata upstream's writers read: one bounded store and glyphs drawn unhinted (decision 0254 section 5), a repair that cannot multiply a small file's bytes, and a broken program's every choice said (decision 0254 sections 1 and 8); not-forwarded: waits for the owner
-- own -> `src/program/glyf.rs` -- a TrueType glyph's length and its breaks of the format's rules, read from its own data
+- `hayro-font:hayro-font/src/program/mod.rs` -> `src/program/mod.rs` -- a program's identity a serial number of the process in place of a SipHash-128 of its bytes, programs held on the document's budget, the `loca` repair drawn from the budget with checked offsets and refusing table records that share bytes, an advance for every kind of program and none for a glyph past the count or a head of zero units, a broken program read as FreeType reads it where FreeType is right -- a `loca` out of order rebuilt from each glyph's own length (`src/program/glyf.rs`), an undefined `indexToLocFormat` read by `loca`'s length and an undefined `post` version as 3.0, a `unitsPerEm` outside 16 to 16384 refused, a glyph that breaks the format's rules drawn as nothing, each choice said --, a Type 1 program whose clear text holds a value its reader cannot hold refused, a composite that reads more than 2,048 records drawn as nothing, every glyph drawn unhinted, a hint-reliant program's too, no hinting and none of the metadata upstream's writers read: one bounded store and glyphs drawn unhinted (decision 0254 section 5), a repair that cannot multiply a small file's bytes, and a broken program's every choice said (decision 0254 sections 1 and 8); not-forwarded: waits for the owner
+- own -> `src/program/cleartext.rs` -- a Type 1 program's clear text read for values its reader cannot hold
+- own -> `src/program/glyf.rs` -- a TrueType glyph's length and its breaks of the format's rules, read from its own data, a component's glyph of two or three bytes
 - `hayro-font:hayro-font/src/program/pen.rs` -> `src/program/pen.rs` -- unchanged but for names and format
 - `hayro-font:hayro-font/src/type1.rs` -> `src/type1.rs` -- an unreadable embedded program said (`FontProgramBroken`) and its font substituted by `Substituted` (a face of the machine's chosen by script, its weight and slant synthesised) where upstream picks a standard font, `Type1Font::new` total, and the commit's shared encoding, widths and `ToUnicode` lookup: every broken font is said, and a font not embedded is drawn by script and style (decision 0254 section 5)
 - `hayro-font:hayro-font/src/true_type.rs` -> `src/true_type.rs` -- both rules of the `cmap` tried, the one the Symbolic flag selects first, before `.notdef`; OpenType in `FontFile3` read where a simple font names TrueType; a `ToUnicode` of U+0000 dropped; a `g` name read as a glyph number only of digits; the metadata upstream's writers read dropped; a broken program said and substituted: files lie about the Symbolic flag, viewers accept OpenType there (PDFBOX-5463), some files map codes to U+0000 wrongly, and PDFBox and pdf.js read `g` names of digits alone
@@ -661,17 +736,17 @@ and the commit that a file carries.
 - `hayro-font:hayro-font/src/type3.rs` -> `src/type3.rs` -- a glyph's identity, its font's object and its glyph number, in place of a SipHash-128 cache key; the procedures an ordered list in place of an FxHash map; `Arc` in place of `Rc`; a `/FontMatrix` that is not finite refused; `Type3Font::new` total: the interpreter keeps each procedure's display list in the document's one store under that identity (decision 0254), keys a document chooses are not hashed by FxHash, and fonts are shared between threads
 - `hayro-font:hayro-font/src/standard_font.rs` -> `src/standard.rs` -- the Foxit faces always compiled in and read once a process, not behind the `embed-fonts` feature and a resolver; a font that is none of the standard 14 drawn by `Substituted` from a face of the machine's chosen by its text's script, with synthesis and a diagnostic; a broken program's font always fitted to its widths; a ligature name drawn by its letters' glyphs where upstream's `cmap` lookup in a Type 1 face finds none: the standard 14 are the same faces on every machine, and every other font is drawn by script and style (decision 0254 section 5)
 - `hayro-font:hayro-font/src/query.rs` -> `src/standard.rs` -- only `FallbackFontQuery::pick_standard_font` taken, as the free `pick_standard_font` over `Described`, the family chosen first and the style by `StandardFont::from_style`, bold from 600 or the ForceBold flag: the descriptor is read by `Described` (`src/descriptor.rs`)
-- `hayro-font:hayro-font/src/generated/mod.rs` -> `src/tables/mod.rs` -- the readers' module with `Table`, a slice sorted by its key and searched by halves, in place of `phf` maps, its tables generated anew from their published sources in `data/` by `tests/tables.rs`: a perfect hash saves nothing measurable for a table searched when a font is read (decision 0254), and each table is held to its source (CONTRIBUTING section 5d rule 7)
-- `hayro-font:hayro-font/src/generated/glyph_names.rs` -> `src/tables/glyph_names.rs` -- its two readers alone, the tables generated anew into `src/tables/glyphs/` from the Adobe Glyph List and pdf.js's glyph list in `data/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
+- `hayro-font:hayro-font/src/generated/mod.rs` -> `src/tables/mod.rs` -- the readers' module with `Table`, a slice sorted by its key in parts and searched by halves, where upstream keeps one slice a table and arrays of 256 for its encodings (pull request 2234), its tables generated anew from their published sources in `data/` by `tests/tables.rs`: an array saves nothing measurable for a table searched when a font is read (decision 0254), and each table is held to its source (CONTRIBUTING section 5d rule 7)
+- `hayro-font:hayro-font/src/generated/additional_glyph_names.rs` -> `src/tables/glyph_names.rs` -- its two readers alone, the tables generated anew into `src/tables/glyphs/` from the Adobe Glyph List and pdf.js's glyph list in `data/`, the Adobe Glyph List among them where upstream reads it from read-fonts and keeps pdf.js's names beyond it alone (pull request 2229): each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7), and the move onto read-fonts' list is 05-pdffontone's
 - `hayro-font:hayro-font/src/generated/tex_glyph_names.rs` -> `src/tables/tex_glyph_names.rs` -- its reader alone, the table generated anew into `src/tables/glyphs/` from pdf.js's glyph list in `data/pdfjs/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
 - `hayro-font:hayro-font/src/generated/standard.rs` -> `src/tables/standard.rs` -- its reader alone, the table generated anew into `src/tables/encodings.rs` from the text fonts' AFM files in `data/core14/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
 - `hayro-font:hayro-font/src/generated/win_ansi.rs` -> `src/tables/win_ansi.rs` -- its reader alone, the table generated anew into `src/tables/encodings.rs` from PDFBox's `WinAnsiEncoding.java` in `data/pdfbox/`, the bullet of every unused code written from octal 41 as Annex D.2 says where upstream writes decimal 40, the same codes since 33 to 40 are all named: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
 - `hayro-font:hayro-font/src/generated/mac_roman.rs` -> `src/tables/mac_roman.rs` -- its two readers alone, the tables generated anew into `src/tables/encodings.rs` from PDFBox's `MacRomanEncoding.java` in `data/pdfbox/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
-- `hayro-font:hayro-font/src/generated/mac_os_roman.rs` -> `src/tables/mac_os_roman.rs` -- its two readers alone, the tables generated anew into `src/tables/encodings.rs` from PDFBox's `MacOSRomanEncoding.java` in `data/pdfbox/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
+- `hayro-font:hayro-font/src/generated/mac_roman.rs` -> `src/tables/mac_os_roman.rs` -- the codes Mac OS Roman adds, which upstream merged into Mac Roman's table (pull request 2234), kept apart with their two readers, the tables generated anew into `src/tables/encodings.rs` from PDFBox's `MacOSRomanEncoding.java` in `data/pdfbox/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7), and the additions, read after Mac Roman's own codes and before them when a name is turned back into the code of a TrueType font's Macintosh `cmap` (ISO 32000-2 section 9.6.5.4), are a table of their own in PDFBox's source as here
 - `hayro-font:hayro-font/src/generated/mac_expert.rs` -> `src/tables/mac_expert.rs` -- its reader alone, the table generated anew into `src/tables/encodings.rs` from PDFBox's `MacExpertEncoding.java` in `data/pdfbox/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
 - `hayro-font:hayro-font/src/generated/symbol.rs` -> `src/tables/symbol.rs` -- its reader alone, the table generated anew into `src/tables/encodings.rs` from Symbol's AFM file in `data/core14/`: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
-- `hayro-font:hayro-font/src/generated/zapf_dings.rs` -> `src/tables/zapf_dingbats.rs` -- its two readers alone, the encoding generated anew into `src/tables/encodings.rs` from ZapfDingbats' AFM file and the names into `src/tables/glyphs/` from the ITC Zapf Dingbats Glyph List: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
-- `hayro-font:hayro-font/src/generated/metrics.rs` -> `src/tables/metrics/mod.rs` -- the module that names the widths' tables, each generated anew from Adobe's Core14 AFM files in `data/core14/` into a file of its family, sorted slices in place of `phf` maps: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
+- `hayro-font:hayro-font/src/generated/zapf_dings.rs` -> `src/tables/zapf_dingbats.rs` -- its two readers alone, the names' reader one upstream dropped for read-fonts' list (pull request 2229), the encoding generated anew into `src/tables/encodings.rs` from ZapfDingbats' AFM file and the names into `src/tables/glyphs/` from the ITC Zapf Dingbats Glyph List: each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
+- `hayro-font:hayro-font/src/generated/metrics.rs` -> `src/tables/metrics/mod.rs` -- the module that names the widths' tables, each generated anew from Adobe's Core14 AFM files in `data/core14/` into a file of its family, a sorted slice a face where upstream shares one table among the Latin faces (pull request 2227): each table is generated from the source that defines it (CONTRIBUTING section 5d rule 7)
 - `hayro-cmap:hayro-cmap/src/lib.rs` -> `src/cmap/mod.rs` -- a program read on the document's budget into a `Result` that says its refusal; the predefined `CMap`s parsed once a process and shared, a base shared with the reservation of its bytes; a code cut by the codespace ranges; a later mapping replacing an earlier one it overlaps; the names in one table, as the commit has them, which also orders the compiled-in set; the binary form read only from that set: a document's `CMap` is text paid by its budget, the predefined ones are the crate's own data, section 9.7.6.3 asks that one bad byte lose one glyph, and upstream's search by start code misses a code an overlapping mapping covers; not-forwarded: waits for the owner
 - `hayro-cmap:hayro-cmap/src/parse.rs` -> `src/cmap/parse.rs` -- lexed by `atomos-pdf-syntax`'s PostScript lexer, adopted from hayro-postscript, on the document's budget with typed refusals; text alone, no binary form and no nesting depth; `usecmap` resolved among the predefined `CMap`s alone, an unknown name leaving the map without a base where upstream refuses it; a `bfrange` array shorter or longer than its range keeping what it maps, as pdf.js does: the workspace has one PostScript lexer, a document's `CMap` is read as the text it must be, and a map keeps the mappings it does state
 - `hayro-cmap:hayro-cmap/src/bcmap/mod.rs` -> `src/cmap/binary/mod.rs` -- entries of the compiled-in set alone, never a document's bytes; a base resolved among the predefined `CMap`s through the shared parsed set, its depth counted and its arithmetic checked as the commit has them; the gap and length blocks read by one function; lengths converted checked: the binary form is the crate's own data, so no document reaches this reader

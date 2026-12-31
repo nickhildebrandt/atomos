@@ -20,7 +20,7 @@ kind = "adopted"
 
 [[package.metadata.atomos.origin.upstream]]
 checksum = "7280853684e279fa21a972f6d7da39df7a4833a055c27fa5af95412b721a6c08"
-follows = "abc33a272b68c018b12c9f56b918925fe97e54d4"
+follows = "4c4460b191665fe76c94e4721f2e0c8f3c7e86c8"
 licence = "Apache-2.0 OR MIT"
 name = "hayro-font"
 published = "0.6.0"

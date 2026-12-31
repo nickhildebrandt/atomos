@@ -343,6 +343,10 @@ pub(crate) struct Type1 {
     subroutines: bool,
     encrypted: bool,
     accented: Option<Accented>,
+    /// The six numbers of its `/FontMatrix`, as the clear text writes them.
+    matrix: String,
+    /// The four numbers of its `/FontBBox`, as the clear text writes them.
+    bounding_box: String,
 }
 
 /// A glyph [`Type1::accented`] composes of two others by `seac`.
@@ -379,7 +383,17 @@ impl Type1 {
             subroutines: false,
             encrypted: false,
             accented: None,
+            matrix: "0.001 0 0 0.001 0 0".to_owned(),
+            bounding_box: "0 0 1000 1000".to_owned(),
         }
+    }
+
+    /// Its `/FontMatrix` the six numbers `matrix` and its `/FontBBox` the
+    /// four numbers `bounding_box`, each as the clear text writes them.
+    pub(crate) fn values(mut self, matrix: &str, bounding_box: &str) -> Self {
+        matrix.clone_into(&mut self.matrix);
+        bounding_box.clone_into(&mut self.bounding_box);
+        self
     }
 
     /// Laid out in `form`.
@@ -431,15 +445,15 @@ impl Type1 {
         for (code, glyph) in self.codes.iter().zip(&self.names) {
             writeln!(encoding, "dup {code} /{glyph} put").unwrap();
         }
-        let name = &self.name;
+        let (name, matrix, bounding_box) = (&self.name, &self.matrix, &self.bounding_box);
         let clear = format!(
             "%!FontType1-1.0: {name} 001.000\n\
              11 dict begin\n\
              /FontName /{name} def\n\
              /FontType 1 def\n\
              /PaintType 0 def\n\
-             /FontMatrix [0.001 0 0 0.001 0 0] readonly def\n\
-             /FontBBox {{0 0 1000 1000}} readonly def\n\
+             /FontMatrix [{matrix}] readonly def\n\
+             /FontBBox {{{bounding_box}}} readonly def\n\
              /Encoding 256 array\n\
              0 1 255 {{1 index exch /.notdef put}} for\n\
              {encoding}readonly def\n\

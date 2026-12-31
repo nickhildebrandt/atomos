@@ -10,7 +10,11 @@
 //! and close in subroutines, its charstrings encrypted, and one that
 //! composes a glyph by `seac`. Beside them lies
 //! Foxit's Sans, a bare CFF program, which the target reads by the same
-//! door.
+//! door. And the programs of the numbers at 16.16's edge, a `/FontMatrix`
+//! read at a thousand times its size and a `/FontBBox` read as written --
+//! 32.767 and 32.768, 32767 and 32768, an exponent past 1000 and a long
+//! fraction --, each read where its reader holds it and refused where it
+//! cannot (REQ-PDF-249), so that a run starts at the edge the guard holds.
 
 mod common;
 
@@ -58,6 +62,49 @@ fn type1_seeds() -> Vec<(&'static str, Vec<u8>)> {
                 .form(Type1Form::Hexadecimal)
                 .accented("Aacute", 0x41, 0xC2, DISPLACEMENT)
                 .bytes(),
+        ),
+    ]
+}
+
+/// The seeds at 16.16's edge by their names in the target's corpus, each
+/// with whether its font is drawn from its own program: its matrix and
+/// its box, as the clear text writes them.
+fn edge_seeds() -> Vec<(&'static str, Vec<u8>, bool)> {
+    let edge = |matrix: &str, bounding_box: &str| {
+        Type1::new("SeedT1", &NAMES, &CODES)
+            .values(matrix, bounding_box)
+            .bytes()
+    };
+    vec![
+        (
+            "type1-matrix-32.767.t1",
+            edge("0.001 0 0 0.001 0 32.767", "0 0 1000 1000"),
+            true,
+        ),
+        (
+            "type1-matrix-32.768.t1",
+            edge("0.001 0 0 0.001 0 32.768", "0 0 1000 1000"),
+            false,
+        ),
+        (
+            "type1-matrix-exponent.t1",
+            edge("0.001 0 0 0.001 0 1e1001", "0 0 1000 1000"),
+            false,
+        ),
+        (
+            "type1-box-32767.t1",
+            edge("0.001 0 0 0.001 0 0", "0 0 32767 1000"),
+            true,
+        ),
+        (
+            "type1-box-32768.t1",
+            edge("0.001 0 0 0.001 0 0", "0 0 32768 1000"),
+            false,
+        ),
+        (
+            "type1-box-long-fraction.t1",
+            edge("0.001 0 0 0.001 0 0", "0 0 32767.99999999999999 1000"),
+            false,
         ),
     ]
 }
@@ -123,6 +170,23 @@ fn the_type1_seeds_are_type1_programs_whose_glyphs_draw_as_written() {
                 );
             }
         }
+        golden::held(corpus.join(file), &seed);
+    }
+}
+
+/// Verifies: REQ-PDF-249, REQ-PDF-46. Technique: golden file and boundary
+/// value analysis (each scale's numbers at 16.16's edge: 32.767 and 32.768
+/// read at a thousand times their size, 32767 and 32768 as written, an
+/// exponent past 1000, a fraction of fourteen nines). Oracle:
+/// specification (the guard holds every value within 32,767 at its scale,
+/// so a seed within it is drawn from its own program and one past it is
+/// refused and substituted, never a panic).
+#[test]
+fn the_edge_seeds_are_drawn_within_the_bound_and_refused_past_it() {
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_type1");
+    for (file, seed, within) in edge_seeds() {
+        let (_, own) = boxes(&seed);
+        assert_eq!(own, within, "{file}");
         golden::held(corpus.join(file), &seed);
     }
 }
