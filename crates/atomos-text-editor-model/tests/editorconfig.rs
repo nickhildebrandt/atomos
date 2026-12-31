@@ -603,22 +603,11 @@ fn the_candidates_are_one_in_each_directory_nearest_first() {
 fn a_document_path_must_be_absolute_plain_and_bounded() {
     assert_eq!(
         candidates(Path::new("relative/file")),
-        Err(Error::NotAbsolute {
-            path: PathBuf::from("relative/file")
-        })
-    );
-    let parent = Path::new("/a/../b/file");
-    let error = candidates(parent).expect_err("a parent directory");
-    assert_eq!(
-        error.to_string(),
-        "the document's path /a/../b/file names a parent directory"
+        Err(Error::NotAbsolute)
     );
     assert_eq!(
-        Error::NotAbsolute {
-            path: PathBuf::from("x")
-        }
-        .to_string(),
-        "the document's path x is not absolute"
+        candidates(Path::new("/a/../b/file")),
+        Err(Error::ParentDirectory)
     );
     let long = format!("/{}", "a".repeat(MAXIMUM_PATH_LENGTH));
     assert_eq!(
@@ -630,9 +619,7 @@ fn a_document_path_must_be_absolute_plain_and_bounded() {
     );
     assert_eq!(
         properties(Path::new("relative"), &[], &AtomicBool::new(false)),
-        Err(Error::NotAbsolute {
-            path: PathBuf::from("relative")
-        })
+        Err(Error::NotAbsolute)
     );
 }
 
@@ -651,21 +638,39 @@ fn a_file_handed_in_must_stand_above_the_document() {
             &AtomicBool::new(false),
         )
         .expect_err("unrelated");
-        assert_eq!(
-            error,
-            Error::Unrelated {
-                file: PathBuf::from(path),
-                document: document.to_path_buf()
-            }
-        );
+        assert_eq!(error, Error::Unrelated { position: 1 });
     }
+    // Counted among the files handed in, the related ones too.
+    let error = properties(
+        document,
+        &[
+            (Path::new("/project/.editorconfig"), &file),
+            (Path::new("/elsewhere/.editorconfig"), &file),
+        ],
+        &AtomicBool::new(false),
+    )
+    .expect_err("unrelated");
+    assert_eq!(error, Error::Unrelated { position: 2 });
+}
+
+/// Verifies: REQ-SEC-250. Technique: partition -- a document's path not
+/// absolute, one naming a parent directory, and a file handed in above no
+/// directory of the document. Oracle: the journal's content rule
+/// (CONTRIBUTING §12d): each refusal says what the path is not, never the
+/// document's path or the file's, which are below the person's home.
+#[test]
+fn a_refusal_of_a_path_never_names_it() {
     assert_eq!(
-        Error::Unrelated {
-            file: PathBuf::from("/x/.editorconfig"),
-            document: document.to_path_buf()
-        }
-        .to_string(),
-        "/x/.editorconfig is in no directory above /project/file.txt"
+        Error::NotAbsolute.to_string(),
+        "the document's path is not absolute"
+    );
+    assert_eq!(
+        Error::ParentDirectory.to_string(),
+        "the document's path names a parent directory"
+    );
+    assert_eq!(
+        Error::Unrelated { position: 2 }.to_string(),
+        "EditorConfig file 2 of those handed in is in no directory above the document"
     );
 }
 

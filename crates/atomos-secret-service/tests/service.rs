@@ -21,10 +21,11 @@ use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
 use atomos_journal::message::Message as Catalogued;
 use atomos_journal::message::secret_service::{
-    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_CALLER_REFUSED,
-    SECRET_SERVICE_PORTAL_REFUSED, SECRET_SERVICE_PORTAL_SECRET_HANDED,
-    SECRET_SERVICE_PORTAL_SECRET_MADE, SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED,
-    SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
+    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, ITEM as ITEM_FIELD, PROGRAM,
+    SECRET_SERVICE_CALLER_REFUSED, SECRET_SERVICE_PORTAL_REFUSED,
+    SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,
+    SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED, SECRET_SERVICE_SECRET_GIVEN,
+    SECRET_SERVICE_SECRET_KEPT,
 };
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
@@ -60,13 +61,14 @@ fn audit_field<'a>(audit: &'a Audit, name: &FieldName) -> Vec<&'a str> {
         .collect()
 }
 
-/// Whether `audit` names the item `label` in `login` and the caller by
-/// its program `program` and its connection `connection`.
-fn names_the_item(audit: &Audit, label: &str, program: &str, connection: &str) -> bool {
+/// Whether `audit` names the item numbered `number` in `login` -- never
+/// by its label, the person's words -- and the caller by its program
+/// `program` and its connection `connection`.
+fn names_the_item(audit: &Audit, number: &str, program: &str, connection: &str) -> bool {
     audit_field(audit, &PROGRAM) == [program]
         && audit_field(audit, &CONNECTION) == [connection]
         && audit_field(audit, &COLLECTION_FIELD) == ["login"]
-        && audit_field(audit, &LABEL) == [label]
+        && audit_field(audit, &ITEM_FIELD) == [number]
 }
 const COLLECTION: &str = "org.freedesktop.Secret.Collection";
 const ITEM: &str = "org.freedesktop.Secret.Item";
@@ -629,22 +631,39 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
     );
     let mail = "app.slice/app-org.example.Mail.service";
     assert_eq!(messages(&made.said), [&SECRET_SERVICE_SECRET_KEPT]);
-    assert!(
-        names_the_item(&made.said[0], "Mail", mail, ":1.40"),
-        "{:?}",
-        made.said
-    );
     assert!(made.changed);
     let item = made.reply.expect("an answer").body().expect("a body")[0]
         .string_or_path()
         .expect("a path")
         .to_owned();
+    // The item by its number in its collection, never by its label, which
+    // an app writes for the person (CONTRIBUTING §12d, REQ-SEC-250).
+    let number = item.rsplit('/').next().expect("the item's number");
+    assert!(
+        names_the_item(&made.said[0], number, mail, ":1.40"),
+        "{:?}",
+        made.said
+    );
+    assert_eq!(
+        made.said[0].text,
+        format!(
+            "kept the secret of item {number} in login for \
+             app.slice/app-org.example.Mail.service as :1.40 on the session bus"
+        )
+    );
     let got = client.outcome(&item, ITEM, "GetSecret", vec![path(&session)]);
     assert_eq!(messages(&got.said), [&SECRET_SERVICE_SECRET_GIVEN]);
     assert!(
-        names_the_item(&got.said[0], "Mail", mail, ":1.40"),
+        names_the_item(&got.said[0], number, mail, ":1.40"),
         "{:?}",
         got.said
+    );
+    assert_eq!(
+        got.said[0].text,
+        format!(
+            "gave the secret of item {number} in login to \
+             app.slice/app-org.example.Mail.service as :1.40 on the session bus"
+        )
     );
     let reply = got.reply.expect("an answer");
     let fields = reply.body().expect("a body")[0]
@@ -1346,11 +1365,22 @@ fn one_answer_hands_out_a_bounded_number_of_secret_bytes() {
     );
     // A record of each item given, once each.
     assert_eq!(got.said.len(), count - 1, "{:?}", got.said);
+    // Each by its number, never its label.
+    let mut named: Vec<u32> = got
+        .said
+        .iter()
+        .flat_map(|audit| audit_field(audit, &ITEM_FIELD))
+        .map(|number| number.parse().expect("a number"))
+        .collect();
+    named.sort_unstable();
+    let numbers: Vec<u32> = (1..u32::try_from(count).expect("small")).collect();
+    assert_eq!(named, numbers, "{:?}", got.said);
     assert!(
         got.said
             .iter()
             .all(|audit| audit.message == &SECRET_SERVICE_SECRET_GIVEN
-                && names_the_item(audit, "", "outside", "1")),
+                && audit_field(audit, &PROGRAM) == ["outside"]
+                && audit_field(audit, &CONNECTION) == ["1"]),
         "{:?}",
         got.said
     );
@@ -1673,7 +1703,6 @@ impl Disk {
             if disk.full.get() {
                 return Err(store::Error::File {
                     doing: "written",
-                    path: "/data/secrets".into(),
                     source: std::io::Error::other("no space is left on the device"),
                 });
             }
@@ -1721,8 +1750,8 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
     assert_eq!(
         refused.reply.as_ref().expect("an answer").error_text(),
         Some(
-            "the change could not be kept on disk, and was undone: /data/secrets could not \
-             be written: no space is left on the device"
+            "the change could not be kept on disk, and was undone: the secrets' store could \
+             not be written: no space is left on the device"
         )
     );
     assert!(!refused.changed);
@@ -1732,8 +1761,8 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
         refused.failed.as_deref(),
         Some(
             "the change a process outside the person's service manager as connection 1 to the \
-             provider's socket asked for could not be kept on disk, and was undone: \
-             /data/secrets could not be written: no space is left on the device"
+             provider's socket asked for could not be kept on disk, and was undone: the \
+             secrets' store could not be written: no space is left on the device"
         )
     );
     assert_eq!(client.service.store().items(), 1);

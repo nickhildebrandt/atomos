@@ -163,18 +163,14 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         Some(Unread::Rewritten) => say(
             Priority::Warning,
             &LOGIN_ATTEMPTS_UNREAD,
-            format_args!(
-                "the failed attempts in {} could not be read: every account waits an hour, \
-                 and the file is written anew so",
-                attempts.display()
-            ),
+            "the failed attempts' file could not be read: every account waits an hour, and the \
+             file is written anew so",
         ),
         Some(Unread::Unwritten(unkept)) => say(
             Priority::Error,
             &LOGIN_ATTEMPTS_UNREAD_UNWRITTEN,
             format_args!(
-                "the failed attempts in {} could not be read: every account waits an hour; {}",
-                attempts.display(),
+                "the failed attempts' file could not be read: every account waits an hour; {}",
                 atomos_error::said(&unkept)
             ),
         ),
@@ -218,18 +214,18 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         running: Arc::new(Places::new()),
         journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
-    let name = socket.display().to_string();
+    let served = socket.display().to_string();
     std::thread::Builder::new()
         .name("accept".to_owned())
         .spawn(move || {
             // The loop returns only where it failed: the daemon, which
             // answers nobody without its socket, ends, and its unit says so.
-            let failed = server::serve(listener, &name, &daemon);
+            let failed = server::serve(listener, &served, &daemon);
             say(
                 Priority::Error,
                 &LOGIN_NOT_SERVING,
                 format_args!(
-                    "the socket {name} is served no more: {}",
+                    "the login socket is served no more: {}",
                     atomos_error::said(&failed)
                 ),
             );
@@ -239,11 +235,7 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     say(
         Priority::Info,
         &LOGIN_SERVING,
-        format_args!(
-            "serving {} on {}",
-            crate::protocol::INTERFACE,
-            socket.display()
-        ),
+        format_args!("serving {} on the login socket", crate::protocol::INTERFACE),
     );
     // Ready once the socket is bound and served, and not before: the
     // greeter's unit is ordered after this one, and connects at once.

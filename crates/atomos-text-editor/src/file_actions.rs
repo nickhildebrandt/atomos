@@ -99,7 +99,7 @@ pub fn run(window: &Window, app: &str) {
                         "the file action {:?} of {} did not run: {}",
                         chosen.action.name(),
                         chosen.app,
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 window.toast(&filled(messages::COULD_NOT_RUN, &[chosen.action.name()]));

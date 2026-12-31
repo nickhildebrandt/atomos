@@ -255,13 +255,13 @@ impl Window {
 
     /// Says that a change was refused, `error` the reason, to the journal
     /// and to the person (the rulebook, R13.2).
-    pub fn refused(&self, error: &dyn std::error::Error) {
+    pub fn refused(&self, error: &(dyn std::error::Error + 'static)) {
         atomos_journal::say(
             Priority::Warning,
             &SYSTEM_SETTINGS_CHANGE_REFUSED,
             format_args!(
                 "a setting could not be changed: {}",
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
         self.imp()

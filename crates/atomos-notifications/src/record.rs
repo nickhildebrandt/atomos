@@ -41,14 +41,14 @@ pub const HEADER: &str = "atomos-notifications";
 /// The most bytes read: a larger file is refused unread.
 pub const FILE_BYTES: u64 = 4 << 20;
 
-/// Why a record could not be read or written.
+/// Why a record could not be read or written. The file is named by its
+/// role, never by its path, which is below the person's home and which the
+/// journal does not hold (CONTRIBUTING §12d).
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The file could not be read or written.
-    #[error("{path} could not be {action}")]
+    #[error("the notifications' record could not be {action}")]
     Io {
-        /// Which file.
-        path: PathBuf,
         /// What was done.
         action: &'static str,
         /// Why.
@@ -56,18 +56,14 @@ pub enum Error {
         source: io::Error,
     },
     /// The file is larger than [`FILE_BYTES`].
-    #[error("{path} holds {bytes} bytes, more than the {FILE_BYTES} a record may")]
+    #[error("the notifications' record holds {bytes} bytes, more than the {FILE_BYTES} it may")]
     Large {
-        /// Which file.
-        path: PathBuf,
         /// How large it is.
         bytes: u64,
     },
     /// The file is not of the format.
-    #[error("{path} is not a record of notifications")]
+    #[error("the notifications' record is not of its format")]
     Malformed {
-        /// Which file.
-        path: PathBuf,
         /// Where and why.
         #[source]
         source: Malformed,
@@ -287,13 +283,9 @@ fn unescaped(text: &str) -> Option<String> {
     Some(out)
 }
 
-/// `result`, its error said as the step `action` on `path`.
-fn step<T>(result: Result<T, io::Error>, path: &Path, action: &'static str) -> Result<T, Error> {
-    result.map_err(|source| Error::Io {
-        path: path.to_owned(),
-        action,
-        source,
-    })
+/// `result`, its error said as the step `action` on the record.
+fn step<T>(result: Result<T, io::Error>, action: &'static str) -> Result<T, Error> {
+    result.map_err(|source| Error::Io { action, source })
 }
 
 /// The store kept at `path`: empty where there is no file.
@@ -304,20 +296,14 @@ fn step<T>(result: Result<T, io::Error>, path: &Path, action: &'static str) -> R
 pub fn load(path: &Path) -> Result<Store, Error> {
     let file = match File::open(path) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Store::default()),
-        opened => step(opened, path, "opened")?,
+        opened => step(opened, "opened")?,
     };
-    let bytes = step(file.metadata(), path, "asked its size")?.len();
+    let bytes = step(file.metadata(), "asked its size")?.len();
     if bytes > FILE_BYTES {
-        return Err(Error::Large {
-            path: path.to_owned(),
-            bytes,
-        });
+        return Err(Error::Large { bytes });
     }
-    let text = step(io::read_to_string(file), path, "read")?;
-    read(&text).map_err(|source| Error::Malformed {
-        path: path.to_owned(),
-        source,
-    })
+    let text = step(io::read_to_string(file), "read")?;
+    read(&text).map_err(|source| Error::Malformed { source })
 }
 
 /// `store` written to `path` whole, its content replaced
@@ -329,7 +315,7 @@ pub fn load(path: &Path) -> Result<Store, Error> {
 /// Where a step fails; the old file is then left as it was.
 pub fn save(store: &Store, path: &Path) -> Result<(), Error> {
     let directory = path.parent().unwrap_or(Path::new("/"));
-    step(fs::create_dir_all(directory), path, "given its directory")?;
+    step(fs::create_dir_all(directory), "given its directory")?;
     step(
         replace(
             path,
@@ -337,7 +323,6 @@ pub fn save(store: &Store, path: &Path) -> Result<(), Error> {
             Existing::Replaced,
             |mut file| file.write_all(written(store).as_bytes()),
         ),
-        path,
         "put in place",
     )
 }
@@ -493,29 +478,38 @@ mod tests {
         assert_eq!(load(&file).expect("loaded"), Store::default());
     }
 
+    /// Verifies: REQ-SEC-250. Technique: partition -- a record too large,
+    /// a directory in its place, one not of the format, one whose directory
+    /// is a file, one that cannot be replaced and one that cannot be
+    /// opened. Oracle: the journal's content rule (CONTRIBUTING §12d):
+    /// each is said of "the notifications' record", by its role, never by
+    /// its path below the person's home.
     #[test]
-    fn a_record_that_cannot_be_loaded_or_saved_is_said() {
+    fn a_record_that_cannot_be_loaded_or_saved_is_said_by_its_role() {
         let directory = tempfile::tempdir().expect("a directory");
         let file = directory.path().join("record");
-        std::fs::write(
-            &file,
-            vec![b'x'; usize::try_from(FILE_BYTES).expect("a size") + 1],
-        )
-        .expect("written");
-        assert!(matches!(load(&file), Err(Error::Large { .. })));
+        let large = FILE_BYTES + 1;
+        std::fs::write(&file, vec![b'x'; usize::try_from(large).expect("a size")])
+            .expect("written");
+        assert_eq!(
+            load(&file).err().map(|error| error.to_string()),
+            Some(format!(
+                "the notifications' record holds {large} bytes, more than the {FILE_BYTES} it may"
+            ))
+        );
         // A directory where the file is: it opens, and is not read.
         let folder = directory.path().join("folder");
         std::fs::create_dir(&folder).expect("a folder");
         assert_eq!(
             load(&folder).err().map(|error| error.to_string()),
-            Some(format!("{} could not be read", folder.display()))
+            Some("the notifications' record could not be read".to_owned())
         );
         std::fs::write(&file, "junk\n").expect("written");
         assert_eq!(
             load(&file).err().map(|error| atomos_error::said(&error)),
             Some(format!(
-                "{} is not a record of notifications: line 1: the first line is not \"{HEADER}\"",
-                file.display()
+                "the notifications' record is not of its format: line 1: the first line is not \
+                 \"{HEADER}\""
             ))
         );
         // Its directory a file.
@@ -524,10 +518,7 @@ mod tests {
             save(&Store::default(), &beneath)
                 .err()
                 .map(|error| error.to_string()),
-            Some(format!(
-                "{} could not be given its directory",
-                beneath.display()
-            ))
+            Some("the notifications' record could not be given its directory".to_owned())
         );
         // The file itself a directory with something in it: not replaced.
         std::fs::write(folder.join("inside"), "").expect("written");
@@ -535,13 +526,20 @@ mod tests {
             save(&Store::default(), &folder)
                 .err()
                 .map(|error| error.to_string()),
-            Some(format!("{} could not be put in place", folder.display()))
+            Some("the notifications' record could not be put in place".to_owned())
         );
         // A file that cannot be opened: a name too long.
         let long = directory.path().join("n".repeat(300));
+        assert!(matches!(
+            load(&long),
+            Err(Error::Io {
+                action: "opened",
+                ..
+            })
+        ));
         assert_eq!(
             load(&long).err().map(|error| error.to_string()),
-            Some(format!("{} could not be opened", long.display()))
+            Some("the notifications' record could not be opened".to_owned())
         );
     }
 

@@ -412,9 +412,8 @@ impl Session {
             atomos_journal::Priority::Warning,
             &TEXT_EDITOR_SESSION_NOT_READ,
             format_args!(
-                "the session {} could not be read: {}",
-                file.uri(),
-                atomos_error::said(&*failure)
+                "the session could not be read: {}",
+                atomos_desktop_kit::journal::said(&*failure)
             ),
         );
         if let Err(error) = self.set_aside().await {
@@ -423,7 +422,7 @@ impl Session {
                 &TEXT_EDITOR_SESSION_NOT_SET_ASIDE,
                 format_args!(
                     "the refused session could not be set aside as {REFUSED_FILE_NAME}: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             self.imp().refused_in_place.set(true);
@@ -474,7 +473,7 @@ impl Session {
                 &TEXT_EDITOR_DRAFT_NOT_LISTED,
                 format_args!(
                     "{unlisted} drafts no session names are not offered: {}",
-                    atomos_error::said(&model::Full)
+                    atomos_desktop_kit::journal::said(&model::Full)
                 ),
             );
         }
@@ -768,9 +767,8 @@ impl Session {
                                 atomos_journal::Priority::Warning,
                                 &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
                                 format_args!(
-                                    "the draft of {} could not be written: {}",
-                                    document.title(),
-                                    atomos_error::said(&error)
+                                    "the draft of a document could not be written: {}",
+                                    atomos_desktop_kit::journal::said(&error)
                                 ),
                             );
                         }
@@ -802,7 +800,7 @@ impl Session {
                 &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                 format_args!(
                     "the session could not be written: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }
@@ -843,9 +841,8 @@ impl Session {
                     atomos_journal::Priority::Warning,
                     &TEXT_EDITOR_DRAFT_NOT_LISTED,
                     format_args!(
-                        "the draft of {} is not listed: {}",
-                        document.title(),
-                        atomos_error::said(&full)
+                        "the draft of a document is not listed: {}",
+                        atomos_desktop_kit::journal::said(&full)
                     ),
                 );
                 unlisted.insert(document.draft_id());
@@ -1025,7 +1022,7 @@ impl Session {
                     &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                     format_args!(
                         "the session could not be written as its last window closed: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 unkept.push(error.told());
@@ -1089,7 +1086,7 @@ impl Session {
                     &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                     format_args!(
                         "the session could not be written as the program quit: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 unkept.push(error.told());
@@ -1117,9 +1114,8 @@ impl Session {
                 atomos_journal::Priority::Warning,
                 &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
                 format_args!(
-                    "the draft of {} could not be written as the program quit: {}",
-                    document.title(),
-                    atomos_error::said(&error)
+                    "the draft of a document could not be written as the program quit: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             return Some(told(&atomos_error::said(&error)));
@@ -1314,7 +1310,7 @@ impl Session {
                     &TEXT_EDITOR_SESSION_NOT_WRITTEN,
                     format_args!(
                         "the session could not be written: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }
@@ -1640,7 +1636,7 @@ fn privacy_settings(
                 &TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD,
                 format_args!(
                     "the desktop's privacy settings could not be opened: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             None

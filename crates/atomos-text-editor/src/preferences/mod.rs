@@ -314,7 +314,7 @@ impl Preferences {
                 format_args!(
                     "the indent width, {}, could not be written: {}",
                     keys::INDENT_WIDTH,
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }
@@ -345,7 +345,7 @@ impl Preferences {
                             format_args!(
                                 "the font, {}, could not be written: {}",
                                 keys::CUSTOM_FONT,
-                                atomos_error::said(&error)
+                                atomos_desktop_kit::journal::said(&error)
                             ),
                         );
                     }
@@ -357,7 +357,10 @@ impl Preferences {
                     atomos_journal::say(
                         Priority::Warning,
                         &TEXT_EDITOR_FONT_NOT_CHOSEN,
-                        format_args!("a font could not be chosen: {}", atomos_error::said(&error)),
+                        format_args!(
+                            "a font could not be chosen: {}",
+                            atomos_desktop_kit::journal::said(&error)
+                        ),
                     );
                 }
             }
