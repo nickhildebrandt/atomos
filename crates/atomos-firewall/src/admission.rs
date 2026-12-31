@@ -66,7 +66,7 @@ pub enum Denied {
     NotAllowed,
     /// The interface's refusal: no such set, or an element that is no
     /// value of the set's key.
-    #[error("the change is refused: {0:?}")]
+    #[error("the change is refused: {0}")]
     Refusal(Refusal),
 }
 
@@ -315,10 +315,9 @@ mod tests {
             );
         }
         assert!(Denied::NotAllowed.to_string().contains("may not"));
-        assert!(
-            Denied::Refusal(Refusal::NoSuchSet("steer".to_owned()))
-                .to_string()
-                .contains("steer")
+        assert_eq!(
+            Denied::Refusal(Refusal::NoSuchSet("steer".to_owned())).to_string(),
+            "the change is refused: the build declares no set \"steer\""
         );
         assert_eq!(
             admitted(

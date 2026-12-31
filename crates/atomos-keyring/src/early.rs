@@ -62,6 +62,7 @@
 //! first start that fails still stops the machine.
 
 use std::io::Write as _;
+use std::os::fd::OwnedFd;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -201,7 +202,8 @@ impl Giving {
 ///
 /// # Errors
 ///
-/// [`std::io::ErrorKind::InvalidInput`] where the socket does not listen;
+/// [`std::io::ErrorKind::InvalidInput`] where the socket is no Unix stream
+/// socket that listens ([`atomos_serving::handed`]);
 /// what the listener said where it could not be taken for the loop, and
 /// the loop's failure.
 pub fn serve(
@@ -209,15 +211,11 @@ pub fn serve(
     giving: Giving,
     journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
-    // A socket that does not listen is refused at every accept(2), each a
+    // Taken by atomos-serving's one check of a socket systemd hands: a
+    // socket that does not listen is refused at every accept(2), each a
     // failure the loop would wait out for ever: said at once.
-    if !atomos_syscall::net::sockopt::socket_is_listening(listener)? {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "the early unit's socket does not listen for connections",
-        ));
-    }
-    let accepting = listener.try_clone()?;
+    let accepting = atomos_serving::handed(OwnedFd::from(listener.try_clone()?))
+        .map_err(|handed| std::io::Error::new(std::io::ErrorKind::InvalidInput, handed))?;
     accepting.set_nonblocking(true)?;
     let mut held = Held {
         giving,
@@ -721,6 +719,29 @@ mod tests {
             .expect("its end, the other descriptor still open");
         assert_eq!(given, [7; 32]);
         drop(held);
+    }
+
+    /// Verifies: REQ-SERVING-15. Technique: error guessing, a socket that
+    /// does not listen. Oracle: specification (atomos-serving's one check
+    /// of a handed socket).
+    /// The early unit's socket that does not listen is refused at once, as
+    /// atomos-serving's check says it, before anything is served.
+    #[test]
+    fn a_socket_that_does_not_listen_is_refused_at_once() {
+        let (stream, _peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        let listener = UnixListener::from(std::os::fd::OwnedFd::from(stream));
+        let giving = Giving {
+            key: None,
+            unlock: None,
+            user: u32::MAX,
+            processes: std::path::PathBuf::from("/nonexistent"),
+        };
+        let refused = serve(&listener, giving, &mut Recording::default()).expect_err("refused");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(
+            refused.to_string(),
+            "it is no Unix stream socket that listens"
+        );
     }
 
     /// Requirement: the coordinator's ruling of 2026-12-30 on block
