@@ -147,7 +147,7 @@ pub fn started(registered: Result<(), glib::Error>) {
             &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the icons and sounds could not be registered: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -197,7 +197,7 @@ pub fn opened(
             &CLOCKS_WINDOW_NOT_OPENED,
             format_args!(
                 "the clock could not be started: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }

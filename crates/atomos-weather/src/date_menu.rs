@@ -83,7 +83,7 @@ pub fn registered(
                 &WEATHER_DATE_MENU_NOT_SERVED,
                 format_args!(
                     "the date menu's entry could not be served: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })
@@ -213,7 +213,7 @@ impl DateMenu {
                 &WEATHER_DATE_MENU_NOT_UPDATED,
                 format_args!(
                     "the date menu's entry could not be said: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }

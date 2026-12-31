@@ -210,7 +210,7 @@ fn said(journal: &mut dyn Journal, sender: &str, merged: Result<String, Refused>
             &SHELL_LAUNCHER_UPDATE_REFUSED,
             format_args!(
                 "a launcher entry's update from {sender} was refused: {}",
-                atomos_error::said(&refused)
+                atomos_desktop_kit::journal::said(&refused)
             ),
         );
     }
@@ -262,7 +262,7 @@ pub fn judged(
                 &SHELL_LAUNCHER_SENDER_UNTOLD,
                 format_args!(
                     "who sent a launcher entry's update ({sender}) could not be told: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             return Identity::Untold;
@@ -292,7 +292,7 @@ pub fn judged(
                 &SHELL_LAUNCHER_SENDER_UNTOLD,
                 format_args!(
                     "where a launcher entry's sender {sender} runs could not be read: {}",
-                    atomos_error::said(&refusal)
+                    atomos_desktop_kit::journal::said(&refusal)
                 ),
             );
             Identity::Untold

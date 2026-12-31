@@ -172,7 +172,7 @@ impl Daemon {
                     atomos_journal::say(
                         Priority::Info,
                         &NOTIFICATIONS_RECORD_WRITTEN_AGAIN,
-                        format_args!("{} is written again", self.path.display()),
+                        "the notifications' record is written again",
                     );
                 }
                 self.failing = false;
@@ -236,9 +236,8 @@ fn run() -> Result<Infallible, Error> {
         Priority::Info,
         &NOTIFICATIONS_SERVING,
         format_args!(
-            "serving {} notification(s) from {}",
-            store.notifications().len(),
-            path.display()
+            "serving {} notification(s) from the notifications' record",
+            store.notifications().len()
         ),
     );
     let mut daemon = Daemon {

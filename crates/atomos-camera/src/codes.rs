@@ -107,10 +107,12 @@ impl Unread {
     }
 
     /// Its line in the journal: its priority, and it said whole, every
-    /// cause under it (§5d rule 39), the values it carries among them.
+    /// cause under it (§5d rule 39), the values it carries among them --
+    /// an error of GLib's by its code's name, its text withheld
+    /// (`atomos_desktop_kit::journal::said`, CONTRIBUTING §12d).
     #[must_use]
     pub fn line(&self) -> (Priority, String) {
-        (self.priority(), atomos_error::said(self))
+        (self.priority(), atomos_desktop_kit::journal::said(self))
     }
 
     /// Its reason.

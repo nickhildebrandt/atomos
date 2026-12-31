@@ -255,7 +255,7 @@ impl Inner {
         priority: Priority,
         message: &'static Message,
         what: &str,
-        error: &dyn std::error::Error,
+        error: &(dyn std::error::Error + 'static),
     ) {
         self.journal.borrow_mut().say(
             priority,
@@ -263,7 +263,7 @@ impl Inner {
             format_args!(
                 "{what} ({}): {}",
                 self.request.action,
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
     }

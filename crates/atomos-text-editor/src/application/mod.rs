@@ -118,7 +118,7 @@ fn drafts_directory() -> PathBuf {
                 &atomos_journal::message::text_editor::TEXT_EDITOR_DRAFTS_UNPLACED,
                 format_args!(
                     "the drafts could not be placed: {}",
-                    atomos_error::said(&*error)
+                    atomos_desktop_kit::journal::said(&*error)
                 ),
             );
             Store::nowhere().directory().to_owned()

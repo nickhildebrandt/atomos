@@ -50,7 +50,11 @@ const DESKTOP_ENTRY: &str = "Desktop Entry";
 /// read it and write it.
 const ACCESS_ATTRIBUTES: &str = "access::can-read,access::can-write";
 
-/// Why a file action was not taken, or not run.
+/// Why a file action was not taken, or not run. A file handed to the
+/// action is the person's, and its URI -- below their home, naming their
+/// document -- is held as their content, which no text of the error says
+/// and no journal entry holds (CONTRIBUTING §12d); nor is the app's reply
+/// said, which may repeat it, but by the D-Bus error's name alone.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The entry's app is not reached by D-Bus activation, by which alone
@@ -60,8 +64,9 @@ pub enum Error {
         /// The entry's desktop file ID.
         desktop_id: String,
     },
-    /// The entry could not be read.
-    #[error("the file action of {desktop_id} could not be read from {}", file.display())]
+    /// The entry could not be read. Its file is held, never said: an
+    /// entry of the person's own lies below the home.
+    #[error("the file action of {desktop_id} could not be read")]
     Unread {
         /// The entry's desktop file ID.
         desktop_id: String,
@@ -81,22 +86,22 @@ pub enum Error {
         source: Malformed,
     },
     /// A file the action was to be handed is one the person may not read.
-    #[error("{uri} may not be read")]
+    #[error("a file handed to the action may not be read")]
     Unreadable {
-        /// The file's URI.
+        /// The file's URI, for the person.
         uri: String,
     },
     /// A file the action that changes files was to be handed is one the
     /// person may not write.
-    #[error("{uri} may not be written")]
+    #[error("a file handed to the action, which changes files, may not be written")]
     Unwritable {
-        /// The file's URI.
+        /// The file's URI, for the person.
         uri: String,
     },
     /// A file's access could not be read.
-    #[error("whether {uri} may be used could not be read")]
+    #[error("whether a file handed to the action may be used could not be read")]
     Unknown {
-        /// The file's URI.
+        /// The file's URI, for the person.
         uri: String,
         /// GIO's reason.
         #[source]
@@ -108,7 +113,9 @@ pub enum Error {
         /// The entry's desktop file ID.
         desktop_id: String,
     },
-    /// The app refused the action, or was not reached.
+    /// The app refused the action, or was not reached. The reply is its
+    /// source, which the desktop kit's journal says by the D-Bus error's
+    /// name alone, never by its text, which may name a file handed to it.
     #[error("{desktop_id} did not run its file action")]
     Run {
         /// The entry's desktop file ID.
@@ -606,4 +613,65 @@ pub fn violations(application: &impl IsA<gio::Application>, template: &Path) -> 
         Some(_) => {}
     }
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Error;
+
+    /// Verifies: REQ-SEC-250. Technique: partition -- a file unreadable,
+    /// one unwritable, one whose access is unknown, and an app's refusal
+    /// with a D-Bus error's name and without. Oracle: the journal's content
+    /// rule (CONTRIBUTING §12d): each says what kept the action from
+    /// running, never the file's URI nor the reply's text, which may
+    /// repeat it; the URI stays the person's to read.
+    #[test]
+    fn a_refused_hand_over_never_names_the_file() {
+        let uri = || String::from("file:///home/ada/Letters/to%20Bea.txt");
+        let unreadable = Error::Unreadable { uri: uri() };
+        assert_eq!(
+            unreadable.to_string(),
+            "a file handed to the action may not be read"
+        );
+        assert!(
+            matches!(&unreadable, Error::Unreadable { uri: held } if held == &uri()),
+            "{unreadable:?}"
+        );
+        assert_eq!(
+            Error::Unwritable { uri: uri() }.to_string(),
+            "a file handed to the action, which changes files, may not be written"
+        );
+        assert_eq!(
+            Error::Unknown {
+                uri: uri(),
+                source: glib::Error::new(
+                    gio::IOErrorEnum::NotFound,
+                    "Error when getting information for file /home/ada/to Bea.txt: No such file",
+                ),
+            }
+            .to_string(),
+            "whether a file handed to the action may be used could not be read"
+        );
+        let reply = || {
+            gio::DBusError::new_for_dbus_error(
+                "org.freedesktop.DBus.Error.Failed",
+                "to Bea.txt is open elsewhere",
+            )
+        };
+        // The refusal says what was not run; the reply, its source, is the
+        // kit's journal's to say by its D-Bus error's name.
+        let refused = Error::Run {
+            desktop_id: String::from("org.example.Reader.desktop"),
+            source: reply(),
+        };
+        assert_eq!(
+            refused.to_string(),
+            "org.example.Reader.desktop did not run its file action"
+        );
+        let source = std::error::Error::source(&refused)
+            .and_then(|source| source.downcast_ref::<glib::Error>())
+            .and_then(gio::DBusError::remote_error)
+            .map(|name| name.to_string());
+        assert_eq!(source.as_deref(), Some("org.freedesktop.DBus.Error.Failed"));
+    }
 }
