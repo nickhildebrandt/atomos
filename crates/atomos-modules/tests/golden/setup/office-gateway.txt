@@ -254,14 +254,15 @@ machine gw01
 naming itself
 session external
 keyed
-hardware-minimum boot 0 memory 892338176 cores 1 disks 20000000000,20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
-hardware-recommended boot 0 memory 892338176 cores 1 disks 20000000000,20000000000 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-minimum boot 0 memory 892338176 cores 1 disks 20940062720,20940062720 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 0 memory 892338176 cores 1 disks 20940062720,20940062720 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-copies 3
 hardware-phase 138412032 0
 hardware-kept 39 0
 hardware-kept 32 33554432
 hardware-above 2147483648 148897792
 microcode
+boot 2
 pool system 2 944766976 internal
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).

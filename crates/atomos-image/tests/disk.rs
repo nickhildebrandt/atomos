@@ -40,11 +40,16 @@ fn two_pools() -> Vec<Data> {
 
 #[test]
 fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
-    let placed = disk::place(&two_pools(), Size::Bytes512);
+    let placed = disk::place(true, &two_pools(), Size::Bytes512);
 
-    assert_eq!(placed.esp, (2048, ESP / 512), "the ESP first, at one MiB");
+    assert_eq!(
+        placed.region.expect("a disk of the boot set").esp,
+        (2048, ESP / 512),
+        "the ESP first, at one MiB"
+    );
     let (data, logs) = (placed.data[0], placed.data[1]);
-    let slots = placed.slots[3].0 + placed.slots[3].1;
+    let slots = placed.region.expect("a disk of the boot set").slots[3].0
+        + placed.region.expect("a disk of the boot set").slots[3].1;
     assert_eq!(data.0, slots, "straight after the slots");
     assert_eq!(data.1, 512 * 2048);
     assert_eq!(logs.0 % 2048, 0, "aligned, although the one before was not");
@@ -61,7 +66,7 @@ fn everything_starts_on_a_mebibyte_and_the_disk_is_the_sum() {
 #[test]
 fn a_machine_with_no_pools_is_a_disk_with_only_the_esp_and_the_slots() {
     // The stateless VM (Q-063): nothing but the ESP and the system's slots.
-    let placed = disk::place(&[], Size::Bytes512);
+    let placed = disk::place(true, &[], Size::Bytes512);
     assert_eq!(placed.data, Vec::<(u64, u64)>::new());
     assert_eq!(placed.sectors * 512, BOOT_DISK);
 }
@@ -76,10 +81,12 @@ fn the_disk_stores_what_is_on_it_and_not_the_room_around_it() {
         &Layout {
             sector: Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki: &uki,
-            beside: &[],
-            system: None,
+            boot: Some(disk::Boot {
+                esp: guid(1),
+                uki: &uki,
+                beside: &[],
+                system: None,
+            }),
             data: two_pools(),
             whole: None,
         },
@@ -102,15 +109,21 @@ fn the_esp_s_boot_sector_says_where_the_table_places_it_in_either_sector_size() 
         let layout = Layout {
             sector,
             guid: guid(0),
-            esp: guid(1),
-            uki: b"MZ",
-            beside: &[],
-            system: None,
+            boot: Some(disk::Boot {
+                esp: guid(1),
+                uki: b"MZ",
+                beside: &[],
+                system: None,
+            }),
             data: Vec::new(),
             whole: None,
         };
         let laid = disk::lay_out(&layout).expect("a disk");
-        let first = disk::place(&[], sector).esp.0;
+        let first = disk::place(true, &[], sector)
+            .region
+            .expect("a disk of the boot set")
+            .esp
+            .0;
         let extents = laid.extents();
         let boot = extents
             .iter()
@@ -137,10 +150,12 @@ fn a_pool_s_partition_is_marked_as_its_member_and_holds_nothing() {
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: None,
+        }),
         data,
         whole: None,
     };
@@ -158,7 +173,7 @@ fn a_pool_s_partition_is_marked_as_its_member_and_holds_nothing() {
         .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     assert_eq!(String::from_utf16_lossy(&name), "data:1");
-    for (first, sectors) in disk::place(&layout.data, Size::Bytes512).data {
+    for (first, sectors) in disk::place(true, &layout.data, Size::Bytes512).data {
         let (start, end) = (first * 512, (first + sectors) * 512);
         assert!(
             !extents
@@ -208,10 +223,12 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &beside,
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &beside,
+            system: None,
+        }),
         data,
         whole: None,
     };
@@ -262,7 +279,10 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     );
     let bare = Layout {
         sector: Size::Bytes512,
-        beside: &[],
+        boot: layout.boot.map(|boot| disk::Boot {
+            beside: &[],
+            ..boot
+        }),
         data: Vec::new(),
         ..layout
     };
@@ -279,14 +299,41 @@ fn the_members_a_disk_marks_are_listed_on_its_esp_as_the_machine_reads_them() {
     assert!(!read.partitions.contains(&guid(2).bytes()));
 }
 
+/// A disk of `sectors` of `sector`'s size that carries the `number`th
+/// member of `pool` alone, over the room it gives one (decision 0061 as
+/// amended 2026-12-20).
+fn member_only(sectors: u64, sector: Size, (pool, number): (&str, u32)) -> Layout<'static> {
+    Layout {
+        sector,
+        guid: guid(0),
+        boot: None,
+        data: vec![Data {
+            name: disk::member(pool, number),
+            bytes: disk::room(sectors * sector.bytes(), false, sector),
+            guid: guid(1),
+        }],
+        whole: Some(sectors),
+    }
+}
+
+/// The table at the front of what `layout` lays out.
+fn front(layout: &Layout<'_>) -> Vec<u8> {
+    let laid = disk::lay_out(layout).expect("laid out");
+    laid.extents()[0].bytes.to_vec()
+}
+
 #[test]
 fn a_disk_of_a_pool_beside_the_one_that_boots_is_one_marked_member_and_nothing_else() {
-    // Q-370: from the first mebibyte to the backup table, its type and name
-    // as the machine looks for them; a disk without room for it is refused.
+    // Q-370, decision 0061 as amended 2026-12-20: from the first mebibyte to
+    // the backup table, its type and name as the machine looks for them, no
+    // ESP and no slot; a disk without room for it is refused. Technique:
+    // partition by role; oracle: the GPT's entry layout (UEFI 2.10 §5.3).
     let sectors = 64 * 2048;
-    let written = disk::member_disk((guid(0), guid(1)), ("data", 2), (sectors, Size::Bytes512))
-        .expect("a table");
-    let entry = &written.front[1024..1024 + 128];
+    let layout = member_only(sectors, Size::Bytes512, ("data", 2));
+    let laid = disk::lay_out(&layout).expect("a table");
+    let extents = laid.extents();
+    assert_eq!(extents.len(), 2, "the table and its backup, nothing else");
+    let entry = &extents[0].bytes[1024..1024 + 128];
     assert_eq!(&entry[..16], &Kind::PoolMember.guid().bytes());
     assert_eq!(&entry[16..32], &guid(1).bytes());
     let first = u64::from_le_bytes(entry[32..40].try_into().expect("eight"));
@@ -299,8 +346,11 @@ fn a_disk_of_a_pool_beside_the_one_that_boots_is_one_marked_member_and_nothing_e
         .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     assert_eq!(String::from_utf16_lossy(&name), "data:2");
-    assert_eq!(written.back.len(), 33 * 512);
-    assert!(disk::member_disk((guid(0), guid(1)), ("data", 1), (2048, Size::Bytes512)).is_err());
+    assert_eq!(extents[1].bytes.len(), 33 * 512);
+    let second = &extents[0].bytes[1024 + 128..1024 + 256];
+    assert!(second.iter().all(|byte| *byte == 0), "no second partition");
+    let small = member_only(2048, Size::Bytes512, ("data", 1));
+    assert!(disk::lay_out(&small).is_err());
 }
 
 #[test]
@@ -311,10 +361,12 @@ fn the_disk_ends_in_the_backup_table_and_its_header() {
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: None,
+        }),
         data: two_pools(),
         whole: None,
     };
@@ -344,15 +396,22 @@ fn every_disk_has_the_same_esp_and_slots_and_the_least_disk_follows_from_them() 
     assert_eq!(ESP, 1024 * MIB);
     assert_eq!(SYSTEM, 8192 * MIB);
     assert_eq!(VERITY, 256 * MIB);
-    let placed = disk::place(&[], Size::Bytes512);
+    let placed = disk::place(true, &[], Size::Bytes512);
     assert_eq!(
         placed.sectors * 512,
         BOOT_DISK,
         "the least boot disk is the bare layout"
     );
     assert_eq!(BOOT_DISK, (2 + 1024 + 2 * (8192 + 256)) * MIB);
-    let mut next = placed.esp.0 + placed.esp.1;
-    for ((first, sectors), bytes) in placed.slots.iter().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
+    let mut next = placed.region.expect("a disk of the boot set").esp.0
+        + placed.region.expect("a disk of the boot set").esp.1;
+    for ((first, sectors), bytes) in placed
+        .region
+        .expect("a disk of the boot set")
+        .slots
+        .iter()
+        .zip([SYSTEM, VERITY, SYSTEM, VERITY])
+    {
         assert_eq!(*first, next, "the slots follow each other, after the ESP");
         assert_eq!(*first % 2048, 0, "on a mebibyte");
         assert_eq!(*sectors * 512, bytes);
@@ -390,21 +449,23 @@ fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: Some(disk::System {
-            image: &image,
-            verity: &written.partition,
-            held: written.verity,
-            version: "20261209t0130z",
-            loader: b"MZ, systemd-boot",
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: Some(disk::System {
+                image: &image,
+                verity: &written.partition,
+                held: written.verity,
+                version: "20261209t0130z",
+                loader: b"MZ, systemd-boot",
+            }),
         }),
         data: two_pools(),
         whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
-    let placed = disk::place(&layout.data, Size::Bytes512);
+    let placed = disk::place(true, &layout.data, Size::Bytes512);
     let extents = laid.extents();
     let at = |sector: u64| {
         extents
@@ -412,9 +473,19 @@ fn slot_a_holds_the_system_where_the_table_says_and_each_slot_is_named_for_where
             .find(|extent| extent.at == sector * 512)
             .map(|extent| extent.bytes)
     };
-    assert_eq!(at(placed.slots[0].0), Some(image.as_slice()));
-    assert_eq!(at(placed.slots[1].0), Some(written.partition.as_slice()));
-    assert_eq!(at(placed.slots[2].0), None, "slot B is empty");
+    assert_eq!(
+        at(placed.region.expect("a disk of the boot set").slots[0].0),
+        Some(image.as_slice())
+    );
+    assert_eq!(
+        at(placed.region.expect("a disk of the boot set").slots[1].0),
+        Some(written.partition.as_slice())
+    );
+    assert_eq!(
+        at(placed.region.expect("a disk of the boot set").slots[2].0),
+        None,
+        "slot B is empty"
+    );
 
     // The backup table's entries, in the disk's last 33 sectors: each
     // slot's partitions named for where they lie, whatever they hold.
@@ -441,21 +512,23 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: Some(disk::System {
-            image: &image,
-            verity: &written.partition,
-            held: written.verity,
-            version: "20261209t0130z",
-            loader: b"MZ, systemd-boot",
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: Some(disk::System {
+                image: &image,
+                verity: &written.partition,
+                held: written.verity,
+                version: "20261209t0130z",
+                loader: b"MZ, systemd-boot",
+            }),
         }),
         data: two_pools(),
         whole: None,
     };
     let laid = disk::lay_out(&layout).expect("laid out");
-    let placed = disk::place(&layout.data, Size::Bytes512);
+    let placed = disk::place(true, &layout.data, Size::Bytes512);
     let extents = laid.extents();
     // What an update reads the two slots back as: each named for where it
     // lies, its identifiers the disk's -- the same whatever it holds, so
@@ -468,7 +541,10 @@ fn an_update_reads_the_two_slots_back_as_the_disk_laid_them() {
     assert_eq!((b.system.number, b.verity.number), (4, 5));
     let names = [&a.system, &a.verity, &b.system, &b.verity].map(|held| held.name.clone());
     assert_eq!(names, atomos_boot_disk::disk::SLOT_NAMES);
-    let placed_slots = disk::place(&layout.data, Size::Bytes512).slots;
+    let placed_slots = disk::place(true, &layout.data, Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .slots;
     let partitions = disk::slot_partitions(guid(0), placed_slots);
     assert_eq!(
         [&a.system, &a.verity, &b.system, &b.verity].map(|held| held.guid),
@@ -551,15 +627,17 @@ fn a_disk_s_esp_holds_the_boot_loader_the_version_s_uki_its_entries_its_default_
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: Some(disk::System {
-            image: &image,
-            verity: &written.partition,
-            held: written.verity,
-            version: "20261209t0130z",
-            loader,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: Some(disk::System {
+                image: &image,
+                verity: &written.partition,
+                held: written.verity,
+                version: "20261209t0130z",
+                loader,
+            }),
         }),
         data: Vec::new(),
         whole: None,
@@ -631,10 +709,12 @@ fn a_disk_with_no_system_in_its_slot_starts_its_uki_at_the_fallback_path() {
     let layout = Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: None,
+        }),
         data: Vec::new(),
         whole: None,
     };
@@ -672,6 +752,27 @@ fn a_system_larger_than_its_slot_is_refused_naming_both_sizes() {
     assert!(said.contains("verity partition"), "{said}");
 }
 
+/// The primary GPT header of the raw disk `whole` and its backup in the
+/// disk's last sector name each other (UEFI 2.10 §5.3.2), read where they
+/// are and not whole: the disk is eighteen gibibytes.
+fn headers_point_at_each_other(whole: &std::fs::File) {
+    let read_at = |at: u64, length: usize| {
+        let mut bytes = vec![0; length];
+        std::os::unix::fs::FileExt::read_exact_at(whole, &mut bytes, at).expect("read");
+        bytes
+    };
+    let last = whole.metadata().expect("its size").len() / 512 - 1;
+    let header = |sector: u64| {
+        let bytes = read_at(sector * 512, 40);
+        let field = |offset: usize| {
+            u64::from_le_bytes(bytes[offset..offset + 8].try_into().expect("eight"))
+        };
+        (bytes[..8].to_vec(), field(24), field(32))
+    };
+    assert_eq!(header(1), (b"EFI PART".to_vec(), 1, last), "the primary");
+    assert_eq!(header(last), (b"EFI PART".to_vec(), last, 1), "the backup");
+}
+
 #[test]
 #[ignore = "an oracle: needs the pinned partx and mtools, and qemu-img, and the mechanism stage runs it"]
 fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
@@ -690,15 +791,17 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         &Layout {
             sector: Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki: &uki,
-            beside: &[],
-            system: Some(disk::System {
-                image: &image,
-                verity: &verity.partition,
-                held: verity.verity,
-                version: "20261209t0130z",
-                loader: b"MZ, systemd-boot",
+            boot: Some(disk::Boot {
+                esp: guid(1),
+                uki: &uki,
+                beside: &[],
+                system: Some(disk::System {
+                    image: &image,
+                    verity: &verity.partition,
+                    held: verity.verity,
+                    version: "20261209t0130z",
+                    loader: b"MZ, systemd-boot",
+                }),
             }),
             data: two_pools(),
             whole: None,
@@ -727,7 +830,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
         ],
     );
 
-    let placed = disk::place(&two_pools(), Size::Bytes512);
+    let placed = disk::place(true, &two_pools(), Size::Bytes512);
     let listed = String::from_utf8(ran(
         atomos_testkit::run::pinned("partx"),
         &[
@@ -743,38 +846,29 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 
     // The backup header in the disk's last sector, the two pointing at each
     // other: where a tool looks when the front of the disk is damaged.
-    // Read where it is, not whole: the disk is eighteen gibibytes.
     let whole = std::fs::File::open(&raw).expect("the raw disk");
+    headers_point_at_each_other(&whole);
     let read_at = |at: u64, length: usize| {
         let mut bytes = vec![0; length];
         std::os::unix::fs::FileExt::read_exact_at(&whole, &mut bytes, at).expect("read");
         bytes
     };
-    let last = whole.metadata().expect("its size").len() / 512 - 1;
-    let header = |sector: u64| {
-        let bytes = read_at(sector * 512, 40);
-        let field = |offset: usize| {
-            u64::from_le_bytes(bytes[offset..offset + 8].try_into().expect("eight"))
-        };
-        (bytes[..8].to_vec(), field(24), field(32))
-    };
-    assert_eq!(header(1), (b"EFI PART".to_vec(), 1, last), "the primary");
-    assert_eq!(header(last), (b"EFI PART".to_vec(), last, 1), "the backup");
 
     // Slot A holds the image and its verity partition, byte for byte.
+    let region = placed.region.expect("a disk of the boot set");
     assert!(
-        read_at(placed.slots[0].0 * 512, image.len()) == image,
+        read_at(region.slots[0].0 * 512, image.len()) == image,
         "the image"
     );
     assert!(
-        read_at(placed.slots[1].0 * 512, verity.partition.len()) == verity.partition,
+        read_at(region.slots[1].0 * 512, verity.partition.len()) == verity.partition,
         "the verity partition"
     );
 
     // The ESP: mtools, pointed at its offset, reads systemd-boot back at the
     // fallback path, the version's UKI under `EFI/atomos/` and its system
     // entry, byte for byte.
-    mtools_reads_the_esp_s_files(&format!("{}@@{}", path(&raw), placed.esp.0 * 512), &uki);
+    mtools_reads_the_esp_s_files(&format!("{}@@{}", path(&raw), region.esp.0 * 512), &uki);
 }
 
 /// What mtools, pointed at the ESP at `esp` (`<disk>@@<offset>`), reads
@@ -820,11 +914,11 @@ fn partx_reads_the_slots_where_they_are(listed: &str, placed: &disk::Placed) {
         .map(|line| line.split_whitespace().collect())
         .collect();
     let expected = [
-        placed.esp,
-        placed.slots[0],
-        placed.slots[1],
-        placed.slots[2],
-        placed.slots[3],
+        placed.region.expect("a disk of the boot set").esp,
+        placed.region.expect("a disk of the boot set").slots[0],
+        placed.region.expect("a disk of the boot set").slots[1],
+        placed.region.expect("a disk of the boot set").slots[2],
+        placed.region.expect("a disk of the boot set").slots[3],
         placed.data[0],
         placed.data[1],
     ];
@@ -833,7 +927,10 @@ fn partx_reads_the_slots_where_they_are(listed: &str, placed: &disk::Placed) {
         assert_eq!(line[0], first.to_string(), "partx read:\n{listed}");
         assert_eq!(line[1], sectors.to_string(), "partx read:\n{listed}");
     }
-    let identified = disk::slot_partitions(guid(0), placed.slots);
+    let identified = disk::slot_partitions(
+        guid(0),
+        placed.region.expect("a disk of the boot set").slots,
+    );
     for (n, (kind, name)) in [
         (system_type, "atomos-a"),
         (verity_type, "atomos-a-verity"),
@@ -870,10 +967,12 @@ fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
         &Layout {
             sector: Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki: b"an image",
-            beside: &[],
-            system: None,
+            boot: Some(disk::Boot {
+                esp: guid(1),
+                uki: b"an image",
+                beside: &[],
+                system: None,
+            }),
             data: Vec::new(),
             whole: None,
         },
@@ -892,11 +991,12 @@ fn a_destination_that_cannot_be_written_says_it_was_the_disk_image() {
 
 #[test]
 fn a_disk_that_cannot_hold_its_esp_its_slots_and_a_pool_is_refused_naming_what_it_would_need() {
-    // Q-070: every disk of a pool carries an ESP (decision 0003), both slots
-    // (Q-403) and a partition of the pool, laid out as a disk is.
+    // Q-070: a disk of the boot set carries an ESP (decision 0003 as amended
+    // 2026-12-20), both slots (Q-403) and a partition of the pool, laid out
+    // as a disk is. Technique: boundary value; oracle: `place`'s sum.
     const MIB: u64 = 1 << 20;
     let pool = 128 * MIB;
-    let needs = disk::fits(0, pool, Size::Bytes512)
+    let needs = disk::fits(0, true, pool, Size::Bytes512)
         .expect_err("nothing fits on nothing")
         .needs;
     assert!(needs > BOOT_DISK + pool - 2 * MIB, "{needs}");
@@ -905,17 +1005,82 @@ fn a_disk_that_cannot_hold_its_esp_its_slots_and_a_pool_is_refused_naming_what_i
         "only the tables and alignment: {needs}"
     );
     // Exactly enough is enough, and a sector less is not.
-    assert_eq!(disk::fits(needs, pool, Size::Bytes512), Ok(()));
-    let refused = disk::fits(needs - 512, pool, Size::Bytes512).expect_err("a sector short");
+    assert_eq!(disk::fits(needs, true, pool, Size::Bytes512), Ok(()));
+    let refused = disk::fits(needs - 512, true, pool, Size::Bytes512).expect_err("a sector short");
     assert_eq!(refused.pool, pool);
     let said = refused.to_string();
     assert!(
         said.contains(
             "an ESP of 1024 MiB, two slots of 8192 MiB for the system with 256 MiB of \
-                       verity each, and at least 128 MiB for the pool"
+                       verity each, and at least 128 MiB for a pool's member"
         ),
         "{said}"
     );
+    // A disk of the boot set that carries no member is said without one.
+    let alone = disk::fits(0, true, 0, Size::Bytes512)
+        .expect_err("nothing fits on nothing")
+        .to_string();
+    assert!(
+        alone.contains("with 256 MiB of verity each: ") && !alone.contains("member"),
+        "{alone}"
+    );
+}
+
+#[test]
+fn a_disk_that_carries_a_member_alone_needs_its_table_and_the_member_and_no_region() {
+    // Decision 0061 as amended 2026-12-20: a data-only disk is one member
+    // partition, no boot region. Technique: boundary value at the least such
+    // a disk holds; oracle: the GPT's own sizes (34 sectors of 512 at the
+    // front, 33 at the back) and the mebibyte alignment.
+    const MIB: u64 = 1 << 20;
+    let pool = 128 * MIB;
+    let needs = disk::fits(0, false, pool, Size::Bytes512)
+        .expect_err("nothing fits on nothing")
+        .needs;
+    assert_eq!(
+        needs,
+        MIB + pool + MIB,
+        "the first mebibyte, the member, the last"
+    );
+    assert_eq!(disk::fits(needs, false, pool, Size::Bytes512), Ok(()));
+    let refused = disk::fits(needs - 512, false, pool, Size::Bytes512).expect_err("short");
+    assert!(!refused.boot);
+    let said = refused.to_string();
+    assert!(
+        said.contains("a disk that carries a pool's member alone holds its partition table and at least 128 MiB"),
+        "{said}"
+    );
+    assert!(!said.contains("ESP"), "{said}");
+    // Its room is what lies between the first mebibyte and the backup
+    // table; a disk of the boot set's is that less the region.
+    let bytes = 64 * 1024 * MIB;
+    let data_only = disk::room(bytes, false, Size::Bytes512);
+    let boot = disk::room(bytes, true, Size::Bytes512);
+    assert_eq!(data_only, bytes - MIB - 33 * 512);
+    assert_eq!(data_only - boot, BOOT_DISK - 2 * MIB);
+    assert_eq!(disk::room(MIB, false, Size::Bytes512), 0, "nothing left");
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    #[test]
+    fn a_disk_s_room_is_the_largest_member_it_fits(
+        bytes in (1u64 << 20)..(64u64 << 30),
+        boot: bool,
+        large: bool,
+    ) {
+        // Roadmap M19.31's member rule starts from the room: a member of it
+        // is laid out on the disk, one a sector larger never. Technique:
+        // property over the disk's size, its role and its sectors. Oracle:
+        // `disk::fits`, the layout's own definition of what a disk holds.
+        let sector = if large { Size::Bytes4096 } else { Size::Bytes512 };
+        let room = disk::room(bytes, boot, sector);
+        proptest::prop_assert!(room.is_multiple_of(sector.bytes()), "{room}");
+        if room > 0 {
+            proptest::prop_assert!(disk::fits(bytes, boot, room, sector).is_ok());
+        }
+        proptest::prop_assert!(disk::fits(bytes, boot, room + sector.bytes(), sector).is_err());
+    }
 }
 
 #[test]
@@ -937,15 +1102,20 @@ fn what_an_installed_disk_carries_beside_its_uki_is_on_its_esp() {
     let laid = disk::lay_out(&Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &beside,
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &beside,
+            system: None,
+        }),
         data: Vec::new(),
         whole: None,
     })
     .expect("laid out");
-    let esp = disk::place(&[], Size::Bytes512).esp;
+    let esp = disk::place(true, &[], Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     let (first, last) = (esp.0 * 512, (esp.0 + esp.1) * 512);
     for contents in [&id[..], &settings[..]] {
         assert!(
@@ -985,16 +1155,21 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     let laid = disk::lay_out(&Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &beside,
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &beside,
+            system: None,
+        }),
         data: Vec::new(),
         whole: None,
     })
     .expect("laid out");
     // The ESP alone, as a file of its own: its extents where they are on it.
-    let esp = disk::place(&data, Size::Bytes512).esp;
+    let esp = disk::place(true, &data, Size::Bytes512)
+        .region
+        .expect("a disk of the boot set")
+        .esp;
     let (first, last) = (esp.0 * 512, (esp.0 + esp.1) * 512);
     let path = at.join("esp.img");
     let file = std::fs::File::create(&path).expect("a file");
@@ -1050,10 +1225,12 @@ fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
         let layout = Layout {
             sector: Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki: &uki,
-            beside,
-            system: None,
+            boot: Some(atomos_image::disk::Boot {
+                esp: guid(1),
+                uki: &uki,
+                beside,
+                system: None,
+            }),
             data: Vec::new(),
             whole: None,
         };
@@ -1085,10 +1262,12 @@ fn a_real_disk_larger_than_its_layout_has_its_backup_table_at_its_end() {
     let layout = |whole| Layout {
         sector: Size::Bytes512,
         guid: guid(0),
-        esp: guid(1),
-        uki: &uki,
-        beside: &[],
-        system: None,
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: None,
+        }),
         data: Vec::new(),
         whole,
     };
@@ -1363,15 +1542,17 @@ fn laid_in(sector: Size, image: &[u8], verity: &verity::Written) -> Vec<(u64, Ve
     let layout = Layout {
         sector,
         guid: guid(0),
-        esp: guid(1),
-        uki: b"MZ, the UKI",
-        beside: &[],
-        system: Some(disk::System {
-            image,
-            verity: &verity.partition,
-            held: verity.verity,
-            version: "20261209t0130z",
-            loader: b"MZ, systemd-boot",
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: b"MZ, the UKI",
+            beside: &[],
+            system: Some(disk::System {
+                image,
+                verity: &verity.partition,
+                held: verity.verity,
+                version: "20261209t0130z",
+                loader: b"MZ, systemd-boot",
+            }),
         }),
         data: two_pools(),
         whole: None,
@@ -1388,39 +1569,50 @@ fn a_disk_of_4096_byte_sectors_holds_every_partition_at_the_bytes_one_of_512_doe
     // The sizes are bytes and the same on either: a mebibyte is 2048
     // sectors of 512 and 256 of 4096, so every partition starts and ends
     // at the same byte, and what a build writes into a slot holds on both.
-    let small = disk::place(&two_pools(), Size::Bytes512);
-    let large = disk::place(&two_pools(), Size::Bytes4096);
+    let small = disk::place(true, &two_pools(), Size::Bytes512);
+    let large = disk::place(true, &two_pools(), Size::Bytes4096);
     assert_eq!(large.sector, Size::Bytes4096);
-    assert_eq!(large.esp, (256, ESP / 4096), "the ESP first, at one MiB");
+    let (large_region, small_region) = (
+        large.region.expect("a disk of the boot set"),
+        small.region.expect("a disk of the boot set"),
+    );
+    assert_eq!(
+        large_region.esp,
+        (256, ESP / 4096),
+        "the ESP first, at one MiB"
+    );
     assert_eq!(large.bytes(), small.bytes(), "the same disk");
     let bytes = |placed: &disk::Placed, (first, sectors): (u64, u64)| {
         let one = placed.sector.bytes();
         (first * one, sectors * one)
     };
-    assert_eq!(bytes(&large, large.esp), bytes(&small, small.esp));
-    for (one, other) in large.slots.iter().zip(&small.slots) {
+    assert_eq!(
+        bytes(&large, large_region.esp),
+        bytes(&small, small_region.esp)
+    );
+    for (one, other) in large_region.slots.iter().zip(&small_region.slots) {
         assert_eq!(bytes(&large, *one), bytes(&small, *other));
     }
     for (one, other) in large.data.iter().zip(&small.data) {
         assert_eq!(bytes(&large, *one), bytes(&small, *other));
     }
     // The least boot disk, the same in either.
-    let least = disk::place(&[], Size::Bytes4096);
+    let least = disk::place(true, &[], Size::Bytes4096);
     assert_eq!(least.bytes(), BOOT_DISK);
     // And a disk is held to it in either: a sector of the disk's own short
     // is refused.
     let pool = 128 << 20;
-    let needs = disk::fits(0, pool, Size::Bytes4096)
+    let needs = disk::fits(0, true, pool, Size::Bytes4096)
         .expect_err("nothing fits on no disk")
         .needs;
     assert_eq!(
         needs,
-        disk::fits(0, pool, Size::Bytes512)
+        disk::fits(0, true, pool, Size::Bytes512)
             .expect_err("nothing")
             .needs
     );
-    assert_eq!(disk::fits(needs, pool, Size::Bytes4096), Ok(()));
-    assert!(disk::fits(needs - 4096, pool, Size::Bytes4096).is_err());
+    assert_eq!(disk::fits(needs, true, pool, Size::Bytes4096), Ok(()));
+    assert!(disk::fits(needs - 4096, true, pool, Size::Bytes4096).is_err());
 }
 
 #[test]
@@ -1486,16 +1678,17 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
     // A pool's disk of 4096-byte sectors: its one partition from sector 256
     // to the last before the five of the backup table.
     let sectors = 64 * 256;
-    let written = disk::member_disk((guid(0), guid(1)), ("data", 2), (sectors, Size::Bytes4096))
-        .expect("a table");
-    let found = atomos_boot_disk::gpt::read(&written.front, Size::Bytes4096).expect("read");
+    let layout = member_only(sectors, Size::Bytes4096, ("data", 2));
+    let table = front(&layout);
+    let found = atomos_boot_disk::gpt::read(&table, Size::Bytes4096).expect("read");
     let held = found.held();
     assert_eq!(
         (held[0].extent.first(), held[0].extent.last()),
         (256, sectors - 6)
     );
-    assert_eq!(written.back.len(), 5 * 4096);
-    assert!(disk::member_disk((guid(0), guid(1)), ("data", 1), (256, Size::Bytes4096)).is_err());
+    let laid = disk::lay_out(&layout).expect("laid out");
+    assert_eq!(laid.extents()[1].bytes.len(), 5 * 4096);
+    assert!(disk::lay_out(&member_only(256, Size::Bytes4096, ("data", 1))).is_err());
 
     // The laptop's disk in sectors of 4096: the slots where they go in 512,
     // at the same bytes.
@@ -1574,8 +1767,12 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
         &["--sector-size", "4096", "--dump", &path],
     ))
     .expect("text");
-    let placed = disk::place(&two_pools(), Size::Bytes4096);
-    for (first, sectors) in [placed.esp].iter().chain(&placed.slots).chain(&placed.data) {
+    let placed = disk::place(true, &two_pools(), Size::Bytes4096);
+    for (first, sectors) in [placed.region.expect("a disk of the boot set").esp]
+        .iter()
+        .chain(&placed.region.expect("a disk of the boot set").slots)
+        .chain(&placed.data)
+    {
         let line = format!("start={first:>12}, size={sectors:>12}");
         assert!(dumped.contains(&line), "{line:?} in:\n{dumped}");
     }
@@ -1592,5 +1789,118 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
             &["-i", &esp, "::EFI/ATOMOS/atomos_20261209t0130z.efi"]
         ),
         b"MZ, the UKI"
+    );
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned sfdisk, and the mechanism stage runs it"]
+fn sfdisk_reads_each_disk_by_its_role_the_boot_region_on_the_boot_set_s_alone() {
+    // Roadmap M19.31's `sfdisk` oracle: a pool of two disks of 64 GiB, one
+    // of the boot set laid out with its member after its region and one
+    // beside it with its member alone, each written whole as a raw file,
+    // sparse -- sfdisk finds nothing to mend in either, and dumps the
+    // region's five partitions and the member on the first, the one member
+    // on the second, each named as the machine looks for it and where the
+    // rules put it: decision 0061's region from the first mebibyte -- an
+    // ESP of 1 GiB, then each slot of 8 GiB and its verity of 256 MiB --
+    // and every member on the next mebibyte, both of one size, the smaller
+    // room rounded down to a gibibyte, less one (M19.31), as the installer
+    // makes them.
+    const BYTES: u64 = 64 << 30;
+    const MIB: u64 = 1 << 20;
+    const GIB: u64 = 1 << 30;
+    let sector = Size::Bytes512;
+    let mib = MIB / sector.bytes();
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-disk-roles-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory");
+    let written = |name: &str, layout: &Layout<'_>| {
+        let laid = disk::lay_out(layout).expect("laid out");
+        let raw = directory.path().join(name);
+        let file = std::fs::File::create(&raw).expect("a file");
+        file.set_len(laid.bytes()).expect("sized");
+        for extent in laid.extents() {
+            std::os::unix::fs::FileExt::write_all_at(&file, extent.bytes, extent.at)
+                .expect("written");
+        }
+        raw.display().to_string()
+    };
+    let smallest = disk::room(BYTES, true, sector).min(disk::room(BYTES, false, sector));
+    let size = (smallest / GIB - 1) * GIB;
+    let member = |number: u32| Data {
+        name: disk::member("data", number),
+        bytes: size,
+        guid: guid(8 + u8::try_from(number).expect("small")),
+    };
+    let boot = Layout {
+        sector,
+        guid: guid(0),
+        boot: Some(disk::Boot {
+            esp: guid(1),
+            uki: b"MZ, the UKI",
+            beside: &[],
+            system: None,
+        }),
+        data: vec![member(1)],
+        whole: Some(BYTES / sector.bytes()),
+    };
+    let alone = Layout {
+        boot: None,
+        data: vec![member(2)],
+        ..boot.clone()
+    };
+    // Debian's sfdisk, pinned (decision 0077).
+    let run = |arguments: &[&str]| {
+        String::from_utf8(ran(
+            atomos_testkit::run::pinned("/usr/sbin/sfdisk"),
+            arguments,
+        ))
+        .expect("text")
+    };
+    let line = |(first, sectors): (u64, u64)| format!("start={first:>12}, size={sectors:>12}");
+    let at = written("boot.raw", &boot);
+    run(&["--verify", &at]);
+    let dumped = run(&["--dump", &at]);
+    let mut next = mib;
+    let mut extents = Vec::new();
+    for (mebibytes, name) in [
+        (1024, "EFI System"),
+        (8192, "atomos-a"),
+        (256, "atomos-a-verity"),
+        (8192, "atomos-b"),
+        (256, "atomos-b-verity"),
+    ] {
+        extents.push(((next, mebibytes * mib), name));
+        next += mebibytes * mib;
+    }
+    extents.push(((next, size / sector.bytes()), "data:1"));
+    for (extent, name) in extents {
+        let entry = dumped
+            .lines()
+            .find(|entry| entry.contains(&line(extent)))
+            .unwrap_or_else(|| panic!("{:?} in:\n{dumped}", line(extent)));
+        assert!(entry.contains(&format!("name=\"{name}\"")), "{entry}");
+    }
+    assert_eq!(dumped.matches(" : start=").count(), 6, "{dumped}");
+    let at = written("member.raw", &alone);
+    run(&["--verify", &at]);
+    let dumped = run(&["--dump", &at]);
+    let entries: Vec<&str> = dumped
+        .lines()
+        .filter(|entry| entry.contains(" : start="))
+        .collect();
+    assert_eq!(entries.len(), 1, "{dumped}");
+    assert!(
+        entries[0].contains(&line((mib, size / sector.bytes()))),
+        "{dumped}"
+    );
+    assert!(entries[0].contains("name=\"data:2\""), "{dumped}");
+    assert!(
+        entries[0].contains(&format!(
+            "type={}",
+            Kind::PoolMember.guid().written().to_uppercase()
+        )),
+        "{dumped}"
     );
 }

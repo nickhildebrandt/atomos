@@ -37,6 +37,13 @@ kiosk:
   url: https://intranet.example.com/lobby
 
 # Installed on the display's own disk, like every machine. No `pools`: a kiosk
-# keeps nothing, and every start is its first.
+# keeps nothing, and every start is its first. One disk, the boot set of one,
+# where atomos's standard is two, mirrored (Q-508).
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+boot:
+  disks: 1
+acknowledge:
+  - warning: single-disk-machine
+    digest: 1d8f3ba292b00b96d5385b0b709983289bf6f77f929bfbdb124bb2ec0499e50e
+    because: a display has one disk and keeps nothing; a failed one is replaced and installed again
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

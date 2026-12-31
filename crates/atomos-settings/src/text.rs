@@ -31,6 +31,7 @@ pub(crate) struct Places {
     pub(crate) sockets: BTreeMap<String, Position>,
     pub(crate) pools: BTreeMap<String, Position>,
     pub(crate) disks: BTreeMap<String, Position>,
+    pub(crate) boot: BTreeMap<String, Position>,
     pub(crate) layout: Option<Position>,
 }
 
@@ -56,6 +57,9 @@ struct File {
     /// The wiring, network by network.
     #[serde(default)]
     networks: Vec<Wired>,
+    /// The disks of the boot set.
+    #[serde(default)]
+    boot: Vec<Spanned<String>>,
     /// The disks, pool by pool.
     #[serde(default)]
     pools: Vec<Made>,
@@ -157,6 +161,7 @@ pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
                 tagged: wired.tagged,
             })
             .collect(),
+        boot: file.boot.into_iter().map(|disk| disk.value).collect(),
         pools: file
             .pools
             .into_iter()
@@ -196,6 +201,10 @@ fn places_of(file: &File) -> Places {
         places
             .sockets
             .insert(wired.socket.value.clone(), at(&wired.socket));
+    }
+    // Of a disk named twice, the second: the one the refusal is about.
+    for disk in &file.boot {
+        places.boot.insert(disk.value.clone(), at(disk));
     }
     for made in &file.pools {
         places.pools.insert(made.pool.value.clone(), at(&made.pool));
@@ -336,6 +345,17 @@ pub(crate) fn write(settings: &Settings) -> String {
             let _ = writeln!(out, "    socket: {}", quoted(&wiring.socket));
             let _ = writeln!(out, "    tagged: {}", wiring.tagged);
         }
+    }
+
+    if !settings.boot.is_empty() {
+        let disks: Vec<String> = settings.boot.iter().map(|disk| quoted(disk)).collect();
+        let _ = writeln!(
+            out,
+            "\n# Which disks carry the boot region, by serial number, in the order the\n\
+             # firmware tries them. Every other disk of a pool carries its member alone.\n\
+             boot: [{}]",
+            disks.join(", ")
+        );
     }
 
     if !settings.pools.is_empty() {

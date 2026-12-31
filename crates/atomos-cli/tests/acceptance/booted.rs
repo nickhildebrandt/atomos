@@ -974,24 +974,36 @@ pub(crate) fn beside_its_own(
 /// machine creates the pool on at its first start (Q-370), listed by
 /// [`pool_listed`]. Sparse files of a gibibyte each.
 pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<std::path::PathBuf> {
-    use std::io::{Seek as _, SeekFrom, Write as _};
     const BYTES: u64 = 1 << 30;
     (1..=disks)
         .map(|number| {
             let guid = |role: u8| pool_guid(number, role);
-            let written = atomos_image::disk::member_disk(
-                (guid(1), guid(2)),
-                (pool, number),
-                (BYTES / 512, atomos_boot_disk::sector::Size::Bytes512),
-            )
-            .expect("a member's table");
+            let sector = atomos_boot_disk::sector::Size::Bytes512;
+            // A disk that carries its member alone (decision 0061 as
+            // amended 2026-12-20): no boot region.
+            let layout = atomos_image::disk::Layout {
+                sector,
+                guid: guid(1),
+                boot: None,
+                data: vec![atomos_image::disk::Data {
+                    name: atomos_image::disk::member(pool, number),
+                    bytes: atomos_image::disk::room(BYTES, false, sector),
+                    guid: guid(2),
+                }],
+                whole: Some(BYTES / sector.bytes()),
+            };
+            let laid = atomos_image::disk::lay_out(&layout).expect("a member's disk");
+            let extents = laid.extents();
             let path = at.join(format!("member-{pool}-{number}.raw"));
             let mut file = std::fs::File::create(&path).expect("a disk file");
-            file.set_len(BYTES).expect("its size");
-            file.write_all(&written.front).expect("its table");
-            file.seek(SeekFrom::Start(BYTES - written.back.len() as u64))
-                .expect("its end");
-            file.write_all(&written.back).expect("its backup table");
+            atomos_image::raw::write(
+                &atomos_image::sparse::Disk {
+                    sectors: laid.bytes() / atomos_image::sparse::SECTOR,
+                    extents: &extents,
+                },
+                &mut file,
+            )
+            .expect("its table");
             path
         })
         .collect()

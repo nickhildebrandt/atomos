@@ -33,7 +33,8 @@
 //!
 //! ## What is in it, and what can never be
 //!
-//! The name, the wiring, the disks, and the checksum of the storage layout it
+//! The name, the wiring, the disks of its boot set and of its pools, and the checksum of the
+//! storage layout it
 //! was installed against. How the vault opens is not here: the image says it
 //! (Q-123). **No secret, ever** — and that
 //! is structural rather than a rule to keep: there is no field here that could
@@ -58,6 +59,8 @@
 //!   - network: guests
 //!     socket: a4:bb:6d:00:1f:02
 //!     tagged: true
+//!
+//! boot: [S3Z8NB0KA12345, S3Z8NB0KA67890]
 //!
 //! pools:
 //!   - pool: data
@@ -109,6 +112,7 @@ impl Refused {
                 "networks.socket" | "bonds.sockets" => places.sockets.get(value).copied(),
                 "pools.pool" => places.pools.get(value).copied(),
                 "pools.disks" => places.disks.get(value).copied(),
+                "boot" => places.boot.get(value).copied(),
                 _ => places.networks.get(value).copied(),
             },
             Error::Twice {
@@ -131,6 +135,7 @@ impl Refused {
             }
             Error::TwoNativeNetworks { second, .. } => places.networks.get(second).copied(),
             Error::DiskTwice { disk, .. } => places.disks.get(disk).copied(),
+            Error::BootDiskTwice { disk } => places.boot.get(disk).copied(),
             Error::NoDisks { pool } => places.pools.get(pool).copied(),
         };
         Self { position, error }
@@ -166,6 +171,15 @@ pub struct Settings {
     pub bonds: Vec<Bond>,
     /// Which socket each logical network is on, and whether it is tagged there.
     pub networks: Vec<Wiring>,
+    /// The disks of the boot set, by serial number, in the order the
+    /// firmware is to try them (Q-508; decisions 0003 and 0061 as amended
+    /// 2026-12-20): each carries the boot region -- the ESP and both slots
+    /// -- before any pool's member it holds; every other disk of a pool
+    /// carries its member alone. As many as the image's boot set has, which
+    /// the installer holds them to. Setup's proposal of them (the storage
+    /// design's §3.4) is roadmap M19.32's, and a later act that changes
+    /// them M19.23's.
+    pub boot: Vec<String>,
     /// Which disks each pool is made of.
     pub pools: Vec<Pool>,
     /// The checksum of the storage layout this machine was installed against,
@@ -306,7 +320,106 @@ fn pppoe(declared: &[Declared]) -> impl Fn(&str) -> bool + '_ {
     }
 }
 
+/// What a disk carries, by its roles (Q-508; decision 0061 as amended
+/// 2026-12-20): the boot region, a pool's member `M`, or both -- never
+/// neither, which no disk is named for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role<M> {
+    /// A disk of the boot set that carries no pool's member: the boot region
+    /// alone.
+    Boot,
+    /// A disk of the boot set that carries a pool's member after the boot
+    /// region.
+    BootAndMember(M),
+    /// A disk that carries a pool's member alone, no boot region on it.
+    Member(M),
+}
+
+impl<M> Role<M> {
+    /// Whether it is a disk of the boot set, which carries the boot region.
+    #[must_use]
+    pub fn boot(&self) -> bool {
+        matches!(self, Self::Boot | Self::BootAndMember(_))
+    }
+
+    /// The pool's member it carries, where it carries one.
+    #[must_use]
+    pub fn member(&self) -> Option<&M> {
+        match self {
+            Self::Boot => None,
+            Self::BootAndMember(member) | Self::Member(member) => Some(member),
+        }
+    }
+
+    /// The same roles, the member made `made` of it.
+    pub fn map<N>(self, made: impl FnOnce(M) -> N) -> Role<N> {
+        match self {
+            Self::Boot => Role::Boot,
+            Self::BootAndMember(member) => Role::BootAndMember(made(member)),
+            Self::Member(member) => Role::Member(made(member)),
+        }
+    }
+
+    /// The same roles, the member as it is named in words: of the boot set,
+    /// of the pool `pool(member)`, or of both -- as a message says it after
+    /// the disk.
+    pub fn said(&self, pool: impl FnOnce(&M) -> &str) -> String {
+        match self {
+            Self::Boot => " of the boot set".to_owned(),
+            Self::BootAndMember(member) => {
+                format!(" of the boot set and of the pool {}", pool(member))
+            }
+            Self::Member(member) => format!(" of the pool {}", pool(member)),
+        }
+    }
+}
+
+/// One disk the settings name, by its serial and its roles
+/// ([`Settings::disks`]): the pool's member it carries named by the pool and
+/// its number in the pool's list, from one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Disk<'a> {
+    /// Its serial number.
+    pub serial: &'a str,
+    /// What it carries.
+    pub role: Role<(&'a str, u32)>,
+}
+
 impl Settings {
+    /// Every disk named, once, with its roles: the boot set's first, in its
+    /// order, then each pool's not among them, in the pools' order. A
+    /// member's number is its disk's place in its pool's list, from one.
+    #[must_use]
+    pub fn disks(&self) -> Vec<Disk<'_>> {
+        let member = |serial: &str| {
+            self.pools.iter().find_map(|pool| {
+                (1..)
+                    .zip(&pool.disks)
+                    .find(|(_, disk)| *disk == serial)
+                    .map(|(number, _)| (pool.pool.as_str(), number))
+            })
+        };
+        let mut disks: Vec<Disk<'_>> = self
+            .boot
+            .iter()
+            .map(|serial| Disk {
+                serial,
+                role: member(serial).map_or(Role::Boot, Role::BootAndMember),
+            })
+            .collect();
+        for pool in &self.pools {
+            for (number, serial) in (1..).zip(&pool.disks) {
+                if !self.boot.contains(serial) {
+                    disks.push(Disk {
+                        serial,
+                        role: Role::Member((pool.pool.as_str(), number)),
+                    });
+                }
+            }
+        }
+        disks
+    }
+
     /// Read a settings file, and refuse one that contradicts itself.
     ///
     /// Reading and checking are one step on purpose: a file that parses and

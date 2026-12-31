@@ -558,7 +558,7 @@ struct Desk {
 }
 
 /// The settings a [`Desk`]'s ESP holds.
-const DESK: &str = "pools:\n  - pool: data\n    disks: [LATE-1]\n";
+const DESK: &str = "boot: [LATE-1]\npools:\n  - pool: data\n    disks: [LATE-1]\n";
 
 impl Desk {
     fn new() -> Self {
@@ -990,6 +990,15 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     assert!(says_setup_makes_no_key_yet(&keyed, "gw"), "{keyed}");
     let unread = refused(&single, "hostname: [\n");
     assert!(unread.starts_with("/efi/settings.yml:1:"), "{unread}");
+    // A disk of the boot set alone is held to the same spelling.
+    let unspelled = refused(&single, "hostname: gw\nboot: [\"[vdb]\"]\n");
+    assert!(
+        unspelled.starts_with(
+            "/efi/settings.yml: the disk \"[vdb]\" of the boot set is named by no serial as udev \
+             spells one"
+        ),
+        "{unspelled}"
+    );
     let unnamed = refused(&single, "pools:\n  - pool: data\n    disks: [S1]\n");
     assert!(unnamed.contains("hostname is not written"), "{unnamed}");
     let class = Declared {
@@ -1014,10 +1023,13 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
         ..single
     };
     // A session's socket fits: the settings go on to their disks, which
-    // they name none of.
-    let no_pool = refused(&sessions, tagged);
+    // they name none of -- not even the boot set's.
+    let no_disk = refused(&sessions, tagged);
     assert!(
-        no_pool.starts_with("the settings put no pool on a disk"),
-        "{no_pool}"
+        no_disk.starts_with(
+            "the settings name 0 disk(s) in boot, and the image's boot set is 1 disk(s), a \
+             single boot disk"
+        ),
+        "{no_disk}"
     );
 }

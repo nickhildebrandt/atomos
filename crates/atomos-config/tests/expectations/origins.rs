@@ -439,7 +439,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "backup",
         "reference.atomos.yaml backup:endpoint",
-        "pools.holds:311:13",
+        "pools.holds:322:13",
     ),
     ("base", "reference.atomos.yaml base:firmware", "target:40:9"),
     (
@@ -500,7 +500,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "image",
         "reference.atomos.yaml image:receiver_only_on_named_networks",
-        "updates.reachable_from:688:28",
+        "updates.reachable_from:699:28",
     ),
     (
         "ingress",
@@ -525,7 +525,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "kiosk",
         "reference.atomos.yaml kiosk:shows",
-        "kiosk.url:390:8",
+        "kiosk.url:401:8",
     ),
     (
         "links",
@@ -540,12 +540,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "memory",
         "reference.atomos.yaml memory:logins/bounded",
-        "kiosk:388:3",
+        "kiosk:399:3",
     ),
     (
         "mounts",
         "reference.atomos.yaml mounts:mounted/var/lib/cache",
-        "mounts.path:319:11",
+        "mounts.path:330:11",
     ),
     (
         "networks",
@@ -585,12 +585,12 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "state",
         "reference.atomos.yaml state:outlived/var/lib/kea",
-        "pools.name:274:11",
+        "pools.name:285:11",
     ),
     (
         "storage",
         "reference.atomos.yaml storage:imported/system",
-        "pools.name:274:11",
+        "pools.name:285:11",
     ),
     (
         "system",
@@ -599,8 +599,8 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     ),
     (
         "target",
-        "reference.atomos.yaml target:recorded",
-        "target:40:9",
+        "reference.atomos.yaml target:boot_set",
+        "boot.disks:280:10",
     ),
     (
         "telemetry",
@@ -610,7 +610,7 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
     (
         "tests",
         "reference.atomos.yaml tests:nightly-check",
-        "tests.command:413:14",
+        "tests.command:424:14",
     ),
     (
         "time",

@@ -268,6 +268,17 @@ dyndns:
 vault:
   unlock: passphrase
 
+# The boot set: the disks that carry the boot region -- the ESP and both
+# slots with their verity -- each a copy, the firmware trying them in turn
+# (Q-508). Default: two, mirrored boot, written by leaving it out; every other
+# disk carries its pool's member alone. `1`, a single boot disk, is held
+# until acknowledged as boot-without-redundancy -- single-disk-machine where
+# the pools fit that disk; `2` written is turned away, as is `4` or more, and
+# any `boot` of a virtual machine. Which disks they are the settings say.
+boot:
+  # How many disks, 1 or 3: here three, three-way mirrored boot. Required.
+  disks: 3
+
 # The machine's ZFS pools. Default: none, and a stateless machine.
 pools:
   # The pool's name. Required.

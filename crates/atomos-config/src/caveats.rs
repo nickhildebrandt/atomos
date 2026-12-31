@@ -11,6 +11,8 @@
 //! a place's single power feed or switch -- where the risk analysis
 //! requires what it misses ([`crate::risk`], [`crate::single_points`]).
 
+use atomos_catalogue::Severity;
+
 use crate::project::administration;
 use crate::schema::Config;
 use crate::warnings::{self, Warning};
@@ -223,6 +225,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(clients_isolated_on_a_wire(config));
     out.extend(control_plane_at_the_switch(config));
     out.extend(pppoe_password_in_the_clear(config));
+    out.extend(boot_without_redundancy(config));
     out.extend(pools_without_integrity(config));
     out.extend(pools_with_lowered_redundancy(config));
     out.extend(pools_with_lowered_headroom(config));
@@ -444,6 +447,117 @@ fn unproved(config: &Config) -> Vec<Warning> {
     out
 }
 
+/// The pool of a machine `config` describes that may be one disk: a
+/// single boot disk written, and pools that fit on it -- none, or one of
+/// one disk (the storage design's §3.1). Its boot set's weakening and its
+/// pool's are then one fact, [`warnings::SINGLE_DISK_MACHINE`]. Nothing
+/// where the machine is more than one disk. A virtual machine's one disk is
+/// no boot set it writes, and its pool's finding stays its own.
+fn single_disk(config: &Config) -> Option<OneDisk<'_>> {
+    if config.boot.is_none() || config.boot_level() != atomos_hardware::roles::Level::Single {
+        return None;
+    }
+    match config.pools.as_slice() {
+        [] => Some(OneDisk::Alone),
+        [pool] if pool.disks.value == 1 => Some(OneDisk::With(pool)),
+        _ => None,
+    }
+}
+
+/// A machine that may be one disk ([`single_disk`]): with no pool, or with
+/// its one pool of one disk on it.
+#[derive(Clone, Copy)]
+enum OneDisk<'a> {
+    /// No pool: the disk carries the boot region alone.
+    Alone,
+    /// The one pool, of one disk, after the boot region.
+    With(&'a crate::schema::storage::Pool),
+}
+
+/// A boot set of one disk, `boot.disks: 1` (Q-508): the machine does not
+/// start once that disk is lost, whatever its pools survive. Held on every
+/// machine that writes it -- a weakening of the standard is always said
+/// (Q-479, the storage design's §3.1) -- and weighed by why the risk
+/// analysis would require the machine redundant, where it would. On a
+/// machine that may be one disk the finding is
+/// [`warnings::SINGLE_DISK_MACHINE`], which answers its pool's too: its
+/// facts name the pool, so that an acknowledgement of a machine of no pool
+/// answers nothing once one is added, and its reasons are the pool's
+/// ([`crate::risk::pool_redundancy`]), a database on it among them.
+fn boot_without_redundancy(config: &Config) -> Option<Warning> {
+    let boot = config.boot.as_ref()?;
+    let disks = &boot.value.disks;
+    if config.boot_level() != atomos_hardware::roles::Level::Single {
+        return None;
+    }
+    let one_disk = single_disk(config);
+    let why = match one_disk {
+        Some(OneDisk::With(pool)) => crate::risk::pool_redundancy(config, pool),
+        _ => crate::risk::redundancy(config),
+    };
+    let weighed = if why.is_empty() {
+        String::new()
+    } else {
+        format!(
+            " -- and the risk analysis requires the machine to be redundant: {}",
+            why.join("; ")
+        )
+    };
+    // Low where nothing requires the machine redundant -- a machine that
+    // provides nothing (the storage design's §3.1) -- and raised where the
+    // analysis gives its reasons: a machine others depend on that does not
+    // start, medium; one whose pool goes with its one disk too, high, as a
+    // pool without integrity is.
+    let impact = match (why.is_empty(), one_disk) {
+        (true, _) => None,
+        (false, Some(_)) => Some(Severity::High),
+        (false, None) => Some(Severity::Medium),
+    };
+    let warning = match one_disk {
+        Some(pool) => {
+            let (facts, kept) = match pool {
+                OneDisk::With(pool) => (
+                    format!("boot.disks: 1, the pool {} of one disk", pool.name.value),
+                    format!("its boot region and its pool {:?} on it", pool.name.value),
+                ),
+                OneDisk::Alone => (
+                    "boot.disks: 1, no pool".to_owned(),
+                    "its boot region on it, and no pool".to_owned(),
+                ),
+            };
+            Warning::held(
+                &warnings::SINGLE_DISK_MACHINE,
+                facts,
+                format!(
+                    "the machine may be one disk (boot.disks, line {}): {kept}, the disk \
+                     failing takes the machine down and what it keeps with it, which only a \
+                     backup has then; a block that rots on it is read as an error and not \
+                     repaired{weighed}",
+                    disks.defined.line()
+                ),
+            )
+        }
+        None => Warning::held(
+            &warnings::BOOT_WITHOUT_REDUNDANCY,
+            "boot.disks: 1",
+            format!(
+                "one disk carries the boot region (boot.disks, line {}): the machine does not \
+                 start once it is lost, whatever its pools survive, until a boot disk is put \
+                 back with atomos Setup{weighed}",
+                disks.defined.line()
+            ),
+        ),
+    };
+    let warning = warning.at(crate::schema::boot::DISKS, crate::schema::at(disks));
+    Some(match impact {
+        Some(impact) => warning.weighed(crate::risk::severity(
+            crate::risk::exposed(impact, crate::risk::assess(config).level),
+            config.scale.tier(),
+        )),
+        None => warning,
+    })
+}
+
 /// A pool of one disk that finds its checksum errors and does not repair
 /// them (§12): what a second good copy would have mended is lost, and the
 /// failed disk takes the machine down. Raised where the risk analysis
@@ -458,6 +572,9 @@ fn pools_without_integrity(config: &Config) -> Vec<Warning> {
         .pools
         .iter()
         .filter(|pool| pool.survives.is_none() && pool.layout().survives() == 0)
+        // A machine that may be one disk says it once, for boot and pool
+        // together ([`boot_without_redundancy`]).
+        .filter(|_| single_disk(config).is_none())
         .filter_map(|pool| {
             let why = crate::risk::pool_redundancy(config, pool);
             (!why.is_empty()).then(|| {

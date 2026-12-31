@@ -990,15 +990,17 @@ fn slot_disk(
         &atomos_image::disk::Layout {
             sector: atomos_boot_disk::sector::Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki,
-            beside,
-            system: Some(atomos_image::disk::System {
-                image: system,
-                verity: &written.partition,
-                held: written.verity,
-                version: VERSION,
-                loader: &signed(parts.loader.clone()),
+            boot: Some(atomos_image::disk::Boot {
+                esp: guid(1),
+                uki,
+                beside,
+                system: Some(atomos_image::disk::System {
+                    image: system,
+                    verity: &written.partition,
+                    held: written.verity,
+                    version: VERSION,
+                    loader: &signed(parts.loader.clone()),
+                }),
             }),
             data: Vec::new(),
             whole: None,
@@ -1531,7 +1533,10 @@ fn firmware_with_an_entry(at: &Path, enforced: bool, file: &str, optional: &[u8]
     use atomos_image::load_option::{ACTIVE, HardDrive, LoadOption, Node};
     use atomos_qemu::variables::{BOOT, GLOBAL_VARIABLE, SECURE_BOOT_ENABLE_DISABLE, SETTING};
     let (first, sectors) =
-        atomos_image::disk::place(&[], atomos_boot_disk::sector::Size::Bytes512).esp;
+        atomos_image::disk::place(true, &[], atomos_boot_disk::sector::Size::Bytes512)
+            .region
+            .expect("a disk of the boot set")
+            .esp;
     let entry = LoadOption {
         attributes: ACTIVE,
         description: "the test's own".to_owned(),
@@ -1934,10 +1939,12 @@ fn vm_disk(at: &Path, uki: &[u8], data: Vec<atomos_image::disk::Data>) -> PathBu
         &atomos_image::disk::Layout {
             sector: atomos_boot_disk::sector::Size::Bytes512,
             guid: guid(0),
-            esp: guid(1),
-            uki,
-            beside: &[],
-            system: None,
+            boot: Some(atomos_image::disk::Boot {
+                esp: guid(1),
+                uki,
+                beside: &[],
+                system: None,
+            }),
             data,
             whole: None,
         },
@@ -2051,8 +2058,20 @@ fn another_system_s_disk(at: &Path) -> Vec<u8> {
 /// -- a file of `data/`, which the configuration check reads.
 const PROJECT: &str = include_str!("../data/laptop/atomos.project.yaml");
 
-/// The machine `laptop`'s file in [`PROJECT`], every choice of its written.
-const LAPTOP: &str = include_str!("../data/laptop/laptop.atomos.yaml");
+/// The machine `laptop`'s file in [`PROJECT`], every choice of its written,
+/// and its boot set the standard's: two disks, mirrored (Q-508).
+const CHOICES: &str = include_str!("../data/laptop/laptop.atomos.yaml");
+
+/// The machine `laptop` as the tests install it: [`CHOICES`] on its one
+/// disk, a boot set of one, the finding of a machine of one disk
+/// acknowledged -- by the digest of its facts, as the refusal of it says to
+/// copy.
+const LAPTOP: &str = concat!(
+    include_str!("../data/laptop/laptop.atomos.yaml"),
+    "boot:\n  disks: 1\nacknowledge:\n  - warning: single-disk-machine\n    digest: \
+     1d8f3ba292b00b96d5385b0b709983289bf6f77f929bfbdb124bb2ec0499e50e\n    because: a test's \
+     machine, whose one disk is thrown away with it\n"
+);
 
 /// The machine `name` of the project `project`, read as `atomos build`
 /// reads it, the text of each of its machines' file `machine_text` --

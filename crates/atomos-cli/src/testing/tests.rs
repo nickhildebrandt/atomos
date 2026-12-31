@@ -1775,13 +1775,15 @@ fn installed(
         &Layout {
             sector: atomos_boot_disk::sector::Size::Bytes512,
             guid: Guid::from_bytes([0x33; 16]),
-            esp: Guid::from_bytes([0x44; 16]),
-            uki,
-            beside: &[atomos_fat::write::File {
-                path: atomos_boot_disk::disk::MEMBERS_FILE,
-                contents: list.as_bytes(),
-            }],
-            system: None,
+            boot: Some(atomos_image::disk::Boot {
+                esp: Guid::from_bytes([0x44; 16]),
+                uki,
+                beside: &[atomos_fat::write::File {
+                    path: atomos_boot_disk::disk::MEMBERS_FILE,
+                    contents: list.as_bytes(),
+                }],
+                system: None,
+            }),
             data: vec![Data {
                 name: names[0].clone(),
                 bytes: 1 << 20,
@@ -1882,13 +1884,15 @@ fn its_own_members_are_carried_and_listed_once(
             &atomos_image::disk::Layout {
                 sector: atomos_boot_disk::sector::Size::Bytes512,
                 guid: Guid::from_bytes([0x33; 16]),
-                esp: Guid::from_bytes([0x44; 16]),
-                uki,
-                beside: &[atomos_fat::write::File {
-                    path: atomos_boot_disk::disk::MEMBERS_FILE,
-                    contents: listed,
-                }],
-                system: None,
+                boot: Some(atomos_image::disk::Boot {
+                    esp: Guid::from_bytes([0x44; 16]),
+                    uki,
+                    beside: &[atomos_fat::write::File {
+                        path: atomos_boot_disk::disk::MEMBERS_FILE,
+                        contents: listed,
+                    }],
+                    system: None,
+                }),
                 data: Vec::new(),
                 whole: None,
             },

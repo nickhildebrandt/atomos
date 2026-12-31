@@ -329,17 +329,25 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
         ),
         (
             "gw.atomos.yaml",
-            "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - \
+            "boot:\n  disks: 1\npools:\n  - name: data\n    disks: 1\n    datasets:\n      - \
              name: srv\n        path: /srv\n",
         ),
         (
             "gw.settings.yaml",
-            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
+            "hostname: gw\nboot: [S1]\npools:\n  - pool: data\n    disks: [S1]\n",
         ),
     ] {
         std::fs::write(at.join(file), text).expect("written");
     }
     atomos_config::recommended::write(&at).expect("its choices written");
+    common::administrator::acknowledging(
+        &at,
+        "gw.atomos.yaml",
+        &[common::administrator::Acknowledged {
+            warning: "single-disk-machine",
+            because: "a test's machine, whose one disk is thrown away with it",
+        }],
+    );
     let ran = common::atomos()
         .args([
             "install",
@@ -547,8 +555,9 @@ const UNATTENDED: &[&[&str]] = &[
     &["module", "show", "zfs"],
     // Ends at the project, which is not there, before anything is read.
     &["protection", "show", "-p", "gw.atomos.yaml"],
-    // Ends at the settings, which put no pool on a disk, before any is
-    // asked for -- a machine whose disks are not there asks nobody.
+    // Ends at the configuration, a machine of no project, before its
+    // settings are read or any disk is asked for -- a machine whose disks
+    // are not there asks nobody.
     &["install", "gw.atomos.yaml", "--settings", "machine.yaml"],
     // Ends at the first machine's build, which stops without its programs
     // before it fetches anything.

@@ -50,6 +50,9 @@ ssh:
 # it: whoever reads the record of what the machine runs learns why root may
 # log in to it over SSH.
 acknowledge:
+  - warning: single-disk-machine
+    digest: 1d8f3ba292b00b96d5385b0b709983289bf6f77f929bfbdb124bb2ec0499e50e
+    because: the laptop starts from its one USB disk; a failed one is replaced and installed again
   - warning: root-over-ssh
     digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
     because: root alone writes the boot entries and the work disk, and opens the sealed release key
@@ -71,6 +74,10 @@ packages:
   - btrfs-progs
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
+# Its one USB disk: the boot set of one, where atomos's standard is two,
+# mirrored (Q-508).
+boot:
+  disks: 1
 keyboard: de  # the console's layout, and the desktop's
 locale: de_DE.UTF-8  # the person's language and formats
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

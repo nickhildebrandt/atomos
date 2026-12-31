@@ -45,6 +45,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.push(persistence(config));
     out.extend(state(config));
     out.extend(filesystem(config));
+    out.extend(boot_set(config));
     out.extend(redundancy(config));
     out.push(journal(config));
     out.extend(memory(config));
@@ -1001,15 +1002,80 @@ fn persistence(config: &Config) -> Decision {
     } else {
         "nothing written while it runs outlives a boot but what goes onto its mounts"
     };
+    // The installer writes such a machine's disks all the same: no pool
+    // is no installation less (the boot set's disks, Q-508; a virtual
+    // machine's one, decision 0141).
+    let written = match target {
+        Target::Installation => "the disks of its boot set",
+        Target::Vm => "its one disk",
+    };
     Decision {
         about: "persistence",
         decided: "none: a stateless image".to_owned(),
         because: format!(
             "{named} declares no pool, so {kept}, and {} creates none when it installs the \
-             machine (Q-370 as amended)",
+             machine (Q-370 as amended), but lays out {written} all the same",
             atomos_terms::ATOMOS_SETUP
         ),
     }
+}
+
+/// How many disks carry the boot region of an installed machine (Q-508,
+/// the storage design's §3.1): the level `boot.disks` writes, or two, the
+/// standard -- recommending three where a pool survives two of its disks,
+/// so that the machine starts as long as its pool lives. Nothing for a
+/// virtual machine, whose one disk's redundancy is the hypervisor's
+/// (decision 0141).
+fn boot_set(config: &Config) -> Option<Decision> {
+    if config.target.value != Target::Installation {
+        return None;
+    }
+    let level = config.boot_level();
+    let decided = match level.survives() {
+        0 => format!(
+            "{} disk, {}: the machine does not start once it is lost",
+            level.disks(),
+            level.said()
+        ),
+        lost => format!(
+            "{} disks, {}: the machine starts with {lost} of them lost",
+            level.disks(),
+            level.said()
+        ),
+    };
+    let standard = || {
+        let standard = "it is atomos's standard where `boot.disks` is not written (Q-508, \
+                        decision 0100)";
+        config
+            .pools
+            .iter()
+            .find(|pool| pool.survives() >= 2)
+            .map_or_else(
+                || standard.to_owned(),
+                |pool| {
+                    format!(
+                        "{standard}; the pool {} survives {} of its disks, and `boot.disks: 3` \
+                         starts the machine as long as it lives where three of its disks suit \
+                         -- recommended (the storage design's §3.1)",
+                        pool.name.value,
+                        pool.survives()
+                    )
+                },
+            )
+    };
+    let because = config.boot.as_ref().map_or_else(standard, |boot| {
+        format!(
+            "`{}: {}`, line {} of its file",
+            crate::schema::boot::DISKS,
+            boot.value.disks.value,
+            boot.value.disks.defined.line()
+        )
+    });
+    Some(Decision {
+        about: "boot set",
+        decided,
+        because,
+    })
 }
 
 /// Where the machine's services keep what outlives a start (decision 0094):

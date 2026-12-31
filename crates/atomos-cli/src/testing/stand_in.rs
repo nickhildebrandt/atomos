@@ -156,10 +156,6 @@ fn blank(run: &Path, machine: &str, mounts: &[StandIn]) -> Result<Vec<PathBuf>, 
 /// keeps only what is written.
 const MEMBER_SIZE: u64 = atomos_config::requirements::BOOT_DISK;
 
-/// What a member's disk holds beside its partition: the mebibyte before it
-/// and the backup table after it, within a second mebibyte.
-const AROUND_THE_MEMBER: u64 = 2 << 20;
-
 /// A member of a pool the test stands a disk in for: `<pool>:<n>`, the
 /// GUIDs of its disk's table and its one partition, and how large the disk
 /// is.
@@ -173,14 +169,15 @@ pub(crate) struct Member {
 }
 
 /// How large the disk is that stands in for a member whose partition is
-/// `least` bytes at the least: [`MEMBER_SIZE`], or that partition and its
-/// table where that is more -- the room the machine keeps on the first pool
-/// for its journal and device vault (Q-287), so that a configuration is
-/// tested on a disk the installer would take for it. `None` where no disk
-/// holds it.
+/// `least` bytes at the least: [`MEMBER_SIZE`], or the room whose member
+/// holds that partition ([`atomos_hardware::roles::room_for`]) and its
+/// tables ([`atomos_hardware::roles::TABLES`]) where that is more -- the
+/// room the machine keeps on the first pool for its journal and device
+/// vault (Q-287), so that a configuration is tested on a disk the installer
+/// would take for it. `None` where no disk holds it.
 fn member_bytes(least: u64) -> Option<u64> {
-    least
-        .checked_add(AROUND_THE_MEMBER)
+    atomos_hardware::roles::room_for(least)
+        .checked_add(atomos_hardware::roles::TABLES)
         .map(|bytes| bytes.max(MEMBER_SIZE))
 }
 
@@ -290,33 +287,48 @@ fn members(run: &Path, machine: &str, members: &[Member]) -> Result<Vec<PathBuf>
     } in members
     {
         let sector = super::building::SECTOR;
-        let written = atomos_image::disk::member_disk(
-            (*table, *partition),
-            (pool, *number),
-            (bytes / sector.bytes(), sector),
-        )
-        .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
+        // A disk that carries its member alone (decision 0061 as amended
+        // 2026-12-20): no boot region, the member from the first mebibyte,
+        // as large as the installer makes it of the room the disk gives
+        // (`atomos_hardware::roles::member`; an array of one is no pool of
+        // none).
+        let layout = atomos_image::disk::Layout {
+            sector,
+            guid: *table,
+            boot: None,
+            data: vec![atomos_image::disk::Data {
+                name: atomos_image::disk::member(pool, *number),
+                bytes: atomos_hardware::roles::member([atomos_image::disk::room(
+                    *bytes, false, sector,
+                )])
+                .unwrap_or_default(),
+                guid: *partition,
+            }],
+            whole: Some(bytes / sector.bytes()),
+        };
+        let laid = atomos_image::disk::lay_out(&layout)
+            .map_err(|why| anyhow!("the disk {number} of the pool {pool}: {why}"))?;
         let path = run.join(format!("{machine}.member-{pool}-{number}.raw"));
-        member_placed(&path, &written, *bytes)
-            .with_context(|| format!("writing {}", path.display()))?;
+        member_placed(&path, &laid).with_context(|| format!("writing {}", path.display()))?;
         out.push(path);
     }
     Ok(out)
 }
 
-/// The table `written` on a sparse file of `bytes` at `disk`, the rest of it
-/// zeroes.
-fn member_placed(
-    disk: &Path,
-    written: &atomos_boot_disk::gpt::Written,
-    bytes: u64,
-) -> Result<(), std::io::Error> {
+/// The disk `laid`, written as a sparse file at `disk`: what is laid out
+/// on it, the rest zeroes.
+fn member_placed(disk: &Path, laid: &atomos_image::disk::Laid<'_>) -> Result<(), anyhow::Error> {
+    let extents = laid.extents();
     let mut file = std::fs::File::create(disk)?;
-    file.set_len(bytes)?;
-    file.write_all(&written.front)?;
-    file.seek(SeekFrom::Start(bytes - written.back.len() as u64))?;
-    file.write_all(&written.back)?;
-    file.sync_all()
+    atomos_image::raw::write(
+        &atomos_image::sparse::Disk {
+            sectors: laid.bytes() / atomos_image::sparse::SECTOR,
+            extents: &extents,
+        },
+        &mut file,
+    )?;
+    file.sync_all()?;
+    Ok(())
 }
 
 /// The empty Btrfs of `disk`, labelled or numbered as it is found.
@@ -713,7 +725,8 @@ mod tests {
         )
         .expect("a list");
         // A member whose least is beyond the 20 GB every disk is at the
-        // least (decision 0099): its disk is that partition and its table.
+        // least (decision 0099): its disk is the room whose member holds it,
+        // and its tables.
         let more = 20_480 << 20;
         let pools = [pool("data", 2, 512 << 20), pool("logs", 1, more)];
         let drawn = super::drawn(&pools, &carried).expect("drawn");
@@ -725,13 +738,19 @@ mod tests {
         // the least partition that keeps it, and its table around it.
         assert_eq!(
             named,
-            [("data", 2, MEMBER_SIZE), ("logs", 1, more + (2 << 20))]
+            [
+                ("data", 2, MEMBER_SIZE),
+                ("logs", 1, (21 << 30) + (2 << 20))
+            ]
         );
         let scratch = scratch("reserving");
         let disks = members(scratch.path(), "image", &drawn).expect("made");
         // The table's front alone, read: the disk is sparse and large.
         let mut file = std::fs::File::open(&disks[1]).expect("the disk");
-        assert_eq!(file.metadata().expect("its size").len(), more + (2 << 20));
+        assert_eq!(
+            file.metadata().expect("its size").len(),
+            (21 << 30) + (2 << 20)
+        );
         let mut disk = vec![0; 1024 + 128];
         std::io::Read::read_exact(&mut file, &mut disk).expect("its table");
         // The entry's first and last sectors, as a GPT stores them.

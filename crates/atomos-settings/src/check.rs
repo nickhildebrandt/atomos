@@ -111,6 +111,16 @@ pub enum Error {
         second: String,
     },
 
+    /// One disk named twice in the boot set.
+    #[error(
+        "the disk {disk:?} is named twice in the boot set: each disk of it carries one copy of \
+         the boot region, and a copy named twice is one copy short"
+    )]
+    BootDiskTwice {
+        /// The serial number.
+        disk: String,
+    },
+
     /// A pool with nothing in it.
     #[error("the pool {pool:?} is made of no disks, which is not a pool")]
     NoDisks {
@@ -218,6 +228,7 @@ pub(crate) fn named(settings: &Settings, naming: Naming) -> Result<(), Error> {
 pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
     bonds(settings)?;
     networks(settings)?;
+    boot(settings)?;
     pools(settings)?;
     if let Some(layout) = &settings.layout
         && (layout.is_empty() || !printable(layout))
@@ -432,6 +443,26 @@ pub(crate) fn sockets(settings: &Settings, session: &dyn Fn(&str) -> bool) -> Re
                 socket: (*socket).to_owned(),
                 tagged: networks.len(),
             });
+        }
+    }
+    Ok(())
+}
+
+/// The boot set's disks: each a serial, and each once. How many the image's
+/// boot set has, and that each is a disk of the machine, the installer
+/// holds them to, which knows the image and the disks.
+fn boot(settings: &Settings) -> Result<(), Error> {
+    let mut named: BTreeSet<&str> = BTreeSet::new();
+    for disk in &settings.boot {
+        if disk.is_empty() || !printable(disk) {
+            return Err(Error::Unusable {
+                field: "boot",
+                value: disk.clone(),
+                expected: "a disk's serial number, which has no control characters in it",
+            });
+        }
+        if !named.insert(disk.as_str()) {
+            return Err(Error::BootDiskTwice { disk: disk.clone() });
         }
     }
     Ok(())

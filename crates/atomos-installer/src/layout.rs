@@ -2,12 +2,14 @@
 
 //! The disks the installer lays out for a machine, each in the logical
 //! sectors of where it goes (decisions 0133 and 0141): an installed
-//! machine's, one for each disk its settings name ([`installed_disk`]), and
-//! a virtual machine's, its one disk with a partition for each of its pools
-//! ([`virtual_data`], [`around_the_uki`]). Both are the one layout ([`atomos_image::disk`]):
-//! the UKI on an ESP, the system and its verity partition in slot A, slot B
-//! empty (decision 0061), and the pools' members marked and empty, which the
-//! machine creates its pools on at its first start (Q-370).
+//! machine's, one for each disk its settings name, by its role
+//! ([`installed_disk`]), and a virtual machine's, its one disk with a
+//! partition for each of its pools ([`virtual_data`], [`around_the_uki`]).
+//! Both are the one layout ([`atomos_image::disk`]): on a disk of the boot
+//! set the UKI on an ESP, the system and its verity partition in slot A,
+//! slot B empty (decisions 0003 and 0061 as amended 2026-12-20), and the
+//! pools' members marked and empty, which the machine creates its pools on
+//! (Q-370).
 //!
 //! The disk's and the ESP's identifiers are **derived**, never random: from
 //! the machine's name -- and an installed disk's serial -- so that two
@@ -18,8 +20,6 @@
 //! product -- the build's outputs are what is reproducible (§13).
 
 use atomos_image::disk;
-
-use crate::declared::Pool;
 
 /// Why a disk was not laid out.
 #[derive(Debug, thiserror::Error)]
@@ -33,20 +33,30 @@ pub enum Error {
     Drawn(#[source] atomos_cryptography::random::Unavailable),
 }
 
-/// One disk of an installed machine (V4): its partition table, an ESP with
-/// the UKI and `beside` it what the installer writes to every disk's -- the
-/// machine's ID and the copy of its settings (Q-130) -- both slots, and the
-/// partition of the pool `pool` the disk is the `member`th member of,
-/// counted from one: the rest of the disk, empty and marked, which the
-/// machine creates the pool on at its first start (Q-370), its GUID
-/// `partition`. The disk is laid out in its own logical sectors, `sector`
-/// -- the kernel's word for the disk it is written onto (decision 0133). A
-/// disk of `bytes` that does not hold that, with the least a member of the
-/// pool is ([`Pool::least`]: of the first pool, its share of the room it
-/// reserves for the journal, the device vault and what the services keep,
-/// Q-287, decision 0094) -- is refused (Q-070). `system` in slot A, as every boot disk
-/// carries it, B empty (decision 0061): a disk of its own, laid out whole;
-/// beside other systems is the installer's (roadmap M8.15).
+/// What a disk of the boot set carries in its boot region: the UKI and
+/// `beside` it what the installer writes to every ESP of the boot set --
+/// the machine's ID, the copy of its settings and the list of its pools'
+/// members (Q-130, Q-370) -- and the system in slot A.
+pub type Region<'a> = (
+    &'a [u8],
+    &'a [atomos_fat::write::File<'a>],
+    Option<disk::System<'a>>,
+);
+
+/// One disk of an installed machine (V4), by its role (decisions 0003 and
+/// 0061 as amended 2026-12-20): its partition table; on a disk of the boot
+/// set, `boot`, the boot region -- an ESP with the UKI and what is beside
+/// it, the system in slot A, as every boot disk carries it, B empty
+/// (decision 0061); and the pool's `member` it carries, where it carries
+/// one: empty and marked, which the machine creates the pool on (Q-370), of
+/// the size the pool's every member is ([`atomos_hardware::roles::member`]).
+/// A disk that carries a member and nothing else has no boot region and
+/// shows it in its table: no copy of the boot region is ever written onto
+/// it. The disk is laid out in its own logical sectors, `sector` -- the
+/// kernel's word for the disk it is written onto (decision 0133) -- and a
+/// disk of `bytes` that does not hold what its role lays on it is refused
+/// (Q-070). A disk of its own, laid out whole; beside other systems is the
+/// installer's (roadmap M8.15).
 ///
 /// The disk's and its ESP's identifiers are derived from the machine -- its
 /// name, `machine` -- and the disk's `serial`: never random, and another for
@@ -58,35 +68,31 @@ pub enum Error {
 ///
 /// [`Error::TooSmall`].
 pub fn installed_disk<'a>(
-    pool: &Pool,
-    (uki, beside): (&'a [u8], &'a [atomos_fat::write::File<'a>]),
-    system: Option<disk::System<'a>>,
-    (member, partition): (u32, atomos_boot_disk::gpt::Guid),
+    boot: Option<Region<'a>>,
+    member: Option<disk::Data>,
     (bytes, sector): (u64, atomos_boot_disk::sector::Size),
     (machine, serial): (&str, &str),
 ) -> Result<disk::Layout<'a>, Error> {
-    // The least the pool's partition is: on the first pool, room for what
-    // it reserves for the journal, the device vault and what the services
-    // keep (Q-287).
-    disk::fits(bytes, pool.least, sector)?;
-    // What is left once the tables, the ESP and the slots are placed, to a
-    // whole mebibyte: the pool's.
-    let one = sector.bytes();
-    let around = disk::fits(0, 0, sector).err().map_or(0, |none| none.needs);
-    let rest = (bytes / one * one - around) / (1 << 20) * (1 << 20);
+    disk::fits(
+        bytes,
+        boot.is_some(),
+        member.as_ref().map_or(0, |member| member.bytes),
+        sector,
+    )?;
     let named = Named(vec![machine.to_owned(), serial.to_owned()]);
-    let data = vec![member_partition(&pool.name, member, rest, partition)];
     Ok(disk::Layout {
         sector,
         guid: disk_guid(machine, serial),
-        esp: named.guid("esp"),
-        uki,
-        beside,
-        system,
-        data,
+        boot: boot.map(|(uki, beside, system)| disk::Boot {
+            esp: named.guid("esp"),
+            uki,
+            beside,
+            system,
+        }),
+        data: member.into_iter().collect(),
         // The backup table at the disk's own last sector, as firmware looks
         // for it there: a real disk is seldom whole mebibytes.
-        whole: Some(bytes / one),
+        whole: Some(bytes / sector.bytes()),
     })
 }
 
@@ -150,10 +156,12 @@ pub fn around_the_uki<'a>(
     disk::Layout {
         sector,
         guid: named.guid("disk"),
-        esp: named.guid("esp"),
-        uki,
-        beside,
-        system: Some(system),
+        boot: Some(disk::Boot {
+            esp: named.guid("esp"),
+            uki,
+            beside,
+            system: Some(system),
+        }),
         whole: Some(held_whole(&data, sector, least)),
         data,
     }
@@ -168,7 +176,7 @@ pub fn around_the_uki<'a>(
 /// file.
 #[must_use]
 pub fn held_whole(data: &[disk::Data], sector: atomos_boot_disk::sector::Size, least: u64) -> u64 {
-    disk::place(data, sector)
+    disk::place(true, data, sector)
         .sectors
         .max(least.div_ceil(sector.bytes()))
         .next_multiple_of((1 << 20) / sector.bytes())
@@ -227,7 +235,8 @@ impl Named {
 
 /// The partition of `bytes` that is the `number`th member of the pool
 /// `pool`: empty, marked by its type and its name (Q-370), its GUID `guid`.
-fn member_partition(
+#[must_use]
+pub fn member_partition(
     pool: &str,
     number: u32,
     bytes: u64,
@@ -247,8 +256,10 @@ mod tests {
 
     use atomos_boot_disk::sector::Size;
 
-    use super::{Error, Named, around_the_uki, installed_disk, virtual_data, vmdk_content_id};
-    use crate::declared::Pool;
+    use super::{
+        Error, Named, around_the_uki, installed_disk, member_partition, virtual_data,
+        vmdk_content_id,
+    };
 
     #[test]
     fn a_disk_s_identifiers_are_framed_so_no_two_names_and_roles_meet() {
@@ -311,73 +322,60 @@ mod tests {
         around_the_uki(machine, (b"a uki", &[]), system, data, (sector, BOOT_DISK))
     }
 
-    /// The pool `data` of an installed machine, of one disk, its least the
-    /// least a pool may be.
-    fn data() -> Pool {
-        Pool {
-            name: "data".to_owned(),
-            disks: 1,
-            least: MINIMUM_POOL,
-            external: false,
-        }
-    }
-
     #[test]
-    fn an_installed_disk_is_its_esp_and_its_slots_and_the_rest_its_pool_s() {
-        // V4: the ESP with the UKI and what is beside it, and the pool's
-        // partition the rest of the disk, to a whole mebibyte -- held to the
-        // disk it is for, and its identifiers its own. Technique: example
-        // and boundary of the disk's size. Oracle: decision 0061's layout,
-        // the boot region of `atomos_boot_disk::disk::BOOT_DISK` before the
-        // pool's member.
-        let pool = data();
+    fn an_installed_disk_is_laid_out_by_its_role() {
+        // V4 and decision 0061 as amended 2026-12-20: a disk of the boot set
+        // is the ESP with the UKI and what is beside it, the slots, then its
+        // member; a disk beside the boot set its member alone -- each held
+        // to the disk it is for, and its identifiers its own. Technique:
+        // example of either role and of no member, and boundary of the
+        // disk's size. Oracle: decision 0061's layout, the boot region of
+        // `atomos_boot_disk::disk::BOOT_DISK` before the pool's member, and
+        // roadmap M19.31's member rule by hand.
         let beside = [atomos_fat::write::File {
             path: "EFI/ATOMOS/MACHINE.ID",
             contents: b"0123456789abcdef0123456789abcdef\n",
         }];
         let bytes = 64 << 30;
+        let sector = Size::Bytes512;
+        let room = atomos_image::disk::room(bytes, true, sector);
+        let member = (room / (1 << 30) - 1) << 30;
         let disk = installed_disk(
-            &pool,
-            (b"a uki", &beside),
-            Some(system()),
-            (1, drawn(1)),
-            (bytes, atomos_boot_disk::sector::Size::Bytes512),
+            Some((b"a uki", &beside, Some(system()))),
+            Some(member_partition("data", 1, member, drawn(1))),
+            (bytes, sector),
             ("gw", "S1"),
         )
         .expect("laid out");
+        let boot = disk.boot.as_ref().expect("a disk of the boot set");
         assert_eq!(
-            disk.system.map(|slot| slot.held),
+            boot.system.map(|slot| slot.held),
             Some(system().held),
             "the system in slot A"
         );
+        assert_eq!(boot.beside.len(), 1);
         assert_eq!(disk.data.len(), 1);
         assert_eq!(disk.data[0].name, "data:1");
         assert_eq!(disk.data[0].guid, drawn(1), "the member's GUID, as drawn");
-        let member = disk.data[0].bytes;
-        assert_eq!(member % (1 << 20), 0, "{member}");
+        assert_eq!(disk.data[0].bytes, member);
         assert!(
             member <= bytes - atomos_boot_disk::disk::BOOT_DISK,
             "{member}"
         );
         assert!(
-            member > bytes - atomos_boot_disk::disk::BOOT_DISK - (4 << 20),
+            member > bytes - atomos_boot_disk::disk::BOOT_DISK - (2 << 30),
             "{member}"
         );
-        assert_eq!(
-            atomos_image::disk::fits(bytes, member, atomos_boot_disk::sector::Size::Bytes512),
-            Ok(())
-        );
-        assert_eq!(disk.beside.len(), 1);
-        // Another disk of another machine: other identifiers.
+        // A disk beside the boot set, of another serial: its member alone,
+        // other identifiers.
         let other = installed_disk(
-            &pool,
-            (b"a uki", &beside),
             None,
-            (2, drawn(2)),
-            (bytes, atomos_boot_disk::sector::Size::Bytes512),
+            Some(member_partition("data", 2, member, drawn(2))),
+            (bytes, sector),
             ("gw", "S2"),
         )
         .expect("laid out");
+        assert!(other.boot.is_none(), "no boot region");
         assert_eq!(other.data[0].name, "data:2", "the second member");
         assert_ne!(disk.guid, other.guid);
         // The table's GUID tells whose disk it is (roadmap M8.50): the one
@@ -387,14 +385,21 @@ mod tests {
         assert_eq!(other.guid, super::disk_guid("gw", "S2"));
         assert_ne!(super::disk_guid("box", "S1"), disk.guid);
         assert_ne!(disk.data[0].guid, other.data[0].guid);
+        // A disk of the boot set that carries no member: the region alone.
+        let alone = installed_disk(
+            Some((b"a uki", &[], None)),
+            None,
+            (bytes, sector),
+            ("gw", "S3"),
+        )
+        .expect("laid out");
+        assert!(alone.boot.is_some() && alone.data.is_empty());
         // Too small: refused.
         assert!(matches!(
             installed_disk(
-                &pool,
-                (b"a uki", &beside),
-                None,
-                (1, drawn(1)),
-                (16 << 30, atomos_boot_disk::sector::Size::Bytes512),
+                Some((b"a uki", &beside, None)),
+                Some(member_partition("data", 1, member, drawn(1))),
+                (16 << 30, sector),
                 ("gw", "S1")
             ),
             Err(Error::TooSmall(_))
@@ -402,32 +407,35 @@ mod tests {
     }
 
     #[test]
-    fn an_installed_disk_keeps_the_least_its_pool_declares_and_is_refused_a_mebibyte_short() {
-        // Q-070, Q-287: a disk whose member would be less than the least
-        // its pool declares -- the state pool's, room for what it reserves
-        // -- is refused before it is written, naming the least. Technique:
-        // boundary -- the least, and a mebibyte under it, in either sector
-        // size. Oracle: the boot region plus the least.
+    fn an_installed_disk_keeps_the_member_it_is_given_and_is_refused_a_mebibyte_short() {
+        // Q-070, Q-287: a disk that does not hold its role's partitions and
+        // the member it is given -- at least the least its pool declares,
+        // the state pool's room for what it reserves -- is refused before
+        // it is written, naming the member. Technique: boundary -- exactly
+        // the least, and a mebibyte under it, for either role, in either
+        // sector size. Oracle: what `atomos_image::disk::fits` says a disk
+        // of the role needs for the member.
         for least in [MINIMUM_POOL, 3 << 30] {
-            let pool = Pool { least, ..data() };
             for sector in [Size::Bytes512, Size::Bytes4096] {
-                let lay = |bytes: u64| {
-                    installed_disk(
-                        &pool,
-                        (b"a uki", &[]),
-                        None,
-                        (1, drawn(1)),
-                        (bytes, sector),
-                        ("gw", "S1"),
-                    )
-                };
-                let enough = atomos_boot_disk::disk::BOOT_DISK + least;
-                let Err(Error::TooSmall(small)) = lay(enough - (1 << 20)) else {
-                    panic!("a disk a mebibyte short is laid out");
-                };
-                assert_eq!(small.pool, least);
-                let disk = lay(enough).expect("the least that keeps it");
-                assert_eq!(disk.data[0].bytes, least);
+                for boot in [true, false] {
+                    let lay = |bytes: u64| {
+                        installed_disk(
+                            boot.then_some((&b"a uki"[..], &[][..], None)),
+                            Some(member_partition("data", 1, least, drawn(1))),
+                            (bytes, sector),
+                            ("gw", "S1"),
+                        )
+                    };
+                    let enough = atomos_image::disk::fits(0, boot, least, sector)
+                        .expect_err("nothing fits on nothing")
+                        .needs;
+                    let Err(Error::TooSmall(small)) = lay(enough - (1 << 20)) else {
+                        panic!("a disk a mebibyte short is laid out");
+                    };
+                    assert_eq!(small.pool, least);
+                    let disk = lay(enough).expect("the least that keeps it");
+                    assert_eq!(disk.data[0].bytes, least);
+                }
             }
         }
     }
@@ -460,7 +468,7 @@ mod tests {
             // More than 20 GB laid out: the disk is as large as its layout.
             assert_eq!(
                 layout.whole,
-                Some(atomos_image::disk::place(&layout.data, sector).sectors)
+                Some(atomos_image::disk::place(true, &layout.data, sector).sectors)
             );
             assert!(layout.whole > Some(20_000_000_000 / sector.bytes()));
             // Listed by name and GUID, on a disk fixed in the machine
@@ -488,7 +496,10 @@ mod tests {
             let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
             assert_eq!(laid.bytes(), 20_000_538_624);
             assert!(laid.bytes() >= 20_000_000_000);
-            let system = layout.system.expect("the system in slot A");
+            let system = layout
+                .boot
+                .and_then(|boot| boot.system)
+                .expect("the system in slot A");
             assert_eq!(system.held, self::system().held);
         }
     }
@@ -560,7 +571,7 @@ mod tests {
         for sector in [Size::Bytes512, Size::Bytes4096] {
             let layout = laid(("runner", &TWO_POOLS), system(), sector);
             let laid = atomos_image::disk::lay_out(&layout).expect("laid out");
-            let placed = atomos_image::disk::place(&layout.data, sector);
+            let placed = atomos_image::disk::place(true, &layout.data, sector);
             for (first, sectors) in placed.data {
                 let one = sector.bytes();
                 let (start, end) = (first * one, (first + sectors) * one);
@@ -581,13 +592,16 @@ mod tests {
         // The disk's and the ESP's GUIDs are the machine's, derived from its
         // name -- two machines are two disks -- and only its members' are
         // drawn (Q-543).
+        let esp = |layout: &atomos_image::disk::Layout<'_>| {
+            layout.boot.as_ref().expect("a disk of the boot set").esp
+        };
         let once = laid(("runner", &TWO_POOLS), system(), Size::Bytes512);
         let again = laid(("runner", &TWO_POOLS), system(), Size::Bytes512);
-        assert_eq!((once.guid, once.esp), (again.guid, again.esp));
+        assert_eq!((once.guid, esp(&once)), (again.guid, esp(&again)));
         let other = laid(("other", &TWO_POOLS), system(), Size::Bytes512);
         assert_ne!(once.guid, other.guid);
-        assert_ne!(once.esp, other.esp);
-        assert_ne!(once.guid, once.esp);
+        assert_ne!(esp(&once), esp(&other));
+        assert_ne!(once.guid, esp(&once));
         // And the descriptor's: the content identifier VMware reads the raw
         // disk by, the first four bytes derived from the machine's name for
         // it, little-endian.

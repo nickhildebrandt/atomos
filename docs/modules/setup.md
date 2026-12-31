@@ -66,7 +66,10 @@ them. Any other entry is refused, nothing written:
    and the phases and shares the build measured, which the UKI closes --
    the shortfalls and the findings of the hardware's rules it acknowledges,
    whether the image takes the processors' microcode, which those rules
-   judge the machine by, and each pool, on how many disks, the
+   judge the machine by, how many disks its boot set is and whether one may
+   be a disk anybody can take out
+   ([`boot-on-an-external-disk`](../warnings/boot-on-an-external-disk.md)),
+   and each pool, on how many disks, the
    least room a member's partition must have, and whether a member may be
    on a disk anybody can take out. An image whose vault its TPM opens is
    refused here, nothing written: only Setup seals the vault there

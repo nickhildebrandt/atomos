@@ -6,23 +6,26 @@
 //! ([`crate::installation`]) takes in this order for `atomos install` and
 //! atomos Setup's install program alike:
 //!
-//! 1. [`targets`]: each disk the settings put a pool on, where it was
-//!    found by its serial ([`crate::attached`]) -- or as the front end
-//!    names it -- admitted to be written over whole, every one before any
-//!    is written ([`crate::admission`]);
+//! 1. [`targets`]: each disk the settings name -- the boot set's and each
+//!    pool's -- where it was found by its serial ([`crate::attached`]) --
+//!    or as the front end names it -- admitted to be written over whole,
+//!    every one before any is written ([`crate::admission`]);
 //! 2. [`listed`]: the members' list every ESP carries (Q-370), each disk as
-//!    the machine finds it carried, one anybody can take out refused for a
-//!    pool that does not say `external`;
+//!    the machine finds it carried, one anybody can take out refused for
+//!    the boot set and for a pool that does not say `external`;
 //! 3. [`laid_out`]: every disk held to what it must hold before any is
-//!    written -- exactly as many as each pool declares, each large enough
-//!    (Q-070) -- by the one layout ([`crate::layout`]);
+//!    written -- exactly as many as the boot set and each pool declare,
+//!    each pool's members of one size, each disk large enough for its role
+//!    (Q-070) -- by the one layout ([`crate::layout`]): the boot region only
+//!    on the boot set's disks (decision 0061 as amended 2026-12-20);
 //! 4. [`written`], then [`read_back`]: each disk held to the room where it
 //!    is laid out before it is written, written by the one writer
-//!    ([`crate::device`]) through what it was admitted as, and its ESP's
-//!    UKI read back through the same;
+//!    ([`crate::device`]) through what it was admitted as, and read back
+//!    through the same -- the UKI of each ESP, the member of each other
+//!    disk;
 //! 5. [`entries_first`]: last, once every disk holds what it starts, a boot
-//!    entry for each first in this machine's boot order, where the disks
-//!    are this machine's own ([`Destination`]);
+//!    entry for each disk of the boot set first in this machine's boot
+//!    order, where the disks are this machine's own ([`Destination`]);
 //! 6. [`installed`]: what is said when it is done.
 
 use std::collections::BTreeMap;
@@ -32,6 +35,7 @@ use atomos_gettext::Message;
 use atomos_output::{Output, Summary};
 use atomos_pools_model::Machine;
 use atomos_quantity_notation::{Notation, Rounding, Stored};
+use atomos_settings::Role;
 
 use crate::admission::{Disk, Found, WholeDiskExclusive};
 use crate::declared::Declared;
@@ -44,24 +48,22 @@ use crate::serial::{Identification, Reader, Sources};
 /// what a disk opened is, whatever name it was reached by.
 pub const DEVICES: &str = "/sys/dev/block";
 
-/// Where on every disk's ESP the copy of the machine's settings goes, beside
-/// its ID ([`atomos_boot_disk::esp::ID_FILE`]): eight and three, as atomos's FAT
-/// writer writes.
+/// Where on the ESP of every boot disk the copy of the machine's settings
+/// goes, beside its ID ([`atomos_boot_disk::esp::ID_FILE`]): eight and three,
+/// as atomos's FAT writer writes.
 pub const SETTINGS_ON_THE_ESP: &str = "EFI/ATOMOS/SETTINGS.YML";
 
-/// One disk to install: the pool it is of and which member of it, counted
-/// from one, the GUID of that member's partition, its serial, where it is,
-/// and how large -- every fact of it read once, as it was admitted
-/// ([`crate::admission`]).
+/// One disk to install: its role -- whether it is a disk of the boot set,
+/// and the pool's member it carries where it carries one -- its serial,
+/// where it is, and how large: every fact of it read once, as it was
+/// admitted ([`crate::admission`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Target {
-    /// The pool, by its name.
-    pub pool: String,
-    /// Which member of it, from one.
-    pub member: u32,
-    /// Drawn at random (Q-370): the machine takes the partition as a member
-    /// by the GUID its ESP lists, which nobody may foresee.
-    pub partition: atomos_boot_disk::gpt::Guid,
+    /// What it carries: the boot region -- the ESP and both slots -- where
+    /// it is a disk of the boot set, before the pool's member it carries
+    /// where it carries one (decisions 0003 and 0061 as amended
+    /// 2026-12-20).
+    pub role: Role<Member>,
     /// The disk's serial, as the settings name it.
     pub serial: String,
     /// How it is known to be the disk of that serial
@@ -86,10 +88,36 @@ pub struct Target {
     pub holds: crate::contents::Holds,
 }
 
-/// Each disk the settings put a pool on, where `located` puts its serial
-/// -- as the front end named it or as it was found
-/// ([`crate::attached::found`]) -- held to that serial as `sources` read a
-/// disk's serials, as the confirmation's `reader` needs
+/// A pool's member a disk carries: the pool, which member of it, and the
+/// GUID of its partition.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    /// The pool, by its name.
+    pub pool: String,
+    /// Which member of it, from one.
+    pub number: u32,
+    /// Drawn at random (Q-370): the machine takes the partition as a member
+    /// by the GUID its ESP lists, which nobody may foresee.
+    pub partition: atomos_boot_disk::gpt::Guid,
+}
+
+/// What the disk is, as a message names it: its serial and its roles.
+impl std::fmt::Display for Target {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            formatter,
+            "the disk {}{}",
+            self.serial,
+            self.role.said(|member| &member.pool)
+        )
+    }
+}
+
+/// Each disk the settings name -- the boot set's, in its order, then each
+/// pool's not among them ([`atomos_settings::Settings::disks`]) -- where
+/// `located` puts its serial -- as the front end named it or as it was
+/// found ([`crate::attached::found`]) -- held to that serial as `sources`
+/// read a disk's serials, as the confirmation's `reader` needs
 /// ([`crate::serial::identified`]), and admitted to be written over whole
 /// ([`WholeDiskExclusive`]): every one before any is written, with what it
 /// is and what it holds, read as it was admitted -- how large and of which
@@ -101,8 +129,8 @@ pub struct Target {
 ///
 /// A serial `located` does not put anywhere, a disk whose serial is another
 /// or -- read by nobody -- one shown with a serial that is not the one
-/// named, one disk named for two members, what the admission refuses of
-/// any one -- the serial and the pool said with it -- or no randomness for
+/// named, one disk named under two serials, what the admission refuses of
+/// any one -- the serial and its roles said with it -- or no randomness for
 /// a member's GUID: each while nothing has been written.
 pub fn targets(
     settings: &atomos_settings::Settings,
@@ -115,35 +143,35 @@ pub fn targets(
     ),
 ) -> Result<(Vec<Target>, Vec<Disk<Device>>), Error> {
     // Every disk found before any is admitted, and told apart by what was
-    // opened: a disk is one member, which written twice would be written
-    // over by its second.
-    let mut found: Vec<(&str, u32, &String, Found, Identification)> = Vec::new();
-    for pool in &settings.pools {
-        for (member, serial) in (1..).zip(&pool.disks) {
-            let path = located
-                .get(serial)
-                .said_with(|| format!("no disk was found of the serial {serial}"))?;
-            let of = || format!("the disk {serial} of the pool {}", pool.pool);
-            let disk = Found::at(path).said_with(of)?;
-            let identification =
-                crate::serial::identified(serial, &disk, sources, reader).said_with(of)?;
-            if let Some((_, _, other, before, _)) = found
-                .iter()
-                .find(|(_, _, _, before, _)| before.identity() == disk.identity())
-            {
-                return Err(Error::new(format!(
-                    "{} is the disk {} is, named for both {other} and {serial}: a disk is one \
-                     member of one pool -- name each disk once, and nothing has been written",
-                    path.display(),
-                    before.path().display()
-                )));
-            }
-            found.push((&pool.pool, member, serial, disk, identification));
+    // opened: a disk named under two serials would be written twice, its
+    // second writing over its first.
+    let mut found: Vec<(atomos_settings::Disk<'_>, Found, Identification)> = Vec::new();
+    for named in settings.disks() {
+        let serial = named.serial;
+        let path = located
+            .get(serial)
+            .said_with(|| format!("no disk was found of the serial {serial}"))?;
+        let of = || format!("the disk {serial}{}", named.role.said(|&(pool, _)| pool));
+        let disk = Found::at(path).said_with(of)?;
+        let identification =
+            crate::serial::identified(serial, &disk, sources, reader).said_with(of)?;
+        if let Some((other, before, _)) = found
+            .iter()
+            .find(|(_, before, _)| before.identity() == disk.identity())
+        {
+            return Err(Error::new(format!(
+                "{} is the disk {} is, named both {} and {serial}: name each disk once, by its \
+                 one serial, and nothing has been written",
+                path.display(),
+                before.path().display(),
+                other.serial,
+            )));
         }
+        found.push((named, disk, identification));
     }
     let mut targets = Vec::new();
     let mut disks = Vec::new();
-    for (pool, member, serial, disk, identification) in found {
+    for (named, disk, identification) in found {
         let path = disk.path().to_path_buf();
         // What it holds, read through what was admitted before a byte is
         // written.
@@ -153,18 +181,34 @@ pub fn targets(
                 let holds = admitted.holds(signers)?;
                 Ok((admitted, holds))
             })
-            .said_with(|| format!("the disk {serial} of the pool {pool}"))?;
+            .said_with(|| {
+                format!(
+                    "the disk {}{}",
+                    named.serial,
+                    named.role.said(|&(pool, _)| pool)
+                )
+            })?;
         let said = match &admitted.disk {
             Disk::Device(device) => device.to_string(),
             Disk::FileStandIn(_) => {
                 Stored(admitted.bytes).written_rounded(Rounding::Down, &Notation::ENGLISH)
             }
         };
+        let member = |(pool, number): (&str, u32)| -> Result<Member, Error> {
+            Ok(Member {
+                pool: pool.to_owned(),
+                number,
+                partition: crate::layout::drawn().said("the GUIDs of the pools' members")?,
+            })
+        };
+        let role = match named.role {
+            Role::Boot => Role::Boot,
+            Role::BootAndMember(named) => Role::BootAndMember(member(named)?),
+            Role::Member(named) => Role::Member(member(named)?),
+        };
         targets.push(Target {
-            pool: pool.to_owned(),
-            member,
-            partition: crate::layout::drawn().said("the GUIDs of the pools' members")?,
-            serial: serial.clone(),
+            role,
+            serial: named.serial.to_owned(),
             identification,
             path,
             bytes: admitted.bytes,
@@ -180,16 +224,18 @@ pub fn targets(
 }
 
 /// The partitions the machine may create its pools on, every disk's, as
-/// every disk's ESP lists them (Q-370): `targets` laid out, each with the
-/// GUID drawn for it, on what carries its disk as `machine` finds it, the
-/// device's name the one `devices` gives its numbers -- and a disk anybody
-/// can take out refused for a pool `declared` does not say `external` of,
-/// which the machine would refuse.
+/// every ESP of the boot set lists them (Q-370): `targets` laid out, each
+/// member with the GUID drawn for it, on what carries its disk as `machine`
+/// finds it, the device's name the one `devices` gives its numbers -- and
+/// a disk anybody can take out refused for a pool `declared` does not say
+/// `external` of, which the machine would refuse, and for a copy of the
+/// boot region unless the configuration acknowledges it there
+/// (`refused_outside`, the storage design's §3.4).
 ///
 /// # Errors
 ///
-/// A disk anybody can take out for a pool kept on the machine's own disks,
-/// or one [`laid_out`] refuses.
+/// A disk anybody can take out for what it may not carry, or one
+/// [`laid_out`] refuses.
 pub fn listed(
     declared: &Declared,
     (targets, machine, devices): (&[Target], &Machine, &Path),
@@ -199,21 +245,59 @@ pub fn listed(
     let mut out = String::new();
     for (layout, target) in layouts.iter().zip(targets) {
         let carried = transport_of(machine, target, devices);
-        let external = declared
-            .pool(&target.pool)
-            .is_some_and(|pool| pool.external);
-        if carried == atomos_image::disk::Transport::External && !external {
-            return Err(Error::new(format!(
-                "{} is a disk anybody can take out, and the configuration of the pool {} keeps \
-                 its members on the machine's own disks, as the machine would hold it to: \
-                 install it on a disk fixed in the machine, or say external: true of the pool",
-                target.path.display(),
-                target.pool
-            )));
+        if carried == atomos_image::disk::Transport::External {
+            refused_outside(declared, target)?;
         }
         out.push_str(&crate::layout::listed(&layout.data, carried));
     }
     Ok(out)
+}
+
+/// Whether `target`, a disk anybody can take out, may carry what it is
+/// named for (Q-370; the storage design's §3.4): a pool's member only where
+/// `declared` says `external` of the pool, as the machine would hold it to;
+/// a copy of the boot region only where it also carries such a member and
+/// the configuration acknowledges `boot-on-an-external-disk` -- the machine
+/// starts from that disk by design -- and never alone.
+///
+/// # Errors
+///
+/// What it may not carry, and what to do instead.
+fn refused_outside(declared: &Declared, target: &Target) -> Result<(), Error> {
+    let refused = |what: String, remedy: &str| {
+        Err(Error::new(format!(
+            "{} ({target}) is a disk anybody can take out, and {what}: {remedy}",
+            target.path.display(),
+        )))
+    };
+    let kept_inside = |pool: &str| !declared.pool(pool).is_some_and(|pool| pool.external);
+    match &target.role {
+        Role::Member(member) | Role::BootAndMember(member) if kept_inside(&member.pool) => refused(
+            format!(
+                "the configuration of the pool {} keeps its members on the machine's own disks, \
+                 as the machine would hold it to",
+                member.pool
+            ),
+            "install it on a disk fixed in the machine, or say external: true of the pool",
+        ),
+        Role::Boot => refused(
+            "the boot set's copies are kept on the machine's own disks, where a disk taken out \
+             does not take the machine's start with it"
+                .to_owned(),
+            "name a disk fixed in the machine in the settings' boot",
+        ),
+        Role::BootAndMember(_) if !declared.external_boot => refused(
+            "a copy of the boot region goes onto such a disk only where the machine starts from \
+             it by design, which the configuration has not acknowledged"
+                .to_owned(),
+            &format!(
+                "name a disk fixed in the machine in the settings' boot, or acknowledge {} in \
+                 the configuration where the machine is to start from its external pool's disk",
+                atomos_hardware::EXTERNAL_BOOT
+            ),
+        ),
+        Role::Member(_) | Role::BootAndMember(_) => Ok(()),
+    }
 }
 
 /// What carries the disk of `target` (Q-370), as the check of a pool's
@@ -253,15 +337,22 @@ pub fn external(
     atomos_hardware::transport::external(&disk, &disk)
 }
 
-/// Each of `targets` laid out, every one held to what it must hold before
-/// any is written: each pool `declared` on exactly as many disks as it
-/// declares, the machine waiting for every one (Q-370), and each disk large
-/// enough (Q-070) -- the UKI and `beside` it on its ESP, `system` in slot A.
+/// Each of `targets` laid out by its role, every one held to what it must
+/// hold before any is written: the boot set of as many disks as `declared`
+/// says ([`boot_given`]); each pool `declared` on exactly as many disks as
+/// it declares, the machine waiting for every one (Q-370); each pool's
+/// members of one size, its smallest room rounded down to a gibibyte, less
+/// one ([`atomos_hardware::roles::member`], roadmap M19.31), at least the
+/// least the pool's member is; and each disk large enough for what its role
+/// lays on it (Q-070) -- on a disk of the boot set the UKI and `beside` it
+/// on its ESP, `system` in slot A.
 ///
 /// # Errors
 ///
-/// A pool given another number of disks than it declares, a pool the image
-/// does not declare, or a disk too small, said by its path and serial.
+/// A boot set or a pool given another number of disks than the image
+/// declares, a pool the image does not declare, a pool whose smallest disk
+/// leaves its member less than its least, or a disk too small, said by its
+/// path and its roles.
 pub fn laid_out<'a>(
     declared: &Declared,
     (uki, beside): (&'a [u8], &'a [atomos_fat::write::File<'a>]),
@@ -269,57 +360,109 @@ pub fn laid_out<'a>(
     targets: &[Target],
     hostname: &str,
 ) -> Result<Vec<atomos_image::disk::Layout<'a>>, Error> {
-    let given: Vec<&str> = targets.iter().map(|target| target.pool.as_str()).collect();
+    boot_given(
+        declared,
+        targets.iter().filter(|target| target.role.boot()).count(),
+    )?;
+    let given: Vec<&str> = targets
+        .iter()
+        .filter_map(|target| target.role.member())
+        .map(|member| member.pool.as_str())
+        .collect();
     pools_given(declared, &given)?;
+    let mut sizes: BTreeMap<&str, u64> = BTreeMap::new();
+    for pool in &declared.pools {
+        let rooms: Vec<(u64, &Target)> = targets
+            .iter()
+            .filter(|target| {
+                target
+                    .role
+                    .member()
+                    .is_some_and(|member| member.pool == pool.name)
+            })
+            .map(|target| {
+                (
+                    atomos_image::disk::room(target.bytes, target.role.boot(), target.sector),
+                    target,
+                )
+            })
+            .collect();
+        let size =
+            atomos_hardware::roles::member(rooms.iter().map(|(room, _)| *room)).unwrap_or_default();
+        if size < pool.least
+            && let Some((room, smallest)) = rooms.iter().min_by_key(|(room, _)| *room)
+        {
+            return Err(Error::new(format!(
+                "{} ({smallest}) leaves {} for the pool's member, and every member of a pool is its \
+                 smallest disk's room rounded down to a gibibyte, less one (roadmap M19.31): \
+                 {}, where the pool needs {} -- name a larger disk, and nothing has been \
+                 written",
+                smallest.path.display(),
+                Stored(*room).written(&Notation::ENGLISH),
+                Stored(size).written(&Notation::ENGLISH),
+                Stored(pool.least).written(&Notation::ENGLISH)
+            )));
+        }
+        sizes.insert(pool.name.as_str(), size);
+    }
     targets
         .iter()
         .map(|target| {
-            let said = || {
-                format!(
-                    "{} ({}, of the pool {})",
-                    target.path.display(),
-                    target.serial,
-                    target.pool
+            let member = target.role.member().map(|member| {
+                crate::layout::member_partition(
+                    &member.pool,
+                    member.number,
+                    sizes.get(member.pool.as_str()).copied().unwrap_or_default(),
+                    member.partition,
                 )
-            };
-            let pool = declared.pool(&target.pool).ok_or_else(|| {
-                Error::new(format!(
-                    "{}: the configuration declares no pool called {}",
-                    said(),
-                    target.pool
-                ))
-            })?;
+            });
             crate::layout::installed_disk(
-                pool,
-                (uki, beside),
-                system,
-                (target.member, target.partition),
+                target.role.boot().then_some((uki, beside, system)),
+                member,
                 (target.bytes, target.sector),
                 (hostname, &target.serial),
             )
-            .said_with(said)
+            .said_with(|| format!("{} ({target})", target.path.display()))
         })
         .collect()
 }
 
-/// The pools given disks, `given` the pool of each disk given, held to
-/// those `declared`: some disk given -- an installation is its disks, each
-/// a pool's -- every pool given one the image declares, and each declared
-/// given exactly as many disks as it declares, the machine waiting for
-/// every one (Q-370). As the settings are read for an installation, the
-/// medium's writer's too ([`crate::installation::settings_read`]), and as
-/// [`laid_out`] holds the targets.
+/// The boot set given `given` disks, held to the one `declared`: exactly
+/// as many as its level, each carrying the boot region (Q-508). As the
+/// settings are read for an installation, the medium's writer's too
+/// ([`crate::installation::settings_read`]), and as [`laid_out`] holds the
+/// targets.
 ///
 /// # Errors
 ///
-/// No disk given, a pool the image does not declare, or one given another
-/// number of disks than it declares.
-pub fn pools_given(declared: &Declared, given: &[&str]) -> Result<(), Error> {
-    if given.is_empty() {
-        return Err(Error::new(
-            "the settings put no pool on a disk: an installation is its disks, each a pool's",
-        ));
+/// Another number of disks than the boot set's.
+pub fn boot_given(declared: &Declared, given: usize) -> Result<(), Error> {
+    let level = declared.boot;
+    if u32::try_from(given).ok() == Some(level.disks()) {
+        return Ok(());
     }
+    Err(Error::new(format!(
+        "the settings name {given} disk(s) in boot, and the image's boot set is {} disk(s), {}: \
+         name each disk that carries the boot region by its serial in boot -- a disk of a pool \
+         among them, where it is to carry the region before its member",
+        level.disks(),
+        level.said()
+    )))
+}
+
+/// The pools given disks, `given` the pool of each disk given that carries
+/// a member, held to those `declared`: every pool given one the image
+/// declares, and each declared given exactly as many disks as it declares,
+/// the machine waiting for every one (Q-370). As the settings are read for
+/// an installation, the medium's writer's too
+/// ([`crate::installation::settings_read`]), and as [`laid_out`] holds the
+/// targets.
+///
+/// # Errors
+///
+/// A pool the image does not declare, or one given another number of disks
+/// than it declares.
+pub fn pools_given(declared: &Declared, given: &[&str]) -> Result<(), Error> {
     if let Some(undeclared) = given.iter().find(|name| declared.pool(name).is_none()) {
         return Err(Error::new(format!(
             "the settings give disks to the pool {undeclared}, and the configuration declares \
@@ -342,12 +485,14 @@ pub fn pools_given(declared: &Declared, given: &[&str]) -> Result<(), Error> {
 }
 
 /// Every disk read back (§7) through `written`, what each of `targets` was
-/// written through, never its name: the UKI its ESP holds, where the
-/// firmware looks, the one built.
+/// written through, never its name: on a disk of the boot set the UKI its
+/// ESP holds, where the firmware looks, the one built; on a disk that
+/// carries a member alone, its table holding that member.
 ///
 /// # Errors
 ///
-/// A disk that does not read, or whose ESP holds another UKI.
+/// A disk that does not read, whose ESP holds another UKI, or whose table
+/// holds other than its member.
 pub fn read_back(
     targets: &[Target],
     written: Vec<std::fs::File>,
@@ -365,17 +510,42 @@ pub fn read_back(
             let length =
                 std::io::Seek::seek(&mut &file, std::io::SeekFrom::End(0)).said_with(back)?;
             std::io::Seek::rewind(&mut &file).said_with(back)?;
-            let read =
-                atomos_image::read::from_reader(&file, length, &target.path).said_with(back)?;
-            if read.uki != uki {
-                return Err(Error::new(format!(
-                    "{} does not start what was built: its ESP holds another UKI",
-                    target.path.display()
-                )));
+            match &target.role {
+                Role::Boot | Role::BootAndMember(_) => {
+                    let read = atomos_image::read::from_reader(&file, length, &target.path)
+                        .said_with(back)?;
+                    if read.uki != uki {
+                        return Err(Error::new(format!(
+                            "{} does not start what was built: its ESP holds another UKI",
+                            target.path.display()
+                        )));
+                    }
+                }
+                Role::Member(member) => member_back(&file, target, member).said_with(back)?,
             }
         }
         Ok::<_, Error>(())
     })
+}
+
+/// The disk of `target` that carries `member` alone read back through
+/// `file`: its table, as every common tool writes one, holding the member's
+/// partition and nothing else, by its name and the GUID drawn for it.
+///
+/// # Errors
+///
+/// A table that cannot be read, or one that holds anything else.
+fn member_back(file: &std::fs::File, target: &Target, member: &Member) -> Result<(), Error> {
+    let mut front = vec![0; atomos_boot_disk::gpt::front_bytes(target.sector)];
+    std::io::Read::read_exact(&mut &*file, &mut front).said("its partition table")?;
+    let table = atomos_boot_disk::gpt::read(&front, target.sector).said("its partition table")?;
+    let name = atomos_image::disk::member(&member.pool, member.number);
+    match table.held().as_slice() {
+        [held] if held.name == name && held.guid == member.partition => Ok(()),
+        _ => Err(Error::new(format!(
+            "its table holds other than the one partition {name} that was written"
+        ))),
+    }
 }
 
 /// Where an installation lays each disk out before it writes it, and what
@@ -489,7 +659,7 @@ pub fn machine_id() -> Result<String, Error> {
     Ok(format!("{}\n", atomos_uuid::MachineId::new(random)))
 }
 
-/// The files every disk's ESP holds beside the UKI (Q-130, Q-370): the
+/// The files the ESP of every boot disk holds beside the UKI (Q-130, Q-370): the
 /// machine's ID `id`, the copy of its settings `settings`, and the list of
 /// its pools' members `listed`.
 #[must_use]
@@ -580,8 +750,9 @@ pub struct Written {
 }
 
 /// The boot entries an installation onto disks of atomos's own writes into
-/// this machine's firmware (decision 0102): for each disk of `layouts`, one
-/// that names the systemd-boot at its ESP's fallback path and hands it no
+/// this machine's firmware (decision 0102): for each disk of `layouts` of
+/// the boot set -- the only ones with an ESP -- one that names the systemd-boot at its ESP's
+/// fallback path and hands it no
 /// load options -- where the firmware's own entry for a disk may hand what
 /// it starts data of its own -- first in the boot order, in the order the
 /// disks are given; only where every disk is a device fixed in this machine
@@ -621,16 +792,21 @@ pub fn entries_first(
     let efivars = boot_entry::BootEntries::of(variables);
     let mut options = Vec::new();
     let mut named = Vec::new();
+    // Only the boot set's disks start: a disk that carries a member alone has
+    // no ESP.
     for (layout, target) in layouts.iter().zip(targets) {
-        let (first, sectors) = atomos_image::disk::place(&layout.data, layout.sector).esp;
+        let Some(boot) = &layout.boot else {
+            continue;
+        };
+        let (first, sectors) = atomos_image::disk::Region::at(layout.sector).esp;
         let (disk, how) = device_path::confirmed(&efivars, devices, target.numbers);
         options.push((
             LoadOption::atomos(
                 &disk,
-                HardDrive::of_a_gpt(1, layout.esp, first, sectors),
+                HardDrive::of_a_gpt(1, boot.esp, first, sectors),
                 FALLBACK,
             ),
-            layout.esp,
+            boot.esp,
         ));
         named.push(how);
     }
@@ -683,8 +859,13 @@ pub fn installed(
                 target.serial
             ),
         };
+        let roles = match &target.role {
+            Role::Boot => "Boot disk".to_owned(),
+            Role::BootAndMember(member) => format!("Boot disk, pool {}", member.pool),
+            Role::Member(member) => format!("Pool {}", member.pool),
+        };
         summary.row([
-            &format!("Pool {}", target.pool),
+            &roles,
             &format!(
                 "{} ({serial}), {}",
                 target.path.display(),

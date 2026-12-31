@@ -5,7 +5,7 @@ exit: 0
 │ Name          router                                                                             │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  365                                                                                │
+│ Expectations  366                                                                                │
 │ Build steps   32                                                                                 │
 │ Secrets       1 named; no vault at ./atomos.project.vault                                        │
 │ Vault         opened with its passphrase, typed at the console at every boot                     │
@@ -45,7 +45,8 @@ exit: 0
 │ persistence  none: a stateless image          `target: installation` declares no pool, so        │
 │                                               nothing written while it runs outlives a boot, and │
 │                                               atomos Setup creates none when it installs the     │
-│                                               machine (Q-370 as amended)                         │
+│                                               machine (Q-370 as amended), but lays out the disks │
+│                                               of its boot set all the same                       │
 │ state        in memory, lost at every boot:   no pool is declared to keep it on, so the machine  │
 │              Kea's leases, the threat feeds'  loses every lease Kea handed out, so that it may   │
 │              zones and lists and what the     hand an address a client still holds to another:   │
@@ -73,6 +74,9 @@ exit: 0
 │                                               off or restarting is not made up -- a machine off  │
 │                                               at a timer's moment, or started again more often   │
 │                                               than its period, never runs it                     │
+│ boot set     2 disks, mirrored boot: the      it is atomos's standard where `boot.disks` is not  │
+│              machine starts with 1 of them    written (Q-508, decision 0100)                     │
+│              lost                                                                                │
 │ journal      in memory, at most 64 MiB, 90    no pool is declared, so it is lost at every boot;  │
 │              days                             the journal is security evidence, and the          │
 │                                               project's `retention.security_evidence` says 90    │
