@@ -23,23 +23,25 @@
 //! descriptor cannot be had then is refused alone, and said -- not the
 //! bus, as `dbus-broker`'s CVE-2026-16730 ended it.
 //!
-//! **The bus never reads past its limit, and no user stops another's
+//! **The bus never reads past its limit, and no unit stops another's
 //! reads.** The bus keeps a reserve of descriptors for itself
 //! ([`crate::broker::RESERVED_DESCRIPTORS`]) and shares the rest out among
-//! its users, each user that holds a connection keeping a reserve of its
-//! own: a connection is accepted only where what is charged to the users
-//! leaves room for its socket and pidfd and, for its user's first, its
-//! user's reserve; and read only where what waits in it admits as many
-//! descriptors as one read may bring, and its user's reserve or its user's
-//! share of the rest does too ([`Broker::admits_read`]) -- a connection
-//! that may not be read waits, its bytes in the kernel's buffer, and is not
-//! waited on for them; whatever another user does, every user's connection
-//! that holds its descriptors waiting is read. So the kernel never drops
-//! what a sender passes for want of room (decision 0240, amended 2026-12-26
-//! and 2026-12-28). A connection refused as it is accepted -- its user
-//! holds as many connections as one user may, or the room holds no reserve
-//! for it, or the bus has no descriptor left for its process --, is told to
-//! the supervisor, naming its user, and closed ([`Unadmitted`]).
+//! its users, each place that holds a connection -- a unit, or a
+//! connection of no unit -- keeping a reserve of its own: a connection is
+//! accepted only where its socket, pidfd and reserve stay within its
+//! user's share and what is charged to the users leaves room for them; and
+//! read only where what waits in it admits as many descriptors as one read
+//! may bring, and its place's reserve or its part of the rest does too
+//! ([`Broker::admits_read`]) -- a connection that may not be read waits,
+//! its bytes in the kernel's buffer, and is not waited on for them;
+//! whatever another unit does, every place's connection that holds its
+//! descriptors waiting is read. So the kernel never drops what a sender
+//! passes for want of room (decision 0240, amended 2026-12-26, 2026-12-28
+//! and 2026-12-29). A connection refused as it is accepted -- its user
+//! holds as many connections as one user may, its user's share holds no
+//! reserve for it, or the room does not, or the bus has no descriptor
+//! left for its process --, is told to the supervisor, naming its user,
+//! and closed ([`Unadmitted`]).
 //!
 //! **A connection's end before what others sent after it, in one
 //! round.** A connection that hung up is read to its end -- what it sent

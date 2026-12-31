@@ -7,7 +7,9 @@ controller, identity at connect and the broker's confinement built,
 "The program and its launcher" below; amended 2026-12-26: a person's
 bus starts its names, the session half of B5, "A person's bus starts its
 names" below; amended 2026-12-26: the policy compiled from the machine's
-files and judged at every message, "The policy" below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
+files and judged at every message, "The policy" below; amended
+2026-12-29: the broker's descriptors, "The descriptors a broker may hold"
+below). · **Paragraphs:** §3, §5, §14 · **Amends:** [decision
 0150](0150-atomos-dbus.md) · [measurement
 0162](../measurements/0162-the-broker-s-in-place-body-check.md) · Q-590 ·
 **Amended by:**
@@ -397,7 +399,8 @@ app's profile and the names bound to units (part 3) are still M22.37's.
   (an address space of 16 GiB, files grown as its unit lets them --
   its journal is the one file it can write, and a journal its unit makes
   a file never ends the bus --, the descriptors its unit gives it up to
-  65 536, no bound of processor time a bus reaches, no
+  2^20 (amended 2026-12-29; until then 65 536), no bound of processor
+  time a bus reaches, no
   dump, and `SIGKILL` when the launcher's starting thread ends), every
   capability dropped -- its three sets and, where it may, its bounding
   set (0139's layer 2, amended in by this block's review, finding 1) --,
@@ -782,6 +785,27 @@ amendment of the same day says what replaces its `Ownership`.
   the sender's policy only once the name is owned, so a denied sender
   starts the service (the coordinator, 2026-12-27: a sender the policy
   denies must not start a unit).
+
+## The descriptors a broker may hold (amended 2026-12-29, block busunitshare)
+
+A broker takes the descriptors its unit gives it up to **2^20,
+1 048 576**, the kernel's own default bound of a process's
+(`fs.nr_open`), where it took up to 65 536 (`program::DESCRIPTORS`; the
+coordinator's ruling 1, 2026-12-29). Each place that holds a connection --
+a unit, or a connection of no unit -- keeps a reserve of 506 for its
+reads, and a user's places are admitted within its share (decision 0240,
+amended 2026-12-29, "No unit stops another's reads"). A desktop's session
+bus held 90 places and its system bus 82 (measurement 0171, addendum
+2026-12-29): at 65 536 a lone person's share would have held 64 places of
+one connection each, at 2^20 it holds 1 031. The buses' units give the
+broker `LimitNOFILE=1048576` (block 07-busimages1, which writes them);
+systemd's own hard default, 524 288, would hold 515.
+
+**What it costs:** a descriptor costs the broker its table's slot, 8 bytes,
+as it is used -- at most 8 MiB --, and a descriptor passed is a reference
+to its sender's file, not a copy; the broker waits on its sockets alone,
+which the connection caps bound. What its users may make it hold is
+bounded by decision 0240's ledger as before, not by this number.
 
 ## The alternatives
 

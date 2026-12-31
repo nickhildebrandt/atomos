@@ -364,3 +364,114 @@ done
 - **A reading, not a peak:** `dbus-daemon` keeps no peak of connections
   per user. The figures are of a desktop at work, and of a login's start
   no more than what it then holds; the caps' room over them is why.
+
+## Addendum 2026-12-29: the places each bus holds
+
+Block busunitshare gives each place that holds a connection -- a unit, or
+a connection of no unit, a place of its own (`broker/principal.rs`) -- a
+reserve of descriptors for its reads, as each user had one before
+(decision 0240, amended 2026-12-29, "No unit stops another's reads"). A
+connection is admitted within its user's share of what the users share
+(`principal::share`, among the users holding connections and one to
+come). What a desktop's buses hold in places was read on 2026-12-29, on
+the same workstation, its desktop session up and in use, read-only: each
+bus's own list of its connections (`busctl --json=short list`) gave each
+connection's process; the process's `/proc/<pid>/status` its user, and
+its `/proc/<pid>/cgroup` its place by `atomos-peer`'s rule
+(`Group::system`): a unit where the group is the unit's own -- slices from
+the root, then the unit, nothing below --, else a place of its own. A
+connection whose process was gone when it was read -- `busctl`'s own --
+is left out. The program, run with `python3 -I` at 13:35:
+
+```python
+import collections, json, os, subprocess
+def group(pid):
+    try:
+        with open(f"/proc/{pid}/cgroup") as f:
+            line = [l for l in f.read().splitlines() if l.startswith("0::")][0]
+        with open(f"/proc/{pid}/status") as f:
+            uid = int([l for l in f.read().splitlines() if l.startswith("Uid:")][0].split()[1])
+    except (OSError, IndexError):
+        return None
+    return uid, [c for c in line[3:].split("/") if c]
+def place(comps, conn):
+    slices = 0
+    for c in comps:
+        if c.endswith(".slice"): slices += 1
+        else: break
+    return ("unit", comps[-1]) if slices + 1 == len(comps) else ("alone", conn)
+person = os.getuid()
+for bus in ["--system", "--user"]:
+    rows = json.loads(subprocess.run(["timeout", "10", "busctl", bus, "list", "--json=short"],
+                      capture_output=True, text=True).stdout)
+    places = collections.defaultdict(set); manager = set(); conns = 0
+    per = collections.Counter()
+    for row in rows:
+        if not row["name"].startswith(":") or row["pid"] is None:
+            continue
+        read = group(row["pid"])
+        if read is None:
+            continue  # its process gone before its group was read: busctl's own
+        uid, comps = read
+        conns += 1
+        per[uid] += 1
+        places[uid].add(place(comps, row["name"]))
+        if uid == person and any(c.startswith("user@") for c in comps):
+            at = [j for j, c in enumerate(comps) if c.startswith("user@")][0]
+            rest = [c for c in comps[at + 1:] if not c.endswith(".slice")]
+            manager.add(rest[0] if rest else "(manager)")
+    every = [p for each in places.values() for p in each]
+    print(bus, "connections", conns, "places", len(every),
+          "units", sum(k == "unit" for k, _ in every), "alone", sum(k == "alone" for k, _ in every),
+          "person", len(places[person]), "manager-units", len(manager))
+    others = [506 * len(s) + 2 * per[u] for u, s in places.items() if u != person]
+    for limit in (1 << 16, 1 << 20):
+        shared = limit - 258
+        share = (shared - sum(others)) // (len(others) + 2)
+        print(f"  2^{limit.bit_length() - 1}: others take {sum(others)} among {len(others)} users;"
+              f" the person's share {share}, {share // 508} places of one connection each")
+```
+
+It printed:
+
+```
+--system connections 85 places 82 units 24 alone 58 person 59 manager-units 40
+  2^16: others take 11688 among 6 users; the person's share 6698, 13 places of one connection each
+  2^20: others take 11688 among 6 users; the person's share 129578, 255 places of one connection each
+--user connections 91 places 90 units 1 alone 89 person 90 manager-units 48
+  2^16: others take 0 among 0 users; the person's share 32639, 64 places of one connection each
+  2^20: others take 0 among 0 users; the person's share 524159, 1031 places of one connection each
+```
+
+Two readings before it, at 12:18 and 12:21 by a first form of the
+program, counted the same places, 82 and 81 on the system bus and 90 on
+the session bus.
+
+| Bus | Connections | Places | Units | Of no unit | The person's places | Units of the person's manager holding them |
+|---|---:|---:|---:|---:|---:|---:|
+| system | 85 | 82 | 24 | 58 | 59 | 40 |
+| session | 91 | 90 | 1 | 89 | 90 | 48 |
+
+- **Nearly every connection of the person's is a place of its own:** the
+  desktop's programs run under the person's manager, in groups below
+  `user@<uid>.service`, which is no unit's own group of the system's
+  manager. The one unit of the person's is the login's scope. The system's
+  services are units, one place each or two.
+- **Were each unit of the person's manager one place,** the person would
+  hold 40 on the system bus and 48 on the session bus.
+- **Against the room, by the rule that admits a place:** a place's reserve,
+  506 (`CONNECTION_DESCRIPTORS`), and its connection's two take 508, and a
+  user's places and connections take at most its share: of what the users
+  share, what the other users' take leaves, among the users holding
+  connections and one to come.
+  - With the broker's 65 536 descriptors (65 278 shared), the session bus's
+    lone person would hold 64 places, below the 90 measured, and the
+    system bus's person, beside six users of 11 688, 13 against 59: a
+    desktop's programs would be refused.
+  - With 2^20 (1 048 318 shared; decision 0228, amended 2026-12-29), the
+    session bus's person holds 1 031 places, 11.5 times the 90; the system
+    bus's 255, 4.3 times the 59 -- where the person's cap of 256
+    connections on a system bus (4.2 times the 61 of the addendum before)
+    binds as soon as the share does.
+- **A reading, not a peak,** as the addendum before: each program the
+  person opens adds a place on each bus it connects to.

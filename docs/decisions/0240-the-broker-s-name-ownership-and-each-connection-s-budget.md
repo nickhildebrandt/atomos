@@ -9,6 +9,7 @@ review of M0.129: built, a detail of the implementation); before: proposed · **
 M22.37 (B3), M22.38 (B4) · Q-590 · **Amended by:** block
 busquotas (2026-12-26, M22.38's remainder: "Accounting per principal"
 below) · block busreadshare (2026-12-28: "No user stops another's reads"
+below) · block busunitshare (2026-12-29: "No unit stops another's reads"
 below)
 
 ## Context
@@ -444,7 +445,8 @@ would have left the socket test below unable to tell a sixth descriptor of
 the bus's own from none.)
 
 The users share the rest of the descriptors the broker's process may hold
--- its unit's `LimitNOFILE=`, at most 65 536 (decision 0228). The broker
+-- its unit's `LimitNOFILE=`, at most 65 536 (decision 0228; amended
+2026-12-29: 2^20). The broker
 is made with that limit (`Broker::new` takes it, so that no bus counts
 against a limit other than its process's); a bus served inside another
 process, a test's or the testkit's, is told that process's own soft limit
@@ -571,7 +573,9 @@ shares 65 278 among its users: 128 users of one connection each
 user new to the bus beyond that is refused as it is accepted, with its
 journal line; the users that hold connections keep theirs. A desktop's
 system bus held six users (measurement 0171's addendum): 21 times, the
-room the other budgets have. A session bus is one user's.
+room the other budgets have. A session bus is one user's. (Amended
+2026-12-29: a reserve each place's, a place within its user's share, on a
+broker of 2^20 descriptors -- "No unit stops another's reads" below.)
 
 **Why not the others:**
 
@@ -605,6 +609,77 @@ a frame costs its outbox nothing more, its counts kept in one record
 of it, and of those whose doing the asker's user holds -- for each
 receiver of a frame that carries descriptors, and for a read only where
 another connection of its user is the holder.
+
+### No unit stops another's reads (amended 2026-12-29, block busunitshare)
+
+**The property, one level down.** Whatever a unit does, as sender or as
+receiver, every other unit -- of its own user or another's -- can always
+have one more message with its descriptors read: any of its connections
+where none of them holds descriptors waiting, and its holder. A
+connection of no unit is a place of its own, as `broker/principal.rs`
+makes it, and so is a connection whose unit is not yet settled. The form
+before held it between users alone: one app became its user's holder by
+sending a message's descriptors and never the rest, its other
+connections filled its user's own part of the pool with messages they
+never finished, and every other app of that person -- every app on a
+person's bus, and every app's connection on the system bus -- then waited
+unread until it left (the review of block busreadshare, finding 2; the
+coordinator's ruling 2 (b), 2026-12-28).
+
+**The reserve per place,** in the one ledger (`broker/ledger.rs`): each
+place that holds a connection keeps a reserve of `CONNECTION_DESCRIPTORS`,
+506, for its own holder -- the first of its connections to take
+descriptors while it has none, until nothing waits in it or it leaves.
+So what a holder that never finishes holds stalls its own place alone,
+and a holder needs no patience of its own. **Why not a patience for a
+holder** (`Limits::stall`'s kind): it ends the holder, but the unit's
+other connections, which filled its user's part of the pool with
+messages they never finish, stay, and the pool stays filled; ending
+those too would take a patience for every batch waiting, and the other
+units would still be read only once it ran out -- a delay, not
+"always". Every share of a pool shrinks below one read as its members
+grow ("Why not the others" above), so nothing but a reserve of each
+place's own holds the property.
+
+**The pool shared over the levels,** by the one walk the outboxes use
+(`outbox::Level::share`, `principal::share` and `divided`): among the
+users holding of it, then within a user among its places, then evenly
+among a place's connections, and within a connection's part by whose
+doing it is, its sender's user, its own user among them -- each level
+asked. What is charged is charged to a connection's principal: a frame's
+descriptors to its receiving connection, what waits in a connection not
+its place's holder, a pidfd lent and a message waiting for a start to the
+connection that asked.
+
+**A connection is accepted as a place of its own:** its unit is settled
+only after its authentication, and a read before then may bring
+descriptors. It takes its socket, its pidfd and its reserve, and is
+admitted only where its user's sockets, pidfds and reserves with them stay
+within its user's share of what the users share -- `dbus-broker`'s rule,
+among the users holding connections and one to come -- and where what is
+charged leaves room for them (the coordinator's ruling 2, 2026-12-29: so
+that no user takes every reserve, as first come would let one user's 128
+connections of no unit take a bus of 65 536 descriptors). Beyond its
+user's share it is refused with its journal line naming the user, what
+its places take, its share and what the connection would add
+(`Unadmitted::Share`); beyond the room, as before (`Unadmitted::
+Descriptors`). The journal says a user's refusals for one bound -- its
+share, the room, or its cap of connections: every refusal at accept --
+once a window of 30 s, the journal's own window of a line: its first
+whole, and the count of the rest, with the bound, once the window is over
+(`program::REFUSALS_WINDOW`). Settled as of a unit
+that holds a reserve already, a connection lets its own go; what waited
+in it is its unit's holder's, or the pool's where another holds it.
+
+**How many places it holds.** The broker may hold 2^20 descriptors
+(decision 0228, amended 2026-12-29), its users share 1 048 318: a lone
+user's places of one connection each, 1 031 (1 048 318 / 2 / 508); as
+many users of one place each. A desktop's session bus held 90 places, its
+lone person's share 11.5 times that; its system bus 82, the person's 59
+of them, whose share beside the six other users is 255 places, 4.3 times
+-- where the person's cap of 256 connections binds as soon (measurement
+0171, addendum 2026-12-29). At 2^16 the session bus's person would have
+held 64 places and the system bus's 13: a desktop's programs refused.
 
 ### Each bus's longest message
 
@@ -687,25 +762,19 @@ budget uses too):
   quota. (Amended 2026-12-28: built for descriptors, "No user stops
   another's reads"; a user's bytes, rules, names and pending replies
   summed across its connections stay.)
-- **The property between units, not users alone.** A user's other
-  connections, while its holder holds descriptors waiting, are read
-  within its part of the pool; where that is spent, they wait until
-  nothing waits in the holder -- even for messages that carry none, as a
-  read may bring descriptors. So one unit of a user can stop the user's
-  other units from being read: it becomes the holder by sending a
-  message's descriptors and never the rest, and its other connections
-  fill the user's own part with messages they never finish. On a person's
-  bus, every app is that person's, and so is every app's connection on
-  the system bus -- the defect this section mends, one level down, while
-  the outboxes already share by unit ("Shares by user, then unit, then
-  connection"). Carried by block busunitshare: the reserve and the pool
-  carried down
-  to the unit, as `outbox::Shares` walks the three levels, one reserve
-  per unit holding a connection. A holder that never finishes then
-  stalls its own unit alone, and needs no patience of its own. It lands
-  before the broker serves any bus: 07-busimages1 waits for it (the
-  coordinator, 2026-12-28, ruling 2 (b), on the review of block
-  busreadshare, finding 2).
+- **The property between units, not users alone** (amended 2026-12-29:
+  built, "No unit stops another's reads" above). One unit of a user could
+  stop the user's other units from being read: it became the holder by
+  sending a message's descriptors and never the rest, and its other
+  connections filled the user's own part with messages they never
+  finished. Each place now keeps its own reserve, and the pool is shared
+  by user, place, connection and whose doing. What stays: a place's
+  connections other than its holder are read within their part of the
+  pool alone, so a unit's own holder that never finishes stalls the
+  unit's other connections -- the unit's own business, as the order it
+  sends in is; and a person's apps on the person's own manager are each
+  connection a place of its own until their identity names their unit
+  (M22.37's third part), so each such connection costs a reserve.
 - **One person as many users.** A user is a uid. A person whose account
   maps a subordinate range -- decision 0298's environments,
   `systemd-nsresourced` on request -- connects as many uids, each a user
@@ -815,6 +884,37 @@ budget uses too):
     never exceeds what is charged, and every user's holder -- or any
     connection of a user where nothing waits in its connections -- is
     read (amended 2026-12-28);
+  - `broker/ledger.rs` (amended 2026-12-29): a place admitted within its
+    user's share and the room, each at its last descriptor, a connection
+    settled as of a unit that holds a reserve letting its own go; the room
+    bounding what a user's share admits; a holder that never finishes
+    stalling its own place alone while the user's other unit and its
+    connection of no unit are read; the pool shared by user, place,
+    connection and whose doing, each at its last descriptor; a connection
+    moving to its unit, what waited in it its unit's holder's or the
+    pool's; 1 031 places of a lone user and as many users on a bus of
+    2^20; and the model extended to units -- random users, connections
+    settled as of one of three units or none, reads, frames and departures
+    -- that a connection is admitted exactly where its user's share and
+    the room hold it, and every place's holder, or any connection of a
+    place where nothing waits, is read;
+  - the broker's unit tests (amended 2026-12-29): an app that never
+    finishes stalls its own unit, and its user's other app and its
+    program of no unit are read, a message of theirs whose descriptors
+    came in one read read whole; a unit flooding another unit of its own
+    user held to the receiving connection's part and its sibling's, each
+    at its last descriptor, the flooded unit read within its reserve; a
+    connection refused for its user's share and for the room, each at its
+    last descriptor, naming its user; descriptors taken before a
+    connection is judged charged, once it is judged as of a unit whose
+    holder holds its reserve, to its part of the pool; `program.rs`'s
+    window of refusals,
+    each user's and each bound's, its first said whole and the rest's
+    count once it is over;
+    `tests/program.rs`: the share the lowered `RLIMIT_NOFILE` gives
+    filled to its last descriptor, the refusal said once in its window,
+    the user's other unit answered while the holder holds; the fuzz target asserting that every
+    connection of a place where nothing waits is read;
   - the broker's unit tests: a user's cap at n - 1, n and n + 1
     connections while another user connects; the two attacks by name
     (amended 2026-12-28) -- a flooding sender, whose connections hold a
@@ -849,7 +949,11 @@ budget uses too):
     and another hung up are let go, a sibling read again, and two more
     admitted and filled again, and with the share held whole the
     launcher's message of 253 descriptors is read whole -- one descriptor
-    of the bus's own more than its five would have the kernel cut it;
+    of the bus's own more than its five would have the kernel cut it
+    (amended 2026-12-29: a lone user's share is half of what the users
+    share, so the test fills its share and no longer comes to the
+    kernel's limit; what the bus holds never passing what it may is held
+    by the ledger's model test and the fuzz target, below);
   - the fuzz target `drive_dbus_broker`: its four connections act for
     users and units of their own, a hang-up chooses the next one's, a user
     may hold two connections and a third is refused for exactly that, a

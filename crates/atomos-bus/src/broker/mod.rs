@@ -63,7 +63,7 @@ use activation::{Activations, Waiting};
 use ledger::{Held, Ledger};
 use outbox::{Charge, Cost, Frame, Progress};
 use peer::{Arrived, Peer, State};
-use principal::Principal;
+use principal::{Place, Principal};
 
 pub use activation::{PATIENCE as ACTIVATION_PATIENCE, QUEUED as ACTIVATION_QUEUED};
 pub use budget::{LONGEST_MATCH_RULE, Limits, Usage};
@@ -221,12 +221,14 @@ impl Broker {
     /// # Errors
     ///
     /// [`Unadmitted`] where its user holds as many connections as one user
-    /// may ([`Limits::connections`]), or what is charged to the bus's users
-    /// ([`Broker::descriptors_charged`]) leaves no room for what it takes
-    /// -- its socket and its process's pidfd -- and, where it is its user's
-    /// first, for its user's reserve of [`CONNECTION_DESCRIPTORS`]: no
-    /// connection is accepted that could not be read. It is refused alone,
-    /// as it was accepted, and the bus goes on. Its socket is to be closed.
+    /// may ([`Limits::connections`]), or where what it takes -- its socket,
+    /// its process's pidfd and its reserve of [`CONNECTION_DESCRIPTORS`], a
+    /// place of its own until its unit is settled -- passes its user's
+    /// share of what the users share ([`Unadmitted::Share`]: no user takes
+    /// every reserve), or the room what is charged to the bus's users
+    /// leaves ([`Broker::descriptors_charged`]): no connection is accepted
+    /// that could not be read. It is refused alone, as it was accepted, and
+    /// the bus goes on. Its socket is to be closed.
     pub fn connect(&mut self, credentials: Credentials) -> Result<PeerId, Unadmitted> {
         let user = credentials.uid;
         let connections = self.ledger.connections(user);
@@ -234,10 +236,19 @@ impl Broker {
             return Err(Unadmitted::Connections { user, connections });
         }
         let taken = 1 + usize::from(credentials.pidfd.is_some());
-        if !self.ledger.admits_connection(user, taken) {
+        if !self.ledger.within_share(user, taken) {
+            return Err(Unadmitted::Share {
+                user,
+                places: self.ledger.places(user),
+                held: self.ledger.reserved_of(user),
+                needed: Ledger::joining(taken),
+                share: self.ledger.share_of(user),
+            });
+        }
+        if !self.ledger.admits_connection(taken) {
             return Err(Unadmitted::Descriptors {
                 user,
-                needed: self.ledger.joining(user, taken),
+                needed: Ledger::joining(taken),
                 charged: self.ledger.charged(),
                 shared: self.ledger.capacity(),
             });
@@ -245,7 +256,14 @@ impl Broker {
         let id = PeerId(self.next);
         self.next += 1;
         let server = Server::new(self.options.guid, credentials.uid, true);
-        let own = self.ledger.joined(user, taken);
+        let own = self.ledger.joined(
+            &Principal {
+                user,
+                place: Place::Alone(id),
+                connection: id,
+            },
+            taken,
+        );
         self.peers
             .insert(id, Peer::new(id.unique_name(), credentials, server, own));
         Ok(id)
@@ -260,9 +278,10 @@ impl Broker {
     }
 
     /// The descriptors charged to the bus's users (decision 0240's ledger):
-    /// every connection's socket and pidfd, every user's reserve, and every
-    /// user's part of what they share beyond those -- never more than they
-    /// share ([`Broker::descriptors_shared`]).
+    /// every connection's socket and pidfd, the reserve of every place that
+    /// holds a connection -- a unit, or a connection of no unit --, and
+    /// every user's part of what they share beyond those -- never more than
+    /// they share ([`Broker::descriptors_shared`]).
     #[must_use]
     pub fn descriptors_charged(&self) -> usize {
         self.ledger.charged()
@@ -276,28 +295,39 @@ impl Broker {
     }
 
     /// The descriptors charged to `user` (decision 0240's ledger): its
-    /// connections' sockets and pidfds, its reserve while it holds a connection, and its
-    /// part of what the users share beyond those -- what waits in its
-    /// connections but the holder, what is queued for them and what its
-    /// messages hold that wait for a name's start.
+    /// connections' sockets and pidfds, the reserve of each of its places
+    /// that holds a connection, and its part of what the users share beyond
+    /// those -- what waits in its connections but each place's holder, what
+    /// is queued for them and what its messages hold that wait for a name's
+    /// start.
     #[must_use]
     pub fn descriptors_of(&self, user: u32) -> usize {
         self.ledger.of(user)
     }
 
+    /// The descriptors that came from `peer` that no message took yet,
+    /// held in its place's reserve where it is its place's holder, else in
+    /// its part of what the users share; `None` for a connection that is
+    /// gone.
+    #[must_use]
+    pub fn descriptors_waiting(&self, peer: PeerId) -> Option<usize> {
+        self.peers.get(&peer).map(Peer::waiting_fds)
+    }
+
     /// Whether `peer` may be read: what waits in it admits one read more
-    /// within [`CONNECTION_DESCRIPTORS`], and its user's reserve does --
-    /// where it is the connection of its user that holds descriptors
-    /// waiting, or none does -- or its user's part of what the users share
-    /// (decision 0240's ledger). So whatever another user does, as sender
-    /// or as receiver, a connection of every user is always read, and the bus
-    /// never reads past its limit, where the kernel drops the descriptors a
-    /// sender passes. `false` for a connection that is gone.
+    /// within [`CONNECTION_DESCRIPTORS`], and its place's reserve does --
+    /// where it is the connection of its place, its unit or itself, that
+    /// holds descriptors waiting, or none does -- or its part of what the
+    /// users share (decision 0240's ledger). So whatever another unit does,
+    /// of its own user or another's, as sender or as receiver, a connection
+    /// of every place is always read, and the bus never reads past its
+    /// limit, where the kernel drops the descriptors a sender passes.
+    /// `false` for a connection that is gone.
     #[must_use]
     pub fn admits_read(&self, peer: PeerId) -> bool {
         self.peers.get(&peer).is_some_and(|connection| {
             self.ledger
-                .admits_read(connection.credentials.uid, peer, connection.waiting_fds())
+                .admits_read(&connection.principal(peer), connection.waiting_fds())
         })
     }
 
@@ -315,7 +345,13 @@ impl Broker {
         };
         match verdict {
             Ok(identity) => {
+                let before = connection.principal(peer);
                 connection.identified(identity);
+                let after = connection.principal(peer);
+                self.ledger.identified(&before, &after.place);
+                if connection.waiting_fds() > 0 {
+                    connection.count_waiting(self.ledger.waiting(&after));
+                }
                 if let Err(violation) = self.handle(peer, &[], Vec::new()) {
                     self.end(peer, Ending::Violation(violation));
                 }
@@ -520,14 +556,14 @@ impl Broker {
         let Some(connection) = self.peers.get_mut(&peer) else {
             return Ok(());
         };
-        let user = connection.credentials.uid;
+        let principal = connection.principal(peer);
         if !fds.is_empty() {
-            connection.count_waiting(self.ledger.waiting(user, peer));
+            connection.count_waiting(self.ledger.waiting(&principal));
         }
         connection.take(bytes, fds)?;
         let handled = self.messages(peer);
         let waiting = self.peers.get(&peer).map_or(0, Peer::waiting_fds);
-        self.ledger.settled(user, peer, waiting);
+        self.ledger.settled(&principal, waiting);
         handled
     }
 
@@ -645,7 +681,7 @@ impl Broker {
             return;
         };
         self.activations.gone(peer);
-        self.ledger.left(connection.credentials.uid, peer);
+        self.ledger.left(&connection.principal(peer));
         if !matches!(connection.state, State::Registered) {
             return;
         }
@@ -1081,10 +1117,14 @@ impl Broker {
         sender: Option<u32>,
     ) -> Option<Lack> {
         let receiver = self.peers.get(&peer)?;
-        let user = receiver.credentials.uid;
+        let principal = receiver.principal(peer);
         if !receiver.outbox.takes(cost, charge, &self.options.limits) {
             Some(Lack::Outbox)
-        } else if cost.fds() > 0 && !self.ledger.admits(user, sender.unwrap_or(user), cost.fds()) {
+        } else if cost.fds() > 0
+            && !self
+                .ledger
+                .admits(&principal, sender.unwrap_or(principal.user), cost.fds())
+        {
             Some(Lack::Descriptors)
         } else {
             None
@@ -1097,8 +1137,8 @@ impl Broker {
     fn lends(&self, peer: PeerId, count: usize) -> bool {
         count == 0
             || self.peers.get(&peer).is_some_and(|caller| {
-                let user = caller.credentials.uid;
-                self.ledger.admits(user, user, count)
+                let principal = caller.principal(peer);
+                self.ledger.admits(&principal, principal.user, count)
             })
     }
 
@@ -1110,9 +1150,9 @@ impl Broker {
         match (frame.fd_count(), self.peers.get(&peer)) {
             (0, _) | (_, None) => frame,
             (count, Some(receiver)) => {
-                let user = receiver.credentials.uid;
-                let actor = frame.sender().unwrap_or(user);
-                let counts = self.ledger.charge(user, actor);
+                let principal = receiver.principal(peer);
+                let actor = frame.sender().unwrap_or(principal.user);
+                let counts = self.ledger.charge(&principal, actor);
                 frame.charged(Held::new(count, counts))
             }
         }
@@ -1127,7 +1167,7 @@ impl Broker {
     }
 
     /// `frame` queued for `peer`, charged to `charge`, where its outbox
-    /// has room for it, and its user's part of what the users share for
+    /// has room for it, and its part of what the users share for
     /// its descriptors ([`Broker::lacks`]): whether it is. A frame of a
     /// sender's or a reply that has none is the poster's to deal with; the
     /// bus's own message that has no room in the outbox ends `peer` --
@@ -1281,13 +1321,13 @@ impl Broker {
     fn await_activation(&mut self, sender: &Principal, name: &str, message: Message, cost: Cost) {
         let peer = sender.connection;
         let count = message.fds().len();
-        if count > 0 && !self.ledger.admits(sender.user, sender.user, count) {
+        if count > 0 && !self.ledger.admits(sender, sender.user, count) {
             self.watched(&message, &Charge::Sender(sender.clone()));
             self.refuse(peer, &message, DESCRIPTORS_WAITING.0, DESCRIPTORS_WAITING.1);
             return;
         }
         let held = (count > 0).then(|| {
-            let mut counts = self.ledger.charge(sender.user, sender.user);
+            let mut counts = self.ledger.charge(sender, sender.user);
             counts.extend(self.ledger.counted());
             Held::new(count, counts)
         });

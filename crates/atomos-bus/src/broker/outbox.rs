@@ -290,25 +290,31 @@ impl Measure for usize {
 }
 
 /// What a level of the principals' holdings holds: its total, and each
-/// member's own.
+/// member's own -- a plain measure kept by hand, as an outbox's senders'
+/// ([`Shares`]), or a count kept as descriptors are taken and let go of,
+/// as the bus's descriptors' pool ([`super::ledger`]): one walk of the
+/// one rule for both ([`Level::share`]).
 #[derive(Debug)]
-struct Level<K, M, C> {
-    total: C,
-    members: BTreeMap<K, M>,
+pub(super) struct Level<K, M, T> {
+    /// What the level holds, all told.
+    pub(super) total: T,
+    /// Each member's own.
+    pub(super) members: BTreeMap<K, M>,
 }
 
-impl<K, M, C: Default> Default for Level<K, M, C> {
+impl<K, M, T: Default> Default for Level<K, M, T> {
     fn default() -> Self {
         Self {
-            total: C::default(),
+            total: T::default(),
             members: BTreeMap::new(),
         }
     }
 }
 
-/// What a member of a level holds in all: a connection's own, or the
-/// total of a level below.
-trait Holding<C> {
+/// What a member of a level holds in all, measured in `C`: a
+/// connection's own, the total of a level below, or a count of
+/// descriptors.
+pub(super) trait Holding<C> {
     /// Its total.
     fn held(&self) -> C;
 }
@@ -319,22 +325,61 @@ impl<C: Measure> Holding<C> for C {
     }
 }
 
-impl<K, M, C: Measure> Holding<C> for Level<K, M, C> {
-    fn held(&self) -> C {
-        self.total
+impl Holding<usize> for super::ledger::Count {
+    fn held(&self) -> usize {
+        self.get()
     }
 }
 
-impl<K: Ord, M: Holding<C>, C: Measure> Level<K, M, C> {
+impl<K, M, T: Holding<C>, C> Holding<C> for Level<K, M, T> {
+    fn held(&self) -> C {
+        self.total.held()
+    }
+}
+
+impl<K: Ord, M, T> Level<K, M, T> {
     /// The most `key`'s member may hold once its claim is added, of this
     /// level's `room` -- divided `evenly` among a place's connections, else
-    /// shared with room for one to come; and its own member, where it holds
-    /// anything.
-    fn share(&self, key: &K, room: C, evenly: bool) -> (C, Option<&M>) {
+    /// shared with room for one to come; and its own member, where it has
+    /// one. The members are those holding anything, the asker counted in:
+    /// a member whose count fell to nothing holds no share -- the bus's
+    /// pool's counts fall as frames are taken, outside its ledger, and
+    /// stay until its next charge on their way lets them go; an outbox's
+    /// senders are let go of as they fall to nothing. One pass over the
+    /// level's members: at most a user's places, for a connection that is
+    /// not its place's holder ([`super::ledger::Ledger::admits_read`]).
+    pub(super) fn share<C: Measure>(&self, key: &K, room: C, evenly: bool) -> (C, Option<&M>)
+    where
+        M: Holding<C>,
+        T: Holding<C>,
+    {
         let member = self.members.get(key);
-        let held = member.map_or_else(C::default, Holding::held);
-        let members = self.members.len() + usize::from(member.is_none());
-        (room.part(self.total.minus(held), members, evenly), member)
+        let held = member.map_or_else(C::default, Holding::<C>::held);
+        let others = self
+            .members
+            .iter()
+            .filter(|(each, member)| *each != key && !Holding::<C>::held(*member).none())
+            .count();
+        let total = Holding::<C>::held(&self.total);
+        (room.part(total.minus(held), others + 1, evenly), member)
+    }
+
+    /// [`Level::share`] of `level`, where there is one; where there is
+    /// none, nothing is held there, and `key`'s member is its only one.
+    pub(super) fn share_in<'a, C: Measure>(
+        level: Option<&'a Self>,
+        key: &K,
+        room: C,
+        evenly: bool,
+    ) -> (C, Option<&'a M>)
+    where
+        M: Holding<C>,
+        T: Holding<C>,
+    {
+        level.map_or_else(
+            || (room.part(C::default(), 1, evenly), None),
+            |level| level.share(key, room, evenly),
+        )
     }
 }
 
