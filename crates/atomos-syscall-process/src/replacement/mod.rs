@@ -484,8 +484,10 @@ impl Replacement {
             Permissions::Exactly(_) => 0o600,
             Permissions::Masked(mode) => mode,
         };
-        let (file, staging) = staged_in(&directory, kernel, (made, prefix))?;
         let sync_named = (kernel.file_system)(directory.as_fd())? == MSDOS_SUPER_MAGIC;
+        // The last call that may fail: a name of its own it makes is held
+        // at once by what removes it (REQ-FILE-4).
+        let (file, staging) = staged_in(&directory, kernel, (made, prefix))?;
         Ok(Self {
             directory,
             name: name.to_owned(),
