@@ -330,7 +330,7 @@ impl Loaded {
     /// `<its name>-console.service` that holds no terminal as its own input.
     fn held_for_it(&self) -> bool {
         let holder = self.name().replace(".service", "-console.service");
-        self.unit.listed("BindsTo").contains(&holder)
+        self.unit.dependencies("BindsTo").contains(&holder)
             && !self
                 .service
                 .last("StandardInput")
@@ -1192,7 +1192,7 @@ fn lines_of(path: &str, contents: &str, section: &str, read: Read) -> Vec<Line> 
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     //! The directories the managers read, against the one list of them;
     //! where systemd puts a unit in a mount namespace of its own.
 
@@ -1207,7 +1207,7 @@ mod tests {
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    pub(super) fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+    pub(crate) fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
         image
             .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
             .expect("a unit's path");

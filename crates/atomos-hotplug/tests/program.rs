@@ -21,7 +21,7 @@ use atomos_hotplug::service::{USB_NAME, USB_STATE};
 use atomos_journal::message::hotplug::{
     KERNEL_RELEASE_UNKNOWN, LOGIND_LOST, LOGIND_SIGNALS_LOST, LOGIND_UNREACHABLE,
     MODULE_TABLES_UNFORMED, PRESENCE_LATCH_NOT_KEPT, PRESENCE_LATCH_UNREADABLE,
-    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD,
+    SLEEP_DELAY_REFUSED, USB_ANNOUNCEMENTS_UNHEARD, USB_GATES_OPENED, USB_HELD, USB_OWN_FILES_HELD,
     USB_RUNTIME_DIRECTORY_UNUSABLE, USB_STATE_SEEN,
 };
 use atomos_journal::message::journal::COMMAND_LINE_REFUSED;
@@ -932,13 +932,34 @@ fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
         "{journal:?}"
     );
     assert_eq!(journal.entries[0].priority, Priority::Error);
+    // On a seat, logind waits for its delay lock on the way to sleep: its
+    // own program and libraries are held first (decision 0400).
     let mut journal = Recording::default();
     let seated = invoked(&["serve", "--seat", "seat0"]);
     assert_eq!(
         program::started(&seated, &root, refused, released(), None, &mut journal),
         1
     );
-    assert_eq!(journal.said(), [USB_ANNOUNCEMENTS_UNHEARD.name]);
+    let said = journal.said();
+    assert_eq!(
+        said.last(),
+        Some(&USB_ANNOUNCEMENTS_UNHEARD.name),
+        "{journal:?}"
+    );
+    let held = journal
+        .entries
+        .iter()
+        .find(|entry| entry.message.map(|message| message.name) == Some(USB_OWN_FILES_HELD.name))
+        .unwrap_or_else(|| panic!("its own files held: {journal:?}"));
+    assert_eq!(held.priority, Priority::Info);
+    assert!(
+        held.text.starts_with("holds its own ")
+            && held
+                .text
+                .ends_with("B, in memory while logind waits for it"),
+        "{}",
+        held.text
+    );
     let systemd = machine.directory.path().join("notify");
     let socket = std::os::unix::net::UnixDatagram::bind(&systemd).expect("systemd's socket");
     let (wake, told) = UnixStream::pair().expect("a pair");

@@ -60,6 +60,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
+use atomos_config::schema::Target;
 use atomos_test_world::refusal::{AUDIT_SECCOMP, Record};
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -872,6 +873,7 @@ fn a_developer_s_workflows_hit_no_wall_and_each_breaker_is_refused_by_its_own_wa
             ..its_hardware(&at, network)
         },
         &[],
+        Target::Vm,
     );
     // Who may write through /proc/<pid>/mem is the image's: its tracer
     // alone, under the scope its desktop session decides, each claimed.

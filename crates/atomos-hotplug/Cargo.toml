@@ -39,6 +39,12 @@ atomos-namespace = { workspace = true }
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
 atomos-output = { workspace = true }
+# The memory its own files hold, written for a person by the one writer
+# of a quantity (CONTRIBUTING §5d, "A quantity for a person").
+atomos-quantity-notation = { workspace = true }
+# Its own program and libraries held in memory where it takes logind's
+# delay lock, as the way to sleep's files are held (decision 0400).
+atomos-resident-interface = { workspace = true }
 # The kernel: its announcements' netlink socket and the poll the service
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }
