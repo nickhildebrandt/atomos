@@ -1828,7 +1828,7 @@ entered by the block that adds it.
 | M9.41 | - | in force | REQ-CONFIG-641, REQ-FLEET-312 |
 | M9.42 | - | in force | REQ-CLI-246, REQ-FLEET-313 |
 | M9.43 | - | in force | REQ-CONFIG-390, REQ-FLEET-314, REQ-IDENTITY-295, REQ-VAULT-184 |
-| M9.44 | - | in force | REQ-BACKUP-160, REQ-FLEET-104, REQ-FLEET-315, REQ-IDENTITY-106 |
+| M9.44 | - | in force | REQ-BACKUP-160, REQ-FLEET-104, REQ-FLEET-315 |
 | M9.45 | - | in force | REQ-FLEET-316, REQ-SIGN-118, REQ-SIGN-150 |
 | M9.46 | - | in force | REQ-FLEET-317, REQ-TEST-610 |
 | M9.47 | amended 2026-12-20 | in force | REQ-UPDATE-124, REQ-UPDATE-161, REQ-UPDATE-162, REQ-UPDATE-163 |
@@ -2253,6 +2253,7 @@ entered by the block that adds it.
 | M18.47 | amended 2026-12-22 | in force | REQ-IDENTITY-128, REQ-IDENTITY-129, REQ-NET-655 |
 | M18.49 | amended 2026-12-25 | in force | REQ-IDENTITY-15, REQ-IDENTITY-208, REQ-IDENTITY-271, REQ-SIGN-178, REQ-VAULT-323 |
 | M18.55 | - | in force | REQ-IMAGE-363 |
+| M18.64 | - | in force | REQ-IDENTITY-106 |
 | M19.1 | amended 2026-12-23 | in force | REQ-SIGN-37 |
 | M19.2 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-3, REQ-BUILD-92, REQ-BUILD-162, REQ-BUILD-322, REQ-BUILD-576, REQ-SIGN-33, REQ-SIGN-37, REQ-STORAGE-152, REQ-STORAGE-153, REQ-STORAGE-154 |
 | M19.3 | amended 2026-12-23 | in force in part; superseded in part by [0300](../decisions/0300-the-exit-from-debian.md) | REQ-BUILD-164, REQ-BUILD-165, REQ-RELEASE-55, REQ-RELEASE-56, REQ-RELEASE-57, REQ-STORAGE-46, REQ-STORAGE-155 |

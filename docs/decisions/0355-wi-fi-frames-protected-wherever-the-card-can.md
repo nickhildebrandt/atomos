@@ -47,6 +47,11 @@ configuration asks them:
   password -- a hotspot's, shown to every guest -- still cannot stand up a
   twin of the network.
 
+  *Dated 2026-12-30 (the coordinator, D-20261230-1716):* this holds for
+  the first join until 47-wifiengine item 4 (roadmap M21.12): the client
+  keeps no proven level per network yet, so a twin that does not announce
+  SAE-PK is joined later by plain SAE.
+
 Read in the source of Debian trixie's `wpa` (`2:2.10-24+deb13u2`, the
 `wpa_supplicant` atomos runs, decision 0243) on 2026-12-24:
 

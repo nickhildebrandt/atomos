@@ -16147,14 +16147,19 @@ It follows that:
   written down on the journal module's page.
 - **Logging is never off, and the levels are sensible**: what a service says
   at its default level is what somebody needs the morning after; nothing
-  debugs by default.
+  debugs by default. *One exception, dated 2026-12-31* (D-20261229-2312-3,
+  [decision 0445](docs/decisions/0445-one-privacy-concept-every-kind-of-data-about-a-person-declared-once.md)
+  §4): an operator may switch atomos's own security logging off only with
+  an acknowledgement, and the switching off is itself recorded (roadmap
+  M7.118); until that is built, nothing switches it off.
 - **Every configuration atomos writes leaves logging on**, at a level somebody
   can read the morning after. None turns it off, and none makes debugging
   output a default.
 - **Where the journal is kept and for how long is decided once**, by the
   [`journal`](docs/modules/journal.md) module: on the first pool, or in memory
   at most 64 MiB, for as long as the project's `retention:` keeps its class,
-  security evidence (decision 0160).
+  security evidence (decision 0160); a person's own file (`SplitMode=uid`)
+  personal detail once roadmap M7.117 lands (decision 0445 §3).
 - **Who logs where is written down**, program by program, on the journal
   module's page, and checked on a booted machine. A module that adds a program
   adds its row.
@@ -16282,6 +16287,20 @@ checks that installing something leaves no log file; and
 `journal:read_by_whom` asks a booted machine whose journal is kept on a pool
 that a person reads their own lines and neither another person's nor the
 system's, and an administrator all of them.
+
+**Every store of data about a person names its `DataKind`** (C-PRIVACY-1,
+[decision
+0445](docs/decisions/0445-one-privacy-concept-every-kind-of-data-about-a-person-declared-once.md)
+§2): the kind's declaration in `atomos_config::schema::retention` is the one
+place its purpose, places, readers, period and erasure are said. A keeper
+ages and erases through `Periods::kept` with its kind; a journal message
+with a field that names a person, a metric family that carries persons, a
+column of the data dictionary or a member of the API marked as personal
+data names its kind; and every writable place of a built image names its
+kinds or "no personal data". Nothing else says them again: the person's
+interface, the generated documents and the checks read the declaration.
+**Enforcement:** the conformance rule C-PRIVACY-1 and the check over a built
+image, both roadmap M7.117's; until they land, held by review.
 
 ## §12e Every service is cut to atomos
 
