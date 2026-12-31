@@ -1407,3 +1407,48 @@ fn a_decryption_is_held_to_its_document_s_budget() {
     }
     assert_eq!((refused, whole), ([true; 2], [true; 2]));
 }
+
+/// Verifies: REQ-PDF-9, REQ-PDF-220. Technique: boundary value analysis
+/// (one trailer and many, each naming an encryption dictionary cut short,
+/// so that every one is weighed, against the same trailers naming a direct
+/// string of the same length, which reads no header). Oracle:
+/// specification of the requirements: whether a number has a header is
+/// read of the whole file once a decision, at the document's work, so the
+/// work it adds is the file's headers whatever the count of trailers.
+#[test]
+fn a_decision_reads_the_file_s_headers_once_however_many_trailers() {
+    const FILLERS: u32 = 256;
+    let work = |trailers: usize, encrypt: &str| {
+        let mut writer = Writer::new("1.7");
+        one_page(&mut writer);
+        writer.object(
+            8,
+            "<< /Filter /Standard /V 2 /R 3 /Length 128 /P -4 /O <00112233",
+        );
+        for number in 10..10 + FILLERS {
+            writer.object(number, "<< /Producer (beside) >>");
+        }
+        let trailer = format!("trailer\n<< /Root 1 0 R /Encrypt {encrypt} >>\n");
+        for _ in 0..trailers {
+            writer.raw(trailer.as_bytes());
+        }
+        let budget = Budget::new(BudgetLimits {
+            bytes: 1 << 30,
+            work: u64::MAX,
+        });
+        let read = Document::read_unlocked(
+            writer.finish(),
+            Context::new(budget.clone(), Limits::DEFAULT),
+            Unlock::Password(&secret("user")),
+        );
+        assert_eq!(read.err(), Some(Error::Encrypted(SecurityHandler::Other)));
+        budget.drawn(Resource::Work)
+    };
+    let headers =
+        |trailers: usize| i128::from(work(trailers, "8 0 R")) - i128::from(work(trailers, "(8 R)"));
+    let once = headers(1);
+    assert!(once >= i128::from(FILLERS), "{once}");
+    // A read of the headers per trailer would add theirs 63 times over.
+    let many = headers(64);
+    assert!((many - once).abs() < i128::from(FILLERS), "{once} {many}");
+}
