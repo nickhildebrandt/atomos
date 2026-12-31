@@ -86,6 +86,7 @@ use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 use crate::common::microseconds;
+use crate::without_settings::{OUTSTANDING, never_said_outstanding};
 use journal::{
     JournalEntry, Removal, a_run_without_its_verdict_keeps_nothing, entries_read_by_root,
     kept_on_the_stream, said_its_verdict,
@@ -265,7 +266,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
             tail(&said)
         );
     }
-    crate::never_said_outstanding(&said);
+    never_said_outstanding(&said);
     eprintln!(
         "the time service's lines on the console:\n{}",
         the_time_service_s(&said)
@@ -1594,7 +1595,7 @@ fn saved_and_moved(
             "time:synchronised_target",
         ],
     );
-    crate::never_said_outstanding(&said);
+    never_said_outstanding(&said);
     // The time saved by the service itself, once the clock was set: a
     // time between the first start and now, in the world's time.
     let written_by = Instant::now() + SAVED_WITHIN.duration();
@@ -1977,7 +1978,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     let first = atomos_update::floor::day(atomos_image::floor::Floor {
         count: installed_count(&installed),
     });
-    let unraised = format!("{}{first}, not yet raised to ", crate::OUTSTANDING);
+    let unraised = format!("{OUTSTANDING}{first}, not yet raised to ");
     // The minimum's check judges at once -- a version of a day after the
     // minimum's -- and the raise waits five minutes for the clock.
     let said = plain(&machine.waiting_for(
@@ -1990,7 +1991,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
         .find(|line| line.contains(&unraised))
         .unwrap_or_else(|| panic!("{unraised} unsaid:\n{}", tail(&said)));
     let version = line
-        .split(crate::OUTSTANDING)
+        .split(OUTSTANDING)
         .next()
         .and_then(|before| before.rsplit(' ').next())
         .unwrap_or_else(|| panic!("no version said: {line}"));
@@ -2040,11 +2041,11 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
         .rfind(RAISE_RAN)
         .unwrap_or_else(|| panic!("the raise's journal holds no run:\n{journal}"));
     assert!(
-        journal.contains(crate::OUTSTANDING),
+        journal.contains(OUTSTANDING),
         "said outstanding before the clock came:\n{journal}"
     );
     assert!(
-        !journal[ran..].contains(crate::OUTSTANDING),
+        !journal[ran..].contains(OUTSTANDING),
         "said outstanding after the minimum was raised:\n{journal}"
     );
     drop(machine);
@@ -2489,7 +2490,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
             "time:synchronised_target",
         ],
     );
-    crate::never_said_outstanding(&said);
+    never_said_outstanding(&said);
 }
 
 #[test]
@@ -2544,7 +2545,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
             "time:synchronised_target",
         ],
     );
-    crate::never_said_outstanding(&said);
+    never_said_outstanding(&said);
 }
 
 // A version on trial and the networks it starts on (roadmap M9.98).
