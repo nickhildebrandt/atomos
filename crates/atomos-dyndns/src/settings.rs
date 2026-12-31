@@ -11,6 +11,8 @@
 
 use std::time::Duration;
 
+use atomos_interface_name::InterfaceName;
+
 /// Where the build writes it: the interface's, which the build names too.
 pub const FILE: &str = atomos_dyndns_interface::SETTINGS;
 
@@ -36,8 +38,8 @@ pub enum Keeping {
 /// Where the address comes from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Source {
-    /// The public network's interface.
-    Interface(String),
+    /// The public network's interface, its name read once.
+    Interface(InterfaceName),
     /// An HTTPS service, asked every so often.
     Asked {
         /// What to ask.
@@ -53,7 +55,7 @@ impl Source {
     #[must_use]
     pub fn named(&self) -> &str {
         match self {
-            Self::Interface(name) => name,
+            Self::Interface(name) => name.as_str(),
             Self::Asked { url, .. } => url,
         }
     }
@@ -125,6 +127,16 @@ pub enum Error {
         /// The line, counted from one.
         line: usize,
     },
+    /// An interface that is no interface's name.
+    #[error("{FILE}, line {line}: the interface {name:?}: {refused}")]
+    Interface {
+        /// The line, counted from one.
+        line: usize,
+        /// The name, as the line says it.
+        name: String,
+        /// Why the name is none.
+        refused: atomos_interface_name::Error,
+    },
 }
 
 /// The file, read.
@@ -152,8 +164,8 @@ pub fn read(input: &[u8]) -> Result<Settings, Error> {
             });
         }
     };
-    let source = match lines.optional("address_from")? {
-        Some(url) => {
+    let source =
+        if let Some(url) = lines.optional("address_from")? {
             let every = lines.one("every")?;
             let seconds = every
                 .value
@@ -163,9 +175,16 @@ pub fn read(input: &[u8]) -> Result<Settings, Error> {
                 url: url.value.to_owned(),
                 every: Duration::from_secs(seconds),
             }
-        }
-        None => Source::Interface(lines.one("interface")?.value.to_owned()),
-    };
+        } else {
+            let interface = lines.one("interface")?;
+            Source::Interface(InterfaceName::read(interface.value.as_bytes()).map_err(
+                |refused| Error::Interface {
+                    line: interface.line,
+                    name: interface.value.to_owned(),
+                    refused,
+                },
+            )?)
+        };
     let domain = lines.one("domain")?.value.to_owned();
     lines.end()?;
     Ok(Settings {
@@ -222,7 +241,7 @@ impl Settings {
                     .setting("every", &every.as_secs().to_string())?;
             }
             Source::Interface(name) => {
-                writer.setting("interface", name)?;
+                writer.setting("interface", name.as_str())?;
             }
         }
         Ok(writer.finish())
@@ -232,6 +251,8 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use atomos_interface_name::InterfaceName;
 
     use super::{Error, Keeping, Settings, Source, Unwritable, read};
 
@@ -261,7 +282,7 @@ mod tests {
                 server: "ns1.example.net:5353".to_owned(),
                 key_name: "office-update.example.net".to_owned(),
             },
-            source: Source::Interface("uplink".to_owned()),
+            source: Source::Interface(InterfaceName::new("uplink")),
         };
         let written = interface.written().expect("written");
         assert_eq!(
@@ -344,6 +365,29 @@ mod tests {
             Error::Every { line: 6 }.to_string(),
             format!("{}, line 6: every is a number of seconds", super::FILE)
         );
+        // An interface no card can be named, refused at its line by the one
+        // reader of a card's name, saying why.
+        let interface = "protocol dyndns2\nserver s\nusername u\ndomain d\ninterface wan/0\n";
+        assert_eq!(
+            read(interface.as_bytes()),
+            Err(Error::Interface {
+                line: 5,
+                name: "wan/0".to_owned(),
+                refused: atomos_interface_name::Error::Byte {
+                    byte: b'/',
+                    offset: 3
+                }
+            })
+        );
+        assert_eq!(
+            refused(interface),
+            format!(
+                "{}, line 5: the interface \"wan/0\": `/` at offset 3 is in no interface's name: \
+                 the kernel names a \
+                 directory of each interface after it, and a slash divides a path",
+                super::FILE
+            )
+        );
         let mut unwritable = behind_nat();
         unwritable.domain = "office.example.com\n".to_owned();
         assert!(matches!(unwritable.written(), Err(Unwritable::Line(_))));
@@ -386,7 +430,13 @@ mod tests {
             rfc2136 in proptest::bool::ANY,
             asked in proptest::option::of(0_u64..=86_400),
             values in proptest::array::uniform4("[^\\p{Cc} ]([^\\p{Cc}]{0,16}[^\\p{Cc} ])?"),
+            card in "[!-$&-.0-9;-~]{1,15}",
         ) {
+            // The interface a name the reader takes, as only such a name
+            // is an interface's setting: printable ASCII but the bytes no
+            // name has, a word or a number now and then refused.
+            let card = InterfaceName::read(card.as_bytes()).ok();
+            proptest::prop_assume!(card.is_some());
             let [domain, server, account, source] = values;
             let settings = Settings {
                 domain,
@@ -400,7 +450,7 @@ mod tests {
                         url: source,
                         every: Duration::from_secs(seconds),
                     },
-                    None => Source::Interface(source),
+                    None => Source::Interface(card.expect("a name, as assumed")),
                 },
             };
             let written = settings.written().expect("written");
@@ -420,7 +470,13 @@ mod tests {
             rfc2136 in proptest::bool::ANY,
             asked in proptest::option::of((0_u64..=600, proptest::sample::select(vec![0_u32, 1, 500_000_000]))),
             values in proptest::array::uniform4("[a-z \\t\\r\\n\\u{85}\\u{e9}]{0,4}"),
+            card in "[!-$&-.0-9;-~]{1,15}",
         ) {
+            // The interface a name the reader takes, as only such a name
+            // is an interface's setting: printable ASCII but the bytes no
+            // name has, a word or a number now and then refused.
+            let card = InterfaceName::read(card.as_bytes()).ok();
+            proptest::prop_assume!(card.is_some());
             let [domain, server, account, source] = values;
             let settings = Settings {
                 domain,
@@ -434,7 +490,7 @@ mod tests {
                         url: source,
                         every: Duration::new(seconds, nanoseconds),
                     },
-                    None => Source::Interface(source),
+                    None => Source::Interface(card.expect("a name, as assumed")),
                 },
             };
             let (protocol, server, account) = match &settings.keeping {

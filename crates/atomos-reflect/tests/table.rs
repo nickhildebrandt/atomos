@@ -18,10 +18,9 @@ mod common;
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
+use atomos_interface_name::InterfaceName;
 use atomos_json::{Value, json};
-use atomos_reflect::table::{
-    self, Error, LONGEST_NAME, Network, Pair, Port, Ports, Reach, Table, Transport,
-};
+use atomos_reflect::table::{self, Error, Network, Pair, Port, Ports, Reach, Table, Transport};
 use proptest::collection::{btree_set, vec};
 use proptest::prelude::*;
 
@@ -136,35 +135,44 @@ fn search_ports_of_ssdp_mdns_and_zero_are_refused() {
 #[test]
 fn network_names_no_interface_can_have_are_refused() {
     // Technique: boundary and partition (empty; the two dot names and three
-    // dots beside them; a slash, a colon, a space, a tab, a control byte,
-    // a non-ASCII letter; 15 bytes and 16). Oracle: the kernel's rules for
-    // an interface's name (`dev_valid_name`: not empty, not "." or "..",
-    // no '/', ':' or space, at most IFNAMSIZ less its NUL), and the module's
-    // stricter documented rule of visible ASCII alone.
-    let long_enough = "a".repeat(LONGEST_NAME);
-    let too_long = "a".repeat(LONGEST_NAME + 1);
+    // dots beside them; a slash, a colon, a percent sign, a space, a tab, a
+    // control byte, a non-ASCII letter; a word the kernel reserves; a
+    // number; 15 bytes and 16), each written into the writer's JSON, which
+    // no table can hold. Oracle: the one reader of a network card's name
+    // (atomos-interface-name), whose refusal the table's error carries.
+    let long_enough = "a".repeat(InterfaceName::LONGEST);
+    let too_long = "a".repeat(InterfaceName::LONGEST + 1);
     for name in [
         "",
         ".",
         "..",
         "a/b",
         "eth0:1",
+        "eth%d",
         "a b",
         "a\tb",
         "a\u{7f}",
         "\u{e9}th0",
+        "all",
+        "1234",
         too_long.as_str(),
     ] {
-        let mut table = unpaired();
-        table.networks[0].name = name.to_owned();
+        let mut written: Value =
+            atomos_json::from_str(&unpaired().json()).expect("the writer's JSON");
+        written["networks"][0]["name"] = json!(name);
+        let expected = InterfaceName::read(name.as_bytes()).expect_err("no interface's name");
         assert!(
-            matches!(refused(&table), Error::Name(said) if said == name),
+            matches!(
+                table::read(written.to_string().as_bytes()),
+                Err(Error::Name { name: said, refused: why }) if said == name && why == expected
+            ),
             "{name:?}"
         );
     }
     for name in ["...", "e", "eth0.10", "br-lan_2", long_enough.as_str()] {
         let mut table = unpaired();
-        table.networks[0].name = name.to_owned();
+        table.networks[0].name = InterfaceName::read(name.as_bytes())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(reread(&table).ok(), Some(table), "{name:?}");
     }
 }
@@ -411,7 +419,16 @@ fn every_refusal_names_what_it_refuses() {
     );
     for (error, names) in [
         (Error::SearchPort(1_900), &["1900"][..]),
-        (Error::Name("a/b".to_owned()), &["\"a/b\""]),
+        (
+            Error::Name {
+                name: "a/b".to_owned(),
+                refused: atomos_interface_name::Error::Byte {
+                    byte: b'/',
+                    offset: 1,
+                },
+            },
+            &["\"a/b\"", "offset 1"],
+        ),
         (Error::Twice(LAN.to_owned()), &[LAN]),
         (Error::Prefix(IOT.to_owned(), 31), &[IOT, "31"]),
         (Error::Undeclared("wan".to_owned()), &["wan"]),
@@ -472,7 +489,7 @@ fn holds_and_client_addresses_follow_the_prefix() {
         .filter(|last| narrow.is_client_address(Ipv4Addr::new(10, 0, 0, *last)))
         .collect();
     assert_eq!(clients, [2], "a /30 has two hosts, one the router's");
-    let everything = network("all", Ipv4Addr::new(10, 0, 0, 1), 0);
+    let everything = network("everything", Ipv4Addr::new(10, 0, 0, 1), 0);
     assert!(
         everything.holds(Ipv4Addr::new(203, 0, 113, 9)),
         "a /0 holds every address"
@@ -703,8 +720,8 @@ fn a_coherent_table() -> impl Strategy<Value = Table> {
                     })
                     .collect();
                 pairs.push(Pair {
-                    announcer: from.name.clone(),
-                    listener: to.name.clone(),
+                    announcer: from.name.to_string(),
+                    listener: to.name.to_string(),
                     reach,
                 });
             }

@@ -30,6 +30,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_interface_name::InterfaceName;
 use atomos_intrusion_detection::Moment;
 use atomos_intrusion_detection::decode::Transport;
 use atomos_intrusion_detection::engine::{Engine, Limits};
@@ -299,8 +300,9 @@ fn whole(version: Version, port: u16, identification: u16, payload: &[u8]) -> Ve
 /// A packet socket on `card` that sends what it is handed, as a sender on
 /// the wire would.
 fn sender(card: &str) -> OwnedFd {
+    let card = InterfaceName::read(card.as_bytes()).expect("a card's name");
     let probe = net::socket(net::AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-    let index = name_to_index(&probe, card).expect("a card");
+    let index = name_to_index(&probe, &card).expect("a card");
     let nothing = Filter::new(&[Instruction::reject()]).expect("a filter");
     net::packet_socket(
         SocketType::RAW,

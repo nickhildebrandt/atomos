@@ -90,6 +90,7 @@ fn the_runner_goes_on_only_over_a_loopback_that_is_up() {
 /// what it reads back.
 #[test]
 fn only_a_loopback_is_raised_and_only_a_flag_read_back_is_raised() {
+    use atomos_interface_name::InterfaceName;
     use atomos_syscall::net::{AddressFamily, SocketType};
     use atomos_syscall_process::netdevice::InterfaceFlags;
 
@@ -104,7 +105,8 @@ fn only_a_loopback_is_raised_and_only_a_flag_read_back_is_raised() {
     let socket = atomos_syscall::net::socket(AddressFamily::INET, SocketType::DGRAM, None)
         .expect("a socket of this test's network");
     let flags =
-        atomos_syscall_process::netdevice::interface_flags(&socket, "lo").expect("its flags");
+        atomos_syscall_process::netdevice::interface_flags(&socket, &InterfaceName::LOOPBACK)
+            .expect("its flags");
     assert!(flags.contains(up), "{flags:?}");
     assert_eq!(raise(&socket), Ok(flags));
 }

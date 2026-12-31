@@ -4,13 +4,13 @@
 //! settings, which the build wrote into `/etc/atomos/overlap` -- the ways
 //! out a lease numbers and every prefix each tunnel of the project carries.
 //! Any text is read or refused at a line; what is read names at least one
-//! way out and one prefix carried, each once, each name one an interface
-//! can have and each prefix its network's, and written back it reads as
-//! itself.
+//! way out and one prefix carried, each once, each name one the one reader
+//! of a network card's name reads as itself and each prefix its network's,
+//! and written back it reads as itself.
 //!
 //! Checksums: none.
 
-use atomos_node::isolation::settings::interface_name;
+use atomos_interface_name::InterfaceName;
 use atomos_node::overlap::settings::Settings;
 
 /// One run: the bytes as text, read as the settings.
@@ -20,11 +20,14 @@ fn exercise(data: &[u8]) {
         Ok(settings) => {
             assert!(!settings.ways.is_empty() && !settings.carried.is_empty());
             for (at, way) in settings.ways.iter().enumerate() {
-                assert!(interface_name(way));
+                assert_eq!(InterfaceName::read(way.as_bytes()).as_ref(), Ok(way));
                 assert!(!settings.ways[..at].contains(way));
             }
             for (at, carried) in settings.carried.iter().enumerate() {
-                assert!(interface_name(&carried.0));
+                assert_eq!(
+                    InterfaceName::read(carried.0.as_bytes()).as_ref(),
+                    Ok(&carried.0)
+                );
                 assert_eq!(carried.1, carried.1.network());
                 assert!(!settings.carried[..at].contains(carried));
             }

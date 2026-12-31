@@ -23,6 +23,7 @@ use atomos_dns::message::{
     TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_interface_name::InterfaceName;
 use atomos_mdns::link::{Datagram, Link, Nonconforming, Way, conforming};
 use atomos_reflect::mdns::{
     self, DATAGRAM, Ignored, LEGACY_TTL, LEGACY_WINDOW, LONGEST, MOST_ADDRESSES, MOST_LEGACY,
@@ -49,7 +50,8 @@ fn tcp(number: u16) -> Port {
 
 fn network(name: &str, third: u8) -> Network {
     Network {
-        name: name.to_owned(),
+        name: InterfaceName::read(name.as_bytes())
+            .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
         address: Ipv4Addr::new(10, 0, third, 1),
         prefix: 24,
         routers: Vec::new(),
@@ -952,7 +954,7 @@ fn what_is_not_a_client_s_multicast_dns_is_ignored() {
     let mut table = printers_and_office();
     let partner = Ipv4Addr::new(10, 0, 2, 2);
     table.networks[0].routers = vec![partner];
-    assert_eq!(table.networks[0].name, "printers");
+    assert_eq!(table.networks[0].name.as_str(), "printers");
     assert_eq!(
         heard(
             &mut Reflector::new(table, PORT),

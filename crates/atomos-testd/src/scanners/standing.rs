@@ -18,6 +18,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use atomos_escl_simulator::{Device, Log, Scanner};
+use atomos_interface_name::InterfaceName;
 use atomos_json::{Value, json};
 use atomos_mdns::browse::{MULTICAST, PORT as MDNS};
 use atomos_syscall::net::sockopt::{
@@ -224,10 +225,14 @@ fn stood_up(index: usize, scanner: Named) -> Result<(Scanner, JoinHandle<()>), S
 ///
 /// # Errors
 ///
-/// What the kernel said where it could not be made so.
+/// A name no card can have, or what the kernel said where it could not
+/// be made so.
 fn joined(card: &str, first: Ipv4Addr) -> Result<(UdpSocket, u32), String> {
+    // A name no card can have is said as the kernel's refusal of a card
+    // that is not there is: the card, and why.
+    let name = InterfaceName::read(card.as_bytes()).map_err(failed(card))?;
     let heard = mdns_socket(Ipv4Addr::UNSPECIFIED)?;
-    let index = name_to_index(&heard, card).map_err(failed(card))?;
+    let index = name_to_index(&heard, &name).map_err(failed(card))?;
     heard
         .join_multicast_v4(&super::group_v4()?, &first)
         .map_err(failed(format!("the group on {card}")))?;
@@ -357,7 +362,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::super::responder::{self, Advertised, SERVICE};
-    use super::{LONGEST, PORT, Voices, answering};
+    use super::{LONGEST, PORT, Voices, answering, joined};
 
     // Requirement: serve-scanners ends as one program, every thread it
     // started waited for: an answer the responder holds back for its delay
@@ -417,5 +422,15 @@ mod tests {
         assert_eq!(answer.id, 0x1234, "the query's");
         assert_eq!(answer.answers.len(), 1, "a pointer to itself");
         assert_eq!(Arc::strong_count(&voice), held, "no thread holds it");
+    }
+
+    // Requirement: a card's name no card can have is said as a card that
+    // is not there is, the card first, before a socket is asked of the
+    // kernel. Technique: error guessing -- a slash in the name. Oracle:
+    // specification -- the name read's own refusal, after the card.
+    #[test]
+    fn a_card_no_card_can_be_is_refused_naming_it() {
+        let why = joined("wan/0", Ipv4Addr::LOCALHOST).expect_err("no name");
+        assert!(why.starts_with("wan/0: `/` at offset 3 "), "{why}");
     }
 }

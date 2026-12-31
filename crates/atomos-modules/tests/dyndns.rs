@@ -349,3 +349,30 @@ fn a_step_the_planner_does_not_write_is_refused_with_its_reason() {
         )
     );
 }
+
+/// Verifies: a public network whose name is no interface's -- `all`, which
+/// the kernel reserves for every interface's settings -- is refused by
+/// name, never written for the program to read. Technique: error guessing
+/// on the network's name. Oracle: the one reader of a network card's name,
+/// as the program reads its settings.
+#[test]
+fn a_public_network_whose_name_is_no_interface_s_is_refused_by_name() {
+    use atomos_modulekit::module::Legacy as _;
+
+    let mut config = common::assembled_case(KEYED);
+    for network in &mut config.networks {
+        if network.name.value == "uplink" {
+            network.name.value = "all".to_owned();
+        }
+    }
+    let refused = atomos_modules::dyndns::Dyndns
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect_err("refused");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains(
+            "\"all\", the network the address is kept for, is no interface's name: `all`"
+        ),
+        "{said}"
+    );
+}

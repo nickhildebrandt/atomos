@@ -33,6 +33,7 @@ use atomos_cryptography::base64;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
 use atomos_dyndns::{address, service, tsig, update};
+use atomos_interface_name::InterfaceName;
 use atomos_journal::Priority;
 use atomos_secret::{SecretString, credential};
 
@@ -86,7 +87,7 @@ enum Error {
     #[error("asking the kernel for {name}'s addresses: {why}")]
     Interface {
         /// The interface.
-        name: String,
+        name: InterfaceName,
         /// What the system said.
         why: std::io::Error,
     },
@@ -622,6 +623,7 @@ mod tests {
 
     use atomos_dyndns::dyndns2::Outcome;
     use atomos_dyndns::settings::Source;
+    use atomos_interface_name::InterfaceName;
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::dyndns2::{Credentials, Provider};
 
@@ -669,7 +671,7 @@ mod tests {
     const NEXT: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 8);
 
     fn source() -> Source {
-        Source::Interface("wan".to_owned())
+        Source::Interface(InterfaceName::new("wan"))
     }
 
     /// A provider that answers each address with what `answers` holds next,
@@ -986,7 +988,7 @@ mod tests {
     /// class: the interface absent; the oracle is what the loop says).
     #[test]
     fn a_loop_on_an_interface_not_there_says_it_has_no_address_yet() {
-        let lines = looping(Source::Interface("atomos-none0".to_owned()));
+        let lines = looping(Source::Interface(InterfaceName::new("atomos-none0")));
         let first = lines
             .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
             .expect("the loop's first look");

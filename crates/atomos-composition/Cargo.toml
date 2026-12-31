@@ -48,6 +48,9 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# A socket's device, read by the one reader of a network card's name, which
+# the calls that bind the socket to it and ask its index take.
+atomos-interface-name = { workspace = true }
 # The overlap model held to the kernel (tests/overlap.rs, roadmap M3.163):
 # both sockets of each pair made, given their options and bound by the one
 # system-call crate, its errors as that crate's.

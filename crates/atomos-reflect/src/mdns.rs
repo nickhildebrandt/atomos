@@ -655,7 +655,7 @@ impl Reflector {
             port,
             ..
         } = self;
-        let known = addresses.entry(announcer.name.clone()).or_default();
+        let known = addresses.entry(announcer.name.to_string()).or_default();
         learn(announcer, sender, known, message, now);
         let mut outcome = Outcome {
             sent: Vec::new(),
@@ -663,7 +663,7 @@ impl Reflector {
         };
         let mut held: usize = passed.iter().map(|passed| passed.records.len()).sum();
         for (pair, passed) in table.pairs.iter().zip(passed.iter_mut()) {
-            if pair.announcer != announcer.name {
+            if pair.announcer != announcer.name.as_str() {
                 continue;
             }
             let others = held - passed.records.len();

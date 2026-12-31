@@ -30,6 +30,7 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
+use atomos_interface_name::InterfaceName;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::Message;
 use atomos_journal::message::reflect::{
@@ -307,8 +308,10 @@ struct Card {
 struct State {
     settings: Settings,
     engine: Engine,
+    /// The cards there, by their networks' names as the engine says them.
     cards: HashMap<String, Card>,
-    absent: Vec<String>,
+    /// The cards not there, by the names the kernel is asked for them by.
+    absent: Vec<InterfaceName>,
     /// The machine's own addresses and its pair's, on every network: what
     /// is never reflected, refused before it spends a budget.
     table: Table,
@@ -367,7 +370,7 @@ impl Reflecting {
                 Some(settings.protocol.group()),
                 &settings,
             )?;
-            let announces = table.listeners_of(&network.name).next().is_some();
+            let announces = table.listeners_of(network.name.as_str()).next().is_some();
             let search = (settings.protocol == Protocol::Ssdp && announces)
                 .then(|| {
                     opened(
@@ -378,10 +381,9 @@ impl Reflecting {
                     )
                 })
                 .transpose()?;
-            let within = table
-                .pairs
-                .iter()
-                .any(|pair| pair.announcer == network.name && pair.listener == network.name);
+            let within = table.pairs.iter().any(|pair| {
+                pair.announcer == network.name.as_str() && pair.listener == pair.announcer
+            });
             let own = (settings.protocol == Protocol::Mdns && within)
                 .then(|| {
                     opened(
@@ -393,7 +395,7 @@ impl Reflecting {
                 })
                 .transpose()?;
             cards.insert(
-                network.name.clone(),
+                network.name.to_string(),
                 Card {
                     index,
                     network: network.clone(),
@@ -587,7 +589,7 @@ impl State {
         }
         let limiter = self
             .limiters
-            .entry(network.name.clone())
+            .entry(network.name.to_string())
             .or_insert_with(|| Limiter::new(limit::PER_SENDER, limit::PER_NETWORK, now));
         match limiter.admit(*from.ip(), now) {
             Ok(()) => {}
@@ -707,12 +709,12 @@ impl State {
     /// Whether each card is as it was when the reflector started, by
     /// `index_of`, the index a card of a name has now; where one is not, it
     /// ends to be started anew.
-    fn look_at_cards(&mut self, index_of: impl Fn(&str) -> Option<u32>) {
+    fn look_at_cards(&mut self, index_of: impl Fn(&InterfaceName) -> Option<u32>) {
         let changed = self
             .cards
-            .iter()
-            .find(|(name, card)| index_of(name) != Some(card.index))
-            .map(|(name, _)| name.clone())
+            .values()
+            .find(|card| index_of(&card.network.name) != Some(card.index))
+            .map(|card| card.network.name.clone())
             .or_else(|| {
                 self.absent
                     .iter()
@@ -727,7 +729,7 @@ impl State {
                     "the card of the network {name} appeared, vanished or was numbered anew: the \
                      reflector starts again"
                 ),
-                vec![(NETWORK, name.clone())],
+                vec![(NETWORK, name.to_string())],
             );
             self.restart = true;
         }
@@ -848,6 +850,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_event_loop::make_ping;
+    use atomos_interface_name::InterfaceName;
     use atomos_journal::message::reflect::{REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS};
     use atomos_journal::notify::Told;
     use atomos_journal::{Priority, Recording};
@@ -885,13 +888,13 @@ mod tests {
     /// it hears and sends nothing, and a test of it reaches no service.
     fn on_the_loopback(absent: &[&str]) -> super::Reflecting {
         let mut networks = vec![Network {
-            name: "lo".to_owned(),
+            name: InterfaceName::LOOPBACK,
             address: Ipv4Addr::LOCALHOST,
             prefix: 8,
             routers: Vec::new(),
         }];
         networks.extend(absent.iter().map(|name| Network {
-            name: (*name).to_owned(),
+            name: InterfaceName::read(name.as_bytes()).expect("a card's name"),
             address: Ipv4Addr::new(10, 9, 9, 1),
             prefix: 24,
             routers: Vec::new(),
@@ -919,7 +922,7 @@ mod tests {
         use crate::table::{Pair, Ports, Reach};
 
         let lo = Network {
-            name: "lo".to_owned(),
+            name: InterfaceName::LOOPBACK,
             address: Ipv4Addr::LOCALHOST,
             prefix: 8,
             routers: Vec::new(),
@@ -1047,7 +1050,7 @@ mod tests {
             let lo = reflecting.state.cards["lo"].index;
             reflecting
                 .state
-                .look_at_cards(|name| (name == "lo").then_some(lo));
+                .look_at_cards(|name| (*name == InterfaceName::LOOPBACK).then_some(lo));
             assert!(!reflecting.state.restart, "nothing changed");
             reflecting.state.look_at_cards(|_| Some(lo));
             assert!(reflecting.state.restart, "atomosgone0 appeared");
@@ -1185,7 +1188,7 @@ mod tests {
                 std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a port of its own");
             let taken = holder.local_addr().expect("its address").port();
             let lo = Network {
-                name: "lo".to_owned(),
+                name: InterfaceName::LOOPBACK,
                 address: Ipv4Addr::LOCALHOST,
                 prefix: 8,
                 routers: Vec::new(),

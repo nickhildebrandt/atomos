@@ -10,6 +10,7 @@
 use std::net::Ipv4Addr;
 
 use atomos_dns::message::{CLASS_IN, Data, Flag, Flags, Message, Question, Record, TYPE_PTR};
+use atomos_interface_name::InterfaceName;
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use atomos_testkit::timeout::Timeout;
 
@@ -38,7 +39,7 @@ fn table() -> Table {
     Table {
         search_port: 61_900,
         networks: vec![Network {
-            name: "private".to_owned(),
+            name: InterfaceName::new("private"),
             address: Ipv4Addr::new(192, 168, 10, 1),
             prefix: 24,
             routers: Vec::new(),

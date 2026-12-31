@@ -25,6 +25,10 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # One loop over the sockets, the timers and the signals (decision 0149).
 atomos-event-loop = { workspace = true }
+# Each network's card, its name read as the table is read by the one
+# reader of a network card's name, which the kernel's calls that ask its
+# index and bind a socket to it take.
+atomos-interface-name = { workspace = true }
 # What is on a network's link, by the one vocabulary of an address's
 # prefix (decision 0364).
 atomos-ip-address = { workspace = true }

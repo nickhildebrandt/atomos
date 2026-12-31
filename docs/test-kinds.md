@@ -252,6 +252,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-instance-listener | no -- every module held through its public interface, by the tests of `tests/`, the program among them as systemd starts it | yes | no -- what a guest sends is the channel's to read, held by the channel's property tests and fuzz target; the program only relays frames read whole | yes |
 | atomos-intrusion-protocols | yes | yes | yes | yes |
 | atomos-ip-address | yes | yes | yes | yes |
+| atomos-interface-name | yes | yes | yes | yes |
 | atomos-intrusion-rules | yes | yes | yes | yes |
 | atomos-intrusion-detection | yes | yes | yes | yes |
 | atomos-packet | yes | yes | yes | yes |

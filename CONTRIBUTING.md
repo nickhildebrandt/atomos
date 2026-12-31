@@ -2335,6 +2335,7 @@ can test.
 | `atomos-ingress-definition` | The XDP ingress program's one definition (decision 0086), as the build, its units and the test daemon share it: its sources and the maps they define, where its object lies and what is pinned where, the budgets, a network's attachment and its reader, Kea's leases, each network's statement and the units' names -- data and readers, no call to the kernel |
 | `atomos-network-plan` | The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer, and the one form of a socket's name, its hardware address or its PCI slot, which the configuration and the settings both hold |
 | `atomos-ip-address` | An IP address's prefix and scope, said one way (decision 0364): the prefix with every computation on its bits, and the scopes of IANA's special-purpose and address space registries held as data, held to dated copies of them -- whence every set of addresses a program admits or refuses, the local network, the firewall's bogons, a resolver's refusals, is drawn |
+| `atomos-interface-name` | A network interface's name, read once: one to fifteen bytes of printable ASCII but slash, colon and percent sign, neither a word the kernel reserves nor a number -- the kernel's rule and systemd.link(5)'s, held to the kernel and to udev -- laid into the kernel's field as every call that names a card takes it |
 | `atomos-intrusion-rules` | Suricata 8's rule language read into one typed, normal form (decision 0402): every keyword of the carried set its own type, every content bound to its buffer, the fast pattern chosen as Suricata chooses it, and a rule outside the set refused whole with its keyword named, never read in part |
 | `atomos-packet` | A packet's headers, read and written once (decision 0440): Ethernet and its IEEE 802.1Q and 802.1ad tags, ARP, IPv4 and its options, IPv6 and its extension headers, ICMP, UDP and TCP, RFC 1071's Internet checksum with IPv4's and IPv6's pseudo-headers, a frame walked through them as far as its bytes go, and pcap's captures -- readers that refuse what is not there and writers that take raw fields, so a forged frame can still be malformed |
 | `atomos-ruleset` | The firewall's ruleset as atomos writes it in nftables' language (decision 0309): its reader, its evaluation with first-match semantics over classes of packets and every run-time state, and the properties proved of it before a version exists |
@@ -3698,6 +3699,25 @@ inherited from the workspace, each by the crate it is:
   profile writer writes and the client agrees to; and its one form of a
   socket's name -- a hardware address or a PCI slot -- is what the
   configuration and the settings both hold one to (§5d rule 28).
+- `atomos-interface-name` depends on nothing of this project, and of the
+  libraries on `thiserror` alone. It is the reader of a network
+  interface's name beneath the system calls (M3.388): the kernel's rule (`IFNAMSIZ`, and the words
+  and bytes `dev_valid_name` refuses) and the narrower one systemd.link(5)
+  publishes, which udev reads by, met at once, each refusal naming its
+  byte and offset or its word. It does no input or output, so that the
+  kernel's calls that name a card -- `atomos-syscall-process`'s
+  `netdevice`, `atomos-syscall`'s `SO_BINDTODEVICE` and PPPoE address,
+  beneath which it stands -- and every reader above them take a name
+  read once and lay it into the kernel's field the one way. Written from
+  the kernel's interface, the published manual pages and its oracles'
+  measured answers, the kernel and udev asked as black boxes; offered
+  under `MIT OR Apache-2.0` as the two system call crates that link it
+  are ("A shared part offered under MIT as well", §11). The readers
+  above the calls that still hold a rule of their own -- the network
+  plan's, the Network Manager's, `atomos-objects`' `DeviceName` and
+  `atomos-ingress-definition`'s attachment -- move onto it as M3.388 says
+  what waits; the configuration holds its network, link and bond names to
+  it beside the grammar of names.
 - `atomos-ip-address` depends on nothing of this project, and of the
   libraries on `serde` and `thiserror` alone. It is the one vocabulary of
   an IP address's prefix and scope (decision 0364): a prefix and every
@@ -4576,16 +4596,18 @@ inherited from the workspace, each by the crate it is:
   dependency model's engine, `atomos-graph`, comes with its parts of
   roadmap M14.52.
 - `atomos-syscall` depends on nothing of this project but
-  `atomos-syscall-process`, and any crate may depend on either, PID 1 among
-  them: every system call atomos makes beyond the standard library's goes
-  through their safe functions, and their `raw` modules hold the
-  exception's `unsafe` (§3, [decision
+  `atomos-syscall-process` and the leaf `atomos-interface-name`, and any
+  crate may depend on either syscall crate, PID 1 among them: every system
+  call atomos makes beyond the standard library's goes through their safe
+  functions, and their `raw` modules hold the exception's `unsafe` (§3, [decision
   0125](docs/decisions/0125-atomos-syscall.md)). `atomos-syscall-process`,
   a process's own calls -- its error number, its signals, its children and
-  groups, its terminal -- depends on nothing of this project, so that the
-  CI's driver builds while `atomos-syscall` does not (decision 0200); a
-  crate that names one of its items depends on it and names it there (§5d
-  rule 11).
+  groups, its terminal -- depends on nothing of this project but
+  `atomos-interface-name`, a leaf, so that the CI's driver builds while
+  `atomos-syscall` does not (decision 0200); a crate that names one of
+  its items depends on it and names it there (§5d rule 11). A call that
+  names a network card takes the name as `atomos-interface-name` read it
+  and checks no name of its own (M3.388).
 - `atomos-archive` depends on `atomos-checksum` alone of this project, the one
   CRC-32 ([decision 0234](docs/decisions/0234-one-crc-32.md)), which every ZIP
   entry is written with. It is tar and ZIP written, and what a reader and a writer of either share -- a member's

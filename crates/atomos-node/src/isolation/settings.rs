@@ -18,7 +18,8 @@
 //! hardware address the kernel holds for the provider's own address.
 //!
 //! A network is named as its interface is on the machine: the network's
-//! name, which the networks module gives the interface it is on. A line
+//! name, which the networks module gives the interface it is on, read by
+//! the one reader of a network card's name ([`InterfaceName::read`]). A line
 //! that is empty or begins with `#` is no setting: the build's header, as
 //! every file it writes into `/etc` carries one. A line ends at its line
 //! feed alone, as [`Settings::written`] ends it, and holds no control
@@ -27,20 +28,18 @@
 use std::fmt::Write as _;
 use std::net::IpAddr;
 
+use atomos_interface_name::InterfaceName;
+
 use super::evidence::HardwareAddress;
 
 /// Where the settings are.
 pub const FILE: &str = "/etc/atomos/isolation";
 
-/// The longest name an interface has: `IFNAMSIZ` less its terminating
-/// nought (netdevice(7)).
-pub const INTERFACE_NAME: usize = 15;
-
 /// One network kept apart by its provider, as this machine is on it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kept {
     /// Its name: the name of the interface it is on here.
-    pub network: String,
+    pub network: InterfaceName,
     /// The provider's own addresses on it: what this machine's neighbour
     /// table holds the provider's hardware address under. At least one,
     /// each once.
@@ -81,14 +80,16 @@ pub enum Malformed {
         /// Its number, from one.
         line: usize,
     },
-    /// A network whose name is no interface's: empty, longer than
-    /// [`INTERFACE_NAME`], `.` or `..`, or holding a `/` or a `:`.
-    #[error("line {line}: {network:?} is no interface's name")]
+    /// A network whose name is no interface's, as the one reader of a
+    /// network card's name refuses it.
+    #[error("line {line}: {network:?} is no interface's name: {refused}")]
     Unnamed {
         /// Its number, from one.
         line: usize,
         /// What was said.
         network: String,
+        /// Why it is none.
+        refused: atomos_interface_name::Error,
     },
     /// A provider's address that is no IP address.
     #[error("line {line}: {address:?} is no IP address")]
@@ -121,19 +122,6 @@ pub enum Malformed {
     Empty,
 }
 
-/// Whether `name` is one an interface can have (netdevice(7),
-/// `dev_valid_name`): one to [`INTERFACE_NAME`] bytes, not `.` or `..`,
-/// and no `/`, `:` or white space in it.
-#[must_use]
-pub fn interface_name(name: &str) -> bool {
-    (1..=INTERFACE_NAME).contains(&name.len())
-        && name != "."
-        && name != ".."
-        && !name
-            .chars()
-            .any(|character| character == '/' || character == ':' || character.is_whitespace())
-}
-
 impl Settings {
     /// The settings `text` says.
     ///
@@ -164,17 +152,17 @@ impl Settings {
                     });
                 }
             }
-            let network = words.next().unwrap_or_default();
-            if !interface_name(network) {
-                return Err(Malformed::Unnamed {
+            let named = words.next().unwrap_or_default();
+            let network =
+                InterfaceName::read(named.as_bytes()).map_err(|refused| Malformed::Unnamed {
                     line: line_number,
-                    network: network.to_owned(),
-                });
-            }
+                    network: named.to_owned(),
+                    refused,
+                })?;
             if networks.iter().any(|kept| kept.network == network) {
                 return Err(Malformed::Twice {
                     line: line_number,
-                    what: network.to_owned(),
+                    what: network.to_string(),
                 });
             }
             let mut providers: Vec<IpAddr> = Vec::new();
@@ -220,7 +208,7 @@ impl Settings {
                 });
             }
             networks.push(Kept {
-                network: network.to_owned(),
+                network,
                 providers,
                 answers,
             });
@@ -256,14 +244,15 @@ impl Settings {
 mod tests {
     use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+    use atomos_interface_name::InterfaceName;
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{INTERFACE_NAME, Kept, Malformed, Settings, interface_name};
+    use super::{Kept, Malformed, Settings};
     use crate::isolation::evidence::HardwareAddress;
 
     fn lan() -> Kept {
         Kept {
-            network: "lan".to_owned(),
+            network: InterfaceName::new("lan"),
             answers: Vec::new(),
             providers: vec![IpAddr::V4(Ipv4Addr::new(192, 168, 10, 1))],
         }
@@ -278,7 +267,7 @@ mod tests {
             networks: vec![
                 lan(),
                 Kept {
-                    network: "office".to_owned(),
+                    network: InterfaceName::new("office"),
                     answers: vec![
                         HardwareAddress(vec![0x52, 0x54, 0, 0, 0x20, 1]),
                         HardwareAddress(vec![0x52, 0x54, 0, 0, 0x20, 2]),
@@ -305,7 +294,7 @@ mod tests {
 
     /// Verifies: a file that is not one is refused at its line, naming
     /// why. Technique: partition over every refusal. Oracle: [`Malformed`]'s
-    /// variants, one each.
+    /// variants, one each; a network's name in the test after it.
     #[test]
     fn a_line_that_is_no_setting_is_refused_at_its_line_saying_why() {
         for (text, refused) in [
@@ -328,20 +317,6 @@ mod tests {
                 },
             ),
             ("network lan\n", Malformed::Unprovided { line: 1 }),
-            (
-                "network\n",
-                Malformed::Unnamed {
-                    line: 1,
-                    network: String::new(),
-                },
-            ),
-            (
-                "network a/b 10.0.0.1\n",
-                Malformed::Unnamed {
-                    line: 1,
-                    network: "a/b".to_owned(),
-                },
-            ),
             (
                 "network lan 192.168.10.300\n",
                 Malformed::Unaddressed {
@@ -402,19 +377,58 @@ mod tests {
         }
     }
 
-    /// Verifies: an interface's name is what the kernel takes as one.
-    /// Technique: boundary value (the length's 15 and 16) and partition
-    /// over the characters it refuses. Oracle: netdevice(7) and the
-    /// kernel's `dev_valid_name`.
+    /// Verifies: a network's name is refused at its line as the one reader
+    /// of a card's name refuses it. Technique: partition -- none, a byte
+    /// no name has, a number. Oracle: `atomos_interface_name::Error`'s
+    /// variants, one each.
     #[test]
-    fn an_interface_s_name_is_one_to_fifteen_bytes_without_a_slash_a_colon_or_a_space() {
-        assert!(interface_name("lan"));
-        assert!(interface_name(&"a".repeat(INTERFACE_NAME)));
-        assert!(!interface_name(&"a".repeat(INTERFACE_NAME + 1)));
-        for refused in ["", ".", "..", "a/b", "a:b", "a b", "a\tb"] {
-            assert!(!interface_name(refused), "{refused:?}");
+    fn a_network_s_name_no_card_has_is_refused_at_its_line() {
+        for (text, refused) in [
+            (
+                "network\n",
+                Malformed::Unnamed {
+                    line: 1,
+                    network: String::new(),
+                    refused: atomos_interface_name::Error::Empty,
+                },
+            ),
+            (
+                "network a/b 10.0.0.1\n",
+                Malformed::Unnamed {
+                    line: 1,
+                    network: "a/b".to_owned(),
+                    refused: atomos_interface_name::Error::Byte {
+                        byte: b'/',
+                        offset: 1,
+                    },
+                },
+            ),
+            (
+                "network 10 10.0.0.1\n",
+                Malformed::Unnamed {
+                    line: 1,
+                    network: "10".to_owned(),
+                    refused: atomos_interface_name::Error::Number,
+                },
+            ),
+        ] {
+            assert_eq!(Settings::read(text), Err(refused), "{text:?}");
         }
-        assert!(interface_name("..."));
+    }
+
+    /// Verifies: a refusal of a network's name says the line, the name and
+    /// why the one reader of a card's name refuses it. Technique: error
+    /// guessing (a name the kernel takes but a tool reads as an index).
+    /// Oracle: CONTRIBUTING section 6, an error names its subject and its
+    /// cause.
+    #[test]
+    fn a_network_s_name_refused_is_said_with_why() {
+        let refused = Settings::read("network 1234 10.0.0.1\n").expect_err("refused");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.starts_with("line 1: \"1234\" is no interface's name: a number is"),
+            "{said}"
+        );
     }
 
     proptest! {
@@ -428,10 +442,14 @@ mod tests {
             last in prop::collection::vec(any::<u8>(), 1..4),
             answering in prop::collection::vec(any::<u8>(), 0..3),
         ) {
+            // `all` and `default` are words, not names.
+            proptest::prop_assume!(
+                names.iter().all(|name| InterfaceName::read(name.as_bytes()).is_ok())
+            );
             let networks: Vec<Kept> = names
                 .into_iter()
                 .map(|network| Kept {
-                    network,
+                    network: InterfaceName::read(network.as_bytes()).expect("a name, as assumed"),
                     answers: answering
                         .iter()
                         .copied()
