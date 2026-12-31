@@ -83,6 +83,7 @@ use atomos_namespace::ReverseDomainName;
 pub use table::*;
 
 pub mod built_by;
+pub mod settings;
 pub mod unit_name;
 
 /// How far a program reaches yet: into an image, into a machine's test
@@ -168,6 +169,32 @@ impl Set {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Utilities => "utilities",
+        }
+    }
+}
+
+/// Where a program runs, as its manifest declares it (`session`) and its
+/// settings need it said (decision 0410 point 1, [`settings`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Session {
+    /// In a person's session, as the person: an app, or a part of the
+    /// session.
+    Persons,
+    /// Outside every person's session: a system service, or a helper of
+    /// one.
+    Outside,
+}
+
+impl Session {
+    /// Every session, in the order they are declared.
+    pub const ALL: [Self; 2] = [Self::Persons, Self::Outside];
+
+    /// The session as a manifest declares it: `persons`, `outside`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Persons => "persons",
+            Self::Outside => "outside",
         }
     }
 }
@@ -307,6 +334,10 @@ pub struct Program {
     /// rule cannot read the flags `openat2` holds in a struct,
     /// systemd.exec(5)).
     pub opens_beneath: bool,
+    /// Where it runs, where its manifest says so (`session`): a program
+    /// that declares settings says it ([`settings::refusals`]); none where
+    /// it is not said.
+    pub session: Option<Session>,
 }
 
 /// The one command that builds every program as a release builds it
@@ -780,6 +811,7 @@ mod tests {
         profile: "release",
         undumpable: false,
         opens_beneath: false,
+        session: None,
     };
 
     /// Requirement: each kind of data a program carries is laid where the

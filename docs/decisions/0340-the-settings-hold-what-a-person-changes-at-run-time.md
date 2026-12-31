@@ -3,7 +3,9 @@
 **Date:** 2026-12-24 · **Status:** amended 2026-12-27 by 0413 (point 3's
 Region & Language row and point 1's "the language and region": a
 person's own, the machine's for everything else, changed by the person
-in the Settings, D-20261227-2253-6); amended 2026-12-24 and 2026-12-26 by the owner
+in the Settings, D-20261227-2253-6), and 2026-12-28 by 0410 (point 6:
+the project may preset or lock the lock's delay within its bound, as
+every setting of a person, D-20261227-1526-26); amended 2026-12-24 and 2026-12-26 by the owner
 (D-20261224-1421-2, D-20261226-1638: the Appearance page; no accessibility
 page); accepted 2026-12-24 by the owner
 (voice, call with QA, about 05:50: D-20261224-0550 and D-20261224-0550-3;
@@ -24,7 +26,9 @@ comes), [0241](0241-the-settings-speak-the-pulseaudio-protocol-and-read-accounts
 (the avatar chooser) · roadmap M22.18, M22.54, M22.76, M22.138, M22.359,
 M12.51 · rulebook R1.5, R1.6, R22.61 · D-20261223-0251-3 ·
 **Amended by:** [0413](0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md)
-(the language, region and formats the person's; point 7's layouts carried); the owner's decisions of 2026-12-24
+(the language, region and formats the person's; point 7's layouts carried);
+[0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(point 6: the lock's delay preset or locked by the project); the owner's decisions of 2026-12-24
 (D-20261224-1421-2: light or dark stays, chosen on the background
 picture's page) and of 2026-12-26 (D-20261226-1638: nothing of
 accessibility is built)
@@ -361,3 +365,16 @@ motion's `enable-animations` among them. The cursor's size, which point 5
 placed on the Accessibility page, has no page now: decision 0294 point 5
 counts it among each person's own display settings rather than the
 machine's, which still holds, and every person keeps its default.
+
+## Amended 2026-12-28 by 0410: the project may preset or lock the lock's delay
+
+[Decision 0410](0410-one-configuration-interface-every-option-declared-once-fixed-as-a-rule-preset-or-locked-no-service.md)
+(the owner, D-20261227-1526-26: every setting of atomos's programs and of
+the desktop can be preset or locked in the YAML) makes the lock's delay of
+point 6 a person's setting the project may preset or lock, within the
+bound point 6 gives -- one to fifteen minutes; nought read as fifteen --
+and never past it: the lock itself stays on, and no preset or lock can
+turn it off. A locked delay is shown on its page and not changed. Point
+4's picture stays as it is until the owner answers 0410's question 1; if
+he answers yes, a person chooses their own picture, and it travels with
+the settings synchronisation.
