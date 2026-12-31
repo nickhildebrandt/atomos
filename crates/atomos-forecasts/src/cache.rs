@@ -66,7 +66,9 @@ use std::path::{Path, PathBuf};
 
 use atomos_forecasts_interface::forecast::{self, Forecast, LARGEST, invalid, object};
 use atomos_json::{Map, Value};
-use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, STAGING_PREFIX};
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Name, Replacement, STAGING_PREFIX, directory_synced,
+};
 
 use crate::accounts::Accounts;
 use crate::cell::Cell;
@@ -585,12 +587,11 @@ impl Cache {
         replacement.commit().map_err(Self::failed(part))
     }
 
-    /// `directory` -- `part` of the cache -- synchronised, so that what was
-    /// made in it stays across a loss of power.
+    /// `directory` -- `part` of the cache -- synchronised by the one
+    /// directory sync (CONTRIBUTING.md §5d rule 52), so that what was made
+    /// in it stays across a loss of power.
     fn synchronised(directory: &Path, part: Part) -> Result<(), Error> {
-        File::open(directory)
-            .and_then(|directory| directory.sync_all())
-            .map_err(Self::failed(part))
+        directory_synced(Name::path(directory)).map_err(Self::failed(part))
     }
 
     /// `kept` held for `uid` of `cell` at `now`, in `uid`'s directory --

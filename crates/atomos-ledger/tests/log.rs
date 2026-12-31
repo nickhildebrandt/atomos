@@ -1485,7 +1485,11 @@ fn a_power_cut_anywhere_in_an_append_leaves_no_byte_of_what_a_later_prune_takes_
         let partials_left = root.join("tile/entries/000.p").exists();
         // A file staged and never linked, as a cut inside the store leaves
         // it: the store's opening takes it away.
-        std::fs::write(root.join(".staging/left"), &marked(0, 1)[0]).expect("staged");
+        std::fs::write(
+            root.join(format!("{}left", atomos_syscall_process::kept::ESP_STAGING)),
+            &marked(0, 1)[0],
+        )
+        .expect("staged");
         let mut log = opened(&root);
         let size = log.reader().checkpoint().size;
         if size == 270 {
@@ -1528,6 +1532,133 @@ fn a_power_cut_anywhere_in_an_append_leaves_no_byte_of_what_a_later_prune_takes_
     assert!(before >= 6, "{before} cuts before the swap");
     assert!(after >= 2, "{after} cuts after it");
     assert!(left_behind >= 1, "{left_behind} cuts between swap and tidy");
+}
+
+/// A store that writes an append's tiles one at a time, each by itself: the
+/// directory's batch left aside, as the store wrote them before it had one.
+#[derive(Debug)]
+struct OneByOne(Directory);
+
+impl Store for OneByOne {
+    fn read(&self, key: &str) -> io::Result<Option<Vec<u8>>> {
+        self.0.read(key)
+    }
+
+    fn create(&self, key: &str, bytes: &[u8]) -> io::Result<Created> {
+        self.0.create(key, bytes)
+    }
+
+    fn remove(&self, key: &str) -> io::Result<()> {
+        self.0.remove(key)
+    }
+
+    fn list(&self, prefix: &str) -> io::Result<Vec<String>> {
+        self.0.list(prefix)
+    }
+
+    fn head(&self) -> io::Result<Option<Vec<u8>>> {
+        self.0.head()
+    }
+
+    fn swap(&self, expected: Option<&[u8]>, head: &[u8]) -> io::Result<Swapped> {
+        self.0.swap(expected, head)
+    }
+}
+
+/// The syncs of each append of `appends` -- counts of entries -- to a log
+/// new in a directory of its own, its store `store` of the directory.
+fn syncs_of<S: Store>(store: impl Fn(&Path) -> S, appends: &[u64]) -> Vec<usize> {
+    use atomos_syscall_process::replacement::injected;
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path().join("log");
+    let mut log = Log::open(store(&root), common::signer(), ORIGIN).expect("a log");
+    let counted = injected::syncs_counted();
+    let mut size = 0;
+    appends
+        .iter()
+        .map(|count| {
+            log.append(&borrowed(&marked(size, *count)), None)
+                .expect("appended");
+            size += count;
+            counted.taken()
+        })
+        .collect()
+}
+
+/// Verifies: REQ-FILE-2. Technique: measurement of the syncs each append
+/// makes, through the replacement's count of its thread's syncs -- an
+/// append of one entry to a new log, one of 255 that fills its first tile,
+/// one of 300 that grows the tree by a level -- with the tiles written as
+/// one batch and one at a time. Oracle: specification (rule 52, a batch's
+/// files batched): one `syncfs(2)` for an append's tiles in place of a
+/// sync of each, the head swapped in by itself after them -- the figures
+/// counted, each append's own, so that a sync more or less is seen.
+#[test]
+fn an_append_s_tiles_are_synced_as_one_batch_before_its_head_alone() {
+    let appends = [1, 255, 300];
+    let batched = syncs_of(|root| Directory::open(root).expect("a store"), &appends);
+    let alone = syncs_of(
+        |root| OneByOne(Directory::open(root).expect("a store")),
+        &appends,
+    );
+    assert_eq!(
+        (batched, alone),
+        (vec![10, 12, 11], vec![11, 14, 15]),
+        "syncs per append of 1, 255 and 300 entries: batched, one at a time"
+    );
+}
+
+/// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before each
+/// step of each commit an append makes -- each of its batch's tiles, then
+/// its head -- as on a file system with unnamed files and as on one
+/// without, through the replacement's `fault-injection`. Oracle: the
+/// invariant -- the log opens at the head before or the head after,
+/// verified whole, and the next append mends what the cut left.
+#[test]
+fn a_crash_at_any_step_of_an_append_s_batch_leaves_the_old_head_or_the_new() {
+    use atomos_syscall_process::replacement::{Step, injected};
+    for (unnamed, step, passed) in [true, false]
+        .into_iter()
+        .flat_map(|unnamed| Step::ALL.into_iter().map(move |step| (unnamed, step)))
+        .flat_map(|(unnamed, step)| (0..6).map(move |passed| (unnamed, step, passed)))
+    {
+        {
+            let directory = tempfile::tempdir().expect("a directory");
+            let root = directory.path().join("log");
+            opened(&root)
+                .append(&borrowed(&marked(0, 250)), None)
+                .expect("appended");
+            let mut log = opened(&root);
+            let refused = (!unnamed).then(injected::unnamed_files_refused);
+            let crash = injected::crash_after(step, passed);
+            let cut = log.append(&borrowed(&marked(250, 20)), None).is_ok();
+            drop((crash, refused));
+            drop(log);
+            let case = format!(
+                "unnamed {unnamed}, a crash before {step:?} after {passed}, appended {cut}"
+            );
+            let mut log = opened(&root);
+            let size = log.reader().checkpoint().size;
+            assert!(size == 250 || size == 270, "{case}: {size}");
+            // An append that said it was done is kept; one cut once its
+            // head was named may be kept too, its directory unsynced.
+            assert!(!cut || size == 270, "{case}");
+            assert_eq!(
+                log.reader().verify().expect("verified").entries,
+                size,
+                "{case}"
+            );
+            if size == 250 {
+                log.append(&borrowed(&marked(250, 20)), None)
+                    .expect("appended at the next start");
+            }
+            assert_eq!(
+                log.reader().verify().expect("verified").entries,
+                270,
+                "{case}"
+            );
+        }
+    }
 }
 
 /// Verifies: D-20261225-0413-3. Technique: partition. Oracle:

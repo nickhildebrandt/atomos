@@ -265,6 +265,7 @@ None.
 - own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back, read by atomos's own reader
 - own -> `src/control_group/mod.rs` -- the kernel's control groups, version 2, each file read or written whole through the standard library
 - own -> `src/control_group/tightest.rs` -- the one rule of a group's room, the bounded group along a process's path that leaves it least, read by atomos's own readers
+- own -> `src/kept.rs` -- a kept place's directory held by its descriptor, read through `openat(2)` and written by the crate's own replacement alone; the standard library's and the crate's calls
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/mapping.rs` -- the kinds of the one `mmap(2)`, and which files are mapped for reading, judged by their seals or the verified layer's device, owner and mode (decision 0393); rustix's `mm` leaves every access to its caller's `unsafe`

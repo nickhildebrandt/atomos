@@ -38,7 +38,8 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::kept::Directory;
+use atomos_syscall_process::replacement::{Attributes, Existing, directory_of};
 use atomos_vault::authority::{Cluster, ClusterFile};
 
 /// Where k3s keeps its data on a member: its own default, on a dataset of
@@ -206,10 +207,16 @@ pub fn lay_down(entry: &[u8], data: &Path, token: &Path) -> Result<Laid, Error> 
         written: 0,
         kept: 0,
     };
+    let mut cleared: Vec<PathBuf> = Vec::new();
     for (file, contents) in cluster.files() {
         let path = tls.join(file.word());
         // Each file is below the directory, [`ClusterFile::word`]'s path.
-        made(path.parent().unwrap_or(&tls))?;
+        let directory = path.parent().unwrap_or(&tls);
+        made(directory)?;
+        if !cleared.iter().any(|done| done == directory) {
+            swept(directory)?;
+            cleared.push(directory.to_owned());
+        }
         let contents = contents.expose_secret().as_bytes();
         match std::fs::read(&path) {
             Ok(held) if held == contents => laid.kept += 1,
@@ -263,19 +270,38 @@ fn written(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
         .map_err(failed("writing", path))
 }
 
+/// What the name of a file of the authorities begins with while it is
+/// written, until it takes its own: the node's own, so that the next start
+/// takes away what one a crash stopped left -- a whole copy of a key, on a
+/// file system without unnamed files -- and nothing of k3s's.
+const STAGING: &str = ".authority-";
+
+/// What a start a crash stopped left under [`STAGING`] in `directory`
+/// taken away, through its handle, and the directory synced.
+fn swept(directory: &Path) -> Result<(), Error> {
+    Directory::handed(directory)
+        .and_then(|kept| kept.swept(STAGING))
+        .map(drop)
+        .map_err(failed("clearing", directory))
+}
+
 /// `contents` laid at `path` with `mode` durably, and never over a file
-/// there, by the one replacement (CONTRIBUTING.md §5d rule 52): a loss of
-/// power leaves either no file or the whole one, never one cut short,
-/// which [`lay_down`] would take for another cluster's at every start
-/// after.
+/// there, through the handle of its directory -- a kept place of k3s's,
+/// whose path k3s is handed too -- by its one write, the one replacement
+/// (CONTRIBUTING.md §5d rule 52): a loss of power leaves either no file or
+/// the whole one, never one cut short, which [`lay_down`] would take for
+/// another cluster's at every start after.
 fn durably(path: &Path, contents: &[u8], mode: u32) -> Result<(), Error> {
-    replace(
-        path,
-        Attributes::mode(mode),
-        Existing::Refused,
-        |mut file| file.write_all(contents),
-    )
-    .map_err(failed("writing", path))
+    Directory::handed(directory_of(path))
+        .and_then(|kept| {
+            kept.replace(
+                path.file_name().unwrap_or_default(),
+                (Attributes::mode(mode), Existing::Refused),
+                STAGING,
+                |content| content.write_all(contents),
+            )
+        })
+        .map_err(failed("writing", path))
 }
 
 /// An [`Error::File`] of `doing` at `path`.
@@ -833,8 +859,8 @@ mod tests {
     /// each step of the write of the first file of the authorities, both
     /// stagings, through the replacement's `fault-injection`. Oracle: the
     /// invariant -- the start ends at its error, and the next lays every
-    /// file whole with its mode, nothing beside it but a whole copy under a
-    /// name of the replacement's own.
+    /// file whole with its mode and takes away what the stop left under the
+    /// node's own name.
     #[test]
     fn a_power_cut_at_any_step_of_a_write_leaves_the_next_start_every_file_whole() {
         for unnamed_refused in [false, true] {
@@ -869,21 +895,14 @@ mod tests {
                         file.word()
                     );
                 }
+                // What the stop left the next start took away.
                 for entry in walked(&tls) {
                     let name = entry
                         .file_name()
                         .expect("a name")
                         .to_string_lossy()
                         .into_owned();
-                    if name.starts_with(atomos_syscall_process::replacement::STAGING_PREFIX) {
-                        let left = std::fs::read(&entry).expect("read");
-                        assert!(
-                            cluster
-                                .files()
-                                .any(|(_, contents)| contents.expose_secret().as_bytes() == left),
-                            "{case}: {name} is a whole copy"
-                        );
-                    }
+                    assert!(!name.starts_with(super::STAGING), "{case}: {name} left");
                 }
             }
         }

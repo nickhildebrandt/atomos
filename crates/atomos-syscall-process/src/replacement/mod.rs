@@ -98,7 +98,7 @@ const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
 /// alike, whose rename writes the new name's entry with no clusters and no
 /// length and leaves them to the renamed file's own write-back (Linux 6.12,
 /// `vfat_rename`), which a sync of the directory does not make.
-const MSDOS_SUPER_MAGIC: i64 = 0x4d44;
+pub(crate) const MSDOS_SUPER_MAGIC: i64 = 0x4d44;
 
 /// Who owns the file that takes a target's name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -297,11 +297,25 @@ const KERNEL: Kernel = Kernel {
     // has no `/proc/self/fd` to name a descriptor by.
     descriptors: "/proc/thread-self/fd",
     renamed: renameat2,
-    synced: File::sync_all,
-    synced_whole: syncfs,
+    synced: synced_file,
+    synced_whole: synced_system,
     file_system: |directory| Ok(fstatfs(directory)?.f_type),
     owned: |file, user, group| std::os::unix::fs::fchown(file, Some(user), Some(group)),
 };
+
+/// A file, or a directory, synced, `fsync(2)`: counted for a test of its
+/// thread that counts ([`injected::syncs_counted`]).
+fn synced_file(file: &File) -> Result<(), io::Error> {
+    counted()?;
+    file.sync_all()
+}
+
+/// The file system `directory` is on synced, `syncfs(2)`: counted as
+/// [`synced_file`] is.
+fn synced_system(directory: BorrowedFd<'_>) -> Result<(), Errno> {
+    counted()?;
+    syncfs(directory)
+}
 
 /// An unnamed file in `directory`, made with `mode` less the umask
 /// (`O_TMPFILE`).
@@ -322,6 +336,38 @@ const fn flags(flags: libc::c_int) -> u32 {
 /// `name` as the kernel reads it.
 fn c(name: &OsStr) -> Result<CString, io::Error> {
     Ok(CString::new(name.as_bytes())?)
+}
+
+/// `name`, where it is one name in a directory: refused,
+/// [`io::ErrorKind::InvalidInput`], where it is empty, `.` or `..`, or
+/// holds a `/` -- a path above or beneath the directory, which a
+/// replacement given a directory and a name never writes to (as a control
+/// group's `made` refuses one).
+pub(crate) fn one_name(name: &OsStr) -> Result<&OsStr, io::Error> {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || bytes == b"." || bytes == b".." || bytes.contains(&b'/') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            format!("{} is no one name in a directory", name.display()),
+        ));
+    }
+    Ok(name)
+}
+
+/// The name a file holds in `target`'s directory while it is moved there
+/// ([`moved_across`]): [`MOVING_PREFIX`] and 16 hexadecimal digits of
+/// FNV-1a's 64 bits of the target's name -- of one length whatever the
+/// target's, so that a target name of the most bytes a name may have
+/// (255) is moved as any other, and the same for the same target, so that
+/// the next move to it takes away what an earlier one left.
+fn moving_name(target: &OsStr) -> OsString {
+    let hash = target
+        .as_bytes()
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    OsString::from(format!("{MOVING_PREFIX}{hash:016x}"))
 }
 
 /// The directory `path` names a file in: the working directory for a
@@ -416,6 +462,7 @@ impl Replacement {
         (attributes, existing): (Attributes, Existing),
         (kernel, prefix): (Kernel, &str),
     ) -> Result<Self, io::Error> {
+        let name = one_name(name)?;
         let made = match attributes.permissions {
             // Its writer's alone until its commit gives it its mode.
             Permissions::Exactly(_) => 0o600,
@@ -498,6 +545,7 @@ impl Replacement {
     /// [`committed`](Self::committed), the replacement handed back where
     /// the name is taken.
     fn committed_or_handed_back(self, name: &OsStr) -> Result<(), Uncommitted> {
+        let name = one_name(name).map_err(Uncommitted::Failed)?;
         let mut refused = Refusal::default();
         match self.committed(name, &mut refused) {
             Ok(()) => Ok(()),
@@ -594,6 +642,7 @@ impl Replacement {
         // On FAT the name's entry is given its clusters and length by the
         // file's own write-back: until then a cut power leaves the name on
         // an empty file, or on the clusters the replaced one gave back.
+        // Named: a failed write-back is the new content in place, unsynced.
         if self.sync_named {
             (self.kernel.synced)(&self.file)
                 .map_err(|source| io::Error::new(source.kind(), Unflushed { source }))?;
@@ -685,6 +734,45 @@ impl<'a> Name<'a> {
             path: name.as_ref(),
         }
     }
+
+    /// The open `directory` itself: what [`directory_synced`] syncs of a
+    /// writer that reaches its names from its directory's descriptor.
+    #[must_use]
+    pub fn directory(directory: BorrowedFd<'a>) -> Self {
+        Self {
+            at: At::Directory(directory),
+            path: OsStr::new("."),
+        }
+    }
+}
+
+/// The directory `directory` names synced, `fsync(2)`: every name given,
+/// moved or taken away in it is on the disk once this returns -- after a
+/// [`moved`] or an [`exchanged`], which sync nothing, after a removal, and
+/// after a [`Batch`]'s replacements are named (batched, one of the files
+/// of a [`Batch`]).
+/// The one way a program puts a directory's names on the disk (§5d rule
+/// 52), from a path or from an open directory ([`Name::directory`]): the
+/// directory opened for reading, which is all its sync asks, and never a
+/// file that is not one.
+///
+/// # Errors
+///
+/// What the kernel answered: [`io::ErrorKind::NotADirectory`] where the
+/// name holds no directory, [`Errno::IO`] where writing back failed.
+pub fn directory_synced(directory: Name<'_>) -> Result<(), io::Error> {
+    directory_synced_with(KERNEL, directory)
+}
+
+/// [`directory_synced`], the kernel asked as `kernel` does.
+fn directory_synced_with(kernel: Kernel, directory: Name<'_>) -> Result<(), io::Error> {
+    let opened = File::from(openat(
+        directory.at,
+        &c(directory.path)?,
+        flags(libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC),
+        0,
+    )?);
+    (kernel.synced)(&opened)
 }
 
 /// What exists at `from` moved to `to` -- a file renamed by a person, a
@@ -748,7 +836,8 @@ fn exchanged_with(kernel: Kernel, one: Name<'_>, other: Name<'_>) -> Result<(), 
 /// What exists at `from` -- a file or a link, never a directory -- moved to
 /// `to` in another directory of the same file system, over what is there,
 /// by no rename from one directory into another: linked into `to`'s
-/// directory under [`MOVING_PREFIX`] and `to`'s name, renamed within that
+/// directory under a name of [`MOVING_PREFIX`]'s of one length, from a hash
+/// of `to`'s (`moving_name`), renamed within that
 /// directory over `to`, and its name at `from` taken away. A rename across
 /// directories takes its file system's one lock for such renames (Linux's
 /// `s_vfs_rename_mutex`, `lock_rename`), so that every process moving files
@@ -776,8 +865,7 @@ pub fn moved_across(from: &Path, to: &Path) -> Result<(), io::Error> {
     reason = "what exists given a second name in the target's directory, to be renamed over the target within it, by no rename across directories (measurement 0476; §5d rule 52)"
 )]
 fn moved_across_with(kernel: Kernel, from: &Path, to: &Path) -> Result<(), io::Error> {
-    let mut moving = OsString::from(MOVING_PREFIX);
-    moving.push(to.file_name().unwrap_or_default());
+    let moving = moving_name(to.file_name().unwrap_or_default());
     let here = At::WorkingDirectory;
     let (source, staged, target) = (
         c(from.as_os_str())?,
@@ -931,6 +1019,10 @@ pub struct Batch {
     kernel: Kernel,
     /// The file systems its entries were written on.
     devices: Vec<Device>,
+    /// What its sync answered where it failed: final for the batch, as the
+    /// kernel reports a write-back's error once and a later sync that
+    /// answers none proves nothing of the data it lost.
+    failed: Option<Errno>,
 }
 
 impl Default for Batch {
@@ -972,6 +1064,7 @@ impl Batch {
         Self {
             kernel,
             devices: Vec::new(),
+            failed: None,
         }
     }
 
@@ -1022,14 +1115,24 @@ impl Batch {
     }
 
     /// Every file system of the batch synced, once each: the proof its
-    /// replacements are committed with.
+    /// replacements are committed with. A sync that failed is final for
+    /// the batch: every later call answers its error, and no proof is made
+    /// for it -- `syncfs(2)` says a write-back's error once, so a second
+    /// that answers none would name files whose data the cache dropped.
     ///
     /// # Errors
     ///
-    /// What the kernel answered: [`Errno::IO`] where writing back failed.
-    pub fn synced(&self) -> Result<Synced<'_>, io::Error> {
+    /// What the kernel answered: [`Errno::IO`] where writing back failed,
+    /// now or at an earlier call.
+    pub fn synced(&mut self) -> Result<Synced<'_>, io::Error> {
+        if let Some(errno) = self.failed {
+            return Err(errno.into());
+        }
         for device in &self.devices {
-            (self.kernel.synced_whole)(device.directory.as_fd())?;
+            if let Err(errno) = (self.kernel.synced_whole)(device.directory.as_fd()) {
+                self.failed = Some(errno);
+                return Err(errno.into());
+            }
         }
         Ok(Synced { batch: self })
     }
@@ -1210,6 +1313,25 @@ const fn crashed(_: Step, _: &mut Replacement) -> Result<(), io::Error> {
     Ok(())
 }
 
+/// A sync counted where a test of this thread counts them
+/// ([`injected::syncs_counted`]), and failed, `EIO`, where it asked
+/// ([`injected::syncs_failing`]).
+#[cfg(any(test, feature = "fault-injection"))]
+fn counted() -> Result<(), Errno> {
+    injected::count()
+}
+
+/// No sync is counted or failed: no program's build has the feature
+/// `fault-injection`.
+#[cfg(not(any(test, feature = "fault-injection")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the seam's answer, which a test's injected failure makes an error"
+)]
+const fn counted() -> Result<(), Errno> {
+    Ok(())
+}
+
 /// Whether a test of this thread asked for the staging of a file system
 /// without unnamed files ([`injected::unnamed_files_refused`]).
 #[cfg(any(test, feature = "fault-injection"))]
@@ -1240,11 +1362,93 @@ pub mod injected {
     use super::Step;
 
     thread_local! {
-        /// The step the next commit of this thread stops before.
-        static CRASH: Cell<Option<Step>> = const { Cell::new(None) };
+        /// The step a commit of this thread stops before, and how many
+        /// commits that come to it pass it first.
+        static CRASH: Cell<Option<(Step, usize)>> = const { Cell::new(None) };
         /// Whether this thread's replacements are staged under a name of
         /// their own.
         static UNNAMED_REFUSED: Cell<bool> = const { Cell::new(false) };
+        /// The syncs this thread's replacements, batches and directory
+        /// syncs made, where a test counts them.
+        static SYNCS: Cell<Option<usize>> = const { Cell::new(None) };
+        /// The syncs of this thread to pass before one fails, and how many
+        /// fail then, where a test asked.
+        static FAILING: Cell<Option<(usize, usize)>> = const { Cell::new(None) };
+    }
+
+    /// Syncs of this thread failing, for as long as it is held.
+    #[derive(Debug)]
+    #[must_use = "dropped, the syncs succeed again"]
+    pub struct Failing;
+
+    impl Drop for Failing {
+        fn drop(&mut self) {
+            FAILING.set(None);
+        }
+    }
+
+    /// After `passed` syncs of this thread's writes -- a replacement's, a
+    /// batch's, a directory's -- the next `failing` answer `EIO` without
+    /// syncing, as a write-back that failed answers, and those after them
+    /// succeed: for as long as what this returns is held. How a writer's
+    /// test reaches a failed sync, and holds the writer to it once it
+    /// succeeds again.
+    pub fn syncs_failing(passed: usize, failing: usize) -> Failing {
+        FAILING.set(Some((passed, failing)));
+        Failing
+    }
+
+    /// The syncs of this thread counted, for as long as it is held: each
+    /// `fsync(2)` and `syncfs(2)` the module makes -- a replacement's, a
+    /// batch's, a directory's -- what a writer's test holds its cost to.
+    #[derive(Debug)]
+    #[must_use = "dropped, the count ends"]
+    pub struct Counted;
+
+    impl Counted {
+        /// The syncs counted since it was asked, or since
+        /// [`taken`](Self::taken) last was.
+        #[must_use]
+        pub fn syncs(&self) -> usize {
+            SYNCS.get().unwrap_or_default()
+        }
+
+        /// The syncs counted, and the count begun again from none.
+        #[must_use]
+        pub fn taken(&self) -> usize {
+            SYNCS.replace(Some(0)).unwrap_or_default()
+        }
+    }
+
+    impl Drop for Counted {
+        fn drop(&mut self) {
+            SYNCS.set(None);
+        }
+    }
+
+    /// The syncs this thread's writes make counted from now, for as long as
+    /// what this returns is held.
+    pub fn syncs_counted() -> Counted {
+        SYNCS.set(Some(0));
+        Counted
+    }
+
+    /// One sync counted, where the thread counts; failed, where it asked.
+    pub(super) fn count() -> Result<(), crate::Errno> {
+        if let Some(syncs) = SYNCS.get() {
+            SYNCS.set(Some(syncs + 1));
+        }
+        match FAILING.get() {
+            Some((0, 0)) | None => Ok(()),
+            Some((0, failing)) => {
+                FAILING.set(Some((0, failing - 1)));
+                Err(crate::Errno::IO)
+            }
+            Some((passed, failing)) => {
+                FAILING.set(Some((passed - 1, failing)));
+                Ok(())
+            }
+        }
     }
 
     /// What a test asked of its thread, for as long as it is held.
@@ -1274,7 +1478,15 @@ pub mod injected {
     /// as a crash there would: the commit's error says so, nothing it would
     /// undo is undone, and the commits after it run whole.
     pub fn crash_before(step: Step) -> Injected {
-        CRASH.set(Some(step));
+        crash_after(step, 0)
+    }
+
+    /// The commit of this thread that comes to `step` after `passed` others
+    /// came to it stops before it, as [`crash_before`] stops the first: a
+    /// cut at the step of a later commit of one write -- the tiles of a
+    /// batch, the head after them.
+    pub fn crash_after(step: Step, passed: usize) -> Injected {
+        CRASH.set(Some((step, passed)));
         Injected { unnamed: false }
     }
 
@@ -1288,11 +1500,17 @@ pub mod injected {
 
     /// Whether the commit stops before `step`: once, where it was asked.
     pub(super) fn crashes_before(step: Step) -> bool {
-        let stops = CRASH.get() == Some(step);
-        if stops {
-            CRASH.set(None);
+        match CRASH.get() {
+            Some((asked, 0)) if asked == step => {
+                CRASH.set(None);
+                true
+            }
+            Some((asked, passed)) if asked == step => {
+                CRASH.set(Some((asked, passed - 1)));
+                false
+            }
+            _ => false,
         }
-        stops
     }
 
     /// Whether this thread's replacements are staged under a name.

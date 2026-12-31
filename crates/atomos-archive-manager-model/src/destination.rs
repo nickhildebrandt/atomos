@@ -372,7 +372,19 @@ impl Batch<'_> {
         let Some(first) = self.waiting.front().map(|waiting| waiting.path.clone()) else {
             return Ok(());
         };
-        let synced = self.files.synced().map_err(unpublished(&first))?;
+        let synced = match self.files.synced() {
+            Ok(synced) => synced,
+            Err(source) => {
+                // Final for the batch: a sync that answers none after it
+                // proves nothing of the data it lost, so what waits goes,
+                // never named (assurance-r6-1).
+                self.waiting.clear();
+                return Err(Unpublished {
+                    path: first,
+                    source,
+                });
+            }
+        };
         while let Some(Waiting { path, made }) = self.waiting.pop_front() {
             if let Err(source) = made.named(path.last(), &synced) {
                 // The batch stops at the first that cannot take its name:
@@ -385,7 +397,9 @@ impl Batch<'_> {
         for (path, _) in self.folders.values() {
             self.destination
                 .folder_of(path, false)
-                .and_then(|folder| folder_synced(&folder))
+                .and_then(|folder| {
+                    replacement::directory_synced(replacement::Name::directory(folder.as_fd()))
+                })
                 .map_err(unpublished(path))?;
         }
         self.folders.clear();
@@ -706,11 +720,6 @@ fn hidden_name(prefix: &str) -> Result<Vec<u8>, io::Error> {
     Ok(atomos_syscall_process::temporary::random_name(prefix)?.into_vec())
 }
 
-/// Has `folder` write its entries to the disk: the names given in it.
-fn folder_synced(folder: &OwnedFd) -> Result<(), io::Error> {
-    File::from(atomos_syscall::io::dup(folder)?).sync_all()
-}
-
 /// Removes what is at `name` in `folder` unless it is a folder; nothing
 /// where nothing is.
 fn removed(folder: &OwnedFd, name: &[u8]) -> Result<(), io::Error> {
@@ -850,6 +859,41 @@ mod tests {
         batch
             .publish()
             .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: fault injection -- the
+    /// batch's `syncfs(2)` failing once, through the replacement's failing
+    /// syncs, then the batch named again. Oracle: specification
+    /// (assurance-r6-1) -- the failure said, nothing named then or after,
+    /// the destination as it was, and nothing hidden left once dropped.
+    #[test]
+    fn a_batch_whose_sync_failed_names_nothing_then_or_after() {
+        use atomos_syscall_process::replacement::injected;
+        let root = scratch();
+        let out = root.path().join("out");
+        fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let destination = Destination::open(&out)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut batch = destination.batch(None);
+        for name in ["one.txt", "two.txt"] {
+            batch
+                .add(staged(&destination, name, false, None, b"data"))
+                .unwrap_or_else(|unpublished| {
+                    panic!("{}", atomos_error::said(&unpublished.source))
+                });
+        }
+        let failing = injected::syncs_failing(0, 1);
+        let failed = batch.publish().map_err(|unpublished| unpublished.source);
+        drop(failing);
+        assert_eq!(
+            failed.map_err(|error| error.raw_os_error()),
+            Err(std::io::Error::from(atomos_syscall_process::Errno::IO).raw_os_error())
+        );
+        batch
+            .publish()
+            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
+        drop(batch);
+        assert_eq!(names(&out), Vec::<String>::new());
     }
 
     /// Verifies: REQ-FILE-3, REQ-FILE-6. Technique: fault injection --

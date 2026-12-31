@@ -29,7 +29,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_syscall_process::replacement::{Attributes, Existing, Name, directory_synced, replace};
 
 /// Where a configuration's material is kept when nobody says otherwise.
 #[must_use]
@@ -868,14 +868,14 @@ fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<boo
     }
 }
 
-/// `directory` synced: the names in it on the disk, as the files are.
+/// `directory` synced by the one directory sync (CONTRIBUTING.md §5d rule
+/// 52): the names in it on the disk, as the files are.
 ///
 /// # Errors
 ///
 /// It cannot be opened or synced.
 pub(crate) fn synced(directory: &Path) -> Result<(), Error> {
-    std::fs::File::open(directory)
-        .and_then(|opened| opened.sync_all())
+    directory_synced(Name::path(directory))
         .with_context(|| format!("syncing {}", directory.display()))
 }
 

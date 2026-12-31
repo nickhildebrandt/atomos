@@ -492,6 +492,25 @@ impl<'f> Editor<'f> {
             .collect())
     }
 
+    /// The names of the directories within the directory at `directory`
+    /// -- the long ones, where they have them; its own `.` and its
+    /// parent's `..` passed over -- in the order it lists them: for a walk
+    /// down a tree, which [`Self::names`], a directory's files alone, does
+    /// not give.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::sharing`].
+    pub fn directories(&self, directory: &str) -> Result<Vec<String>, Error> {
+        let chain = self.directory_chain(self.directory(directory)?)?;
+        let contents = self.contents(&chain)?;
+        Ok(entry::held(contents.as_chunks::<32>().0)
+            .filter(|listed| listed.entry.directory() && !listed.entry.label())
+            .map(|listed| listed.name())
+            .filter(|name| name != "." && name != "..")
+            .collect())
+    }
+
     /// The entry of the file at `path` taken away -- the pieces of its long
     /// name with it -- and its clusters kept where another entry of its
     /// directory points at them ([`Self::sharing`]), given back where none

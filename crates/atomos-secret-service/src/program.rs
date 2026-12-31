@@ -73,6 +73,7 @@ use atomos_journal::{Journal, Priority, Said};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_serving::{Caps, Place, Served, Serving};
+use atomos_syscall_process::kept::Directory;
 
 use crate::service::{Caller, Outcome, Program, Service};
 use crate::store::{self, Store};
@@ -141,6 +142,16 @@ pub enum Error {
         /// Why.
         #[source]
         source: atomos_syscall::fs::NotAlone,
+    },
+    /// A directory of the provider's, the person's alone, could not be
+    /// opened as its kept place ([`atomos_syscall_process::kept`]).
+    #[error("the provider's directory {} could not be opened as its kept place", path.display())]
+    Kept {
+        /// The directory.
+        path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        source: std::io::Error,
     },
     /// The store's key could not be had.
     #[error("the store's key could not be had")]
@@ -374,8 +385,8 @@ fn serving(
     atomos_syscall::process::set_dumpable(false)
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
-    made(&places.data)?;
-    let key = unlock::kept(&places.data)?;
+    let kept = made(&places.data)?;
+    let key = unlock::kept(&kept)?;
     let store = Store::open(&places.data, &key, now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
         address: places.bus.clone(),
@@ -463,14 +474,19 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
 /// the provider starts on a home that takes no write, a full one, as it
 /// needs nothing written to start; and a directory somebody opened to
 /// others, or gave to somebody else, is refused with what differs, never
-/// set back by the provider.
-fn made(directory: &Path) -> Result<(), Error> {
-    atomos_syscall::fs::alone(directory, atomos_syscall::process::geteuid())
-        .map(drop)
-        .map_err(|source| Error::Directory {
+/// set back by the provider. Then opened as the provider's kept place
+/// ([`atomos_syscall_process::kept`]).
+fn made(directory: &Path) -> Result<Directory, Error> {
+    atomos_syscall::fs::alone(directory, atomos_syscall::process::geteuid()).map_err(|source| {
+        Error::Directory {
             path: directory.to_owned(),
             source,
-        })
+        }
+    })?;
+    Directory::handed(directory).map_err(|source| Error::Kept {
+        path: directory.to_owned(),
+        source,
+    })
 }
 
 impl Provider {

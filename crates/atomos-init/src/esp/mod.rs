@@ -52,9 +52,16 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// spelt as it spells it.
 pub const ID_FILE: &str = "EFI/ATOMOS/MACHINE.ID";
 
+/// [`ID_FILE`]'s name in [`DIRECTORY`], as the running machine reaches it
+/// through its kept place's handle.
+pub const ID: &str = "MACHINE.ID";
+
 /// atomos's own directory on the ESP, which [`ID_FILE`] is in: what the
 /// machine keeps of itself before a pool is imported -- its ID, the GUID of
-/// each pool it created, the versions an update does not try again.
+/// each pool it created, the versions an update does not try again. A kept
+/// place, reached through its one handle
+/// ([`atomos_syscall_process::kept::Directory::on_esp`]), whose table holds
+/// it ([`atomos_syscall_process::kept::ESP`], the same spelling).
 ///
 /// The one spelling of it, as atomos's FAT writer lays it -- an
 /// eight-and-three name in capitals, no long name -- and as every path to
@@ -132,7 +139,8 @@ pub struct Misspelt {
 }
 
 /// What the name of a file the running machine writes into [`DIRECTORY`]
-/// or [`ENTRIES`] begins with until it takes its own: the one replacement's name of its
+/// or [`ENTRIES`], or a directory beneath atomos's own ([`STAGED_IN`]),
+/// begins with until it takes its own: the one replacement's name of its
 /// own (CONTRIBUTING.md §5d rule 52), which a FAT volume, without unnamed
 /// files, always writes under -- a name atomos's own FAT writer writes too,
 /// no dot before it. A rename that a cut power stopped leaves it
@@ -141,11 +149,26 @@ pub struct Misspelt {
 /// the other name still holds them (decision 0067): PID 1 forgets every
 /// name of this form before the volume is mounted, its clusters kept where
 /// another name holds them, given back where none does.
-pub const STAGING_PREFIX: &str = "atomos-staging-";
+pub const STAGING_PREFIX: &str = atomos_syscall_process::kept::ESP_STAGING;
 
-/// Whether `name`, in [`DIRECTORY`] or [`ENTRIES`], is a file the running
-/// machine was writing when it stopped: one of [`STAGING_PREFIX`]'s form,
-/// matched as FAT matches names, in any case.
+/// Where on the ESP the running machine writes by the one replacement
+/// under [`STAGING_PREFIX`], each with whether the directories beneath it
+/// are written too: atomos's own [`DIRECTORY`] -- the velocity brake's
+/// ledger's tree beneath it -- and systemd-boot's [`ENTRIES`], where the
+/// update, the installer and the hardware harness write its entries
+/// ([`staged_at`]). PID 1 forgets every name of that form in each before
+/// the volume is mounted.
+pub const STAGED_IN: &[(&str, bool)] = &[(DIRECTORY, true), (ENTRIES, false)];
+
+/// The deepest a directory beneath one of [`STAGED_IN`] is looked into:
+/// below the brake's ledger's deepest tile (`brake/tile/<level>/x<..>/..`,
+/// C2SP's tlog-tiles), and a bound on a volume whose directories, damaged,
+/// name one above them.
+pub const STAGED_DEPTH: usize = 16;
+
+/// Whether `name`, in one of [`STAGED_IN`], is a file the running machine
+/// was writing when it stopped: one of [`STAGING_PREFIX`]'s form, matched as
+/// FAT matches names, in any case.
 #[must_use]
 pub fn staged(name: &str) -> bool {
     name.get(..STAGING_PREFIX.len())
@@ -165,6 +188,18 @@ pub fn staged_in_entries(name: &str) -> bool {
             && name.rsplit_once('~').is_some_and(|(_, number)| {
                 !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
             }))
+}
+
+/// Whether `name`, in `directory` -- one of [`STAGED_IN`] or a directory
+/// beneath one --, is a file the running machine was writing when it
+/// stopped: [`staged_in_entries`] in [`ENTRIES`], [`staged`] elsewhere.
+#[must_use]
+pub fn staged_at(directory: &str, name: &str) -> bool {
+    if directory == ENTRIES {
+        staged_in_entries(name)
+    } else {
+        staged(name)
+    }
 }
 
 /// The most of [`ID_FILE`] that is read: a machine ID's 32 characters and
@@ -684,6 +719,38 @@ mod tests {
     /// `names` as the directory lists them.
     fn set(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// Verifies: REQ-FILE-1. Technique: equivalence partitioning -- the
+    /// ID's path on the volume, as the installer and atomos's own FAT code
+    /// name it, and its name in the kept place the running machine reaches
+    /// it through. Oracle: specification -- one file, said two ways that
+    /// agree.
+    #[test]
+    fn the_id_s_path_is_its_name_in_atomos_s_own_directory() {
+        assert_eq!(
+            super::ID_FILE,
+            format!("{}/{}", super::DIRECTORY, super::ID)
+        );
+        assert_eq!(super::DIRECTORY, atomos_syscall_process::kept::ESP);
+    }
+
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- where
+    /// on the ESP the machine writes, as PID 1 forgets it and as the
+    /// writers name it. Oracle: specification -- systemd-boot's entries as
+    /// the installer lays them, atomos's own directory with what is beneath
+    /// it, the one prefix every writer of the ESP stages under.
+    #[test]
+    fn where_the_machine_writes_on_the_esp_is_where_pid_1_forgets_what_a_stop_left() {
+        assert_eq!(
+            super::STAGED_IN,
+            [(super::DIRECTORY, true), (super::ENTRIES, false)]
+        );
+        assert_eq!(
+            super::STAGING_PREFIX,
+            atomos_syscall_process::kept::ESP_STAGING
+        );
+        assert!(super::staged("Atomos-Staging-tile"));
     }
 
     /// Verifies: REQ-BOOT-207. Technique: syntax. Oracle: specification.
