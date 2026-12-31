@@ -35,7 +35,7 @@ use atomos_camera_model::thumbnail::SIDE;
 use atomos_desktop_kit::choice_row::ChoiceRow;
 use atomos_desktop_kit::clipboard;
 use atomos_desktop_kit::inhibit::Reason;
-use atomos_desktop_testkit::activation::App;
+use atomos_desktop_testkit::activation::{App, Apps};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
@@ -1749,26 +1749,28 @@ fn stopped_before_started() {
 /// type)` of `apps`, the default for its type, and waits until GIO knows
 /// them.
 fn install(apps: &[(&str, &str)]) {
-    let data = glib::user_data_dir().join("applications");
-    std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut defaults = vec!["[Default Applications]".to_owned()];
-    for (name, media_type) in apps {
-        std::fs::write(
-            data.join(format!("{name}.desktop")),
-            format!(
-                "[Desktop Entry]\nType=Application\nName={name}\nDBusActivatable=true\n\
-                 MimeType={media_type};\n"
-            ),
-        )
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-        defaults.push(format!("{media_type}={name}.desktop"));
-    }
-    defaults.push(String::new());
-    let config = glib::user_config_dir();
-    std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::fs::write(config.join("mimeapps.list"), defaults.join("\n"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("GIO knows the apps", || {
+    let (watch, ()) = Apps::changed(|| {
+        let data = glib::user_data_dir().join("applications");
+        std::fs::create_dir_all(&data).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let mut defaults = vec!["[Default Applications]".to_owned()];
+        for (name, media_type) in apps {
+            std::fs::write(
+                data.join(format!("{name}.desktop")),
+                format!(
+                    "[Desktop Entry]\nType=Application\nName={name}\nDBusActivatable=true\n\
+                     MimeType={media_type};\n"
+                ),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            defaults.push(format!("{media_type}={name}.desktop"));
+        }
+        defaults.push(String::new());
+        let config = glib::user_config_dir();
+        std::fs::create_dir_all(&config).unwrap_or_else(|error| panic!("{}", said(&error)));
+        std::fs::write(config.join("mimeapps.list"), defaults.join("\n"))
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+    });
+    watch.until("GIO knows the apps", || {
         apps.iter().all(|(name, media_type)| {
             default_app(media_type).is_some_and(|id| id == format!("{name}.desktop"))
         })
@@ -1777,14 +1779,16 @@ fn install(apps: &[(&str, &str)]) {
 
 /// Removes the apps `install` installed, and waits until GIO forgets them.
 fn uninstall(apps: &[(&str, &str)]) {
-    let data = glib::user_data_dir().join("applications");
-    for (name, _) in apps {
-        std::fs::remove_file(data.join(format!("{name}.desktop")))
+    let (watch, ()) = Apps::changed(|| {
+        let data = glib::user_data_dir().join("applications");
+        for (name, _) in apps {
+            std::fs::remove_file(data.join(format!("{name}.desktop")))
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+        std::fs::remove_file(glib::user_config_dir().join("mimeapps.list"))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-    }
-    std::fs::remove_file(glib::user_config_dir().join("mimeapps.list"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("GIO forgets the apps", || {
+    });
+    watch.until("GIO forgets the apps", || {
         apps.iter()
             .all(|(_, media_type)| default_app(media_type).is_none())
     });
