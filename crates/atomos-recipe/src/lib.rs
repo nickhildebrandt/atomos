@@ -562,26 +562,26 @@ pub enum Refused {
     /// from itself -- each cycle by its way round, edge by edge.
     #[error("the line's inputs cannot be built each after its own: {}", .0.join("; "))]
     Cyclic(Vec<String>),
-    /// A kernel recipe's configuration is not the one the line carries
-    /// under its file's name: its name is no file's of the line's
-    /// configurations, or the file carried there has another SHA-256 than
-    /// the recipe's.
-    #[error("{name}: the configuration {file} {why}")]
-    Configuration {
+    /// A fragment of a kernel recipe's configuration is not the one the
+    /// line carries under its file's name: its name is no file's of the
+    /// line's configurations, or the file carried there has another
+    /// SHA-256 than the recipe's.
+    #[error("{name}: the fragment {file} {why}")]
+    Fragment {
         /// The recipe's file.
         name: String,
-        /// The configuration's file, as the recipe names it.
+        /// The fragment's file, as the recipe names it.
         file: String,
         /// What is wrong with it.
         why: &'static str,
     },
-    /// A kernel recipe's configuration that cannot be read from the
-    /// line's data.
-    #[error("{name}: the configuration {file} cannot be read from the line's data")]
-    ConfigurationUnread {
+    /// A fragment of a kernel recipe's configuration that cannot be read
+    /// from the line's data.
+    #[error("{name}: the fragment {file} cannot be read from the line's data")]
+    FragmentUnread {
         /// The recipe's file.
         name: String,
-        /// The configuration's file, as the recipe names it.
+        /// The fragment's file, as the recipe names it.
         file: String,
         /// Why.
         #[source]

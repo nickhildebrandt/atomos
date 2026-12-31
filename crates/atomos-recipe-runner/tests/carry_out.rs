@@ -12,7 +12,7 @@ use atomos_archive::tar::{Format, Header, Kind, Writer};
 use atomos_archive_encoder::Method;
 use atomos_archive_methods::{Bzip2, Gzip, Xz, Zstd};
 use atomos_recipe::plan::{SOURCE, Step};
-use atomos_recipe::system::Configuration;
+use atomos_recipe::system::Fragment;
 use atomos_recipe::value::{Sha256, Word};
 use atomos_recipe_runner::{
     Cause, Ended, Failed, HOME, Order, Output, PATH, Program, RELEASES, carry_out, variables,
@@ -669,21 +669,67 @@ fn the_runners_own_steps_do_as_the_plan_says() {
     }
 }
 
-/// Requirement: a kernel's build is handed the line's configuration and
-/// the certificate its modules are trusted by, each laid beside the
-/// releases by its SHA-256 and held to it: the configuration is written as
-/// the line carries it with the plan's switches after it, each a line, and
-/// the certificate as it was handed; a build handed no certificate, a file
-/// whose bytes are not its digest's, and a file not laid end the build at
-/// that step, named (roadmap M24.13; 02-buildpath2's first item).
-/// Technique: example-based for the files written (a configuration that
-/// ends its last line and one that does not), equivalence
-/// partitioning for the refusals, one class each. Oracle: the files'
-/// bytes, and each refusal's own sentence.
+/// Verifies: REQ-BUILD-789. Technique: partition. Oracle: specification.
+///
+/// A kernel's fragments are written into its `.config` one after another
+/// in the plan's order, a fragment that does not end its last line ended
+/// before the next, and the plan's switches after them all; with no
+/// fragment, the switches alone (brief kernelownconfig).
 #[test]
-fn a_kernel_s_configuration_and_certificate_are_written_as_handed() {
-    // A configuration without its last newline: the switches still start
-    // a line of their own.
+fn a_kernel_s_fragments_are_written_one_after_another_in_the_plan_s_order() {
+    let carried = b"CONFIG_A=y\n# CONFIG_B is not set".to_vec();
+    let whole = b"CONFIG_A=m\n".to_vec();
+    let (open, closed) = (Sha256::of(&carried), Sha256::of(&whole));
+    let root = root(&[
+        (&atomos_recipe_runner::handed(&open), carried),
+        (&atomos_recipe_runner::handed(&closed), whole),
+    ]);
+    for (fragments, written) in [
+        (
+            vec![open, closed],
+            &b"CONFIG_A=y\n# CONFIG_B is not set\nCONFIG_A=m\nCONFIG_B=y\nCONFIG_C=m\n"[..],
+        ),
+        (
+            vec![closed, open],
+            b"CONFIG_A=m\nCONFIG_A=y\n# CONFIG_B is not set\nCONFIG_B=y\nCONFIG_C=m\n",
+        ),
+        (Vec::new(), b"CONFIG_B=y\nCONFIG_C=m\n"),
+    ] {
+        let steps = [Step::Configure {
+            path: "/build/.config".to_owned(),
+            fragments: (fragments.iter())
+                .map(|sha256| Fragment {
+                    file: Word::try_from(format!("{sha256}.config")).expect("a word"),
+                    sha256: *sha256,
+                })
+                .collect(),
+            lines: words(&["CONFIG_B=y", "CONFIG_C=m"]),
+        }];
+        let (_, ended) = carried_out(root.path(), &order(None, &steps));
+        ended.expect("written");
+        assert_eq!(
+            std::fs::read(below(root.path(), "/build/.config")).expect("written"),
+            written
+        );
+    }
+}
+
+/// Requirement: a kernel's build is handed the fragments of the line's
+/// configuration and the certificate its modules are trusted by, each laid
+/// beside the releases by its SHA-256 and held to it: the fragments are
+/// written as the line carries them, one after another in the plan's
+/// order, with the plan's switches after them, each a line, and the
+/// certificate as it was handed; a build handed no certificate, a file
+/// whose bytes are not its digest's, and a file not laid end the build at
+/// that step, named (roadmap M24.13, M24.106; 02-buildpath2's first item).
+/// Technique: example-based for the files written (a fragment that ends
+/// its last line and one that does not), equivalence partitioning for the
+/// refusals, one class each. Oracle: the files' bytes, and each refusal's
+/// own sentence.
+#[test]
+fn a_kernel_s_fragments_and_certificate_are_written_as_handed() {
+    // A fragment without its last newline: what follows still starts a
+    // line of its own.
     let carried = b"CONFIG_A=y\n# CONFIG_B is not set".to_vec();
     // One that ends its last line: taken as it is.
     let whole = b"CONFIG_A=m\n".to_vec();
@@ -695,19 +741,19 @@ fn a_kernel_s_configuration_and_certificate_are_written_as_handed() {
         (&atomos_recipe_runner::handed(&signer), certificate.clone()),
         (&atomos_recipe_runner::handed(&closed), whole),
     ]);
-    let configured = |sha256: Sha256| Step::Configure {
+    let fragment = |sha256: &Sha256| Fragment {
+        file: Word::try_from(format!("{sha256}.config")).expect("a word"),
+        sha256: *sha256,
+    };
+    let configured = |fragments: &[Sha256]| Step::Configure {
         path: "/build/.config".to_owned(),
-        configuration: Configuration {
-            file: Word::try_from("debian.config".to_owned()).expect("a word"),
-            sha256,
-            from: "a test's".to_owned(),
-        },
+        fragments: fragments.iter().map(fragment).collect(),
         lines: words(&["CONFIG_B=y", "CONFIG_C=m"]),
     };
     let certified = Step::Certificate {
         path: "/source/certs/atomos-release-modules.pem".to_owned(),
     };
-    let steps = [certified.clone(), configured(sha256)];
+    let steps = [certified.clone(), configured(&[sha256])];
     let handed = Order {
         certificate: Some(signer),
         ..order(None, &steps)
@@ -723,7 +769,7 @@ fn a_kernel_s_configuration_and_certificate_are_written_as_handed() {
         std::fs::read(below(root.path(), "/build/.config")).expect("written"),
         b"CONFIG_A=y\n# CONFIG_B is not set\nCONFIG_B=y\nCONFIG_C=m\n"
     );
-    let steps = [configured(closed)];
+    let steps = [configured(&[closed])];
     let (_, written) = carried_out(root.path(), &order(None, &steps));
     written.expect("written");
     assert_eq!(
@@ -758,14 +804,14 @@ fn a_kernel_s_configuration_and_certificate_are_written_as_handed() {
          with the certificate its key names, which the release's signer issues before the \
          build (roadmap M24.11)"
     );
-    // The certificate named by the configuration's digest: a file of other
+    // The certificate named by a fragment's digest: a file of other
     // bytes than its name says.
     std::fs::write(
         below(root.path(), RELEASES).join(atomos_recipe_runner::handed(&sha256)),
         &certificate,
     )
-    .expect("another file under the configuration's name");
-    let steps = [configured(sha256)];
+    .expect("another file under the fragment's name");
+    let steps = [configured(&[closed, sha256])];
     let path = below(root.path(), RELEASES).join(atomos_recipe_runner::handed(&sha256));
     assert_eq!(
         refusal(&order(None, &steps)),
@@ -776,7 +822,7 @@ fn a_kernel_s_configuration_and_certificate_are_written_as_handed() {
         )
     );
     let absent = Sha256::of(b"no file");
-    let steps = [configured(absent)];
+    let steps = [configured(&[absent])];
     let path = below(root.path(), RELEASES).join(atomos_recipe_runner::handed(&absent));
     assert_eq!(
         refusal(&order(None, &steps)),

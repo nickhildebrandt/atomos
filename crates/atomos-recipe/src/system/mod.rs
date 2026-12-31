@@ -968,6 +968,12 @@ pub enum Unbuildable {
          option or a variable"
     )]
     Target(String),
+    /// A kernel's fragments that are none, or one named twice.
+    #[error(
+        "fragments: a kernel is configured from one fragment at least, each file named once, \
+         in the order Kconfig reads them"
+    )]
+    Fragments,
     /// A Makefile's directories that are not the line's.
     #[error(
         "directories: a Makefile names the variables it reads the line's prefix and libdir from, \
@@ -1793,32 +1799,35 @@ pub struct Beside {
     pub verified_in: Citations,
 }
 
-/// The kernel's build: the configuration it starts from, which the line
-/// carries, and the switches set after it.
+/// The kernel's build: the fragments of its configuration, which the line
+/// carries, and the switches set after them.
 ///
-/// A distribution's kernel is configured for the hardware people plug in
-/// -- thousands of drivers as modules -- which no list of switches written
-/// by hand covers (Q-064: a device that silently does nothing is not
-/// acceptable). So a kernel recipe names one such configuration, taken
-/// once as data, carried in the line's data and read from it when the
-/// kernel is built (`atomos_base_line::configuration`), pinned by its
-/// SHA-256; and its switches are what atomos changes of it: each written
-/// after it, which Kconfig reads last and so takes
-/// (`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
-/// symbol"), the kernel's own `make olddefconfig` filling in every symbol
-/// neither names by its default, and the result held to every switch.
+/// A kernel is configured for the hardware people plug in -- thousands of
+/// drivers as modules -- which no list of switches written by hand covers
+/// (Q-064: a device that silently does nothing is not acceptable). So a
+/// kernel recipe names the fragments of its configuration, the line's own
+/// data in Kconfig's form, each a set of departures from the release's
+/// defaults under groups that say why (`make savedefconfig`'s lines), read
+/// from the line's data when the kernel is built
+/// (`atomos_base_line::fragments`) and pinned by their SHA-256; and its
+/// switches are the departures it states one by one, with their
+/// citations: each written after the fragments, which Kconfig reads last
+/// and so takes (`scripts/kconfig/confdata.c:538@v7.3.10`, "override:
+/// reassigning to symbol"), the kernel's own `make olddefconfig` filling
+/// in every symbol neither names by its default, and the result held to
+/// every switch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Kernel {
-    configuration: Configuration,
+    fragments: Vec<Fragment>,
     test_modules: Vec<ReleasePath>,
     switches: Vec<Switch>,
 }
 
 impl Kernel {
-    /// The configuration it starts from.
+    /// The fragments of its configuration, in the order they are laid.
     #[must_use]
-    pub fn configuration(&self) -> &Configuration {
-        &self.configuration
+    pub fn fragments(&self) -> &[Fragment] {
+        &self.fragments
     }
 
     /// The directories of its module tree, below `kernel/`, whose modules
@@ -1831,19 +1840,16 @@ impl Kernel {
     }
 }
 
-/// A kernel configuration the line carries: its file beside the recipes,
-/// pinned by its SHA-256, and where it was taken from -- in a plan, handed
-/// to the runner as it was read.
+/// A fragment of a kernel's configuration the line carries: its file
+/// beside the recipes, pinned by its SHA-256 -- in a plan, handed to the
+/// runner as it was read.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Configuration {
+pub struct Fragment {
     /// Its file in the line's configurations.
     pub file: Word,
     /// That file's SHA-256: what the build trusts it by.
     pub sha256: Sha256,
-    /// Where it was taken from, as the reviewer reads it: the
-    /// distribution's package and version.
-    pub from: String,
 }
 
 /// The kernel's headers' build, which takes nothing but the release.
@@ -1899,11 +1905,33 @@ struct RawCmake {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawKernel {
-    configuration: Configuration,
+    fragments: Fragments,
     #[serde(default)]
     test_modules: Vec<ReleasePath>,
     #[serde(default)]
     switches: Vec<Written>,
+}
+
+/// A kernel's fragments, in the order they are written: one at least, each
+/// file named once, so that a plan says what it writes and no line of a
+/// fragment is stated twice by the fragment again.
+#[derive(Deserialize)]
+#[serde(try_from = "Vec<Fragment>")]
+struct Fragments(Vec<Fragment>);
+
+impl TryFrom<Vec<Fragment>> for Fragments {
+    type Error = Unbuildable;
+
+    fn try_from(fragments: Vec<Fragment>) -> Result<Self, Unbuildable> {
+        let again = (fragments.iter().enumerate()).any(|(at, fragment)| {
+            (fragments.iter().take(at)).any(|before| before.file == fragment.file)
+        });
+        if fragments.is_empty() || again {
+            Err(Unbuildable::Fragments)
+        } else {
+            Ok(Self(fragments))
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -2406,7 +2434,7 @@ fn written_kinds(raw: RawBuild) -> Vec<(Build, Vec<Written>)> {
         }),
         raw.kernel.map(|raw| {
             let kernel = Kernel {
-                configuration: raw.configuration,
+                fragments: raw.fragments.0,
                 test_modules: raw.test_modules,
                 switches: Vec::new(),
             };

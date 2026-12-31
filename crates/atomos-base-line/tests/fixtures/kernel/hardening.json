@@ -148,7 +148,7 @@
 {"option_name": "CONFIG_DEVMEM", "type": "kconfig", "reason": "cut_attack_surface", "decision": "kspp", "desired_val": "is not set", "check_result": "OK", "check_result_bool": true},
 {"option_name": "CONFIG_IO_STRICT_DEVMEM", "type": "kconfig", "reason": "cut_attack_surface", "decision": "kspp", "desired_val": "y", "check_result": "OK: CONFIG_DEVMEM is \"is not set\"", "check_result_bool": true},
 {"option_name": "CONFIG_LDISC_AUTOLOAD", "type": "kconfig", "reason": "cut_attack_surface", "decision": "kspp", "desired_val": "is not set", "check_result": "OK", "check_result_bool": true},
-{"option_name": "CONFIG_X86_VSYSCALL_EMULATION", "type": "kconfig", "reason": "cut_attack_surface", "decision": "kspp", "desired_val": "is not set", "check_result": "OK: CONFIG_LEGACY_VSYSCALL_NONE is \"y\"", "check_result_bool": true},
+{"option_name": "CONFIG_X86_VSYSCALL_EMULATION", "type": "kconfig", "reason": "cut_attack_surface", "decision": "kspp", "desired_val": "is not set", "check_result": "OK", "check_result_bool": true},
 {"option_name": "CONFIG_COMPAT_VDSO", "type": "kconfig", "reason": "cut_attack_surface", "decision": "kspp", "desired_val": "is not set", "check_result": "OK: is not found", "check_result_bool": true},
 {"option_name": "CONFIG_DRM_LEGACY", "type": "kconfig", "reason": "cut_attack_surface", "decision": "maintainer", "desired_val": "is not set", "check_result": "OK: is not found", "check_result_bool": true},
 {"option_name": "CONFIG_FB", "type": "kconfig", "reason": "cut_attack_surface", "decision": "maintainer", "desired_val": "is not set", "check_result": "FAIL: \"y\"", "check_result_bool": false},

@@ -24,7 +24,8 @@ use atomos_recipe::value::Sha256;
 use atomos_recipe::{Line, Recipe};
 
 /// The line as it is written: its definition, its toolchain, both sets
-/// of recipes, the kernel configurations it carries and its proofs.
+/// of recipes, the fragments of the kernel configurations it carries and
+/// its proofs.
 struct Written {
     line: Line,
     toolchain: Toolchain,
@@ -38,8 +39,8 @@ fn written() -> Written {
     let recipes = atomos_base_line::recipes().expect("the line's recipes");
     let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-base-line/data");
     let configurations = (recipes.iter())
-        .filter_map(|recipe| {
-            atomos_base_line::configuration(&data, recipe).expect("the line's configuration")
+        .flat_map(|recipe| {
+            atomos_base_line::fragments(&data, recipe).expect("the line's fragments")
         })
         .collect();
     Written {
@@ -578,15 +579,16 @@ fn a_kernel_given_no_certificate_is_refused_unkeyed_by_name() {
     assert!(!builder.asked().iter().any(|title| title == "linux"));
 }
 
-/// Roadmap M24.13, 02-buildpath2's first item (requirement: a kernel's
-/// build is handed the configuration its recipe pins, as the line carries
-/// it, and the certificate its key was given, each beside its releases by
-/// its SHA-256, so that the key changes with every byte of either; a
+/// Roadmap M24.13, M24.106, 02-buildpath2's first item (requirement: a
+/// kernel's build is handed the fragments of the configuration its recipe
+/// pins, as the line carries them, and the certificate its key was given,
+/// each beside its releases by its SHA-256, so that the key changes with
+/// every byte of any; a
 /// recipe of another kind is handed neither; technique: the
 /// requirement's own scenario, the line run with two certificates; oracle:
 /// what the stand-in was handed, and the keys of both runs).
 #[test]
-fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests() {
+fn a_kernel_s_build_is_handed_its_fragments_and_certificate_by_their_digests() {
     let written = written();
     let (environment, llvm) = (Rootfs::new(), Rootfs::new());
     let linux = written
@@ -597,7 +599,14 @@ fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests
     let Build::Kernel(kernel) = &linux.build else {
         panic!("a kernel")
     };
-    let pinned = kernel.configuration().sha256;
+    let pinned: Vec<Sha256> = (kernel.fragments().iter())
+        .map(|fragment| fragment.sha256)
+        .collect();
+    assert_eq!(
+        pinned.len(),
+        3,
+        "the platform's, the features' and the drivers'"
+    );
     let certified = Sha256::of(CERTIFICATE);
     let directory = tempfile::tempdir().expect("a directory");
     let builder = Builder::new(&written.recipes);
@@ -605,19 +614,19 @@ fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests
         .unwrap_or_else(|failure| panic!("{}", atomos_error::said(&failure)));
     let handed = builder.handed_to(linux.name.as_str());
     assert_eq!(handed.certificate, Some(certified));
+    let mut beside: Vec<String> = pinned.iter().map(atomos_recipe_runner::handed).collect();
+    beside.push(atomos_recipe_runner::handed(&certified));
     assert_eq!(
-        handed.releases,
-        [
-            atomos_recipe_runner::handed(&pinned),
-            atomos_recipe_runner::handed(&certified)
-        ],
-        "both beside its releases, by their digests"
+        handed.releases, beside,
+        "each beside its releases, by its digest, in the recipe's order"
     );
-    assert_eq!(
-        handed.bytes[&atomos_recipe_runner::handed(&pinned)],
-        written.configurations[0],
-        "the configuration as the line carries it"
-    );
+    for (sha256, carried) in pinned.iter().zip(&written.configurations) {
+        assert_eq!(
+            handed.bytes[&atomos_recipe_runner::handed(sha256)],
+            *carried,
+            "each fragment as the line carries it"
+        );
+    }
     assert_eq!(
         handed.bytes[&atomos_recipe_runner::handed(&certified)],
         CERTIFICATE
@@ -657,14 +666,14 @@ fn a_kernel_s_build_is_handed_its_configuration_and_certificate_by_their_digests
     }
 }
 
-/// Roadmap M24.13 (requirement: a line that carries no configuration of
-/// the SHA-256 its kernel's recipe pins refuses the kernel by the file it
-/// names and what can be done, before its releases are fetched and before
-/// any build of it; technique: the requirement's own scenario, the line
-/// run without its configurations; oracle: the failure's node and words,
-/// the releases asked for, and the stand-in's record).
+/// Roadmap M24.13, M24.106 (requirement: a line that carries no fragment
+/// of the SHA-256 its kernel's recipe pins refuses the kernel by the file
+/// it names and what can be done, before its releases are fetched and
+/// before any build of it; technique: the requirement's own scenario, the
+/// line run without its recipe's last fragment; oracle: the failure's
+/// node and words, the releases asked for, and the stand-in's record).
 #[test]
-fn a_kernel_whose_configuration_the_line_lacks_is_refused_before_its_releases() {
+fn a_kernel_whose_fragment_the_line_lacks_is_refused_before_its_releases() {
     let written = written();
     let linux = written
         .recipes
@@ -674,9 +683,17 @@ fn a_kernel_whose_configuration_the_line_lacks_is_refused_before_its_releases() 
     let Build::Kernel(kernel) = &linux.build else {
         panic!("a kernel")
     };
-    let pinned = kernel.configuration().sha256;
+    let lacked = kernel.fragments().last().expect("a fragment");
+    let pinned = lacked.sha256;
     let mut unconfigured = self::written();
-    unconfigured.configurations.clear();
+    unconfigured
+        .configurations
+        .retain(|bytes| Sha256::of(bytes) != pinned);
+    assert_eq!(
+        unconfigured.configurations.len(),
+        2,
+        "the others are carried"
+    );
     let directory = tempfile::tempdir().expect("a directory");
     let builder = Builder::new(&unconfigured.recipes);
     let fetched = Mutex::new(Vec::new());
@@ -693,10 +710,10 @@ fn a_kernel_whose_configuration_the_line_lacks_is_refused_before_its_releases() 
             assert_eq!(
                 cause.to_string(),
                 format!(
-                    "the line carries no kernel configuration {} of SHA-256 {pinned}: lay the \
-                     file the recipe pins into the line's configurations, or pin the one the \
-                     line carries",
-                    kernel.configuration().file
+                    "the line carries no kernel configuration's fragment {} of SHA-256 \
+                     {pinned}: lay the file the recipe pins into the line's configurations, or \
+                     pin the one the line carries",
+                    lacked.file
                 )
             );
         }

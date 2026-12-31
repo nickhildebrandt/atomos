@@ -75,7 +75,7 @@ no setting is written that nothing asks for, nor asked for that nothing writes:
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |
 | `kernel.kexec_load_disabled` | `1` | No other kernel started on top of this one (KSPP) | yes |
 | `kernel.io_uring_disabled` | `2` | No io_uring instance made for any process, root's included: io_uring's operations run past every seccomp filter, and the kernel's exploits have gone through it (D-20261227-1555-9; [decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) refuses it to every helper). The kernel's own switch, on the kernel every image lays -- Debian's, built with io_uring; the line's own kernel is built without it ([decision 0300](../decisions/0300-the-exit-from-debian.md)) -- on every image, by no role and by nothing the image holds | yes, and its effect |
-| `kernel.panic` | `10` | A kernel that panics reboots ten seconds after, its message on the console; Debian's stays where it stopped, and a machine without a watchdog with it (Q-296) | yes |
+| `kernel.panic` | `10` | A kernel that panics reboots ten seconds after, its message on the console, where a kernel left to Linux's default stays where it stopped, and a machine without a watchdog with it (Q-296). The line's kernel is built so (`CONFIG_PANIC_TIMEOUT=10`, roadmap M24.106), for a panic before the setting is applied; the setting stays the claim | yes |
 | `kernel.sysrq` | `0` | No magic SysRq keys: nothing at the keyboard acts on the kernel without a credential (KSPP) | yes |
 | `kernel.unprivileged_bpf_disabled`, `net.core.bpf_jit_harden` | `1`, `2` | BPF for root alone, for good, and its compiled programs hardened (KSPP) | both |
 | `kernel.perf_event_paranoid` | `3` | No performance counters for an account that is not root — Debian's own value, said | yes |
@@ -101,9 +101,9 @@ ask the running kernel about word by word. After the writable layer's share
 | `slab_nomerge` | Every kind of the kernel's objects in a cache of its own: an overflow in one cannot reach another that only happened to be the same size. Debian's kernel merged 124 caches into others | yes |
 | `page_alloc.shuffle=1` | Free pages handed out in an order nobody can predict | yes |
 | `randomize_kstack_offset=on`, `hardened_usercopy=1` | A system call's stack at an offset of its own each time; a copy between a program and the kernel checked against the bounds of its object. Debian's defaults, which the kernel reports nowhere | on the line alone — nothing reports them |
-| `vsyscall=none` | No page of code at the same address in every process. Debian's default | yes |
+| `vsyscall=none` | No page of code at the same address in every process. Debian's default; the line's own kernel has no vsyscall page to begin with (`CONFIG_LEGACY_VSYSCALL_NONE`, and no emulation, `CONFIG_X86_VSYSCALL_EMULATION` off, roadmap M24.106), and with the emulation goes the word's reader (`arch/x86/entry/vsyscall/Makefile@v7.3.10`): the word is to leave the line when the images switch to that kernel, as the blocklist's does (roadmap M4.144), where it would be an unknown word handed to the first program -- no row carries that yet (roadmap M24.106, what waits) | yes |
 | `iommu.passthrough=0`, `iommu.strict=1` | What a device reads and writes goes through the IOMMU, and a mapping taken back is gone at once rather than at the next batch (REQ-PERIPHERAL-101): a device that reaches memory by DMA -- on a Thunderbolt or USB4 port of a machine taken asleep, every key in memory -- reaches only what a driver mapped for it, for as long. The first is Debian's default | both |
-| `intel_iommu=on` | Intel's integrated GPU translated too: Debian's kernel (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`) leaves it in a one-to-one domain, which `iommu.passthrough=0` does not reach -- the test laptop's GPU is in group 0, `identity`, without the word (2026-12-29) --; the word sets `dmar_map_intgpu` (`intel_iommu_setup`, Linux 6.12), so it gets the domain every device gets. Only Intel's driver reads the word. Its cost to the GPU is still to be measured on the test laptop (M4.99, QA's second half of measurement 0536). On AMD's machines a device behind a port facing outward (Thunderbolt, USB4) is translated without a word -- the driver gives an untrusted device `DMA` first (`amd_iommu_def_domain_type`) --, but one that can take a PASID, an integrated Radeon among them, is left in a one-to-one domain; `amd_iommu=force_isolation` is the candidate word, open until it is measured on an AMD machine (REQ-PERIPHERAL-101) | yes, by what it is for |
+| `intel_iommu=on` | Intel's integrated GPU translated too: Debian's kernel (`CONFIG_INTEL_IOMMU_DEFAULT_ON_INTGPU_OFF`) leaves it in a one-to-one domain, which `iommu.passthrough=0` does not reach -- the test laptop's GPU is in group 0, `identity`, without the word (2026-12-29) --; the word sets `dmar_map_intgpu` (`intel_iommu_setup`, Linux 6.12), so it gets the domain every device gets. The line's own kernel has no such exemption: Linux 7.3 lost the switch, Intel's IOMMU is on by the kernel's own configuration (`CONFIG_INTEL_IOMMU_DEFAULT_ON`) and the GPU is translated unless `intel_iommu=igfx_off` asks otherwise (`drivers/iommu/intel/iommu.c:250@v7.3.10`), so the word says there what the kernel does unasked, and stays written out as the others are. Only Intel's driver reads the word. Its cost to the GPU is still to be measured on the test laptop (M4.99, QA's second half of measurement 0536). On AMD's machines a device behind a port facing outward (Thunderbolt, USB4) is translated without a word -- the driver gives an untrusted device `DMA` first (`amd_iommu_def_domain_type`) --, but one that can take a PASID, an integrated Radeon among them, is left in a one-to-one domain; `amd_iommu=force_isolation` is the candidate word, open until it is measured on an AMD machine (REQ-PERIPHERAL-101) | yes, by what it is for |
 | `efi=disable_early_pci_dma` | Before the IOMMU is on: the kernel's EFI stub clears the bus master bit of every PCI bridge as it leaves the firmware's boot services, which take down whatever DMA protection the firmware gave, so that no device behind a bridge reaches memory until the kernel set the IOMMU up and the bridge's driver lets it again. Debian's kernel leaves it to the word (`CONFIG_EFI_DISABLE_PCI_DMA` is not set). The stub says nothing of it and the kernel never reads it | on the line, and by the QEMU test (below) |
 | `proc_mem.force_override=never` | Nothing writes through `/proc/<pid>/mem` to what a process mapped read-only — a debugger's privilege, and a way past a process's protection of its own code. Debian's kernel lets root do it | yes |
 | `kfence.sample_interval=100`, `kfence.deferrable=1` | A sample of the kernel's allocations watched for a write past their end and a use after they were freed, cheaply enough for a machine in use; taken while the processor is awake anyway, where the kernel's own timer for it woke an idle one ten times a second, the most of anything on an idle router (the long run at ea0d39c0) | both |
@@ -816,12 +816,21 @@ Not taken, each with its reason:
 - **`slub_debug=FZ`, `page_poison=1`**: the second is what wiped freed pages
   before `init_on_free`, which does it; the first checks every one of the
   kernel's objects on every free, what `kfence` samples cheaply instead.
-- **`hash_pointers=always`**: Linux 6.17's, and Debian 13's kernel is 6.12;
-  `kernel.kptr_restrict=2` hides the pointers it would hash.
-- **`cfi=kcfi`**: control-flow integrity for a kernel built with Clang, and
-  Debian builds its kernel with GCC.
+- **`hash_pointers=always`**: decided again for the line's own kernel,
+  Linux 7.3, which has the word (since 6.17): its default, `auto`, hashes
+  every pointer the kernel prints unless `slub_debug` is on
+  (`hash_pointers_finalize`, `lib/vsprintf.c:2326-2341@v7.3.10`), and no
+  image turns `slub_debug` on (above), so `always` would change nothing;
+  `kernel.kptr_restrict=2` hides the pointers besides (roadmap M24.106).
+- **`cfi=kcfi`**: control-flow integrity, which the line's kernel, built by
+  Clang, does not build yet: kCFI stays off until an OpenZFS release
+  carries PR #19562, without which ZFS's module fails its checks
+  (`crates/atomos-base-line/data/recipes/linux.yaml`); the word chooses
+  between kCFI and FineIBT only once it is built.
 - **`vdso32=0`**: against a 32-bit vDSO at a fixed address, which only
-  `COMPAT_VDSO` makes, and Debian's kernel is built without it.
+  `COMPAT_VDSO` makes; the line's kernel runs no 32-bit program
+  (`CONFIG_IA32_EMULATION` off, D-20261223-0229-3), so it has no 32-bit
+  vDSO at all.
 
 ## Tests
 
@@ -986,8 +995,12 @@ through the confined reader instead, as every stick does (Q-594).
 every other account.
 
 **A module built on the machine loads only if it is signed** with a key the
-kernel trusts — a DKMS build is the usual case. Debian signs every module it
-ships, so the standard kernel loads everything it brings.
+kernel trusts — a DKMS build is the usual case, and nothing is compiled on a
+machine atomos brings ([decision 0300](../decisions/0300-the-exit-from-debian.md)).
+The line's own kernel trusts the release's certificate alone, and the
+modules the release ships are to be signed with its key once the build
+passed its tests (roadmap M24.14, the block 02-kernelsign; not built yet),
+so that the kernel loads everything the image brings.
 
 ## Example
 

@@ -109,7 +109,7 @@ use super::options;
 use super::outputs::{Kind, Outputs};
 use super::profile::{CMAKE_RELEASE, GN_PLANNED, Language, MESON_RELEASE, Phase};
 use super::system::{
-    Autotools, Build, Configuration, Configure, DirectoryVariable, Kernel, Makefile, ReleasePath,
+    Autotools, Build, Configure, DirectoryVariable, Fragment, Kernel, Makefile, ReleasePath,
     Switch, Targets, Toggle,
 };
 use super::value::Word;
@@ -404,16 +404,16 @@ pub enum Step {
         /// The file.
         path: String,
     },
-    /// The kernel's configuration: the configuration the line carries
-    /// laid as it is, then the switches after it, which Kconfig reads last
-    /// and so takes ([`super::system::Kernel`]).
+    /// The kernel's configuration: the fragments the line carries laid as
+    /// they are, one after another, then the switches after them, which
+    /// Kconfig reads last and so takes ([`super::system::Kernel`]).
     Configure {
         /// The file.
         path: String,
-        /// The configuration it starts from, by its file in the line's
+        /// The fragments it is made of, each by its file in the line's
         /// configurations and its SHA-256 -- in the plan, so that a
-        /// recipe's key changes with every byte of it.
-        configuration: Configuration,
+        /// recipe's key changes with every byte of them.
+        fragments: Vec<Fragment>,
         /// The switches, as Kconfig spells each.
         lines: Vec<String>,
     },
@@ -506,12 +506,17 @@ impl fmt::Display for Step {
             }
             Self::Configure {
                 path,
-                configuration,
+                fragments,
                 lines,
             } => {
-                let Configuration { file, sha256, .. } = configuration;
-                let carried = format!("the line's configuration {file} (sha256 {sha256})");
-                write!(formatter, "write {path}: {carried}, then:")?;
+                let carried: Vec<String> = (fragments.iter())
+                    .map(|Fragment { file, sha256 }| format!("{file} (sha256 {sha256})"))
+                    .collect();
+                let carried = carried.join(", ");
+                write!(
+                    formatter,
+                    "write {path}: the line's fragments {carried}, then:"
+                )?;
                 for line in lines {
                     write!(formatter, "\n    {line}")?;
                 }
@@ -1839,7 +1844,7 @@ fn gn_steps(given: &Given<'_>, gn: &super::system::Gn) -> Vec<Step> {
     steps
 }
 
-/// The kernel's configuration -- the one the line carries, then its
+/// The kernel's configuration -- the fragments the line carries, then its
 /// switches -- filled in by its own defaults, held to its switches, built
 /// for the line's architecture, its modules installed under the layout's
 /// prefix with their debug information stripped (`INSTALL_MOD_STRIP=1`,
@@ -1861,7 +1866,7 @@ fn kernel(given: &Given<'_>, own: &Kernel) -> Vec<Step> {
         },
         Step::Configure {
             path: given.record_path(),
-            configuration: own.configuration().clone(),
+            fragments: own.fragments().to_vec(),
             lines: given
                 .switches
                 .iter()
@@ -2206,8 +2211,8 @@ outputs:
             let (head, rest) = text.split_once("  gn:\n").expect("the gn build");
             let (_, tail) = rest.split_once("profile:\n").expect("the profile");
             let kernel = format!(
-                "{head}  kernel:\n    configuration:\n      file: a.config\n      sha256: {}\n      \
-                 from: a\n    switches: []\nprofile:\n{tail}",
+                "{head}  kernel:\n    fragments:\n      - file: a.config\n        sha256: {}\n    \
+                 switches: []\nprofile:\n{tail}",
                 "0".repeat(64)
             );
             let refused = crate::read("gnt", &kernel).expect_err(change);
@@ -2217,6 +2222,33 @@ outputs:
                 atomos_error::said(&refused)
             );
         }
+    }
+
+    /// Verifies: REQ-BUILD-789. Technique: partition. Oracle: specification.
+    ///
+    /// A kernel's configuration step says each fragment it writes, in the
+    /// order it writes them, by its file and its digest, then the switches'
+    /// lines, one a line (brief kernelownconfig).
+    #[test]
+    fn a_kernel_s_configuration_step_says_its_fragments_in_their_order() {
+        let fragment = |file: &str, byte: u8| crate::system::Fragment {
+            file: crate::value::Word::try_from(file.to_owned()).expect("a word"),
+            sha256: crate::value::Sha256::of(&[byte]),
+        };
+        let step = Step::Configure {
+            path: "/source/.config".to_owned(),
+            fragments: vec![fragment("b.config", 2), fragment("a.config", 1)],
+            lines: vec!["CONFIG_A=y".to_owned(), "# CONFIG_B is not set".to_owned()],
+        };
+        assert_eq!(
+            step.to_string(),
+            format!(
+                "write /source/.config: the line's fragments b.config (sha256 {}), a.config \
+                 (sha256 {}), then:\n    CONFIG_A=y\n    # CONFIG_B is not set",
+                crate::value::Sha256::of(&[2]),
+                crate::value::Sha256::of(&[1])
+            )
+        );
     }
 
     /// Requirement: a plan's command, as printed, is the command a POSIX

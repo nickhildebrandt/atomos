@@ -66,23 +66,35 @@ meson and CMake spell it `-Dx=`, the record holds the empty string (shown
 the kernel's documented reproducible signing leaves empty); every other
 kind refuses it, since a value is never empty.
 
-**A kernel starts from a configuration the line carries.** A
-distribution's kernel is configured for the hardware people plug in --
-thousands of drivers as modules -- which no list of switches written by
-hand covers (Q-064). So a `kernel` build names one such configuration,
-`configuration: {file, sha256, from}`, taken once as data into
-`crates/atomos-base-line/data/configurations/` and pinned by its SHA-256;
-`from` says which distribution's package it was taken from. Unlike the
-recipes, keys and tag objects it is not compiled into atomos: it is
-another project's file under its own licence (the crate's
-`ATTRIBUTION.md`), read from the line's data when the kernel is built
-(`atomos_base_line::configuration`), which refuses a file that is not
-there or has another digest than the recipe pins. Its
-switches are what atomos changes of it: the plan writes the configuration
-first and every switch after it, which Kconfig reads last and so takes
+**A kernel starts from the fragments the line carries.** A kernel for
+the hardware people plug in has thousands of drivers as modules, which no
+list of switches in a recipe covers (Q-064). So a `kernel` build names its
+fragments, `fragments: [{file, sha256}]`, files of
+`crates/atomos-base-line/data/configurations/` each pinned by its
+SHA-256: atomos's own answers to Kconfig, in Kconfig's own lines, each a
+departure from Linux's default under a group that says why -- the
+platform, the features, the drivers (roadmap M24.106). Unlike the
+recipes, keys and tag objects they are not compiled into atomos: they
+are read from the line's data when the kernel is built
+(`atomos_base_line::fragments`), which refuses a file that is not there
+or has another digest than the recipe pins. The recipe's switches come
+after them, each with its own `verified_in` and reason -- the hardening,
+the owner's choices: the plan writes the fragments in their order and
+every switch after them, which Kconfig reads last and so takes
 (`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
-symbol"), then the kernel's own `make olddefconfig` fills in what neither
-names at the release's default, and the result is held to every switch. A
+symbol"), then the kernel's own `make olddefconfig` fills in what none
+names at the release's default, and the result is held to every switch.
+A symbol is stated once, in a fragment or by a switch; every departure
+the resolved configuration has (`make savedefconfig`) is stated, and a
+release whose resolution drops a fragment's line, or that brings a
+symbol nothing states (`make listnewconfig`), is refused until it is
+stated -- as a value, or under a group that says upstream's default is
+taken (`crates/atomos-base-line/tests/kernel.rs`). The fragments were
+made once, on 2026-12-30, by `make savedefconfig` of the configuration
+the line built until then, which started from Debian's: with the
+switches of then they resolve to it byte for byte, and the switches
+that judged Debian's answers after them change only their own symbols
+and what Kconfig derives from them. A
 switch the hold refuses is mended where Kconfig says why: a symbol
 `select`ed by another stays set until that one is off too (io_uring by
 ublk, the iSCSI transport by the adapters that offload it: the first
@@ -113,12 +125,12 @@ no product kernel. Lockdown forced to integrity refuses every module
 without a signature the kernel trusts, so a certificate added after the
 build would be a second build (D-20261224-0010).
 
-The line's run hands the build both files it lays -- the certificate and
-the configuration the recipe pins -- beside its releases, each named by
+The line's run hands the build the files it lays -- the fragments the
+recipe pins and the certificate -- beside its releases, each named by
 its SHA-256 (`atomos_recipe_runner::handed`), and the runner holds each
-to that digest before it writes it where the plan says: the
-configuration's digest is the plan's, the certificate's the key's, so the
-file a kernel was built with is the one its key names.
+to that digest before it writes it where the plan says: the fragments'
+digests are the plan's, the certificate's the key's, so the files a
+kernel was built with are the ones its key names.
 
 **The tests' modules come from the same tree.** vkms, the gadget
 framework with its UVC function and dummy_hcd are built as modules of the

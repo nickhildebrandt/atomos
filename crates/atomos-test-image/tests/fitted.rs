@@ -1047,6 +1047,13 @@ fn a_test_image_is_the_shipped_image_with_a_serial_line() {
         "{tested}"
     );
     assert!(!shipped.contains("printk_ratelimit"), "{shipped}");
+    // debugfs is the test's alone: the line's kernel gives it only where
+    // the command line asks (roadmap M24.106).
+    assert!(
+        tested.split_whitespace().any(|word| word == "debugfs=on"),
+        "{tested}"
+    );
+    assert!(!shipped.contains("debugfs"), "{shipped}");
 
     // A virtual machine's image has its console on the screen and the first
     // serial line; its test image keeps both, and the serial one is the

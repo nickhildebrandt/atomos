@@ -15,12 +15,12 @@
 //!   crates a cargo build compiles are no release of these: the sandbox
 //!   lays them unpacked, read-only, at `atomos_recipe::plan::CRATES` before
 //!   the first step, so that no step changes one (measurement 0399);
-//! - a kernel's configuration and the certificate its modules are trusted
-//!   by, laid beside the releases by their SHA-256 ([`handed`]), are held
-//!   to it and written where the plan says ([`Step::Configure`],
-//!   [`Step::Certificate`]): the configuration's SHA-256 is the plan's, and
-//!   the certificate's the key's, so a build's key changes with every byte
-//!   of either;
+//! - the fragments of a kernel's configuration and the certificate its
+//!   modules are trusted by, laid beside the releases by their SHA-256
+//!   ([`handed`]), are held to it and written where the plan says
+//!   ([`Step::Configure`], [`Step::Certificate`]): each fragment's SHA-256
+//!   is the plan's, and the certificate's the key's, so a build's key
+//!   changes with every byte of any;
 //! - a program ([`Step::Run`], [`Step::Capture`]) is started by its path
 //!   with the plan's variables and no other ([`variables`]), no shell, in
 //!   the step's directory -- by the sandbox, whose door it is ([`Start`]);
@@ -90,6 +90,7 @@ use atomos_recipe::linked;
 use atomos_recipe::options;
 use atomos_recipe::plan::{SOURCE, SWITCHES, Step};
 use atomos_recipe::symbols;
+use atomos_recipe::system::Fragment;
 use atomos_recipe::value::Sha256;
 
 mod epoch {
@@ -110,8 +111,8 @@ pub fn protocol() -> [u8; 32] {
 pub const RELEASES: &str = "/releases";
 
 /// The name under [`RELEASES`] of a file a build is handed by its
-/// SHA-256 rather than as a release: a kernel's configuration, the
-/// certificate its modules are trusted by. The digest in hexadecimal, so
+/// SHA-256 rather than as a release: a fragment of a kernel's
+/// configuration, the certificate its modules are trusted by. The digest in hexadecimal, so
 /// that the name says what the file must hold and no release's name -- a
 /// project's file name, a crate's `<name>-<version>.crate` -- is one.
 #[must_use]
@@ -393,13 +394,16 @@ fn laid(path: &Path, file: &str, into: &Path) -> Result<(), unpack::Refused> {
     unpack::unpack(file, opened, into)
 }
 
-/// A kernel's configuration: the line's configuration held by `sha256` as
-/// it is, then `lines`, each a line of its own -- Kconfig takes the last
-/// value it reads.
-fn configured(root: &Path, sha256: &Sha256, lines: &[String]) -> Result<Vec<u8>, Cause> {
-    let mut text = held(root, sha256)?;
-    if text.last().is_some_and(|last| *last != b'\n') {
-        text.push(b'\n');
+/// A kernel's configuration: each of the line's `fragments` held by its
+/// SHA-256 as it is, one after another, then `lines`, each a line of its
+/// own -- Kconfig takes the last value it reads.
+fn configured(root: &Path, fragments: &[Fragment], lines: &[String]) -> Result<Vec<u8>, Cause> {
+    let mut text = Vec::new();
+    for fragment in fragments {
+        text.extend(held(root, &fragment.sha256)?);
+        if text.last().is_some_and(|last| *last != b'\n') {
+            text.push(b'\n');
+        }
     }
     for line in lines {
         text.extend_from_slice(line.as_bytes());
@@ -470,10 +474,10 @@ fn taken(
         }
         Step::Configure {
             path,
-            configuration,
+            fragments,
             lines,
         } => {
-            let text = configured(root, &configuration.sha256, lines)?;
+            let text = configured(root, fragments, lines)?;
             let file = made_for(root, path)?;
             std::fs::write(&file, text).map_err(unwritten(&file))
         }

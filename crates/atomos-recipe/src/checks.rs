@@ -554,8 +554,8 @@ mod tests {
         assert_eq!(Log::of(&build("cmake:\n  switches: []\n")), None);
         assert_eq!(
             Log::of(&build(&format!(
-                "kernel:\n  configuration:\n    file: a.config\n    sha256: {}\n    from: \
-                 a\n  switches: []\n",
+                "kernel:\n  fragments:\n    - file: a.config\n      sha256: {}\n  switches: \
+                 []\n",
                 "0".repeat(64)
             ))),
             None
