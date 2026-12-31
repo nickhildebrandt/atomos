@@ -70,7 +70,8 @@ pub enum Class {
     Discovery,
     /// C13: a `WireGuard` peer to the networks it reaches.
     Tunnel,
-    /// C14: a link between two sites.
+    /// C14: a link between two sites: a network it names at one end and
+    /// one it names at the other, both ways.
     SiteLink,
 }
 
@@ -289,7 +290,7 @@ impl Class {
             }
             Self::Discovery => "discovery, mDNS and SSDP",
             Self::Tunnel => "WireGuard peers to the networks they reach",
-            Self::SiteLink => "a link between two sites",
+            Self::SiteLink => "a network one site's link names to one the other's names",
         }
     }
 
@@ -717,13 +718,22 @@ fn flows(config: &Config) -> Vec<(Flow, At)> {
             }
         }
     }
+    // A link's flows are the pairs it names, each both ways: nothing else
+    // crosses it (realuse-r12-1).
     for link in &config.links {
-        out.push(
-            Class::SiteLink,
-            &link.name,
-            link.peer.name.clone(),
-            At::Network,
-        );
+        for own in &link.sends {
+            for theirs in &link.peer.carries {
+                out.push(
+                    Class::SiteLink,
+                    &link.name,
+                    format!(
+                        "{own} and {}'s {}, both ways",
+                        link.peer.name, theirs.network
+                    ),
+                    At::Network,
+                );
+            }
+        }
     }
     out.0
 }

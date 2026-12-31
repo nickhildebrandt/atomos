@@ -168,6 +168,7 @@ fn assemble_one(
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
     let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let links = links::of(project, entry, &networks);
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -212,7 +213,7 @@ fn assemble_one(
         from_the_project: Vec::new(),
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
-        links: links::of(project, entry),
+        links,
         published: published(project, project_path),
         recovery: recovery(project, project_path),
         updates: machine.updates,

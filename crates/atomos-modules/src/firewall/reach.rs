@@ -159,7 +159,7 @@ fn of_a_test_s_steps(claim: &Expectation) -> bool {
 
 /// The question `check` asks of the ruleset, and whether it is to be
 /// reached; none for a check of anything else, or of a network `config`
-/// has not.
+/// has not and no link of its names.
 fn question(config: &Config, check: &Check) -> Option<(bool, Question)> {
     Some(match check {
         Check::PortReachableFrom { network, on, port } => {
@@ -233,31 +233,57 @@ fn to_the_machine(config: &Config, from: &str, on: &str, carrying: Carrying) -> 
 }
 
 /// A conversation from a client on `from` to a host on `to`, across the
-/// machine.
+/// machine -- either of them a network of the machine's own, or one a link
+/// between sites names of its other end, whose hosts are across the link's
+/// tunnel (realuse-r12-1).
 fn across(config: &Config, from: &str, to: &str, carrying: Carrying) -> Option<Question> {
-    let sources = sources(config, network(config, from)?);
-    let to_network = network(config, to)?;
-    // A host on a network the plan gives a range or the machine an address
-    // on is one of its subnet's; elsewhere, any.
-    let destinations = to_network
-        .range
-        .as_ref()
-        .map(|range| range.value.clone())
-        .or_else(|| {
-            to_network
-                .written_address()
-                .then(|| to_network.address.value.to_string())
-        })
-        .and_then(|subnet| prefix(&subnet, false))
-        .map(|subnet| vec![subnet]);
+    let (arriving_on, sources) = if let Some(network) = network(config, from) {
+        (interfaces(config, from), sources(config, network))
+    } else {
+        let (link, range) = linked(config, from)?;
+        (vec![link], vec![range])
+    };
+    let (interfaces, destinations) = if let Some(to_network) = network(config, to) {
+        // A host on a network the plan gives a range or the machine an
+        // address on is one of its subnet's; elsewhere, any.
+        let destinations = to_network
+            .range
+            .as_ref()
+            .map(|range| range.value.clone())
+            .or_else(|| {
+                to_network
+                    .written_address()
+                    .then(|| to_network.address.value.to_string())
+            })
+            .and_then(|subnet| prefix(&subnet, false))
+            .map(|subnet| vec![subnet]);
+        (interfaces(config, to), destinations)
+    } else {
+        let (link, range) = linked(config, to)?;
+        (vec![link], Some(vec![range]))
+    };
     Some(Question {
-        arriving_on: interfaces(config, from),
+        arriving_on,
         toward: Toward::Across {
-            interfaces: interfaces(config, to),
+            interfaces,
             destinations,
         },
         sources,
         carrying,
+    })
+}
+
+/// The network `name` of another site, where a link of `config`'s names
+/// it of its other end: the link's tunnel, which its hosts are behind, and
+/// its range.
+fn linked(config: &Config, name: &str) -> Option<(String, Interval)> {
+    config.links.iter().find_map(|link| {
+        let carried = link
+            .peer
+            .carries
+            .iter()
+            .find(|carried| carried.network == name)?;
+        Some((link.name.clone(), prefix(&carried.range, false)?))
     })
 }
 
@@ -673,6 +699,90 @@ mod tests {
             "firewall:closed/a->b, which says that nothing of it is reached: tcp from 10.0.0.1 \
              -- accepted at line 9 of the ruleset (`accept`), when the set s, filled at run \
              time, does not hold its ip saddr"
+        );
+    }
+
+    /// Berlin's router at the end of the link `ber-ham`, which names its
+    /// desks' network `lan-ber` and Hamburg's `lan-ham`, and not its
+    /// administrators' `mgmt-ber` beside them.
+    fn linked() -> Config {
+        let project = "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    \
+                       timezone: Europe/Berlin\nnetworks:\n  - name: uplink-ber\n    internet: \
+                       exposed\n  - name: uplink-ham\n    internet: exposed\n  - name: lan-ber\n    \
+                       range: 192.168.10.0/24\n    vlan: 10\n  - name: mgmt-ber\n    range: \
+                       192.168.11.0/28\n    vlan: 11\n  - name: lan-ham\n    range: \
+                       192.168.20.0/24\n    vlan: 20\nmachines:\n  - name: gw-berlin\n    \
+                       instances: one\n  - name: gw-hamburg\n    instances: one\nlinks:\n  - name: \
+                       ber-ham\n    between: [gw-berlin, gw-hamburg]\n    networks: [lan-ber, \
+                       lan-ham]\n";
+        let files = [
+            "networks:\n  - network: lan-ber\n    role: provider\n  - network: mgmt-ber\n    \
+             role: provider\n  - network: uplink-ber\n    role: consumer\n    address: dhcp\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+            "networks:\n  - network: lan-ham\n    role: provider\n  - network: uplink-ham\n    \
+             role: consumer\n    address: 198.51.100.20/24\n    gateway: 198.51.100.1\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        ];
+        let mut berlin = atomos_config::recommended::every(project, &files)
+            .expect("the configuration reads")
+            .swap_remove(0);
+        berlin.links[0].peer.key = Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned());
+        berlin
+    }
+
+    /// Verifies: REQ-NET-852, REQ-FIREWALL-218. Technique: scenario, and
+    /// mutation of the real ruleset: the administrators' network opened to
+    /// the link, and the named network's rule out taken away. Oracle:
+    /// specification (the ruling of 2026-12-30 on realuse-r12-1: a named
+    /// network crosses, one not named crosses in neither direction) -- the
+    /// claims naming the other site's network are asked across the link's
+    /// tunnel and answered by the link's rules; each mutant is refused with
+    /// the claim it contradicts.
+    #[test]
+    fn what_crosses_a_link_is_answered_by_its_rules_and_a_mutant_refused() {
+        let config = linked();
+        let (step, text) = written(&config);
+        let reaches = answered(&config, &step, &text);
+        // Across: accepted by the link's rule, unless what a threat feed
+        // the machine fills holds is where it goes or whence; apart: never.
+        for (id, expected) in [
+            ("links:crosses/ber-ham/lan-ber/lan-ham", true),
+            ("links:crosses/ber-ham/lan-ham/lan-ber", true),
+            ("links:apart/ber-ham/lan-ham/mgmt-ber", false),
+            ("links:apart/ber-ham/mgmt-ber/lan-ham", false),
+        ] {
+            let answered = reach(&reaches, id);
+            assert_eq!(
+                (
+                    answered.expected,
+                    answered.answer.verdict == Verdict::Unreached,
+                    answered.contradicted()
+                ),
+                (expected, !expected, false),
+                "{id}: {answered:#?}"
+            );
+        }
+        let head = "type filter hook forward priority filter; policy drop;\n";
+        let opened = text.replace(
+            head,
+            &format!("{head}\t\tiifname \"mgmt-ber\" oifname \"ber-ham\" accept\n"),
+        );
+        let said = refused(&config, &step, &opened);
+        assert!(
+            said.contains(
+                "links:apart/ber-ham/mgmt-ber/lan-ham, which says that nothing of it is reached"
+            ) && said.contains("(`iifname \"mgmt-ber\" oifname \"ber-ham\" accept`)"),
+            "{said}"
+        );
+        let closed: String = text
+            .lines()
+            .filter(|line| !line.contains("iifname \"lan-ber\" oifname \"ber-ham\""))
+            .flat_map(|line| [line, "\n"])
+            .collect();
+        let said = refused(&config, &step, &closed);
+        assert!(
+            said.contains("links:crosses/ber-ham/lan-ber/lan-ham, which says that it is reached"),
+            "{said}"
         );
     }
 }

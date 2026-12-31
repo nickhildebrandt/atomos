@@ -19,6 +19,11 @@ use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::{ON_A_POOL, kept_on_a_pool};
 
+// What crosses a link between sites: the networks it names, both ways, and
+// no other (realuse-r12-1).
+#[path = "crossing.rs"]
+mod crossing;
+
 /// The prober's card on a project's wire, as the test world's plan draws
 /// it -- the first hardware address of the prober's kind
 /// (`atomos-cli`'s `testing::plan`) -- which its DHCP client takes its
