@@ -21,6 +21,9 @@
 //! kernel's time stamps; the reader's descriptor wakes the loop
 //! ([`super::Devices::descriptor`]), which takes it at its next turn. A
 //! loop held for a frame delays the keys by that frame, and loses none.
+//! A tablet or a pad plugged is described beside the queue
+//! ([`super::Devices::take_plugged`]), under the same lock and before its
+//! events, so that the loop knows it before it reads any of them.
 //! The loop's own asks -- let every device go, take them again, light the
 //! keyboards -- go to the thread, and the loop waits for the first two to
 //! be done, serving the thread meanwhile, so that what they release is
@@ -72,6 +75,7 @@ use atomos_syscall::time::Timespec;
 
 use super::keyboard::Leds;
 use super::queue::Queue;
+use super::tablet::{Plugged, ToolFrame};
 use super::{Devices, Error, Event};
 use crate::logind::{self, DeviceNumber, Logind};
 
@@ -115,11 +119,12 @@ impl Keeper for Rc<RefCell<Logind>> {
 /// and used there alone.
 pub trait Source: AsFd {
     /// Every event that waits, appended to `events`, every line said of
-    /// the devices since the last call, to `said`, and the event node,
+    /// the devices since the last call, to `said`, the event node,
     /// `event<N>`, of each device added since the last call, to `added`
-    /// ([`super::Devices::take_taken`]). A pointer's position is a share of
-    /// the output, from 0 to 1 on each axis: the loop counts it on the
-    /// output it has then.
+    /// ([`super::Devices::take_taken`]), and every tablet and pad plugged,
+    /// described, to `plugged`. A pointer's position is a share of the
+    /// output, from 0 to 1 on each axis: the loop counts it on the output
+    /// it has then.
     ///
     /// # Errors
     ///
@@ -129,6 +134,7 @@ pub trait Source: AsFd {
         events: &mut Vec<Event>,
         said: &mut Vec<Said>,
         added: &mut Vec<String>,
+        plugged: &mut Vec<Plugged>,
     ) -> Result<(), Error>;
 
     /// Lets every device go; what that releases waits to be read.
@@ -208,6 +214,9 @@ struct Shared {
     said: Vec<Said>,
     /// The event nodes of the devices the source added, in its order.
     added: Vec<String>,
+    /// The tablets and pads plugged, described: each before its events
+    /// in the queue.
+    plugged: Vec<Plugged>,
     /// Why the thread stopped reading, where it failed.
     failed: Option<Error>,
 }
@@ -264,6 +273,9 @@ pub struct Reader<K: Keeper> {
     /// The event nodes of the devices the source added since they were
     /// last taken, `event<N>` ([`Devices::take_taken`]).
     taken: Vec<String>,
+    /// The tablets and pads plugged since they were last taken
+    /// ([`Devices::take_plugged`]).
+    plugged: Vec<Plugged>,
     /// The answers still to come to asks no wait took them for: the next
     /// as many answers are theirs, the thread answering in order.
     late: usize,
@@ -324,6 +336,7 @@ impl<K: Keeper> Reader<K> {
             shared,
             said: Vec::new(),
             taken: Vec::new(),
+            plugged: Vec::new(),
             late: 0,
             thread: Some(thread),
         };
@@ -423,7 +436,7 @@ impl<K: Keeper> Devices for Reader<K> {
                 Err(mpsc::TryRecvError::Disconnected) => break true,
             }
         };
-        let (events, overflow, mut said, mut added, failed) = {
+        let (events, overflow, mut said, mut added, mut plugged, failed) = {
             let mut shared = self.lock();
             let (events, overflow) = shared.queue.take();
             // What the thread read before its fault or its end is handed
@@ -446,11 +459,13 @@ impl<K: Keeper> Devices for Reader<K> {
                 overflow,
                 std::mem::take(&mut shared.said),
                 added,
+                std::mem::take(&mut shared.plugged),
                 failed,
             )
         };
         self.said.append(&mut said);
         self.taken.append(&mut added);
+        self.plugged.append(&mut plugged);
         if let Some(line) = overflow.said() {
             self.said
                 .push((Priority::Warning, &COMPOSITOR_INPUT_DROPPED, line));
@@ -466,6 +481,41 @@ impl<K: Keeper> Devices for Reader<K> {
                     time_us,
                     x: x * width,
                     y: y * height,
+                },
+                Event::TouchDown {
+                    time_us,
+                    point,
+                    x,
+                    y,
+                } => Event::TouchDown {
+                    time_us,
+                    point,
+                    x: x * width,
+                    y: y * height,
+                },
+                Event::TouchMotion {
+                    time_us,
+                    point,
+                    x,
+                    y,
+                } => Event::TouchMotion {
+                    time_us,
+                    point,
+                    x: x * width,
+                    y: y * height,
+                },
+                Event::Tool {
+                    time_us,
+                    tool,
+                    frame,
+                } => Event::Tool {
+                    time_us,
+                    tool,
+                    frame: ToolFrame {
+                        x: frame.x * width,
+                        y: frame.y * height,
+                        ..frame
+                    },
                 },
                 other => other,
             })
@@ -514,6 +564,10 @@ impl<K: Keeper> Devices for Reader<K> {
 
     fn take_taken(&mut self) -> Vec<String> {
         std::mem::take(&mut self.taken)
+    }
+
+    fn take_plugged(&mut self) -> Vec<Plugged> {
+        std::mem::take(&mut self.plugged)
     }
 }
 
@@ -612,14 +666,16 @@ impl Link {
     /// came.
     fn read(&self, source: &mut impl Source) -> Result<(), Error> {
         let (mut events, mut said, mut added) = (Vec::new(), Vec::new(), Vec::new());
-        let read = source.read(&mut events, &mut said, &mut added);
-        if !events.is_empty() || !said.is_empty() || !added.is_empty() {
+        let mut plugged = Vec::new();
+        let read = source.read(&mut events, &mut said, &mut added, &mut plugged);
+        if !events.is_empty() || !said.is_empty() || !added.is_empty() || !plugged.is_empty() {
             let mut shared = self.shared.lock().unwrap_or_else(PoisonError::into_inner);
             for event in events {
                 shared.queue.push(event);
             }
             shared.said.append(&mut said);
             shared.added.append(&mut added);
+            shared.plugged.append(&mut plugged);
             drop(shared);
             self.ready.ring();
         }

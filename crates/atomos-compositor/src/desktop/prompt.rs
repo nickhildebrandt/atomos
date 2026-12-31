@@ -249,7 +249,8 @@ impl Desktop {
     /// neither (`SeatState::set_keyboard_focus_afresh`); afresh too where
     /// `afresh` asks it, while an opening of the overview awaits its
     /// component (`ready`). The composer starts anew for the client the
-    /// focus goes to; the one it leaves drops what it showed.
+    /// focus goes to; the one it leaves drops what it showed. A tablet's
+    /// pads follow the keyboard.
     pub(super) fn give_keyboard_from_prompt(
         &mut self,
         target: Option<&WlSurface>,
@@ -264,6 +265,7 @@ impl Desktop {
         } else {
             self.seat.set_keyboard_focus(target);
         }
+        self.pads_follow(target);
     }
 
     /// The question that has the keyboard: the one shown last, once a frame
@@ -326,6 +328,8 @@ impl Desktop {
         if !was_prompting {
             self.dismiss_popups();
             self.end_pointer_grabs();
+            self.touch_cancel();
+            self.tools_leave();
             self.pressed = None;
             self.cursor_image_changed();
         }

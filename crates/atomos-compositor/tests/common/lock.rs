@@ -32,9 +32,15 @@ pub(crate) struct Locker {
 /// A lock client, its seat bound, that asked to lock the session; waits
 /// until the session is locked.
 pub(crate) fn lock_client<S: Screen>(world: &mut World<S>) -> Locker {
+    lock_client_at(world, 9)
+}
+
+/// A lock client as [`lock_client`] makes one, its seat bound at
+/// `version`.
+pub(crate) fn lock_client_at<S: Screen>(world: &mut World<S>, version: u32) -> Locker {
     let mut guest = world.shell(ShellRole::Lock);
     let (seat, lock) = world.as_guest(&mut guest, |world| {
-        let seat = world.seat();
+        let seat = world.seat_at(version);
         world.told.take_heard();
         let lock = world.lock();
         world.until_session(|session| session.desktop().is_locked(), "the lock accepted");
