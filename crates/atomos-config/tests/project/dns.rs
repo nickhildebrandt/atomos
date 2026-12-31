@@ -539,7 +539,8 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_zones_over_tls_alone(
     // `dns` block names runs a resolver of its own, asks over TLS, and asks
     // the project's router on `lan` for the project's names -- the
     // instance's domain and `lan`'s reverse zone (the coordinator's decision
-    // of 2026-12-22 on item 11.8, open with the owner against his Q-242) --
+    // of 2026-12-22 on item 11.8, which the owner's answer to cp-1
+    // confirmed, D-20261231-1858-2) --
     // over TLS under the router's name there (Q-634). Technique:
     // equivalence partitioning by resolution, against the project's alone
     // above (oracle: `Config::project_zones`).
