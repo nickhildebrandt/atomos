@@ -1,0 +1,12 @@
+# The sources the upstream watch asked (decision 0412 point 3; decision 0147): the day
+# each was last read, none where it never was, and whether it was read by the run that
+# wrote the tables, is unread within its lifetime, or stale past it.
+# kind: data
+# written: 2099-01-25T04:53:20Z
+# stale after: 2099-01-27T04:53:20Z
+# columns:	source	last	state
+crates.io dep	2099-01-01	unread
+crates.io lib	2099-01-02	read
+git https://git.example/new		unread
+git https://git.example/protocols	2098-12-20	stale
+the register of technology choices	2099-01-02	read

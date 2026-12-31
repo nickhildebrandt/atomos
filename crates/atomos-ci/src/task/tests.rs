@@ -1008,6 +1008,37 @@ fn the_driver_s_own_program_runs_the_lists_job() {
     );
 }
 
+/// Verifies: REQ-CI-24, REQ-CI-25. Technique: partition -- the one that
+/// needs no repository, a directory that is none, in a strict run. Oracle:
+/// the job's own refusal, naming the index it reads first; a stage's rules
+/// skip nothing, so strictness asks nothing of them.
+#[test]
+fn the_driver_s_own_program_runs_a_stage_s_rules() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let log = std::fs::File::create(directory.path().join("log")).expect("made");
+    let within = super::Within {
+        tier: Tier::Commit,
+        strict: true,
+        run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: directory.path().join("driver"),
+        base: None,
+        cores: None,
+        record: None,
+    };
+    let outcome = super::ran(
+        &plan::Work::Rules(atomos_conformance::Set::Docs),
+        directory.path(),
+        log,
+        &within,
+    );
+    assert!(
+        matches!(&outcome, (Outcome::Failed(why), None)
+            if why.starts_with("the index could not be read")),
+        "{outcome:?}"
+    );
+}
+
 fn read(words: &[&str]) -> Result<Command, Misused> {
     read_command(
         &words

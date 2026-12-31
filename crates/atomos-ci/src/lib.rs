@@ -41,7 +41,7 @@
 //! Stages not yet ported run as the shell script always ran them, a job
 //! each: `bash ci/legacy.sh <stage>`; the driver's own jobs run beside them
 //! -- the commit messages ([`commits`]), rustfmt, the repository's rules, a
-//! stage's set each, their skips judged by the list ([`rules`], [`skips`]),
+//! stage's set each ([`rules`]; the allowed skips' reader, [`skips`]),
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
 //! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
 //! mutants of the commits' changes of the core ([`mutation`]), the

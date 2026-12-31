@@ -13831,7 +13831,7 @@ skip and is not counted as one.
 
 **A skip is a failure unless `ci/skips-allowed.tsv` allows it**, a row a
 reason with why: stage 3's outstanding checks, another's service out of
-reach, §12e's pages due again. A tool missing on a machine that gates is no
+reach. A tool missing on a machine that gates is no
 such reason: the machine is set up wrong, and says so. An allowed skip still makes the
 run exit 4, never 0 (2 until 2026-12-28, decision 0424), and `--strict` fails it too. Before, any skip was an
 exit 2 that every run showed and nobody read: fifty checks stop at once on a
@@ -16319,8 +16319,10 @@ speed, the measurement, and the date of the last check — `**Checked:**
 **Enforcement:** the `docs` stage reads that section on the page of every
 module that confines a daemon it enables, of the journal, the kernel's settings,
 the firewall and the kiosk. A page without it fails; so does one with no
-source, no measurement or no date. A page whose last check is more than 183
-days old is reported as skipped, so a run with one is not complete. The pages
+source, no measurement or no date. A page's next check is a date item of
+the upstream watch ([the CI](docs/ci.md)), opened 14 days before its 183
+days are up and overdue the day they are: the calendar moves no stage's
+verdict. The pages
 written before this rule are listed in `ci/legacy.sh` and reported as skipped
 until they have the section — a list that only shrinks: one with the section
 that is still on it fails.
@@ -16985,10 +16987,9 @@ renamed or a carrier renumbered changes no row). A dated decision of the
 coordination's (`D-<date>-<n>`) lives outside the repository: a row names
 it for its words, and no rule reaches it. A row nobody touches grows old
 with the calendar, and a verdict a date turns red would stop every lane on
-one day whatever it changed: the CI's scheduled job `technology-choices`
-names each row past its 60 days daily instead ([the CI](docs/ci.md)), the
-`lint` stage notes how many there are, and the standing review looks at
-them again.
+one day whatever it changed: the upstream watch opens a date item of each
+row 14 days before its 60 days are up instead ([the CI](docs/ci.md)), and
+the standing review looks at them again.
 
 ## §13a Our files carry no version
 
