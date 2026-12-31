@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e87c7c3c532e3a83
+inputs	b3fe791ce8f82a16
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -117,6 +117,7 @@ workspace	atomos-feeds 0.1.0	-
 workspace	atomos-files 0.1.0	-
 workspace	atomos-files-model 0.1.0	-
 workspace	atomos-files-thumbnailer 0.1.0	-
+workspace	atomos-files-thumbnailer-interface 0.1.0	-
 workspace	atomos-firewall 0.1.0	-
 workspace	atomos-firewall-interface 0.1.0	-
 workspace	atomos-font 0.1.0	-
@@ -780,6 +781,7 @@ workspace-tests	atomos-feeds 0.1.0	-
 workspace-tests	atomos-files 0.1.0	-
 workspace-tests	atomos-files-model 0.1.0	-
 workspace-tests	atomos-files-thumbnailer 0.1.0	-
+workspace-tests	atomos-files-thumbnailer-interface 0.1.0	-
 workspace-tests	atomos-firewall 0.1.0	-
 workspace-tests	atomos-firewall-interface 0.1.0	-
 workspace-tests	atomos-font 0.1.0	-
@@ -1427,6 +1429,7 @@ release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
+release	atomos-files-thumbnailer-interface 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-

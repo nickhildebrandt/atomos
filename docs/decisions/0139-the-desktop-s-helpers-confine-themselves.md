@@ -23,7 +23,9 @@ coordinator: coverage counted per process, settled; measurement 0243,
 roadmap M0.225); amended 2026-12-26
 [below](#amended-2026-12-26-the-calls-of-the-floor-kernel-and-the-machine-of-a-recipe-answered-by-a-listener)
 (the floor kernel's calls alone, the descriptors' and the stack's limits,
-and SC-12's one answer of a value, a recipe's machine)
+and SC-12's one answer of a value, a recipe's machine); amended 2026-12-31
+[below](#amended-2026-12-31-the-thumbnailer-speaks-through-a-crate-of-its-own)
+(Files's thumbnailer links nothing of Files's model)
 
 ## Context
 
@@ -644,3 +646,18 @@ the kernel is the same on every build machine.
   an address or a descriptor that a caller would use. A call that cannot
   be answered so is let run and fails the build when its program has
   ended, never answered from the build machine silently.
+
+## Amended 2026-12-31: the thumbnailer speaks through a crate of its own
+
+Roadmap M3.262 (the coordinator's ruling for the train foldtrainsys3): a
+helper that reads what it must not trust links no more than its work
+needs. Files's thumbnailer took the protocol it answers in -- the request,
+the answer, their bounds and their readers -- from Files's model, and so
+linked the model's library, which is to link the walk of a folder through
+`openat2(2)`. The protocol moved, unchanged, into a pure crate of its own,
+`atomos-files-thumbnailer-interface`, on which Files's model, the
+thumbnailer and Files depend (CONTRIBUTING §5d rule 4); the thumbnailer
+links nothing of the model. The model keeps Files's side: which files get
+a thumbnail and at what size, and the helper started, asked, waited for
+with a deadline and ended. The helper's descriptors, layers, limits and
+list are unchanged.

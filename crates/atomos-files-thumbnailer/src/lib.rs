@@ -9,7 +9,8 @@
 //! The helper (decision 0139) is handed an image Files must not trust,
 //! decodes it with the memory-safe decoders glycin uses -- `png` and
 //! `zune-jpeg`, Rust, no C loader -- and answers a thumbnail in the
-//! protocol of `atomos_files_model::thumbnail`. Before it reads a byte of
+//! protocol of `atomos_files_thumbnailer_interface`, which Files's model
+//! asks in: it links nothing of the model. Before it reads a byte of
 //! the image it has taken its descriptors ([`given`]) and confined itself
 //! ([`confine`]) by its [`LIMITS`] and its list of system calls,
 //! `data/system-calls`, the trace of its reference work.
@@ -34,7 +35,7 @@ use std::os::unix::net::UnixStream;
 
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::AllowList;
-use atomos_files_model::thumbnail::{
+use atomos_files_thumbnailer_interface::{
     Answer, MAXIMUM_IMAGE_BYTES, MAXIMUM_PIXELS, REQUEST_LENGTH, Refusal, Request, Thumbnail,
 };
 use atomos_metadata::Orientation;
