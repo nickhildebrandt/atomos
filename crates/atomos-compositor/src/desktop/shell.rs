@@ -157,8 +157,18 @@ pub enum ShellChange {
         /// The number of the one shown.
         active: u32,
     },
+    /// Where the desktop is along the workspaces, in 256ths of a
+    /// workspace: the active one's number at rest, between two while it
+    /// moves (`super::slide`).
+    Position(i32),
     /// Whether the overview is shown.
     Overview(bool),
+    /// How far the overview is open, in 256ths of the way: 0 the
+    /// desktop, 256 the overview wholly open, between while its passage
+    /// moves, under the fingers or on its own.
+    Progress(i32),
+    /// Whether a window is dragged in the overview (`super::grip`).
+    Dragging(bool),
     /// The switcher's entries and the index of the one chosen; no entries
     /// while it does not choose.
     Switcher {
@@ -196,7 +206,10 @@ impl ShellChange {
             ) => window == old,
             (Self::Focus(_), Self::Focus(_))
             | (Self::Workspaces { .. }, Self::Workspaces { .. })
+            | (Self::Position(_), Self::Position(_))
             | (Self::Overview(_), Self::Overview(_))
+            | (Self::Progress(_), Self::Progress(_))
+            | (Self::Dragging(_), Self::Dragging(_))
             | (Self::Switcher { .. }, Self::Switcher { .. })
             | (Self::CloseDialog(_), Self::CloseDialog(_))
             | (Self::Captions(_), Self::Captions(_)) => true,
@@ -288,8 +301,15 @@ impl Desktop {
             .filter_map(told_window)
             .collect();
         state.push(self.told_workspaces());
+        state.push(ShellChange::Position(super::slide::told(
+            self.workspace_position(),
+        )));
         state.push(ShellChange::Focus(self.active_number()));
         state.push(ShellChange::Overview(self.management.overview.shown));
+        state.push(ShellChange::Progress(super::slide::told(
+            self.overview_progress(),
+        )));
+        state.push(ShellChange::Dragging(self.is_window_dragged()));
         state.push(self.told_switcher());
         state.push(ShellChange::CloseDialog(self.close_dialog_window()));
         state.push(ShellChange::Captions(
@@ -609,7 +629,10 @@ fn tell(shell: &mut ShellState, change: ShellChange) -> Option<(u32, ClientId, U
         ShellChange::WindowClosed(window) => shell.window_closed(window.0),
         ShellChange::Focus(window) => shell.focus(window.map_or(0, |window| window.0)),
         ShellChange::Workspaces { count, active } => shell.workspaces(count, active),
+        ShellChange::Position(position) => shell.workspace_position(position),
         ShellChange::Overview(shown) => shell.overview(shown),
+        ShellChange::Progress(progress) => shell.overview_progress(progress),
+        ShellChange::Dragging(dragged) => shell.window_dragged(dragged),
         ShellChange::CloseDialog(window) => {
             shell.close_dialog(window.map_or(0, |window| window.0));
         }

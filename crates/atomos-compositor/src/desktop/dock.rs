@@ -221,12 +221,16 @@ impl Desktop {
 
     /// The overview's component's window, as the frame draws it, added to
     /// `placed`: while the overview shows, everything of it above its dock,
-    /// and its popups; and its dock's band as far as the dock is in, also
-    /// while the overview is left and the dock goes out with the passage.
-    /// A component that said no dock is drawn whole while the overview
-    /// shows.
+    /// and its popups, as far as the overview is open -- its search and its
+    /// strip come and go with the passage, under the fingers too, as the
+    /// shell is told (`overview`'s `progress`; the review of block
+    /// workspacesfull, decision 6) --; and its dock's band as far as the
+    /// dock is in, also while the overview is left and the dock goes out
+    /// with the passage. A component that said no dock is drawn whole, as
+    /// far as the overview is open, while the overview shows.
     pub(super) fn place_overview_component(&self, placed: &mut Vec<Placed>) {
         let shown = self.management.overview.shown;
+        let progress = self.overview_progress();
         let way = self.overview_dock();
         let output = self.output_rect();
         for window in self
@@ -239,27 +243,32 @@ impl Desktop {
             };
             let Some(split) = split(self.management.overview.dock.area(), output, way) else {
                 if shown {
-                    self.place_with_popups(window, 1.0, placed);
+                    self.place_with_popups(window, progress, placed);
                 }
                 continue;
             };
             let root = window.toplevel.wl_surface();
-            let surface = |at: Point<Logical>, clip: Rectangle<Logical>| Placed::Surface {
-                root: root.clone(),
-                at,
-                clip: Some(clip),
-                shadow: false,
-                into: None,
-                opacity: 1.0,
-            };
+            let surface =
+                |at: Point<Logical>, clip: Rectangle<Logical>, opacity: f64| Placed::Surface {
+                    root: root.clone(),
+                    at,
+                    clip: Some(clip),
+                    shadow: false,
+                    into: None,
+                    opacity,
+                };
             if shown && let Some(rest) = split.rest {
-                placed.push(surface(at, rest));
+                placed.push(surface(at, rest, progress));
             }
             if let Some((band, offset)) = split.band {
-                placed.push(surface(Point::new(at.x, at.y.saturating_add(offset)), band));
+                placed.push(surface(
+                    Point::new(at.x, at.y.saturating_add(offset)),
+                    band,
+                    1.0,
+                ));
             }
             if shown {
-                self.place_popups_of(root, 1.0, placed);
+                self.place_popups_of(root, progress, placed);
             }
         }
     }
