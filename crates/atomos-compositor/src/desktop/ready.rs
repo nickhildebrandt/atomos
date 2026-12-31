@@ -93,9 +93,10 @@
 //!   is typed into the question is never held. One rule, decided in one
 //!   place, asked wherever the keyboard's target is decided
 //!   ([`Desktop::typed_follows_the_keyboard`]): the keyboard another's --
-//!   a question's, the lock screen's, a popup's, nobody's while the
-//!   session is away or the compositor holds it, the windows' once the
-//!   overview is left --, or the wait over without the component, or the
+//!   a question's, the lock screen's, nobody's while the session is away
+//!   or the compositor holds it, the windows' once the overview is left;
+//!   never an application's menu, which the opening dismissed (`popup`)
+//!   --, or the wait over without the component, or the
 //!   room for what is held full, what was held is dropped, wiped, and
 //!   nothing more is held in that wait -- the same where the component's
 //!   window goes before a frame read its picture --; it is handed on only
@@ -517,9 +518,9 @@ pub(super) enum Opening {
 /// ([`Desktop::typed_follows_the_keyboard`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Dropped {
-    /// The keyboard went to another first: a question, the lock screen, a
-    /// popup, nobody while the session is away or the compositor holds it,
-    /// the windows once the overview is left.
+    /// The keyboard went to another first: a question, the lock screen,
+    /// nobody while the session is away or the compositor holds it, the
+    /// windows once the overview is left.
     #[default]
     Elsewhere,
     /// No frame read the component's picture within
@@ -536,7 +537,7 @@ impl Dropped {
     const fn why(self) -> &'static str {
         match self {
             Self::Elsewhere => {
-                "the keyboard went to another first: a question, the lock screen, a menu, the \
+                "the keyboard went to another first: a question, the lock screen, the \
                  windows as the overview was left, or nobody while the session was away"
             }
             Self::Bound => "no frame read its component's picture in time",
@@ -902,8 +903,8 @@ impl Desktop {
     /// - The keyboard the overview's, room left, and the opening still
     ///   awaiting the component, or its picture come and not read within
     ///   the bound, it is held on.
-    /// - Else -- the keyboard a question's, the lock screen's, a popup's,
-    ///   nobody's while the session is away or the compositor holds it,
+    /// - Else -- the keyboard a question's, the lock screen's, nobody's
+    ///   while the session is away or the compositor holds it,
     ///   the windows' once the overview is left; the wait over without the
     ///   component, or its picture unread; its window gone; the room for
     ///   [`TYPED_HELD`] full -- it is dropped ([`Desktop::drop_typed`],

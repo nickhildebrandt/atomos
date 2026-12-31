@@ -269,6 +269,23 @@ Three questions had to be answered by atomos's rules, not by habit:
    key's press or its release alone (`meta_wayland_keyboard_can_popup`,
    `meta_wayland_keyboard_can_grab_surface`), which here is the departure
    D-48 of the compositor's port (`docs/desktop/ports/compositor.md`).
+   **Amended 2026-12-30** (block overviewkeys, attack-r33-1): the
+   overview's opening ends a grab too. As it opens, every popup holding a
+   grab but the overview's component's own is dismissed, the topmost
+   first, and the last press is spent, as at the lock and a question of
+   the protected dialog, so that no serial of before the opening --
+   Super's press and release among them, which reach the focused client --
+   grants a grab again; while the overview shows, the keyboard goes to its
+   component or a menu of its own or the top bar's, never another client's
+   popup (the rulebook's "Every letter typed after Super is the
+   search's"). The close dialog shown over a window whose client does not
+   answer ends that client's grab the same way, so that its keys are the
+   dialog's. A popup holding no grab stays. Unlike the lock, the opening
+   leaves the pointer's implicit grab of a button held across it: a button
+   pressed before Super is let go where it was pressed (M22.751); the
+   menu's own hold of the pointer ends with its grab. Mutter (51.0) keeps
+   a client's popup grab under the shell's modal grab and only takes the
+   focus from it; atomos ends it, the stricter.
 
 ## Consequences
 
