@@ -5,9 +5,10 @@
 //! of `atomos_conformance::fix`, then rustfmt over what it wrote -- in the
 //! files the change touches against its base ([`crate::base`]) or, where
 //! paths are given, in the files Git lists under them; and with them the
-//! tables the repository generates from its sources: the width table from
-//! the Unicode Character Database's files, and the entries the owner table
-//! writes into `clippy.toml` and `deny.toml`.
+//! tables the repository generates from its sources: the width table and
+//! the properties' table from the Unicode Character Database's files, the
+//! terminal emulator's tables from VTE's lists and X.Org's `rgb.txt`, and
+//! the entries the owner table writes into `clippy.toml` and `deny.toml`.
 //!
 //! The rules of `atomos_conformance::fix::RULES` hold a file to "the fixer
 //! has nothing to do here": where one of them is red, its job shows the
@@ -272,20 +273,22 @@ pub fn shown(root: &Path, tree: &Tree, paths: &BTreeSet<&str>) -> Vec<String> {
 }
 
 /// The files `chosen` names of the repository at `root` put in their form,
-/// and the width table and the owner table's entries generated where the
-/// tree holds their sources: the paths written again, and the departures
-/// no fix mends. Nothing is written while a symbolic link stands among the
-/// working tree's Rust, as the `unsafe` rule finds it, nor before every
-/// file is read; and each file is opened beneath `root` through no link,
-/// to be read and again to be written, so that a link that comes after the
-/// look leads nowhere.
+/// and the width table, the properties' table, the terminal emulator's
+/// tables (`atomos_conformance::terminal_tables`) and the owner table's
+/// entries generated where the tree holds their sources: the paths written
+/// again, and the departures no fix mends. Nothing is written while a
+/// symbolic link stands among the working tree's Rust, as the `unsafe` rule
+/// finds it, nor before every file is read; and each file is opened beneath
+/// `root` through no link, to be read and again to be written, so that a
+/// link that comes after the look leads nowhere.
 ///
 /// # Errors
 ///
 /// Git could not list the files; the change has no base; a symbolic link
 /// among the Rust ([`Error::Linked`]); a directory could not be looked at;
 /// a file could not be opened, read or written; rustfmt refused a file;
-/// the database's files make no table.
+/// the database's files make no table, or a terminal table's sources none
+/// ([`Error::TerminalTable`]).
 pub fn fixed(root: &Path, chosen: &Chosen) -> Result<(Vec<String>, Vec<Finding>), Error> {
     let found = atomos_conformance::linked_sources(&linked(root)?);
     if !found.is_empty() {
@@ -323,6 +326,7 @@ pub fn fixed(root: &Path, chosen: &Chosen) -> Result<(Vec<String>, Vec<Finding>)
     // The tables of the Unicode Character Database: beneath the places of
     // the Rust, which hold no symbolic link (above).
     written.extend(tabled(root)?);
+    written.extend(terminal_tabled(root)?);
     let owned = owned(root, &directory)?;
     written.extend(owned.0);
     unmended.extend(owned.1);
@@ -428,6 +432,42 @@ pub(crate) fn tabled(root: &Path) -> Result<Vec<String>, Error> {
         let table =
             properties::generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
         written.extend(write(properties::TABLE, table)?);
+    }
+    Ok(written)
+}
+
+/// The terminal emulator's tables made from VTE's lists and X.Org's
+/// `rgb.txt` in the working tree of the repository at `root`
+/// (`atomos_conformance::terminal_tables`), each written where it differs
+/// from what is there: the paths written. A tree that holds neither a
+/// table nor any of its sources has that table to make no more than the
+/// rule reads it.
+pub(crate) fn terminal_tabled(root: &Path) -> Result<Vec<String>, Error> {
+    let mut written = Vec::new();
+    for table in atomos_conformance::terminal_tables::TABLES {
+        let place = root.join(table.path);
+        if !place.exists()
+            && !table
+                .sources
+                .iter()
+                .any(|source| root.join(source).exists())
+        {
+            continue;
+        }
+        let mut texts = Vec::with_capacity(table.sources.len());
+        for source in table.sources {
+            let path = root.join(source);
+            texts.push(
+                std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?,
+            );
+        }
+        let made = (table.make)(&texts.iter().map(String::as_str).collect::<Vec<_>>())
+            .map_err(Error::TerminalTable)?;
+        if std::fs::read(&place).is_ok_and(|held| held == made.as_bytes()) {
+            continue;
+        }
+        std::fs::write(&place, made).map_err(unmade(&place))?;
+        written.push(table.path.to_owned());
     }
     Ok(written)
 }
@@ -903,6 +943,70 @@ mod tests {
         std::fs::write(root.join(DIRECTORY).join(FILES[1]), "no version\n").expect("written");
         assert!(matches!(fixed(root, &every()), Err(Error::Table(_))));
         std::fs::remove_file(root.join(DIRECTORY).join(FILES[1])).expect("removed");
+        assert!(matches!(fixed(root, &every()), Err(Error::Unread { .. })));
+    }
+
+    /// Verifies: REQ-TERMINAL-5. Technique: state-transition (no table nor
+    /// source, every table made, nothing left to make, a table edited by
+    /// hand, a source that does not read, a source missing). Oracle:
+    /// specification -- the fix writes what each table's sources make, once,
+    /// and fails naming what keeps it from making one.
+    #[test]
+    fn the_fix_writes_the_terminal_tables_their_sources_make() {
+        use atomos_conformance::terminal_tables::TABLES;
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        git(root, &["init", "-q"]);
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (Vec::new(), Vec::new())
+        );
+        let sources = [
+            "sequences = [\n    seq_CONTROL('NUL', 0x00, comment='nul'),\n]\n",
+            "",
+            "modes = [\n    mode_ECMA('IRM', 4, default=False, flags=Flags.WRITABLE),\n]\n",
+            "",
+            "255 250 250\t\tsnow\n",
+        ];
+        let mut texts = sources.iter();
+        let mut made = Vec::new();
+        for table in TABLES {
+            let mut own = Vec::new();
+            for source in table.sources {
+                let text = texts.next().expect("a text of every source");
+                let place = root.join(source);
+                std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
+                std::fs::write(place, text).expect("written");
+                own.push(*text);
+            }
+            let place = root.join(table.path);
+            std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
+            made.push((table.make)(&own).expect("a table"));
+        }
+        let paths: Vec<String> = TABLES.iter().map(|table| table.path.to_owned()).collect();
+        assert_eq!(fixed(root, &every()).expect("fixed"), (paths, Vec::new()));
+        for (table, made) in TABLES.iter().zip(&made) {
+            assert_eq!(
+                &std::fs::read_to_string(root.join(table.path)).expect("read"),
+                made
+            );
+        }
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (Vec::new(), Vec::new())
+        );
+        let names = TABLES[2].path;
+        std::fs::write(root.join(names), "// by hand\n").expect("written");
+        assert_eq!(
+            fixed(root, &every()).expect("fixed"),
+            (vec![names.to_owned()], Vec::new())
+        );
+        std::fs::write(root.join(TABLES[0].sources[0]), "no list\n").expect("written");
+        assert!(matches!(
+            fixed(root, &every()),
+            Err(Error::TerminalTable(_))
+        ));
+        std::fs::remove_file(root.join(TABLES[0].sources[0])).expect("removed");
         assert!(matches!(fixed(root, &every()), Err(Error::Unread { .. })));
     }
 
