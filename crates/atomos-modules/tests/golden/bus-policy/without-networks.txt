@@ -231,6 +231,11 @@ the system bus:
   <deny send_destination="org.freedesktop.locale1" send_interface="org.freedesktop.locale1" send_member="SetVConsoleKeyboard"/> <!-- /usr/share/dbus-1/system.d/systemd-localed-read-only.conf, line 15 -->
   <deny send_destination="org.freedesktop.locale1" send_interface="org.freedesktop.locale1" send_member="SetX11Keyboard"/> <!-- /usr/share/dbus-1/system.d/systemd-localed-read-only.conf, line 16 -->
 </policy>
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 4: the limit max_outgoing_bytes is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 5: the limit max_incoming_bytes is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 6: the limit max_message_size is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 7: the limit max_connections_per_user is set aside: a connection's budget is its bus's kind's (decision 0240)
+set aside: /etc/dbus-1/system.d/atomos-limits.conf, line 8: the limit max_completed_connections is set aside: a connection's budget is its bus's kind's (decision 0240)
 the session bus:
 <policy context="default">
   <allow own="*"/> <!-- the bus's defaults -->

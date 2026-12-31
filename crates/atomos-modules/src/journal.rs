@@ -379,6 +379,7 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
             groups: &[],
             reloaded: &[],
             reload_cleared: false,
+            out_of_memory: None,
         },
     )
 }

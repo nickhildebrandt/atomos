@@ -15,11 +15,6 @@ use super::Service;
 /// root of every machine with a compositor carries.
 pub(super) const HOLD_THE_CONSOLE: &str = "hold-the-console";
 
-/// How the kernel weighs the holder when it picks what to kill for memory:
-/// never (`oom_score_adj` -1000 of proc(5)), so that root alone can end it
-/// ([`atomos_program_manifest::UNKILLED`]).
-const UNKILLED_WEIGHT: i16 = -1000;
-
 /// The holder of the console of a compositor's session, which `service`'s
 /// unit is bound to: `None` for any other service.
 ///
@@ -73,7 +68,9 @@ pub(super) fn console_holder(service: &Service) -> Option<Service> {
     // console that was some other session's for a while.
     program.restart = Restart::Never;
     program.console = Some(session.console);
-    program.oom_score_adjust = Some(UNKILLED_WEIGHT);
+    // Never picked by the kernel for memory, so that root alone can end it
+    // ([`atomos_program_manifest::UNKILLED`]).
+    program.oom_score_adjust = Some(atomos_program_manifest::OUT_OF_REACH);
     let mut holder = Service::declared(program).in_layer(Layer::Agent);
     holder.part_of = vec![format!("{}.service", service.program.name)];
     holder.on_failure.clone_from(&service.on_failure);
