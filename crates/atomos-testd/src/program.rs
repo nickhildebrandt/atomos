@@ -18,10 +18,10 @@ use crate::answer::Asking;
 use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, devices, dhcp, dns, draft_writes,
     early, evidence, fill, fixtures, full, horizon, ingress, io_uring, journal, manager, mapping,
-    measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles, provider, quorum,
-    radios, read_cost, rest_trace, scanners, service_manager, settling, signer, sockets, ssh,
-    systemd, taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way, woken,
-    written,
+    measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles, provider,
+    quorum, radios, read_cost, rest_trace, scanners, service_manager, settling, signer, sockets,
+    ssh, systemd, taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way,
+    woken, written,
 };
 
 /// Where the build puts the claims.
@@ -792,7 +792,11 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // what `abandon` runs (roadmap M22.709).
         opening::HOLD_KEY => exited(
             verb,
-            opening::holding(&rest, std::io::stdin().lock(), &mut std::io::stdout().lock()),
+            opening::holding(
+                &rest,
+                std::io::stdin().lock(),
+                &mut std::io::stdout().lock(),
+            ),
         ),
         // A network's Kea seen to fall silent while the ingress program is
         // held back from it, and to serve again once released; a card of a
