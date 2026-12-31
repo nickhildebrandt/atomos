@@ -28,8 +28,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_cargo_workspace::manifest::{self, Fact, Manifest};
 use atomos_programs::{
-    Datum, PROGRAMS, Reach, Role, Set, TESTED_TOOLS, beside, closure, desktop, every_image,
-    program, tested_tool,
+    Datum, PROGRAMS, Reach, Role, Session, Set, TESTED_TOOLS, beside, closure, desktop,
+    every_image, program, tested_tool,
 };
 
 /// The workspace's crates, whose manifests declare the programs.
@@ -79,6 +79,7 @@ struct Declared {
     profile: String,
     undumpable: bool,
     opens_beneath: bool,
+    session: Option<Session>,
     /// What it is, as its desktop entry says, where a project names it
     /// ([`nameable`]); none for every other program.
     help: Option<String>,
@@ -122,7 +123,7 @@ const RELEASE: &str = "release";
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 17] = [
+const FACTS: [&str; 18] = [
     "role",
     "host",
     "identifier",
@@ -140,6 +141,7 @@ const FACTS: [&str; 17] = [
     "serves",
     "waits",
     "undumpable",
+    "session",
 ];
 
 /// Whether `package`'s identifier `identifier` is a name within atomos's
@@ -247,6 +249,7 @@ fn declared(
         within_the_namespace(package, identifier)?;
     }
     let set = set_of(package, text("set")?)?;
+    let session = session_of(package, role, text("session")?)?;
     let (carried, tested) = (truth("carried", true)?, truth("tested_on_machines", false)?);
     let preview = preview_of(package, carried, facts.get("preview"))?;
     let declared = Declared {
@@ -266,6 +269,7 @@ fn declared(
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
         undumpable: truth("undumpable", false)?,
         opens_beneath: truth("opens_beneath", false)?,
+        session,
         help: None,
     };
     held_to_its_set(package, declared).map(Declaration::Program)
@@ -366,6 +370,26 @@ fn set_of(package: &str, word: Option<String>) -> Result<Option<Set>, String> {
             .ok_or_else(|| format!("{package} declares the set `{word}`, of none known"))
     })
     .transpose()
+}
+
+/// The session `word` names, as `package` of `role` declares it, or why
+/// it is refused: an application runs in a person's session.
+fn session_of(package: &str, role: Role, word: Option<String>) -> Result<Option<Session>, String> {
+    let Some(word) = word else {
+        return Ok(None);
+    };
+    let session = Session::ALL
+        .into_iter()
+        .find(|session| session.word() == word)
+        .ok_or_else(|| {
+            format!("{package} declares the session `{word}`, which is `persons` or `outside`")
+        })?;
+    if role == Role::App && session == Session::Outside {
+        return Err(format!(
+            "{package} builds an application, which runs in a person's session"
+        ));
+    }
+    Ok(Some(session))
 }
 
 /// `declared`, where an application outside the session declares its set
@@ -631,6 +655,7 @@ fn written(derived: &Derived) -> String {
     profile: {profile:?},
     undumpable: {undumpable},
     opens_beneath: {opens_beneath},
+    session: {session},
 }};
 ",
             name = declared.name,
@@ -654,6 +679,10 @@ fn written(derived: &Derived) -> String {
             profile = declared.profile,
             undumpable = declared.undumpable,
             opens_beneath = declared.opens_beneath,
+            session = declared.session.map_or_else(
+                || "None".to_owned(),
+                |session| format!("Some(crate::Session::{session:?})")
+            ),
         );
     }
     text.push_str(
@@ -878,6 +907,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         );
         assert_eq!(program.undumpable, declared.undumpable);
         assert_eq!(program.opens_beneath, declared.opens_beneath);
+        assert_eq!(program.session, declared.session);
         assert_eq!(
             program
                 .needs
@@ -1262,6 +1292,44 @@ fn a_set_is_an_application_s_and_one_known() {
             .collect::<Vec<_>>(),
         [Some(Set::Utilities)]
     );
+}
+
+/// Requirement: a program says where it runs by its manifest's `session`,
+/// `persons` or `outside`, an application never outside, and the table
+/// carries what it says (decision 0410 point 1). Technique: one breaker
+/// per refusal, and each word. Oracle: `Session::ALL`.
+#[test]
+fn a_session_is_one_known_and_an_application_s_is_a_person_s() {
+    for (declared, refused) in [
+        (
+            "role = \"service\"\nsession = \"system\"\n",
+            "the session `system`, which is `persons` or `outside`",
+        ),
+        (
+            "role = \"app\"\nset = \"utilities\"\nsession = \"outside\"\n",
+            "builds an application, which runs in a person's session",
+        ),
+    ] {
+        let workspace = tempfile_workspace(declared, true);
+        let why = derived(workspace.path()).expect_err(declared);
+        assert!(why.contains(refused), "{why}");
+    }
+    for session in Session::ALL {
+        let workspace = tempfile_workspace(
+            &format!("role = \"service\"\nsession = \"{}\"\n", session.word()),
+            true,
+        );
+        let table = derived(workspace.path()).expect("a service that says where it runs");
+        assert_eq!(
+            table
+                .programs
+                .values()
+                .map(|declared| declared.session)
+                .collect::<Vec<_>>(),
+            [Some(session)]
+        );
+        assert!(written(&table).contains(&format!("session: Some(crate::Session::{session:?})")));
+    }
 }
 
 /// Requirement: a tool of the host's is in the table, apart from the
