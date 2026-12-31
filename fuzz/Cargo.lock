@@ -596,6 +596,7 @@ dependencies = [
  "atomos-yaml",
  "atomos-yaml-edit",
  "atomos-zfs-model",
+ "jiff",
  "serde",
  "thiserror",
 ]

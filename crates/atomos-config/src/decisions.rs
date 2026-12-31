@@ -406,7 +406,9 @@ fn backed_up(config: &Config) -> impl Iterator<Item = Decision> + '_ {
             about: "backup",
             decided: format!(
                 "pulled by {} every {} d, as ZFS raw sends of its encrypted pools; kept there {} d",
-                hub.name, backup.every, backup.keep
+                hub.name,
+                backup.schedule.days(),
+                backup.keep
             ),
             because: format!(
                 "{} holds the backups of the machine's site, and reaches it on a network both \
