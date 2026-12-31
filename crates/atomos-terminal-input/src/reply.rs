@@ -10,6 +10,22 @@
 //! kitty's keyboard protocol, "Progressive enhancement"), and so is each
 //! reply.
 
+/// What a program that takes a terminal over -- a shell, a screen of
+/// atomos-tui's -- writes at its start and after each program it ran:
+/// first `ESC <` (ctlseqs, "VT52 Mode": "Exit VT52 mode"), which a
+/// terminal in ANSI mode ignores, since in VT52 mode -- `CSI ? 2 l`, which
+/// any program can write -- the terminal parses nothing that follows and
+/// sends Up as `ESC A` and F1 as `ESC P`, read as Alt and `A` and as a
+/// string; then S7C1T, `ESC SP F` (ctlseqs, "Controls beginning with
+/// ESC": "7-bit controls"), so that the terminal answers in 7 bits again
+/// where a
+/// program before switched it to 8 (S8C1T or DECSCL); and xterm's mode
+/// 1005 reset, `CSI ? 1005 l` (ctlseqs, "Extended coordinates"), whose
+/// mouse values past 95 are characters of UTF-8 that no byte tells apart
+/// from X10's values. The decoder reads 8-bit replies all the same, those
+/// already on their way among them.
+pub const TAKEOVER_RESET: &str = "\x1b<\x1b F\x1b[?1005l";
+
 /// A question a program writes to its terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Query {
@@ -157,7 +173,18 @@ fn channel(digits: &[u8]) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Colour, ModeState, Query, Reply};
+    use super::{Colour, ModeState, Query, Reply, TAKEOVER_RESET};
+
+    /// Verifies: REQ-CLI-294. Technique: partition. Oracle: specification
+    /// (ctlseqs, "VT52 Mode": `ESC <`, "Exit VT52 mode", first, since in
+    /// VT52 mode nothing after it is parsed; "Controls beginning with
+    /// ESC": `ESC SP F`, S7C1T, "send C1 control characters as 7-bit
+    /// sequences"; "Functions using CSI": `CSI ? 1005 l`, "Disable UTF-8
+    /// Mouse Mode").
+    #[test]
+    fn the_takeover_s_reset_leaves_vt52_mode_then_is_s7c1t_and_1005_off() {
+        assert_eq!(TAKEOVER_RESET, "\x1b\x3c\x1b\x20\x46\x1b\x5b\x3f1005\x6c");
+    }
 
     /// Verifies: REQ-CLI-286. Technique: partition. Oracle: specification
     /// (ctlseqs' DA1, DECRQM, OSC 11 and CPR; kitty's flags query).
