@@ -66,7 +66,9 @@ use crate::data_control::Held;
 use crate::locking::locked;
 use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData, SeatState};
-use crate::selection::{self, Judged, Offered, Protocol, SelectionHandler, Source, may_be_offered};
+use crate::selection::{
+    self, Answer, Judged, Offered, Protocol, SelectionHandler, Source, may_be_offered,
+};
 use crate::serial::Serial;
 
 /// The version of `wl_data_device_manager` served: 4, with drag-and-drop
@@ -288,6 +290,8 @@ impl Protocol for Clipboard {
     type Offer = WlDataOffer;
 
     const NONE_ON_LEAVING: bool = false;
+
+    const FIELD_KEPT_TO_ITS_CLIENT: bool = false;
 
     fn introduce(device: &WlDataDevice, source: &Source<WlDataSource>) -> Option<WlDataOffer> {
         let data = device.data::<DataDeviceData>()?;
@@ -736,7 +740,7 @@ where
                     held.offered.seat.clone()
                 };
                 if marks {
-                    selection::mark_offered::<Clipboard>(seat.as_ref(), source);
+                    selection::mark_offered::<Clipboard>(&*state, client, seat.as_ref(), source);
                 }
             }
             wl_data_source::Request::SetActions { dnd_actions } => {
@@ -767,11 +771,12 @@ where
         let Some(seat) = seat.as_ref().and_then(Weak::upgrade) else {
             return;
         };
+        let at_us = state.monotonic_us();
         let ended = {
             let mut inner = locked(&seat);
             inner
                 .selections
-                .source_gone::<Clipboard>(&Source::Own(source.clone()));
+                .source_gone::<Clipboard>(&Source::Own(source.clone()), at_us);
             let dragged = inner
                 .selections
                 .drag
@@ -809,10 +814,13 @@ where
                     return;
                 }
                 let serial = Serial::from(serial);
-                let judged = Judged {
-                    granted: state.grants_selection(&client.id(), serial),
-                    from_sensitive_field: state.copies_from_sensitive_field(&client.id()),
-                };
+                let offers = source.as_ref().map(Clipboard::mime_types);
+                let judged = Judged::of(
+                    &*state,
+                    &client.id(),
+                    serial,
+                    offers.as_deref().unwrap_or_default(),
+                );
                 if let Some(data) = source
                     .as_ref()
                     .and_then(|source| source.data::<DataSourceData>())
@@ -889,10 +897,10 @@ where
 
 impl<D> Dispatch<WlDataOffer, DataOfferData, D> for DataDeviceState
 where
-    D: Dispatch<WlDataOffer, DataOfferData> + 'static,
+    D: Dispatch<WlDataOffer, DataOfferData> + SelectionHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         offer: &WlDataOffer,
         request: wl_data_offer::Request,
@@ -908,13 +916,13 @@ where
                         "a finished offer receives nothing",
                     );
                 } else {
-                    let (live, source) = live_source(client, data);
-                    selection::forward::<Clipboard>(
-                        live,
-                        &crate::access::holder_of(client),
+                    let (answer, source) = live_source(client, data);
+                    selection::receive::<Clipboard>(
+                        state,
+                        client,
+                        answer,
                         &source,
-                        mime_type,
-                        fd.get().as_fd(),
+                        (mime_type, fd.get().as_fd()),
                     );
                 }
             }
@@ -951,18 +959,23 @@ where
     }
 }
 
-/// The source of the offer of `data`, made to `client`, and whether the
-/// offer may still ask it for data: a selection's while its source is the
-/// clipboard and its client has the focus; a drag's while the source lives
-/// and the drag is over its surface or was dropped there and not finished.
-fn live_source(client: &Client, data: &DataOfferData) -> (bool, Source<WlDataSource>) {
+/// The source of the offer of `data`, made to `client`, and how a
+/// `receive` of it is answered: a selection's as the seat's clipboard
+/// answers it ([`selection::still_offered`]); a drag's passed on while the
+/// source lives and the drag is over its surface or was dropped there and
+/// not finished, else inert.
+fn live_source(client: &Client, data: &DataOfferData) -> (Answer, Source<WlDataSource>) {
     match &data.of {
         Of::Selection(source) => (
             selection::still_offered::<Clipboard>(&data.seat, source, &client.id()),
             source.clone(),
         ),
         Of::Drag(source, drag) => (
-            source.is_alive() && matches!(locked(drag).stage, Stage::Over | Stage::Dropped),
+            if source.is_alive() && matches!(locked(drag).stage, Stage::Over | Stage::Dropped) {
+                Answer::Forwarded
+            } else {
+                Answer::Inert
+            },
             Source::Own(source.clone()),
         ),
     }

@@ -279,6 +279,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-drag-refused`](#compositor-drag-refused) | `atomos-compositor` | A drag was refused |
 | [`compositor-drag-started`](#compositor-drag-started) | `atomos-compositor` | A drag began |
 | [`compositor-drag-ended`](#compositor-drag-ended) | `atomos-compositor` | A drag ended |
+| [`compositor-secret-ended`](#compositor-secret-ended) | `atomos-compositor` | A copied secret was taken off the clipboard or the primary selection |
+| [`compositor-secret-withheld`](#compositor-secret-withheld) | `atomos-compositor` | A program's read of a copied secret was withheld |
 | [`compositor-window-first-presented`](#compositor-window-first-presented) | `atomos-compositor` | An application's window was shown the first time |
 | [`compositor-questions-given-up`](#compositor-questions-given-up) | `atomos-compositor` | The protected dialog's questions were given up |
 | [`compositor-question-refused`](#compositor-question-refused) | `atomos-compositor` | A connection for a question was refused |
@@ -4421,6 +4423,30 @@ A drag and drop ended, as the entry says: dropped, cancelled over no window or a
 ### What to do
 
 Nothing.
+
+## compositor-secret-ended
+
+**A copied secret was taken off the clipboard or the primary selection.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=535af718333b440bb3ceb953542ef68d`
+
+### What it says
+
+What a program copied or selected as a secret -- marked by the program, or made in a password field -- stays two minutes, then the desktop takes it off, as a lock does: nothing is pasted from it any more. The entry says which selection it was.
+
+### What to do
+
+Nothing: copy the secret again where it is still needed.
+
+## compositor-secret-withheld
+
+**A program's read of a copied secret was withheld.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d8d456c4448a470b9671f19a73879ceb`
+
+### What it says
+
+A program asked to read a secret on the clipboard or the primary selection before a key or a button of the person's reached it since it was offered the copy: it read nothing. A paste the person makes passes; a program that reads by itself as it comes to the front by the keyboard or the overview does not. A click that brings a program to the front is the person's act in it, and its read passes. The entry names the program.
+
+### What to do
+
+Nothing, where nothing was pasted. A program that fails to paste a secret the person pasted is a defect of the desktop's.
 
 ## compositor-window-first-presented
 

@@ -1187,7 +1187,7 @@ impl Desktop {
     /// microseconds: the switcher's popup to show, or its windows; a window
     /// asked to close from the overview to come back; an opening of the
     /// overview to stop awaiting its component; a hidden window to be told
-    /// it is suspended.
+    /// it is suspended; a copied secret to be taken off the seat.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         self.switcher_deadline()
@@ -1196,6 +1196,7 @@ impl Desktop {
             .chain(self.awaited_deadline())
             .chain(self.suspension_deadline())
             .chain(self.motion_deadline())
+            .chain(self.secret_deadline())
             .min()
     }
 
@@ -1203,13 +1204,15 @@ impl Desktop {
     /// list shows, and the shell is told of it; the chosen application's
     /// windows show; a window closed from the overview that is still there
     /// comes back; an opening that awaited its component long enough opens
-    /// without it; a window hidden long enough is told it is suspended.
+    /// without it; a window hidden long enough is told it is suspended; a
+    /// copied secret whose two minutes are up is taken off the seat.
     pub fn advance(&mut self, now_us: i64) {
         self.advance_switcher(now_us);
         self.advance_overview(now_us);
         self.advance_awaited(now_us);
         self.advance_suspension(now_us);
         self.advance_motions(now_us);
+        self.end_secrets(now_us);
     }
 
     /// Whether something moves at the frame being drawn, or is to start

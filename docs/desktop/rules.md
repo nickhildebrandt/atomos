@@ -3581,11 +3581,26 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   are excluded from every capture as the trusted surfaces are -- screen
   sharing and pictures never show what somebody copied --, by a question
   of its own asked of each role (`ShellRole::is_left_out_of_captures`);
-  the history is no trusted surface otherwise.
+  the history is no trusted surface otherwise. *Amended 2026-12-31
+  (D-20261227-2253-3, the owner's cso-1 to cso-3; decision 0303's
+  amendment of that day):* a secret is a password or a PIN, a key or a
+  recovery key, a one-time code or its seed, a card number or its
+  security code; an atomos program copies each through the kit's
+  `copy_secret`. The compositor, in its one selection core and with no
+  timer of any program's: unsets a selection marked sensitive two
+  minutes after it became sensitive (`SECRET_KEPT_US`), as the lock
+  unsets it; offers a primary selection set from a sensitive field to
+  the client that set it alone; and passes a `receive` of a sensitive
+  selection on only after a key or a button of the person's reached
+  that client since it was offered the selection,
+  else closes the descriptor unwritten and says so, once an offer. It
+  may narrow the two for an offer, never widen them (`SecretTerms`): an
+  end sooner than two minutes, a read after a key alone. It stores no
+  selection's contents for any of it.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md); Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection |
+  | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md), amended 2026-12-23; [0222](../decisions/0222-input-methods.md), amended 2026-12-22; [0303](../decisions/0303-the-selections-are-emptied-when-the-session-locks.md), amended 2026-12-31; D-20261227-2253-3; Q-648; M22.5; M22.10; M22.14; M22.81; M22.83; M22.93; M22.161; M22.789 | in force; not met until M22.83 | security.confidentiality | critical | test: decision-table, state-transition, fault-injection |
 - **R22.88** *(block focusbyinput, 2026-12-29; attack-r1's finding
   attack-r1-1)* A window gains the keyboard's focus by the person's act
   alone, judged by one rule in the compositor's focus code on every way to
