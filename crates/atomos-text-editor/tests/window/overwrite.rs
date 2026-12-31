@@ -38,6 +38,7 @@ use crate::pages::{
 use crate::restoring::session_file::read_state;
 use crate::restoring::shown::{newest, page_of_file, read_file};
 use crate::restoring::{own, session_ended};
+use crate::second_writer::{SECOND_WRITER, second_write};
 use crate::shell::{alert_headed, respond_with};
 use crate::{
     bytes, drawn_and_named, file_stamp, fresh_settings, of_type, opened, page, respond, said,
@@ -126,21 +127,6 @@ fn restored_tests() -> Vec<Test> {
             restored_never_saved,
         ),
     ]
-}
-
-/// What the second writer, another program, writes into the file.
-const SECOND_WRITER: &[u8] = b"Von einem anderen Programm geschrieben.\n";
-
-/// Writes [`SECOND_WRITER`] into the file at `path` as another program
-/// does, its modification time set apart from the time read -- the clock
-/// may not have moved on since, and the stamp's entity tag is made of that
-/// time -- before the file is closed.
-fn second_write(path: &Path) {
-    let mut file = std::fs::File::create(path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    std::io::Write::write_all(&mut file, SECOND_WRITER)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    file.set_modified(std::time::SystemTime::UNIX_EPOCH)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
 /// A file `name` opened in `window` from `directory`, "one" in it, and the
