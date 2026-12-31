@@ -269,9 +269,11 @@ dependencies = [
  "atomos-archive-manager-model",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-checksum",
  "atomos-confinement",
  "atomos-error",
+ "atomos-output",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -406,6 +408,7 @@ dependencies = [
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-bus-policy",
  "atomos-confinement",
  "atomos-cryptography",
@@ -416,6 +419,7 @@ dependencies = [
  "atomos-journal",
  "atomos-monotonic",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-programs",
  "atomos-serving",
@@ -436,6 +440,8 @@ name = "atomos-bus-launch"
 version = "0.1.0"
 dependencies = [
  "atomos-bus",
+ "atomos-journal",
+ "atomos-output",
  "atomos-testkit",
  "atomos-version",
 ]
@@ -900,6 +906,7 @@ name = "atomos-clocks-alarms"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-arguments",
  "atomos-clocks-interface",
  "atomos-clocks-model",
  "atomos-config",
@@ -910,6 +917,7 @@ dependencies = [
  "atomos-gstreamer",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-palette",
  "atomos-programs",
  "atomos-shell-interface",
@@ -1186,6 +1194,7 @@ dependencies = [
 name = "atomos-confinement"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-journal",
  "atomos-statistics",
@@ -1235,9 +1244,11 @@ dependencies = [
 name = "atomos-connection-table"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-hardware",
  "atomos-journal",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1279,12 +1290,14 @@ dependencies = [
 name = "atomos-console-host"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-console-model",
  "atomos-dbus",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-programs",
  "atomos-syscall",
@@ -1479,7 +1492,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-harness",
  "atomos-testkit",
- "atomos-version",
  "atomos-wayland",
  "atomos-wayland-protocols",
  "atomos-wayland-server",
@@ -1509,6 +1521,7 @@ dependencies = [
 name = "atomos-device-signer"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-error",
@@ -1516,6 +1529,7 @@ dependencies = [
  "atomos-init-interface",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-signer",
@@ -1694,6 +1708,7 @@ dependencies = [
 name = "atomos-dyndns"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-dyndns-interface",
@@ -1704,6 +1719,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-netlink",
+ "atomos-output",
  "atomos-pki",
  "atomos-secret",
  "atomos-setting-lines",
@@ -2008,6 +2024,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -2021,6 +2038,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-output",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",
@@ -2098,10 +2116,12 @@ dependencies = [
 name = "atomos-files-thumbnailer"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-error",
  "atomos-files-model",
  "atomos-metadata",
+ "atomos-output",
  "atomos-picture",
  "atomos-picture-loader",
  "atomos-png",
@@ -2161,6 +2181,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-error",
  "atomos-forecasts-interface",
@@ -2170,6 +2191,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",
@@ -2289,6 +2311,7 @@ dependencies = [
 name = "atomos-greeter"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-compositor",
  "atomos-cryptography",
  "atomos-desktop-kit",
@@ -2304,6 +2327,7 @@ dependencies = [
  "atomos-login",
  "atomos-login-client",
  "atomos-monotonic",
+ "atomos-output",
  "atomos-password-policy",
  "atomos-secret",
  "atomos-shell-model",
@@ -2375,6 +2399,7 @@ dependencies = [
  "atomos-app-id",
  "atomos-archive",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-attestation",
  "atomos-cryptography",
  "atomos-dbus",
@@ -2422,12 +2447,14 @@ dependencies = [
 name = "atomos-hotplug"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-checksum",
  "atomos-dbus",
  "atomos-error",
  "atomos-init",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2560,12 +2587,14 @@ dependencies = [
 name = "atomos-ingress"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-elf",
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-ingress-definition",
  "atomos-journal",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -2592,6 +2621,7 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-error",
  "atomos-fat",
@@ -2602,6 +2632,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-layer-memory",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -2894,6 +2925,7 @@ dependencies = [
 name = "atomos-keyring"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-config",
  "atomos-cryptography",
  "atomos-dbus",
@@ -2902,6 +2934,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-pppoe",
  "atomos-secret",
@@ -2993,6 +3026,7 @@ dependencies = [
 name = "atomos-location"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-error",
  "atomos-hexadecimal",
@@ -3001,6 +3035,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-secret",
  "atomos-serving",
@@ -3021,6 +3056,7 @@ name = "atomos-login"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -3028,6 +3064,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-pam",
  "atomos-password-policy",
  "atomos-peer",
@@ -3282,6 +3319,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-encoder",
+ "atomos-archive-manager-model",
  "atomos-archive-methods",
  "atomos-archive-read",
  "atomos-arguments",
@@ -3290,10 +3328,14 @@ dependencies = [
  "atomos-brake",
  "atomos-bus-policy",
  "atomos-cache",
+ "atomos-calculator-model",
+ "atomos-camera-model",
  "atomos-catalogue",
+ "atomos-clocks-model",
  "atomos-composition",
  "atomos-config",
  "atomos-connection-table",
+ "atomos-console-model",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
@@ -3303,6 +3345,7 @@ dependencies = [
  "atomos-epoch",
  "atomos-error",
  "atomos-feeds",
+ "atomos-files-model",
  "atomos-hardware",
  "atomos-hexadecimal",
  "atomos-http",
@@ -3345,12 +3388,16 @@ dependencies = [
  "atomos-serving",
  "atomos-settings",
  "atomos-signer",
+ "atomos-sound-recorder-model",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-system-monitor-model",
+ "atomos-system-settings-model",
  "atomos-template",
  "atomos-test-harness",
  "atomos-testkit",
+ "atomos-text-editor-model",
  "atomos-text-location",
  "atomos-time",
  "atomos-time-record",
@@ -3458,6 +3505,7 @@ name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-confinement",
  "atomos-cryptography",
@@ -3473,6 +3521,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-network-plan",
  "atomos-network-pppoe",
+ "atomos-output",
  "atomos-peer",
  "atomos-pppoe",
  "atomos-ruleset",
@@ -3539,6 +3588,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-cryptography",
  "atomos-error",
@@ -3553,6 +3603,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-namespace",
  "atomos-netlink",
+ "atomos-output",
  "atomos-power",
  "atomos-protobuf",
  "atomos-secret",
@@ -3591,12 +3642,14 @@ name = "atomos-notifications"
 version = "0.1.0"
 dependencies = [
  "atomos-app-id",
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4023,12 +4076,14 @@ dependencies = [
 name = "atomos-picture-loader"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-budget",
  "atomos-colour",
  "atomos-confinement",
  "atomos-error",
  "atomos-jpeg",
  "atomos-metadata",
+ "atomos-output",
  "atomos-picture",
  "atomos-png",
  "atomos-resample",
@@ -4105,11 +4160,13 @@ dependencies = [
 name = "atomos-polkit-agent"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-output",
  "atomos-peer",
  "atomos-polkit-agent-model",
  "atomos-secret",
@@ -4201,12 +4258,14 @@ name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
  "atomos-app-id",
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-desktop-entry",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-palette",
  "atomos-peer",
  "atomos-portal-interface",
@@ -4229,6 +4288,7 @@ version = "0.1.0"
 name = "atomos-power"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-dbus",
  "atomos-error",
@@ -4236,6 +4296,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",
@@ -4264,6 +4325,7 @@ name = "atomos-printd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -4275,6 +4337,7 @@ dependencies = [
  "atomos-ipp",
  "atomos-journal",
  "atomos-mdns",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",
@@ -4458,12 +4521,14 @@ dependencies = [
 name = "atomos-realtime"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -4534,6 +4599,7 @@ dependencies = [
 name = "atomos-reflect"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -4543,6 +4609,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-mdns",
+ "atomos-output",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -4770,6 +4837,7 @@ dependencies = [
 name = "atomos-scand"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-device-simulator",
  "atomos-dns",
@@ -4784,6 +4852,7 @@ dependencies = [
  "atomos-json",
  "atomos-mdns",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-program-manifest",
  "atomos-programs",
@@ -4834,6 +4903,7 @@ dependencies = [
 name = "atomos-search"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-directories",
  "atomos-error",
@@ -4841,6 +4911,7 @@ dependencies = [
  "atomos-matching",
  "atomos-mounts",
  "atomos-namespace",
+ "atomos-output",
  "atomos-search-feed-interface",
  "atomos-statistics",
  "atomos-syscall",
@@ -4858,12 +4929,14 @@ dependencies = [
 name = "atomos-search-feed"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
  "atomos-json",
  "atomos-mounts",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-search",
  "atomos-search-feed-interface",
@@ -4937,6 +5010,7 @@ dependencies = [
 name = "atomos-secret-service"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-directories",
@@ -4944,6 +5018,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-secret",
  "atomos-serving",
@@ -5016,10 +5091,12 @@ dependencies = [
 name = "atomos-session-manager"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-dbus",
  "atomos-error",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-programs",
  "atomos-syscall",
@@ -5061,6 +5138,7 @@ dependencies = [
 name = "atomos-settingsd"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-bluetooth",
  "atomos-catalogue",
  "atomos-dbus",
@@ -5069,6 +5147,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-output",
  "atomos-peer",
  "atomos-power",
  "atomos-pulseaudio",
@@ -5594,6 +5673,7 @@ name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-checksum",
  "atomos-code-coverage",
  "atomos-config",
@@ -5632,6 +5712,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-ntp",
  "atomos-objects",
+ "atomos-output",
  "atomos-packet",
  "atomos-pdf-font",
  "atomos-peer",
@@ -5670,6 +5751,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-attestation",
  "atomos-bus",
  "atomos-bus-policy",
@@ -5719,6 +5801,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-harness",
  "atomos-test-world",
+ "atomos-unit-file",
  "atomos-uri",
  "atomos-version",
  "jiff",
@@ -5810,6 +5893,7 @@ name = "atomos-time"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -5817,6 +5901,7 @@ dependencies = [
  "atomos-journal",
  "atomos-netlink",
  "atomos-ntp",
+ "atomos-output",
  "atomos-peer",
  "atomos-publicsuffix",
  "atomos-secret",
@@ -5909,9 +5994,11 @@ dependencies = [
 name = "atomos-trial-generator"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-init",
  "atomos-journal",
+ "atomos-output",
  "atomos-testkit",
  "atomos-version",
  "tempfile",
@@ -6111,8 +6198,10 @@ dependencies = [
 name = "atomos-wake"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-error",
  "atomos-journal",
+ "atomos-output",
  "atomos-peer",
  "atomos-serving",
  "atomos-syscall",

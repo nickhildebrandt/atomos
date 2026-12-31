@@ -53,11 +53,13 @@
 //! The service keeps no state but the shells it watches: a shell is its
 //! unit, named in every call. It exits after a minute without a call once
 //! no shell it started runs ([`service::IDLE`]), and the bus starts it
-//! again on the next.
+//! again on the next. It takes no word of its own; its command line's
+//! tree, by which `main` reads its words first, is [`command_line`].
 
 #![forbid(unsafe_code)]
 
 pub mod caller;
+pub mod command_line;
 pub mod inspect;
 pub mod manager;
 pub mod service;

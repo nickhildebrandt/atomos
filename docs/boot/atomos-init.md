@@ -777,9 +777,16 @@ word -- the first process of a PID namespace of a unit's own, as its
 unit runs it -- or as any process but the machine's first, it does one
 thing --
 `atomos-init consoles-onto-the-screen` maps the consoles as above and
-says so, `0`; a mapping the kernel refuses is said, `1`; any other line
-is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
-root with no capability. The unit is started by a drop-in over
+says so, `0`; a mapping the kernel refuses is said, `1` -- and the unit
+`atomos-consoles.service` runs it, as root with no capability. As such a
+program it reads its words by its tree in `atomos-arguments`' model
+(`atomos_init::command_line`, D-20261223-0659-4), as every program of
+atomos does, a command for each of its words: it answers `--help` and
+`--version`, and refuses any other line -- none, a word that names no
+command, a word more -- in GNU's words on standard error, each line an
+entry of the journal, with the usage status, `2`. The kernel's words
+PID 1 is handed are no option grammar and are read as above, never by
+that tree. The unit is started by a drop-in over
 `emergency.service` and `rescue.service`, before what they say, and over
 atomos Setup's `atomos-setup.service`, before its program, and by the
 desktop's session once it failed for good (`OnFailure=`).

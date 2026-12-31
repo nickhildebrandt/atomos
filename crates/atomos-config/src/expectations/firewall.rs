@@ -1730,3 +1730,40 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
         },
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Breaker, pooled};
+    use crate::expectations::reading::tests::{daemon_words_in, held_by_the_daemon};
+
+    /// Verifies: REQ-ARG-17. Technique: boundary value -- the address
+    /// offered after the machine's, and the network's first where the
+    /// machine's is its last. Oracle: specification (the words the breaker
+    /// writes; atomos-testd's own tests read the golden by its tree).
+    #[test]
+    fn the_breakers_server_is_started_as_held_for_the_daemon_s_tree() {
+        let mut starts = Vec::new();
+        for (own, offered) in [("10.0.0.1", "10.0.0.2"), ("10.0.0.254", "10.0.0.1")] {
+            let fixed = format!("{own}/24")
+                .parse()
+                .unwrap_or_else(|_| panic!("{own}/24 is a fixed address"));
+            let Breaker::Commands { breaks, .. } = pooled("lan", fixed, &[]) else {
+                panic!("a breaker's commands");
+            };
+            let read = daemon_words_in(&breaks, &[]);
+            assert_eq!(
+                read,
+                [[
+                    "serve-dhcp",
+                    "lan",
+                    own,
+                    offered,
+                    "24",
+                    "/run/atomos-broken-dhcp.lease"
+                ]]
+            );
+            starts.extend(read);
+        }
+        held_by_the_daemon("dhcp-breaker", &starts);
+    }
+}

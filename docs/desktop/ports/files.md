@@ -435,9 +435,11 @@ of the image's own (decision 0139), started through `atomos-confinement`'s
 launcher with exactly three descriptors: 0 the image, opened read-only by
 Files and checked to be a regular file within the size, 1 its end of a
 stream socket, 2 Files's standard error; its environment holds nothing of
-Files's. Before it reads a byte of the image it takes its descriptors and
-confines itself (its decoders are compiled in, so nothing is loaded from a
-file afterwards):
+Files's, and its command line no word: it takes none of its own, answers
+`--help` and `--version` on standard output only when asked, and refuses
+any other word with 2, before it takes a descriptor. Before it reads a
+byte of the image it takes its descriptors and confines itself (its
+decoders are compiled in, so nothing is loaded from a file afterwards):
 limits (an address space of 1.25 GiB, no file grown, eight descriptors,
 four seconds of processor time, the parent-death signal), no new
 privileges and no dump, a Landlock domain that grants no right to any

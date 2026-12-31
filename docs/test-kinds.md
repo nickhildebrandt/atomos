@@ -82,7 +82,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model and atomos-files-thumbnailer |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-name-order | no -- one function and its key held through its public interface, by the tests of `tests/`, as Files's and the Image Viewer's models use them | yes | yes | no -- it reads no input of a format: a name is any text, and its property test holds the order total over the characters the key weighs |
-| atomos-files-thumbnailer | no -- its work is the helper confined in a process of its own, run whole by its integration tests, the reference trace and the breakers | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
+| atomos-files-thumbnailer | yes | yes | no -- the protocol it speaks is the model's, held by the model's property tests and the read_thumbnail fuzz target | yes |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; its readers hold it in theirs: the secrets stage, the test kit's records, the image's audit, the test daemon's `no-private-keys`, the configuration's check of an SSH key and a variable's value | yes | yes |
 | atomos-patterns | yes | yes | yes | yes |
@@ -137,7 +137,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-bluetooth | yes | yes | yes | yes |
 | atomos-debian | yes | yes | yes | yes |
 | atomos-bus | yes | yes | yes | yes |
-| atomos-bus-launch | no -- one line, the launcher's work run, which `atomos-bus`'s unit tests hold | yes | no -- it reads nothing of its own: its arguments and systemd's variables are read by `atomos-bus`'s launcher, whose property tests hold them | no -- it parses nothing: `atomos-bus`'s fuzz targets read what its launcher reads |
+| atomos-bus-launch | no -- its main reads its command line by the launcher's tree and runs the launcher's work, both held by `atomos-bus`'s unit tests | yes | no -- it reads nothing of its own: its command line is read by the launcher's tree in `atomos-bus` (`launcher::command_line`), whose unit tests hold it, and systemd's variables by `atomos-bus`'s launcher, whose property tests hold them | no -- it parses nothing: `atomos-bus`'s fuzz targets read what its launcher reads |
 | atomos-bus-policy | yes | no -- a library that reads and writes no file, socket or process: its surface is held by its own unit and property tests as the bus, the build and the modules call it, and on a running bus by `atomos-bus`'s integration tests of the policy | yes | yes |
 | atomos-systemd-client | yes | yes | yes | yes |
 | atomos-textdomain | yes | yes | yes | no -- it reads nothing a person or a file hands it: it hands two strings to the C library, and what it reads back of a locale is the C library's own compiled data, each convention a character or a day held against the locale's source by its oracle |
@@ -265,7 +265,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-permissions | yes | yes | yes | yes |
 | atomos-polkit-agent | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-polkit-agent-model |
 | atomos-polkit-agent-model | yes | no -- the model is held module by module in `src/`, and through its public interface by the agent's window tests | yes | yes |
-| atomos-greeter | no -- every module but the messages needs GTK on a display, and each is held through its public interface by the window tests on a headless one, as the program uses it | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; read_login_reply fuzzes atomos-greeter-model, which reads the login daemon's replies |
+| atomos-greeter | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; read_login_reply fuzzes atomos-greeter-model, which reads the login daemon's replies |
 | atomos-greeter-model | yes | no -- the model is held module by module in `src/`, and through its public interface by the greeter's window tests | yes | yes |
 | atomos-login-client | no -- every module needs GTK on a display or a socket on GLib's main loop, and each is held through its public interface on a headless one: the password buffer by its own tests, the connection and the prompt by the greeter's window tests, as the greeter uses them | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- it reads nothing of its own: a reply is cut into messages by atomos-varlink and read by the model's reader, which `read_login_reply` fuzzes |
 | atomos-dhcp | no -- every module held through its public interface, by the tests of `tests/`, as the engine, the test daemon and the probe use it | yes | yes | yes |

@@ -4,7 +4,7 @@
 //! M22.48): it serves the shell's search on the session bus from the
 //! home's names, follows the home and keeps its index at the session's
 //! end (`SIGTERM`); what keeps it from serving it says to the journal and
-//! ends with a failure; anything else is answered with how it is run.
+//! ends with a failure; its command line is answered as its tree says.
 
 mod common;
 
@@ -27,34 +27,21 @@ use common::strings;
 /// The program.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-search");
 
-/// Requirement: a program says its version and how it is run, as every
-/// atomos program does (decision 0068; §5d rule 27). Technique:
-/// partitions of the arguments. Oracle: `--version` says the program's
-/// identity and ends 0; anything but `serve` is answered with the usage at
-/// the error priority and ends 2.
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word it does not know. Oracle: specification (its tree,
+/// `atomos_search::command_line::COMMAND_LINE`: the help, the version line
+/// of decision 0068, GNU's refusal said in the journal at error with the
+/// usage status).
 #[test]
-fn it_says_its_version_and_answers_anything_else_with_how_it_is_run() {
-    let out = Run::new(PROGRAM)
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(out.status.code(), Some(0), "{out:?}");
-    assert!(
-        String::from_utf8_lossy(&out.stdout).starts_with("atomos-search "),
-        "{out:?}"
+fn the_program_answers_its_command_line_as_its_tree_says() {
+    assert_eq!(
+        atomos_testkit::command_line::unanswered_at(
+            Path::new(PROGRAM),
+            &atomos_search::command_line::COMMAND_LINE,
+            Some(atomos_journal::Priority::Error)
+        ),
+        Vec::<String>::new()
     );
-    for arguments in [&[][..], &["serve", "again"], &["walk"]] {
-        let out = Run::new(PROGRAM)
-            .args(arguments)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(out.status.code(), Some(2), "{out:?}");
-        assert_eq!(
-            String::from_utf8_lossy(&out.stderr),
-            "<3>[search-started-wrongly] usage: atomos-search serve (the person's service \
-             manager runs it)\n"
-        );
-    }
 }
 
 /// Requirement: what keeps the service from serving is said to the

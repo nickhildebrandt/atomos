@@ -24,8 +24,13 @@
 //! a photo as the decode helper hands it to the Image Viewer. An image longer than
 //! `MAXIMUM_IMAGE_BYTES` is refused at the first byte beyond them; one the
 //! decoder refuses -- a truncated one among them -- is corrupt.
+//!
+//! Its command line's tree, by which `main` reads its words before it
+//! takes a descriptor, is [`command_line`].
 
 #![forbid(unsafe_code)]
+
+pub mod command_line;
 
 use std::fs::File;
 use std::io::{self, Cursor, Read, Write};
