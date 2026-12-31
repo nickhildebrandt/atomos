@@ -94,7 +94,7 @@ fn main() -> ExitCode {
 
 /// This target's tests, in the order they run.
 fn tests() -> Vec<Test> {
-    [drawing_tests(), emission_tests()].concat()
+    [drawing_tests(), tree_and_bus_tests(), emission_tests()].concat()
 }
 
 /// The tests of drawing, the display and what a run sees of the machine.
@@ -159,6 +159,13 @@ fn drawing_tests() -> Vec<Test> {
         Test::new("a_dialog_is_open_once_it_holds_the_focus", dialog_open),
         Test::new("a_dialog_given_no_time_has_not_opened", dialog_unopened),
         Test::new("blessing_writes_the_reference", blessing),
+    ]
+}
+
+/// The tests of the accessible tree, the languages, the buses and what a
+/// run leaves.
+fn tree_and_bus_tests() -> Vec<Test> {
+    vec![
         Test::new("the_tree_names_each_accessible_and_what_it_shows", tree),
         Test::new("a_control_without_a_name_is_found", unnamed),
         Test::new(
