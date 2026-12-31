@@ -62,6 +62,7 @@ pub(super) fn wired(networks: &str, claims: &str, wires: Vec<super::plan::Wire>)
         feeds: Vec::new(),
         hub: None,
         cluster: Vec::new(),
+        linked: Vec::new(),
         wires,
     }
 }
