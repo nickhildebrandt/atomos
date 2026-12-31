@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! atomos's non-cryptographic checksums and hashes, each computed once
 //! (§5d rule 28): the CRCs its own code computes, one CRC-32 and one
