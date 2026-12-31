@@ -34,13 +34,14 @@
 //!
 //! use atomos_cryptography::tls::Client;
 //! use atomos_cryptography::tls::nonblocking::{Acceptor, Step};
-//! use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+//! use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
 //!
 //! let acceptor = Acceptor::self_certified("example.test", &[b"h2", b"http/1.1"])?;
 //! // A world the example stands up itself: no list names its certificate.
 //! // A program hands every client the machine's source instead.
 //! let unchecked = Checked::Not(Unchecked::TestAuthority);
-//! let client = Client::trusting_only(acceptor.certificate().as_bytes(), unchecked)?;
+//! let pem = acceptor.certificate();
+//! let client = Client::trusting_only(pem.as_bytes(), Authority::Project, unchecked)?;
 //! let (theirs, ours) = UnixStream::pair()?;
 //! theirs.set_nonblocking(true)?;
 //! ours.set_nonblocking(true)?;
@@ -605,6 +606,7 @@ mod tests {
         let acceptor = Acceptor::self_certified("pair.test", &[b"h2"]).expect("an acceptor");
         let client = Client::trusting_only(
             acceptor.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -671,6 +673,7 @@ mod tests {
         assert_eq!(format!("{acceptor:?}"), "Acceptor { .. }");
         let client = Client::trusting_only(
             acceptor.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -696,8 +699,12 @@ mod tests {
         let chain = [pem.as_slice(), pem.as_slice()].concat();
         let acceptor = Acceptor::presenting(&chain, &key, &[b"h2"]).expect("a server");
         assert_eq!(acceptor.certificate().as_bytes(), pem);
-        let client = Client::trusting_only(&pem, crate::tls::revocation::tests::unchecked())
-            .expect("a client");
+        let client = Client::trusting_only(
+            &pem,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "presented.test", &[]);
         handshaken(&mut server, &mut client).expect("established");
         assert!(matches!(
@@ -716,6 +723,7 @@ mod tests {
             Acceptor::self_certified("alpn.test", &[b"http/1.1", b"h2"]).expect("an acceptor");
         let client = Client::trusting_only(
             acceptor.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -747,6 +755,7 @@ mod tests {
         let stranger = Acceptor::self_certified("trusted.test", &[]).expect("another");
         let client = Client::trusting_only(
             stranger.certificate().as_bytes(),
+            crate::tls::revocation::Authority::Project,
             crate::tls::revocation::tests::unchecked(),
         )
         .expect("a client");
@@ -895,8 +904,12 @@ mod tests {
             &["-alpn", "h2,http/1.1", "-groups", crate::policy::HIGHEST],
         );
         let root = std::fs::read(at.join("root.crt")).expect("the root");
-        let client = Client::trusting_only(&root, crate::tls::revocation::tests::unchecked())
-            .expect("a client");
+        let client = Client::trusting_only(
+            &root,
+            crate::tls::revocation::Authority::Project,
+            crate::tls::revocation::tests::unchecked(),
+        )
+        .expect("a client");
         let connected = |offered: &[&[u8]]| {
             let stream = super::super::tests::connected(control.port());
             let mut session = client

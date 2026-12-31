@@ -984,6 +984,7 @@ mod tests {
         // waited for, the publisher's.
         let client = Client::trusting_only(
             published.pem().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");

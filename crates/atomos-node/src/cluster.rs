@@ -376,17 +376,18 @@ pub fn joining(
 
 /// Whether the API server at `address` answers within [`ANSWER_WITHIN`]:
 /// any answer, whatever its status, over TLS whose certificate the servers'
-/// authority `servers` issued -- the cluster's, and no other's --, its chain
-/// judged as `checked` says: the machine's revocation source, made once in
-/// the program's `main`. A chain to the cluster's own authority, which is
-/// neither the project's root nor a root of the public web's lists, is
-/// answered not known by it, and taken. Its body is not read.
+/// authority `servers` issued -- the cluster's, and no other's
+/// ([`Authority::Cluster`](atomos_cryptography::tls::revocation::Authority::Cluster)):
+/// the chain, the name and the term are judged, and no list names it; the
+/// register is not asked of it yet (03-clientstanding brings that), and
+/// the chain is taken. Its body is not read.
 #[must_use]
 pub fn answers(servers: &str, address: &str, checked: &Checked) -> bool {
     let url = format!("https://{address}:{API_PORT}/ping");
     let Ok(client) = atomos_https::Client::trusting_only(
         atomos_http_agent::policy::CLUSTER,
         servers,
+        atomos_cryptography::tls::revocation::Authority::Cluster,
         checked.clone(),
     ) else {
         return false;

@@ -1276,6 +1276,7 @@ mod tests {
         let tls = tls::Server::self_certified("localhost").expect("a TLS server");
         let client = tls::Client::trusting_only(
             tls.certificate().as_bytes(),
+            atomos_cryptography::tls::revocation::Authority::Project,
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
