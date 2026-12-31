@@ -18,10 +18,10 @@ use crate::answer::Asking;
 use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, devices, dhcp, dns, draft_writes,
     early, evidence, fill, fixtures, full, horizon, ingress, io_uring, journal, manager, mapping,
-    measured, memory, network_state, nts, opened_beneath, opening, page, probe, profiles, provider,
-    quorum, radios, read_cost, rest_trace, scanners, service_manager, settling, signer, sockets,
-    ssh, systemd, taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way,
-    woken, written,
+    measured, memory, network_state, nts, opened_beneath, opening, page, page_asked, probe,
+    profiles, provider, quorum, radios, read_cost, rest_trace, scanners, service_manager, settling,
+    signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, units, unsynchronised,
+    usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -810,6 +810,9 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
             verb,
             probe::pages::ask(&rest, &mut std::io::stdout().lock()),
         ),
+        // A page a project's test has this machine ask of another (`http`
+        // with `by`), by the machine's own client.
+        "ask-https" => page_asked::verb(&rest),
         // The device the breaker of `sockets-attributed` makes, whose
         // socket no process holds, and takes away (roadmap M3.170).
         "vxlan" | "unlink" => exited(verb, sockets::unowned::verb(verb, &rest)),

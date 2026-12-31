@@ -1,0 +1,4 @@
+RGET /pool/a.de-2:::::::::.b?x=1 HTTP/1.1
+HosHost::::::::::::::::::::::::::::: ECT a.test:443 HTTP/1.1
+HONNa.test:443
+HTTt: archive.tgth: 0

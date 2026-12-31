@@ -34,6 +34,7 @@ use std::fmt;
 use std::net::Ipv4Addr;
 use std::str::FromStr;
 
+use atomos_http::Fields;
 use atomos_uri::{Authority, Host, percent};
 
 /// The longest key S3 stores, in bytes of UTF-8.
@@ -213,22 +214,27 @@ impl FromStr for Domain {
     }
 }
 
-/// The request's one `Host`, if it has one.
+/// The request's one `Host`, if it has one: its fields' `Host`, named in
+/// any case.
 ///
 /// # Errors
 ///
 /// [`Error::DuplicateHost`] where it has more than one (s3s pull request
 /// 942), and
 /// [`Error::Host`] where its value is not of visible ASCII.
-pub fn host(headers: &http::HeaderMap) -> Result<Option<&str>, Error> {
-    let mut all = headers.get_all(http::header::HOST).iter();
+pub fn host(fields: &Fields) -> Result<Option<&str>, Error> {
+    let mut all = fields.all("host");
     let Some(first) = all.next() else {
         return Ok(None);
     };
     if all.next().is_some() {
         return Err(Error::DuplicateHost);
     }
-    first.to_str().map(Some).map_err(|_| Error::Host)
+    // A field's value holds no control but a tab: visible ASCII is ASCII.
+    match std::str::from_utf8(first) {
+        Ok(text) if text.is_ascii() => Ok(Some(text)),
+        _ => Err(Error::Host),
+    }
 }
 
 /// What a request addresses, from its `Host` -- [`host`]'s, if any -- and
@@ -307,6 +313,7 @@ fn decoded(text: &str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_http::{Field, Fields};
     use atomos_uri::percent;
     use proptest::prelude::*;
 
@@ -567,28 +574,42 @@ mod tests {
         }
     }
 
-    // Partition: no Host, one, two (s3s pull request 942), one not of
-    // visible ASCII.
+    // Partition: no Host, one, one named in another case, two (s3s pull
+    // request 942), two in different cases, one not of visible ASCII: no
+    // UTF-8, and UTF-8 beyond ASCII.
     #[test]
     fn a_request_s_host_is_its_one_host_header() {
-        let mut headers = http::HeaderMap::new();
-        assert_eq!(host(&headers), Ok(None));
-        headers.insert(
-            http::header::HOST,
-            http::HeaderValue::from_static("a.example"),
+        let fields = |given: &[(&str, &[u8])]| {
+            given
+                .iter()
+                .map(|(name, value)| Field::new(name, value).expect("a field"))
+                .collect::<Fields>()
+        };
+        assert_eq!(host(&Fields::default()), Ok(None));
+        assert_eq!(
+            host(&fields(&[("Host", b"a.example")])),
+            Ok(Some("a.example"))
         );
-        assert_eq!(host(&headers), Ok(Some("a.example")));
-        headers.append(
-            http::header::HOST,
-            http::HeaderValue::from_static("b.example"),
+        assert_eq!(
+            host(&fields(&[("HOST", b"a.example")])),
+            Ok(Some("a.example"))
         );
-        assert_eq!(host(&headers), Err(Error::DuplicateHost));
-        let mut opaque = http::HeaderMap::new();
-        opaque.insert(
-            http::header::HOST,
-            http::HeaderValue::from_bytes(b"\xe4.example").expect("a value"),
+        assert_eq!(
+            host(&fields(&[("Host", b"a.example"), ("Host", b"b.example")])),
+            Err(Error::DuplicateHost)
         );
-        assert_eq!(host(&opaque), Err(Error::Host));
+        assert_eq!(
+            host(&fields(&[("host", b"a.example"), ("Host", b"a.example")])),
+            Err(Error::DuplicateHost)
+        );
+        assert_eq!(
+            host(&fields(&[("Host", b"\xe4.example")])),
+            Err(Error::Host)
+        );
+        assert_eq!(
+            host(&fields(&[("Host", "\u{e4}.example".as_bytes())])),
+            Err(Error::Host)
+        );
     }
 
     // What the names and errors say.

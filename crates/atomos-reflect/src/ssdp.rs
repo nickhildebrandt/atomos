@@ -7,14 +7,19 @@
 //!
 //! What is read is bounded before it is believed: [`LONGEST`] bytes of
 //! header, [`MOST_FIELDS`] fields, visible ASCII only, a line ending in CRLF
-//! (a bare LF is taken, as most devices' stacks take it). A field's name is
-//! compared without regard to case (RFC 9110 section 5.1). The reflector
+//! (a bare LF is taken, as most devices' stacks take it). That framing is
+//! UDA 2.0's over UDP, and the reflector's own: atomos-http's reader, which
+//! refuses a bare LF, never takes it in (D-20261226-1648). Each field line
+//! is read by HTTP's one field grammar, [`atomos_http::Field::read`], and
+//! the fields are looked up by name without regard to case (RFC 9110
+//! section 5.1) as atomos-http's [`Fields`] look them up. The reflector
 //! forwards the header as it came, [`Message::header`], never a body.
 
 use std::collections::{HashMap, VecDeque};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::{Duration, Instant};
 
+use atomos_http::{Field, Fields};
 use atomos_uri::{Host, Reference};
 
 use crate::table::{Network, Port, Table, Transport};
@@ -77,8 +82,11 @@ pub enum Malformed {
     /// A start line of none of the three messages.
     #[error("an SSDP start line of no announcement, search or answer")]
     StartLine,
-    /// A field line without its colon, or with an empty name.
-    #[error("an SSDP header field without a name")]
+    /// A line that is no field line by HTTP's grammar (RFC 9112 section
+    /// 5): one without its colon, with an empty name, a name that is no
+    /// token or white space before its colon, a value with a carriage
+    /// return in it, or one folded onto the line before.
+    #[error("an SSDP header field without a name, or not of HTTP's field grammar")]
     Field,
     /// More than [`MOST_FIELDS`] fields.
     #[error("an SSDP header of more than {MOST_FIELDS} fields")]
@@ -96,7 +104,7 @@ pub enum Malformed {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Message {
     kind: Kind,
-    fields: Vec<(String, String)>,
+    fields: Fields,
     header: Vec<u8>,
 }
 
@@ -145,10 +153,9 @@ impl Message {
     /// The value of the one field `name`, compared without regard to case.
     #[must_use]
     pub fn field(&self, name: &str) -> Option<&str> {
-        self.fields
-            .iter()
-            .find(|(field, _)| field.eq_ignore_ascii_case(name))
-            .map(|(_, value)| value.as_str())
+        // Visible ASCII, a space and a tab, which is UTF-8: `read` held the
+        // header to it.
+        self.fields.text(name)
     }
 
     /// The announcement's subtype; `None` for a search or an answer.
@@ -277,6 +284,8 @@ pub fn read(input: &[u8]) -> Result<Message, Malformed> {
     }
     // Visible ASCII, which is UTF-8.
     let text = std::str::from_utf8(header).map_err(|_| Malformed::Byte)?;
+    // UDA 2.0's framing, not HTTP's: a line ends in CRLF, or in a bare LF
+    // as most devices' stacks send it.
     let mut lines = text
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line));
@@ -288,18 +297,15 @@ pub fn read(input: &[u8]) -> Result<Message, Malformed> {
     };
     let mut fields = Vec::new();
     for line in lines.take_while(|line| !line.is_empty()) {
-        let (name, value) = line.split_once(':').ok_or(Malformed::Field)?;
-        if name.is_empty() || name.contains([' ', '\t']) {
-            return Err(Malformed::Field);
-        }
+        let field = Field::read(line.as_bytes()).map_err(|_| Malformed::Field)?;
         if fields.len() == MOST_FIELDS {
             return Err(Malformed::TooManyFields);
         }
-        fields.push((name.to_owned(), value.trim_matches([' ', '\t']).to_owned()));
+        fields.push(field);
     }
     let message = Message {
         kind,
-        fields,
+        fields: fields.into_iter().collect(),
         header: header.to_vec(),
     };
     required(&message)?;
@@ -334,12 +340,8 @@ fn is_success(line: &str) -> bool {
 /// values its kind may have (UDA 2.0 sections 1.2.2, 1.2.3, 1.3.2, 1.3.3).
 fn required(message: &Message) -> Result<(), Malformed> {
     let once = |name: &'static str| -> Result<&str, Malformed> {
-        let mut found = message
-            .fields
-            .iter()
-            .filter(|(field, _)| field.eq_ignore_ascii_case(name));
-        match (found.next(), found.next()) {
-            (Some((_, value)), None) => Ok(value.as_str()),
+        match (message.fields.count(name), message.field(name)) {
+            (1, Some(value)) => Ok(value),
             _ => Err(Malformed::Required(name)),
         }
     };

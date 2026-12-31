@@ -1,0 +1,3 @@
+1HTTP/1.1 410 OK
+Server: caddy
+@ontent-Length: 2*ok

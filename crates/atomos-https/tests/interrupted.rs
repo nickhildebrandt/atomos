@@ -417,17 +417,19 @@ fn a_stop_ends_no_handshake_over_an_uninterrupted_socket_on_either_side() {
     let server_said = server
         .accept(uninterrupted(accepted))
         .map_err(|error| format!("the server's handshake: {}", atomos_error::said(&error)))
-        .and_then(|mut tls| {
+        .and_then(|tls| {
             // The request's head, read by the one reader of HTTP/1.1's
-            // heads.
+            // heads through the buffer the connection is read by.
+            let mut tls = BufReader::new(tls);
             atomos_http::receive::<Request>(&mut tls, &Limits::STANDARD)
                 .map_err(|error| format!("the request: {}", atomos_error::said(&error)))?
                 .ok_or("the request: the connection ended before it")?;
-            tls.write_all(
-                b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nfetched",
-            )
-            .map_err(|error| format!("the answer: {}", atomos_error::said(&error)))?;
-            tls.close();
+            tls.get_mut()
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nfetched",
+                )
+                .map_err(|error| format!("the answer: {}", atomos_error::said(&error)))?;
+            tls.into_inner().close();
             Ok(())
         });
     // The client's word first: it is the side the stops were made at.

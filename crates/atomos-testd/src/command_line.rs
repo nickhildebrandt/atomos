@@ -93,6 +93,7 @@ static ROOT: Command = Command {
         &MARK_UNSYNCHRONISED,
         &STEER_AHEAD,
         &ASK_PAGE,
+        &ASK_HTTPS,
         &ASK_FROM_VLAN,
         &CARD_RETURNED,
         &XDP_CARRY,
@@ -1055,6 +1056,16 @@ pub static ASK_PAGE: Command = reading_itself(
      asks it from a network, and says what each read.",
 );
 
+/// `ask-https WORD...`.
+pub static ASK_HTTPS: Command = reading_itself(
+    "ask-https",
+    "Ask a page by the machine's own client",
+    "Asks a page a project's test has this machine ask of another (a test's http with by) as \
+     any client of the machine asks it -- HOST PORT TARGET SECONDS STATUS TEXT TURNED -- by \
+     atomos's one client, its certificate trusted by the machine's store, and says whether it \
+     was answered as the test asks.",
+);
+
 /// `ask-from-vlan WORD...`.
 pub static ASK_FROM_VLAN: Command = reading_itself(
     "ask-from-vlan",
@@ -1495,6 +1506,10 @@ mod tests {
         (
             &["ask-page", "10.0.0.1", "443", "/", "GET", "5"],
             &["ask-page"],
+        ),
+        (
+            &["ask-https", "gw", "443", "/", "10", "200", "", "0"],
+            &["ask-https"],
         ),
         (&["ask-from-vlan", "wire", "7"], &["ask-from-vlan"]),
         (&["card-returned", "bond0"], &["card-returned"]),

@@ -106,7 +106,7 @@ pub enum Error {
         /// Its URI.
         uri: String,
     },
-    /// An operation's method is none of HTTP's types' constants.
+    /// An operation's method is none of the five the router reads.
     #[error("the operation {operation}'s method {method} is none the router reads")]
     Method {
         /// The operation.

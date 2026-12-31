@@ -1062,6 +1062,7 @@ mod tests {
     use std::net::TcpStream;
 
     use atomos_cryptography::tls::Uninterrupted;
+    use atomos_http::{Head as _, Limits, Request, RequestLine, Response};
 
     use super::{Device, Faults, Printer, Written, asked, tag};
     use crate::timeout::Timeout;
@@ -1083,31 +1084,28 @@ mod tests {
         bytes
     }
 
-    /// `body` posted to `path` of the plain `printer`: the answer's status
-    /// line and its body.
-    fn posted(printer: &Printer, path: &str, method: &str, body: &[u8]) -> (String, Vec<u8>) {
+    /// `body` posted to `path` of the plain `printer`, the request written
+    /// by atomos-http: the answer's head, read by the one reader of heads,
+    /// and its body.
+    fn posted(printer: &Printer, path: &str, method: &str, body: &[u8]) -> (Response, Vec<u8>) {
         let stream = TcpStream::connect(printer.served.address().expect("an address"))
             .expect("a connection");
         let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-        let mut sent = format!(
-            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/ipp\r\n\
-             Content-Length: {}\r\nConnection: close\r\n\r\n",
-            body.len()
-        )
-        .into_bytes();
+        let mut sent = Request::new(RequestLine::new(method, path).expect("a request line"))
+            .with("Host", "localhost")
+            .and_then(|request| request.with("Content-Type", "application/ipp"))
+            .and_then(|request| request.with("Content-Length", body.len().to_string()))
+            .and_then(|request| request.with("Connection", "close"))
+            .expect("a request's fields")
+            .written();
         sent.extend_from_slice(body);
         stream.write_all(&sent).expect("written");
         let mut answer = Vec::new();
         let _ = stream.read_to_end(&mut answer);
-        let end = answer
-            .windows(4)
-            .position(|window| window == b"\r\n\r\n")
-            .map_or(answer.len(), |end| end + 4);
-        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
-        (
-            head.lines().next().unwrap_or_default().to_owned(),
-            answer[end..].to_vec(),
-        )
+        let read = Response::read(&answer, &Limits::STANDARD)
+            .expect("a head that reads")
+            .expect("a whole head");
+        (read.head, answer[read.length..].to_vec())
     }
 
     /// The IPP status of `answer`.
@@ -1194,14 +1192,15 @@ mod tests {
         unaddressed.extend_from_slice(&request(0x000B, &uri, &[], b"")[9..]);
         unaddressed[9] = tag::KEYWORD;
         assert_eq!(status(&ipp(&unaddressed)), 0x0400);
-        assert_eq!(
-            posted(&printer, "/elsewhere", "POST", b"").0,
-            "HTTP/1.1 404 Said"
-        );
-        assert_eq!(
-            posted(&printer, "/ipp/print", "GET", b"").0,
-            "HTTP/1.1 405 Said"
-        );
+        // Each refusal's status and the simulator's own reason phrase.
+        for (path, method, refused) in [("/elsewhere", "POST", 404), ("/ipp/print", "GET", 405)] {
+            let (head, _) = posted(&printer, path, method, b"");
+            assert_eq!(
+                (head.status(), head.line().reason()),
+                (refused, &b"Said"[..]),
+                "{method} {path}"
+            );
+        }
         assert_eq!(printer.requests().len(), 14);
         assert_eq!(
             printer.operations(),

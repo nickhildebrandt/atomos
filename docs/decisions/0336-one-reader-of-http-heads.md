@@ -36,6 +36,17 @@ time, so that what follows it, a body, a tunnel or the next request, is
 left where it was. It depends on `thiserror` alone (and, since
 2026-12-28, on `jiff`, whose calendar its reader of an HTTP date counts
 in: roadmap M3.326). Every place above reads by it.
+*Amended 2026-12-30* (block httpleftovers; archreview-r98 R98-9, archreview-r135 R135-13): `receive` takes a head off any `BufRead`,
+consuming exactly its bytes, so that what follows it is left in the
+caller's buffer, which a caller that hands its stream on hands with it;
+it judges what came as the server's and the client's machines judge it,
+reading the bytes so far again only where a line has ended or a limit is
+reached, so that its answer is the reading's of the whole stream, and it
+takes at most the head's limit and one byte past it. A read of a byte at
+a time cost a call a byte and a reading of the head again at every line's
+end, and answered otherwise than the reading of the whole on 108 streams
+of archreview-r98's 4.16 M; the raw target `receive_http_stream` holds
+both laws with those streams for its corpus.
 
 - **A leaf, not a module of `atomos-https`** (§5d rule 28: the lowest
   crate every user may reach). `atomos-https`'s tests depend on the
