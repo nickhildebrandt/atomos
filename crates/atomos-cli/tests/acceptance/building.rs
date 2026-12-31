@@ -706,6 +706,19 @@ pub(crate) fn installed_with(at: &Path, configuration: &Path, installed: &str) {
     laid_afresh(at, configuration, (&[], Some(installed), Observer::Nobody));
 }
 
+/// The virtual machine built in `at` installed with the version
+/// `installed` as [`installed_with`] installs it, and `laid` laid over its
+/// root at boot as [`laying`] lays it: a machine that took the version
+/// built as an update, whose unit a test changes.
+pub(crate) fn installed_laying(
+    at: &Path,
+    configuration: &Path,
+    installed: &str,
+    laid: &[atomos_test_image::fitting::Laid],
+) {
+    laid_afresh(at, configuration, (laid, Some(installed), Observer::Nobody));
+}
+
 /// The disk the machine built in `at` starts from ([`started_from`]) laid
 /// out afresh around its test image made again
 /// ([`fitted_as_installed`]).
