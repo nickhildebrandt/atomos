@@ -21,9 +21,19 @@
 //! known ([`Refusal::NotKnown`]), never taken for lost, which needs the
 //! record's word. Each refusal holds every entry of it, and is said. A
 //! directory configured for it that is not on its pool at this start -- the
-//! pool not imported, the dataset not mounted -- is refused from the start,
-//! as not open ([`Refusal::NotOpen`]): it is never kept in memory in its
-//! place.
+//! pool not imported, the dataset not mounted -- is refused, as not open
+//! ([`Refusal::NotOpen`]): it is never kept in memory in its place.
+//!
+//! Where a pool keeps it, the keyring does not wait for that pool: it starts
+//! with the device vault [`Kept::is_unplaced`], answering the vault the image
+//! carries, and opens the device vault where it then is only once one of the
+//! start's two units asks -- each ordered after the job of the device
+//! vault's mount, which ends once its dataset is mounted or its pool's
+//! import failed ([`Kept::placed`]; the coordinator's K3 of 2026-12-30,
+//! roadmap M5.284). A pool slow to appear is waited for by what takes from
+//! the device vault alone, and a pool that did not appear is refused as not
+//! open: nothing the pool keeps is ever made anew in memory
+//! (D-20261230-0055).
 //!
 //! What it holds changes only by [`Kept::keep`], and only once the change is
 //! written: the next state is a copy, written whole, and made the one held
@@ -44,7 +54,7 @@ use std::path::{Path, PathBuf};
 use atomos_journal::message::Message;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_VAULT_LOST, KEYRING_DEVICE_VAULT_MADE, KEYRING_DEVICE_VAULT_NOT_KNOWN,
-    KEYRING_DEVICE_VAULT_NOT_MADE, KEYRING_DEVICE_VAULT_NOT_OPEN,
+    KEYRING_DEVICE_VAULT_NOT_MADE, KEYRING_DEVICE_VAULT_NOT_OPEN, KEYRING_DEVICE_VAULT_UNOPENED,
     KEYRING_DEVICE_VAULT_WRITE_UNFINISHED,
 };
 use atomos_journal::{Priority, Said};
@@ -65,6 +75,19 @@ pub const RECORD_UNIT: &str = "atomos-device-vault-record.service";
 /// is there exactly where the device vault is open: what the device vault's
 /// gate looks at.
 pub const MARKS: &str = "/run/atomos-keyring/kept";
+
+/// The file system a pool is, as the kernel calls it -- ZFS's,
+/// `ZFS_SUPER_MAGIC` (decision 0054): a device vault's directory on anything
+/// else is not on the pool.
+const ZFS: i128 = 0x2FC1_2FC1;
+
+/// Whether `directory` is on a pool -- a ZFS dataset, which the image's own
+/// file system is not -- rather than the empty directory its mount would
+/// cover: what [`Kept::placed`] asks as the device vault is placed.
+#[must_use]
+pub fn on_a_pool(directory: &Path) -> bool {
+    atomos_syscall::fs::statfs(directory).is_ok_and(|found| i128::from(found.f_type) == ZFS)
+}
 
 /// Where the device vault lives.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,6 +175,21 @@ pub enum Refusal {
         /// The file.
         path: PathBuf,
     },
+    /// Its file is there, on its pool, and did not open as it was placed:
+    /// another vault's, changed, unreadable, or holding a name the vault
+    /// holds too. Nothing is made in its place.
+    #[error(
+        "the device vault at {} did not open ({why}): nothing is made in its place, and \
+         nothing of it is lost. The SSH server and what takes its keys from the device vault \
+         are held, everything else runs, and the machine is reached at its console",
+        path.display()
+    )]
+    Unopened {
+        /// The file.
+        path: PathBuf,
+        /// Why, said whole.
+        why: String,
+    },
 }
 
 impl Refusal {
@@ -165,6 +203,7 @@ impl Refusal {
             Self::NotMade { .. } => &KEYRING_DEVICE_VAULT_NOT_MADE,
             Self::NotOpen { .. } => &KEYRING_DEVICE_VAULT_NOT_OPEN,
             Self::NotKnown { .. } => &KEYRING_DEVICE_VAULT_NOT_KNOWN,
+            Self::Unopened { .. } => &KEYRING_DEVICE_VAULT_UNOPENED,
         }
     }
 }
@@ -246,6 +285,17 @@ pub enum Failure {
         /// The file.
         path: PathBuf,
     },
+    /// Its pool's mount has not yet ended at this start, and it is not
+    /// placed: nothing is kept in it, nor given from it, before.
+    #[error(
+        "the device vault in {} is not placed yet: it is opened once its pool's mount has \
+         ended, and asked for after that",
+        directory.display()
+    )]
+    Unplaced {
+        /// The directory configured for it.
+        directory: PathBuf,
+    },
     /// It is refused at this start.
     #[error(transparent)]
     Refused(#[from] Refusal),
@@ -271,6 +321,12 @@ enum Half {
     /// Its file is not there: made where its pool's record holds it
     /// planned ([`Kept::make`]), lost where it does not ([`Kept::decide`]).
     Undecided { path: PathBuf, key: DeviceVaultKey },
+    /// Not opened yet: its pool's mount had not ended as the keyring
+    /// started ([`Kept::placed`]).
+    Unplaced {
+        directory: PathBuf,
+        key: DeviceVaultKey,
+    },
     /// Refused at this start.
     Refused(Refusal),
 }
@@ -295,6 +351,7 @@ impl std::fmt::Debug for Kept {
                 .field("place", place)
                 .field("device_vault", device_vault),
             Half::Undecided { path, .. } => debug.field("undecided", path),
+            Half::Unplaced { directory, .. } => debug.field("unplaced", directory),
             Half::Refused(refusal) => debug.field("refused", refusal),
         };
         debug.finish_non_exhaustive()
@@ -383,6 +440,56 @@ impl Kept {
         }
     }
 
+    /// The device vault a pool keeps in `directory`, not opened yet: its
+    /// pool's mount had not ended as the keyring started. It holds nothing,
+    /// keeps nothing and leaves no marks until it is [`Kept::placed`], which
+    /// opens it with `key`.
+    #[must_use]
+    pub fn unplaced(directory: PathBuf, key: DeviceVaultKey, marks: Option<PathBuf>) -> Self {
+        Self {
+            half: Half::Unplaced { directory, key },
+            marks,
+            decided: false,
+        }
+    }
+
+    /// Places the device vault where it is now, where it is not placed yet:
+    /// opened in its directory where that is on its pool as `pooled` finds
+    /// it -- or not there yet, to be told apart ([`Kept::is_undecided`]) --,
+    /// and refused where it is not: not open ([`Refusal::NotOpen`]) where
+    /// the directory is not on its pool, never kept in memory in its place;
+    /// unopened ([`Refusal::Unopened`]) where its file did not open, a name
+    /// in both halves among the causes, checked against `vault`. Asked by
+    /// the start's two units, each ordered after the job of the device
+    /// vault's mount; one placed is never placed again. Whether it is placed
+    /// by this call.
+    pub fn placed(&mut self, pooled: impl Fn(&Path) -> bool, vault: &Vault) -> bool {
+        let Half::Unplaced { directory, .. } = &self.half else {
+            return false;
+        };
+        let directory = directory.clone();
+        // Refused as not open, unless it opens on its pool: its key taken
+        // out of the half it leaves.
+        let refused = Half::Refused(Refusal::NotOpen {
+            directory: directory.clone(),
+        });
+        if let Half::Unplaced { key, .. } = std::mem::replace(&mut self.half, refused)
+            && pooled(&directory)
+        {
+            let path = directory.join(FILE);
+            match Self::open(Place::File(path.clone()), key, vault, self.marks.clone()) {
+                Ok(opened) => self.half = opened.half,
+                Err(failure) => {
+                    self.half = Half::Refused(Refusal::Unopened {
+                        path,
+                        why: atomos_error::said(&failure),
+                    });
+                }
+            }
+        }
+        true
+    }
+
     /// Makes the device vault, empty, where its file was not there as it
     /// was opened: what is asked where its pool's record holds it planned,
     /// once (decision 0033 as amended 2026-12-27). Its first file is
@@ -447,6 +554,16 @@ impl Kept {
                 self.half = Half::Refused(refusal.clone());
                 Err((refusal, first))
             }
+            // Never placed though the gate asked: the keyring places it at
+            // the gate's question before it asks this, so only a caller
+            // that did not is answered so -- not open, never in memory.
+            Half::Unplaced { directory, .. } => {
+                let refusal = Refusal::NotOpen {
+                    directory: directory.clone(),
+                };
+                self.half = Half::Refused(refusal.clone());
+                Err((refusal, first))
+            }
         }
     }
 
@@ -455,7 +572,7 @@ impl Kept {
     pub fn place(&self) -> Option<&Place> {
         match &self.half {
             Half::Open { place, .. } => Some(place),
-            Half::Undecided { .. } | Half::Refused(_) => None,
+            Half::Undecided { .. } | Half::Unplaced { .. } | Half::Refused(_) => None,
         }
     }
 
@@ -464,7 +581,7 @@ impl Kept {
     pub fn refusal(&self) -> Option<&Refusal> {
         match &self.half {
             Half::Refused(refusal) => Some(refusal),
-            Half::Open { .. } | Half::Undecided { .. } => None,
+            Half::Open { .. } | Half::Undecided { .. } | Half::Unplaced { .. } => None,
         }
     }
 
@@ -495,6 +612,9 @@ impl Kept {
                 "The vault is open, {entries} entries; the device vault is not there, and this \
                  start says whether it is made"
             ),
+            Half::Unplaced { .. } => format!(
+                "The vault is open, {entries} entries, and the device vault waits for its pool"
+            ),
         }
     }
 
@@ -505,6 +625,13 @@ impl Kept {
         matches!(self.half, Half::Undecided { .. })
     }
 
+    /// Whether it waits for its pool's mount to end, not yet placed
+    /// ([`Kept::placed`]).
+    #[must_use]
+    pub fn is_unplaced(&self) -> bool {
+        matches!(self.half, Half::Unplaced { .. })
+    }
+
     /// Why nothing is kept in it nor given from it, where it is not open:
     /// refused, or not yet told apart.
     #[must_use]
@@ -512,6 +639,9 @@ impl Kept {
         match &self.half {
             Half::Open { .. } => None,
             Half::Undecided { path, .. } => Some(Failure::Undecided { path: path.clone() }),
+            Half::Unplaced { directory, .. } => Some(Failure::Unplaced {
+                directory: directory.clone(),
+            }),
             Half::Refused(refusal) => Some(Failure::Refused(refusal.clone())),
         }
     }
@@ -533,7 +663,7 @@ impl Kept {
     pub fn holds(&self, name: &str) -> bool {
         match &self.half {
             Half::Open { device_vault, .. } => device_vault.holds(name),
-            Half::Undecided { .. } | Half::Refused(_) => false,
+            Half::Undecided { .. } | Half::Unplaced { .. } | Half::Refused(_) => false,
         }
     }
 
@@ -546,9 +676,11 @@ impl Kept {
     pub fn get(&self, name: &str) -> Result<Buffer, atomos_vault::Error> {
         match &self.half {
             Half::Open { device_vault, .. } => device_vault.get(name),
-            Half::Undecided { .. } | Half::Refused(_) => Err(atomos_vault::Error::Missing {
-                name: name.to_owned(),
-            }),
+            Half::Undecided { .. } | Half::Unplaced { .. } | Half::Refused(_) => {
+                Err(atomos_vault::Error::Missing {
+                    name: name.to_owned(),
+                })
+            }
         }
     }
 
@@ -572,6 +704,11 @@ impl Kept {
                 place,
             } => (device_vault, place),
             Half::Undecided { path, .. } => return Err(Failure::Undecided { path: path.clone() }),
+            Half::Unplaced { directory, .. } => {
+                return Err(Failure::Unplaced {
+                    directory: directory.clone(),
+                });
+            }
             Half::Refused(refusal) => return Err(Failure::Refused(refusal.clone())),
         };
         let next = device_vault
@@ -604,7 +741,9 @@ impl Kept {
     fn names(&self) -> Box<dyn Iterator<Item = &str> + '_> {
         match &self.half {
             Half::Open { device_vault, .. } => Box::new(device_vault.names()),
-            Half::Undecided { .. } | Half::Refused(_) => Box::new(std::iter::empty()),
+            Half::Undecided { .. } | Half::Unplaced { .. } | Half::Refused(_) => {
+                Box::new(std::iter::empty())
+            }
         }
     }
 
@@ -648,6 +787,13 @@ impl Kept {
 fn made_once(half: Half) -> (Half, Result<Vec<Said>, Failure>) {
     let (path, key) = match half {
         Half::Undecided { path, key } => (path, key),
+        // Never made before it is placed: the record's word comes after.
+        Half::Unplaced { directory, key } => {
+            let failure = Failure::Unplaced {
+                directory: directory.clone(),
+            };
+            return (Half::Unplaced { directory, key }, Err(failure));
+        }
         Half::Refused(refusal) => return (Half::Refused(refusal.clone()), Err(refusal.into())),
         open @ Half::Open { .. } => return (open, Ok(Vec::new())),
     };

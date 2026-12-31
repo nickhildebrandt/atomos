@@ -310,8 +310,8 @@ Description=Hold back what takes from this machine's device vault until it is ke
 StartLimitIntervalSec=infinity
 StartLimitBurst=1
 Requires=atomos-vault-opened.service
-Wants=atomos-keyring.service atomos-device-vault-record.service
-After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-record.service
+Wants=atomos-keyring.service var-lib-atomos\x2dkeyring-vault.mount atomos-device-vault-record.service
+After=atomos-keyring.service atomos-vault-opened.service var-lib-atomos\x2dkeyring-vault.mount atomos-device-vault-record.service
 ConditionPathExists=/run/atomos-keyring/give
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Wants=atomos-apparmor-profiles.service
@@ -383,8 +383,8 @@ Description=Tell the keyring what this machine's pool records of its device vaul
 StartLimitIntervalSec=infinity
 StartLimitBurst=1
 Requires=atomos-vault-opened.service
-Wants=atomos-keyring.service
-After=atomos-keyring.service atomos-vault-opened.service
+Wants=atomos-keyring.service var-lib-atomos\x2dkeyring-vault.mount
+After=atomos-keyring.service atomos-vault-opened.service var-lib-atomos\x2dkeyring-vault.mount
 ConditionPathExists=/run/atomos-keyring/give
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Wants=atomos-apparmor-profiles.service
@@ -528,8 +528,8 @@ X-AtomosExposure=0.9
 Description=Open this machine's vault and hold it
 DefaultDependencies=no
 Conflicts=shutdown.target
-Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount atomos-early-unlock.service
-After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount atomos-early-unlock.service
+Wants=systemd-tmpfiles-setup.service atomos-early-unlock.service
+After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service atomos-early-unlock.service
 Before=sysinit.target shutdown.target
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
