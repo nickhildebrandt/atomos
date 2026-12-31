@@ -724,6 +724,67 @@ fn a_rename_without_noreplace_is_made_a_second_name_that_a_taken_one_refuses() {
     assert_eq!(fs::read(&target).expect("read"), b"third");
 }
 
+/// Verifies: REQ-FILE-4, REQ-FILE-1, REQ-FILE-6. Technique:
+/// fault-injection -- on a file system without `RENAME_NOREPLACE`, the
+/// fallback's removal of the old name refused once the new one is given:
+/// a replacement committed, one committed under a name of its caller's,
+/// and a move. Oracle: specification -- the replacement says its new
+/// content in place ([`Unflushed`]) with the kernel's answer under it, and
+/// leaves no name of its own; the move answers the kernel's refusal, what
+/// it moved under both names. Escape: ESC-55.
+#[test]
+fn a_fallback_that_cannot_take_the_old_name_away_says_the_new_one_given() {
+    let kept = Kernel {
+        unlinked: |_, _, _| Err(Errno::IO),
+        ..WITHOUT_NOREPLACE
+    };
+    let answered = |error: &io::Error| {
+        error
+            .get_ref()
+            .and_then(|inner| inner.downcast_ref::<Unflushed>())
+            .and_then(|unflushed| unflushed.source.raw_os_error())
+    };
+    let directory = scratch();
+    let target = directory.path().join("key");
+    let said = replaced(
+        &target,
+        b"the new",
+        Attributes::mode(0o600),
+        Existing::Refused,
+        kept,
+    )
+    .expect_err("its own name kept");
+    assert_eq!(answered(&said), Some(libc::EIO), "{said:?}");
+    assert_eq!(fs::read(&target).expect("read"), b"the new");
+    assert_eq!(names(directory.path()), ["key"]);
+    // Under a name of its caller's: failed, nothing handed back.
+    let replacement = staged(
+        &directory.path().join("copy"),
+        Attributes::mode(0o600),
+        Existing::Refused,
+        kept,
+    )
+    .expect("staged");
+    replacement.file().write_all(b"a copy").expect("written");
+    let said = handed_back(replacement.commit_as(OsStr::new("copy")))
+        .expect_err("failed, not handed back");
+    assert_eq!(answered(&said), Some(libc::EIO), "{said:?}");
+    assert_eq!(names(directory.path()), ["copy", "key"]);
+    // A move: what it moved under both names.
+    let (from, to) = (
+        directory.path().join("moving"),
+        directory.path().join("moved"),
+    );
+    fs::write(&from, b"moved").expect("made");
+    let error = moved_with(kept, Name::path(&from), Name::path(&to), Existing::Refused)
+        .expect_err("its old name kept");
+    assert_eq!(error.raw_os_error(), Some(libc::EIO));
+    assert_eq!(
+        fs::metadata(&from).expect("still named").ino(),
+        fs::metadata(&to).expect("named").ino()
+    );
+}
+
 /// Verifies: REQ-FILE-1. Technique: equivalence partitioning -- a name
 /// of its own beginning with the caller's prefix, a replacement asked
 /// with one where the file system has unnamed files, and one of those
