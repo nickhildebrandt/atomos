@@ -8,7 +8,11 @@
 //! row of `ci/temporary-code.tsv`) until 11-harnesstpm moves it here
 //! (roadmap M3.309, its "Left:"). Built only with the feature `tpm`, so
 //! that a program that never reaches a TPM neither links the stack nor
-//! needs its headers to be built.
+//! needs its headers to be built. A program reaches the machine's TPM
+//! through the kernel's device and no other: the emulator a test asks on
+//! the loopback ([`Device`]'s `Emulator`, the binding's `swtpm` interface)
+//! is built with the tests' feature `tpm-emulator` alone, which C-CRYPTO-3
+//! holds every build root but the tests' to leave off (roadmap M4.302).
 //!
 //! What is here is the mechanism, and nothing of what atomos means by it:
 //! a context on the kernel's resource manager ([`Tpm::open`]), a persistent
