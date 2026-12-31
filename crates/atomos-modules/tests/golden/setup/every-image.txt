@@ -167,12 +167,13 @@ AllowIsolate=yes
 == /usr/lib/atomos/installation  file, 0644, 0:0
 machine gw
 naming itself
-hardware-minimum boot 0 memory 768606208 cores 1 disks 20000000000 nvme 0 ports 0 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
-hardware-recommended boot 0 memory 768606208 cores 1 disks 20000000000 nvme 0 ports 0 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-minimum boot 0 memory 768606208 cores 1 disks 20000000000,20000000000 nvme 0 ports 0 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 0 memory 768606208 cores 1 disks 20000000000,20000000000 nvme 0 ports 0 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-copies 3
 hardware-kept 39 0
 hardware-above 2147483648 148897792
 microcode
+boot 2
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
