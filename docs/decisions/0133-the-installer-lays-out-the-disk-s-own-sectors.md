@@ -20,7 +20,9 @@ of 512-byte sectors · **Paragraphs:** §6a, §6b, §7 · roadmap M8.27, M8.11,
 M3.44, M8.28 · [the
 CLI](../../manual/src/concepts/how-a-machine-is-installed.md#the-installer-medium) · **Amended by:**
 [0141](0141-a-virtual-machine-s-disk-is-the-installer-s.md);
-[0285](0285-the-command-line-standard.md)
+[0285](0285-the-command-line-standard.md);
+[0304](0304-the-boot-side-heals-itself.md) (2026-12-31: an ESP's reserved sectors are 4 MiB, and its volume ends
+4 MiB before its partition: the machine record's room)
 
 > **Amended 2026-12-22** (the coordinator, R12-3, with the acceptance of
 > [decision 0285](0285-the-command-line-standard.md); CLI-056): `atomos
