@@ -1,0 +1,21 @@
+# A virtual machine built four times by its test (Q-312, REQ-ENGINE-12):
+# in a store of its own, again with nothing changed, again with the file it
+# copies changed, and again `--fresh` -- what the build says of why each
+# step ran held to what its record keeps. No network: a network's ingress
+# program is a recipe, which the acceptance tests' shared store serves
+# only, and a build told `--fresh` does not ask it. The file it copies is
+# what its test changes between two builds.
+
+target: vm
+
+files:
+  - from: ./motd
+    to: /etc/motd
+
+users:
+  - name: ada
+    shell: /bin/bash  # the login shell of the person
+    service: false
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

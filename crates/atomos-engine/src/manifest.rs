@@ -448,10 +448,12 @@ pub struct Step {
     pub summary: String,
     /// Its key, whole: what the cache keeps its result under.
     pub key: String,
-    /// Its result from the cache, or why it ran as far as the run knew it:
-    /// written down as whether its result came from the cache, the reason
-    /// being what the build says when it ends (Q-312).
-    #[serde(rename = "from_cache", serialize_with = "from_the_cache")]
+    /// Its result from the cache, or why it ran: written down as whether
+    /// its result came from the cache, `from_cache`, and where it ran, the
+    /// reason the build said it ran, `ran_because` -- the run's own, or the
+    /// one the record of the build before explains ([`Manifest::explained_by`],
+    /// Q-312), before the record is written.
+    #[serde(flatten)]
     pub outcome: Outcome,
     /// What it cost where it ran ([`crate::accounting`]): what its programs
     /// spent of the processor and held of the memory -- how the build ran,
@@ -459,12 +461,54 @@ pub struct Step {
     /// it came from the cache; its time is in `durations`, by its key.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cost: Option<crate::accounting::Cost>,
+    /// Every recipe of the build facility it asked for where it ran, and
+    /// every environment a recipe builds in, in the order it asked: what
+    /// each makes, its key, and whether its result was served from the
+    /// store or built, and why ([`crate::facility::Asked`]).
+    /// Left out where it asked for none, as a step from the cache never does.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recipes: Vec<crate::facility::Asked>,
 }
 
-/// A step's [`Outcome`] as the record writes it: whether its result came
-/// from the cache.
-fn from_the_cache<S: serde::Serializer>(outcome: &Outcome, to: S) -> Result<S::Ok, S::Error> {
-    to.serialize_bool(outcome.from_the_cache())
+/// A step's [`Outcome`] as the record writes it, among the step's fields:
+/// whether its result came from the cache, `from_cache`, and where it ran,
+/// why, `ran_because` -- left out where it came from the cache. Read back by
+/// the record's one reader ([`crate::recorded`]).
+impl Serialize for Outcome {
+    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap as _;
+        let mut map = to.serialize_map(None)?;
+        match self {
+            Self::FromTheCache => map.serialize_entry("from_cache", &true)?,
+            Self::Ran(miss) => {
+                map.serialize_entry("from_cache", &false)?;
+                map.serialize_entry("ran_because", miss)?;
+            }
+        }
+        map.end()
+    }
+}
+
+/// A SHA-256 as the record writes it: in hexadecimal, as every digest of
+/// it is; read back only where it is one.
+pub(crate) mod sha256 {
+    /// `digest` in hexadecimal.
+    pub(crate) fn serialize<S: serde::Serializer>(
+        digest: &[u8; 32],
+        to: S,
+    ) -> Result<S::Ok, S::Error> {
+        to.serialize_str(&atomos_hexadecimal::encode(digest))
+    }
+
+    /// A SHA-256 written in hexadecimal; refused where it is none.
+    pub(crate) fn deserialize<'de, D: serde::Deserializer<'de>>(
+        from: D,
+    ) -> Result<[u8; 32], D::Error> {
+        let written = <String as serde::Deserialize>::deserialize(from)?;
+        crate::recorded::unhex(&written).ok_or_else(|| {
+            <D::Error as serde::de::Error>::custom(format!("`{written}` is no SHA-256"))
+        })
+    }
 }
 
 /// How long one step of a build took, as the build said it.
@@ -814,6 +858,17 @@ impl Manifest {
                 .as_ref()
                 .map_or_else(Vec::new, atomos_config::project::Cluster::vault_entries),
         }
+    }
+
+    /// Each step that ran given the reason the build says it ran, in its
+    /// place ([`crate::miss::explain`]): what the run knew, explained by
+    /// the record of the build before, `earlier`, where there is one, and
+    /// by the state of the archive this build stood on. Done once, before
+    /// the record is written, so that what the build says and what its
+    /// record keeps are one.
+    pub fn explained_by(&mut self, earlier: Option<&crate::recorded::Recorded>) {
+        let archive = (self.archive.as_ref()).and_then(|archive| archive.state.clone());
+        crate::miss::explain(&mut self.steps, archive.as_deref(), earlier);
     }
 
     /// The record as JSON, the way it is written down.
@@ -1276,36 +1331,104 @@ pub(crate) mod tests {
         )
     }
 
-    /// Verifies: REQ-ENGINE-2. Technique: partition. Oracle: specification
-    /// (§13: the record says of each step whether its result came from the
-    /// cache, and nothing more of why it ran).
+    /// Verifies: REQ-ENGINE-12. Technique: state-transition -- no build
+    /// here before, then the same plan with its first step another. Oracle:
+    /// specification (Q-312, the manual's "Why steps ran": no record beside
+    /// the image; then the step changed, and each after it built on it).
     #[test]
-    fn a_step_is_recorded_as_from_the_cache_or_not_whatever_the_reason_it_ran() {
+    fn a_record_s_steps_are_explained_in_place_by_the_record_before() {
         use crate::miss::{Miss, Outcome};
-        let step = |outcome: Outcome| super::Step {
+        let record = |keys: [&str; 2]| super::Manifest {
+            steps: Vec::from(keys.map(|key| super::Step {
+                module: "files",
+                summary: format!("step {key}"),
+                key: key.to_owned(),
+                cost: Some(crate::accounting::Cost::default()),
+                outcome: Outcome::Ran(Miss::Absent),
+                recipes: Vec::new(),
+            })),
+            ..a_record()
+        };
+        let reasons = |record: &super::Manifest| -> Vec<Outcome> {
+            (record.steps.iter())
+                .map(|step| step.outcome.clone())
+                .collect()
+        };
+        let mut first = record(["1", "2"]);
+        first.explained_by(None);
+        assert_eq!(
+            reasons(&first),
+            [
+                Outcome::Ran(Miss::FirstBuild),
+                Outcome::Ran(Miss::FirstBuild)
+            ]
+        );
+        let earlier = crate::recorded::Recorded::earlier(&first.json()).expect("read");
+        let mut second = record(["3", "2"]);
+        second.explained_by(Some(&earlier));
+        assert_eq!(
+            reasons(&second),
+            [
+                Outcome::Ran(Miss::StepChanged),
+                Outcome::Ran(Miss::BuiltOnChanged {
+                    step: "step 3".to_owned()
+                })
+            ]
+        );
+    }
+
+    /// Verifies: REQ-ENGINE-12, REQ-ENGINE-13. Technique: partition -- a
+    /// step from the cache, one that ran for a reason of a kind alone, one
+    /// for a reason that names a step, and one that asked for recipes, one
+    /// served and one built. Oracle: specification (docs/build/manifest.md:
+    /// `from_cache` beside `ran_because`, left out where it came from the
+    /// cache; `recipes` left out where it asked for none).
+    #[test]
+    fn a_step_is_recorded_with_why_it_ran_and_what_each_recipe_it_asked_for_was() {
+        use crate::facility::{Asked, Found};
+        use crate::miss::{Miss, Outcome};
+        use crate::store::Unserved;
+        let step = |outcome: Outcome, recipes: Vec<Asked>| super::Step {
             module: "files",
             summary: "Write files".to_owned(),
             key: "1".to_owned(),
             cost: (!outcome.from_the_cache()).then(crate::accounting::Cost::default),
             outcome,
+            recipes,
+        };
+        let asked = |found| Asked {
+            what: "OpenZFS 2.4.5, its userland".to_owned(),
+            digest: [0xab; 32],
+            found,
         };
         let record = super::Manifest {
             steps: vec![
-                step(Outcome::FromTheCache),
-                step(Outcome::Ran(Miss::Absent)),
-                step(Outcome::Ran(Miss::Unasked)),
+                step(Outcome::FromTheCache, Vec::new()),
+                step(Outcome::Ran(Miss::StepChanged), Vec::new()),
+                step(
+                    Outcome::Ran(Miss::BuiltOnChanged {
+                        step: "Write files".to_owned(),
+                    }),
+                    vec![asked(Found::Served), asked(Found::Built(Unserved::Absent))],
+                ),
             ],
             ..a_record()
         };
         let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
+        let key = "ab".repeat(32);
         assert_eq!(
             written["steps"],
             atomos_json::json!([
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": true},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false,
-                 "cost": {}},
+                 "ran_because": "step_changed", "cost": {}},
                 {"module": "files", "summary": "Write files", "key": "1", "from_cache": false,
-                 "cost": {}},
+                 "ran_because": {"built_on_changed": {"step": "Write files"}}, "cost": {},
+                 "recipes": [
+                     {"what": "OpenZFS 2.4.5, its userland", "key": key, "made": "served"},
+                     {"what": "OpenZFS 2.4.5, its userland", "key": key,
+                      "made": {"built": "absent"}},
+                 ]},
             ])
         );
     }

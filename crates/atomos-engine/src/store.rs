@@ -125,6 +125,36 @@ pub struct Remembered {
     pub indexes: Vec<crate::index::Index>,
 }
 
+/// Why the store did not serve a recipe's result ([`Cache::recipe_result`]),
+/// which the build then made: what its record says of each result it built
+/// ([`crate::facility::Found`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Unserved {
+    /// The build keeps no results: it has no store to keep one in.
+    Unkept,
+    /// The store was not asked: a build told to be fresh, which trusts
+    /// nothing atomos made before it ([`Cache::fresh`]).
+    Unasked,
+    /// The store holds nothing under its key.
+    Absent,
+    /// What the store holds under its key does not read: not whole, not
+    /// under its seal, or no layer -- or the store could not mark it used,
+    /// which it serves nothing unmarked.
+    Unreadable,
+}
+
+impl std::fmt::Display for Unserved {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Unkept => "the build keeps no results",
+            Self::Unasked => "--fresh: the store was not asked",
+            Self::Absent => "the store held nothing under its key",
+            Self::Unreadable => "what the store held under its key did not read",
+        })
+    }
+}
+
 /// Why the cache did not keep something. Never fatal: a build that could not
 /// write a result down still has it.
 #[derive(Debug, thiserror::Error)]
@@ -820,14 +850,24 @@ impl Cache {
     /// What a recipe built under `key` ([`crate::facility`]), if a build
     /// kept it: the key is the recipe's own, the hash of everything its
     /// result depends on.
-    #[must_use]
-    pub fn recipe_result(&self, key: &[u8; 32]) -> Option<Vec<u8>> {
+    ///
+    /// # Errors
+    ///
+    /// Why it is not served ([`Unserved`]): never a failure, a recipe the
+    /// store does not serve is built.
+    pub fn recipe_result(&self, key: &[u8; 32]) -> Result<Vec<u8>, Unserved> {
+        let store = self.recipes.as_ref().ok_or(Unserved::Unkept)?;
         if !self.serves {
-            return None;
+            return Err(Unserved::Unasked);
         }
         let under = recipe_key(key);
-        let bytes = self.recipes.as_ref()?.get(&under).ok()??;
-        opened(&under, &bytes).map(<[u8]>::to_vec)
+        match store.answered(&under) {
+            Ok(atomos_cache::Answer::Whole(bytes)) => opened(&under, &bytes)
+                .map(<[u8]>::to_vec)
+                .ok_or(Unserved::Unreadable),
+            Ok(atomos_cache::Answer::Absent) => Err(Unserved::Absent),
+            Ok(atomos_cache::Answer::Unreadable) | Err(_) => Err(Unserved::Unreadable),
+        }
     }
 
     /// Whether the recipes' store serves and never keeps
@@ -1681,6 +1721,42 @@ fn of_length(length: Option<u64>, bytes: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{Cache, remembered_under, sealed};
+
+    /// Verifies: REQ-ENGINE-13. Technique: fault-injection -- a recipe's
+    /// entry the store holds whole but not sealed under its key, one that
+    /// is no entry of the store's at all, and one kept as a build keeps it.
+    /// Oracle: specification (docs/build/manifest.md, `steps`: what the
+    /// store held under its key not reading is `unreadable`, never served).
+    #[test]
+    fn a_recipe_s_entry_that_does_not_read_is_never_served() {
+        let temporary = tempfile::TempDir::new().expect("a directory of the test's own");
+        let root = temporary.path();
+        let cache = Cache::at(root).expect("a cache");
+        let store = cache.recipes.as_ref().expect("a recipe store");
+        let (unsealed, foreign, kept) = ([1; 32], [2; 32], [3; 32]);
+        store
+            .put(&super::recipe_key(&unsealed), b"no seal")
+            .expect("kept");
+        let under = super::recipe_key(&foreign);
+        store
+            .put(&under, &sealed(&under, b"a layer"))
+            .expect("kept");
+        let (head, rest) = under.split_at(2);
+        std::fs::write(
+            root.join(super::RECIPES).join(head).join(rest),
+            b"no entry of the store's",
+        )
+        .expect("written over");
+        cache.keep_recipe_result(&kept, b"a layer").expect("kept");
+        assert_eq!(
+            [unsealed, foreign, kept].map(|key| cache.recipe_result(&key)),
+            [
+                Err(super::Unserved::Unreadable),
+                Err(super::Unserved::Unreadable),
+                Ok(b"a layer".to_vec()),
+            ]
+        );
+    }
 
     #[test]
     fn a_remembered_time_past_what_the_clock_holds_is_a_miss() {

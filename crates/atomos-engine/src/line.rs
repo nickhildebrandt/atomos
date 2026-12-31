@@ -1226,12 +1226,12 @@ impl<'a> Job<'a> {
             }
             Ok((realised, tagged))
         };
-        let (_, made, (realised, tagged)) =
+        let (_, found, (realised, tagged)) =
             crate::facility::recipe(self.cache, (&named, key), build, held).map_err(failed)?;
         Ok(Made {
             under: *key,
             digests: artefact_of(&realised.destination).digests(),
-            made,
+            made: found.made(),
             realised: std::sync::Arc::new(realised),
             tagged,
         })

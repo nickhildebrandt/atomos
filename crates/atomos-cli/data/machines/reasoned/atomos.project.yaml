@@ -1,0 +1,20 @@
+# The project of the virtual machine built four times for the reasons its
+# steps ran: that machine alone.
+
+name: reasoned
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: reasoned
+    instances: one
+sites:
+  - name: reasoned
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+
+organisation: Example Bench
+title: The test bench of the fixture reasoned
+language: en

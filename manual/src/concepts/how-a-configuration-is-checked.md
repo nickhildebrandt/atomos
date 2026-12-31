@@ -334,6 +334,12 @@ image:
 | The archive moved | The keys are the same, and the archive is in another state |
 | The same step, its result let go from the cache | The key is the same, and the result is gone: let go to keep the cache in its bounds, or removed |
 
+The build record, `<name>.manifest.json`, keeps the same reason for each
+step that ran, and for each recipe such a step asked for whether the cache
+served its result or why it was built: so what a change built again, and
+why, can be read later from the record of any build kept
+([What a build delivers](what-a-build-delivers.md)).
+
 ### What the image needs
 
 The build's last table gives what the machine needs of its hardware, at a

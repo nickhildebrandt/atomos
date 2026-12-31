@@ -631,8 +631,9 @@ fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
             module: "packages",
             summary: "Install packages".to_owned(),
             key: "a key".to_owned(),
-            outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::Absent),
+            outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::FirstBuild),
             cost: Some(atomos_engine::accounting::Cost::default()),
+            recipes: Vec::new(),
         }],
         ..atomos_engine::manifest::Manifest::of(
             &config,

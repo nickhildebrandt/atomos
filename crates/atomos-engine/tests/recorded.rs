@@ -365,6 +365,8 @@ fn a_prepared_build_is_the_record_s_only_with_the_same_plan() {
         module: "debian".to_owned(),
         summary: "a step it no longer has".to_owned(),
         key: "00".to_owned(),
+        outcome: atomos_engine::miss::Outcome::Ran(atomos_engine::miss::Miss::FirstBuild),
+        recipes: Vec::new(),
     });
     let refused = prepared()
         .from_record(recorded, "gw", &[])
