@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `pod-tasks-at-bound` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `applications.workloads`, a finding for each pod |
+| Item of the machine's status | `applications.workloads`, a finding for each pod |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::pod_tasks_at_bound`, on the machine |
 | Inputs | the max count of the pod's group's pids.events |
