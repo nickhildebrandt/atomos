@@ -1,0 +1,40 @@
+[package]
+name = "atomos-drive-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The drive's pure model (D-20261229-2152-15): a space's entries as statements of the one form naming each node's base, the server's tree folded from them with validity by log position and a refusal for every rule of the conflict table, the persons' standing and the spaces nobody is left in, and an epoch's opening with the log a device accepts -- no input or output, no clock and no cryptography of its own"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Sealed names, digests, objects and roots written as hexadecimal, and read
+# back in lower case alone (decision 0053, as amended on 2026-12-27).
+atomos-hexadecimal = { workspace = true }
+# A head's root and the RFC 9162 consistency proof a device holds a log to:
+# the one log engine every space's log is kept in (decision 0307).
+atomos-ledger = { workspace = true }
+# The one statement form every entry and every opening is (decision 0349).
+atomos-statement = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (§5d rule 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, and the exhaustive
+# exploration of small histories on every core (decision 0259, §5d rule
+# 51).
+atomos-testkit = { workspace = true }
+# The fold's laws over long logs (§7); the afl targets are
+# fuzz/targets/read_drive_entry.rs and fold_drive.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

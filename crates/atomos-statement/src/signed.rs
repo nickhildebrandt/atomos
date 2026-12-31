@@ -29,7 +29,7 @@ pub const LONGEST: usize = 65_535;
 /// (roadmap M4.41).
 pub const SIGNATURES: usize = 8;
 
-/// Why bytes are no signed statement.
+/// Why bytes are no statement, or no signed one.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Longer than a ledger's entry is.
