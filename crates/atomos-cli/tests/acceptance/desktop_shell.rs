@@ -596,10 +596,13 @@ fn shown_for(answer: &str) -> (&'static str, bool) {
 
 /// The power menu in her session shows what the session manager answers
 /// her (roadmap M22.377), and the session manager answers what logind
-/// answers it: each question asked by her as the panel asks it, on her
-/// session bus, held to logind's answer to the same question asked by a
-/// process of hers in the session manager's slice -- started by root, as
-/// the session manager is started -- read as gnome-session main reads it;
+/// answers it: each question asked by a process of hers in the session
+/// manager's slice -- started by root, as the session manager is started
+/// -- on her session bus, held to logind's answer to the same question
+/// asked by the same process, read as gnome-session main reads it; both
+/// with no other user's session standing ([`asked_alone`]), and both again
+/// with root's session open ([`asked_beside_root`]), where logind asks the
+/// action's `-multiple-sessions` form, which no person is granted;
 /// where its answer is an error, the session manager's own journal saying
 /// logind did not answer it, so that the error is known to be logind's
 /// passed on, not the bus's or the session manager's own; and the panel's
@@ -614,6 +617,7 @@ fn shown_for(answer: &str) -> (&'static str, bool) {
 /// system bus's own rejections, which a refusal by the bus's policy would
 /// leave.
 pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
+    machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
@@ -625,38 +629,34 @@ pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
     let slice = slice.trim();
     let mut shown = Vec::new();
     for (method, logind_method, verb, entry) in QUESTIONS {
-        let answer = super::desktop::as_ada(
-            port,
-            key,
-            &format!(
-                "dbus-send --session --print-reply --dest=org.gnome.SessionManager \
-                 /org/gnome/SessionManager org.gnome.SessionManager.{method} 2>&1; true"
-            ),
-            "the session manager asked",
-        );
-        let logind = as_root(
-            port,
-            root,
-            &format!(
-                "systemd-run --quiet --wait --pipe --uid=ada --slice={slice} \
-                 dbus-send --system --print-reply --dest=org.freedesktop.login1 \
-                 /org/freedesktop/login1 org.freedesktop.login1.Manager.{logind_method} \
-                 2>&1; true"
-            ),
-        );
-        println!(
-            "{READ} the session manager's {method} for ada: {}",
-            answer.trim()
-        );
-        println!(
-            "{READ} logind's {logind_method} to ada in {slice}: {}",
-            logind.trim()
-        );
+        // With no other user's session standing: both say what she meets
+        // alone at her machine.
+        let (answer, logind) = asked_alone(machine, port, root, slice, (method, logind_method));
+        println!("{READ} the session manager's {method} for ada, alone: {answer}");
+        println!("{READ} logind's {logind_method} to ada in {slice}, alone: {logind}");
         assert_eq!(
             answer_line(&answer),
             passed_on(&logind),
             "the session manager's {method} is not logind's {logind_method} as gnome-session \
-             reads it"
+             reads it, with no other user's session"
+        );
+        // With root's session open, as while an administrator is logged
+        // in: logind asks the action's `-multiple-sessions` form, which the
+        // authority refuses a person (the coordinator's measure,
+        // 2026-12-27), and the session manager passes the refusal on.
+        let (beside, logind_beside) = asked_beside_root(port, root, slice, (method, logind_method));
+        println!("{READ} the session manager's {method} for ada, root logged in: {beside}");
+        println!("{READ} logind's {logind_method} to ada, root logged in: {logind_beside}");
+        assert_eq!(
+            answer_line(&beside),
+            passed_on(&logind_beside),
+            "the session manager's {method} is not logind's {logind_method} as gnome-session \
+             reads it, with root's session open"
+        );
+        assert_ne!(
+            passed_on(&logind_beside),
+            "uint32 3",
+            "logind granted {logind_method} to ada beside another user's session"
         );
         let how = shown_for(&answer);
         // Asked of a session manager the claim reached, a bus's word for
@@ -714,6 +714,109 @@ pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
         &format!("journalctl -b -q --no-pager -o cat {entries} | tail -n 1"),
     );
     assert_eq!(last.trim(), expected, "the panel's last word of its menu");
+}
+
+/// What a question's answers on the console are marked by, first.
+const POWER_ASKED: &str = "ATOMOS-POWER-CLAIM|";
+
+/// The commands, for `sh`, by which a process of hers asks the session
+/// manager `method` and logind `logind_method`, setting `$m` and `$l` to
+/// each reply's last line.
+fn both_asked((method, logind_method): (&str, &str)) -> String {
+    format!(
+        "export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus; \
+         m=$(dbus-send --session --print-reply --dest=org.gnome.SessionManager \
+         /org/gnome/SessionManager org.gnome.SessionManager.{method} 2>&1 | tail -n 1); \
+         l=$(dbus-send --system --print-reply --dest=org.freedesktop.login1 \
+         /org/freedesktop/login1 org.freedesktop.login1.Manager.{logind_method} 2>&1 \
+         | tail -n 1)"
+    )
+}
+
+/// The session manager's and logind's answers to her questions `method`
+/// and `logind_method`, with no other user's session standing: root's
+/// login starts a unit of hers in the session manager's `slice` and ends at
+/// once; the unit waits, within its bound, until logind lists no session
+/// of root's -- whose own login would make logind ask the action's
+/// `-multiple-sessions` form --, asks both, and says both on the machine's
+/// console, read here without a login, within its patience. Past the
+/// unit's bound it says the sessions it saw, and the claim fails naming
+/// them.
+fn asked_alone(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+    slice: &str,
+    (method, logind_method): (&str, &str),
+) -> (String, String) {
+    // The mark the unit ends its line with, which its command's own text,
+    // which systemd says on the console as it starts it, does not hold:
+    // the word is the shell's variable there.
+    let end = format!("|{method} alone said");
+    let said_as = format!("|{method} $w said");
+    let script = format!(
+        "w=alone; i=0; while [ -n \"$(loginctl show-user root --property=Sessions --value \
+         2>/dev/null)\" ]; do i=$((i+1)); if [ $i -gt 150 ]; then echo \"{POWER_ASKED}the \
+         sessions of root stand: $(loginctl list-sessions --no-legend | tr \"\\n\" \";\")\
+         |-{said_as}\"; exit 1; fi; sleep 0.2; done; {}; echo \"{POWER_ASKED}$m|$l{said_as}\"",
+        both_asked((method, logind_method))
+    );
+    as_root(
+        port,
+        root,
+        &format!(
+            "systemd-run --no-block --quiet --collect --expand-environment=no --uid=ada \
+             --slice={slice} --unit=atomos-test-power-{} \
+             --property=StandardOutput=journal+console \
+             --property=StandardError=journal+console /bin/sh -c '{script}'",
+            method.to_lowercase()
+        ),
+    );
+    let said = machine.until(&[end.as_str()], Timeout::Start.duration());
+    let console = said.plain();
+    let line = console
+        .console()
+        .lines()
+        .rev()
+        .find(|line| line.contains(POWER_ASKED) && line.contains(&end))
+        .unwrap_or_default();
+    let words = line
+        .split_once(POWER_ASKED)
+        .map_or("", |(_, words)| words)
+        .trim_end()
+        .trim_end_matches(end.as_str());
+    let (answer, logind) = words.split_once('|').unwrap_or((words, ""));
+    assert!(
+        !answer.starts_with("the sessions of root stand"),
+        "her {method} was not asked alone: {answer}"
+    );
+    (answer.trim().to_owned(), logind.trim().to_owned())
+}
+
+/// The session manager's and logind's answers to her questions `method`
+/// and `logind_method`, asked by a process of hers in the session
+/// manager's `slice` while root's login is open.
+fn asked_beside_root(
+    port: u16,
+    root: &Path,
+    slice: &str,
+    (method, logind_method): (&str, &str),
+) -> (String, String) {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "systemd-run --quiet --wait --pipe --collect --expand-environment=no --uid=ada \
+             --slice={slice} /bin/sh -c '{}; echo \"{POWER_ASKED}$m|$l\"'; true",
+            both_asked((method, logind_method))
+        ),
+    );
+    let words = said
+        .lines()
+        .find_map(|line| line.split_once(POWER_ASKED).map(|(_, words)| words))
+        .unwrap_or_else(|| panic!("her {method} beside root's session was not answered: {said}"));
+    let (answer, logind) = words.split_once('|').unwrap_or((words, ""));
+    (answer.trim().to_owned(), logind.trim().to_owned())
 }
 
 /// A suspend she asks herself, from her shell and not the shell's top bar:
