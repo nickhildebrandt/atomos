@@ -448,8 +448,8 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_journal::notify::{ALIVE, RESTING, Told};
-    use atomos_netlink::NeighbourState;
     use atomos_netlink::route::KernelNeighbour;
+    use atomos_netlink::route::NeighbourState;
     use atomos_syscall_process::Errno;
 
     use super::{

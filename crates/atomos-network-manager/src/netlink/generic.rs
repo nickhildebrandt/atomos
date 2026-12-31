@@ -17,11 +17,11 @@
 //! it yet: only the tests do, until the writer of the plan's tunnels lands
 //! (M21.10's `Left:`).
 
+use atomos_netlink::flags;
 use atomos_netlink::generic::controller::{self, Controller, Families, NOTIFY, Resolved};
 use atomos_netlink::generic::{Command, Family, Generic as Message};
 use atomos_netlink::wireguard::{self, Device, Interface, Part, Setting, Whole};
 use atomos_syscall::net::netlink::GENERIC;
-use netlink_packet_core::NLM_F_ACK;
 
 use super::{Error, Socket};
 
@@ -79,8 +79,8 @@ impl Generic {
         let request = controller::family(name)?;
         let families = &mut self.families;
         self.socket.ask(
-            request,
-            NLM_F_ACK,
+            &request,
+            flags::ACKNOWLEDGE,
             &format!("the generic family {name}"),
             |answer: Message<Controller>| families.heard(&answer.message),
         )?;
@@ -156,8 +156,8 @@ impl Generic {
         self.renumbered::<F, _>(|socket, number| {
             let mut messages = Vec::new();
             socket.ask(
-                command.clone().to(number),
-                NLM_F_ACK,
+                &command.clone().to(number),
+                flags::ACKNOWLEDGE,
                 what,
                 |answer: Message<F>| messages.push(answer.message),
             )?;
@@ -332,7 +332,7 @@ mod tests {
             .expect("written")
             .to(number);
         // The kernel answers within the send, on the socket that sent.
-        let _unread = generic.controller.send(link_state, 0).expect("sent");
+        let _unread = generic.controller.send(&link_state, 0).expect("sent");
         assert_eq!(
             generic.resolved("ethtool").expect("passed over").number,
             number
@@ -345,7 +345,7 @@ mod tests {
         })
         .expect("written")
         .to(number);
-        let _unread = generic.controller.send(strings, 0).expect("sent");
+        let _unread = generic.controller.send(&strings, 0).expect("sent");
         assert!(matches!(
             generic.resolved("ethtool"),
             Err(Error::Undecodable)

@@ -21,8 +21,9 @@
 
 use std::net::IpAddr;
 
-use atomos_netlink::route::{KernelRoute, Lookup, lookup_message, route};
-use atomos_netlink::{Answer as Heard, NLM_F_ACK, Requests, RouteNetlinkMessage};
+use atomos_netlink::flags::ACKNOWLEDGE;
+use atomos_netlink::route::{KernelRoute, Lookup, RouteNetlinkMessage, lookup_message, route};
+use atomos_netlink::{Answer as Heard, Requests};
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::{ROUTE, SocketAddrNetlink};
 
@@ -326,10 +327,8 @@ fn judged(asked: &Asked<'_>, found: &KernelRoute, leaving: Option<&str>) -> Resu
 pub(crate) fn looked_up(lookup: &Lookup) -> Result<KernelRoute, String> {
     let socket = netlink(ROUTE).map_err(|error| atomos_error::said(&error))?;
     let mut requests = Requests::default();
-    let request = requests.framed(
-        RouteNetlinkMessage::GetRoute(lookup_message(lookup)),
-        NLM_F_ACK,
-    );
+    let asked = lookup_message(lookup).map_err(|error| atomos_error::said(&error))?;
+    let request = requests.framed(&RouteNetlinkMessage::GetRoute(asked), ACKNOWLEDGE);
     atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
         .map_err(|error| atomos_error::said(&error))?;
     let mut answer: Heard = request.answer();

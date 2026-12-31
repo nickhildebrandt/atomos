@@ -8,7 +8,8 @@
 
 use std::os::fd::OwnedFd;
 
-use atomos_netlink::{Heard, NLM_F_ACK, Requests, RouteNetlinkMessage};
+use atomos_netlink::route::RouteNetlinkMessage;
+use atomos_netlink::{Heard, Requests, flags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall_process::thread::UnshareFlags;
@@ -33,7 +34,7 @@ impl Rtnetlink {
         })
     }
 
-    /// `message` asked with `flags`, and its acknowledgement read: the
+    /// `message` asked with `asked`'s flags, and its acknowledgement read: the
     /// kernel's refusal said as `what`'s.
     #[expect(
         clippy::disallowed_methods,
@@ -41,11 +42,11 @@ impl Rtnetlink {
     )]
     pub(crate) fn requested(
         &mut self,
-        message: RouteNetlinkMessage,
-        flags: u16,
+        message: &RouteNetlinkMessage,
+        asked: u16,
         what: &str,
     ) -> Result<(), String> {
-        let request = self.requests.framed(message, NLM_F_ACK | flags);
+        let request = self.requests.framed(message, flags::ACKNOWLEDGE | asked);
         atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
             .map_err(|errno| format!("{what}: {}", atomos_error::said(&errno)))?;
         let mut answer = request.answer();
