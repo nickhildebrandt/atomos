@@ -6,11 +6,13 @@
 //! prober itself came up.
 //!
 //! A machine with a fixed address on a network the prober stands beside it
-//! on is there once it answers for that address on the wire, as the kernel
-//! of a neighbour finds it: by ARP, which no firewall of the machine's
-//! filters. Before, the prober asked as soon as it stood, and on a machine
-//! that took 95 s to give its card its address (an encrypted pool and its
-//! vault before it) its window closed 150 ms before the address was there:
+//! on -- at an address of its own, or as a client of the router another
+//! machine of the project runs there -- is there once it answers for that
+//! address on the wire, as the kernel of a neighbour finds it: by ARP, which
+//! no firewall of the machine's filters. Before, the prober asked as soon as
+//! it stood, and on a machine that took 95 s to give its card its address
+//! (an encrypted pool and its vault before it) its window closed 150 ms
+//! before the address was there:
 //! the receiver of pushed versions, listening for three seconds already,
 //! was found answering nowhere, and every claim that nothing answers --
 //! ports closed, no echo -- held of a machine that was not there at all
@@ -24,7 +26,7 @@ use atomos_monotonic::Clock;
 
 use super::crossing::received;
 use super::dhcp::leases;
-use super::{PATIENCE, Side, Stand};
+use super::{Address, PATIENCE, Side, Stand};
 use crate::answer::output_within;
 
 /// How often a machine not yet there is looked for again.
@@ -72,22 +74,27 @@ pub(super) fn waited<'a>(
 /// of its session arrived -- the provider puts nothing on the world's wire
 /// until the session carries something, and a machine asks the world for a
 /// name or the time within seconds of being on it; beside it at its fixed
-/// address, once it answers ARP for it ([`arping`]). Anywhere else, as a
-/// client the machine hands an address to, it is there once the prober has
-/// one: where none came, the lease said the network absent already
+/// address -- the prober at an address of its own, or a client of the
+/// router another machine runs there -- once it answers ARP for it
+/// ([`arping`]). Anywhere else, as a client the machine hands an address
+/// to, or of a router that hands the machine its own -- found by its name
+/// there, already there --, it is there once the prober has one: where
+/// none came, the lease said the network absent already
 /// ([`super::Prober::leased_by`]).
 pub(super) fn arrived(side: &Side, address: Option<Ipv4Addr>) -> bool {
-    match side.stand {
-        Stand::Server { .. } => !std::fs::read_to_string(leases(&side.namespace))
+    match (side.stand, side.network.address) {
+        (Stand::Server { .. }, _) => !std::fs::read_to_string(leases(&side.namespace))
             .unwrap_or_default()
             .trim()
             .is_empty(),
-        Stand::Beyond { .. } => received(&side.namespace) > 0,
-        Stand::Beside { .. } => address.is_none_or(|address| {
-            let argv = arping(&side.namespace, address);
-            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
-            output_within(&argv, PATIENCE).is_ok_and(|ran| ran.worked)
-        }),
+        (Stand::Beyond { .. }, _) => received(&side.namespace) > 0,
+        (Stand::Beside { .. }, _) | (Stand::Leased, Address::Static { .. }) => {
+            address.is_none_or(|address| {
+                let argv = arping(&side.namespace, address);
+                let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+                output_within(&argv, PATIENCE).is_ok_and(|ran| ran.worked)
+            })
+        }
         _ => true,
     }
 }
@@ -172,12 +179,14 @@ mod tests {
         // In a namespace that is not there, as on a wire nothing arrived on:
         // no lease handed, nothing of a session received, no answer to ARP.
         // Where the prober is the machine's client, or knows no address of a
-        // machine beside it, there is nothing to wait for.
-        let side = |stand: Stand| Side {
+        // machine beside it -- at its own address or as a client of the
+        // router another machine runs --, or found by its name the machine
+        // the router handed an address, there is nothing to wait for.
+        let side = |stand: Stand, address: Address| Side {
             network: Network {
                 name: "lab".to_owned(),
                 provider: false,
-                address: Address::Dhcp,
+                address,
                 vlan: None,
                 internet: Internet::None,
                 range: None,
@@ -190,13 +199,18 @@ mod tests {
             another: None,
         };
         let own = Ipv4Addr::new(10, 9, 0, 254);
-        for (stand, address, there) in [
+        let written = Address::Static {
+            address: MACHINE,
+            prefix: 24,
+        };
+        for (stand, on, address, there) in [
             (
                 Stand::Server {
                     own,
                     target: MACHINE,
                     prefix: 24,
                 },
+                Address::Dhcp,
                 Some(MACHINE),
                 false,
             ),
@@ -205,14 +219,22 @@ mod tests {
                     own,
                     target: MACHINE,
                 },
+                Address::Dhcp,
                 Some(MACHINE),
                 false,
             ),
-            (Stand::Beside { own }, Some(MACHINE), false),
-            (Stand::Beside { own }, None, true),
-            (Stand::Client, None, true),
+            (Stand::Beside { own }, written, Some(MACHINE), false),
+            (Stand::Beside { own }, written, None, true),
+            (Stand::Leased, written, Some(MACHINE), false),
+            (Stand::Leased, Address::Dhcp, Some(MACHINE), true),
+            (Stand::Leased, Address::Dhcp, None, true),
+            (Stand::Client, Address::Dhcp, None, true),
         ] {
-            assert_eq!(arrived(&side(stand), address), there, "{stand:?}");
+            assert_eq!(
+                arrived(&side(stand, on), address),
+                there,
+                "{stand:?} on {on:?}"
+            );
         }
     }
 

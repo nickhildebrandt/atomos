@@ -1779,7 +1779,7 @@ pub(super) mod tests {
             tagged: false,
         };
         let networks = networks(ROUTER).expect("read");
-        let sides = plan(&networks, &[wire("private"), wire("uplink")], &[]).expect("planned");
+        let sides = plan(&networks, &[wire("private"), wire("uplink")], &[], &[]).expect("planned");
         let mut prober = standing(sides);
         let world = World::new(vec![vec![]]);
         let run = |argv: &[&str]| world.run(argv);
@@ -1955,7 +1955,7 @@ pub(super) mod tests {
             mac: "52:54:00:00:00:01".to_owned(),
             tagged: false,
         };
-        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[]).expect("planned");
+        let sides = plan(&networks(ROUTER).expect("read"), &[wire], &[], &[]).expect("planned");
         let namespace = sides[0].namespace.clone();
         let mut prober = standing(sides);
         let machine: std::net::Ipv4Addr = "192.168.10.1".parse().expect("an address");
