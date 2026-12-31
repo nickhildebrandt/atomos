@@ -188,6 +188,19 @@ fn a_recording_needs_a_microphone_and_a_sound_server_to_list_it() {
     );
     // Not read yet: nothing says there is none.
     assert_eq!(unavailable(Listing::Pending), None);
+    // A device that cannot be read came: the sources read before it stand,
+    // a microphone among them recorded from; where none is, or none was
+    // read, the reason is that device, not the server (the norms round 26,
+    // finding 1).
+    assert_eq!(unavailable(Listing::Unreadable(&SOURCES)), None);
+    assert_eq!(
+        unavailable(Listing::Unreadable(&SOURCES[..1])),
+        Some(Unavailable::UnreadableDevice)
+    );
+    assert_eq!(
+        unavailable(Listing::Unreadable(&[])),
+        Some(Unavailable::UnreadableDevice)
+    );
 }
 
 /// `message` as the apps' German catalogues say it.
@@ -280,6 +293,10 @@ proptest! {
     ) {
         prop_assert_eq!(
             unavailable(Listing::Listed(&sources)).is_some(),
+            offered(&sources).is_empty()
+        );
+        prop_assert_eq!(
+            unavailable(Listing::Unreadable(&sources)).is_some(),
             offered(&sources).is_empty()
         );
     }

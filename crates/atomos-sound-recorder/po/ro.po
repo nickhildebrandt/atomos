@@ -421,6 +421,10 @@ msgstr "Niciun microfon conectat"
 msgid "No sound service is running, so no microphone can be found"
 msgstr "Nu rulează niciun serviciu de sunet, așa că nu poate fi găsit niciun microfon"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "A sound device cannot be read, so no microphone can be found"
+msgstr "Un dispozitiv de sunet nu poate fi citit, așa că nu poate fi găsit niciun microfon"
+
 msgid "Export Recording"
 msgstr "Exportă înregistrarea"
 
