@@ -36,7 +36,10 @@ declaration against a continued line, and two declarations; item 13, the
 owner's answer where the majority is lost for good) · **Research:** the coordination's study reports
 `revocationway-report.md` (sections 3 to 9; its lab runs in section 5) and
 `siteconcept2-report.md` (section 1.2, the one mechanism of every global
-record)
+record) · **Amended by:**
+[0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+(2026-12-30: item 7: the stream carries a second, unlogged record kind,
+the assignment, never a register entry)
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
@@ -308,6 +311,17 @@ up a use. Freshness comes only from the writer's heartbeat (every 30
 seconds), its time strictly increasing and never more than ten minutes
 ahead of an authenticated clock; a carried checkpoint brings news, never
 freshness; a clock fault is reported and is not staleness.
+
+> **Amended 2026-12-30** ([decision
+> 0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+> item 2; the coordinator's ruling of 2026-12-30 00:10, a10's point 4):
+> **the stream carries a second, unlogged record kind: the assignment** of
+> decision 0449, per machine and version, signed by the plane under its
+> delegation or by an administrator, with its own `expires`. It is never a
+> register entry, never logged and never counted as an act. "Nothing takes
+> effect before it is logged" (item 4) binds the register's entries, and an
+> assignment is not one. The stream's block, 47-registerstream (its item
+> 4), carries both kinds.
 
 **8. Staleness is reported, never enforced** (Q-511 F11, the owner's
 "detect and warn" of 2026-12-23). A relying party with no fresh checkpoint

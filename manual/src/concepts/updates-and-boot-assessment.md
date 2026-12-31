@@ -6,10 +6,20 @@ area: updates
 # Updates and boot assessment
 
 An atomos machine never changes its running system. It writes a whole new
-version beside the one it runs, starts it, and keeps it only if it comes up
-healthy; otherwise it starts the version it ran before, without anyone at its
-console. This page explains how a machine writes an update, how it decides
-that the new version works, and where that decision has its limits.
+version beside the one it runs, switches to it only when it restarts, and
+keeps it only if it comes up healthy; otherwise it starts the version it
+ran before, without anyone at its console. This page explains how a version
+reaches a machine, when the machine restarts into it and what the people at
+it are told, how a project sets the time a security update may wait, how
+the machine decides that the new version works, and where each of these has
+its limits.
+
+Not all of it is built. What is built is the hand-in of a version by
+`atomos publish` and its checks, the two slots, the trial, the fallback and
+the minimum version. The fetch in the background, the notices, the deadline
+and the frame a project sets for it are decided and planned: until they are
+built, a machine restarts into a version as soon as it is written. [What is
+built and what is not](#what-is-built-and-what-is-not) lists each part.
 
 ## Two system slots
 
@@ -34,14 +44,317 @@ administrators it admits, the project's recovery key and the velocity
 brake's limits. A machine reads the version it runs from there, never from
 the name of a file.
 
-## Writing an update
+## How a version arrives
+
+A new version arrives in the background. Nobody at the machine notices it
+until the machine restarts:
+
+1. **It is fetched and written.** As soon as the version is offered to the
+   machine, the machine fetches the parts of it that it does not hold yet
+   and writes them into its free system slot, in the background. The slot
+   of the version it runs is never touched. A power cut during the write
+   loses nothing: the write goes on from where it stopped. A version
+   offered while the machine is trying a new one waits until the trial is
+   over, as the free slot then holds the version to fall back to.
+2. **It is activated.** From the moment the version is due on this
+   machine, its *activation*, the machine checks it once more -- that
+   atomos has not withdrawn it, that its manifest has not expired, that it
+   is not older than the machine's [minimum version](#the-minimum-version)
+   -- and only then adds a boot entry for it. Nothing is written then.
+3. **It is switched to at a restart.** The machine runs the version it
+   started with until it restarts, and then starts the new one on trial.
+4. **Its migrations run at its first start.** Before the version is marked
+   good, it brings the state the system needs to start up to the new
+   version, after a snapshot of what it changes, so that a fallback restores it. Once the
+   version is marked good, it moves the data of people and applications on,
+   after a snapshot of its own. These two phases of the first start are
+   planned.
+
+The free slot is where the version before the running one was kept. So
+from the moment a new version is fetched, the boot menu no longer offers
+that older version, nor its atomos Setup. The version the machine runs
+always stays, and it is the one the machine falls back to if the new
+version fails to start. A version that a newer one replaces before it is
+activated costs a second write of the free slot, and nothing more.
+
+In a managed project, as planned, nothing is pushed to a machine, and no
+machine listens for versions. Each machine asks its project's atomos Management Plane, over
+the connection it already keeps to it, and the plane answers with what the
+machine may fetch and when it is activated. The plane orders the machines:
+it tries a version first on a few machines that cover every image of the
+project, its *canaries*, and goes on site by site only while they stay
+good, the machines others depend on at their quiet moments and the plane's
+own machine last. It takes each new release by itself once `atomos test`
+has played the update through for the project, from the versions the
+machines run to the new one, so an administrator need not act. A version
+that needs something new of a person -- a secret, a pool -- still waits for
+one. None of this is built yet: until the atomos Management Plane is, a
+managed project's machines take their versions as `atomos publish` pushes
+them, as [What is built and what is not](#what-is-built-and-what-is-not)
+says.
+
+An image project has no plane. How a version reaches its machines,
+[Versions in an image project](#versions-in-an-image-project) explains.
+
+## When the machine restarts
+
+Writing a version costs the people at a machine nothing; restarting does.
+So when a machine restarts into a waiting version depends on what the
+version fixes and on whom the restart interrupts, never on a kind of
+machine:
+
+- **An ordinary update**, one that fixes nothing that affects the machine,
+  waits for a restart the machine makes anyway. On a machine with a person
+  signed in, that is the person's own restart or shutdown.
+- **A machine whose restart interrupts other people**, such as one that
+  routes a site's network or serves others, restarts for an ordinary update
+  only at a quiet moment outside the working hours of every site whose
+  people it interrupts, and otherwise goes on waiting. `atomos init` writes
+  the working hours of every such site; where a site's are always, those
+  machines take an ordinary update only at a restart made for another
+  reason.
+- **A machine that interrupts nobody** -- a desktop at its login screen
+  with nobody signed in, a cluster member its group can spare -- restarts
+  at its turn, for every update.
+- **A security update** is enforced: the machine restarts by a deadline,
+  with notices before it.
+
+### The notices and the deadline
+
+No update restarts a machine with a person's session open before its
+deadline, `restart_by`. Until then a security update brings notices:
+
+- At its activation, saying when the machine restarts
+- One day before `restart_by`
+- One hour before
+- Fifteen minutes before, a notice that cannot be put off
+
+Until the last notice the person may restart whenever it suits them, or put
+the restart off, but never past `restart_by`. At `restart_by` the machine
+asks every program to save its work and close, waits a bounded time for
+them, and restarts. A program that does not save when it is asked loses
+what was not saved. The notices are there so that nobody is caught by the
+deadline: a person who saves and restarts at a notice loses nothing.
+
+Each machine counts its own `restart_by`. It is the moment atomos published
+the release that brought the fix, plus the frame of the update's class (see
+[The restart frame](#the-restart-frame)) -- but never earlier than the
+machine's own activation plus a grace: two days for a security update, one
+day for an exploited one. So a machine activated late, after a halt, an
+outage or an absence, never finds its deadline already past and is never
+restarted without its notices. The moment of publication is the one the
+signed release says, or the one an administrator signed for a version of
+the project; the plane's clock never counts.
+
+A canary gets a shorter frame, counted from its activation: two days for a
+security update and four hours for an exploited one. Its people are told
+why.
+
+A security update on a machine whose restart interrupts others restarts it
+at a quiet moment before `restart_by`, or, where none comes, at the moment
+that interrupts the fewest people. One that fixes a flaw attackers are
+known to exploit may restart it at its turn, and says so beforehand.
+
+## The restart frame
+
+How long a machine may run on after a version that waits for its restart
+was published is written in the block `updates.restart`, one duration for
+each class: `exploited`, `security` and `ordinary`. `atomos init` writes it
+with `exploited: 2d`, `security: 7d` and `ordinary: none` -- an update that
+fixes an exploited flaw within two days, a security update within seven,
+and an ordinary update never enforced.
+
+- **Shorter is always allowed.** A shorter duration, or a duration for
+  `ordinary`, which enforces every update, needs nothing.
+- **Longer is free up to a ceiling**: 30 days for `security` and 7 days for
+  `exploited`.
+- **Beyond the ceiling, or `none`, switches the enforcement off.** The
+  warning `restart-not-enforced` then holds the administrators' publication
+  until the project acknowledges it, with its reason, `because`, and, where
+  the acknowledgement is to end, `expires`.
+- **An acknowledgement that expired never holds a security fix back.** A
+  publication that carries a security fix goes ahead all the same. The
+  administrators are told each day, and their next publication without a
+  security fix is refused until they renew the acknowledgement or remove
+  it.
+
+In a managed project every postponement, forced restart and acknowledgement
+is reported to the plane and kept there; in an image project each machine
+keeps its own record of them.
+
+## What makes an update a security update
+
+Nobody chooses the class of a release. Each machine works out the class of
+a version for itself, from facts each release of atomos carries, signed:
+which vulnerabilities each package version fixes, their CVSS score where
+one exists, whether attackers were known to exploit them when the release
+was signed -- listed in CISA's catalogue of known exploited
+vulnerabilities, KEV, or noted as exploited -- and which of them affect each
+image.
+
+- **Security:** the version fixes at least one vulnerability that affects
+  the machine's image, of any severity, scored or not.
+- **Exploited:** the version fixes a vulnerability that attackers are known
+  to exploit, or, on a machine reachable from the internet, one that CVSS
+  scores 9.0 or more or that has no score. Only the first kind may restart a
+  machine that interrupts others at its turn; the second waits for its
+  quiet moment within the two days.
+- **Ordinary:** the version fixes nothing that affects the machine.
+
+Reachable from the internet is a fact of the machine, worked out over the
+whole project: its own interfaces the internet reaches, a router's
+forwarded ports, and the reverse proxies and published services that lead
+to it. The machine works it out again from its own signed configuration,
+by the same rule the build uses.
+
+The class moves only with signed facts. A flaw that is listed as exploited
+after a release raises the class when atomos signs a newer release index,
+or when an administrator raises it for a version they publish. An
+administrator may raise a class, never lower it, and a raised class never
+brings `restart_by` closer than the grace from that moment. A fact that is
+missing is a finding, never read as ordinary. The workloads and virtual
+machines a project runs are its own content and are left out of the class:
+their flaws reach the administrators as findings.
+
+The machine judges its own deadline. It works out its class and its
+`restart_by` itself; the plane only carries the facts, and a deadline the
+plane shows that differs from the machine's own is a finding. A machine
+the plane holds back from a security version is to tell its administrators
+so before its deadline comes, and its people once it has passed; that
+notice is planned. A machine
+whose clock is not set from a source it can trust forces no restart.
+
+## A machine that was absent
+
+A laptop that was switched off or out of reach of its project when a
+version came takes the version when it is back. It fetches the version, writes it,
+and is given at least the grace before a forced restart, with every notice:
+two days for a security update, one day for an exploited one. A deadline
+that passed while it was absent never restarts it unannounced on its
+return.
+
+While it fetches, it spares its owner's connection and battery. On a
+metered connection it waits, unless the version is exploited or its
+`restart_by` is less than a day away. On battery it fetches and writes only
+with more than 20 % or while charging, and in the last day before `restart_by` with
+more than 10 %. Where the version is still not written when `restart_by` comes, the
+machine does not restart into the version it runs: it says so, writes the
+version as soon as it can, and only then restarts, after the fifteen-minute
+notice. These waits, and the write before such a restart, are planned.
+
+## A machine is away while it restarts
+
+atomos updates a machine by starting a whole new image, never by changing
+the running one, so a machine is away for as long as it takes to restart
+into a version. atomos keeps that time as short as it can, and does not
+update a single machine without that interruption.
+
+For a site's one router, that time takes with it everything the router
+gives the network: the names it answers, the addresses it hands out, the
+route out to the internet and the time it serves. A version on trial that
+fails is tried up to three times before the version before starts again,
+and the site waits for its router through each of those starts.
+
+The way without an interruption is a [router pair](router-pairs.md): two
+routers that act as one, the second serving while the first restarts.
+atomos checks a pair today and does not build one yet: `atomos validate`
+refuses a pair until atomos's own VRRP engine and the DHCP failover that
+follows it are built, as that page explains. A router built today is a
+single machine, and its site is without it while it restarts. The quiet
+moments outside the site's working hours are planned; until they are
+built, the router restarts as soon as its version is written, so publish
+to it when the site can spare it.
+
+## Trying the new version
+
+The boot entry's filename carries a counter of tries, as the UAPI Group's
+Boot Loader Specification describes for automatic boot assessment: an entry
+named `+3-0` has three tries left. On each start, systemd-boot picks the newest
+entry with tries left and counts one off before it starts it.
+
+The new version is good when it reaches `boot-complete.target` with no unit
+failed. The counter is then taken off the entry's name, and the version
+stays. A start that does not get there is retried:
+
+- `atomos-init` cannot start the system, and restarts the machine after a
+  minute.
+- The kernel panics, and the machine restarts after ten seconds.
+- A unit that would stop the machine, such as the one that opens the vault,
+  restarts it instead while the version is on trial.
+- No good mark comes within 15 minutes of the vault opening, and a timer
+  restarts the machine.
+
+When the tries are used up, systemd-boot starts the previous version, which
+never stopped being there. The machine does not write the failed version
+again.
+
+There are two marks of good, and they are never mixed. The preceding one is the
+machine's own, and it is to grow a check of what the machine serves, made
+on the machine itself and never over the network outside: a router answers
+DHCP on each network it serves and its resolver a local name, and its
+firewall holds the rules that were built; a server of a cluster is ready; a
+machine with a desktop has its login screen ready. The other mark is the
+project's: the plane marks a version final for a group of machines once the
+last of them runs it and every halt is answered.
+
+atomos Setup, the installer every image carries, is a second entry of the
+same file: systemd-boot counts a start of Setup as a try of the version, as
+it counts any start of the file. Setup never reaches `boot-complete.target`,
+so it would spend the version's tries without the version ever having run.
+`atomos-init` therefore gives the try back as Setup starts, before anything
+else runs: it renames the file to the count it had before that start. A
+person who opens Setup from the boot menu while a version is on trial takes
+none of its tries.
+
+{{#diagram setup-gives-back-its-try}}
+
+The try is worked out from the name alone, as nothing else records the
+name before the start. One name is shared by two states: `+0-3` is both a
+new version's last try and the previous version, out of its own single try,
+started twice more. atomos reads it as the last try. The previous version
+then gets one try back; no version ever gets more tries than it had, or
+one.
+
+## The minimum version
+
+A machine that takes updates keeps a minimum version in its TPM: a counter
+that holds the day of the last version marked good, which can be raised and
+never lowered. It is raised once a version has passed its trial. A version
+of an earlier day is refused, even with a valid signature: put in place by
+an update and started on trial, it falls back at once to the version
+before. So an attacker who can write the boot disk cannot bring back an
+older version with a known flaw. [Image-based and
+stateless](image-based-and-stateless.md) explains the record the TPM keeps
+beside the counter, a version started by hand from the boot menu, and what
+happens when the record is taken away.
+
+## Versions in an image project
+
+An image project has no atomos Management Plane, and nothing on its
+machines waits for one. A version reaches its machines in one of these
+ways, each an administrator's tool and none of them in Settings, and never
+as a version older than the one a machine runs:
+
+- **From the project's store**, an address on the internet the project sets
+  up. The release index and the version's parts are public, and what is for
+  one machine alone only that machine can read. A machine fetches a new
+  version at once, writes it in the background and takes it at its next
+  restart, migrations included, so an atomos Desktop can be published for
+  everyone without infrastructure of the project's own. The machine keeps
+  its own update report, in the same form as a managed machine's, and sends
+  it nowhere: no machine reads another's.
+- **From atomos Setup**, started from a stick that carries the newer
+  version.
+- **From a file on the machine**, by an administrator's command there.
+- **From your project over the network**, by `atomos publish` and the
+  machine's receiver, as the rest of this section explains. How the command
+  line is to hand a version to a machine over the network is not decided
+  yet. Nothing that is not built is offered, and until it is decided the
+  receiver answers on the networks the machine's file names for it.
+
+### What atomos publish hands over
 
 {{#diagram updates-and-boot-assessment}}
-
-A version reaches a machine one of two ways. With a Management Server, the
-server builds it and the machine fetches it. Without one, `atomos publish`
-builds it on your computer and pushes it to the machine. Either way the
-same program on the machine writes it, and refuses the same things.
 
 `atomos publish` sends the machine its system, its verity tree, its unified
 kernel image and a manifest that lists each part with its size and
@@ -91,9 +404,10 @@ starts. Where the line dropped while the system was handed over, the
 machine keeps what came of it, synced and noted, and `atomos publish`
 run again hands over the rest alone, saying how much the machine holds
 (`gw holds the first ... of the ... bytes of ...`); otherwise it sends
-the version whole.
+the version whole. Today the machine then restarts into the new version at
+once.
 
-## Pushed hop by hop
+### Pushed hop by hop
 
 {{#diagram pushed-hop-by-hop}}
 
@@ -119,7 +433,7 @@ another project. And the manifest names the machine, so the machine's
 writer refuses a version built for another one, whatever address it came
 to.
 
-### A server of a cluster keeps its quorum
+#### A server of a cluster keeps its quorum
 
 A server of a site's [cluster](workloads.md) starts again into a version
 only once it has taken the cluster's one turn and found the other voters of
@@ -137,7 +451,7 @@ the next server may be published to, only once the machine says it is
 back in its cluster with the quorum whole. It is asked for a quarter of an
 hour at most, then said with how it stood last.
 
-### The versions kept
+#### The versions kept
 
 Every version you publish is kept beside the machine's keys, in
 `published/<version>/`, for as long as it is its release's barrier or the
@@ -201,7 +515,7 @@ One publication to a machine runs at a time. It holds the lock
 pruning is done. Another publication to the same machine waits two minutes
 for the lock, then stops and names the lock.
 
-## The machine's identity
+### The machine's identity
 
 A client trusts a server by its key. Two ways are common: a certificate
 authority vouches for the server's name, as on the web, or the client
@@ -230,22 +544,22 @@ backup:
 Your side says no machine name in the clear: `atomos publish` sends no
 server name in its hello, as it takes the machine by its key.
 
-This is an interim identity. The project's key model makes every machine's
-identity a key its own TPM makes, certified by the project's one
-certificate authority. Once that is built, the receiver asks a signer on
-the machine to sign for it and holds no key itself, and `atomos publish`
-checks the certificate and the machine's exact name in place of the pin.
-Until then the key is the vault's, readable by everyone the project's
-vault is open to -- and a class of devices, which share one image and one
-name, gets no receiver at all, since its devices would share the key.
+The key is the vault's, readable by everyone the project's vault is open
+to -- and a class of devices, which share one image and one name, gets no
+receiver at all, since its devices would share the key.
 
 The receiver answers only on the networks the machine's
-`updates.reachable_from` names. Left out, those are the networks the
-project runs that the machine is on, but a network the internet reaches
-into and a network for guests -- for now, one whose DHCP pool hands an
-address to any device: never a network somebody else runs, such as a
-provider's or a cafe's. A machine that this leaves on no network runs no
-receiver, and `atomos publish` refuses it before it asks anything.
+`updates.reachable_from` names. It is a choice the machine's file writes,
+and `atomos validate` recommends the networks the project runs that the
+machine is on, but a network the internet reaches into, a network for
+guests -- for now, one whose DHCP pool hands an address to any device --
+and one whose clients are kept apart where the machine has no address of
+its own: never a network somebody else runs, such as a provider's or a
+cafe's. Written empty, it leaves the machine on no network for its
+receiver: the machine runs none, takes its versions by its installer stick
+alone, and the warning `updates-by-stick-alone` holds its build until it is
+acknowledged with why. `atomos publish` refuses such a machine before it
+asks anything.
 
 So a reboot never changes the identity, and no key is ever trusted because
 it came first. The key needs a vault that opens at boot: an installation's
@@ -262,47 +576,6 @@ is a second, separate choice that erases its disks, made only by the
 machine's name typed out at its console
 ([how a machine is installed](how-a-machine-is-installed.md#the-installer-medium)).
 
-## Trying the new version
-
-The boot entry's filename carries a counter of tries, as the UAPI Group's
-Boot Loader Specification describes for automatic boot assessment: an entry
-named `+3-0` has three tries left. On each start, systemd-boot picks the newest
-entry with tries left and counts one off before it starts it.
-
-The new version is good when it reaches `boot-complete.target` with no unit
-failed. `systemd-bless-boot` then takes the counter off the entry's name, and
-the version stays. A start that does not get there is retried:
-
-- `atomos-init` cannot start the system, and restarts the machine after a
-  minute.
-- The kernel panics, and the machine restarts after ten seconds.
-- A unit that would stop the machine, such as the one that opens the vault,
-  restarts it instead while the version is on trial.
-- No good mark comes within 15 minutes of the vault opening, and a timer
-  restarts the machine.
-
-When the tries are used up, systemd-boot starts the previous version, which
-never stopped being there. The machine does not write the failed version
-again.
-
-atomos Setup, the installer every image carries, is a second entry of the
-same file: systemd-boot counts a start of Setup as a try of the version, as
-it counts any start of the file. Setup never reaches `boot-complete.target`,
-so it would spend the version's tries without the version ever having run.
-`atomos-init` therefore gives the try back as Setup starts, before anything
-else runs: it renames the file to the count it had before that start. A
-person who opens Setup from the boot menu while a version is on trial takes
-none of its tries.
-
-{{#diagram setup-gives-back-its-try}}
-
-The try is worked out from the name alone, as nothing else records the
-name before the start. One name is shared by two states: `+0-3` is both a
-new version's last try and the previous version, out of its own single try,
-started twice more. atomos reads it as the last try. The previous version
-then gets one try back; no version ever gets more tries than it had, or
-one.
-
 ## What this protects, and what it does not
 
 - **A slow but healthy start is kept**; a start that hangs past 15 minutes is
@@ -314,8 +587,18 @@ one.
   Setup start that fails before that stops, says why, and says that the try
   stays counted, naming the file: the version on trial then has one try
   fewer.
-- **Good means no unit failed**, not that the machine does its job. A health
-  check derived from the services the configuration names is planned.
+- **Good means no unit failed** today, not that the machine does its job.
+  The check of what the machine serves is planned.
+- **Unsaved work can be lost at the deadline.** The machine asks every
+  program to save and close, and a program that does not save loses what
+  was not saved.
+- **A site with one router is without it while it restarts.** Only a router
+  pair takes that interruption away, and a pair is not built yet.
+- **An image project has no staging between its machines.** Every machine
+  takes a version as it comes, so a bad version is stopped by the
+  administrator, not by a canary. Nothing reads the catalogue of exploited
+  vulnerabilities for such a project each day: a new listing reaches it
+  through a newer signed release index or the administrator's next command.
 - **Two builds of the same inputs are the same version**: a version is the
   moment of the build's locked inputs, to the minute, in UTC.
 - **A version pinned at the boot loader is not updated**, and the claim that
@@ -335,11 +618,39 @@ one.
   administrator's key are judged by that clock. Just after a start, a push
   waits while the machine waits for its clock, five minutes at most.
 
+## What is built and what is not
+
+- **Built**: the two system slots; the hand-in by `atomos publish` to the
+  machine's receiver on the networks `updates.reachable_from` names, with
+  the writer's checks, the hops and the cluster's quorum; versions by the
+  installer stick alone where the file names no network; the trial, the
+  fallback and the try Setup gives back; the minimum version in the TPM.
+  Until the atomos Management Plane is built, a managed project's machines
+  take their versions in the same way. A machine restarts into a version as
+  soon as the writer has written it, whatever the version fixes.
+- **Not built**: the plane's answers, and a managed machine that listens
+  for nothing; the fetch and the write of the free
+  slot in the background as soon as a version is offered; the check once
+  more and the boot entry at activation, and the switch at the next
+  restart; the migrations at the first start, in their two phases; the
+  waits on a metered connection and on battery, and the write before a
+  restart whose deadline finds the free slot unwritten; the classes, the
+  restart frame and its warning, the notices and the deadline; the notice
+  of a machine held back from a security version; the working
+  hours and quiet moments; the check of what a machine serves and the
+  project's mark; the rehearsal in `atomos test`; the project's store and
+  the version from a file on the machine. All of them are decided, and this
+  page describes them as decided.
+
 ## Related
 
 - [Update the machine](../get-started/update-the-machine.md)
+- [Image projects and the atomos Management Plane](the-management-plane.md)
 - [Image-based and stateless](image-based-and-stateless.md)
 - [How a machine is installed](how-a-machine-is-installed.md)
+- [Router pairs](router-pairs.md)
+- [Planned operations and outages](planned-operations-and-outages.md)
+- [The vulnerability scan](the-vulnerability-scan.md)
 - [The velocity brake](the-velocity-brake.md)
 - [Trust and keys](trust-and-keys.md)
 - [Troubleshoot a boot](../guides/installing/troubleshoot-a-boot.md)

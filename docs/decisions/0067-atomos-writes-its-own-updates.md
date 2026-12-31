@@ -29,7 +29,10 @@ to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
 manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
 reader, the project's side verified first too); roadmap M9.105 (2026-12-30:
 every image's system sorted by one key, and the writer's new version asked
-to rank first)
+to rank first);
+[0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
+(2026-12-30: a version reaches the writer by its assignment, fetched, or by
+the stick; with a plane nothing is pushed and no receiver listens)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -424,6 +427,38 @@ to rank first)
 > signer's key to the machine's day itself, however the manifest it judges
 > was vouched for. Below, "read, its signatures checked" is in this
 > order.
+
+> **Amended 2026-12-30** ([decision
+> 0449](0449-the-update-path-machines-fetch-and-the-device-judges.md);
+> D-20261229-2152-3, D-20261229-2152-4, D-20261229-2358-4,
+> D-20261229-2350-5 item 3 as the coordinator amended it on 2026-12-30
+> 09:25, D-20261230-0028, D-20261230-0623-5): **on a machine of a project
+> with a management plane the push and its receiver end.** A version
+> reaches the writer by its assignment, which arrives on the register's
+> stream, or by the stick. Every machine, with a plane or without, fetches
+> a version at its offer -- from the site's relay, from the plane where
+> there is none, from the project's store without a plane -- and this
+> writer writes it into the free slot then, in the background; at its
+> activation the version is judged once more (the owner's withdrawal, the
+> manifest's expiry, the TPM floor) before its boot entry is placed, and
+> the next restart switches to it. From the offer on, the version before
+> the running one, which the free slot held, is no longer kept. The manual
+> path (REQ-UPDATE-168: an outage of the plane never
+> blocks a security update) is an assignment an administrator signs with
+> their own key and places where the machine already fetches (its relay)
+> or on the stick, never handed in through a listener (D-20261229-2152-3 as
+> amended at 23:58; D-20261230-0028: with a plane no machine listens for
+> updates). A machine without a plane takes a version by the four ways of
+> D-20261229-2358-4: from the store its project sets up, from the live
+> Setup, by an administrator's command on the machine from a file, or
+> handed from the administrator's project by the command line over the
+> network. The fourth goes over atomos's own mutual TLS to the machine's
+> receiver, where the project switches it on, never over SSH
+> (D-20261230-1813-11); the receiver of decision 0098 stands on such a
+> machine only where its project switches it on. `risk_quorum`
+> stays, valid in an administrator-signed assignment only (decision 0449
+> item 2). Below, where a version "is pushed into the same writer", this
+> is what changed; the writer, its checks and its order of writing stand.
 
 ## Context
 
