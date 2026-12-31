@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos admin` from the outside: the key it makes signs a project's Git
-//! commits once `--sign-commits` told the repository to, and the commit is
-//! verified against the administrators the project lists; a key expires,
-//! is said to before it does, and is renewed -- signed by the key before,
-//! the vault following it, and every file as it was where the renewal
-//! fails or is cut short; and the project's one recovery key -- printed by
-//! `atomos init` and typed back, made for a project that has none and replaced,
-//! admitting an administrator where none is left, every use said until it
-//! is confirmed.
+//! `atomos admin` from the outside: a key expires, is said to before it
+//! does, and is renewed -- signed by the key before, the vault following it,
+//! and every file as it was where the renewal fails or is cut short; and the
+//! project's one recovery key -- printed by `atomos init` and typed back, made
+//! for a project that has none and replaced, admitting an administrator where
+//! none is left, every use said until it is confirmed.
 
 #[expect(
     dead_code,
@@ -22,12 +19,14 @@ mod editing;
 mod machine_vault;
 #[path = "admin/reference.rs"]
 mod reference;
+#[path = "admin/seeded.rs"]
+mod seeded;
 
 use std::path::{Path, PathBuf};
 
 use atomos_secret::{Buffer, SecretBox};
 use atomos_vault::administrator::{
-    Administrator, Appointment, Commit, Day, PrivateKey, PublicKey, RecoveryKey,
+    Administrator, Appointment, Day, PrivateKey, PublicKey, RecoveryKey,
 };
 use atomos_vault::project::Vault;
 
@@ -178,32 +177,6 @@ fn admitted_in(at: &Path) -> Vec<Administrator> {
     atomos_config::schema::administrators::admitted("atomos.project.yaml", &read.administrators)
 }
 
-/// `git <arguments>` in `at`: whether it succeeded, and what it said. `git`
-/// is the machine's -- no image installs it -- started by the pinned
-/// environment's `env` in a namespace of the test's own, so that the
-/// `ssh-keygen` it signs with is the image's, Debian's, pinned and laid over
-/// the machine's own (decision 0077).
-fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let out = atomos_testkit::run::pinned("env")
-        .arg("git")
-        .args(arguments)
-        .current_dir(at)
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .env("SSH_ASKPASS", at.join("askpass"))
-        .env("SSH_ASKPASS_REQUIRE", "force")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .expect("unshare runs");
-    (
-        out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
-}
-
 #[test]
 fn one_key_is_made_for_tests_that_admit_their_administrator_all_at_once() {
     // The acceptance tests' shared key (M0.58, defect 2), in seconds rather
@@ -246,71 +219,9 @@ fn one_key_is_made_for_tests_that_admit_their_administrator_all_at_once() {
         })
         .collect();
     kept.sort();
-    assert_eq!(kept, ["id_atomos", "id_atomos.pub", "lock"]);
-}
-
-#[test]
-#[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
-fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
-    let at = Workspace::new("admin-git");
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
-         name: gw\n    instances: one\n",
-    )
-    .expect("a project");
-    atomos_testkit::repository::made(&at, &[]);
-    for arguments in [
-        &["config", "user.name", "Ada"][..],
-        &["config", "user.email", "ada@example.com"],
-    ] {
-        let (ok, said) = git(&at, arguments);
-        assert!(ok, "git {arguments:?}: {said}");
-    }
-    let (ok, said) = run(
-        &at,
-        &[
-            "admin",
-            "init",
-            "ada",
-            "--mail=ada@example.org",
-            "--sign-commits",
-        ],
-        &[PHRASE, PHRASE],
-    );
-    assert!(ok, "{said}");
-    atomos_testkit::executable::write(
-        at.join("askpass"),
-        format!("#!/bin/sh\necho '{PHRASE}'\n"),
-        0o700,
-    );
-    let (ok, said) = git(&at, &["config", "--get", "gpg.format"]);
-    assert_eq!((ok, said.trim()), (true, "ssh"));
-
-    let (ok, said) = git(&at, &["add", "atomos.project.yaml", "atomos.project.vault"]);
-    assert!(ok, "{said}");
-    let (ok, said) = git(&at, &["commit", "-q", "-m", "the first administrator"]);
-    assert!(ok, "{said}");
-    let (ok, object) = git(&at, &["cat-file", "commit", "HEAD"]);
-    assert!(ok, "{object}");
-    let commit = Commit::read(object.as_bytes()).expect("a commit");
-
-    // The list the project says, read as atomos reads it.
-    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
-    let read = atomos_config::project::read("atomos.project.yaml", &project).expect("it reads");
-    let listed: Vec<Administrator> = atomos_config::schema::administrators::admitted(
-        "atomos.project.yaml",
-        &read.administrators,
-    );
-    let public = std::fs::read_to_string(common::administrator_key(&at).with_extension("pub"))
-        .expect("the public key");
-    assert_eq!(listed[0].key, PublicKey::read(&public).expect("a key"));
     assert_eq!(
-        commit
-            .signer(&listed, Day::at(commit.committed()))
-            .expect("an administrator's")
-            .name,
-        "ada"
+        kept,
+        ["id_atomos", "id_atomos.pub", "id_atomos.seed", "lock"]
     );
 }
 
@@ -356,18 +267,9 @@ fn a_renewed_key_is_signed_by_the_one_before_and_the_vault_follows_it() {
     let at = project_with("renew", "");
     let (ok, said) = run(&at, &["admin", "list"], &[]);
     assert!(ok && said.contains("Nobody"), "{said}");
-    // A repository of the test's own, told to sign with ada's key: Git is
-    // not asked, its configuration is a file.
-    std::fs::create_dir(at.join(".git")).expect("a repository");
     let (ok, said) = run(
         &at,
-        &[
-            "admin",
-            "init",
-            "ada",
-            "--mail=ada@example.org",
-            "--sign-commits",
-        ],
+        &["admin", "init", "ada", "--mail=ada@example.org"],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
@@ -386,12 +288,7 @@ fn a_renewed_key_is_signed_by_the_one_before_and_the_vault_follows_it() {
     let before = opened(&ada);
     let old_text = std::fs::read_to_string(&ada).expect("the key");
     let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
-    assert!(
-        ok && said.contains("Key renewed") && said.contains("Git signs with it"),
-        "{said}"
-    );
-    let git = std::fs::read_to_string(at.join(".git/config")).expect("the configuration");
-    assert_eq!(git.matches("signingKey = ").count(), 1, "{git}");
+    assert!(ok && said.contains("Key renewed"), "{said}");
     let after = opened(&ada);
     assert_ne!(
         after.public().expect("public"),
@@ -756,7 +653,9 @@ fn a_renewal_changed_after_it_was_signed_is_refused_where_the_project_is_read() 
         !ok && said.contains("administrators.expires") && said.contains("a year at most"),
         "{said}"
     );
-    // Eve's key put in as ada's next, with a renewal eve signed herself.
+    // Eve's key put in as ada's next -- vouching for the keys of ada's seed
+    // too, as whoever holds a key can (decision 0452) -- with a renewal eve
+    // signed herself.
     let eve = PrivateKey::generate().expect("a key");
     let ada = admitted_in_text(&project);
     let forged_entry = Administrator {
@@ -766,6 +665,26 @@ fn a_renewal_changed_after_it_was_signed_is_refused_where_the_project_is_read() 
     let forged = project.replace(
         &ada.key.to_string(),
         &eve.public().expect("public").to_string(),
+    );
+    let read = atomos_config::project::read("atomos.project.yaml", &project).expect("it reads");
+    let seeded = atomos_config::schema::administrators::seeded(
+        "atomos.project.yaml",
+        &read.administrators[0],
+    )
+    .expect("they read")
+    .expect("the keys of ada's seed");
+    let proof_by_eve = forged_entry
+        .seeded_by(&eve, &seeded)
+        .expect("signed")
+        .to_string();
+    let proof_at = forged.find("    proof: |\n").expect("a proof") + "    proof: |\n".len();
+    let end = "-----END SSH SIGNATURE-----\n";
+    let proof_end = forged[proof_at..].find(end).expect("its end") + proof_at + end.len();
+    let forged = format!(
+        "{}{}\n{}",
+        &forged[..proof_at],
+        indented(&proof_by_eve, 6),
+        &forged[proof_end..]
     );
     let renewal_by_eve = forged_entry.renewed_with(&eve).expect("signed").to_string();
     let start = forged.find("    renewed:").expect("renewed");
@@ -793,64 +712,20 @@ fn admitted_in_text(project: &str) -> Administrator {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
-fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
-    let at = project_with("renew-git", "");
-    atomos_testkit::repository::made(&at, &[]);
-    for arguments in [
-        &["config", "user.name", "Ada"][..],
-        &["config", "user.email", "ada@example.com"],
-    ] {
-        let (ok, said) = git(&at, arguments);
-        assert!(ok, "git {arguments:?}: {said}");
-    }
+#[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
+fn ssh_keygen_verifies_a_renewal_for_its_own_namespace_and_no_other() {
+    let at = project_with("renew-ssh-keygen", "");
     let (ok, said) = run(
         &at,
-        &[
-            "admin",
-            "init",
-            "ada",
-            "--mail=ada@example.org",
-            "--sign-commits",
-        ],
+        &["admin", "init", "ada", "--mail=ada@example.org"],
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    atomos_testkit::executable::write(
-        at.join("askpass"),
-        format!("#!/bin/sh\necho '{PHRASE}'\n"),
-        0o700,
-    );
-    let commit = |message: &str| {
-        let (ok, said) = git(&at, &["add", "atomos.project.yaml", "atomos.project.vault"]);
-        assert!(ok, "{said}");
-        let (ok, said) = git(&at, &["commit", "-q", "-m", message]);
-        assert!(ok, "{said}");
-        let (ok, object) = git(&at, &["cat-file", "commit", "HEAD"]);
-        assert!(ok, "{object}");
-        Commit::read(object.as_bytes()).expect("a commit")
-    };
-    let first = commit("the first administrator");
     let before = admitted_in(&at);
-
     let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
-    assert!(ok && said.contains("Git signs with it"), "{said}");
-    let second = commit("ada's key renewed");
+    assert!(ok, "{said}");
     let after = admitted_in(&at);
     assert_ne!(before[0].key, after[0].key);
-
-    // Each commit signed by the key the list of its day names, and the first
-    // no administrator's of the list after: what it signed before stays
-    // valid where it is judged by its own list.
-    assert_eq!(second.signer(&after, today()).expect("ada's").name, "ada");
-    assert_eq!(
-        first
-            .signer(&before, Day::at(first.committed()))
-            .expect("ada's")
-            .name,
-        "ada"
-    );
-    assert!(first.signer(&after, today()).is_err());
 
     // The renewal in the file, verified by the pinned ssh-keygen for its own
     // namespace and for no other.

@@ -137,6 +137,7 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::FormatDigest,
             Purpose::Identifiers,
             Purpose::PasswordDerivation,
+            Purpose::Passphrases,
             Purpose::Mac,
             Purpose::Randomness,
             Purpose::LinkKeyAgreement,

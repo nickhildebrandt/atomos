@@ -94,6 +94,7 @@
 pub mod change;
 
 use atomos_brake::kept::NAME;
+use atomos_cryptography::identity::{Component, Public as Seeded};
 use atomos_vault::administrator::rights::{Grant, Grants, Refused, Right, Scope};
 use atomos_vault::administrator::{self, Appointment, Day, GRACE, PublicKey, Signature};
 use atomos_yaml::Spanned;
@@ -109,6 +110,18 @@ use crate::warnings::{self, Warning};
 /// reads the project says so (Q-389): a month, in which the person renews
 /// it at leisure.
 pub const REMINDED: i64 = 30;
+
+/// What an entry without the keys its seed makes is: the three are
+/// written together by `atomos admin init` with the entry's key's proof
+/// that they are its holder's, and read by the administrator who admits
+/// the person into the register's grant (decision 0452).
+const SEEDED_ABSENT: &str = "none, for an entry the register's grant does not need them for: \
+    written together with `proof` by `atomos admin init`, never by hand";
+
+/// What an entry without the proof of the keys its seed makes is: the
+/// proof is written with them, and only with them.
+const PROOF_ABSENT: &str = "none, where the entry names no keys of a seed: written with them by `atomos admin init`, \
+     never by hand";
 
 /// One administrator, as the project file lists them.
 #[derive(Debug, Clone, Deserialize)]
@@ -128,6 +141,22 @@ pub struct Administrator {
     pub created: Spanned<String>,
     /// The day it expires: it signs until the day before.
     pub expires: Spanned<String>,
+    /// The composite signing key their seed makes (decision 0452): its
+    /// `SubjectPublicKeyInfo` in base64.
+    #[serde(default)]
+    pub signing: Option<Spanned<String>>,
+    /// The HPKE recipient key their seed makes, in base64.
+    #[serde(default)]
+    pub recipient: Option<Spanned<String>>,
+    /// The SSH login key their seed makes, as OpenSSH writes it:
+    /// `ssh-ed25519 <base64>`.
+    #[serde(default)]
+    pub login: Option<Spanned<String>>,
+    /// The entry's key vouching for the three (decision 0452): its
+    /// signature over the entry and them, armoured as `ssh-keygen -Y sign
+    /// -n atomos-administrator-seeded` writes it.
+    #[serde(default)]
+    pub proof: Option<Spanned<String>>,
     /// The rights of the fixed catalogue they hold, each where it is held
     /// (decision 0096): granted by their admission, and none before it.
     #[serde(default)]
@@ -145,7 +174,7 @@ pub struct Administrator {
 
 impl Described for Administrator {
     const BLOCK: &'static Block = {
-        let (name, mail, external, key, created, expires, rights, admitted, renewed) =
+        let (name, mail, external, key, created, expires, seeded, rights, admitted, renewed) =
             match None::<&Self> {
                 Some(Self {
                     name,
@@ -154,6 +183,10 @@ impl Described for Administrator {
                     key,
                     created,
                     expires,
+                    signing,
+                    recipient,
+                    login,
+                    proof,
                     rights,
                     admitted,
                     renewed,
@@ -164,12 +197,19 @@ impl Described for Administrator {
                     Some(key),
                     Some(created),
                     Some(expires),
+                    Some((signing, recipient, login, proof)),
                     Some(rights),
                     Some(admitted),
                     Some(renewed),
                 ),
-                None => (None, None, None, None, None, None, None, None, None),
+                None => (None, None, None, None, None, None, None, None, None, None),
             };
+        let (signing, recipient, login, proof) = match seeded {
+            Some((signing, recipient, login, proof)) => {
+                (Some(signing), Some(recipient), Some(login), Some(proof))
+            }
+            None => (None, None, None, None),
+        };
         &Block {
             name: "Administrator",
             help: "One administrator, as the project file lists them.",
@@ -231,6 +271,38 @@ impl Described for Administrator {
                         "written by atomos's admin commands and signed; never by hand",
                     ),
                     "The day it expires: it signs until the day before.",
+                ),
+                Field::of(
+                    signing,
+                    "signing",
+                    Kind::Record,
+                    Absence::Nothing(SEEDED_ABSENT),
+                    "The composite signing key their seed makes (decision 0452): its \
+                        `SubjectPublicKeyInfo` in base64.",
+                ),
+                Field::of(
+                    recipient,
+                    "recipient",
+                    Kind::Record,
+                    Absence::Nothing(SEEDED_ABSENT),
+                    "The HPKE recipient key their seed makes, in base64.",
+                ),
+                Field::of(
+                    login,
+                    "login",
+                    Kind::Record,
+                    Absence::Nothing(SEEDED_ABSENT),
+                    "The SSH login key their seed makes, as OpenSSH writes it: `ssh-ed25519 \
+                        <base64>`.",
+                ),
+                Field::of(
+                    proof,
+                    "proof",
+                    Kind::Record,
+                    Absence::Nothing(PROOF_ABSENT),
+                    "The entry's key vouching for the three (decision 0452): its signature over \
+                        the entry and them, armoured as `ssh-keygen -Y sign -n \
+                        atomos-administrator-seeded` writes it.",
                 ),
                 Field::of(
                     rights,
@@ -511,6 +583,85 @@ pub fn read(path: &str, entry: &Administrator) -> Result<administrator::Administ
         (&entry.key, &entry.created, &entry.expires),
         "administrators",
     )
+}
+
+/// The public halves of the keys `entry`'s seed makes (decision 0452),
+/// where it names them: `signing`, `recipient` and `login`, the three
+/// together with `proof`, the entry's key vouching for them -- so that
+/// nobody who writes the file puts other keys in their place.
+///
+/// # Errors
+///
+/// [`Error`] at the first of the four that is not what it is, or where
+/// one is written without the others.
+pub fn seeded(path: &str, entry: &Administrator) -> Result<Option<Seeded>, Error> {
+    const WRITTEN: &str = "write the four as `atomos admin init` wrote them, or run it again";
+    let fields = [
+        ("signing", entry.signing.as_ref()),
+        ("recipient", entry.recipient.as_ref()),
+        ("login", entry.login.as_ref()),
+        ("proof", entry.proof.as_ref()),
+    ];
+    let [Some(signing), Some(recipient), Some(login), Some(proof)] = fields.map(|(_, field)| field)
+    else {
+        return match fields
+            .iter()
+            .find_map(|(name, field)| field.map(|field| (name, field)))
+        {
+            None => Ok(None),
+            Some((name, field)) => Err(invalid(
+                path,
+                at(field),
+                &format!("administrators.{name}"),
+                (
+                    "one of the keys a seed makes, or their proof, without the others",
+                    "`signing`, `recipient`, `login` and `proof` together, or none of them",
+                ),
+                format!("{}'s entry", entry.name.value),
+                WRITTEN,
+            )),
+        };
+    };
+    let seeded = match Seeded::read([&signing.value, &recipient.value, &login.value]) {
+        Ok(seeded) => seeded,
+        Err(which) => {
+            let (name, field, what) = match which {
+                Component::Signing => ("signing", signing, "composite signing key"),
+                Component::Recipient => ("recipient", recipient, "HPKE recipient key"),
+                Component::Login => ("login", login, "SSH login key"),
+            };
+            return Err(invalid(
+                path,
+                at(field),
+                &format!("administrators.{name}"),
+                (
+                    "not the key its name says",
+                    "the key as `atomos admin init` wrote it, on one line",
+                ),
+                format!("{}'s {what}", entry.name.value),
+                WRITTEN,
+            ));
+        }
+    };
+    let record = read(path, entry)?;
+    Signature::read(&proof.value)
+        .and_then(|signature| record.is_seeding(&signature, &seeded))
+        .map_err(|error| {
+            invalid(
+                path,
+                at(proof),
+                "administrators.proof",
+                (
+                    "not the entry's key vouching for the keys beside it",
+                    "the proof `atomos admin init` wrote with them",
+                ),
+                atomos_error::said(&error),
+                "the keys of a seed are written by its holder with `atomos admin init`, whose \
+                 key vouches for them; keys written by anyone else are not theirs: remove the \
+                 four, and let the holder run it again",
+            )
+        })?;
+    Ok(Some(seeded))
 }
 
 /// The keys `entry` held before the one it names, oldest first, as atomos's
@@ -817,6 +968,7 @@ pub fn validate(
         }
         let appointment = appointment(path, entry, places)?;
         granted(path, entry)?;
+        seeded(path, entry)?;
         read_entries.push(Entry {
             current: read(path, entry)?,
             before: renewed(path, entry)?,
@@ -1386,7 +1538,7 @@ mod tests {
     use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::{self, Appointment, PrivateKey};
 
-    use super::{Places, admitted, reminders, renewed, validate};
+    use super::{Places, Seeded, admitted, reminders, renewed, seeded, validate};
     use crate::project::{Project, read};
 
     /// The project's places in [`project`]: its one machine and its site.
@@ -1564,6 +1716,109 @@ mod tests {
         assert_eq!(
             admitted("atomos.project.yaml", &read.administrators).len(),
             1
+        );
+    }
+
+    /// The keys of a new seed.
+    fn seeded_anew() -> Seeded {
+        atomos_vault::administrator::seed::Seed::generate()
+            .expect("a seed")
+            .identity()
+            .and_then(|identity| identity.public())
+            .expect("its keys")
+    }
+
+    /// The lines of `seeded` in an entry, with `proof`.
+    fn seeded_lines(seeded: &Seeded, proof: &str) -> String {
+        let [signing, recipient, login] = seeded.written();
+        format!(
+            "    signing: {signing}\n    recipient: {recipient}\n    login: {login}\n    proof: \
+             |\n{}\n",
+            indented(proof, 6)
+        )
+    }
+
+    /// Verifies: REQ-VAULT-207, decision 0452. Technique: partition. Oracle:
+    /// specification -- an entry names the keys of its seed three together
+    /// with its key's proof, or none: read back as the keys written; one
+    /// alone, one that is no key of its kind, a proof missing, by another
+    /// key or over other keys -- a login swapped after the proof was made --
+    /// refused at its field.
+    #[test]
+    fn the_keys_of_a_seed_are_named_together_with_the_entry_s_proof_or_none() {
+        let nick = Person::new("nick");
+        let public = seeded_anew();
+        let [signing, recipient, login] = public.written();
+        let record = nick.record(YEAR.0, YEAR.1);
+        let proof = record
+            .seeded_by(&nick.key, &public)
+            .expect("vouched")
+            .to_string();
+        let lines = seeded_lines(&public, &proof);
+        let entry = |lines: &str| format!("{}{lines}", nick.entry(None, YEAR));
+        let read = project(&[entry(&lines)]).expect("it reads");
+        assert_eq!(
+            seeded("atomos.project.yaml", &read.administrators[0]).expect("they read"),
+            Some(public.clone())
+        );
+        let read = project(&[entry("")]).expect("it reads");
+        assert_eq!(
+            seeded("atomos.project.yaml", &read.administrators[0]).expect("none"),
+            None
+        );
+        let said = refused(&[entry(&format!("    login: {login}\n"))]);
+        assert!(
+            said.contains("administrators.login") && said.contains("without the others"),
+            "{said}"
+        );
+        let unproven = lines[..lines.find("    proof:").expect("a proof")].to_owned();
+        let said = refused(&[entry(&unproven)]);
+        assert!(
+            said.contains("administrators.signing") && said.contains("without the others"),
+            "{said}"
+        );
+        // Each key that is no key of its kind, refused at its own field.
+        for (field, written) in [
+            ("signing", lines.replace(&signing, &recipient)),
+            ("recipient", lines.replace(&recipient, &signing)),
+            ("login", lines.replace(&login, &format!("{login}="))),
+        ] {
+            let said = refused(&[entry(&written)]);
+            assert!(
+                said.contains(&format!("administrators.{field}"))
+                    && said.contains("not the key its name says"),
+                "{field}: {said}"
+            );
+        }
+
+        // Another seed's login in place of the one the proof is over: the
+        // swap between `admin init` and `admin add`.
+        let [_, _, other_login] = seeded_anew().written();
+        let said = refused(&[entry(&lines.replace(&login, &other_login))]);
+        assert!(
+            said.contains("administrators.proof")
+                && said.contains("not the entry's key vouching for the keys beside it"),
+            "{said}"
+        );
+        // The swap with a proof of its own, by a key not the entry's.
+        let swapped = Seeded::read([&signing, &recipient, &other_login]).expect("keys");
+        assert!(
+            record
+                .seeded_by(&Person::new("mallory").key, &swapped)
+                .is_err(),
+            "only the entry's key vouches"
+        );
+        let forged = atomos_vault::administrator::Signature::made(
+            &Person::new("mallory").key,
+            atomos_vault::administrator::SEEDED,
+            &record.seeding(&swapped),
+        )
+        .expect("signed")
+        .to_string();
+        let said = refused(&[entry(&seeded_lines(&swapped, &forged))]);
+        assert!(
+            said.contains("administrators.proof") && said.contains("which no administrator"),
+            "{said}"
         );
     }
 
