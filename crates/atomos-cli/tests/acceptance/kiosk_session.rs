@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 //! A kiosk of one program in the atomos Desktop's compositor (M22.15; the
 //! owner, 2026-12-22): the minimal image -- the compositor alone of the
 //! desktop, the program and what both run on -- booted from its disk with a
@@ -301,6 +306,8 @@ pub(crate) fn the_program_fills_the_screen(kiosk: &OneProgram, what: &str) {
             picture.pixels[(height / 2) * width + width / 2],
         ];
         if corners.into_iter().all(near) && picture.share_of(BACKGROUND, SLACK) >= FILLED {
+            // What lowers the slack: the channels the screen showed.
+            println!("{what}: the corners {corners:?}, the background {BACKGROUND:?}");
             return;
         }
         assert!(

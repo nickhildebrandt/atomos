@@ -592,7 +592,7 @@ fn a_desktop_machine_s_services_keep_their_last_words_under_their_unit() {
     let _machines = qemu::declared(Machines::of(
         1,
         crate::acceptance::desktop::MEMORY,
-        machine::Display::Vga,
+        machine::Display::OF_A_MACHINE,
     ));
     let at = workspace();
     let DesktopMachine {

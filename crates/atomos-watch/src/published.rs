@@ -476,7 +476,11 @@ pub fn read_items(text: &str) -> Result<Table<11>, Unreadable> {
         }
         .word(),
     ];
-    let urgencies = [Urgency::Routine.word(), Urgency::Urgent.word()];
+    let urgencies = [
+        Urgency::Routine.word(),
+        Urgency::Prompt.word(),
+        Urgency::Urgent.word(),
+    ];
     for (line, row) in &table.rows {
         let wrong = |what| Unreadable::Value { line: *line, what };
         let [
@@ -836,6 +840,10 @@ mod tests {
                 "{from} -> {to}"
             );
         }
+        // A prompt item, a pinned host package's (`super::debian`), is read
+        // as every urgency is.
+        let prompt = written.replacen("\troutine\topen\t", "\tprompt\topen\t", 1);
+        assert!(prompt != written && read_items(&prompt).is_ok());
         let mut blank = every.clone();
         blank[0].key.directory = " \t ".to_owned();
         assert!(items(&Items::of(&blank), &stamp).is_err());

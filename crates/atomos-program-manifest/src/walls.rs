@@ -575,19 +575,36 @@ pub const A_BROWSER_BEARS: &[Borne] = &[
 /// whatever unit it runs in. Declared program by program, each one
 /// measured to start EGL where its unit refuses the call, and no other:
 /// the call is Mesa's, but the record names the program, never the library.
-pub const AN_EGL_PROGRAM_BEARS: &[Borne] = &[Borne {
-    program: "/usr/bin/zenity",
-    enforcer: "seccomp",
-    wall: "errno",
-    call: "mincore",
-    because: "GTK 4 draws its window with Mesa's EGL (gsk_renderer_render), and EGL asks \
+pub const AN_EGL_PROGRAM_BEARS: &[Borne] = &[
+    Borne {
+        program: "/usr/bin/zenity",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "mincore",
+        because: "GTK 4 draws its window with Mesa's EGL (gsk_renderer_render), and EGL asks \
               mincore whether the display it detects may be read (_eglPointerIsDereferenceable, \
               src/egl/main/eglglobals.c:156 of Mesa 25.0.7), taking a failure for no; the \
               filter refuses it with an error, and zenity draws all the same -- in any unit \
               that starts it, the kiosk's program among them. Measured by strace -k of zenity \
               4.1.90 with the kiosk's GALLIUM_DRIVER=softpipe under weston: mincore(NULL, \
               4096) once a window, which unrefused fails with ENOMEM, the same no",
-}];
+    },
+    Borne {
+        program: "/usr/lib/atomos/atomos-shell",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "mincore",
+        because: "GTK 4 draws each part of the shell with Mesa's EGL where the machine has a \
+                  render node (gsk_renderer_render), and EGL asks mincore whether the display \
+                  it detects may be read (_eglPointerIsDereferenceable, \
+                  src/egl/main/eglglobals.c), taking a failure for no; the filter refuses it \
+                  with an error, and the part draws all the same -- in any unit that starts \
+                  it, the panel's and the overview's among them. Measured on the desktop's \
+                  QEMU machine drawn with virgl (virtio-vga-gl, 2027-01-01): once a part as it \
+                  starts; the machines of QEMU's standard VGA, with no render node, recorded \
+                  none",
+    },
+];
 
 /// glibc's name service asks the name service cache daemon first, over an
 /// `AF_UNIX` socket (`__nscd_open_socket`, `__nscd_get_mapping`), at every

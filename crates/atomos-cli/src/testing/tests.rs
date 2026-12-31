@@ -237,7 +237,7 @@ fn a_machine_tested_alone_depends_on_the_world_on_each_network_it_is_wired_to() 
 /// again for each disturbance, once more where it is broken.
 #[test]
 fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
-    use atomos_qemu::reservation::{OWN, OWN_SHOWN};
+    use atomos_qemu::reservation::{OWN, OWN_DRAWN};
 
     use crate::command_line::arguments::LeftOut;
 
@@ -260,7 +260,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
     let need = super::needed(&alone, beside, &asked).expect("its networks read");
     assert_eq!(
         need.memory,
-        mebibytes(2048 + desk.carried.memory.get() + 2 * (OWN + OWN_SHOWN))
+        mebibytes(2048 + desk.carried.memory.get() + 2 * (OWN + OWN_DRAWN))
     );
     assert_eq!(
         need.processors,
@@ -283,7 +283,7 @@ fn a_test_needs_its_image_the_machines_beside_it_and_the_prober_at_once() {
                 + desk.carried.memory.get()
                 + super::PROBER_MEMORY.get()
                 + 3 * OWN
-                + 2 * OWN_SHOWN
+                + 2 * OWN_DRAWN
         )
     );
     assert_eq!(
@@ -540,6 +540,7 @@ fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone
         prober: None,
         keys: super::Beside::default(),
         enrolled: &own,
+        render_node: None,
         memory: None,
         capture: false,
         neighbours: &neighbours,
@@ -2717,6 +2718,7 @@ fn the_machine_under_test_is_the_hub_its_neighbour_s_world_names() {
         prober: None,
         keys: super::Beside::default(),
         enrolled: &own,
+        render_node: None,
         memory: None,
         capture: false,
         neighbours: &neighbours,

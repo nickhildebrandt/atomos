@@ -615,3 +615,93 @@ fn an_app_again_and_again(
         std::thread::sleep(Duration::from_secs(1));
     });
 }
+
+/// A process's mappings summed per file by `mawk` over its `smaps` -- an
+/// anonymous mapping under `[anonymous]` --, each a row of its proportional
+/// set size, resident set size, pages shared with another process clean and
+/// dirty and pages its own clean and dirty, in KiB, and the file's name.
+const BY_FILE: &str = r#"/^[0-9a-f]+-[0-9a-f]+ / {
+  name = "[anonymous]"; if (NF >= 6) { name = $6; for (i = 7; i <= NF; i++) name = name " " $i }
+  next }
+/^Rss:/ { rss[name] += $2 }
+/^Pss:/ { pss[name] += $2 }
+/^Shared_Clean:/ { sc[name] += $2 }
+/^Shared_Dirty:/ { sd[name] += $2 }
+/^Private_Clean:/ { pc[name] += $2 }
+/^Private_Dirty:/ { pd[name] += $2 }
+END { for (n in rss) printf "%d %d %d %d %d %d %s\n", pss[n], rss[n], sc[n], sd[n], pc[n], pd[n], n }"#;
+
+/// The rows of [`BY_FILE`] of 256 KiB or more proportionally, each said,
+/// and the rest summed on one row.
+const LARGEST: &str = r#"$1 >= 256 { print "  " $0; next }
+{ p += $1; r += $2; c += $3; d += $4; q += $5; e += $6; n++ }
+END { printf "  %d %d %d %d %d %d (the other %d files and mappings)\n", p, r, c, d, q, e, n }"#;
+
+/// Every process of the machine that maps a library of the drawing --
+/// Mesa's Gallium, LLVM, Mesa's EGL, OpenGL ES and its dispatch, GBM,
+/// libdrm, Vulkan, virglrenderer's, GTK's own and libepoxy -- or a node of
+/// the graphics device, a row `mapper <pid> <name> <file>` each, and each
+/// such file's size on disk.
+const MAPPERS: &str = r#"for p in /proc/[0-9]*; do
+  name=$(cat $p/comm 2>/dev/null) || continue
+  grep -oE '/[^ ]*(libgallium|libLLVM|libEGL|libGLES|libglapi|libgbm|libdrm|libvulkan|libvirgl|libgtk-4|libepoxy)[^ ]*$|/dev/dri/[a-zA-Z0-9]+' $p/maps 2>/dev/null \
+    | sort -u | sed "s|^|mapper ${p#/proc/} $name |"
+done
+for f in $(cat /proc/[0-9]*/maps 2>/dev/null | grep -oE '/[^ ]*(libgallium|libLLVM|libEGL|libGLES|libglapi|libgbm|libdrm|libvulkan|libgtk-4|libepoxy)[^ ]*$' | sort -u); do
+  echo "file $(stat -L -c %s $f) bytes $f"
+done"#;
+
+/// The shell's parts' memory taken apart by file, once (measurement 0566,
+/// the coordinator's note of 2026-12-30 21:45), in the person's second
+/// login with no app, as the memory budgets read it: the session's figures
+/// as [`super::memory_budgets::the_session_s_memory`] writes them, and then
+/// each part's and the compositor's mappings by file ([`BY_FILE`]), with
+/// what each process draws with ([`drawn_with`]) and every process that
+/// maps a library of the drawing ([`MAPPERS`]) -- each under a line that
+/// starts [`READ`].
+pub(crate) fn the_shell_s_parts_by_file_measured(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    super::desktop::until_logged_in(machine, port, key);
+    super::desktop::every_app_stopped(machine, port, key);
+    super::desktop_apps::no_app_runs(port, key, "an app runs before the parts are read");
+    let budgets = super::memory_budgets::budgets();
+    super::memory_budgets::the_session_s_memory(
+        (&budgets, super::memory_budgets::Figures::Written),
+        &|script: &str, what: &str| as_ada(port, key, script, what),
+        &|script: &str| as_root(port, root, script),
+        &|when: &str| super::desktop_memory::readout(port, root, when),
+    );
+    let parts: Vec<String> = atomos_programs::SHELL_PARTS
+        .iter()
+        .map(|part| atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
+        .collect();
+    let uid = as_root(port, root, "id -u ada").trim().to_owned();
+    let mut script = String::new();
+    for (name, pid) in measured_processes(&parts, &uid)
+        .iter()
+        .take(parts.len() + 1)
+    {
+        let _ = write!(
+            script,
+            "{}pid={pid}; if [ -n \"$pid\" ] && [ -d /proc/$pid ]; then \
+             echo \"{name} pid $pid by file: pss rss shared-clean shared-dirty \
+             private-clean private-dirty (KiB), file\"; \
+             grep -E '^(Rss|Pss|Shared_Clean|Shared_Dirty|Private_Clean|Private_Dirty):' \
+               /proc/$pid/smaps_rollup | tr -s ' ' | sed 's/^/  all /'; \
+             mawk '{BY_FILE}' /proc/$pid/smaps | sort -rn | mawk '{LARGEST}'; \
+             else echo \"{name} not running\"; fi; ",
+            drawn_with(name, pid)
+        );
+    }
+    println!(
+        "{READ} by file, the session idle with no app\n{}",
+        as_root(port, root, &script)
+    );
+    println!(
+        "{READ} the drawing's libraries, by process\n{}",
+        as_root(port, root, MAPPERS)
+    );
+}

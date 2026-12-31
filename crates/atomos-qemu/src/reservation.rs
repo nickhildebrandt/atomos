@@ -82,14 +82,24 @@ pub const OWN: u64 = 64;
 /// sixteen (measurement 0436).
 pub const OWN_SHOWN: u64 = 32;
 
+/// What QEMU holds beside [`OWN`] for a machine whose screen draws in 3D,
+/// in mebibytes: virglrenderer's context, llvmpipe's buffers on vgem's
+/// node and `egl-headless`'s read-back pictures -- the most of eight
+/// desktops' QEMUs, idle beside one another, 3,969,760 KiB for 3 GiB
+/// given (vgemroute, 2026-12-24, `side-samples.txt`), less the memory
+/// given and [`OWN`], rounded up to a whole sixteen.
+pub const OWN_DRAWN: u64 = 752;
+
 /// What a machine given `memory` mebibytes, showing on `display`, is
 /// reserved at: all of it -- its kernel touches every page as it starts --
-/// and what its QEMU and its TPM hold of their own ([`OWN`], [`OWN_SHOWN`]).
+/// and what its QEMU and its TPM hold of their own ([`OWN`], [`OWN_SHOWN`],
+/// [`OWN_DRAWN`]).
 #[must_use]
 pub fn needed(memory: NonZeroU64, display: Display) -> u64 {
     let shown = match display {
         Display::None => 0,
-        Display::Vga | Display::VirtioVga => OWN_SHOWN,
+        Display::VirtioVga => OWN_SHOWN,
+        Display::VirtioVgaGl => OWN_DRAWN,
     };
     memory.get().saturating_add(OWN).saturating_add(shown)
 }
@@ -375,12 +385,18 @@ mod tests {
         use crate::machine::{Display, mebibytes};
         let plane = mebibytes(16_384);
         assert_eq!(super::needed(plane, Display::None), 16_384 + super::OWN);
-        for shown in [Display::Vga, Display::VirtioVga] {
-            assert_eq!(
-                super::needed(mebibytes(1536), shown),
-                1536 + super::OWN + super::OWN_SHOWN
-            );
-        }
+        assert_eq!(
+            super::needed(mebibytes(1536), Display::VirtioVga),
+            1536 + super::OWN + super::OWN_SHOWN
+        );
+        assert_eq!(
+            super::needed(mebibytes(3072), Display::VirtioVgaGl),
+            3072 + super::OWN + super::OWN_DRAWN
+        );
+        // The measured most beside the memory given fits what is reserved.
+        assert!(
+            3_969_760_u64.div_ceil(1024) <= super::needed(mebibytes(3072), Display::VirtioVgaGl)
+        );
         assert_eq!(
             super::needed(std::num::NonZeroU64::MAX, Display::VirtioVga),
             u64::MAX,

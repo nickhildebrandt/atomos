@@ -15,7 +15,11 @@
 //! so that one reader holds the form and the driver's pipeline its stages.
 //!
 //! A row is six fields, tab-separated: its kind, its name, its version or
-//! `-`, the stages that need it -- stage names, `all`, `compile` for every
+//! `-` -- a cargo program's and a script's program's always pinned, a
+//! Debian package's pinned where its version moves what a stage judges (a
+//! Debian version, kept verbatim, which the package must be installed at,
+//! read as one by the driver, `atomos_ci::tools::read`), no other kind's
+//! -- the stages that need it -- stage names, `all`, `compile` for every
 //! stage that compiles, `workspace` for those that compile every crate,
 //! the atomos Desktop's among them, `tests` for the stages that run the
 //! tests of crates, and `by-hand` for none: a tool of a measurement done by
@@ -38,7 +42,8 @@ pub const HOST_SETUP: &str = "ci/host-setup.sh";
 /// What a row is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
-    /// A Debian package, installed by `ci/host-setup.sh`.
+    /// A Debian package, installed by `ci/host-setup.sh`: at the version
+    /// pinned, where one is.
     Package,
     /// A program cargo installs, at the version pinned.
     Cargo,
@@ -103,13 +108,14 @@ impl Kind {
 pub const TOOLCHAINS: [&str; 1] = ["rust"];
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 6] = [
+pub const SETTINGS: [&str; 7] = [
     "subordinate-ids",
     "pipewire-session",
     "perf-events",
     "dirty-ceiling",
     "ptrace-scope",
     "flakes-file-systems",
+    "render-node",
 ];
 
 /// The one row of memory the list may name: the room for the biggest single
@@ -203,8 +209,9 @@ pub type Stages<'a, S> = &'a dyn Fn(&str) -> Result<Vec<S>, String>;
 ///
 /// A row out of the form: a column missing, empty or one too many, an
 /// unknown kind, setting or toolchain, a stage `stages` refuses, a cargo
-/// program or a program without a version, a toolchain or a package with
-/// one, a name twice.
+/// program or a program without a version, a row of another kind than
+/// those and a package with one, a name twice. A package's version is
+/// kept as written: the driver holds it to Debian's form.
 pub fn read<S: PartialEq>(text: &str, stages: Stages<'_, S>) -> Result<Vec<Tool<S>>, Malformed> {
     let mut tools: Vec<Tool<S>> = Vec::new();
     for row in FORM.rows(text) {
@@ -222,16 +229,19 @@ pub fn read<S: PartialEq>(text: &str, stages: Stages<'_, S>) -> Result<Vec<Tool<
             .find(|known| known.word() == *kind)
             .ok_or_else(|| wrong(format!("unknown kind {kind:?}")))?;
         let version = (*version != "-").then(|| (*version).to_owned());
-        if matches!(kind, Kind::Cargo | Kind::Program) != version.is_some() {
-            return Err(wrong(format!(
-                "a {} row names {}",
-                kind.word(),
-                if version.is_some() {
-                    "no version, but -"
-                } else {
-                    "its version"
-                }
-            )));
+        // A cargo program and a script's program are always pinned, a
+        // Debian package where its row pins it, nothing else ever.
+        match (kind, &version) {
+            (Kind::Cargo | Kind::Program, None) => {
+                return Err(wrong(format!("a {} row names its version", kind.word())));
+            }
+            (Kind::Cargo | Kind::Program | Kind::Package, Some(_)) | (_, None) => {}
+            (_, Some(_)) => {
+                return Err(wrong(format!(
+                    "a {} row names no version, but -",
+                    kind.word()
+                )));
+            }
         }
         if kind == Kind::Setting && !SETTINGS.contains(name) {
             return Err(wrong(format!("unknown setting {name:?}")));
@@ -312,8 +322,8 @@ mod tests {
             Err("ci/tools.tsv, line 1: a cargo row names its version".to_owned())
         );
         assert_eq!(
-            said_rows("package\tgit\t1\tall\tci/host-setup.sh\twhy\n"),
-            Err("ci/tools.tsv, line 1: a package row names no version, but -".to_owned())
+            said_rows("setting\tdirty-ceiling\t1\teffect\tci/host-setup.sh\twhy\n"),
+            Err("ci/tools.tsv, line 1: a setting row names no version, but -".to_owned())
         );
         assert_eq!(
             said_rows("setting\tswap\t-\tall\tci/host-setup.sh\twhy\n"),

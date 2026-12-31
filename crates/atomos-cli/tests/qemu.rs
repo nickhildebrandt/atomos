@@ -119,6 +119,10 @@ mod persons_modes;
 // its own unit, and its breaker (decision 0114, M0.512).
 #[path = "qemu/desktop_extraction.rs"]
 mod desktop_extraction;
+// A desktop machine's memory measured as its logins are pressed
+// (measurements 0404, 0406 and 0409).
+#[path = "qemu/desktop_pressed.rs"]
+mod desktop_pressed;
 // A run of the hardware harness's app-starts killed mid-measurement: its
 // tracing taken away and the next claims measuring (decision 0263).
 #[path = "qemu/app_starts_killed.rs"]
@@ -689,7 +693,8 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     // it shows are the test's host's, on its intranet, where it sends to
     // nothing else.
     // The kiosk on its screen, and the prober beside it as its world.
-    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::Vga).and(prober()));
+    let _machines =
+        qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(prober()));
     let workspace = workspace();
     let (at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
     // Three origins: the page's, one it may go to, and one it may not (Q-113).
@@ -818,7 +823,7 @@ fn atomos_peer_reads_logind_s_sessions_and_people_as_logind_itself_answers() {
     // The kiosk on its screen, and the prober standing beside it as its
     // world (`acceptance::kiosk_world`).
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             acceptance::prober::MEMORY,
             Display::None,
@@ -865,7 +870,7 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
     // The kiosk on its screen, and the prober standing beside it as its
     // world (`acceptance::kiosk_world`).
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             acceptance::prober::MEMORY,
             Display::None,
@@ -918,7 +923,7 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
     // The kiosk on its screen, and the prober standing beside it as its
     // world (`acceptance::kiosk_world`).
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             acceptance::prober::MEMORY,
             Display::None,
@@ -977,7 +982,7 @@ fn a_kiosk_s_page_is_drawn_and_reaches_its_server_again_once_its_browser_lost_a_
     // The kiosk on its screen, and the prober standing beside it as its
     // world (`acceptance::kiosk_world`).
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             acceptance::prober::MEMORY,
             Display::None,
@@ -1002,7 +1007,7 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     // The kiosk on its screen, and the prober standing beside it as its
     // world (`acceptance::kiosk_world`).
     let _machines = qemu::declared(
-        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+        Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE).and(Machines::of(
             1,
             acceptance::prober::MEMORY,
             Display::None,

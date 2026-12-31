@@ -39,7 +39,7 @@ fn a_desktop_session_s_sound_server_is_granted_realtime_and_nobody_else() {
     // in a session held open, ada's sound server started again is refused
     // as at no seat's screen and its threads run as any thread does. The
     // canary is never found starved throughout.
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let seated = a_seated_desktop(&at);
     the_grant_holds_one_capability(&seated);

@@ -22,7 +22,11 @@ fn the_measured_workloads_type_and_scroll_and_leave_nothing_behind() {
     // through uinput, closes it and takes it away (acceptance::workloads
     // says how it is read). The session handed out once the claims the
     // machine runs at boot are told, as for the gestures.
-    let _machines = qemu::declared(Machines::of(1, acceptance::desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::desktop::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let DesktopMachine {
         mut machine,

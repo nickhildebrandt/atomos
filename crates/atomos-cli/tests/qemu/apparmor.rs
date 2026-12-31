@@ -174,7 +174,7 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// holds.
 #[test]
 fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
-    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::OF_A_MACHINE));
     let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let key = a_desktop_built(&at);

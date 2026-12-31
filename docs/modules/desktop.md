@@ -899,8 +899,8 @@ GPU it draws on by its render node, or by the card where it has
 none; Mesa in each app opens that device's render node, draws there, and hands the compositor each finished frame as DMA-BUFs --
 buffers in the card's memory -- which the compositor samples where they lie
 and gives back once nothing on the screen still shows them. Where the
-card has no render node -- a virtual machine's display, `bochs-drm` among
-them -- or the compositor draws on no card at all, Mesa in each app finds
+card has no render node -- a virtual machine's display alone -- or the
+compositor draws on no card at all, Mesa in each app finds
 nothing to draw on and draws in software into shared memory (`wl_shm`),
 which the compositor reads each frame. The compositor says at its start
 what it serves -- the version, and the device by its number, `226:128` for
@@ -1382,9 +1382,11 @@ their DRM descriptors count it in `/proc/<pid>/fdinfo`, read by the hardware
 harness's one reader of `drm-usage-stats` -- a descriptor of the GPU alone
 is not enough, as the laptop's compositor held the card and drew in
 software; a driver whose render engine that reader does not know is not
-judged. The test's own machine has no render node (QEMU's VGA, bochs-drm),
-so there it says what each draws with in software: the check judges only a
-test booted on a GPU, and no test does yet. Its breakers: ballast past the
+judged, yet each must hold the GPU's device. The test's own machine has a
+virtio GPU that draws in 3D -- Mesa's virgl driver in the guest, QEMU's
+virglrenderer on the host's vgem render node -- whose driver keeps no such
+count: there each must hold its render node, and none draws in software.
+Its breakers: ballast past the
 margin -- a bash string in a service of the person's own -- puts the machine
 and the person's other processes past their budgets, moved by root into the
 compositor's control group puts its login session past its own, and moved

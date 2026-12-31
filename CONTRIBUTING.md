@@ -19971,20 +19971,22 @@ and the fifth narrowed to dpkg when apt left:
    paths, what QEMU is told of a machine and what `swtpm` and
    `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
    (`machine::Machine::arguments`, `tpm`); and the command says what is
-   missing, and that KVM is, before it builds anything. No build starts
-   QEMU: an image is built without it. The file is `atomos-qemu`'s, not the
-   command's, so that a machine is started one way: the acceptance tests'
-   harness starts its machines by the same `launch`, and nothing else
-   starts QEMU. One other start of `swtpm` stands, and no machine runs on
-   it: the harness's `qemu::Served`, started by the granted `run::cleared`
-   (`ci/owners.tsv`), serves a TPM's state to `tpm2-tools` over sockets of
-   its own -- a machine's TPM, manufactured by the same
-   `launch::manufactured`, seeded before the machine first starts. A
-   machine's TPM lives as long as the disk it starts from, one rule read
-   from the description (`launch::Life`): a machine of `atomos test`,
-   whose disk is thrown away, gets the fresh TPM this exception asks for;
-   the harness, which is development alone, may keep a machine's disk,
-   and with it its TPM.
+   missing, that KVM is, and that a render node of the host's is -- a
+   GPU's or vgem's, which a machine's screen draws on in 3D, and which
+   to load where none is there (D-20261226-1715-2) -- before it builds
+   anything. No build starts QEMU: an image is built without it. The file
+   is `atomos-qemu`'s, not the command's, so that a machine is started one
+   way: the acceptance tests' harness starts its machines by the same
+   `launch`, and nothing else starts QEMU. One other start of `swtpm`
+   stands, and no machine runs on it: the harness's `qemu::Served`,
+   started by the granted `run::cleared` (`ci/owners.tsv`), serves a
+   TPM's state to `tpm2-tools` over sockets of its own -- a machine's
+   TPM, manufactured by the same `launch::manufactured`, seeded before
+   the machine first starts. A machine's TPM lives as long as the disk it
+   starts from, one rule read from the description (`launch::Life`): a
+   machine of `atomos test`, whose disk is thrown away, gets the fresh TPM
+   this exception asks for; the harness, which is development alone, may
+   keep a machine's disk, and with it its TPM.
 
 10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
     command ran through a shell in the sandbox (Q-252); atomos builds no app
