@@ -298,6 +298,9 @@ atomos-dyndns = { workspace = true }
 # The world the prober is handed, signed as `atomos test` signs it, for the
 # tests of what it serves.
 atomos-engine = { workspace = true }
+# A font index of one face, written as the image builder writes it, for the
+# claim that reads the machine's (src/desktop.rs).
+atomos-font-index = { workspace = true }
 # The configuration the unbound module writes, which the validator the world
 # is asked through runs on (src/dns.rs); and the limit of a pool's room
 # watch, which full mode's patience has to outlast (src/full.rs).

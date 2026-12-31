@@ -10,7 +10,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths"
+description = "The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's font index chosen by script, style and coverage, fitted to the document's widths"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -45,6 +45,14 @@ atomos-archive-decoder = { features = ["brotli"], workspace = true }
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
 atomos-budget = { workspace = true }
+# The one writer of a font file, which a TrueType program whose `loca` is
+# repaired is written by, and the facts of the faces a substitution test
+# writes, read as the image builder reads them into the font index.
+atomos-font = { workspace = true }
+# The machine's faces a substitute is chosen among: the font index the
+# image builder wrote of them, the one reading of the machine's faces
+# (decision 0393 point 9; D-20261227-0946-5).
+atomos-font-index = { workspace = true }
 atomos-pdf-syntax = { workspace = true }
 # The flags of a font descriptor's /Flags (ISO 32000-2 Table 121), the
 # workspace's one way to spell a set of flags.
@@ -71,8 +79,8 @@ atomos-hexadecimal = { workspace = true }
 atomos-testkit = { workspace = true }
 # Any bytes read without a panic, and the round trips of section 7.
 proptest = { workspace = true }
-# The machine's font directory of a substitution test, made of faces the
-# test writes (CONTRIBUTING section 5d rule 31).
+# The machine's font directory and index of a substitution test, made of
+# faces the test writes (CONTRIBUTING section 5d rule 31).
 tempfile = { workspace = true }
 
 [lints]

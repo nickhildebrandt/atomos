@@ -116,6 +116,10 @@ atomos-intake = { workspace = true }
 # M7.114).
 atomos-journal-export = { workspace = true }
 atomos-json = { workspace = true }
+# The numbers of LLVM's coverage mapping, read by the one LEB128 of the
+# workspace (coretech-r85): a leaf, so that the driver still builds while
+# the product does not.
+atomos-leb128 = { workspace = true }
 # A path joined from a directory and the words a file names, its `.` and
 # `..` resolved by its words alone, as every crate resolves one (§5d rule
 # 28): a leaf.

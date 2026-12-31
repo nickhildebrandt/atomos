@@ -19,6 +19,9 @@ kind = "own"
 # one type of a scale in atomos, an Apache leaf on nothing (decision 0341;
 # D-20261226-2153).
 atomos-display-scale = { workspace = true }
+# Every number of the serial form, written and read by the one LEB128 of
+# atomos's formats, in its shortest form alone.
+atomos-leb128 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
