@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="atomos_protected_surface_v1">
+  <copyright>
+    SPDX-License-Identifier: Apache-2.0
+
+    The atomos project's own protocol; written for atomos, derived from no
+    other protocol.
+  </copyright>
+
+  <description summary="surfaces left out of every capture of the screen">
+    A client marks a surface protected while it shows a secret -- a
+    password field whose text is revealed, the protected dialog's question
+    -- and the compositor leaves the surface out of every capture of the
+    screen: a screenshot, a screen cast, a picture the capture portal
+    hands on, the overview's thumbnail of its window in such a capture, and
+    a recording. The person in front of the screen sees it as ever.
+
+    A surface left out is not drawn into a capture, and neither is any
+    subsurface of it: what lies beneath them is drawn in their place, as
+    it would be were they not there -- for a protected subsurface its
+    parent's pixels, and where nothing lies beneath, the desktop's
+    background. A capture never shows that something was left out, nor the
+    surface's shape, its shadow or its rounded corners, in any frame, while
+    the surface shows, moves or fades. Where the marked surface is a
+    window's own, what the compositor draws for that window is left out
+    with it. A popup is a surface of its own, not a subsurface, and is
+    left out only where it is marked itself.
+
+    The mark is double-buffered state of the surface, applied with the
+    surface's commit as wl_surface.commit applies the rest -- for a
+    synchronised subsurface, with its parent's.
+
+    A client may mark only what it has a reason to protect: a surface of a
+    tree whose root has the keyboard's focus, with a text input of the
+    client enabled on it whose content purpose, as its last commit said
+    it, is password or pin (zwp_text_input_v3); or any surface of a client
+    of one of the desktop's security roles -- the protected dialog, the
+    lock screen and the login screen. Any other mark is refused: it is
+    told so and said in the compositor's journal, and the surface stays as
+    it was. A mark granted is said in the journal too. It stays until its
+    client clears it, destroys its object or destroys the surface, or the
+    surface leaves the tree of subsurfaces it was granted in: the reason
+    is asked for when the mark is, not again while the surface stays in
+    that tree.
+
+    A mark is the tree's it was granted in. Where a marked surface leaves
+    its tree -- its wl_subsurface is destroyed, or it or a surface above it
+    is made a subsurface of another -- the mark is cleared at once, whether
+    it applied or still waits for a commit, and so are the marks of the
+    surfaces under it; a commit of the surface after that applies no mark
+    asked before. A client marks a surface where it shows it: after
+    get_subsurface, not before.
+
+    The protocol carries no data but objects: the compositor reads nothing
+    of the client's but which surface it names.
+  </description>
+
+  <interface name="atomos_protected_surface_manager_v1" version="1">
+    <description summary="makes the protection objects of a client's surfaces">
+      Bound by any client, as many times as it likes.
+    </description>
+
+    <enum name="error">
+      <entry name="already_constructed" value="0"
+             summary="the surface has an atomos_protected_surface_v1 already"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager">
+        The objects it made are not affected.
+      </description>
+    </request>
+
+    <request name="get_protected_surface">
+      <description summary="the protection object of a surface">
+        Makes the atomos_protected_surface_v1 of surface, unmarked until a
+        mark is committed. A surface has one at most at a time
+        (already_constructed).
+      </description>
+      <arg name="id" type="new_id" interface="atomos_protected_surface_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+    </request>
+  </interface>
+
+  <interface name="atomos_protected_surface_v1" version="1">
+    <description summary="the mark of one surface">
+      Marks its surface protected, or clears the mark. Once the surface is
+      destroyed, every request but destroy is the error no_surface.
+    </description>
+
+    <enum name="error">
+      <entry name="no_surface" value="0"
+             summary="the surface was destroyed"/>
+    </enum>
+
+    <request name="destroy" type="destructor">
+      <description summary="the mark cleared with the object">
+        Destroys the object; the surface's next commit clears its mark, as
+        clear would. A mark committed and not yet applied -- a synchronised
+        subsurface's, waiting for its parent's commit -- still applies with
+        the parent's commit, and the clear with the one after it.
+      </description>
+    </request>
+
+    <request name="mark">
+      <description summary="leave the surface out of every capture">
+        Marks the surface protected from its next commit, where its client
+        may mark it (the protocol's description says who may); otherwise
+        the refused event is sent at once and the surface's state is not
+        changed. A client that must not show its secret unmarked sends mark
+        and a wl_display.sync, and shows the secret only where no refused
+        came before the sync's done.
+      </description>
+    </request>
+
+    <request name="clear">
+      <description summary="capture the surface again">
+        Clears the surface's mark from its next commit. Always granted.
+      </description>
+    </request>
+
+    <event name="refused">
+      <description summary="the mark was refused">
+        The last mark was refused: the client may mark no surface of that
+        tree now. The surface is captured as before.
+      </description>
+    </event>
+  </interface>
+</protocol>

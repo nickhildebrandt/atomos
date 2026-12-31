@@ -17,7 +17,8 @@ crates/atomos-wayland-protocols/
   protocols/*.xml              upstream's XML, byte for byte as the release ships it --
                                wayland's, wayland-protocols' and wlroots';
                                and atomos's own, atomos-desktop-shell-v1.xml,
-                               atomos-motion-v1.xml and atomos-keys-v1.xml, written here
+                               atomos-motion-v1.xml, atomos-keys-v1.xml and
+                               atomos-protected-surface-v1.xml, written here
   protocols/keys/<project>.pgp the release signers' primary keys, pinned in pins.yaml
   src/generated/               the code: never edited by hand
 
@@ -38,11 +39,14 @@ ci/generated.tsv               its row: the code, the generator and the XML it i
 A protocol of atomos's own -- `atomos_desktop_shell_v1`, between the compositor
 and its desktop shell's components,
 [`atomos_motion_v1`](motion-protocol.md), the desktop's motions run on an
-app's layers, and `atomos_keys_v1`, keys resolved once for every client
-([keys resolved once](atomos-keys.md)) -- is pinned the same way but names
+app's layers, `atomos_keys_v1`, keys resolved once for every client
+([keys resolved once](atomos-keys.md)), and
+[`atomos_protected_surface_v1`](protected-surface-protocol.md), a surface
+left out of every capture of the screen -- is pinned the same way but names
 no release: its XML is written in `protocols/` and held to its SHA-256
 like upstream's, and its code, both sides, is generated and checked with
-the rest (modules `desktop_shell`, `atomos_motion` and `atomos_keys`).
+the rest (modules `desktop_shell`, `atomos_motion`, `atomos_keys` and
+`atomos_protected_surface`).
 Nothing of atomos generates protocol code at build time, its own protocols
 included.
 

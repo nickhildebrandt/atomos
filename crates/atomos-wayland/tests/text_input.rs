@@ -192,6 +192,45 @@ fn a_text_input_made_while_its_client_has_the_focus_is_told_it_entered() {
     assert!(text_events(other.heard(&mut world)).is_empty());
 }
 
+/// Verifies: REQ-COMPOSITOR-26. Technique: state-transition. Oracle:
+/// specification.
+///
+/// The field on a surface (`TextInputState::field_on`), which grants a
+/// protected surface's mark: the state its client committed last, where
+/// the surface has the focus and the text input is enabled on it; none on
+/// a surface without the focus, nor once the field is disabled. States:
+/// enabled as a password's field, on the focused surface and on another;
+/// disabled.
+#[test]
+fn the_field_on_a_surface_is_its_enabled_text_input_s_where_it_has_the_focus() {
+    let mut world = World::<Typist>::served();
+    let mut field = world.field(true);
+    let mut other = world.field(false);
+    let input = field.input.clone();
+    input.enable();
+    input.set_content_type(ContentHint::NONE, ContentPurpose::Password);
+    input.commit();
+    let _ = field.heard(&mut world);
+    let state = world
+        .server
+        .text_input
+        .field_on(&field.surface_on_server)
+        .expect("the field on the focused surface");
+    assert!(state.enabled && state.is_secret());
+    assert_eq!(
+        world.server.text_input.field_on(&other.surface_on_server),
+        None
+    );
+    input.disable();
+    input.commit();
+    let _ = field.heard(&mut world);
+    assert_eq!(
+        world.server.text_input.field_on(&field.surface_on_server),
+        None
+    );
+    let _ = other.heard(&mut world);
+}
+
 #[test]
 fn a_committed_state_is_what_the_compositor_reads_and_enable_begins_it_anew() {
     let mut world = World::<Typist>::served();

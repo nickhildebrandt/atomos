@@ -165,3 +165,7 @@ protocols:
     upstream: wayland-protocols
     path: unstable/relative-pointer/relative-pointer-unstable-v1.xml
     sha256: ab4930dd3084f732b6fdd12ee6dbd0a112a758ed8a57b170366391dbeb1a22ff
+  - module: atomos_protected_surface
+    sides: [server, client]
+    path: atomos-protected-surface-v1.xml
+    sha256: 83b92193ef43fd5614f4289112c2a4d0e306645a5bd8ce4ad3a9a5a77b85bff1

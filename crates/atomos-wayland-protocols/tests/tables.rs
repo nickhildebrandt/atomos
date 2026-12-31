@@ -127,6 +127,10 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "relative_pointer",
         &protocols::relative_pointer::interfaces::INTERFACES,
     ),
+    (
+        "atomos_protected_surface",
+        &protocols::atomos_protected_surface::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -246,8 +250,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // `<request|<event` in its XML: 22, every one generated now). Block
     // pointerlock's pointer-constraints and relative-pointer add two
     // protocols of 3 and 2 interfaces and 12 and 4 messages (the same
-    // `grep -c`).
-    assert_eq!((sources.len(), interfaces, messages), (29, 90, 428));
+    // `grep -c`). The protected surfaces, `atomos_protected_surface_v1`
+    // (M22.491), add one protocol of 2 interfaces and 6 messages, by the
+    // same `grep -c`.
+    assert_eq!((sources.len(), interfaces, messages), (30, 92, 434));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -311,7 +317,10 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // files, with the lifetime of `lock_pointer` and of `confine_pointer`
     // typed in 4 fields (each request's, on either side) and sent as 2
     // parameters: 76 fields and 45 parameters in all.
-    assert_eq!((files, typed), (152, 121));
+    // `atomos_protected_surface_v1` (M22.491) adds 4 side files, two sides
+    // of its 2 interfaces, and none of those fields or parameters: its
+    // requests carry objects alone.
+    assert_eq!((files, typed), (156, 121));
 }
 
 /// Verifies: R22.32. Technique: boundary -- every interface the crate

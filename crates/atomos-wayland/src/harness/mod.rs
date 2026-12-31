@@ -48,6 +48,7 @@ use crate::geometry::{Point, Size, Transform};
 use crate::motion::{MotionHandler, MotionState, Running};
 use crate::output::{Identity, Mode, Output, State};
 use crate::primary_selection::PrimarySelectionState;
+use crate::protected_surface::{ProtectedSurfaceHandler, ProtectedSurfaceState};
 use crate::retained::{Retained, RetainedHandler};
 use crate::seat::{
     CursorImage, Gesture, GestureUpdate, Hold, KeymapFile, PointerConstraintsState,
@@ -172,8 +173,8 @@ pub struct Harness {
     /// How often a drag was moved over a surface: where the next
     /// [`Act::DragOver`] puts it.
     pub drag_moves: u32,
-    /// Whether the field with the focus is sensitive: what
-    /// [`Act::Sensitive`] turns.
+    /// Whether the field with the focus is sensitive -- a password's --:
+    /// what [`Act::Sensitive`] turns.
     pub sensitive_field: bool,
     /// How many steps of gestures were made: which the next
     /// [`Act::Gesture`] makes.
@@ -204,6 +205,12 @@ pub struct Harness {
     pub motion: MotionState,
     /// Each motion a commit applied that has not ended, a surface's last.
     pub motions: Vec<(WlSurface, Running)>,
+    /// `atomos_protected_surface_manager_v1`.
+    pub protection: ProtectedSurfaceState,
+    /// How many marks of a surface as protected were granted.
+    pub protections_granted: u64,
+    /// How many marks of a surface as protected were refused.
+    pub protections_refused: u64,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -294,6 +301,9 @@ impl Harness {
             clipboard_history: ClipboardHistoryState::new::<Self>(handle),
             motion: MotionState::new::<Self>(handle),
             motions: Vec::new(),
+            protection: ProtectedSurfaceState::new::<Self>(handle),
+            protections_granted: 0,
+            protections_refused: 0,
         })
     }
 
@@ -529,6 +539,34 @@ impl CompositorHandler for Harness {
     }
 }
 
+impl ProtectedSurfaceHandler for Harness {
+    /// A password's field, enabled, wherever the field with the focus is
+    /// sensitive ([`Act::Sensitive`]): the harness has one client.
+    fn field_on(&self, _surface: &WlSurface) -> Option<crate::text_input::TextState> {
+        self.sensitive_field
+            .then(|| crate::text_input::TextState {
+                enabled: true,
+                purpose: atomos_wayland_server::protocol::WEnum::Value(
+                    atomos_wayland_protocols::text_input::server::zwp_text_input_v3::ContentPurpose::Password,
+                ),
+                ..crate::text_input::TextState::default()
+            })
+    }
+
+    fn mark_granted(
+        &mut self,
+        _client: &Client,
+        _surface: &WlSurface,
+        _ground: crate::protected_surface::Ground,
+    ) {
+        self.protections_granted += 1;
+    }
+
+    fn mark_refused(&mut self, _client: &Client, _surface: &WlSurface) {
+        self.protections_refused += 1;
+    }
+}
+
 impl MotionHandler for Harness {
     fn motion_state(&mut self) -> &mut MotionState {
         &mut self.motion
@@ -654,6 +692,10 @@ crate::delegate_tearing_control!(Harness);
 crate::delegate_single_pixel_buffer!(Harness);
 crate::delegate_alpha_modifier!(Harness);
 crate::delegate_motion!(Harness);
+atomos_wayland_server::delegate_global_dispatch!(Harness: [atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_manager_v1::AtomosProtectedSurfaceManagerV1: ()] => crate::protected_surface::ProtectedSurfaceState);
+atomos_wayland_server::delegate_dispatch!(Harness: [atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_manager_v1::AtomosProtectedSurfaceManagerV1: ()] => crate::protected_surface::ProtectedSurfaceState);
+atomos_wayland_server::delegate_make!(Harness: [atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_manager_v1::AtomosProtectedSurfaceManagerV1: ()] => crate::protected_surface::ProtectedSurfaceState);
+atomos_wayland_server::delegate_dispatch!(Harness: [atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_v1::AtomosProtectedSurfaceV1: crate::protected_surface::ProtectedSurfaceData] => crate::protected_surface::ProtectedSurfaceState);
 
 impl ActivationHandler for Harness {
     fn activation_state(&mut self) -> &mut ActivationState {

@@ -8,7 +8,10 @@
 //! and nothing of the session delivered once it has locked, though the
 //! capture was taken before (the security list's L13). The protected
 //! dialog's own cases, which need the login daemon played, are in
-//! `prompt.rs`.
+//! `prompt.rs`. And every surface a client marked protected
+//! (`atomos_protected_surface_v1`, roadmap M22.491) left out alike, through
+//! every capture; who may mark one, and when a mark applies, are in
+//! `protected.rs`.
 
 mod common;
 
@@ -22,16 +25,19 @@ use atomos_compositor::scene::Content;
 use atomos_compositor::session::Session;
 use atomos_display_scale::Scale;
 use atomos_graphics::Ticket;
+use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1::AtomosDesktopShellV1;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::ExtSessionLockV1;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::ContentPurpose;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::captures::{SCREEN, capture_refused, delivered, drawn_by, pixel_of, taken_picture};
-use common::desktop::settled;
-use common::world::{Guest, Window, World, drawn};
+use common::desktop::{held, settled};
+use common::world::{Guest, Window, World, drawn, id};
 
 const BTN_LEFT: u32 = 0x110;
 const KEY_LEFTMETA: u32 = 125;
@@ -253,19 +259,48 @@ fn every_kind_of_surface_of_a_trusted_role_is_left_out_of_a_picture() {
     }
 }
 
-/// Verifies: REQ-COMPOSITOR-5. Technique: metamorphic. Oracle: invariant.
+/// Verifies: REQ-COMPOSITOR-5, REQ-COMPOSITOR-25. Technique: metamorphic.
+/// Oracle: invariant.
 ///
 /// Noninterference with what the compositor draws for a window: a window
-/// of the lock screen's role in the overview, highlighted under the
-/// pointer, shows the person its close button; what a capture draws is the
-/// same as before it was highlighted -- neither the window nor its close
-/// button.
+/// left out for either cause, in the overview with the caption the shell
+/// handed over for it, shows the person its icon and, highlighted under
+/// the pointer, its title and its close button; what a capture draws is
+/// the same as before it was highlighted -- none of the window, its icon,
+/// its title or its close button. The breaker is the person's frame, which
+/// draws each of them.
 #[test]
-fn a_trusted_window_s_close_button_in_the_overview_is_left_out_with_it() {
+fn a_left_out_window_s_caption_and_close_button_in_the_overview_are_left_out_with_it() {
+    for cause in [Cause::Role, Cause::Marked] {
+        caption_left_out_for(cause);
+    }
+}
+
+/// The test above, of a window left out for `cause`.
+fn caption_left_out_for(cause: Cause) {
     let mut world = World::new(60_000);
     let (_seat, _keyboard, _pointer) = world.seat();
-    let mut above = world.shell(ShellRole::Lock);
-    let _window = world.as_guest(&mut above, |world| world.shown(100, 80, RED));
+    let mut above = served_for(&mut world, cause);
+    let window = world.as_guest(&mut above, |world| {
+        let window = world.shown(100, 80, RED);
+        left_out_for(world, &window, cause);
+        window
+    });
+    let number = held(&world, &window).number.0;
+    let mut overview = world.shell(ShellRole::Overview);
+    world.as_guest(&mut overview, |world| {
+        let shell = world.bind::<AtomosDesktopShellV1>("atomos_desktop_shell_v1", 1);
+        let (icon, title) = (world.bare(), world.bare());
+        world.committed(&icon, 64, 64, BLUE);
+        world.committed(&title, 200, 20, WHITE);
+        shell.set_caption(number, &icon, &title);
+        world.pump();
+        assert!(!world.told.ended, "the component was ended");
+    });
+    let caption = held(&world, &window)
+        .caption
+        .clone()
+        .expect("the caption set");
     world.key(KEY_LEFTMETA, true);
     world.key(KEY_LEFTMETA, false);
     let settled = |session: &Session<Headless>| {
@@ -273,12 +308,13 @@ fn a_trusted_window_s_close_button_in_the_overview_is_left_out_with_it() {
         desktop.overview_progress() >= 1.0 && !desktop.is_damaged() && !desktop.is_animating()
     };
     world.until_session(settled, "the overview open");
+    assert!(
+        seen_and_left_out(&world, &caption.icon.id()) > 0,
+        "{cause:?}: the icon seen"
+    );
     let seen = paint::windows(world.session.desktop(), &SCREEN).len();
     let before = drawn_by(&capture::elements(world.session.desktop(), &SCREEN, false));
-    let id = world.session.desktop().windows()[0]
-        .toplevel
-        .wl_surface()
-        .id();
+    let id = held(&world, &window).toplevel.wl_surface().id();
     let slot = world
         .session
         .desktop()
@@ -292,11 +328,21 @@ fn a_trusted_window_s_close_button_in_the_overview_is_left_out_with_it() {
     assert_eq!(world.session.desktop().overview_highlighted(), Some(&id));
     assert_eq!(
         paint::windows(world.session.desktop(), &SCREEN).len(),
-        seen + 1,
-        "the person sees its close button"
+        seen + 2,
+        "{cause:?}: the person sees its close button and its title"
     );
+    for (what, surface) in [
+        ("window", id.clone()),
+        ("icon", caption.icon.id()),
+        ("title", caption.title.id()),
+    ] {
+        assert!(
+            seen_and_left_out(&world, &surface) > 0,
+            "{cause:?}: its {what} seen"
+        );
+    }
     let after = drawn_by(&capture::elements(world.session.desktop(), &SCREEN, false));
-    assert_eq!(after, before);
+    assert_eq!(after, before, "{cause:?}");
 }
 
 /// How wide the shadow is that the lock screen's window of the test below
@@ -363,19 +409,63 @@ fn frames_left_out(world: &mut World, id: &ObjectId) -> Vec<(usize, f64)> {
     frames
 }
 
-/// Verifies: REQ-COMPOSITOR-5. Technique: state-transition. Oracle: specification.
+/// Why a capture leaves a window out.
+#[derive(Debug, Clone, Copy)]
+enum Cause {
+    /// Its client plays the lock screen's role, a trusted one.
+    Role,
+    /// A public client marked it protected, the keyboard on it with its
+    /// password field enabled (`atomos_protected_surface_v1`).
+    Marked,
+}
+
+/// The client of a window a capture leaves out for `cause`: the lock
+/// screen's, or a public one.
+fn served_for(world: &mut World, cause: Cause) -> Guest {
+    match cause {
+        Cause::Role => world.shell(ShellRole::Lock),
+        Cause::Marked => world.guest(),
+    }
+}
+
+/// `window`, shown by `world`'s client, left out of captures for `cause`:
+/// as it is for a trusted role's; marked protected for a public client's,
+/// the window activated by the launcher's token, its password field
+/// enabled with the keyboard on it.
+fn left_out_for(world: &mut World, window: &Window, cause: Cause) {
+    if let Cause::Marked = cause {
+        let (seat, keyboard, pointer) = world.seat();
+        world.launch(&window.surface);
+        let field = world.enabled_field(&seat, &window.surface, ContentPurpose::Password);
+        let protection = world.protection(&window.surface);
+        world.marked(&window.surface, &protection);
+        std::mem::forget((seat, keyboard, pointer, field, protection));
+    }
+}
+
+/// Verifies: REQ-COMPOSITOR-5, REQ-COMPOSITOR-25. Technique: state-transition. Oracle: specification.
 ///
-/// An animation frame is a frame (the coordinator, 2026-12-27): a window of
-/// the lock screen's role whose buffer holds a shadow round its window
-/// geometry -- as a client draws its shadow and the outside of its rounded
-/// corners -- leaves no pixel of itself, its shadow or its corners in a
-/// capture of any frame the person sees it in. States: as it first shows
-/// (the shadow and the corner pictured as what lies beneath them); dragged
-/// with Super, a frame a step; the overview's passage in; closed from the
-/// overview, fading out, and, its client keeping it, fading back in to its
-/// slot; the overview's passage out.
+/// An animation frame is a frame (the coordinator, 2026-12-27): a window
+/// left out for either cause -- of the lock screen's role, or marked
+/// protected by a public client with its password field -- whose buffer
+/// holds a shadow round its window geometry, as a client draws its shadow
+/// and the outside of its rounded corners, leaves no pixel of itself, its
+/// shadow or its corners in a capture of any frame the person sees it in.
+/// States: as it first shows (the shadow and the corner pictured as what
+/// lies beneath them); dragged with Super, a frame a step; the overview's
+/// passage in; closed from the overview, fading out, and, its client
+/// keeping it, fading back in to its slot; the overview's passage out.
 #[test]
-fn no_frame_of_a_trusted_window_shown_moved_faded_or_closed_leaves_a_pixel_of_it_in_a_capture() {
+fn no_frame_of_a_trusted_or_protected_window_shown_moved_faded_or_closed_leaves_a_pixel_of_it_in_a_capture()
+ {
+    for cause in [Cause::Role, Cause::Marked] {
+        frames_left_out_for(cause);
+    }
+}
+
+/// The frames of a window left out for `cause`, each held as the test
+/// above says.
+fn frames_left_out_for(cause: Cause) {
     let mut world = World::new(60_000);
     let (_seat, _keyboard, _pointer) = world.seat();
     let _beneath = world.shown(320, 240, GREEN);
@@ -386,7 +476,7 @@ fn no_frame_of_a_trusted_window_shown_moved_faded_or_closed_leaves_a_pixel_of_it
         .iter()
         .map(|window| window.toplevel.wl_surface().id())
         .collect();
-    let mut above = world.shell(ShellRole::Lock);
+    let mut above = served_for(&mut world, cause);
     let (width, height) = (120, 100);
     let _window = world.as_guest(&mut above, |world| {
         let window = world.window();
@@ -401,6 +491,7 @@ fn no_frame_of_a_trusted_window_shown_moved_faded_or_closed_leaves_a_pixel_of_it
         let _frame = window.surface.frame(&world.handle(), ());
         window.surface.commit();
         world.until(|told| told.done.len() > frames, "the window drawn");
+        left_out_for(world, &window, cause);
         window
     });
     let desktop = world.session.desktop();
@@ -408,7 +499,7 @@ fn no_frame_of_a_trusted_window_shown_moved_faded_or_closed_leaves_a_pixel_of_it
         .windows()
         .iter()
         .find(|window| !others.contains(&window.toplevel.wl_surface().id()))
-        .expect("the lock screen's window");
+        .expect("the window left out");
     let (id, number) = (held.toplevel.wl_surface().id(), held.number);
     let at = held.location.expect("placed");
     // As it first shows: the person sees it, its shadow and its corner over
@@ -597,4 +688,223 @@ fn a_capture_under_way_as_the_session_locks_delivers_nothing_and_none_is_taken_w
     let now = world.now_us();
     let picture = taken_picture(&mut world, WHOLE, now);
     assert_eq!(pixel_of(&picture, MIDDLE.0, MIDDLE.1), RED_READ);
+}
+
+/// A white layer of the field: drawn inside the field's subsurface.
+const WHITE: u32 = 0xffff_ffff;
+const WHITE_READ: [u8; 4] = [0xff, 0xff, 0xff, 0xff];
+
+/// What [`revealed`] shows: a field, a window, the field's subsurface on
+/// it and a layer of the field's on that.
+struct Revealed {
+    /// The window, 200 x 160 in red, centred at 60, 40 over a green one
+    /// that fills the screen.
+    window: Window,
+    /// The field, 40 x 40 in blue at the window's 10, 10: on the screen at
+    /// 70, 50.
+    field: WlSurface,
+    /// Its layer, 10 x 10 in white at the field's 5, 5: on the screen at
+    /// 75, 55.
+    layer: WlSurface,
+}
+
+/// A point on the screen inside the field, beside its layer.
+const IN_FIELD: (u32, u32) = (100, 80);
+
+/// A point on the screen inside the field's layer.
+const IN_LAYER: (u32, u32) = (80, 60);
+
+/// A point on the screen inside the window, beside the field.
+const IN_WINDOW: (u32, u32) = (200, 150);
+
+/// A point on the screen beside the window.
+const BESIDE: (u32, u32) = (2, 230);
+
+/// `world`'s client shows [`Revealed`]'s window, the keyboard on it and its
+/// password field enabled -- what grants the mark --, and the field and
+/// its layer drawn; nothing marked yet.
+fn revealed(world: &mut World) -> Revealed {
+    let (seat, keyboard, pointer) = world.seat();
+    let _beneath = world.shown(320, 240, GREEN);
+    let window = world.shown(200, 160, RED);
+    let input = world.enabled_field(&seat, &window.surface, ContentPurpose::Password);
+    let (field, field_role) = world.subsurface(&window.surface, 10, 10);
+    world.committed(&field, 40, 40, BLUE);
+    let (layer, layer_role) = world.subsurface(&field, 5, 5);
+    world.committed(&layer, 10, 10, WHITE);
+    // Each place is its parent's state, which the parent's commit applies.
+    world.committed(&field, 40, 40, BLUE);
+    drawn(world, &window.surface);
+    std::mem::forget((seat, keyboard, pointer, input, field_role, layer_role));
+    Revealed {
+        window,
+        field,
+        layer,
+    }
+}
+
+/// `surface` marked protected by `world`'s client, the mark granted.
+fn mark(world: &mut World, surface: &WlSurface) {
+    let protection = world.protection(surface);
+    world.marked(surface, &protection);
+    std::mem::forget(protection);
+}
+
+/// The pixels a picture of the whole screen of `world` holds at each of
+/// `points`, the last capture's flash drawn out first.
+fn pictured_at(world: &mut World, points: &[(u32, u32)]) -> Vec<[u8; 4]> {
+    flash_drawn_out(world);
+    let now = world.now_us();
+    let picture = taken_picture(world, WHOLE, now);
+    points
+        .iter()
+        .map(|&(x, y)| pixel_of(&picture, x, y))
+        .collect()
+}
+
+/// Verifies: REQ-COMPOSITOR-25. Technique: partition. Oracle: specification.
+///
+/// The design of the user interface library, section 2.3: a protected
+/// surface is left out as a surface of a trusted role is, what lies
+/// beneath it drawn in its place -- for a protected subsurface its
+/// parent's pixels, for a window's own surface what lies beneath the
+/// window -- with every subsurface of it.
+/// Partition of what is marked in [`Revealed`]'s tree: nothing (all of it
+/// pictured), the field's layer (the field beneath it pictured), the
+/// field (the window beneath it and its layer), and the window's own
+/// surface (the green window beneath all of it). In each, the person sees
+/// the whole tree as ever: what the screen shows is drawn without the
+/// capture's filter, the breaker each picture is held against.
+#[test]
+fn a_marked_surface_and_its_subsurfaces_are_left_out_of_a_picture_and_what_lies_beneath_shows() {
+    /// Which surface of a [`Revealed`] is marked.
+    type Pick = fn(&Revealed) -> &WlSurface;
+    let points = [IN_LAYER, IN_FIELD, IN_WINDOW, BESIDE];
+    let layer: Pick = |field| &field.layer;
+    let own: Pick = |field| &field.field;
+    let window: Pick = |field| &field.window.surface;
+    for (marked, pick, expected) in [
+        (
+            "nothing",
+            None,
+            [WHITE_READ, BLUE_READ, RED_READ, GREEN_READ],
+        ),
+        (
+            "the layer",
+            Some(layer),
+            [BLUE_READ, BLUE_READ, RED_READ, GREEN_READ],
+        ),
+        (
+            "the field",
+            Some(own),
+            [RED_READ, RED_READ, RED_READ, GREEN_READ],
+        ),
+        (
+            "the window",
+            Some(window),
+            [GREEN_READ, GREEN_READ, GREEN_READ, GREEN_READ],
+        ),
+    ] {
+        let mut world = World::new(60_000);
+        let field = revealed(&mut world);
+        if let Some(pick) = pick {
+            mark(&mut world, pick(&field));
+        }
+        let seen: Vec<[u8; 4]> = points.iter().map(|&(x, y)| world.pixel(x, y)).collect();
+        assert_eq!(
+            seen,
+            [WHITE_READ, BLUE_READ, RED_READ, GREEN_READ],
+            "{marked}: seen"
+        );
+        assert_eq!(
+            pictured_at(&mut world, &points),
+            expected,
+            "{marked}: pictured"
+        );
+    }
+}
+
+/// The server's id of `surface`, a surface of `world`'s client the last
+/// frame drew: found among what it drew by its protocol id, which no other
+/// client of the test draws.
+fn drawn_id(world: &World, surface: &WlSurface) -> ObjectId {
+    let wanted = id(surface);
+    world
+        .session
+        .desktop()
+        .visible(SCREEN.area())
+        .find_map(|drawn| match drawn {
+            Drawn::Texture {
+                surface: Some(of), ..
+            } if of.protocol_id() == wanted => Some(of),
+            Drawn::Texture { .. } | Drawn::Fill { .. } => None,
+        })
+        .expect("the surface drawn")
+}
+
+/// Verifies: REQ-COMPOSITOR-25. Technique: partition. Oracle: specification.
+///
+/// Roadmap M22.491: every capture path leaves a protected surface out. The
+/// paths a capture of the session takes, each through the one function
+/// every capture draws by (`capture::elements`): the whole screen, an area
+/// of it, the pointer asked for too, and the overview's thumbnail of the
+/// window in a capture while the overview shows. In each the field's place
+/// is pictured as its window, which the person sees blue -- the breaker: the
+/// person's frame is drawn without the filter, and holds the field's pixel.
+#[test]
+fn a_marked_field_is_left_out_of_every_capture_path_while_the_person_sees_it() {
+    let mut world = World::new(60_000);
+    let field = revealed(&mut world);
+    mark(&mut world, &field.field);
+    assert_eq!(world.pixel(IN_FIELD.0, IN_FIELD.1), BLUE_READ, "seen");
+    // The whole screen, and the window beside it as ever.
+    assert_eq!(
+        pictured_at(&mut world, &[IN_FIELD, IN_WINDOW]),
+        [RED_READ, RED_READ],
+        "the whole screen"
+    );
+    // An area of the window, the field inside it.
+    flash_drawn_out(&mut world);
+    let now = world.now_us();
+    let area = Asked {
+        area: Some(atomos_wayland::geometry::Rectangle::new(
+            atomos_wayland::geometry::Point::new(60, 40),
+            atomos_wayland::geometry::Size::new(100, 80),
+        )),
+        cursor: false,
+    };
+    let picture = taken_picture(&mut world, area, now);
+    assert_eq!((picture.width, picture.height), (100, 80));
+    assert_eq!(
+        pixel_of(&picture, IN_FIELD.0 - 60, IN_FIELD.1 - 40),
+        RED_READ,
+        "an area"
+    );
+    // The pointer asked for, over the window beside the field.
+    world.point(f64::from(IN_WINDOW.0), f64::from(IN_WINDOW.1));
+    flash_drawn_out(&mut world);
+    let now = world.now_us();
+    let picture = taken_picture(
+        &mut world,
+        Asked {
+            area: None,
+            cursor: true,
+        },
+        now,
+    );
+    assert_eq!(
+        pixel_of(&picture, IN_FIELD.0, IN_FIELD.1),
+        RED_READ,
+        "with the pointer"
+    );
+    // The overview's thumbnail, every frame of its passage in: the person
+    // sees the field in the window's thumbnail, and a capture of the frame
+    // draws none of it.
+    let field_id = drawn_id(&world, &field.field);
+    world.key(KEY_LEFTMETA, true);
+    world.key(KEY_LEFTMETA, false);
+    let passage = frames_left_out(&mut world, &field_id);
+    assert!(passage.len() >= 3, "{passage:?}");
+    assert!(passage.iter().all(|(seen, _)| *seen > 0), "{passage:?}");
+    assert!(world.session.desktop().overview_progress() >= 1.0);
 }

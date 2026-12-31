@@ -2564,6 +2564,7 @@ entered by the block that adds it.
 | M22.774 | - | in force | REQ-PERM-292 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 | M24.99 | - | in force | REQ-BUILD-773 |
+| M22.491 | - | in force | REQ-COMPOSITOR-25, REQ-COMPOSITOR-26 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 
 ## Paragraphs of CONTRIBUTING

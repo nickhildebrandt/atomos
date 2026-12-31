@@ -227,6 +227,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-interfaces-stopped`](#compositor-interfaces-stopped) | `atomos-compositor` | The compositor's privileged interfaces stopped |
 | [`compositor-screenshot-taken`](#compositor-screenshot-taken) | `atomos-compositor` | A screenshot was taken |
 | [`compositor-screenshot-not-taken`](#compositor-screenshot-not-taken) | `atomos-compositor` | A screenshot was not taken |
+| [`compositor-protection-refused`](#compositor-protection-refused) | `atomos-compositor` | A surface was not left out of captures |
+| [`compositor-protection-granted`](#compositor-protection-granted) | `atomos-compositor` | A surface is left out of captures |
 | [`compositor-call-refused`](#compositor-call-refused) | `atomos-compositor` | A call to the compositor's privileged interfaces was refused |
 | [`compositor-session-started`](#compositor-session-started) | `atomos-compositor` | The person's graphical session starts |
 | [`compositor-session-start-abandoned`](#compositor-session-start-abandoned) | `atomos-compositor` | The graphical session ended before it was started |
@@ -3725,6 +3727,30 @@ A program asked for a picture of the screen and was handed none, for the reason 
 ### What to do
 
 Ask again. Where it stays, report the entry.
+
+## compositor-protection-refused
+
+**A surface was not left out of captures.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b9494960158b4e11830521bb18e2db1a`
+
+### What it says
+
+A program asked the compositor to leave one of its surfaces out of every screenshot and screen cast, and had no reason to: no password or PIN field of its own had the keyboard there, and it plays none of the desktop's security roles. The surface is captured as before, and the program was told so. Said once of each connection of the program, whatever it asks after.
+
+### What to do
+
+Nothing, where the program has no secret to show. Where it showed a password a screenshot or a screen cast then held, report the entry against the program.
+
+## compositor-protection-granted
+
+**A surface is left out of captures.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b245e949d0e84ebba16cf90eef46cae7`
+
+### What it says
+
+A program asked the compositor to leave one of its surfaces out of every screenshot and screen cast, and had a reason to, which the entry names: a password or PIN field of its own had the keyboard there, or it plays one of the desktop's security roles. Captures show what lies beneath the surface until the program clears the mark, or the surface leaves the tree of surfaces it was marked in. Said once of each connection of the program, whatever it marks after.
+
+### What to do
+
+Nothing, where the program shows a secret. Where a program hides from captures what is no secret, report the entry against the program.
 
 ## compositor-call-refused
 

@@ -1310,6 +1310,22 @@ A program asked for a picture of the screen and was handed none, for the reason 
 
 What to do: Ask again. Where it stays, report the entry.
 
+-- b9494960158b4e11830521bb18e2db1a
+Subject: A surface was not left out of captures
+Defined-By: atomos
+
+A program asked the compositor to leave one of its surfaces out of every screenshot and screen cast, and had no reason to: no password or PIN field of its own had the keyboard there, and it plays none of the desktop's security roles. The surface is captured as before, and the program was told so. Said once of each connection of the program, whatever it asks after.
+
+What to do: Nothing, where the program has no secret to show. Where it showed a password a screenshot or a screen cast then held, report the entry against the program.
+
+-- b245e949d0e84ebba16cf90eef46cae7
+Subject: A surface is left out of captures
+Defined-By: atomos
+
+A program asked the compositor to leave one of its surfaces out of every screenshot and screen cast, and had a reason to, which the entry names: a password or PIN field of its own had the keyboard there, or it plays one of the desktop's security roles. Captures show what lies beneath the surface until the program clears the mark, or the surface leaves the tree of surfaces it was marked in. Said once of each connection of the program, whatever it marks after.
+
+What to do: Nothing, where the program shows a secret. Where a program hides from captures what is no secret, report the entry against the program.
+
 -- 469858e3cdf74f4198c21f066538f532
 Subject: A call to the compositor's privileged interfaces was refused
 Defined-By: atomos

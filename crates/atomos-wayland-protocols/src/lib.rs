@@ -14,9 +14,11 @@
 //! generate --check`).
 //!
 //! Each protocol is a module of the name its pin gives it -- `wayland`,
-//! `xdg_shell`, `ext_idle_notify`, `desktop_shell`, `atomos_motion` and
-//! `atomos_keys` for atomos's own `atomos_desktop_shell_v1`,
-//! `atomos_motion_v1` and `atomos_keys_v1`, whose XML is written in
+//! `xdg_shell`, `ext_idle_notify`, `desktop_shell`, `atomos_motion`,
+//! `atomos_keys` and `atomos_protected_surface` for atomos's own
+//! `atomos_desktop_shell_v1`, `atomos_motion_v1`, `atomos_keys_v1` and
+//! `atomos_protected_surface_v1` -- a surface left out of every capture of
+//! the screen --, whose XML is written in
 //! `protocols/` and names no upstream release, the input method's, and the
 //! protocols the compositor serves beyond them: `viewporter`,
 //! `presentation_time`, `fractional_scale`, `xdg_activation`,

@@ -48,14 +48,13 @@ use std::collections::HashMap;
 
 use atomos_motion::{Motion, Property, Span};
 use atomos_wayland::alpha_modifier;
-use atomos_wayland::compositor::{parent, surface_tree};
+use atomos_wayland::compositor::{parent, root_of, surface_tree};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 use atomos_wayland::motion::{Running, Start};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource;
 
-use super::pointer::root_of;
 use super::{Changed, Desktop, FrameTime, Placed, outputs};
 
 /// A layer's motion as the compositor runs it.

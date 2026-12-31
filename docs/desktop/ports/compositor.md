@@ -639,6 +639,7 @@ imports buffers is not offered there.
 | `wp_single_pixel_buffer_manager_v1` | 1 | every connection | always |
 | `wp_alpha_modifier_v1` | 1 | every connection | always |
 | `atomos_motion_manager_v1` | 1 | every connection | always |
+| `atomos_protected_surface_manager_v1` | 1 | every connection | always |
 | `zwp_primary_selection_device_manager_v1` | 1 | every connection | always |
 | `zwp_pointer_gestures_v1` | 3 | every connection | always |
 | `zwp_text_input_manager_v3` | 2 | every connection | always |

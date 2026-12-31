@@ -399,6 +399,13 @@ pub struct SurfaceState {
     /// (`zwp_locked_pointer_v1.set_region`, `set_cursor_position_hint`,
     /// `zwp_confined_pointer_v1.set_region`).
     pub pointer_constraint: ConstraintState,
+    /// The surface's mark as protected, left out of every capture of the
+    /// screen with its subsurfaces (`atomos_protected_surface_v1`,
+    /// [`crate::protected_surface`]): the tree it was granted in, by how
+    /// many trees the surface had left then (`Inner::trees_left`); a mark
+    /// of a tree the surface has left since applies no more
+    /// ([`crate::protected_surface::is_marked`]).
+    pub protected: Option<u64>,
 }
 
 impl Default for SurfaceState {
@@ -422,6 +429,7 @@ impl Default for SurfaceState {
             alpha_multiplier: crate::alpha_modifier::OPAQUE,
             motion: None,
             pointer_constraint: ConstraintState::default(),
+            protected: None,
         }
     }
 }
@@ -451,6 +459,7 @@ impl SurfaceState {
             alpha_multiplier: self.alpha_multiplier,
             motion: self.motion.take(),
             pointer_constraint: self.pointer_constraint.clone(),
+            protected: self.protected,
         }
     }
 
@@ -496,6 +505,7 @@ impl SurfaceState {
             self.presentation_feedback,
         );
         into.alpha_multiplier = self.alpha_multiplier;
+        into.protected = self.protected;
         if let Some(change) = self.motion {
             into.motion = Some(change);
         }
@@ -670,6 +680,15 @@ pub(crate) struct Inner {
     /// The lock or confinement of the pointer asked for on the surface,
     /// while it is not spent (`crate::seat`'s constraints).
     pub(crate) constraint: Option<crate::seat::Constraint>,
+    /// How many trees of subsurfaces the surface has left: its
+    /// `wl_subsurface` destroyed, or it, or a surface above it, made a
+    /// subsurface ([`left_tree`]). A mark is granted for the tree the
+    /// surface is in ([`SurfaceState::protected`]).
+    pub(crate) trees_left: u64,
+    /// The surface's `atomos_protected_surface_v1`, while one lives.
+    pub(crate) protection: Option<
+        atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_v1::AtomosProtectedSurfaceV1,
+    >,
 }
 
 impl Inner {
@@ -718,6 +737,8 @@ impl Default for Inner {
             alpha_modifier: None,
             motion: None,
             constraint: None,
+            trees_left: 0,
+            protection: None,
         }
     }
 }
@@ -1060,6 +1081,13 @@ pub(crate) fn apply_cached<D: CompositorHandler>(
     }
 }
 
+/// The surface at the root of `surface`'s tree of subsurfaces: `surface`
+/// itself where it is no subsurface of a live parent.
+#[must_use]
+pub fn root_of(surface: &WlSurface) -> WlSurface {
+    ancestry(surface).1
+}
+
 /// How many surfaces lie above `surface` in its tree, and the tree's root.
 pub(crate) fn ancestry(surface: &WlSurface) -> (usize, WlSurface) {
     let mut depth = 0;
@@ -1069,6 +1097,24 @@ pub(crate) fn ancestry(surface: &WlSurface) -> (usize, WlSurface) {
         root = above;
     }
     (depth, root)
+}
+
+/// `surface` and every surface of the tree under it left the tree they
+/// were in -- the surface's `wl_subsurface` destroyed, or the surface made a
+/// subsurface of another: each counts it, so that a mark granted in the
+/// tree they left applies no more, and is asked for again in the one they
+/// are in ([`crate::protected_surface::is_marked`]; the coordinator's
+/// ruling on the design of the user interface library, section 12 A10).
+/// Every tree holds at most [`quota::SUBSURFACE_TREE`] surfaces, so the
+/// walk is bounded.
+pub(crate) fn left_tree(surface: &WlSurface) {
+    let mut work = vec![surface.clone()];
+    while let Some(next) = work.pop() {
+        with_inner(&next, |inner| {
+            inner.trees_left = inner.trees_left.saturating_add(1);
+            work.extend(children(&inner.pending_stack));
+        });
+    }
 }
 
 /// The tree under `surface`: how many levels of subsurfaces lie below it,

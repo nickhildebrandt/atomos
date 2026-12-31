@@ -83,14 +83,15 @@ arithmetic, the format table, the versions served and the import when a
 buffer is made differ throughout, after Mutter's and Weston's practice
 rather than Smithay's.
 
-atomos's own too is what has no counterpart in Smithay: which client sees
-which privileged global, each client dispatched on its own within a
+atomos's own too is what has no counterpart in Smithay: which client
+sees which privileged global, each client dispatched on its own within a
 processor budget, the bounds themselves, how the journal names a client,
-atomos's private protocols with its shell and of the motions apps' layers
-run, the one implementation of a selection that the clipboard and the
-primary selection share, and the reference compositor the fuzz targets
-drive the protocols with. The protocols' code is generated from their
-pinned XML and checked in, in `atomos-wayland-protocols` (decision 0112).
+atomos's private protocols with its shell, of the motions apps' layers
+run and of the surfaces left out of captures, the one implementation of
+a selection that the clipboard and the primary selection share, and the
+reference compositor the fuzz targets drive the protocols with. The
+protocols' code is generated from their pinned XML and checked in, in
+`atomos-wayland-protocols` (decision 0112).
 
 Smithay's commits after the one followed are read to `907cdaa7`, each
 listed in `docs/desktop/ports/compositor.md`; three change a file this
@@ -379,6 +380,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/naming.rs` -- how the compositor's journal names a client, by who gave the name, a name another gave quoted whole
 - own -> `src/presentation.rs` -- the feedback a field of the surface's typed state, bounded per surface
 - own -> `src/primary_selection.rs`
+- own -> `src/protected_surface.rs` -- atomos's private protocol, `atomos_protected_surface_v1`: a surface left out of every capture, its mark granted to a secret field's client or a security role alone
 - own -> `src/quota.rs`
 - own -> `src/retained.rs` -- the bytes a client has the compositor keep, counted against one bound
 - own -> `src/seat/constraints.rs` -- pointer-constraints, from its specification; Mutter's `meta-wayland-pointer-constraints.c` read for when a constraint holds and where a lock leaves the pointer, no line translated

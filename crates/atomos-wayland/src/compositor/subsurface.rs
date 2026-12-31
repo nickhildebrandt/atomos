@@ -26,7 +26,7 @@ use atomos_wayland_server::{
 use crate::compositor::surface::is_ours;
 use crate::compositor::{
     CompositorHandler, CompositorState, Layer, NO_MEMORY, Role, ancestry, apply_cached, extent,
-    give_role, is_ancestor_or_itself, with_inner,
+    give_role, is_ancestor_or_itself, left_tree, with_inner,
 };
 use crate::geometry::Point;
 use crate::quota;
@@ -170,6 +170,8 @@ where
             inner.pending_position = Point::default();
             inner.position = Point::default();
         });
+        // It and its tree leave the tree they were the root of.
+        left_tree(&surface);
         // A new subsurface goes on top of its siblings and its parent, and
         // is stacked so at the parent's next commit.
         with_inner(&parent, |inner| {
@@ -239,7 +241,9 @@ where
                 inner.current_stack.retain(|layer| *layer != this);
             });
         }
-        // The tree it left is drawn again without it.
+        // It and its tree leave the tree it was in, which is drawn again
+        // without them.
+        left_tree(&data.surface);
         state.subsurface_destroyed(&data.surface);
     }
 }

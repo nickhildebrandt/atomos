@@ -54,6 +54,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
 };
 use atomos_wayland::access::{self, ClientAccess};
+use atomos_wayland::compositor::root_of;
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
 use atomos_wayland::selection::SelectionHandler;
@@ -62,7 +63,6 @@ use atomos_wayland::text_input::TextInputData;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::{Client, ClientId, Resource as _};
 
-use super::pointer::root_of;
 use super::{Changed, Desktop, copies};
 use crate::shell::grant;
 

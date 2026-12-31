@@ -33,7 +33,7 @@ use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Renderer, Texture};
 use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
 use atomos_journal::{Priority, Said};
-use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
+use atomos_wayland::compositor::{Role, role, root_of, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate, Hold, RelativeMotion};
 use atomos_wayland::serial::Serial;
@@ -1418,15 +1418,6 @@ impl Desktop {
         }
         self.pointer.stale = true;
     }
-}
-
-/// The surface at the root of `surface`'s tree of subsurfaces.
-pub(super) fn root_of(surface: &WlSurface) -> WlSurface {
-    let mut current = surface.clone();
-    while let Some(above) = parent(&current) {
-        current = above;
-    }
-    current
 }
 
 #[cfg(test)]
