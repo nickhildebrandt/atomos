@@ -5,9 +5,11 @@
 //! 0251) -- each held to its length, its letters and its CRC-32 -- and,
 //! on top of that walk, what a layer's PNG must be, read a chunk at a time
 //! so that it is refused before anything is allocated for it: its header,
-//! which says how large the picture is and so what decoding it would cost
-//! (W3C PNG, third edition, section 5), the chunks' order, the palette, no
-//! critical chunk PNG does not define, no animation, nothing after the end.
+//! read as the one PNG header is (`atomos_png::Header`, decision 0251 as
+//! amended 2026-12-31), which says how large the picture is and so what
+//! decoding it would cost (W3C PNG, third edition, section 5), the chunks'
+//! order, the palette, no critical chunk PNG does not define, no animation,
+//! nothing after the end.
 //!
 //! This is no decoder: a layer's pixels are decoded by the sandboxed
 //! picture loaders (the research's E1), not here. It is what a project
@@ -20,74 +22,17 @@
 //! CVE-2023-21036) -- and no animation, whose frames a viewer and an
 //! editor would show differently.
 
-/// The largest a side may be: 2^31 - 1 pixels (section 11.2.1).
-const LARGEST_SIDE: u32 = 0x7fff_ffff;
+use atomos_png::{ColourType, Header, Malformed};
 
-/// How a PNG's samples make a pixel (section 6.1).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Colour {
-    /// Grey: colour type 0.
-    Grey,
-    /// Red, green and blue: colour type 2.
-    Rgb,
-    /// An index into a palette: colour type 3.
-    Indexed,
-    /// Grey and alpha: colour type 4.
-    GreyAlpha,
-    /// Red, green, blue and alpha: colour type 6.
-    RgbAlpha,
-}
-
-impl Colour {
-    /// The colour of the colour type `code`, none for a type PNG has not.
-    fn of(code: u8) -> Option<Self> {
-        match code {
-            0 => Some(Self::Grey),
-            2 => Some(Self::Rgb),
-            3 => Some(Self::Indexed),
-            4 => Some(Self::GreyAlpha),
-            6 => Some(Self::RgbAlpha),
-            _ => None,
-        }
-    }
-
-    /// Whether a sample of this colour may be `depth` bits deep (table
-    /// 11.1).
-    fn allows(self, depth: u8) -> bool {
-        match self {
-            Self::Grey => matches!(depth, 1 | 2 | 4 | 8 | 16),
-            Self::Indexed => matches!(depth, 1 | 2 | 4 | 8),
-            Self::Rgb | Self::GreyAlpha | Self::RgbAlpha => matches!(depth, 8 | 16),
-        }
-    }
-}
-
-/// What a PNG's header says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Header {
-    /// Its width in pixels.
-    pub width: u32,
-    /// Its height in pixels.
-    pub height: u32,
-    /// How many bits a sample has.
-    pub depth: u8,
-    /// How its samples make a pixel.
-    pub colour: Colour,
-    /// Whether it is interlaced (Adam7).
-    pub interlaced: bool,
-}
-
-impl Header {
-    /// The bytes decoding it costs, decoded as a decoder hands it on: four
-    /// samples a pixel -- red, green, blue and alpha -- of a byte each, or
-    /// of two where its samples have sixteen bits. The largest sides a
-    /// header may give cost more than 64 bits count: that is `u64::MAX`,
-    /// more than any budget.
-    #[must_use]
-    pub fn decoded_bytes(&self) -> u64 {
-        let sample = if self.depth == 16 { 2 } else { 1 };
-        (u64::from(self.width) * u64::from(self.height)).saturating_mul(4 * sample)
-    }
+/// The bytes decoding the picture of `header` costs, decoded as a decoder
+/// hands it on: four samples a pixel -- red, green, blue and alpha -- of a
+/// byte each, or of two where its samples have sixteen bits. The largest
+/// sides a header may give cost more than 64 bits count: that is
+/// `u64::MAX`, more than any budget.
+#[must_use]
+pub fn decoded_bytes(header: &Header) -> u64 {
+    let sample = if header.bit_depth() == 16 { 2 } else { 1 };
+    (u64::from(header.width()) * u64::from(header.height())).saturating_mul(4 * sample)
 }
 
 /// Why a PNG's framing was refused.
@@ -167,39 +112,18 @@ fn next<'a>(
         .map_err(|error| walked(error, length))
 }
 
-/// The header `data`, an `IHDR` chunk's, says.
-fn header(data: &[u8]) -> Result<Header, Error> {
-    let refused = |why| Err(Error::Header { why });
-    let Ok(fields) = <[u8; 13]>::try_from(data) else {
-        return refused("its header is not thirteen bytes");
+/// The refusal of a header the one PNG header refused, `error`, as this
+/// reader says it: a sentence for each rule it breaks.
+fn malformed(error: Malformed) -> Error {
+    let why = match error {
+        Malformed::Length { .. } => "its header is not thirteen bytes",
+        Malformed::Side { .. } => "its header says a side of no pixels, or of more than 2^31 - 1",
+        Malformed::ColourType { .. } => "its header says a colour type PNG has not",
+        Malformed::Depth { .. } => "its header says a depth its colour type has not",
+        Malformed::Methods { .. } => "its header says a compression or a filter method PNG has not",
+        Malformed::Interlace { .. } => "its header says an interlace method PNG has not",
     };
-    let width = u32::from_be_bytes([fields[0], fields[1], fields[2], fields[3]]);
-    let height = u32::from_be_bytes([fields[4], fields[5], fields[6], fields[7]]);
-    if !(1..=LARGEST_SIDE).contains(&width) || !(1..=LARGEST_SIDE).contains(&height) {
-        return refused("its header says a side of no pixels, or of more than 2^31 - 1");
-    }
-    let Some(colour) = Colour::of(fields[9]) else {
-        return refused("its header says a colour type PNG has not");
-    };
-    let depth = fields[8];
-    if !colour.allows(depth) {
-        return refused("its header says a depth its colour type has not");
-    }
-    if fields[10] != 0 || fields[11] != 0 {
-        return refused("its header says a compression or a filter method PNG has not");
-    }
-    let interlaced = match fields[12] {
-        0 => false,
-        1 => true,
-        _ => return refused("its header says an interlace method PNG has not"),
-    };
-    Ok(Header {
-        width,
-        height,
-        depth,
-        colour,
-        interlaced,
-    })
+    Error::Header { why }
 }
 
 /// The header of the PNG `input`, its framing checked whole, a chunk at a
@@ -216,7 +140,7 @@ pub fn read(input: &[u8]) -> Result<Header, Error> {
             why: "its first chunk is not its header",
         });
     }
-    let header = header(first.data)?;
+    let header = Header::read(first.data).map_err(malformed)?;
     let order = |kind: [u8; 4], why| Error::Order {
         kind: String::from_utf8_lossy(&kind).into_owned(),
         why,
@@ -238,7 +162,10 @@ pub fn read(input: &[u8]) -> Result<Header, Error> {
                         "a palette comes once, before the image data",
                     ));
                 }
-                if matches!(header.colour, Colour::Grey | Colour::GreyAlpha) {
+                if matches!(
+                    header.colour_type(),
+                    ColourType::Grey | ColourType::GreyAlpha
+                ) {
                     return Err(Error::Palette {
                         why: "a picture of grey may not have",
                     });
@@ -249,7 +176,8 @@ pub fn read(input: &[u8]) -> Result<Header, Error> {
                         why: "is not one to 256 entries of three bytes",
                     });
                 }
-                if header.colour == Colour::Indexed && entries > 1 << header.depth {
+                if header.colour_type() == ColourType::Indexed && entries > 1 << header.bit_depth()
+                {
                     return Err(Error::Palette {
                         why: "has more entries than its bit depth indexes",
                     });
@@ -260,7 +188,7 @@ pub fn read(input: &[u8]) -> Result<Header, Error> {
                 if data == Data::After {
                     return Err(order(chunk.kind, "the image data is one run of chunks"));
                 }
-                if header.colour == Colour::Indexed && !palette {
+                if header.colour_type() == ColourType::Indexed && !palette {
                     return Err(Error::Palette {
                         why: "an indexed picture lacks before its image data",
                     });
@@ -305,18 +233,38 @@ enum Data {
 
 #[cfg(test)]
 mod tests {
-    use atomos_png::SIGNATURE;
+    use atomos_png::{ColourType, Header, Interlace, SIGNATURE};
 
-    use super::{Colour, Error, Header, read};
+    use super::{Error, decoded_bytes, read};
 
     fn chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
         atomos_png::framed(kind, data).expect("a chunk")
     }
 
-    fn ihdr(width: u32, height: u32, depth: u8, colour: u8, interlace: u8) -> Vec<u8> {
-        let mut data = width.to_be_bytes().to_vec();
-        data.extend(height.to_be_bytes());
-        data.extend([depth, colour, 0, 0, interlace]);
+    /// The header of a picture `width` by `height`, `bit_depth` bits a
+    /// sample of `colour_type`, its pixels ordered by `interlace`.
+    fn header(
+        width: u32,
+        height: u32,
+        bit_depth: u8,
+        colour_type: ColourType,
+        interlace: Interlace,
+    ) -> Header {
+        Header::new(width, height, bit_depth, colour_type, interlace).expect("a header PNG allows")
+    }
+
+    /// The chunk of a header of a picture of `width` by `height` pixels,
+    /// `bit_depth` bits a sample of `colour_type`, not interlaced.
+    fn ihdr(width: u32, height: u32, bit_depth: u8, colour_type: ColourType) -> Vec<u8> {
+        header(width, height, bit_depth, colour_type, Interlace::None).framed()
+    }
+
+    /// The chunk of a header of a pixel of eight bits of RGB with opacity,
+    /// its byte `at` made `byte`: a header PNG may not allow, as no
+    /// [`Header`] can be.
+    fn broken(at: usize, byte: u8) -> Vec<u8> {
+        let mut data = header(1, 1, 8, ColourType::RgbAlpha, Interlace::None).bytes();
+        data[at] = byte;
         chunk(*b"IHDR", &data)
     }
 
@@ -329,7 +277,7 @@ mod tests {
     }
 
     fn plain(middle: &[Vec<u8>]) -> Vec<u8> {
-        let mut chunks = vec![ihdr(3, 2, 8, 6, 0)];
+        let mut chunks = vec![ihdr(3, 2, 8, ColourType::RgbAlpha)];
         chunks.extend_from_slice(middle);
         chunks.push(chunk(*b"IDAT", &[1, 2, 3]));
         chunks.push(chunk(*b"IEND", &[]));
@@ -338,66 +286,66 @@ mod tests {
 
     #[test]
     fn a_png_s_header_is_read_and_what_decoding_it_costs_said() {
-        let header =
+        let read_header =
             read(&plain(&[chunk(*b"sRGB", &[0]), chunk(*b"tEXt", b"a\0b")])).expect("a PNG");
         assert_eq!(
-            header,
-            Header {
-                width: 3,
-                height: 2,
-                depth: 8,
-                colour: Colour::RgbAlpha,
-                interlaced: false
-            }
+            read_header,
+            header(3, 2, 8, ColourType::RgbAlpha, Interlace::None)
         );
-        assert_eq!(header.decoded_bytes(), 24);
-        let deep = Header {
-            depth: 16,
-            ..header
-        };
-        assert_eq!(deep.decoded_bytes(), 48);
-        let largest = Header {
-            width: 0x7fff_ffff,
-            height: 0x7fff_ffff,
-            ..deep
-        };
-        assert_eq!(largest.decoded_bytes(), u64::MAX, "beyond 64 bits");
+        assert_eq!(decoded_bytes(&read_header), 24);
+        let deep = header(3, 2, 16, ColourType::RgbAlpha, Interlace::None);
+        assert_eq!(decoded_bytes(&deep), 48);
+        let largest = header(
+            Header::LARGEST_SIDE,
+            Header::LARGEST_SIDE,
+            16,
+            ColourType::RgbAlpha,
+            Interlace::None,
+        );
+        assert_eq!(decoded_bytes(&largest), u64::MAX, "beyond 64 bits");
         let indexed = png(&[
-            ihdr(1, 1, 4, 3, 1),
+            header(1, 1, 4, ColourType::Indexed, Interlace::Adam7).framed(),
             chunk(*b"PLTE", &[0; 6]),
             chunk(*b"IDAT", &[0]),
             chunk(*b"IDAT", &[0]),
             chunk(*b"IEND", &[]),
         ]);
-        let header = read(&indexed).expect("indexed");
         assert_eq!(
-            (header.colour, header.depth, header.interlaced),
-            (Colour::Indexed, 4, true)
+            read(&indexed),
+            Ok(header(1, 1, 4, ColourType::Indexed, Interlace::Adam7))
         );
-        for (colour, depth, expected) in [
-            (0, 1, Colour::Grey),
-            (0, 16, Colour::Grey),
-            (2, 8, Colour::Rgb),
-            (4, 16, Colour::GreyAlpha),
-            (6, 16, Colour::RgbAlpha),
+        for (colour_type, bit_depth) in [
+            (ColourType::Grey, 1),
+            (ColourType::Grey, 16),
+            (ColourType::Rgb, 8),
+            (ColourType::GreyAlpha, 16),
+            (ColourType::RgbAlpha, 16),
         ] {
-            let header = read(&png(&[
-                ihdr(1, 1, depth, colour, 0),
+            let read_header = read(&png(&[
+                ihdr(1, 1, bit_depth, colour_type),
                 chunk(*b"IDAT", &[0]),
                 chunk(*b"IEND", &[]),
             ]))
             .expect("a colour");
-            assert_eq!((header.colour, header.depth), (expected, depth));
+            assert_eq!(
+                (read_header.colour_type(), read_header.bit_depth()),
+                (colour_type, bit_depth)
+            );
         }
-        let largest = read(&png(&[
-            ihdr(0x7fff_ffff, 1, 8, 0, 0),
+        let widest = read(&png(&[
+            ihdr(Header::LARGEST_SIDE, 1, 8, ColourType::Grey),
             chunk(*b"IDAT", &[0]),
             chunk(*b"IEND", &[]),
         ]))
         .expect("the largest side");
-        assert_eq!(largest.width, 0x7fff_ffff);
+        assert_eq!(widest.width(), Header::LARGEST_SIDE);
     }
 
+    /// Verifies: REQ-FORMAT-69. Technique: partition. Oracle:
+    /// specification -- the header first, and each rule of section 11.2.1
+    /// the one PNG header refuses by, handed on as this reader's sentence
+    /// for it; which header breaks which rule is `atomos-png`'s to test,
+    /// each byte of it (REQ-FORMAT-291).
     #[test]
     fn a_header_that_is_no_header_is_refused_by_why() {
         let refused = |chunks: &[Vec<u8>]| read(&png(chunks)).expect_err("refused");
@@ -419,28 +367,26 @@ mod tests {
             why(with(chunk(*b"IHDR", &[0; 12]))),
             "its header is not thirteen bytes"
         );
-        assert!(why(with(ihdr(0, 1, 8, 6, 0))).starts_with("its header says a side"));
-        assert!(why(with(ihdr(1, 0x8000_0000, 8, 6, 0))).starts_with("its header says a side"));
+        let side = "its header says a side of no pixels, or of more than 2^31 - 1";
+        // The width 0, and the height 2^31 + 1.
+        assert_eq!(why(with(broken(3, 0))), side);
+        assert_eq!(why(with(broken(4, 0x80))), side);
         assert_eq!(
-            why(with(ihdr(1, 1, 8, 5, 0))),
+            why(with(broken(9, 5))),
             "its header says a colour type PNG has not"
         );
-        for (depth, colour) in [(3, 0), (16, 3), (4, 2), (1, 4), (2, 6)] {
+        assert_eq!(
+            why(with(broken(8, 3))),
+            "its header says a depth its colour type has not"
+        );
+        for method in [10, 11] {
             assert_eq!(
-                why(with(ihdr(1, 1, depth, colour, 0))),
-                "its header says a depth its colour type has not"
+                why(with(broken(method, 1))),
+                "its header says a compression or a filter method PNG has not"
             );
         }
-        let mut odd = ihdr(1, 1, 8, 6, 0);
-        let mut fields = odd[8..21].to_vec();
-        fields[10] = 1;
-        odd = chunk(*b"IHDR", &fields);
-        assert!(why(with(odd)).starts_with("its header says a compression"));
-        fields[10] = 0;
-        fields[11] = 1;
-        assert!(why(with(chunk(*b"IHDR", &fields))).starts_with("its header says a compression"));
         assert_eq!(
-            why(with(ihdr(1, 1, 8, 6, 2))),
+            why(with(broken(12, 2))),
             "its header says an interlace method PNG has not"
         );
     }
@@ -507,11 +453,11 @@ mod tests {
             })
         };
         assert_eq!(
-            read(&plain(&[ihdr(1, 1, 8, 6, 0)])),
+            read(&plain(&[ihdr(1, 1, 8, ColourType::RgbAlpha)])),
             ordered("IHDR", "a PNG has one header, first")
         );
         let split = png(&[
-            ihdr(1, 1, 8, 6, 0),
+            ihdr(1, 1, 8, ColourType::RgbAlpha),
             chunk(*b"IDAT", &[0]),
             chunk(*b"tEXt", b"a\0b"),
             chunk(*b"IDAT", &[0]),
@@ -522,7 +468,7 @@ mod tests {
             ordered("IDAT", "the image data is one run of chunks")
         );
         let late = png(&[
-            ihdr(1, 1, 8, 2, 0),
+            ihdr(1, 1, 8, ColourType::Rgb),
             chunk(*b"IDAT", &[0]),
             chunk(*b"PLTE", &[0; 3]),
             chunk(*b"IEND", &[]),
@@ -537,12 +483,12 @@ mod tests {
             ordered("PLTE", "a palette comes once, before the image data")
         );
         let full = png(&[
-            ihdr(1, 1, 8, 6, 0),
+            ihdr(1, 1, 8, ColourType::RgbAlpha),
             chunk(*b"IDAT", &[0]),
             chunk(*b"IEND", &[0]),
         ]);
         assert_eq!(read(&full), ordered("IEND", "the end holds no data"));
-        let empty = png(&[ihdr(1, 1, 8, 6, 0), chunk(*b"IEND", &[])]);
+        let empty = png(&[ihdr(1, 1, 8, ColourType::RgbAlpha), chunk(*b"IEND", &[])]);
         assert_eq!(read(&empty), Err(Error::Empty));
         assert_eq!(
             read(&plain(&[chunk(*b"acTL", &[0; 8])])),
@@ -555,16 +501,16 @@ mod tests {
             })
         );
         assert_eq!(
-            read(&plain(&[chunk(*b"xyZW", &[1])])).map(|header| header.width),
+            read(&plain(&[chunk(*b"xyZW", &[1])])).map(|header| header.width()),
             Ok(3)
         );
     }
 
     #[test]
     fn a_palette_is_held_to_its_colour_type_and_its_size() {
-        let palette = |colour: u8, entries: &[u8]| {
+        let palette = |colour_type: ColourType, entries: &[u8]| {
             read(&png(&[
-                ihdr(1, 1, 8, colour, 0),
+                ihdr(1, 1, 8, colour_type),
                 chunk(*b"PLTE", entries),
                 chunk(*b"IDAT", &[0]),
                 chunk(*b"IEND", &[]),
@@ -572,29 +518,29 @@ mod tests {
         };
         let refused = |why| Err(Error::Palette { why });
         assert_eq!(
-            palette(0, &[0; 3]),
+            palette(ColourType::Grey, &[0; 3]),
             refused("a picture of grey may not have")
         );
         assert_eq!(
-            palette(4, &[0; 3]),
+            palette(ColourType::GreyAlpha, &[0; 3]),
             refused("a picture of grey may not have")
         );
         assert_eq!(
-            palette(3, &[0; 4]),
+            palette(ColourType::Indexed, &[0; 4]),
             refused("is not one to 256 entries of three bytes")
         );
         assert_eq!(
-            palette(3, &[]),
+            palette(ColourType::Indexed, &[]),
             refused("is not one to 256 entries of three bytes")
         );
         assert_eq!(
-            palette(3, &[0; 771]),
+            palette(ColourType::Indexed, &[0; 771]),
             refused("is not one to 256 entries of three bytes")
         );
-        assert!(palette(3, &[0; 768]).is_ok());
+        assert!(palette(ColourType::Indexed, &[0; 768]).is_ok());
         let indexed = |depth: u8, entries: usize| {
             read(&png(&[
-                ihdr(1, 1, depth, 3, 0),
+                ihdr(1, 1, depth, ColourType::Indexed),
                 chunk(*b"PLTE", &vec![0; entries * 3]),
                 chunk(*b"IDAT", &[0]),
                 chunk(*b"IEND", &[]),
@@ -610,10 +556,10 @@ mod tests {
             indexed(4, 17),
             refused("has more entries than its bit depth indexes")
         );
-        assert!(palette(2, &[0; 3]).is_ok());
-        assert!(palette(6, &[0; 3]).is_ok());
+        assert!(palette(ColourType::Rgb, &[0; 3]).is_ok());
+        assert!(palette(ColourType::RgbAlpha, &[0; 3]).is_ok());
         let missing = png(&[
-            ihdr(1, 1, 8, 3, 0),
+            ihdr(1, 1, 8, ColourType::Indexed),
             chunk(*b"IDAT", &[0]),
             chunk(*b"IEND", &[]),
         ]);

@@ -173,7 +173,15 @@ mod tests {
     /// kind and its data.
     fn png(before: &[(&[u8; 4], &[u8])], after: &[(&[u8; 4], &[u8])]) -> Vec<u8> {
         let mut png = atomos_png::SIGNATURE.to_vec();
-        let header = [0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0];
+        let header = atomos_png::Header::new(
+            1,
+            1,
+            8,
+            atomos_png::ColourType::RgbAlpha,
+            atomos_png::Interlace::None,
+        )
+        .expect("a header PNG allows")
+        .bytes();
         let chunks = [(b"IHDR", header.as_slice())]
             .iter()
             .chain(before)
