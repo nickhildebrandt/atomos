@@ -16,6 +16,7 @@ use proptest::prelude::*;
 
 use super::common::claims::{claim, claims, claims_on};
 use super::common::projects::alone;
+use super::resolver_front::a_router_serving_dns_over_tls;
 
 #[test]
 fn every_image_claims_the_standing_hardening() {
@@ -2283,27 +2284,18 @@ fn the_holder_of_the_way_to_sleep_is_enforced_where_it_holds() {
 /// enforced -- claimed loaded and enforcing, the unit claimed after its
 /// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
-/// enforces nothing.
+/// enforces the resolver's front of DNS over TLS alone, which it serves on
+/// `lan` either way
+/// ([`super::resolver_front::the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_served`]).
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
     use atomos_config::expectations::{
         PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
     };
     use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
-    let router = |subsystem| {
-        let mut config = atomos_config::recommended::on(
-            "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-             vlan: 10\n  - name: wan\n    internet: exposed\n",
-            "target: vm\nnetworks:\n  - network: lan\n    role: provider\n  - network: wan\n    \
-             address: 198.51.100.20/24\n    gateway: 198.51.100.1\ndns:\n  upstream: \
-             [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: hypervisor\n",
-        )
-        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-        config.subsystem = subsystem;
-        config
-    };
-    let previewed = router(Subsystem::AtomosNetworkManager);
-    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT]);
+    use atomos_config::schema::dns::SERVED_UNIT;
+    let previewed = a_router_serving_dns_over_tls(Subsystem::AtomosNetworkManager);
+    assert_eq!(enforced_on(&previewed), [NETWORK_MANAGER_UNIT, SERVED_UNIT]);
     let expectations = atomos_config::expectations::derive(&previewed);
     let enforced = claim(
         &expectations,
@@ -2336,9 +2328,10 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
         }),
         "{NETWORK_MANAGER_UNIT} is enforced and a debt row"
     );
-    // NetworkManager owning the same router's links: nothing is enforced.
-    let shipped = router(Subsystem::NetworkManager);
-    assert_eq!(enforced_on(&shipped), Vec::<String>::new());
+    // NetworkManager owning the same router's links: its front alone is
+    // enforced.
+    let shipped = a_router_serving_dns_over_tls(Subsystem::NetworkManager);
+    assert_eq!(enforced_on(&shipped), [SERVED_UNIT]);
 }
 
 /// Verifies: M4.9, REQ-BOOT-226. Technique: partition -- a member of a

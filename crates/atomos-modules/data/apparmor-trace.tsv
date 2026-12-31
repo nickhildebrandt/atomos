@@ -84,6 +84,7 @@ atomos-keyring	file	/var/lib/atomos-keyring/vault/.replacing-* l
 atomos-keyring	read	/efi/EFI/ATOMOS/vault/master
 atomos-keyring	read	/efi/EFI/ATOMOS/vault/unlock
 atomos-keyring	read	/etc/atomos/credentials.d/
+atomos-keyring	read	/etc/atomos/credentials.d/atomos-resolver-tls
 atomos-keyring	read	/etc/atomos/credentials.d/atomos-time-serve
 atomos-keyring	read	/etc/atomos/credentials.d/ssh
 atomos-keyring	read	/etc/atomos/credentials.d/updates
@@ -271,6 +272,7 @@ atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.sli
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user-%U-session.slice/pipewire@%U.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire-pulse.service/cgroup.procs
 atomos-realtime	read	/sys/fs/cgroup/user.slice/user-%U.slice/user@%U.service/session.slice/pipewire.service/cgroup.procs
+atomos-resolver-tls	read	/usr/share/zoneinfo/Etc/UTC
 atomos-scrub-data	read	/sys/module/zfs/features.pool/
 atomos-scrub-data	read	/sys/module/zfs/properties.dataset/
 atomos-scrub-data	read	/sys/module/zfs/properties.pool/
