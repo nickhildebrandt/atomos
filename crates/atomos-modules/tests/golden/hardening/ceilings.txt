@@ -44,6 +44,9 @@ atomos-ask-password-serial.service 1.1
     UserOrDynamicUser
     ProtectProc
     RestrictAddressFamilies_AF_UNIX
+atomos-authority.service 0.9
+    ProtectProc
+    RestrictAddressFamilies_AF_UNIX
 atomos-backup-delegation.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN

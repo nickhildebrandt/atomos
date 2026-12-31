@@ -27,13 +27,14 @@ use crate::schema::storage::Upkeep;
 /// ID's writer, the device vault's two units (D-20261225-0413-3), the
 /// observer of overlaps, the barrier before the pools (decision 0065 as
 /// amended 2026-12-29), the shipper of the security events (decision 0356),
-/// the waiter that reaches the target of the clock synchronised, units that
-/// came after the rule that a new unit brings its own profile
-/// (D-20261230-0038-3), the status agent every machine runs (decision 0302;
-/// the coordinator's ruling of 2026-12-30: no debt row, a profile of its
-/// own), the atomos Network Manager, which holds `CAP_NET_ADMIN` and reads what
-/// strangers send, where it owns the links (decision 0338; the
-/// coordinator's ruling of 2026-12-30 that it gets no debt row), the watch
+/// atomos's own authority, the waiter that reaches the target of the clock
+/// synchronised, units that came after the rule that a new unit brings its
+/// own profile (D-20261230-0038-3), the status agent every machine runs
+/// (decision 0302; the coordinator's ruling of 2026-12-30: no debt row, a
+/// profile of its own), the atomos Network Manager, which holds
+/// `CAP_NET_ADMIN` and reads what strangers send, where it owns the links
+/// (decision 0338; the coordinator's ruling of 2026-12-30 that it gets no
+/// debt row), the watch
 /// of a cluster member's pods' tasks (decision 0152 as amended 2026-12-28;
 /// the coordinator's note of 2026-12-30 05:32), the updater's wait for the
 /// moment a machine starts again (M9.63), which reads logind on the system
@@ -83,6 +84,7 @@ pub const ENFORCED: &[Enforced] = &[
     Enforced::Unit(crate::schema::telemetry::SECURITY_UNIT),
     Enforced::Unit(crate::schema::dns::SERVED_UNIT),
     Enforced::Unit(crate::schema::telemetry::STATUS_UNIT),
+    Enforced::Unit(super::AUTHORITY_UNIT),
     Enforced::EachPool(Upkeep::Reserve),
     Enforced::EachPool(Upkeep::Scrub),
     Enforced::EachPool(Upkeep::Trim),

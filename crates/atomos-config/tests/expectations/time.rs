@@ -1090,7 +1090,8 @@ fn a_router_that_serves_time_asks_the_router_of_its_own_way_out_first() {
 /// pool, never sleeping. Oracle: specification (D-20261230-0038-3).
 ///
 /// Such a machine enforces what every machine does alone -- the clock's
-/// waiter and the status agent (decision 0302) -- and claims their
+/// waiter, atomos's own authority (decision 0297 point 4) and the status
+/// agent (decision 0302) -- and claims their
 /// profiles, their order and the parser's runners alone.
 #[test]
 fn a_machine_without_a_pool_claims_the_profiles_every_machine_runs_alone() {
@@ -1109,8 +1110,10 @@ fn a_machine_without_a_pool_claims_the_profiles_every_machine_runs_alone() {
     assert_eq!(
         asked,
         [
+            "hardening:apparmor/enforced/atomos-authority",
             "hardening:apparmor/enforced/atomos-node-status",
             "hardening:apparmor/enforced/atomos-time-synchronised",
+            "hardening:apparmor/loaded_before/atomos-authority.service",
             "hardening:apparmor/loaded_before/atomos-node-status.service",
             "hardening:apparmor/loaded_before/atomos-time-synchronised.service",
             PARSER_RUN_BY_THE_LOADER_ALONE,

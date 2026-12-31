@@ -58,12 +58,14 @@ fn the_resolver_s_front_runs_under_its_profile_enforced_where_dns_over_tls_is_se
         atomos_config::schema::dns::served_names(&served).is_some(),
         "the router serves DNS over TLS"
     );
-    // Beside the waiter of the clock synchronised and the status agent,
-    // which every machine runs (decision 0302).
+    // Beside the waiter of the clock synchronised, atomos's own authority
+    // and the status agent, which every machine runs (decisions 0297 and
+    // 0302).
     assert_eq!(
         enforced_on(&served),
         [
             SYNCHRONISED_WAITER_UNIT,
+            "atomos-authority.service",
             atomos_config::schema::telemetry::STATUS_UNIT,
             SERVED_UNIT
         ]

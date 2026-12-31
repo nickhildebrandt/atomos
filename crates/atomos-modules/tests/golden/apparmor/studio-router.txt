@@ -1,3 +1,57 @@
+== /etc/apparmor.d/atomos-authority
+# Written by atomos: the AppArmor profile of the atomos-authority service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-authority service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-authority" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-authority mr,
+  # ReadOnlyPaths=/usr/lib/atomos-authority/table.json /run/systemd/sessions /run/systemd/users
+  /usr/lib/atomos-authority/table.json r,
+  /usr/lib/atomos-authority/table.json/ r,
+  /usr/lib/atomos-authority/table.json/** r,
+  /run/systemd/sessions r,
+  /run/systemd/sessions/ r,
+  /run/systemd/sessions/** r,
+  /run/systemd/users r,
+  /run/systemd/users/ r,
+  /run/systemd/users/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-authority",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/passwd r,
+}
 == /etc/apparmor.d/atomos-device-errors-state
 # Written by atomos: the AppArmor profile of the atomos-device-errors-state service, compiled from its manifest as its unit is (decision 0323).
 # Changes here are replaced on the next build; change the configuration instead.

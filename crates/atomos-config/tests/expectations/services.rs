@@ -30,19 +30,20 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
     // On every machine the clock's keeper -- the time service's units
-    // (decision 0207) and its waiter (D-20261230-0038-3) -- smartd, the
-    // power service, the status agent (decision 0302) and the one loader
-    // of the enforced profiles (roadmap M4.9); the time service's server
-    // where the machine serves time (roadmap M5.155), the keyring where the
-    // vault opens at boot, NetworkManager where there are networks, Unbound
-    // where one is served, the resolver's front over TLS where the machine
-    // serves DNS over TLS (Q-634; enforced, D-20270101-0213), Kea and the
-    // service naming its leases where one is handed addresses, the fetcher
-    // of the DNS threat feeds and its loader where the resolver asks
-    // upstream, and the unit that sizes the connection table where the
-    // machine carries other machines' connections: each held under its
-    // ceiling, and running -- smartd where it runs, real hardware, which its
-    // own claim knows, and the two that run once and end not at all.
+    // (decision 0207) and its waiter (D-20261230-0038-3) -- atomos's own
+    // authority (decision 0297 point 4), smartd, the power service, the
+    // status agent (decision 0302) and the one loader of the enforced
+    // profiles (roadmap M4.9); the time service's server where the machine
+    // serves time (roadmap M5.155), the keyring where the vault opens at
+    // boot, NetworkManager where there are networks, Unbound where one is
+    // served, the resolver's front over TLS where the machine serves DNS
+    // over TLS (Q-634; enforced, D-20270101-0213), Kea and the service
+    // naming its leases where one is handed addresses, the fetcher of the
+    // DNS threat feeds and its loader where the resolver asks upstream, and
+    // the unit that sizes the connection table where the machine carries
+    // other machines' connections: each held under its ceiling, and running
+    // -- smartd where it runs, real hardware, which its own claim knows, and
+    // the two that run once and end not at all.
     assert_eq!(
         confined(HOME, COHERENT),
         [
@@ -52,6 +53,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -80,6 +82,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -124,6 +127,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-synchronised.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-ingress.service",
@@ -188,8 +192,9 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     // hypervisor's): on a real machine that reaches no server, none. The
     // journal's retention, which runs once a boot, under its own ceiling;
     // and on every machine the waiter that reaches the target of the clock
-    // synchronised (decision 0207) and the one loader of the enforced
-    // profiles, its among them (D-20261230-0038-3).
+    // synchronised (decision 0207), atomos's own authority (decision 0297
+    // point 4), and the one loader of the enforced profiles, theirs among
+    // them (D-20261230-0038-3).
     // Hardware that may sleep -- what is recommended where the file says
     // nothing -- holds the way to sleep and back in memory (decision 0400),
     // under its own profile, loaded before it by the one loader; hardware that never sleeps
@@ -202,6 +207,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-synchronised.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-resident.service",
@@ -216,6 +222,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-synchronised.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-node-status.service",
@@ -230,6 +237,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-retain-journal.service",
             "atomos-time-synchronised.service",
             "atomos-time-wait.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-node-status.service",
