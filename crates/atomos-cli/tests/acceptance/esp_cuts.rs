@@ -29,8 +29,12 @@
 //! - every file the run found and left is there under its name;
 //! - every file holds a version it had: its bytes as the run found or left
 //!   it, or as a flush of the run found them with nothing wrong on its path
-//!   (the coordinator's ruling of 2026-12-30, 6) -- systemd's random seed
-//!   alone held to its structure, as its bytes may be anything (ruling 4);
+//!   (the coordinator's ruling of 2026-12-30, 6) -- a flush that follows a
+//!   write of the ESP with no write elsewhere on the disk between, as near
+//!   as the log tells the ESP's own sync from another's, as a pool's on the
+//!   same disk, and never a file without bytes the run did not find or
+//!   leave so -- systemd's random seed alone held to its structure, as its
+//!   bytes may be anything (ruling 4);
 //! - every UKI is whole, one of the versions the run found or left, and
 //!   one of them is there; a file of the UKIs' directory that holds one of
 //!   them whole is a UKI staged under a name of its own.
@@ -92,13 +96,14 @@ pub(crate) enum Fault {
     /// No UKI the run found or left there whole.
     Unstartable,
     /// A file whose bytes are none it had: not as the run found it, nor as
-    /// it left it, nor as a flush found it with nothing wrong on its path.
+    /// it left it, nor as a flush of the ESP's own found it with nothing
+    /// wrong on its path.
     Mixed(String),
 }
 
-/// The bytes each file of the ESP had at a flush of the run where the check
-/// found nothing on its path, by path: what a file may hold at a cut beside
-/// its found and left states.
+/// The bytes each file of the ESP had at a flush of the ESP's own where the
+/// check found nothing on its path, by path -- some bytes, never none: what
+/// a file may hold at a cut beside its found and left states.
 pub(crate) type Versions = BTreeMap<String, Vec<Vec<u8>>>;
 
 /// Bytes in memory as the FAT code reads a disk.
@@ -401,7 +406,10 @@ pub(crate) fn every_cut_of_the_esp(before: &Path, range: &Range<u64>, logged: &P
     // The run laid whole first: its last state, and the versions of every
     // file but the UKIs -- which are held to their found and left states
     // alone -- at each point the log makes durable after a write of the
-    // ESP: a flush, a write with Force Unit Access, the end.
+    // ESP with no write elsewhere on the disk between: a flush, a write
+    // with Force Unit Access, the end. A point after another's write -- a
+    // pool's on the same disk, which flushes every few seconds -- is no
+    // sync of the ESP's, and what it finds there is no version.
     let durable: HashSet<usize> = log.points().iter().map(|point| point.entries).collect();
     let (mut last, mut flushed, mut since) = (held.clone(), Versions::new(), false);
     for index in 0..=log.entries.len() {
@@ -414,9 +422,13 @@ pub(crate) fn every_cut_of_the_esp(before: &Path, range: &Range<u64>, logged: &P
                 }
             }
         }
-        if let Some(entry) = log.entries.get(index).filter(|entry| touches(entry, range)) {
-            laid_on_the_esp(entry, &data, range, &mut last);
-            since = true;
+        match log.entries.get(index) {
+            Some(entry) if touches(entry, range) => {
+                laid_on_the_esp(entry, &data, range, &mut last);
+                since = true;
+            }
+            Some(entry) if on_the_disk(entry).is_some() => since = false,
+            Some(_) | None => {}
         }
     }
     let last = every_file_of(&last, "left");
@@ -446,10 +458,13 @@ pub(crate) fn every_cut_of_the_esp(before: &Path, range: &Range<u64>, logged: &P
     cuts
 }
 
-/// The files of the ESP `bytes` hold -- but the UKIs, and those whose bytes
-/// are not judged -- on whose path, the file and every directory above it,
-/// the check finds nothing: what a flush leaves of them is a version each
-/// had.
+/// The files of the ESP `bytes` hold -- but the UKIs, those whose bytes are
+/// not judged, and those of no bytes -- on whose path, the file and every
+/// directory above it, the check finds nothing: what a flush leaves of them
+/// is a version each had. A file of no bytes is what a rename leaves before
+/// the file's own write-back, its entry at no cluster and no length, which
+/// the check finds sound: emptied, not a version, unless the run found or
+/// left it so ([`Fault::Emptied`]).
 fn sound_files(bytes: &[u8]) -> Files {
     let volume = Volume {
         at: 0,
@@ -470,8 +485,9 @@ fn sound_files(bytes: &[u8]) -> Files {
         .collect();
     files
         .into_iter()
-        .filter(|(path, _)| {
+        .filter(|(path, bytes)| {
             !a_uki(path)
+                && !bytes.is_empty()
                 && !content_unjudged(path)
                 && !named.contains(path)
                 && !path
@@ -1031,6 +1047,135 @@ mod tests {
             cut_by_its_log(&disk, esp.len(), &unflushed).faults,
             [(1, vec![Fault::Mixed("EFI/atomos/count".to_owned())])]
         );
+    }
+
+    /// The writes that turn the ESP `from` into `to`, of [`disk_of`]'s
+    /// disk: each sector that differs, in their order on the disk.
+    fn written(from: &[u8], to: &[u8]) -> Vec<Logged> {
+        from.chunks(512)
+            .zip(to.chunks(512))
+            .enumerate()
+            .filter(|(_, (was, is))| was != is)
+            .map(|(sector, (_, is))| {
+                let sector = u64::try_from(sector).expect("small");
+                (ESP_AT / 512 + sector, 1, 0, is.to_vec())
+            })
+            .collect()
+    }
+
+    /// A flush, as a log records one.
+    fn flush() -> Logged {
+        (0, 0, 1, Vec::new())
+    }
+
+    /// Verifies: REQ-TEST-897. Technique: fault injection -- assurance-r5's
+    /// breaker: a file made by a rename, its directory synced -- the new
+    /// name's entry at no cluster and no length, which the check finds
+    /// sound -- and flushed, before the file's own write-back. Oracle:
+    /// specification -- `Fault::Emptied`: a file of no bytes the run
+    /// neither found nor left so is emptied, a flush or none.
+    #[test]
+    fn a_file_a_flush_found_named_before_its_write_back_is_emptied() {
+        let left = esp(&[
+            (BEFORE, OLD),
+            ("EFI/atomos/kept", b"kept"),
+            ("EFI/atomos/key", b"the key"),
+        ]);
+        // The rename's entry, before the file's write-back.
+        let mut named = left.clone();
+        let at = entry_of(&named, KEY);
+        named[at + 26..at + 32].fill(0);
+        // Before it, no such name: its entry and its long name's piece,
+        // which lies before it, deleted.
+        let mut found = named.clone();
+        found[at] = 0xE5;
+        found[at - 32] = 0xE5;
+        let mut entries = written(&found, &named);
+        entries.push(flush());
+        let write_back = entries.len();
+        entries.extend(written(&named, &left));
+        entries.push(flush());
+        let cuts = cut_by_its_log(&disk_of(&found), found.len(), &entries);
+        assert!(
+            cuts.faults.contains(&(
+                write_back,
+                vec![Fault::Emptied("EFI/atomos/key".to_owned())]
+            )),
+            "{}",
+            tallied(&cuts.faults)
+        );
+    }
+
+    /// Verifies: REQ-TEST-897. Technique: fault injection -- a flush that
+    /// finds a file's new bytes where the file, or its directory, is named
+    /// over a free cluster, and a later cut that holds those bytes on a
+    /// sound volume. Oracle: specification -- the coordinator's ruling of
+    /// 2026-12-30 (6): a version is what a flush found with nothing wrong
+    /// on its path; these bytes are none.
+    #[test]
+    fn bytes_a_flush_found_on_a_damaged_path_are_no_version() {
+        let found = esp(&[(BEFORE, OLD), ("EFI/atomos/key", b"the key")]);
+        let place = found
+            .windows(7)
+            .position(|window| window == b"the key")
+            .expect("the key's bytes");
+        let mut changed = found.clone();
+        changed[place..place + 7].copy_from_slice(b"THE KEY");
+        // FAT16's first table, after the reserved sectors: two bytes an
+        // entry.
+        let table = 512 * usize::from(u16::from_le_bytes([found[14], found[15]]));
+        for (what, short) in [("the key", KEY), ("its directory", b"ATOMOS~1   ")] {
+            let cluster = first_cluster(&found, entry_of(&found, short));
+            let mut freed = changed.clone();
+            let entry = table + 2 * usize::from(cluster);
+            freed[entry..entry + 2].fill(0);
+            let mut entries = written(&found, &changed);
+            entries.extend(written(&changed, &freed));
+            entries.push(flush());
+            entries.extend(written(&freed, &changed));
+            let back = entries.len();
+            entries.extend(written(&changed, &found));
+            entries.push(flush());
+            let cuts = cut_by_its_log(&disk_of(&found), found.len(), &entries);
+            assert!(
+                cuts.faults
+                    .contains(&(back, vec![Fault::Mixed("EFI/atomos/key".to_owned())])),
+                "{what} over a free cluster: {}",
+                tallied(&cuts.faults)
+            );
+        }
+    }
+
+    /// Verifies: REQ-TEST-897. Technique: fault injection -- a file
+    /// rewritten in place, cluster by cluster, a write elsewhere on the
+    /// disk and a flush between its writes, as a pool's on the same disk
+    /// lands; and the same flush right after the ESP's write. Oracle:
+    /// specification -- the coordinator's decision on esppowercut's review
+    /// 2 (3, a): a point after another's write is no sync of the ESP's, and
+    /// what it finds is no version; the ESP's own is.
+    #[test]
+    fn a_flush_after_a_write_elsewhere_on_the_disk_finds_no_version() {
+        let old = [[b'a'; 512], [b'b'; 512]].concat();
+        let esp = esp(&[(BEFORE, OLD), ("EFI/atomos/key", old.as_slice())]);
+        let disk = disk_of(&esp);
+        let at = located_bytes(&disk, &old);
+        // The disk's first sector, before the ESP: a pool's.
+        let elsewhere = (0, 1, 0, vec![b'z'; 512]);
+        let first = (at, 1, 0, vec![b'c'; 512]);
+        let second = (at + 1, 1, 0, vec![b'd'; 512]);
+        let theirs = [
+            first.clone(),
+            elsewhere.clone(),
+            flush(),
+            second.clone(),
+            flush(),
+        ];
+        assert_eq!(
+            cut_by_its_log(&disk, esp.len(), &theirs).faults,
+            [(3, vec![Fault::Mixed("EFI/atomos/key".to_owned())])]
+        );
+        let own = [first, flush(), elsewhere, second, flush()];
+        assert_eq!(cut_by_its_log(&disk, esp.len(), &own).faults, []);
     }
 
     /// The ESP of `files`, the entry of the last file whose short name
