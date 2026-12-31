@@ -37,7 +37,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use atomos_clocks_interface::interface::{self, Call};
-use atomos_error::said;
+use atomos_gstreamer::said;
 use atomos_journal::message::clocks_alarms::{
     ALARMS_ACTION_NOT_CARRIED_OUT, ALARMS_BUS_NOT_TOLD, ALARMS_CLOCKS_NOT_OPENED,
     ALARMS_CLOCKS_OPENED, ALARMS_SERVICE_NOT_STARTED,
@@ -142,14 +142,14 @@ impl Service {
         };
         let _ = imp.engine.set(engine);
         self.lived();
-        for (name, call) in [
+        for (button, call) in [
             (engine::STOP_ACTION, Call::StopAlarm as fn(String) -> Call),
             (engine::SNOOZE_ACTION, Call::SnoozeAlarm),
             (live::PAUSE_ACTION, Call::PauseTimer),
             (live::START_ACTION, Call::StartTimer),
             (live::RESET_ACTION, Call::ResetTimer),
         ] {
-            let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+            let action = gio::SimpleAction::new(button, Some(glib::VariantTy::STRING));
             let service = self.downgrade();
             action.connect_activate(move |_, parameter| {
                 let (Some(service), Some(id)) =
@@ -162,7 +162,7 @@ impl Service {
                         Priority::Warning,
                         &ALARMS_ACTION_NOT_CARRIED_OUT,
                         format_args!(
-                            "a button of a notification or a live item, {name} for {id}, \
+                            "a button of a notification or a live item, {button} for {id}, \
                              could not be carried out: {why}"
                         ),
                     );
@@ -364,7 +364,11 @@ fn clocks_opened(connection: &gio::DBusConnection) {
 /// `what`, where `result` is a failure: one the service only reports,
 /// which no test makes on a working bus.
 #[track_caller]
-fn told<T, E: std::error::Error>(journal: &mut dyn Journal, result: Result<T, E>, what: &str) {
+fn told<T, E: std::error::Error + 'static>(
+    journal: &mut dyn Journal,
+    result: Result<T, E>,
+    what: &str,
+) {
     if let Err(error) = result {
         journal.say(
             Priority::Warning,
@@ -411,9 +415,11 @@ mod tests {
         let closed = glib::Error::new(gio::IOErrorEnum::Closed, "The connection is closed");
         told(&mut journal, Err::<(), _>(closed), "the live items");
         assert_eq!(journal.said(), [ALARMS_BUS_NOT_TOLD.name]);
-        let text = &journal.entries[0].text;
-        assert!(text.starts_with("the live items"), "{text}");
-        assert!(text.ends_with("The connection is closed"), "{text}");
+        // GLib's text is withheld, its code said (REQ-SEC-250).
+        assert_eq!(
+            journal.entries[0].text,
+            "the live items: G_IO_ERROR_CLOSED (its text withheld)"
+        );
     }
 
     /// Equivalence: the Clocks opened say nothing more; the Clocks not
@@ -426,7 +432,11 @@ mod tests {
         let unknown = glib::Error::new(gio::DBusError::ServiceUnknown, "no Clocks");
         unopened(&mut journal, Err(unknown));
         assert_eq!(journal.said(), [ALARMS_CLOCKS_NOT_OPENED.name]);
-        let text = &journal.entries[0].text;
-        assert!(text.ends_with("no Clocks"), "{text}");
+        // GLib's text is withheld, its code said (REQ-SEC-250).
+        assert_eq!(
+            journal.entries[0].text,
+            "the Clocks could not be opened for the ringing alarm: \
+             G_DBUS_ERROR_SERVICE_UNKNOWN (its text withheld)"
+        );
     }
 }

@@ -88,7 +88,7 @@ impl Panel {
                 &TEXT_EDITOR_FOLDER_NOT_SHOWN,
                 format_args!(
                     "the folder of a document could not be opened: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             let dialog = adw::AlertDialog::new(

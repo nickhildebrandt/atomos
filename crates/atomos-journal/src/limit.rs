@@ -25,7 +25,11 @@
 //! which GLib's and GTK's failed checks (`g_return_if_fail`) say through --
 //! is told by its head, its text up to the first `:`: such a check says
 //! its function there, so that each check has its share, and no looping
-//! one silences the others.
+//! one silences the others. The desktop kit's writer of GLib's messages
+//! withholds a library's text (CONTRIBUTING §12d) and hands the function a
+//! failed check names as the message's place, so that its text, "a message
+//! of Gtk's (its text withheld)", tells apart only the domains of the
+//! messages that name no place and are no failed check.
 
 use std::collections::HashMap;
 use std::panic::Location;

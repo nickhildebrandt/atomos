@@ -78,9 +78,12 @@ pub enum Error {
     /// A waveform's cache could not be written, moved or deleted.
     #[error("the cache file could not be changed")]
     Cache(#[source] std::io::Error),
-    /// A waveform's cache is there and could not be read.
-    #[error(transparent)]
-    CacheUnread(glib::Error),
+    /// A waveform's cache is there and could not be read. GIO's message
+    /// names the file, whose name is the recording's, a person's: the kit's
+    /// journal says GLib's error by its code's name alone
+    /// (D-20261225-0413, roadmap M22.439).
+    #[error("its file could not be read")]
+    CacheUnread(#[source] glib::Error),
     /// A waveform's cache was read and is no cache of the model's format.
     #[error(transparent)]
     CacheMalformed(peaks::Error),
@@ -248,7 +251,7 @@ impl RecordingList {
                 &SOUND_RECORDER_RECORDINGS_NOT_LISTED,
                 format_args!(
                     "the recordings could not be watched: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             return Ok(());
@@ -434,10 +437,11 @@ impl RecordingList {
                 Err(error) => atomos_journal::say(
                     Priority::Notice,
                     &SOUND_RECORDER_DURATION_NOT_FOUND,
+                    // Never which: a recording's name is the person's
+                    // (CONTRIBUTING §12d).
                     format_args!(
-                        "the duration of {} was not found: {}",
-                        recording.path().display(),
-                        atomos_error::said(&error)
+                        "the duration of a recording was not found: {}",
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 ),
             }
@@ -480,7 +484,7 @@ impl RecordingList {
                 Ok(Some(cached)) => list.read(&recording, cached.peaks()),
                 Ok(None) => list.decode(&recording),
                 Err(error) => {
-                    unread(&mut atomos_journal::Process, &cache, &error);
+                    unread(&mut atomos_journal::Process, &error);
                     list.decode(&recording);
                 }
             }
@@ -508,9 +512,8 @@ impl RecordingList {
                     Priority::Warning,
                     &SOUND_RECORDER_WAVEFORM_NOT_DECODED,
                     format_args!(
-                        "the waveform of {} could not be decoded: {}",
-                        recording.path().display(),
-                        atomos_error::said(&error)
+                        "the waveform of a recording could not be decoded: {}",
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 self.read(recording, Vec::new());
@@ -591,9 +594,8 @@ impl RecordingList {
                     Priority::Warning,
                     &SOUND_RECORDER_WAVEFORM_NOT_DECODED,
                     format_args!(
-                        "the waveform of {} could not be decoded: {}",
-                        recording.path().display(),
-                        atomos_error::said(&failure.error())
+                        "the waveform of a recording could not be decoded: {}",
+                        atomos_desktop_kit::journal::said(&failure.error())
                     ),
                 );
                 self.stop_decoding();
@@ -650,7 +652,7 @@ impl RecordingList {
                     &SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN,
                     format_args!(
                         "a waveform's cache could not be written: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }
@@ -881,19 +883,21 @@ fn cached(
     Ok(Some(cache).filter(|cache| cache.origin() == origin))
 }
 
-/// Says in `journal` that the cache file at `cache` was not read, for
+/// Says in `journal` that a recording's waveform cache was not read, for
 /// `error` ([`cached`]). A recording's cache is looked at once a window,
 /// as its row first asks, and the waveform decoded anew is written over
 /// it: a damaged cache is said once, and a cache that stays unreadable
-/// once a window for each recording a person opens.
-fn unread(journal: &mut dyn Journal, cache: &Path, error: &Error) {
+/// once a window for each recording a person opens. Never which: the
+/// cache's path holds the recording's name, a person's (CONTRIBUTING
+/// §12d).
+fn unread(journal: &mut dyn Journal, error: &Error) {
     journal.say(
         Priority::Warning,
         &SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ,
         format_args!(
-            "the waveform cache {} could not be read, and the waveform is decoded anew: {}",
-            cache.display(),
-            atomos_error::said(error)
+            "a recording's waveform cache could not be read, and the waveform is decoded anew: \
+             {}",
+            atomos_desktop_kit::journal::said(error)
         ),
     );
 }
@@ -933,7 +937,7 @@ fn listing_ended(journal: &mut dyn Journal, result: Result<(), glib::Error>) -> 
                 &SOUND_RECORDER_RECORDINGS_NOT_LISTED,
                 format_args!(
                     "the recordings could not be listed: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             false
@@ -950,7 +954,7 @@ fn tidied(what: &str, result: Result<(), Error>) {
             atomos_journal::say(
                 Priority::Warning,
                 &SOUND_RECORDER_WAVEFORM_CACHE_NOT_WRITTEN,
-                format_args!("{what}: {}", atomos_error::said(&error)),
+                format_args!("{what}: {}", atomos_desktop_kit::journal::said(&error)),
             );
         }
         Ok(()) => {}
@@ -1003,7 +1007,10 @@ mod tests {
         assert_eq!(journal.said(), [SOUND_RECORDER_RECORDINGS_NOT_LISTED.name]);
         let said = journal.of(&SOUND_RECORDER_RECORDINGS_NOT_LISTED);
         assert_eq!(said[0].priority, Priority::Error);
-        assert!(said[0].text.ends_with(": a test refuses"), "{said:?}");
+        assert_eq!(
+            said[0].text,
+            "the recordings could not be listed: G_IO_ERROR_PERMISSION_DENIED (its text withheld)"
+        );
     }
 
     /// The file a test's cache is of: 1000 bytes, changed at 5 us.
@@ -1056,15 +1063,16 @@ mod tests {
     /// cache not read, then why.
     #[test]
     fn a_cache_that_cannot_be_read_or_is_damaged_is_said_with_its_reason() {
-        let path = std::path::Path::new("/cache/Kept.ogg.waveform");
         let mut journal = atomos_journal::Recording::default();
         let refused = glib::Error::new(gio::IOErrorEnum::PermissionDenied, "a test refuses");
         let error = cached(Err::<&[u8], _>(refused), ORIGIN)
             .err()
             .unwrap_or_else(|| panic!("an unreadable cache is an error"));
-        assert!(matches!(&error, Error::CacheUnread(error)
-            if error.matches(gio::IOErrorEnum::PermissionDenied)));
-        unread(&mut journal, path, &error);
+        assert!(matches!(
+            &error,
+            Error::CacheUnread(error) if error.matches(gio::IOErrorEnum::PermissionDenied)
+        ));
+        unread(&mut journal, &error);
         // Cut short past its magic: damaged on its disk, or written by
         // another program (the list replaces a cache whole).
         let written = three().bytes();
@@ -1075,16 +1083,21 @@ mod tests {
             error,
             Error::CacheMalformed(peaks::Error::Truncated)
         ));
-        unread(&mut journal, path, &error);
+        unread(&mut journal, &error);
         let said = journal.of(&SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ);
         assert_eq!(said.len(), 2, "{journal:?}");
-        for (entry, cause) in said
-            .iter()
-            .zip(["a test refuses", "the waveform cache ends early"])
-        {
+        for (entry, cause) in said.iter().zip([
+            "its file could not be read: G_IO_ERROR_PERMISSION_DENIED (its text withheld)",
+            "the waveform cache ends early",
+        ]) {
             assert_eq!(entry.priority, Priority::Warning);
-            assert!(entry.text.contains("/cache/Kept.ogg.waveform"), "{entry:?}");
-            assert!(entry.text.ends_with(&format!(": {cause}")), "{entry:?}");
+            assert_eq!(
+                entry.text,
+                format!(
+                    "a recording's waveform cache could not be read, and the waveform is \
+                     decoded anew: {cause}"
+                )
+            );
         }
     }
 
@@ -1104,10 +1117,45 @@ mod tests {
             .err()
             .unwrap_or_else(|| panic!("a directory is no cache"));
         assert!(
-            matches!(&error, Error::CacheUnread(error)
-                if error.matches(gio::IOErrorEnum::IsDirectory)),
+            matches!(
+                &error,
+                Error::CacheUnread(error) if error.matches(gio::IOErrorEnum::IsDirectory)
+            ),
             "a directory is a cache GIO refuses as one: {}",
             atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-SEC-250. Technique: example, a cache GIO cannot open
+    /// -- a link to itself, named for a recording a person named -- read as
+    /// the list reads it. Oracle: specification (D-20261225-0413): the line
+    /// the journal says names no part of the cache's path, which GIO's own
+    /// message of the error does.
+    #[test]
+    fn a_cache_gio_cannot_open_is_said_without_its_recording_s_name() {
+        let root = tempfile::tempdir().expect("a directory");
+        let cache = root.path().join("Interview-Dr-X.ogg.waveform");
+        std::os::unix::fs::symlink(&cache, &cache).expect("a link to itself");
+        let loaded = gio::File::for_path(&cache)
+            .load_contents(gio::Cancellable::NONE)
+            .map(|(bytes, _)| bytes);
+        let message = loaded.as_ref().err().map(ToString::to_string);
+        assert!(
+            message
+                .as_deref()
+                .is_some_and(|message| message.contains("Interview-Dr-X")),
+            "GIO's message names the file: {message:?}"
+        );
+        let error = cached(loaded, ORIGIN)
+            .err()
+            .unwrap_or_else(|| panic!("a link to itself is no cache"));
+        let mut journal = atomos_journal::Recording::default();
+        unread(&mut journal, &error);
+        let said = journal.of(&SOUND_RECORDER_WAVEFORM_CACHE_NOT_READ);
+        assert_eq!(said.len(), 1, "{journal:?}");
+        assert!(
+            !said[0].text.contains("Interview-Dr-X") && !said[0].text.contains('/'),
+            "{said:?}"
         );
     }
 

@@ -27,9 +27,15 @@ fn named(id: &str) -> Result<(DraftName, Label), atomos_drafts::Unnamed> {
     Ok((id.parse()?, TEXT.parse()?))
 }
 
-/// `error`, said whole, as the error of the work on GIO's pool.
+/// `error`, said whole, as the error of the work on GIO's pool, of the
+/// kind of the system's error it holds, so that GIO's code for it is kept
+/// (REQ-SEC-250): a draft's folder whose place is a file is GIO's
+/// `NOT_DIRECTORY`, not its failure without a kind.
 fn failure(error: &(dyn std::error::Error + 'static)) -> std::io::Error {
-    std::io::Error::other(atomos_error::said(error))
+    let kind = std::iter::successors(Some(error), |cause| cause.source())
+        .find_map(|cause| cause.downcast_ref::<std::io::Error>())
+        .map_or(std::io::ErrorKind::Other, std::io::Error::kind);
+    std::io::Error::new(kind, atomos_error::said(error))
 }
 
 /// `text` written as the draft `id`'s, whole, in `store`.
@@ -95,7 +101,10 @@ pub async fn ended(store: Store, id: String, ending: Ending) {
         atomos_journal::say(
             Priority::Warning,
             &TEXT_EDITOR_DRAFT_NOT_DELETED,
-            format_args!("a draft could not be ended: {}", atomos_error::said(&error)),
+            format_args!(
+                "a draft could not be ended: {}",
+                atomos_desktop_kit::journal::said(&error)
+            ),
         );
     }
 }
@@ -121,7 +130,7 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
                     &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
                     format_args!(
                         "the drafts could not be swept: {}",
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
             }
@@ -131,7 +140,7 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
             &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
             format_args!(
                 "the drafts could not be swept: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -153,7 +162,7 @@ pub async fn swept(store: Store) -> Vec<(String, SystemTime)> {
             &TEXT_EDITOR_DRAFTS_NOT_SWEPT,
             format_args!(
                 "the drafts could not be listed: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
         Vec::new()

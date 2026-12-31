@@ -91,6 +91,7 @@ mod gtk;
 mod hardening;
 mod helpers;
 mod inventory;
+mod journal_content;
 mod journal_readers;
 mod journal_stops;
 mod kernel_files;
@@ -524,8 +525,9 @@ pub enum Set {
     /// float drawn in a property test the one way, a window test's waits
     /// through the kit, no port a test writes bound on the network its binary
     /// shares, a program that ends read by the identifier it says its lines
-    /// under, every literal duration of a test a pause or its subject listed,
-    /// the accuracy statement, every property test's failing cases kept beside
+    /// under, no session's entry of the journal holding a person's content,
+    /// every literal duration of a test a pause or its subject listed, the
+    /// accuracy statement, every property test's failing cases kept beside
     /// it, a format of ours naming itself with no number, the escape ledger
     /// in the words of a fault, every formal model's announcements in their
     /// form, and the two rules of the documentation that read every Rust
@@ -660,6 +662,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     journal_readers::RULE,
     journal_stops::RULE,
+    journal_content::RULE,
     lock::RULE,
     orderings::RULE,
     said_tests::RULE,
@@ -1231,6 +1234,7 @@ mod tests {
         "C-WAITS-1",
         "C-JOURNAL-1",
         "C-JOURNAL-2",
+        "C-JOURNAL-3",
         "R22.61",
         "C-ORDERING-1",
         "C-TESTCODE-7",

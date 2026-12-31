@@ -2159,11 +2159,11 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     assert_eq!(journal.said(), ["shell-bus-not-reached"]);
     let unreached = journal.of(&SHELL_BUS_NOT_REACHED);
     assert_eq!(unreached[0].priority, Priority::Warning);
-    assert!(
-        unreached[0].text.contains("session bus")
-            && unreached[0].text.contains("no bus in the test"),
-        "{}",
-        unreached[0].text
+    // GLib's text withheld, its code said (REQ-SEC-250).
+    assert_eq!(
+        unreached[0].text,
+        "the session bus could not be reached for the quick settings: G_IO_ERROR_NOT_FOUND \
+         (its text withheld)"
     );
     let model = alone.quick_settings();
     assert!(model.session().is_none());
