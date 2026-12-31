@@ -412,7 +412,13 @@ where
             return;
         };
         let live = selection::still_offered::<Primary>(&data.seat, &data.source, &client.id());
-        selection::forward::<Primary>(live, &data.source, mime_type, fd.get().as_fd());
+        selection::forward::<Primary>(
+            live,
+            &client.id(),
+            &data.source,
+            mime_type,
+            fd.get().as_fd(),
+        );
     }
 }
 

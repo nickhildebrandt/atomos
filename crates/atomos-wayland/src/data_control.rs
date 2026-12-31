@@ -431,7 +431,7 @@ where
 {
     fn request(
         _state: &mut D,
-        _client: &Client,
+        client: &Client,
         _offer: &ExtDataControlOfferV1,
         request: ext_data_control_offer_v1::Request,
         data: &ControlOfferData,
@@ -445,12 +445,14 @@ where
         match &data.held {
             Held::Clipboard(source) => selection::forward::<Clipboard>(
                 still_controlled::<Clipboard>(&data.seat, source),
+                &client.id(),
                 source,
                 mime_type,
                 fd.get().as_fd(),
             ),
             Held::Primary(source) => selection::forward::<Primary>(
                 still_controlled::<Primary>(&data.seat, source),
+                &client.id(),
                 source,
                 mime_type,
                 fd.get().as_fd(),
