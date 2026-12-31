@@ -18,6 +18,7 @@ use super::slots::{
     spoiled_past_its_parity, version_built, versions, with_the_receiver_forwarded,
 };
 use super::slotted::{FLIPPED, Fitted};
+use crate::common::copied;
 
 /// A machine whose vault its TPM opens (decision 0258), on a disk with its
 /// first version in slot A, and two later versions to publish: the second
@@ -163,6 +164,22 @@ impl Sealed {
                 u32::from_str_radix(index, 16).expect("hexadecimal")
             })
             .collect()
+    }
+
+    /// The record of what was published to the machine, as the project
+    /// that published the second version keeps it, taken over by the
+    /// third's copy of the project before that publishes: an administrator
+    /// takes the records the repository shares, and `atomos publish` goes on
+    /// only where its project's record holds the publication the machine
+    /// took last (decision 0097 as amended 2026-12-31). The record is the
+    /// directory beside the project's file, ending in `brake`.
+    pub(crate) fn record_taken_over(&self) {
+        let records = |build: &Path| {
+            build
+                .join(atomos_config::project::FILE)
+                .with_extension("brake")
+        };
+        copied(&records(&self.second.build), &records(&self.third.build));
     }
 
     /// `atomos publish` of `version` to the machine behind `port`.

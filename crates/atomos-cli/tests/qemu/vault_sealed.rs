@@ -187,18 +187,29 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
     // Taken before the third is pushed, the second version's start having
     // reported: its tries never start the daemon, so what it says from here
     // on is the start fallen back to's.
+    // Published from the third's copy of the project, which takes over the
+    // record the second's publication left: a publish whose project does
+    // not record the publication the machine took last stops before it
+    // pushes anything (decision 0097 as amended 2026-12-31). A publish that
+    // ends before any try ends the wait at once, with its words.
     let from = machine.transcript().len();
+    sealed.record_taken_over();
     let publishing = Sealed::publishing(&sealed.third, port);
     let said = machine
         .waiting_for(
-            &format!("TESTD summary after a third {ON_TRIAL:?}"),
+            &format!("TESTD summary after a third {ON_TRIAL:?}, or the publish's end before any"),
             Timeout::Scenario.duration() * 4,
             |said| {
-                plain(said).matches(ON_TRIAL).count() >= 3
-                    && said.transcript()[from..].contains("TESTD summary")
+                let tries = plain(said).matches(ON_TRIAL).count();
+                (tries >= 3 && said.transcript()[from..].contains("TESTD summary"))
+                    || (tries == 0 && publishing.has_ended())
             },
         )
         .plain();
+    if !said.contains(ON_TRIAL) {
+        let (_, publication) = publishing.ended(Timeout::Answer);
+        panic!("the third version's publish ended before any try:\n{publication}");
+    }
     let back = of_the_start(&said, ON_TRIAL, from);
     assert!(back.contains(&second), "{}", tail(&back));
     opened_from_the_seal(&back, "the second version, fallen back to");

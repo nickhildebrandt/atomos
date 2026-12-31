@@ -528,6 +528,18 @@ impl Publishing {
         std::fs::read_to_string(&self.said).unwrap_or_default()
     }
 
+    /// Whether it has ended, learnt without reaping it: its process a
+    /// zombie (`Z`) nobody has reaped yet, as `/proc` says its state, so
+    /// that [`Self::ended`] still takes its status -- for a wait on the
+    /// machine that a publish ended before anything reached it ends at once.
+    pub(crate) fn has_ended(&self) -> bool {
+        std::fs::read_to_string(format!("/proc/{}/stat", self.child.id())).is_ok_and(|stat| {
+            // The state follows the command's name, which may hold a `)`.
+            stat.rsplit_once(") ")
+                .is_some_and(|(_, after)| after.starts_with('Z'))
+        })
+    }
+
     /// Whether it ended well, and what it said, once it ends within
     /// `within` of its own time ([`atomos_testkit::run::ended`]) -- ended then
     /// otherwise, and said so.
