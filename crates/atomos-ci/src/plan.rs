@@ -142,6 +142,11 @@ pub enum Work {
     /// A stage's set of the repository's rules, read from the index by the
     /// driver's own program ([`crate::rules`]).
     Rules(Set),
+    /// The affected stage's reading of the crates asked of the index with
+    /// no change: each place that would refuse every selection, a crate's
+    /// that names the repository's root, a failure
+    /// ([`crate::affected::lint`]).
+    Selection,
     /// The commit messages of the scope, and the languages each takes out
     /// of an app (§9, the desktop's rulebook R9.5), read with Git: a
     /// message's file or a range where one is handed, else the block's.
@@ -516,6 +521,9 @@ impl Job {
                 );
             }
             Work::Rules(_) => "the repository's rules over the index".to_owned(),
+            Work::Selection => "the affected stage's reading of the crates over the index: \
+                                every place that names the repository's root"
+                .to_owned(),
             Work::Commits { arguments } => match Messages::of_words(arguments) {
                 Some(messages) => format!("{messages}, read with git"),
                 None => format!(
@@ -1027,7 +1035,11 @@ fn jobs_of(
         // Stage 1, the driver's own since CI-3 (decision 0200).
         Stage::Commit => vec![job("messages", Work::Commits { arguments }, OWN)],
         Stage::Format => vec![job("rustfmt", Work::Format, OWN)],
-        Stage::Lint => vec![rules(Set::Lint)],
+        // And the affected stage's reading of the crates asked of the
+        // index, which refuses every selection where one crate names the
+        // repository's root: in the stage 1 of the change that brings such
+        // a read, never first after its landing (M0.27, M0.767).
+        Stage::Lint => vec![rules(Set::Lint), job("selection", Work::Selection, OWN)],
         Stage::Unsafe => vec![rules(Set::Unsafe)],
         Stage::Secrets => vec![job("scan", Work::Secrets, OWN)],
         // Adopted code's checks are asked by the script (its record and
@@ -1486,6 +1498,7 @@ mod tests {
                 "commit/messages",
                 "format/rustfmt",
                 "lint/rules",
+                "lint/selection",
                 "unsafe/rules",
                 "deps/legacy",
                 "deps/rules",
@@ -1780,6 +1793,45 @@ mod tests {
         );
         assert!(planned.left_out.is_empty() && !planned.whole && planned.strict);
         assert_eq!(planned.tier, Tier::Commit);
+    }
+
+    /// Verifies: REQ-CI-6245. Technique: partition by tier. Oracle:
+    /// specification -- the lint stage asks the affected stage's reading
+    /// of the crates in every tier that runs it, stage 1's among them,
+    /// beside its rules, as the driver's own job, which compares with no
+    /// base.
+    #[test]
+    fn the_lint_stage_asks_the_selection_s_reading_in_every_tier() {
+        let linting: Vec<Tier> = Tier::ALL
+            .into_iter()
+            .filter(|tier| Stage::Lint.runs_in(*tier))
+            .collect();
+        assert!(linting.contains(&Tier::Commit), "{linting:?}");
+        for tier in linting {
+            let planned = plan(
+                &Asked {
+                    tier: Some(tier),
+                    ..Asked::default()
+                },
+                &machine(8, 16),
+                Inputs::default(),
+            );
+            let ids: Vec<String> = planned.jobs.iter().map(super::Job::id).collect();
+            let at = ids.iter().position(|id| id == "lint/selection");
+            assert!(at.is_some(), "{tier:?}: {ids:?}");
+            let selection = &planned.jobs[at.unwrap_or_default()];
+            assert_eq!(selection.work, Work::Selection);
+            assert_eq!(selection.need, OWN);
+            assert!(!selection.compares(tier));
+            assert_eq!(
+                selection.does(),
+                "the affected stage's reading of the crates over the index: every place that \
+                 names the repository's root, the driver's own program: cargo xtask __job \
+                 lint/selection"
+            );
+            assert!(ids.iter().any(|id| id == "lint/rules"), "{tier:?}: {ids:?}");
+        }
+        assert_eq!(super::own("lint/selection", &[]), Some(Work::Selection));
     }
 
     /// Verifies: REQ-CI-587. Technique: partition by tier. Oracle:
@@ -2104,6 +2156,7 @@ mod tests {
                     | Work::Toolchain
                     | Work::Suites
                     | Work::Obsolete
+                    | Work::Selection
                     | Work::Docbuild(crate::docbuild::Job::Revision)
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
