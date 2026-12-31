@@ -44,6 +44,7 @@
 //! days -- SSL 3 and 2, which Debian's OpenSSL cannot offer, and the keys of
 //! the CA's own chain, which are the CA's choice.
 
+use std::io::{BufReader, Write as _};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
 use std::path::Path;
 use std::process::ExitCode;
@@ -54,7 +55,7 @@ use atomos_cryptography::tls::audit::{
     KeyKind, Met, Offer, Shown, SignedDigest, Version, handshake,
 };
 use atomos_error::said;
-use atomos_http::{Error, Head as _, Limits, Response};
+use atomos_http::{Error, Head as _, Limits, Request, RequestLine, Response, Unreceived};
 
 /// How long one connection, and each read or write on it, may take.
 pub(crate) const WITHIN: Duration = Duration::from_secs(10);
@@ -496,20 +497,48 @@ fn page(met: &mut Met, name: &str) -> Option<String> {
 }
 
 /// The head of the answer `met`'s server gives a page's `/` asked for
-/// `name`, read by the one reader of heads (decision 0336): the server is
-/// the one under test, and may send anything -- or why there is none, said.
-/// An answer in HTTP/1.0 is one in a version atomos reads none of (decision
-/// 0395), and said so.
+/// `name`: the request written by atomos-http's writer ([`asked`]) over the
+/// connection the audit met, the answer's head taken off it by the one
+/// reader of heads (decision 0336), within the head's limits and each read's
+/// [`WITHIN`] -- the server is the one under test, and may send anything --
+/// or why there is none, said. An answer in HTTP/1.0 is one in a version
+/// atomos reads none of (decision 0395), and said so. The connection is
+/// let go after the head: what follows it is not asked for.
 fn headers(met: &mut Met, name: &str) -> Result<Response, String> {
-    let read = met.headers(name).map_err(|error| said(&error))?;
-    match Response::read(&read, &Limits::STANDARD) {
-        Ok(Some(whole)) => Ok(whole.head),
-        Ok(None) => Err("the answer to / ended before its head".to_owned()),
-        Err(Error::Version) => {
+    let request = asked(name)?;
+    let connection = met.connection();
+    let received = connection
+        .write_all(&request)
+        .map_err(Unreceived::Unread)
+        .and_then(|()| {
+            atomos_http::receive::<Response>(&mut BufReader::new(connection), &Limits::STANDARD)
+        });
+    match received {
+        Ok(Some(head)) => Ok(head),
+        Ok(None) | Err(Unreceived::Ended { .. }) => {
+            Err("the answer to / ended before its head".to_owned())
+        }
+        Err(Unreceived::Malformed(Error::Version)) => {
             Err("the answer to / is in a version of HTTP other than 1.1".to_owned())
         }
-        Err(_) => Err("no answer to / that is HTTP".to_owned()),
+        Err(Unreceived::Malformed(_)) => Err("no answer to / that is HTTP".to_owned()),
+        Err(Unreceived::Unread(error)) => Err(format!(
+            "asking for / over the connection: {}",
+            said(&error)
+        )),
     }
+}
+
+/// The request for a page's `/` of `name`, its connection closed after it,
+/// as atomos-http writes it -- or why there is none: a name no field's
+/// value holds.
+fn asked(name: &str) -> Result<Vec<u8>, String> {
+    let request = RequestLine::new("GET", "/")
+        .map(Request::new)
+        .and_then(|request| request.with("Host", name))
+        .and_then(|request| request.with("Connection", "close"))
+        .map_err(|error| format!("no request for / of {name:?}: {}", said(&error)))?;
+    Ok(request.written())
 }
 
 /// Why a page's headers `head` do not say Strict-Transport-Security for a
@@ -1374,10 +1403,11 @@ mod tests {
             let serving = std::thread::spawn(move || {
                 let (stream, _) = listener.accept().expect("a client");
                 let mut tls = server.accept(stream).expect("a handshake");
-                let mut request = [0_u8; 16];
-                tls.read_exact(&mut request).expect("the request begins");
+                let mut request = [0_u8; ASKED.len()];
+                tls.read_exact(&mut request).expect("the request");
                 tls.write_all(answer).expect("written");
                 tls.close();
+                request
             });
             let mut met = handshake(
                 connected(at).expect("a connection"),
@@ -1386,7 +1416,52 @@ mod tests {
             )
             .expect("a handshake");
             assert_eq!(page(&mut met, "site.test").as_deref(), said, "{answer:?}");
-            serving.join().expect("the server ends");
+            // The request, byte for byte, as atomos-http writes it.
+            assert_eq!(&serving.join().expect("the server ends"), ASKED);
         }
+    }
+
+    /// The request for `/` of `site.test`, its connection closed after it,
+    /// as RFC 9112 writes it.
+    const ASKED: &[u8] = b"GET / HTTP/1.1\r\nHost: site.test\r\nConnection: close\r\n\r\n";
+
+    #[test]
+    fn a_page_is_asked_for_as_atomos_http_writes_a_request_and_a_name_no_field_holds_is_said() {
+        use super::asked;
+
+        assert_eq!(asked("site.test").as_deref(), Ok(ASKED));
+        // A name with a line's end in it would be a field of its own: no
+        // request is written for it.
+        let why = asked("site.test\r\nX: y").expect_err("no request");
+        assert!(
+            why.starts_with("no request for / of \"site.test\\r\\nX: y\": a field's value "),
+            "{why}"
+        );
+    }
+
+    #[test]
+    fn a_page_whose_server_refuses_after_the_handshake_is_said_unanswered() {
+        use atomos_cryptography::tls::audit::{Offer, handshake};
+
+        use super::{connected, page};
+
+        // A server that requires a certificate of its clients meets the
+        // handshake in TLS 1.3 and refuses at the first request of a client
+        // that showed none: the request or its answer fails, and is said.
+        let temporary = directory("refused");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &[]);
+        let server = Server::start(at, &["-tls1_3", "-Verify", "1", "-CAfile", "server.crt"]);
+        let mut met = handshake(
+            connected(server.at()).expect("a connection"),
+            "site.test",
+            &Offer::tls13(),
+        )
+        .expect("a handshake");
+        let found = page(&mut met, "site.test").expect("a finding");
+        assert!(
+            found.starts_with("asking for / over the connection: "),
+            "{found}"
+        );
     }
 }

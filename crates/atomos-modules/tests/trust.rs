@@ -353,25 +353,21 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     let unbound = the_router_s_resolver(at, site);
 
     // The desk of the office, asking the router's port by its whole name,
-    // the wiki's certificate and page, and two names -- one the router
-    // answers, one nobody does.
+    // the wiki's certificate, and two names -- one the router answers, one
+    // nobody does. Its page is asked by the test daemon's own client, not
+    // by a script of what every image has (`ask-https`): the daemon's own
+    // test asks a page over TLS and holds it both ways, and the QEMU test
+    // of the `behind` desk asks one on a machine.
     let desk = common::the_desk_testing(
         "tests:\n  - name: gw-answers\n    on: gw\n    port: tcp/443\n    by: desk\n  - \
          name: wiki-trusted\n    tls: wiki.office.example.com\n    by: desk\n  - name: \
-         wiki-answers\n    http: https://wiki.office.example.com/\n    contains: s_server\n    \
-         by: desk\n  - name: wiki-named\n    resolves: wiki.office.example.com\n    \
+         wiki-named\n    resolves: wiki.office.example.com\n    \
          address: 127.0.0.1\n    by: desk\n  - name: no-board\n    resolves: \
          board.office.example.com\n    holds: false\n    by: desk\n",
     );
     let claims = derive(&desk);
     let mut asked = String::new();
-    for name in [
-        "gw-answers",
-        "wiki-trusted",
-        "wiki-answers",
-        "wiki-named",
-        "no-board",
-    ] {
+    for name in ["gw-answers", "wiki-trusted", "wiki-named", "no-board"] {
         let id = format!("tests:{name}");
         let claim = claims
             .iter()
@@ -448,7 +444,7 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
         })
         .collect();
     assert!(
-        wrong.is_empty() && said.lines().count() == 15,
+        wrong.is_empty() && said.lines().count() == 12,
         "{said}{}",
         String::from_utf8_lossy(&out.stderr)
     );

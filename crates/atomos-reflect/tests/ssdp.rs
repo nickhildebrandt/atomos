@@ -587,15 +587,19 @@ fn bytes_outside_visible_ascii_are_refused_in_the_header() {
 #[test]
 fn field_lines_without_a_name_are_refused() {
     // Technique: partition (no colon; nothing before it; a space or a tab
-    // in the name; a line folded onto the one before). Oracle: RFC 9112
-    // section 5 -- a field line is a token, a colon, the value; no
-    // whitespace between the name and the colon, no obsolete folding.
+    // in the name; a name of a byte no token holds; a carriage return in a
+    // value; a line folded onto the one before). Oracle: RFC 9112 section
+    // 5, by atomos-http's one field grammar -- a field line is a token, a
+    // colon, the value; no whitespace between the name and the colon, no
+    // control but a tab in the value, no obsolete folding.
     for line in [
         "NO COLON",
         "NOCOLON",
         ": value",
         "X FIELD: 1",
         "HOST\t: 1",
+        "X(FIELD): 1",
+        "X-RETURN: a\rb",
         " X-FOLDED: 1",
     ] {
         let mut text = String::from_utf8(alive(PRINTER_USN, PRINTER_LOCATION)).expect("ASCII");
@@ -643,7 +647,7 @@ fn every_malformation_says_what_is_wrong() {
         (Malformed::TooLong, "8192"),
         (Malformed::Byte, "visible ASCII"),
         (Malformed::StartLine, "start line"),
-        (Malformed::Field, "without a name"),
+        (Malformed::Field, "field grammar"),
         (Malformed::TooManyFields, "32"),
         (Malformed::Required("USN"), "USN"),
         (Malformed::Value("MX"), "MX"),

@@ -459,8 +459,9 @@ pub(super) fn body_file() -> std::path::PathBuf {
 mod tests {
     use std::path::Path;
 
-    use atomos_cryptography::tls::Uninterrupted;
+    use atomos_http::Request;
     use atomos_json::json;
+    use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
@@ -802,44 +803,16 @@ mod tests {
     /// document, which the query is asked of.
     #[test]
     #[ignore = "an oracle: needs curl, and the mechanism stage runs it"]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
     fn a_put_with_its_content_reaches_the_server_and_its_json_answer_is_asked() {
-        use std::io::{BufRead as _, BufReader, Read as _, Write as _};
-
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let server = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("curl connects");
-            let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
-            let mut head = Vec::new();
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).expect("a line of the head");
-                if line == "\r\n" || line.is_empty() {
-                    break;
-                }
-                head.push(line.trim_end().to_owned());
-            }
-            let length: usize = head
-                .iter()
-                .find_map(|line| line.strip_prefix("Content-Length: "))
-                .and_then(|length| length.parse().ok())
-                .unwrap_or(0);
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).expect("the content");
-            let answer = "{\"offset\":0.25}";
-            write!(
-                &stream,
-                "HTTP/1.1 201 Created\r\nContent-Type: application/json\r\nContent-Length: \
-                 {}\r\nConnection: close\r\n\r\n{answer}",
-                answer.len()
-            )
-            .expect("the answer");
-            (head, body)
-        });
+        let server = Server::start(
+            |_: &Asked<'_>| {
+                http::Answer::new(201)
+                    .with("Content-Type", "application/json")
+                    .with_body(b"{\"offset\":0.25}".to_vec())
+            },
+            Settings::closing("the sensor"),
+        );
+        let port = server.address().port();
         let temporary = tempfile::tempdir().expect("a directory");
         let file = temporary.path().join("calibration.json");
         std::fs::write(&file, b"{\"offset\": 0.25}\n").expect("the content");
@@ -860,14 +833,12 @@ mod tests {
             Timeout::Start.duration(),
         )
         .expect("curl runs");
-        let (head, body) = server.join().expect("the server");
         assert!(ran.worked, "{}", ran.said);
+        let (head, body) = heard(&server);
+        assert_eq!((head.method(), head.target()), ("PUT", "/calibration"));
         assert_eq!(
-            head.first().map(String::as_str),
-            Some("PUT /calibration HTTP/1.1")
-        );
-        assert!(
-            head.contains(&"Content-Type: application/json".to_owned()),
+            head.fields().text("Content-Type"),
+            Some("application/json"),
             "{head:?}"
         );
         assert_eq!(body, b"{\"offset\": 0.25}\n");
@@ -1057,30 +1028,22 @@ mod tests {
         );
     }
 
-    /// A server of the test's own: one request read to its head's end and
-    /// answered with `answer`; the head it read.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
-    fn answering(answer: &'static [u8]) -> (u16, std::thread::JoinHandle<String>) {
-        use std::io::{Read as _, Write as _};
+    /// A server of the test's own, a configuration of atomos-testkit's one
+    /// server: each request answered with `answer`.
+    fn answering(answer: http::Answer) -> Server<impl Origin> {
+        Server::start(
+            move |_: &Asked<'_>| answer.clone(),
+            Settings::closing("the page's server"),
+        )
+    }
 
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let server = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("the client connects");
-            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-            let mut head = Vec::new();
-            let mut byte = [0; 1];
-            while !head.ends_with(b"\r\n\r\n") {
-                stream.read_exact(&mut byte).expect("the request's head");
-                head.push(byte[0]);
-            }
-            stream.write_all(answer).expect("the answer");
-            String::from_utf8_lossy(&head).into_owned()
-        });
-        (port, server)
+    /// The one request `server` heard: its head and its body.
+    fn heard(server: &Server<impl Origin>) -> (Request, Vec<u8>) {
+        server.record(|record| {
+            assert_eq!(record.exchanges.len(), 1, "{record:?}");
+            let exchange = &record.exchanges[0];
+            (exchange.request.clone(), exchange.body.clone())
+        })
     }
 
     /// `ask` with `arguments`, printing on `out`.
@@ -1096,10 +1059,12 @@ mod tests {
     /// no media type.
     #[test]
     fn atomos_s_client_prints_a_page_as_curl_prints_it() {
-        let (port, server) = answering(
-            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \
-              14\r\n\r\n{\"state\":\"up\"}",
+        let server = answering(
+            http::Answer::new(200)
+                .with("Content-Type", "application/json")
+                .with_body(b"{\"state\":\"up\"}".to_vec()),
         );
+        let port = server.address().port();
         let (port, url) = (
             port.to_string(),
             format!("http://router.example:{port}/state"),
@@ -1110,9 +1075,10 @@ mod tests {
             Ok(())
         );
         assert_eq!(String::from_utf8_lossy(&out), PAGE);
-        let head = server.join().expect("the server");
-        assert!(head.starts_with("GET /state HTTP/1.1\r\n"), "{head}");
-        let (port, server) = answering(b"HTTP/1.1 204 No Content\r\n\r\n");
+        let (head, _) = heard(&server);
+        assert_eq!((head.method(), head.target()), ("GET", "/state"));
+        let server = answering(http::Answer::new(204));
+        let port = server.address().port();
         let (port, url) = (port.to_string(), format!("http://router.example:{port}/"));
         let mut out = Vec::new();
         assert_eq!(
@@ -1120,8 +1086,8 @@ mod tests {
             Ok(())
         );
         assert_eq!(String::from_utf8_lossy(&out), "\n\n204");
-        let head = server.join().expect("the server");
-        assert!(head.starts_with("HEAD / HTTP/1.1\r\n"), "{head}");
+        let (head, _) = heard(&server);
+        assert_eq!((head.method(), head.target()), ("HEAD", "/"));
     }
 
     /// Partitions of what atomos's client cannot do, each said: arguments
@@ -1160,20 +1126,24 @@ mod tests {
                 .is_err_and(|why| why.starts_with("the connection failed")),
             "{refused:?}"
         );
-        let (port, server) =
-            answering(b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nab");
-        let port = port.to_string();
+        // Ten bytes said, two sent, and the connection closed.
+        let server = answering(
+            http::Answer::new(200)
+                .with_body(b"abcdefghij".to_vec())
+                .cut_after(2, Cut::Closed),
+        );
+        let port = server.address().port().to_string();
         let cut = asked(&["127.0.0.1", &port, "http://x/", "GET", "10"], &mut out);
-        server.join().expect("the server");
         assert!(cut.is_err(), "{cut:?}");
-        let (port, server) = answering(b"HTTP/1.1 204 No Content\r\n\r\n");
-        let port = port.to_string();
+        drop(server);
+        let server = answering(http::Answer::new(204));
+        let port = server.address().port().to_string();
         // Output that takes nothing: a buffer of no bytes.
         let unprinted = asked(
             &["127.0.0.1", &port, "http://x/", "GET", "10"],
             &mut std::io::Cursor::new([0_u8; 0]),
         );
-        server.join().expect("the server");
+        drop(server);
         assert!(
             unprinted
                 .as_ref()

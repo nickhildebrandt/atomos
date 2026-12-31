@@ -444,6 +444,19 @@ pub const PAGES: Policy = Policy::new(
 )
 .plain("a page the machine under test serves over plain HTTP, read beside curl's reading of it");
 
+/// `atomos-testd` on a machine a project's test has ask another machine (a test's
+/// `http` with `by`): the page the test names, at the host its URL names,
+/// as the machine's resolver answers it, over HTTPS alone and trusting the
+/// machine's store -- a test image's world among it (M1.7) -- following no
+/// redirect, since its first answer is the one the test holds; each request
+/// within the seconds its test gives it, which this deadline, the test's
+/// default, stands for.
+pub const ASKED_PAGES: Policy = Policy::new(
+    "atomos-testd",
+    "a page a project's test has one machine ask of another",
+    Duration::from_secs(10),
+);
+
 /// The times a registry and an archive are given for each step: its name
 /// looked up in 20 seconds (a resolver that loses a question is waited
 /// out by the C library for five before it asks again), connected and the
@@ -628,6 +641,7 @@ pub const ALL: &[Policy] = &[
     CLUSTER,
     QUORUM,
     PAGES,
+    ASKED_PAGES,
     REGISTRY,
     ARCHIVE,
     PLAIN_MIRROR,
@@ -811,6 +825,17 @@ mod tests {
         }
         assert_eq!(super::FORECASTS.redirects(), 0);
         assert_eq!(super::NODE.redirects(), 0);
+        // A page a machine asks another for, held to its first answer, as
+        // a test's `http` asked by a machine names it: over HTTPS alone,
+        // the host its client is handed and no other.
+        assert_eq!(
+            (
+                super::ASKED_PAGES.scheme(),
+                super::ASKED_PAGES.redirects(),
+                super::ASKED_PAGES.reach()
+            ),
+            (Scheme::Https, 0, Reach::Named(&[]))
+        );
         assert_eq!(super::ARCHIVE.redirects(), 5);
     }
 

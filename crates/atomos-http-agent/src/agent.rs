@@ -1276,11 +1276,11 @@ mod tests {
             let mut carried = Vec::new();
             for answers in [2, 1] {
                 let (client, _) = listener.accept().expect("a connection");
-                let mut client = crate::tests::served(client);
+                let mut client = crate::tests::heard(client);
                 let mut heads = Vec::new();
                 for _ in 0..answers {
                     heads.push(head_of(&mut client));
-                    std::io::Write::write_all(&mut client, OK).expect("answered");
+                    std::io::Write::write_all(client.get_mut(), OK).expect("answered");
                 }
                 carried.push(heads.len());
             }
@@ -1311,9 +1311,9 @@ mod tests {
         let (asked, heard) = std::sync::mpsc::channel::<()>();
         let server = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = crate::tests::served(client);
+            let mut client = crate::tests::heard(client);
             head_of(&mut client);
-            std::io::Write::write_all(&mut client, OK).expect("answered");
+            std::io::Write::write_all(client.get_mut(), OK).expect("answered");
             // The `POST` read on the kept connection, and the connection
             // closed without an answer, as a server closes one it let go.
             let posted = head_of(&mut client);
@@ -1353,16 +1353,16 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = crate::tests::served(client);
+            let mut client = crate::tests::heard(client);
             head_of(&mut client);
-            std::io::Write::write_all(&mut client, OK).expect("answered");
+            std::io::Write::write_all(client.get_mut(), OK).expect("answered");
             // The second `GET` read, and the connection closed unanswered.
             let dropped = head_of(&mut client);
             drop(client);
             let (again, _) = listener.accept().expect("a second connection");
-            let mut again = crate::tests::served(again);
+            let mut again = crate::tests::heard(again);
             let asked = head_of(&mut again);
-            std::io::Write::write_all(&mut again, OK).expect("answered");
+            std::io::Write::write_all(again.get_mut(), OK).expect("answered");
             (dropped, asked)
         });
         let client = crate::tests::client(policy());
@@ -1709,11 +1709,11 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let server = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = crate::tests::served(client);
+            let mut client = crate::tests::heard(client);
             let mut heads = Vec::new();
             for _ in 0..2 {
                 heads.push(head_of(&mut client));
-                std::io::Write::write_all(&mut client, OK).expect("answered");
+                std::io::Write::write_all(client.get_mut(), OK).expect("answered");
             }
             heads
         });

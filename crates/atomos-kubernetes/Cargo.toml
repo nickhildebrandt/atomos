@@ -37,6 +37,9 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The requests the test's API server heard, as atomos-testkit's server read
+# them by the one reader of HTTP/1.1's heads (decision 0336).
+atomos-http = { workspace = true }
 # The name of the test's program, which its user certificate is issued for
 # (decision 0319).
 atomos-namespace = { workspace = true }

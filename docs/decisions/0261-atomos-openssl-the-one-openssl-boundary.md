@@ -527,8 +527,12 @@ truthful end:
 - The test daemon's own servers: its resolver over TLS (RFC 7858,
   `atomos-testd` `dns.rs`) closes after its last reply written whole, and
   never after a conversation that failed.
-- The test daemon's TLS checker (`tls::audit`, `Met::headers`), which reads
-  a server's answer up to the end of its head.
+- The test daemon's TLS checker (`tls::audit`), which reads a server's
+  answer up to the end of its head. *Amended 2026-12-30* (block
+  httpleftovers): the audit speaks no HTTP; it hands its stream by
+  `Met::connection`, and the test daemon's `headers` (`atomos-testd`
+  `tls.rs`) writes the request by atomos-http's writer and reads the
+  answer's head by `atomos_http::receive`, nothing past it.
 - The clients and servers of `atomos-cryptography`'s `tls` themselves
   (`Client`, `Pinned`, `Receiver`, `Server`, `Device`).
 - The HTTPS agents of atomos's own endpoints, below.

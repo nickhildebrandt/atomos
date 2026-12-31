@@ -9,11 +9,9 @@
 
 mod common;
 
-use atomos_cryptography::tls::Uninterrupted;
-use atomos_http::{Head as _, Limits, Request};
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit::http::{Answer, Asked, Server, Settings};
 
 use common::build;
 use common::files::text;
@@ -783,77 +781,33 @@ proptest::proptest! {
 /// to another address.
 const ORACLE_PAGE: &str = "atomos-kiosk-oracle-page";
 
-/// Serve [`ORACLE_PAGE`] and redirects on the loopback until the test ends.
-#[expect(
-    clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn served() -> u16 {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let port = listener.local_addr().expect("its address").port();
-    // A thread a connection, and none waited on for long: the browser opens
-    // connections it sends nothing on.
-    // A connection that could not be accepted is waited out as every server
-    // of atomos's waits it out, never asked again at once.
-    std::thread::spawn(move || {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "a refused accept's backoff, as every server of atomos's waits one out (atomos_serving::accepting): while no descriptor or memory is free the listener stays readable, and nothing says when one is"
-        )]
-        atomos_serving::accepting::serve(
-            listener.incoming(),
-            "the oracle's page",
-            |stream| {
-                std::thread::spawn(move || {
-                    answer(Uninterrupted::new(stream, Timeout::Answer.duration()));
-                });
-            },
-            std::thread::sleep,
-            |_, _, line| eprintln!("{line}"),
-        );
-    });
-    port
+/// [`ORACLE_PAGE`] and redirects served on the loopback until the returned
+/// server is dropped, by atomos-testkit's one HTTP server: each request
+/// answered as [`answer`] says, and anything that is no request -- a TLS
+/// handshake for an `https` address among it -- refused by the server at
+/// once, which the browser fails on at once. A connection the browser
+/// opens and says nothing on holds its thread until the server's deadline:
+/// many are served at once, so that none waits behind them.
+fn served() -> Server<fn(&Asked<'_>) -> Answer> {
+    Server::start(
+        answer as fn(&Asked<'_>) -> Answer,
+        Settings {
+            at_once: 64,
+            ..Settings::closing("the oracle's page")
+        },
+    )
 }
 
-/// Answer one request on `stream`, as [`served`] says -- and anything that
-/// is no request, a TLS handshake for an `https` address among it, with a
-/// refusal, which the browser fails on at once. A connection the browser
-/// opens and says nothing on holds its thread until its deadline. The head
-/// is read by the one reader of HTTP/1.1's heads as it comes, and what does
-/// not begin as a GET is refused without waiting for a line's end, which a
-/// handshake need not have.
-fn answer(mut stream: Uninterrupted<std::net::TcpStream>) {
-    use std::io::{Read as _, Write as _};
-    let mut request = Vec::new();
-    let mut buffer = [0_u8; 4096];
-    let head = loop {
-        match stream.read(&mut buffer) {
-            Ok(0) | Err(_) => break None,
-            Ok(read) => request.extend_from_slice(&buffer[..read]),
-        }
-        if !request.starts_with(b"GET ") {
-            break None;
-        }
-        if let Some(read) = Request::read(&request, &Limits::STANDARD).transpose() {
-            break read.ok().map(|whole| whole.head);
-        }
-    };
-    let target = head.as_ref().map(Request::target);
-    let answer = match target.map(|target| target.split_once("/redirect?to=")) {
-        None => {
-            "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
-        }
-        Some(Some((_, to))) => format!(
-            "HTTP/1.1 302 Found\r\nLocation: {to}\r\nContent-Length: 0\r\nConnection: \
-             close\r\n\r\n"
-        ),
-        Some(None) => format!(
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: \
-             close\r\n\r\n{ORACLE_PAGE}",
-            ORACLE_PAGE.len()
-        ),
-    };
-    let _ = stream.write_all(answer.as_bytes());
+/// The answer to `asked`, as [`served`] says: at `/redirect?to=` a
+/// redirect to the address after it, and the oracle's page at every other
+/// target.
+fn answer(asked: &Asked<'_>) -> Answer {
+    match asked.request().target().split_once("/redirect?to=") {
+        Some((_, to)) => Answer::new(302).with("Location", to),
+        None => Answer::new(200)
+            .with("Content-Type", "text/html")
+            .with_body(ORACLE_PAGE.as_bytes().to_vec()),
+    }
 }
 
 /// What the browser made of each address, under `policy`, every name it
@@ -943,7 +897,8 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
     // its handshake, which is past every check of the policy -- and a
     // redirect blocked where it leads somewhere denied.
     use atomos_config::schema::kiosk::Rules;
-    let port = served();
+    let server = served();
+    let port = server.address().port();
     for rest in [
         "  allow: ['https://*.example.com', https://cdn.other.org/assets/, \
          'http://*.example.com']\n  deny: [https://intranet.example.com/admin/, \

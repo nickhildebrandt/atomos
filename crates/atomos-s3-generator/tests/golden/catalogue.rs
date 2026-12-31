@@ -11,8 +11,6 @@
 //! serves, and the rule of 7 of the model's 8, served or refused by its name; the
 //! others' paths are their own, which no bucket's name is.
 
-use http::Method;
-
 use super::{Path, Rule, Target};
 
 /// An operation atomos serves (own-s3-gateway Part I section 2): each with its HTTP
@@ -46,7 +44,7 @@ impl Operation {
 /// Every operation's rule, in the order of their names.
 pub(super) const RULES: [Rule; 7] = [
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -56,7 +54,7 @@ pub(super) const RULES: [Rule; 7] = [
         target: Target::Refused("CopyObject"),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -66,7 +64,7 @@ pub(super) const RULES: [Rule; 7] = [
         target: Target::Served(Operation::GetObject),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Root,
         tag: None,
         patterns: &[],
@@ -76,7 +74,7 @@ pub(super) const RULES: [Rule; 7] = [
         target: Target::Served(Operation::ListBuckets),
     },
     Rule {
-        method: Method::GET,
+        method: "GET",
         path: Path::Root,
         tag: None,
         patterns: &[],
@@ -86,7 +84,7 @@ pub(super) const RULES: [Rule; 7] = [
         target: Target::Refused("ListDirectoryBuckets"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Bucket,
         tag: Some("policy"),
         patterns: &[],
@@ -96,7 +94,7 @@ pub(super) const RULES: [Rule; 7] = [
         target: Target::Refused("PutBucketPolicy"),
     },
     Rule {
-        method: Method::PUT,
+        method: "PUT",
         path: Path::Object,
         tag: None,
         patterns: &[],
@@ -106,7 +104,7 @@ pub(super) const RULES: [Rule; 7] = [
         target: Target::Served(Operation::PutObject),
     },
     Rule {
-        method: Method::POST,
+        method: "POST",
         path: Path::Object,
         tag: Some("select"),
         patterns: &[("select-type", "2")],

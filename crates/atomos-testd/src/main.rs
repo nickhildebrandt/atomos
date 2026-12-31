@@ -96,6 +96,7 @@ mod neighbours;
 mod network_state;
 mod nts;
 mod page;
+mod page_asked;
 mod pool_services;
 mod probe;
 mod profiles;
@@ -127,6 +128,7 @@ mod wireguard;
 mod woken;
 mod written;
 
+use std::io::stdin;
 use std::process::ExitCode;
 
 use atomos_monotonic::Monotonic;
@@ -531,10 +533,7 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // A person's network scanners, stood up where the test's namespace
         // is, and the machine's scan service asked about them as an app
         // asks it (roadmap M22.96).
-        Some("serve-scanners") => exited(
-            "serve-scanners",
-            scanners::serve(rest, std::io::stdin().lock()),
-        ),
+        Some("serve-scanners") => exited("serve-scanners", scanners::serve(rest, stdin().lock())),
         Some("ask-scanner") => exited(
             "ask-scanner",
             scanners::asking::ask(rest, &mut std::io::stdout().lock()),
@@ -579,6 +578,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether a certificate lasts its horizon (`tls` with `valid_for`),
         // asked from a network and on a machine that asks another.
         Some("horizon") => horizon::verb(rest),
+        // A page a project's test has this machine ask of another (`http`
+        // with `by`), by the machine's own client.
+        Some("ask-https") => page_asked::verb(rest),
         // And on a machine that joins a WLAN, the access points the test
         // stands for, before NetworkManager looks for them.
         Some("air") => radios::air(rest),
@@ -1973,6 +1975,7 @@ mod tests {
             "attach-ppp",
             "xdp-stopped",
             "horizon",
+            "ask-https",
             "read-cost",
             "trace-rest",
             "serve-scanners",

@@ -46,9 +46,9 @@
 //! Nothing here reads a socket, keeps a clock or starts a thread: the
 //! machines take the bytes their driver read and say how many they used,
 //! and write into a buffer their driver sends. [`receive`] alone takes a
-//! head off any stream, a byte at a time, so that what follows it -- a
-//! body, a tunnel, the next request -- is left in the stream for whoever
-//! reads it.
+//! head off any buffered stream, consuming exactly its bytes, so that what
+//! follows it -- a body, a tunnel, the next request -- is left in the
+//! stream's buffer for whoever reads it.
 //!
 //! An [`observer`] of a connection's two directions -- the intrusion
 //! detection engine -- reads what this reading refuses, as a lenient
@@ -269,6 +269,12 @@ pub enum Invalid {
         "a field's value holds no control character and no white space before or after it (RFC 9110 section 5.5)"
     )]
     FieldValue,
+    /// A field line of no colon, or one that begins with white space: a
+    /// field folded over lines.
+    #[error(
+        "a field line is a name, a colon and a value, and begins with no white space (RFC 9112 section 5)"
+    )]
+    FieldLine,
     /// A field that frames the message or rules its connection --
     /// `Content-Length`, `Transfer-Encoding`, `Connection`, `Upgrade`,
     /// `Expect`, `TE`, `Trailer`, `Keep-Alive`, `Proxy-Connection` --
@@ -353,6 +359,39 @@ impl Field {
         Ok(Self::trusted(name.as_bytes(), value))
     }
 
+    /// The field the field line `line` writes, without the end of its
+    /// line: `field-name ":" OWS field-value OWS` (RFC 9112 section 5), the
+    /// name a token directly before its colon, the value text without the
+    /// white space around it -- the grammar every head's field is read by,
+    /// for a line a reader of another framing has cut: a datagram's, a
+    /// trailer section's of another coding.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid::FieldLine`] for a line of no colon or one that begins with
+    /// white space, [`Invalid::FieldName`] for a name that is no token or
+    /// white space before the colon, and [`Invalid::FieldValue`] for a
+    /// value with a control character.
+    pub fn read(line: &[u8]) -> Result<Self, Invalid> {
+        match grammar::field_line(line) {
+            grammar::FieldLine::Named {
+                name,
+                value,
+                name_white: false,
+                name_invalid: false,
+                value_invalid: false,
+            } => Ok(Self::trusted(name, value)),
+            grammar::FieldLine::Folded(_) | grammar::FieldLine::Unnamed => Err(Invalid::FieldLine),
+            grammar::FieldLine::Named {
+                name_white: true, ..
+            }
+            | grammar::FieldLine::Named {
+                name_invalid: true, ..
+            } => Err(Invalid::FieldName),
+            grammar::FieldLine::Named { .. } => Err(Invalid::FieldValue),
+        }
+    }
+
     /// The field `name: value`, both held to the grammar already: one
     /// allocation of its own.
     fn trusted(name: &[u8], value: &[u8]) -> Self {
@@ -412,6 +451,15 @@ impl Field {
     pub fn named(&self, name: &str) -> bool {
         self.name_bytes().eq_ignore_ascii_case(name.as_bytes())
     }
+}
+
+/// Whether `bytes` are a token, one `tchar` or more (RFC 9110 section
+/// 5.6.2): what a method and a field's name are, and what a protocol on
+/// HTTP names its own words by -- a signed header's name in `SigV4` among
+/// them.
+#[must_use]
+pub fn token(bytes: &[u8]) -> bool {
+    grammar::token(bytes)
 }
 
 /// The fields of a head, or of a trailer section, in the order they were
@@ -512,6 +560,14 @@ impl Fields {
     }
 }
 
+impl FromIterator<Field> for Fields {
+    /// The fields, in the order given: each a [`Field`], and so held to
+    /// the grammar already.
+    fn from_iter<I: IntoIterator<Item = Field>>(fields: I) -> Self {
+        Self(fields.into_iter().collect())
+    }
+}
+
 impl<'fields> IntoIterator for &'fields Fields {
     type Item = &'fields Field;
     type IntoIter = std::slice::Iter<'fields, Field>;
@@ -572,9 +628,17 @@ pub enum Unreceived {
     Unread(#[source] std::io::Error),
 }
 
-/// The head that comes next on `stream`, held to `limits`: read a byte at a
-/// time, so that nothing after it is taken; none where the stream ends
-/// before its first byte -- a connection closed between requests.
+/// The head that comes next on `stream`, held to `limits`; none where the
+/// stream ends before its first byte -- a connection closed between
+/// requests. What `stream` buffers is read as it comes, and exactly the
+/// head's bytes are consumed: what follows it -- a body, a tunnel, the next
+/// request -- stays in the reader for whoever reads on, so that a caller
+/// that hands its stream on hands this reader with it. What came is judged
+/// as the [`server`]'s and the [`client`]'s machines judge it: by the one
+/// reading of the bytes so far, made again only where a line has ended or
+/// a limit is reached since the last, so that the
+/// answer is the reading's of the whole stream and never more than the
+/// head's limit and one byte past it is taken.
 ///
 /// # Errors
 ///
@@ -582,39 +646,65 @@ pub enum Unreceived {
 /// or the stream could not be read. A read a signal interrupts is made
 /// again, as the standard library's whole reads make it.
 pub fn receive<H: Head>(
-    stream: &mut impl std::io::Read,
+    stream: &mut impl std::io::BufRead,
     limits: &Limits,
 ) -> Result<Option<H>, Unreceived> {
     let mut head = Vec::new();
-    // Where the line being read began: a head is judged at each line's
-    // end, and where a line or the head outgrows its limit.
-    let mut line = 0;
-    let mut byte = [0u8];
+    let mut unended = grammar::Unended::default();
+    // The byte past the head's limit is the last a reading needs to refuse
+    // a head that has not ended within it.
+    let most = limits.head.saturating_add(1);
     loop {
-        match stream.read(&mut byte) {
-            Ok(0) if head.is_empty() => return Ok(None),
-            Ok(0) => return Err(Unreceived::Ended { read: head.len() }),
-            Ok(_) => head.push(byte[0]),
+        let available = match stream.fill_buf() {
+            Ok(available) => available,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(error) => return Err(Unreceived::Unread(error)),
+        };
+        if available.is_empty() {
+            return if head.is_empty() {
+                Ok(None)
+            } else {
+                Err(Unreceived::Ended { read: head.len() })
+            };
         }
-        let ended = byte[0] == b'\n';
-        if (ended || head.len() - line > limits.line.saturating_add(1) || head.len() >= limits.head)
-            && let Some(whole) = H::read(&head, limits).map_err(Unreceived::Malformed)?
-        {
-            return Ok(Some(whole.head));
+        let before = head.len();
+        let given = available.len().min(most - before);
+        head.extend_from_slice(&available[..given]);
+        if unended.waits(&head, limits) {
+            stream.consume(given);
+            continue;
         }
-        if ended {
-            line = head.len();
+        match H::read(&head, limits) {
+            Ok(Some(whole)) => {
+                stream.consume(whole.length - before);
+                return Ok(Some(whole.head));
+            }
+            Ok(None) if head.len() < most => {
+                stream.consume(given);
+                unended = grammar::Unended::after(&head);
+            }
+            // A reading that waits past the head's limit is no reading of
+            // this crate's heads; a head of a caller's own is refused
+            // there all the same, so that no stream is read without end.
+            Ok(None) => {
+                stream.consume(given);
+                return Err(Unreceived::Malformed(Error::Large { most: limits.head }));
+            }
+            Err(error) => {
+                stream.consume(given);
+                return Err(Unreceived::Malformed(error));
+            }
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::io::Read;
+    use std::io::{BufRead, Read};
 
-    use super::{Error, Field, Fields, Invalid, Limits, Request, Response, Unreceived, receive};
+    use super::{
+        Error, Field, Fields, Head, Invalid, Limits, Request, Response, Unreceived, Whole, receive,
+    };
 
     #[test]
     fn the_standard_limits_are_the_default() {
@@ -660,6 +750,65 @@ mod tests {
         );
         assert_eq!((&fields).into_iter().count(), 3);
         assert!(Fields::default().with("Bad Name", "x").is_err());
+        let collected: Fields = fields.iter().rev().cloned().collect();
+        assert_eq!(
+            collected.iter().map(Field::name).collect::<Vec<_>>(),
+            ["X", "content-type", "Content-Type"]
+        );
+    }
+
+    #[test]
+    fn a_field_line_is_read_by_the_one_grammar_of_a_head_s_fields() {
+        // Partition of RFC 9112 section 5's field line: white space around
+        // the value and none, an empty value, a colon in the value, and
+        // each way a line is no field's.
+        for (line, name, value) in [
+            (
+                &b"HOST: 239.255.255.250:1900"[..],
+                "HOST",
+                &b"239.255.255.250:1900"[..],
+            ),
+            (
+                b"x-amz-checksum-crc32:sOO8/Q==",
+                "x-amz-checksum-crc32",
+                b"sOO8/Q==",
+            ),
+            (b"Ext:", "Ext", b""),
+            (b"A: \t v w \t", "A", b"v w"),
+            (b"B: \xff", "B", b"\xff"),
+        ] {
+            let field = Field::read(line).expect("a field line");
+            assert_eq!((field.name(), field.value()), (name, value), "{line:?}");
+            assert_eq!(field, Field::new(name, value).expect("the same field"));
+        }
+        for (line, refusal) in [
+            (&b"no colon"[..], Invalid::FieldLine),
+            (b" folded: x", Invalid::FieldLine),
+            (b"\tfolded: x", Invalid::FieldLine),
+            (b"Name : x", Invalid::FieldName),
+            (b": x", Invalid::FieldName),
+            (b"Na(me: x", Invalid::FieldName),
+            (b"Name: x\x00y", Invalid::FieldValue),
+            (b"Name: x\ry", Invalid::FieldValue),
+        ] {
+            assert_eq!(Field::read(line), Err(refusal), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn a_token_is_one_tchar_or_more() {
+        // Partition of RFC 9110 section 5.6.2: every byte alone -- the
+        // fifteen symbols, digits and letters are tchar, every other byte
+        // not -- and the empty word, which is no token. Oracle: the RFC's
+        // grammar, written out here.
+        let symbols = b"!#$%&'*+-.^_`|~";
+        for byte in 0..=u8::MAX {
+            let tchar = byte.is_ascii_alphanumeric() || symbols.contains(&byte);
+            assert_eq!(super::token(&[byte]), tchar, "{byte}");
+        }
+        assert!(super::token(b"x-amz-date"));
+        assert!(!super::token(b"x amz"));
+        assert!(!super::token(b""));
     }
 
     #[test]
@@ -738,75 +887,98 @@ mod tests {
             Invalid::Reason,
             Invalid::FieldName,
             Invalid::FieldValue,
+            Invalid::FieldLine,
         ] {
             let said = invalid.to_string();
             assert!(said.starts_with("a "), "{said}");
         }
     }
 
-    /// A stream that gives `bytes`, then fails as `failure` says, a read a
-    /// signal interrupted coming before every byte.
+    /// A buffered stream that gives `bytes`, `step` of them at a fill at
+    /// most, then fails as `failure` says, a fill a signal interrupted
+    /// coming before every other; `given` counts the bytes consumed.
     struct Stream {
         bytes: Vec<u8>,
         given: usize,
+        step: usize,
         interrupted: bool,
         failure: Option<std::io::ErrorKind>,
     }
 
     impl Read for Stream {
         fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+            let available = self.fill_buf()?;
+            let length = available.len().min(buffer.len());
+            buffer[..length].copy_from_slice(&available[..length]);
+            self.consume(length);
+            Ok(length)
+        }
+    }
+
+    impl BufRead for Stream {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
             self.interrupted = !self.interrupted;
             if self.interrupted {
                 return Err(std::io::ErrorKind::Interrupted.into());
             }
-            match self.bytes.get(self.given) {
-                Some(&byte) => {
-                    buffer[0] = byte;
-                    self.given += 1;
-                    Ok(1)
-                }
-                None => self.failure.map_or(Ok(0), |kind| Err(kind.into())),
+            let rest = &self.bytes[self.given..];
+            if rest.is_empty()
+                && let Some(kind) = self.failure
+            {
+                return Err(kind.into());
             }
+            Ok(&rest[..rest.len().min(self.step)])
+        }
+
+        fn consume(&mut self, amount: usize) {
+            self.given += amount;
         }
     }
 
-    fn stream(bytes: &[u8], failure: Option<std::io::ErrorKind>) -> Stream {
+    fn stream(bytes: &[u8], step: usize, failure: Option<std::io::ErrorKind>) -> Stream {
         Stream {
             bytes: bytes.to_vec(),
             given: 0,
+            step,
             interrupted: false,
             failure,
         }
     }
 
     #[test]
-    fn a_head_is_received_to_its_end_and_nothing_after_it_is_taken() {
-        // State transition: the stream's bytes, read one by one, the head
-        // judged at each line's end; what follows stays in the stream.
-        let mut given = stream(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nBODY", None);
-        let request: Request = receive(&mut given, &Limits::STANDARD)
-            .expect("a head")
-            .expect("one came");
-        assert_eq!(request.target(), "/");
-        assert_eq!(&given.bytes[given.given..], b"BODY");
+    fn a_head_is_received_to_its_end_and_nothing_after_it_is_consumed() {
+        // State transition: the stream's bytes, a byte, a few or all of
+        // them at a fill, the head judged as they come; what follows stays
+        // in the stream's buffer.
+        for step in [1, 3, 64] {
+            let mut given = stream(b"GET / HTTP/1.1\r\nHost: a\r\n\r\nBODY", step, None);
+            let request: Request = receive(&mut given, &Limits::STANDARD)
+                .expect("a head")
+                .expect("one came");
+            assert_eq!(request.target(), "/");
+            assert_eq!(&given.bytes[given.given..], b"BODY", "{step}");
+            let mut rest = String::new();
+            given.read_to_string(&mut rest).expect("the rest");
+            assert_eq!(rest, "BODY");
+        }
 
-        let mut closed = stream(b"", None);
+        let mut closed = stream(b"", 1, None);
         assert!(matches!(
             receive::<Request>(&mut closed, &Limits::STANDARD),
             Ok(None)
         ));
-        let mut cut = stream(b"HTTP/1.1 200 OK\r\n", None);
+        let mut cut = stream(b"HTTP/1.1 200 OK\r\n", 5, None);
         assert!(matches!(
             receive::<Response>(&mut cut, &Limits::STANDARD),
             Err(Unreceived::Ended { read: 17 })
         ));
-        let mut failing = stream(b"GET", Some(std::io::ErrorKind::ConnectionReset));
+        let mut failing = stream(b"GET", 2, Some(std::io::ErrorKind::ConnectionReset));
         let Err(Unreceived::Unread(error)) = receive::<Request>(&mut failing, &Limits::STANDARD)
         else {
             panic!("a failed read is said as one");
         };
         assert_eq!(error.kind(), std::io::ErrorKind::ConnectionReset);
-        let mut bare = stream(b"GET / HTTP/1.1\nHost: a\n\n", None);
+        let mut bare = stream(b"GET / HTTP/1.1\nHost: a\n\n", 64, None);
         assert!(matches!(
             receive::<Request>(&mut bare, &Limits::STANDARD),
             Err(Unreceived::Malformed(Error::BareLineFeed { line: 1 }))
@@ -814,15 +986,39 @@ mod tests {
     }
 
     #[test]
+    fn a_carriage_return_no_line_feed_follows_is_refused_where_no_line_has_ended() {
+        // archreview-r98's finds: a carriage return and another byte, no
+        // line ended after them, at the stream's end -- refused as the
+        // reading of the whole refuses it, never said as an end, whether
+        // the two bytes come together or apart.
+        for step in [1, 2, 64] {
+            let mut given = stream(b"\r\x0b", step, None);
+            assert!(
+                matches!(
+                    receive::<Request>(&mut given, &Limits::STANDARD),
+                    Err(Unreceived::Malformed(Error::BareCarriageReturn { line: 1 }))
+                ),
+                "{step}"
+            );
+        }
+        let mut waiting = stream(b"GET / HTTP/1.1\r", 1, None);
+        assert!(matches!(
+            receive::<Request>(&mut waiting, &Limits::STANDARD),
+            Err(Unreceived::Ended { read: 15 })
+        ));
+    }
+
+    #[test]
     fn a_line_or_a_head_past_its_limit_is_refused_before_its_end_comes() {
         // Boundary: a peer that never ends a line is refused once the line
-        // is past its limit, not when the stream ends.
+        // is past its limit, not when the stream ends; a head is never
+        // taken past its limit and one byte.
         let limits = Limits {
             line: 16,
             fields: 4,
             head: 64,
         };
-        let mut endless = stream(&[b'A'; 200], None);
+        let mut endless = stream(&[b'A'; 200], 1, None);
         assert!(matches!(
             receive::<Request>(&mut endless, &limits),
             Err(Unreceived::Malformed(Error::Long { line: 1, most: 16 }))
@@ -833,13 +1029,60 @@ mod tests {
             .chain(b"A: 1\r\n".repeat(20).iter())
             .copied()
             .collect();
-        let mut large = stream(&many, None);
+        for step in [1, 7, 4096] {
+            let mut large = stream(&many, step, None);
+            assert!(matches!(
+                receive::<Request>(&mut large, &limits),
+                Err(Unreceived::Malformed(
+                    Error::Crowded { most: 4 } | Error::Large { most: 64 }
+                ))
+            ));
+            assert!(large.given <= 65, "{}", large.given);
+        }
+        let wide = Limits {
+            line: 200,
+            fields: 100,
+            head: 64,
+        };
+        let mut long = stream(&[b'A'; 200], 4096, None);
         assert!(matches!(
-            receive::<Request>(&mut large, &limits),
-            Err(Unreceived::Malformed(
-                Error::Crowded { most: 4 } | Error::Large { most: 64 }
-            ))
+            receive::<Request>(&mut long, &wide),
+            Err(Unreceived::Malformed(Error::Large { most: 64 }))
         ));
-        assert!(large.given <= 64, "{}", large.given);
+        assert_eq!(long.given, 65);
+    }
+
+    /// A head of the test's own whose reading always waits.
+    #[derive(Debug)]
+    struct Waiting;
+
+    impl Head for Waiting {
+        fn read(_: &[u8], _: &Limits) -> Result<Option<Whole<Self>>, Error> {
+            Ok(None)
+        }
+
+        fn written(&self) -> Vec<u8> {
+            Vec::new()
+        }
+    }
+
+    #[test]
+    fn a_head_whose_reading_waits_past_the_limit_is_refused_there() {
+        // Boundary: a caller's own head that never ends is refused at the
+        // head's limit and one byte, the stream read no further.
+        let limits = Limits {
+            line: 8,
+            fields: 1,
+            head: 10,
+        };
+        for step in [1, 4096] {
+            let mut endless = stream(&[b'\n'; 100], step, None);
+            assert!(matches!(
+                receive::<Waiting>(&mut endless, &limits),
+                Err(Unreceived::Malformed(Error::Large { most: 10 }))
+            ));
+            assert_eq!(endless.given, 11);
+        }
+        assert_eq!(Waiting.written(), b"");
     }
 }

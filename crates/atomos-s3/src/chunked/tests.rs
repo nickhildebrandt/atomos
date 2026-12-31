@@ -9,8 +9,8 @@
 #![cfg(test)]
 
 use atomos_cryptography::digest;
+use atomos_http::Fields;
 use atomos_secret::SecretString;
-use http::HeaderMap;
 use proptest::prelude::*;
 
 use super::{Decoder, Error, Limits, MOST_SIGNED_CHUNK, SIGNED_CHUNK};
@@ -158,7 +158,7 @@ fn decoded(
     limits: Limits,
     input: &[u8],
     piece: usize,
-) -> (Vec<u8>, Result<HeaderMap, Error>) {
+) -> (Vec<u8>, Result<Fields, Error>) {
     let mut decoder = decoder(form, length, limits);
     let mut delivered = Vec::new();
     for part in input.chunks(piece.max(1)) {
@@ -239,12 +239,7 @@ fn aws_s_example_with_a_trailer_is_decoded_and_its_checksum_given_out() {
     assert_eq!(delivered.len(), 66_560);
     let trailer = finished.expect("the body ends");
     assert_eq!(trailer.len(), 1);
-    assert_eq!(
-        trailer
-            .get("x-amz-checksum-crc32c")
-            .map(http::HeaderValue::as_bytes),
-        Some(&b"sOO8/Q=="[..])
-    );
+    assert_eq!(trailer.get("x-amz-checksum-crc32c"), Some(&b"sOO8/Q=="[..]));
     // The tests' own writer, held to the same page: what the other tests
     // build their bodies with makes AWS's signatures.
     let a = vec![b'a'; 0x10000];

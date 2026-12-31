@@ -668,8 +668,10 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # messages its state machines read (decision 0395): a request as a server
 # reads it (`read_http_request`), a response as a client reads it
 # (`read_http_response`), a chunked content (`read_http_chunks`) and its
-# trailers (`read_http_trailers`); HTTP/2's connections (decision 0436), a
-# server's fed a client's bytes (`read_http2_requests`) and a client's fed a
+# trailers (`read_http_trailers`); a head taken off a buffered stream by the
+# outermost reader, `receive` (`receive_http_stream`); HTTP/2's connections
+# (decision 0436), a server's fed a client's bytes (`read_http2_requests`)
+# and a client's fed a
 # server's (`read_http2_responses`), a server's driven by a script of frames
 # and commands (`drive_http2_server`), and their field blocks through
 # HPACK's decoder alone, by the `harness` feature (`read_http2_field_block`);
@@ -677,7 +679,8 @@ atomos-http-agent = { path = "../crates/atomos-http-agent" }
 # directions of a connection as the intrusion detection engine observes
 # them (`read_http_observed`); and a body's content codings, its
 # `Content-Encoding` and a request's `Accept-Encoding`, as the one table of
-# them reads them (`read_http_codings`).
+# them reads them (`read_http_codings`); and a request's head as the S3
+# verification reads it (`verify_s3_request`).
 atomos-http = { path = "../crates/atomos-http", features = ["harness"] }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
@@ -1003,9 +1006,6 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 # sends (`read_s3_range`, `read_s3_etag`, `read_s3_address`,
 # `read_s3_encoded_words`, `read_s3_bodies`).
 atomos-s3 = { path = "../crates/atomos-s3" }
-# A request's head as the S3 verification reads it (`verify_s3_request`),
-# as the workspace takes it.
-http = { version = "1.5.0", default-features = false, features = ["std"] }
 # What Kubernetes' API server answers, read by the one client of it: its
 # objects and lists, its Secrets and its refusals (`read_kubernetes_object`,
 # `read_kubernetes_secret`, `read_kubernetes_status`, decision 0389).
@@ -1425,6 +1425,10 @@ path = "targets/read_ssh_offer.rs"
 [[bin]]
 name = "read_http_request"
 path = "targets/read_http_request.rs"
+
+[[bin]]
+name = "receive_http_stream"
+path = "targets/receive_http_stream.rs"
 
 [[bin]]
 name = "read_http_response"

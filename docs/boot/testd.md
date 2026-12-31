@@ -2089,7 +2089,7 @@ What it holds a server to is deliberately narrow:
 | `ffdhe2048` offered alone | it is refused: it holds 112 bits, where everything else the machine chooses holds 128 |
 | The certificate shown | it is for the name, within its lifetime now, of a key of EC with 256 bits or more, RSA with 3072 or more, or Ed25519 or Ed448, and nothing shown with it is signed with SHA-1 or MD5 |
 | Its chain, where the prober holds the root | it verifies to that root, for the name |
-| A page's headers, for `/` | Strict-Transport-Security, with a `max-age` of a year at least |
+| A page's headers, for `/`, asked over the connection the handshake met by atomos-http's request writer and read by its one reader of heads (decision 0336) -- the cryptography crate speaks no HTTP | an answer of HTTP/1.1 that says Strict-Transport-Security, with a `max-age` of a year at least |
 | `ntske/1`, offered by ALPN at every handshake of the audit where the server is `nts`, as an NTS client meets it | it is agreed (RFC 8915 section 4): a server that agreed no protocol serves no key exchange |
 
 Not asked, by design: whether a certificate was revoked -- no CA atomos uses
@@ -2140,6 +2140,19 @@ instance's root alone and connects to an address it is handed -- and a
 change what they ask. The machine's service hears a page read twice as two
 requests, so a coverage run counts its path through them twice
 ([a service's coverage](#a-services-coverage)).
+
+A page a project's test has a machine ask of another (`http` with `by`) is
+asked on that machine by the daemon itself, as
+`ask-https <host> <port> <target> <seconds> <status> <text> <turned>` --
+the host as the machine's resolver answers it, over HTTPS alone, its
+certificate trusted by the machine's store (a test image's `SSL_CERT_DIR`
+naming the world's authority beside it, M1.7), by `atomos-https` under the
+policy `atomos_http_agent::policy::ASKED_PAGES`, within the test's seconds,
+no redirect followed, a content of 16 MiB at most. It holds where the page
+is answered with the status and its content holds the text, where one is
+given -- or, `turned` 1, where it is answered otherwise -- and prints what
+the page was answered with; a page not answered at all fails either way,
+saying why on its standard error after `ask-https: `.
 
 ### An SSH server, audited
 

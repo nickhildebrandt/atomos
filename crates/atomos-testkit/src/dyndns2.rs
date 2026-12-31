@@ -191,11 +191,12 @@ fn answered(held: &mut DeviceState<Heard>, request: &Request, _: u64) -> Answer 
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
+    use std::io::{BufReader, Read as _, Write as _};
     use std::net::TcpStream;
     use std::sync::mpsc;
 
     use atomos_cryptography::tls::{Client, Uninterrupted};
+    use atomos_http::{Head as _, Limits, Request, RequestLine, Response};
     use atomos_secret::SecretString;
 
     use super::{ADDRESS, Credentials, Provider};
@@ -239,30 +240,26 @@ mod tests {
         let target = "/nic/update?hostname=office.example.com&myip=203.0.113.7";
         let mut stream = handshake(&provider, credentials.authority())
             .expect("a handshake with the provider, certified for its address");
-        write!(
-            stream,
-            "GET {target} HTTP/1.1\r\nHost: {ADDRESS}\r\nConnection: close\r\n\r\n"
-        )
-        .expect("asked");
-        // Read as a client reads it: its head, then as long a body as the
-        // head says -- the device closes the connection without TLS's own
-        // close, which a read to the end would take for a cut.
-        let mut head = Vec::new();
-        let mut byte = [0_u8; 1];
-        while !head.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte).expect("its answer's head");
-            head.push(byte[0]);
-        }
-        let head = String::from_utf8(head).expect("a head of text");
-        assert!(head.starts_with("HTTP/1.1 200 "), "{head}");
-        let length: usize = head
-            .lines()
-            .find_map(|line| line.strip_prefix("Content-Length: "))
-            .and_then(|length| length.parse().ok())
-            .unwrap_or_else(|| panic!("no length in {head}"));
-        let mut body = vec![0_u8; length];
-        stream.read_exact(&mut body).expect("its answer's body");
-        assert_eq!(body, b"good\n", "{head}");
+        let request = Request::new(RequestLine::new("GET", target).expect("a request line"))
+            .with("Host", ADDRESS)
+            .and_then(|request| request.with("Connection", "close"))
+            .expect("a request's fields");
+        stream.write_all(&request.written()).expect("asked");
+        // Read as a client reads it: its head by the one reader of heads,
+        // then as long a body as the head says -- the device closes the
+        // connection without TLS's own close, which a read to the end would
+        // take for a cut.
+        let mut reading = BufReader::new(&mut stream);
+        let head: Response = atomos_http::receive(&mut reading, &Limits::STANDARD)
+            .expect("its answer's head")
+            .expect("an answer before the end");
+        assert_eq!(head.status(), 200, "{head:?}");
+        assert_eq!(head.fields().text("Content-Type"), Some("text/plain"));
+        // The length of `good` and its line's end.
+        assert_eq!(head.fields().text("Content-Length"), Some("5"), "{head:?}");
+        let mut body = vec![0_u8; 5];
+        reading.read_exact(&mut body).expect("its answer's body");
+        assert_eq!(body, b"good\n", "{head:?}");
         assert_eq!(
             targets
                 .recv_timeout(Timeout::Answer.duration())

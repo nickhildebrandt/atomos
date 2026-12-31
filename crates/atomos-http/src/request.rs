@@ -181,6 +181,23 @@ impl RequestLine {
         &self.target
     }
 
+    /// Its target's path and query, where the target is in the origin
+    /// form, `absolute-path [ "?" query ]` (RFC 9112 section 3.2.1): the
+    /// path to the first `?` and the query after it, each as written; none
+    /// for a target of another form. The origin form is no URI reference:
+    /// `//a/b` is the path of two segments after an empty one, never the
+    /// authority `a`.
+    #[must_use]
+    pub fn origin(&self) -> Option<(&str, Option<&str>)> {
+        if !self.target.starts_with('/') {
+            return None;
+        }
+        Some(match self.target.split_once('?') {
+            Some((path, query)) => (path, Some(query)),
+            None => (self.target.as_str(), None),
+        })
+    }
+
     /// The same line with `target` for its target.
     ///
     /// # Errors
@@ -346,6 +363,27 @@ mod tests {
         assert_eq!(head.fields().get("Accept"), Some(&b"*/*"[..]));
         assert_eq!(head.fields().get("Empty"), Some(&b""[..]));
         assert_eq!(head.fields().len(), 3);
+    }
+
+    #[test]
+    fn an_origin_form_s_path_and_query_are_its_target_cut_at_its_first_question_mark() {
+        // Partition of RFC 9112 section 3.2's forms: the origin form with
+        // a query, an empty one, none, a second question mark in the query,
+        // an empty first segment; the absolute, authority and asterisk
+        // forms, which have none.
+        for (target, origin) in [
+            ("/a/b?c=1", Some(("/a/b", Some("c=1")))),
+            ("/?", Some(("/", Some("")))),
+            ("/a", Some(("/a", None))),
+            ("/a?b?c", Some(("/a", Some("b?c")))),
+            ("//a/b", Some(("//a/b", None))),
+            ("http://a.test/b?c", None),
+            ("a.test:443", None),
+            ("*", None),
+        ] {
+            let line = RequestLine::new("GET", target).expect("a line");
+            assert_eq!(line.origin(), origin, "{target}");
+        }
     }
 
     #[test]

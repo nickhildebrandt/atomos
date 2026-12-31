@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! One HTTP/1.1 server on the loopback, of which every server of the
-//! harness that speaks HTTP is a configuration: the directory
+//! One HTTP/1.1 server on the loopback, or at an address a test names, of
+//! which every server of the harness that speaks HTTP is a configuration:
+//! the directory
 //! [`crate::served`] to a guest, the files [`crate::hosted`] as a mirror
 //! hosts them, the documents [`crate::published`] as a feed's publisher
 //! publishes them, the logs [`crate::received`] as a receiver of
 //! OpenTelemetry's takes them.
 //!
-//! The server binds port 0 of `127.0.0.1` itself and reads the port it got
-//! (§5d rule 37). It accepts as every server of atomos's accepts
+//! The server binds port 0 of `127.0.0.1` itself -- or of the address a
+//! test names, one of a network of the test's own ([`Server::start_at`]) --
+//! and reads the port it got (§5d rule 37). It accepts as every server of atomos's accepts
 //! ([`atomos_serving::accepting`]), and serves each connection on a thread
 //! of its own, [`Settings::at_once`] at most: a connection beyond them
 //! waits until the oldest is done. Each socket is read through
@@ -21,7 +23,11 @@
 //! ([`atomos_device_simulator::Connection`]): its head by the one reader of
 //! heads in atomos (decision 0336), held to [`Limits::STANDARD`], and its
 //! body after its length or in chunks within [`Settings::largest_body`]. A
-//! request the machine refuses is answered as it refuses it -- a body
+//! connection whose first byte cannot begin a request -- no method's first
+//! character and no empty line's, a TLS handshake on the plain port among
+//! them -- is answered `400` at once, before any line ends, as no line's
+//! end could make it one; a request the machine refuses
+//! is answered as it refuses it -- a body
 //! larger `413 Content Too Large`, a request of HTTP/1.0 `505`, a head,
 //! framing or host that does not read `400` -- and the connection closed;
 //! a stream that ends inside a request ends the connection unanswered: no
@@ -30,7 +36,9 @@
 //! The answer is the origin's ([`Answer`]): a status, its fields and a body,
 //! said after its length or in chunks by the machine's writer of contents
 //! -- and, as a test asks, paced, or cut short, the last chunk never
-//! written, and then closed or reset ([`Cut`]), each fault one way, here. A
+//! written, and then closed or reset ([`Cut`]), or withheld, nothing of it
+//! written until its client gives up ([`Answer::withheld`]), each fault one
+//! way, here. A
 //! `HEAD` is answered with the head alone. A
 //! connection is kept for the next request where the server is
 //! [`Settings::persistent`] and its client keeps it (RFC 9112 section 9.3),
@@ -45,7 +53,7 @@
 //! no other server is given it (`atomos_device_simulator::port`).
 
 use std::io::{Read, Write};
-use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -56,7 +64,9 @@ use atomos_cryptography::tls::{self, Uninterrupted};
 use atomos_device_simulator::port::{self, Kept};
 use atomos_device_simulator::{Arrived, Came, Connection};
 use atomos_http::server as machine;
-use atomos_http::{Fields, Framing, Limits, MessageLimits, Request, Response, Scheme, StatusLine};
+use atomos_http::{
+    Fields, Framing, Limits, MessageLimits, Request, RequestLine, Response, Scheme, StatusLine,
+};
 
 use crate::timeout::Timeout;
 
@@ -138,6 +148,7 @@ pub struct Answer {
     chunked: bool,
     pace: Option<usize>,
     cut: Option<(usize, Cut)>,
+    withheld: bool,
 }
 
 impl Answer {
@@ -155,6 +166,7 @@ impl Answer {
             chunked: false,
             pace: None,
             cut: None,
+            withheld: false,
         }
     }
 
@@ -210,6 +222,18 @@ impl Answer {
         }
     }
 
+    /// The same, never sent: the request heard and recorded, and nothing
+    /// written -- not its head either -- the connection kept until its
+    /// peer closes it or the server stops: a server that took a request
+    /// and hangs, which its client's own deadline ends.
+    #[must_use]
+    pub fn withheld(self) -> Self {
+        Self {
+            withheld: true,
+            ..self
+        }
+    }
+
     /// Its status.
     #[must_use]
     pub fn status(&self) -> u16 {
@@ -218,7 +242,8 @@ impl Answer {
 
     /// It as the server writes it to a `GET` of HTTP/1.1, its head and as
     /// much of its body as is sent; `Connection: close` among its fields
-    /// where the connection is `closing` after it.
+    /// where the connection is `closing` after it; nothing where it is
+    /// [`Answer::withheld`].
     ///
     /// # Panics
     ///
@@ -226,6 +251,9 @@ impl Answer {
     /// a field of the machine's own among its fields.
     #[must_use]
     pub fn written(&self, closing: bool) -> Vec<u8> {
+        if self.withheld {
+            return Vec::new();
+        }
         // A GET of HTTP/1.1, which reads and has no content: the machine's
         // state that answers it, to write this by.
         let wire = self
@@ -411,8 +439,8 @@ where
     }
 }
 
-/// A server of an [`Origin`] on a port of the loopback, until this is
-/// dropped.
+/// A server of an [`Origin`] on a port of the loopback, or of the address
+/// a test names, until this is dropped.
 #[derive(Debug)]
 pub struct Server<O: Origin> {
     address: SocketAddr,
@@ -438,10 +466,23 @@ impl<O: Origin> Server<O> {
     /// If no port on the loopback can be had.
     #[must_use]
     pub fn start(origin: O, settings: Settings) -> Self {
+        Self::start_at(origin, settings, IpAddr::V4(Ipv4Addr::LOCALHOST))
+    }
+
+    /// `origin` served as `settings` say, on a port of `at`: an address of
+    /// a network of the test's own, which a client elsewhere in it reaches
+    /// -- a link between two namespaces -- where one of the loopback is
+    /// reached from its own namespace alone.
+    ///
+    /// # Panics
+    ///
+    /// If no port of `at` can be had: an address the test's network does
+    /// not hold, or none free.
+    #[must_use]
+    pub fn start_at(origin: O, settings: Settings, at: IpAddr) -> Self {
         // A port of the server's own bind: proven by construction (§5d rule
         // 37), and held until the server is dropped, kept while it is away.
-        let listener = port::listener(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
-            .expect("a port on the loopback");
+        let listener = port::listener(SocketAddr::new(at, 0)).expect("a port of the address");
         let address = listener.local_addr().expect("the port it was given");
         let mut server = Self {
             address,
@@ -750,7 +791,24 @@ impl<O: Origin> Serving<O> {
         number: u64,
         (scheme, resumed): (Scheme, bool),
     ) -> Ending {
-        let mut connection = Connection::new(stream);
+        // A request begins with its method, a token: a first byte that
+        // cannot begin one -- a TLS handshake's record on the plain port --
+        // is refused now, never waited on for a line's end it need not
+        // have, so that its peer fails at once.
+        let mut first = [0_u8];
+        match stream.read(&mut first) {
+            Ok(1) if begins_request(first[0]) => {}
+            Ok(1) => {
+                let refused = machine::Refused::Head(atomos_http::Error::Method);
+                let _ = send(stream, refused.answer(), &[], None, |_| {});
+                return Ending::Closed;
+            }
+            _ => return Ending::Closed,
+        }
+        let mut connection = Connection::new(Begun {
+            first: Some(first[0]),
+            stream,
+        });
         let mut receiving = machine::Receiving::new(limits(self.settings.largest_body), scheme);
         loop {
             let Arrived {
@@ -788,6 +846,11 @@ impl<O: Origin> Serving<O> {
                 });
                 record.exchanges.len() - 1
             });
+            if answer.withheld {
+                self.noted(|record| record.exchanges[at].settled = true);
+                silent(connection.stream());
+                return Ending::Closed;
+            }
             let to_answer = if self.settings.persistent {
                 to_answer
             } else {
@@ -815,10 +878,7 @@ impl<O: Origin> Serving<O> {
             match (written, answer.cut) {
                 (true, Some((_, Cut::Reset))) => return Ending::Reset,
                 (true, Some((_, Cut::Still))) => {
-                    // Silent until the peer gives up: its close, or the
-                    // server's stop, is what ends the wait.
-                    let mut rest = [0_u8; 512];
-                    while matches!(connection.stream().read(&mut rest), Ok(read) if read > 0) {}
+                    silent(connection.stream());
                     return Ending::Closed;
                 }
                 (true, None) => {}
@@ -858,6 +918,54 @@ impl<O: Origin> Serving<O> {
                 }
             }
         }
+    }
+}
+
+/// `stream` kept, nothing more sent on it, until the peer gives up: its
+/// close, or the server's stop -- which shuts the connection -- or the
+/// stream's own deadline ends the wait; what the peer sends is read and let
+/// go.
+fn silent(stream: &mut impl Read) {
+    let mut rest = [0_u8; 512];
+    while matches!(stream.read(&mut rest), Ok(read) if read > 0) {}
+}
+
+/// Whether `byte` can begin a request: its method's first character, a
+/// token's (RFC 9110 section 9.1), as atomos-http's request line holds it;
+/// or the carriage return of the one empty line a server passes over
+/// before a request line (RFC 9112 section 2.2), as the machine does.
+fn begins_request(byte: u8) -> bool {
+    byte == b'\r'
+        || std::str::from_utf8(&[byte]).is_ok_and(|method| RequestLine::new(method, "/").is_ok())
+}
+
+/// A connection's stream whose first byte was read to judge it: that byte
+/// given back first, then the stream's own.
+struct Begun<'stream, S> {
+    first: Option<u8>,
+    stream: &'stream mut S,
+}
+
+impl<S: Read> Read for Begun<'_, S> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        match (self.first, buffer.first_mut()) {
+            (Some(byte), Some(slot)) => {
+                *slot = byte;
+                self.first = None;
+                Ok(1)
+            }
+            _ => self.stream.read(buffer),
+        }
+    }
+}
+
+impl<S: Write> Write for Begun<'_, S> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.stream.write(bytes)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
     }
 }
 
@@ -1047,6 +1155,121 @@ mod tests {
         }
     }
 
+    /// The first bytes of a TLS `ClientHello`'s record (RFC 8446 section
+    /// 5.1): a handshake, of TLS 1.0's record version, its length, then the
+    /// message's type and length -- no line feed among them, as none need
+    /// come for a while.
+    const CLIENT_HELLO: &[u8] = b"\x16\x03\x01\x00\xa5\x01\x00\x00\xa1\x03\x03";
+
+    /// The machine's refusal of a head that is no request.
+    const BAD_REQUEST: &str =
+        "HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";
+
+    #[test]
+    fn a_connection_whose_first_byte_begins_no_request_is_refused_at_once() {
+        // Partition of a first byte: a handshake's record, a byte that is
+        // no UTF-8, a line feed, white space -- each no method's first
+        // character -- and a token's or the carriage return of an empty
+        // line before a request, which are read on.
+        for sent in [
+            CLIENT_HELLO,
+            b"\xffGET / HTTP/1.1\r\n\r\n",
+            b"\nGET / HTTP/1.1\r\n\r\n",
+            b" GET",
+        ] {
+            let (answer, record) = answered(sent);
+            assert_eq!(answer, BAD_REQUEST, "{sent:?}");
+            assert_eq!(record.exchanges, [], "{sent:?}");
+        }
+        assert!(super::begins_request(b'G'));
+        assert!(super::begins_request(b'!'));
+        assert!(super::begins_request(b'\r'));
+        assert!(!super::begins_request(0x16));
+        let (answer, record) = answered(b"G");
+        assert_eq!((answer.as_str(), record.exchanges.len()), ("", 0));
+        // The one empty line before a request is passed over, as the
+        // machine passes it over.
+        let (answer, record) = answered(b"\r\nGET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
+        assert_eq!(record.exchanges.len(), 1, "{answer}");
+    }
+
+    /// Verifies: a TLS handshake sent to a plain server is refused within
+    /// the client's deadline, not after the server's own wait for a line's
+    /// end -- what a browser sent to an `https` address on the plain port
+    /// needs to fail at once (the kiosk's oracle, atomos-modules
+    /// `tests/kiosk.rs`). Technique: breaker of the wait -- the server's
+    /// idle set past the client's deadline, so that a server that waited
+    /// would leave the client's read to time out. Oracle: the machine's
+    /// refusal, then the connection's end.
+    #[test]
+    fn a_handshake_on_the_plain_port_is_refused_within_the_client_s_deadline() {
+        let server = Server::start(
+            Measuring,
+            Settings {
+                idle: Timeout::Start,
+                ..Settings::closing("the plain server")
+            },
+        );
+        let stream = TcpStream::connect(server.address()).expect("the server");
+        let mut client = Uninterrupted::new(stream, Timeout::Answer.duration());
+        client.write_all(CLIENT_HELLO).expect("the handshake begun");
+        let mut answer = String::new();
+        client
+            .read_to_string(&mut answer)
+            .expect("answered and closed within the client's deadline");
+        assert_eq!(answer, BAD_REQUEST);
+        assert_eq!(server.record(|record| record.exchanges.len()), 0);
+    }
+
+    /// Verifies: a server started at an address the test names listens
+    /// there and nowhere else, in a network of the test's own: a client at
+    /// that address is answered, and one at the loopback's first address,
+    /// where [`Server::start`] listens, is refused -- the breaker: a server
+    /// of the loopback's is not reached at another address of a network,
+    /// as a second namespace's browser reaches the caller's link
+    /// (atomos-network-manager `tests/media_flows.rs`). Technique: a
+    /// namespace of the test's own ([`crate::network_namespace::isolated`]),
+    /// whose one card is the loopback and whose second address of it is
+    /// the address named. Oracle: tcp(7), a port listened on by nobody at
+    /// an address is answered with a reset.
+    #[test]
+    fn a_server_started_at_an_address_answers_there_alone() {
+        crate::network_namespace::isolated(Timeout::Start, || {
+            let named = std::net::IpAddr::from([127, 0, 0, 2]);
+            let server = Server::start_at(Measuring, Settings::closing("the named server"), named);
+            assert_eq!(server.address().ip(), named);
+            let asked = |at: std::net::SocketAddr| {
+                let mut stream = TcpStream::connect(at)?;
+                stream.write_all(
+                    b"POST / HTTP/1.1\r\nHost: localhost\r\nContent-Length: 3\r\n\r\nabc",
+                )?;
+                let mut answer = String::new();
+                stream.read_to_string(&mut answer)?;
+                Ok::<_, std::io::Error>(answer)
+            };
+            assert!(
+                asked(server.address())
+                    .expect("answered at the address named")
+                    .ends_with("\r\n\r\n3")
+            );
+            let elsewhere = std::net::SocketAddr::from(([127, 0, 0, 1], server.address().port()));
+            assert_eq!(
+                asked(elsewhere).map_err(|error| error.kind()),
+                Err(ErrorKind::ConnectionRefused)
+            );
+            let loopback = Server::start(Measuring, Settings::closing("the loopback's server"));
+            assert_eq!(
+                loopback.address().ip(),
+                std::net::IpAddr::from([127, 0, 0, 1])
+            );
+            let other = std::net::SocketAddr::from((named, loopback.address().port()));
+            assert_eq!(
+                asked(other).map_err(|error| error.kind()),
+                Err(ErrorKind::ConnectionRefused)
+            );
+        });
+    }
+
     #[test]
     fn a_tls_connection_cut_by_a_reset_is_reset_and_not_closed_in_order() {
         let tls = tls::Server::self_certified("localhost").expect("a TLS server");
@@ -1201,6 +1424,48 @@ mod tests {
             "{answer}"
         );
         assert_eq!(record.exchanges.len(), 0);
+    }
+
+    /// Verifies: a withheld answer is heard, recorded and never written --
+    /// not its head either -- its connection held until the client gives
+    /// up, then let go. Technique: scenario -- a client that sends its
+    /// request, closes its side, and reads to the end. Oracle: the bytes
+    /// the client read, none, and the connection's end after its close;
+    /// the record's exchange settled and not written.
+    #[test]
+    fn a_withheld_answer_is_heard_and_never_sent() {
+        let answer = Answer::new(200).with_body(b"never".to_vec()).withheld();
+        assert_eq!(answer.written(true), b"");
+        let server = Server::start(
+            move |_: &Asked<'_>| answer.clone(),
+            Settings::closing("the withholding server"),
+        );
+        let stream = TcpStream::connect(server.address()).expect("the server");
+        let closer = stream.try_clone().expect("a second descriptor");
+        let mut client = Uninterrupted::new(stream, Timeout::Answer.duration());
+        client
+            .write_all(b"GET /held HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            .expect("the request is sent");
+        let heard = server.record_when(
+            |record| record.exchanges.iter().any(|exchange| exchange.settled),
+            Timeout::Answer.duration(),
+            |record| {
+                record
+                    .exchanges
+                    .iter()
+                    .map(|exchange| (exchange.request.target().to_owned(), exchange.written))
+                    .collect::<Vec<_>>()
+            },
+        );
+        assert_eq!(heard, [("/held".to_owned(), false)]);
+        closer
+            .shutdown(std::net::Shutdown::Write)
+            .expect("the client's side closed");
+        let mut answer = Vec::new();
+        client
+            .read_to_end(&mut answer)
+            .expect("the connection ended once the client gave up");
+        assert_eq!(answer, b"");
     }
 
     // Requirement: a `204` is written with no content and no framing,

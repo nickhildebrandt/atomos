@@ -681,16 +681,31 @@ mod tests {
     use atomos_cryptography::tls::{Client, Uninterrupted};
     use atomos_device_simulator::Unstarted;
     use atomos_device_simulator::usb::{Bus, UsbFaults};
+    use atomos_http::{Head as _, Limits, Request, RequestLine, Response};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Device, Faults, PAGE, Scanner};
 
-    /// An answer as a test reads it: its status, its head and its body as
-    /// sent, chunks and all.
+    /// An answer as a test reads it: its status, its head as the one
+    /// reader of heads reads it, and its body as sent, chunks and all.
     struct Heard {
         status: u16,
-        head: String,
+        head: Response,
         body: Vec<u8>,
+    }
+
+    /// The request `method` of `target` as atomos-http writes it, with
+    /// `fields`, and `body` after it.
+    fn request(method: &str, target: &str, fields: &[(&str, &str)], body: &str) -> String {
+        let head = fields.iter().fold(
+            Request::new(RequestLine::new(method, target).expect("a request line"))
+                .with("Host", "localhost"),
+            |request, (name, value)| request.and_then(|request| request.with(name, value)),
+        );
+        let mut written =
+            String::from_utf8(head.expect("a request's fields").written()).expect("a head of text");
+        written.push_str(body);
+        written
     }
 
     /// `requests`, written at once to a new connection to `scanner`, and
@@ -710,22 +725,20 @@ mod tests {
     fn asked(scanner: &Scanner, method: &str, path: &str) -> Heard {
         heard(&exchanged(
             scanner,
-            &format!("{method} {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"),
+            &request(method, path, &[("Connection", "close")], ""),
         ))
     }
 
-    /// The one answer `answer` holds.
+    /// The one answer `answer` holds: its head read by the one reader of
+    /// heads, and the bytes after it.
     fn heard(answer: &[u8]) -> Heard {
-        let end = answer
-            .windows(4)
-            .position(|window| window == b"\r\n\r\n")
-            .expect("a head");
-        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
-        let status = head[9..12].parse().expect("a status");
+        let read = Response::read(answer, &Limits::STANDARD)
+            .expect("a head that reads")
+            .expect("a whole head");
         Heard {
-            status,
-            head,
-            body: answer[end + 4..].to_vec(),
+            status: read.head.status(),
+            body: answer[read.length..].to_vec(),
+            head: read.head,
         }
     }
 
@@ -733,10 +746,14 @@ mod tests {
     fn posted(scanner: &Scanner, settings: &str) -> Heard {
         heard(&exchanged(
             scanner,
-            &format!(
-                "POST /eSCL/ScanJobs HTTP/1.1\r\nHost: localhost\r\nContent-Length: {}\r\n\
-                 Connection: close\r\n\r\n{settings}",
-                settings.len()
+            &request(
+                "POST",
+                "/eSCL/ScanJobs",
+                &[
+                    ("Content-Length", &settings.len().to_string()),
+                    ("Connection", "close"),
+                ],
+                settings,
             ),
         ))
     }
@@ -755,18 +772,24 @@ mod tests {
         assert_eq!(scanner.fingerprint(), None);
         let capabilities = asked(&scanner, "GET", "/eSCL/ScannerCapabilities");
         assert_eq!(capabilities.status, 200);
-        assert!(capabilities.head.contains("Content-Type: text/xml\r\n"));
-        assert!(capabilities.head.contains("\r\nConnection: close"));
+        assert_eq!(
+            capabilities.head.fields().text("Content-Type"),
+            Some("text/xml")
+        );
+        assert!(capabilities.head.fields().lists("Connection", "close"));
         assert!(String::from_utf8_lossy(&capabilities.body).contains("Canon LiDE 400"));
         let created = posted(&scanner, "<settings/>");
         assert_eq!(created.status, 201);
-        assert!(created.head.contains("Location: /eSCL/ScanJobs/1\r\n"));
+        assert_eq!(
+            created.head.fields().text("Location"),
+            Some("/eSCL/ScanJobs/1")
+        );
         let page = asked(&scanner, "GET", "/eSCL/ScanJobs/1/NextDocument");
         assert_eq!(page.status, 200);
-        assert!(page.head.contains("Content-Type: image/jpeg\r\n"));
-        assert!(
-            page.head
-                .contains(&format!("Content-Length: {}", PAGE.len()))
+        assert_eq!(page.head.fields().text("Content-Type"), Some("image/jpeg"));
+        assert_eq!(
+            page.head.fields().text("Content-Length"),
+            Some(PAGE.len().to_string().as_str())
         );
         assert_eq!(page.body, PAGE);
         assert_eq!(page.body[..2], [0xff, 0xd8], "a JPEG's start of image");
@@ -892,8 +915,8 @@ mod tests {
         assert_eq!(posted(&scanner, "").status, 201);
         let answer = asked(&scanner, "GET", "/eSCL/ScanJobs/1/NextDocument");
         assert!(
-            answer.head.contains("Transfer-Encoding: chunked"),
-            "{}",
+            answer.head.fields().lists("Transfer-Encoding", "chunked"),
+            "{:?}",
             answer.head
         );
         let mut expected = b"4000\r\n".to_vec();
@@ -925,9 +948,9 @@ mod tests {
             let expected: &[u8] = if chunked { b"4\r\n0123\r\n" } else { b"0123" };
             assert_eq!(answer.body, expected, "chunked: {chunked}");
             assert_eq!(
-                answer.head.contains("Content-Length: 10"),
+                answer.head.fields().text("Content-Length") == Some("10"),
                 !chunked,
-                "{}",
+                "{:?}",
                 answer.head
             );
         }
@@ -949,10 +972,9 @@ mod tests {
         assert_eq!(posted(&scanner, "a").status, 503);
         let created = posted(&scanner, "b");
         assert_eq!(created.status, 201);
-        assert!(
-            created
-                .head
-                .contains("Location: http://192.0.2.1/eSCL/ScanJobs/1\r\n")
+        assert_eq!(
+            created.head.fields().text("Location"),
+            Some("http://192.0.2.1/eSCL/ScanJobs/1")
         );
         let next = || asked(&scanner, "GET", "/eSCL/ScanJobs/1/NextDocument").status;
         assert_eq!([next(), next(), next(), next()], [404, 503, 200, 404]);

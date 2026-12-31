@@ -9,24 +9,26 @@
 //! read, one written over the version it names, a refusal read as the
 //! API's `Status`, and every answer bounded.
 
-use std::collections::BTreeMap;
-use std::io::{Read as _, Write as _};
-use std::net::{SocketAddr, TcpListener};
-use std::sync::mpsc::{self, Receiver};
+use std::collections::{BTreeMap, VecDeque};
+use std::net::SocketAddr;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use atomos_cryptography::tls::{self, Server, Uninterrupted};
+use atomos_cryptography::tls::{self, Server};
+use atomos_http::Request;
 use atomos_http_agent::policy;
 use atomos_kubernetes::object::{Name, Namespace};
 use atomos_kubernetes::secret::{self, Applied, Key};
 use atomos_kubernetes::{Client, Error, FIELD_MANAGER, MOST_ANSWERED, MOST_WIPED};
+use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root};
 
 /// A request as the test's server heard it: its head and its body.
 #[derive(Debug)]
 struct Heard {
-    head: String,
+    head: Request,
     body: Vec<u8>,
 }
 
@@ -79,82 +81,82 @@ fn serve(
     server: &Issued,
     clients: &str,
     answers: Vec<Option<(u16, Vec<u8>)>>,
-) -> (SocketAddr, Receiver<Heard>) {
-    serve_saying(server, clients, "", answers)
+) -> (http::Server<Api>, Receiver<Heard>) {
+    serve_saying(server, clients, None, answers)
 }
 
-/// [`serve`], each answer's head saying `said` too: header lines, each
-/// ending in CRLF.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
+/// [`serve`], each answer's head saying `Retry-After: <retry_after>` too,
+/// where it is given.
 fn serve_saying(
     server: &Issued,
     clients: &str,
-    said: &'static str,
+    retry_after: Option<&'static str>,
     answers: Vec<Option<(u16, Vec<u8>)>>,
-) -> (SocketAddr, Receiver<Heard>) {
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let address = listener.local_addr().expect("its port");
-    let server = Server::presenting_and_asking(
+) -> (http::Server<Api>, Receiver<Heard>) {
+    let tls = Server::presenting_and_asking(
         server.certificate().as_bytes(),
         server.key().expose_secret().as_bytes(),
         clients.as_bytes(),
     )
     .expect("a server");
     let (told, heard) = mpsc::channel();
-    std::thread::spawn(move || {
-        for answer in answers {
-            let Ok((connection, _)) = listener.accept() else {
-                return;
-            };
-            let Ok(mut stream) =
-                server.accept(Uninterrupted::new(connection, Timeout::Answer.duration()))
-            else {
-                continue;
-            };
-            let request = read_request(&mut stream);
-            let _ = told.send(request);
-            let Some((status, body)) = answer else {
-                // Held unanswered until the client gives up.
-                let mut rest = Vec::new();
-                let _ = stream.read_to_end(&mut rest);
-                continue;
-            };
-            let _ = write!(
-                stream,
-                "HTTP/1.1 {status} Answer\r\nContent-Type: application/json\r\n{said}\
-                 Content-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            );
-            let _ = stream.write_all(&body);
-            let _ = stream.flush();
-            stream.close();
-        }
-    });
-    (address, heard)
+    let api = Api {
+        tls: Arc::new(tls),
+        retry_after,
+        answers: Mutex::new(answers.into()),
+        told: Mutex::new(told),
+    };
+    (
+        http::Server::start(api, Settings::closing("the test's API server")),
+        heard,
+    )
 }
 
-/// A request's head and body, read from `stream`.
-fn read_request(stream: &mut impl std::io::Read) -> Heard {
-    let mut head = Vec::new();
-    let mut byte = [0_u8; 1];
-    while !head.ends_with(b"\r\n\r\n") && stream.read(&mut byte).unwrap_or(0) == 1 {
-        head.push(byte[0]);
+/// An answer the API server gives in its turn: a status and a body, or
+/// none -- the request heard and never answered.
+type Queued = Option<(u16, Vec<u8>)>;
+
+/// The test's API server, a configuration of atomos-testkit's one server:
+/// mutual TLS by its server, each request told and answered with the next
+/// of its answers -- `None` held unanswered until the client gives up --
+/// `Content-Type: application/json` and, where it is given, `Retry-After`
+/// among its fields.
+struct Api {
+    tls: Arc<Server>,
+    retry_after: Option<&'static str>,
+    answers: Mutex<VecDeque<Queued>>,
+    told: Mutex<Sender<Heard>>,
+}
+
+impl Origin for Api {
+    fn answer(&self, asked: &Asked<'_>) -> Answer {
+        let _ = self
+            .told
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .send(Heard {
+                head: asked.request().clone(),
+                body: asked.body().to_vec(),
+            });
+        let next = self
+            .answers
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front()
+            .expect("an answer for each request the test makes");
+        let Some((status, body)) = next else {
+            return Answer::new(504).withheld();
+        };
+        let mut answer = Answer::new(status).with("Content-Type", "application/json");
+        if let Some(seconds) = self.retry_after {
+            answer = answer.with("Retry-After", seconds);
+        }
+        answer.with_body(body)
     }
-    let head = String::from_utf8_lossy(&head).into_owned();
-    let length = head
-        .lines()
-        .find_map(|line| {
-            let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("content-length")
-                .then(|| value.trim().parse::<usize>().ok())?
-        })
-        .unwrap_or(0);
-    let mut body = vec![0_u8; length];
-    let _ = stream.read_exact(&mut body);
-    Heard { head, body }
+
+    fn greeting(&self) -> Greeting {
+        Greeting::Tls(Arc::clone(&self.tls))
+    }
 }
 
 fn client(authorities: &Authorities, address: SocketAddr) -> Client {
@@ -175,49 +177,39 @@ const LEASE: &[u8] = br#"{"kind":"Lease","apiVersion":"coordination.k8s.io/v1","
 #[test]
 fn an_object_is_read_and_written_over_mutual_tls_with_the_api_s_media_type() {
     let authorities = authorities();
-    let (address, heard) = serve(
+    let (api, heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![Some((200, LEASE.to_vec())), Some((200, LEASE.to_vec()))],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, api.address());
     let path = "/apis/coordination.k8s.io/v1/namespaces/shop/leases/db";
     assert_eq!(client.get(path).expect("read"), LEASE);
     let request = heard
         .recv_timeout(Timeout::Answer.duration())
         .expect("heard");
-    assert!(
-        request
-            .head
-            .starts_with(&format!("GET {path} HTTP/1.1\r\n")),
-        "{}",
-        request.head
+    assert_eq!(
+        (request.head.method(), request.head.target()),
+        ("GET", path)
     );
-    assert!(
-        request
-            .head
-            .to_ascii_lowercase()
-            .contains("accept: application/json"),
-        "{}",
+    assert_eq!(
+        request.head.fields().text("Accept"),
+        Some("application/json"),
+        "{:?}",
         request.head
     );
     assert_eq!(client.replace(path, LEASE).expect("written"), LEASE);
     let request = heard
         .recv_timeout(Timeout::Answer.duration())
         .expect("heard");
-    assert!(
-        request
-            .head
-            .starts_with(&format!("PUT {path} HTTP/1.1\r\n")),
-        "{}",
-        request.head
+    assert_eq!(
+        (request.head.method(), request.head.target()),
+        ("PUT", path)
     );
-    assert!(
-        request
-            .head
-            .to_ascii_lowercase()
-            .contains("content-type: application/json"),
-        "{}",
+    assert_eq!(
+        request.head.fields().text("Content-Type"),
+        Some("application/json"),
+        "{:?}",
         request.head
     );
     assert_eq!(request.body, LEASE);
@@ -230,7 +222,7 @@ fn an_object_is_read_and_written_over_mutual_tls_with_the_api_s_media_type() {
 fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
     let authorities = authorities();
     let conflict = br#"{"kind":"Status","apiVersion":"v1","status":"Failure","message":"the object has been modified","reason":"Conflict","code":409}"#;
-    let (address, _heard) = serve(
+    let (api, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![
@@ -239,7 +231,7 @@ fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
             Some((307, Vec::new())),
         ],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, api.address());
     let refused = client.replace("/x", b"{}").expect_err("refused");
     assert!(refused.conflict(), "{refused:?}");
     assert_eq!(
@@ -263,7 +255,7 @@ fn a_refusal_is_read_as_the_api_s_status_or_known_by_its_code() {
 fn an_answer_past_its_bound_in_time_or_size_is_none() {
     let authorities = authorities();
     let longest = usize::try_from(MOST_ANSWERED).expect("a length");
-    let (address, _heard) = serve(
+    let (api, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![
@@ -274,7 +266,7 @@ fn an_answer_past_its_bound_in_time_or_size_is_none() {
             Some((404, vec![b' '; MOST_WIPED + 1])),
         ],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, api.address());
     assert!(matches!(client.get("/slow"), Err(Error::Unanswered(_))));
     assert!(matches!(client.get("/long"), Err(Error::Unread(_))));
     assert_eq!(client.get("/longest").expect("read").len(), longest);
@@ -308,12 +300,12 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
     let stranger = self::authorities();
     // A server that would take the client, certified by another authority
     // than the one the client trusts: the client refuses it.
-    let (address, heard) = serve(
+    let (api, heard) = serve(
         &stranger.server,
         &authorities.clients,
         vec![Some((200, LEASE.to_vec()))],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, api.address());
     let refused = client.get("/x").expect_err("refused");
     // The client's own verdict on the server's chain, in OpenSSL's words:
     // no root it trusts issued it.
@@ -334,14 +326,14 @@ fn a_server_or_a_client_another_authority_vouches_for_and_an_unfit_policy_are_re
     assert!(heard.try_recv().is_err(), "the server heard a request");
     // The server asks for the cluster's clients alone: a user another
     // cluster's authority issued is refused at the handshake.
-    let (address, _heard) = serve(
+    let (api, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![Some((200, LEASE.to_vec()))],
     );
     let foreign = Client::new(
         policy::CLUSTER,
-        &format!("https://localhost:{}", address.port()),
+        &format!("https://localhost:{}", api.address().port()),
         &authorities.servers,
         &stranger.client,
     )
@@ -392,7 +384,7 @@ fn names() -> (Namespace, Name) {
 #[test]
 fn a_secret_is_applied_as_atomos_never_forced_and_deleted_by_its_name() {
     let authorities = authorities();
-    let (address, heard) = serve(
+    let (api, heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![
@@ -405,7 +397,7 @@ fn a_secret_is_applied_as_atomos_never_forced_and_deleted_by_its_name() {
             Some((200, LEASE.to_vec())),
         ],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, api.address());
     let (namespace, name) = names();
     let applied = Applied::new(
         namespace.clone(),
@@ -433,20 +425,18 @@ fn a_secret_is_applied_as_atomos_never_forced_and_deleted_by_its_name() {
     // The manager every apply of atomos's names, as the brief of M5.37
     // states it.
     assert_eq!(FIELD_MANAGER, "atomos");
-    assert!(
-        request.head.starts_with(&format!(
-            "PATCH /api/v1/namespaces/shop/secrets/shop-secrets?fieldManager={FIELD_MANAGER} \
-             HTTP/1.1\r\n"
-        )),
-        "{}",
-        request.head
+    assert_eq!(
+        (request.head.method(), request.head.target()),
+        (
+            "PATCH",
+            format!("/api/v1/namespaces/shop/secrets/shop-secrets?fieldManager={FIELD_MANAGER}")
+                .as_str()
+        )
     );
-    assert!(
-        request
-            .head
-            .to_ascii_lowercase()
-            .contains("\r\ncontent-type: application/apply-patch+yaml\r\n"),
-        "{}",
+    assert_eq!(
+        request.head.fields().text("Content-Type"),
+        Some("application/apply-patch+yaml"),
+        "{:?}",
         request.head
     );
     assert_eq!(request.body, applied.body().expose_secret());
@@ -454,13 +444,9 @@ fn a_secret_is_applied_as_atomos_never_forced_and_deleted_by_its_name() {
     let request = heard
         .recv_timeout(Timeout::Answer.duration())
         .expect("heard");
-    assert!(
-        request.head.starts_with(&format!(
-            "DELETE {} HTTP/1.1\r\n",
-            secret::path(&namespace, &name)
-        )),
-        "{}",
-        request.head
+    assert_eq!(
+        (request.head.method(), request.head.target()),
+        ("DELETE", secret::path(&namespace, &name).as_str())
     );
     let absent = client
         .delete_secret(&namespace, &name)
@@ -481,16 +467,16 @@ fn a_secret_is_applied_as_atomos_never_forced_and_deleted_by_its_name() {
 fn a_refusal_carries_the_wait_its_server_asks_for() {
     let authorities = authorities();
     let throttled = br#"{"kind":"Status","code":429,"reason":"TooManyRequests","details":{"retryAfterSeconds":5}}"#;
-    let (address, _heard) = serve_saying(
+    let (api, _heard) = serve_saying(
         &authorities.server,
         &authorities.clients,
-        "Retry-After: 2\r\n",
+        Some("2"),
         vec![
             Some((429, throttled.to_vec())),
             Some((503, b"<html>unavailable</html>".to_vec())),
         ],
     );
-    let client = client(&authorities, address);
+    let client = client(&authorities, api.address());
     let refused = client.get("/x").expect_err("refused");
     assert_eq!(refused.retry_after(), Some(Duration::from_secs(2)));
     assert_eq!(
@@ -499,12 +485,12 @@ fn a_refusal_carries_the_wait_its_server_asks_for() {
     );
     let unavailable = client.get("/y").expect_err("refused");
     assert_eq!(unavailable.retry_after(), Some(Duration::from_secs(2)));
-    let (address, _heard) = serve(
+    let (api, _heard) = serve(
         &authorities.server,
         &authorities.clients,
         vec![Some((429, throttled.to_vec())), Some((404, Vec::new()))],
     );
-    let client = self::client(&authorities, address);
+    let client = self::client(&authorities, api.address());
     assert_eq!(
         client.get("/x").expect_err("refused").retry_after(),
         Some(Duration::from_secs(5))

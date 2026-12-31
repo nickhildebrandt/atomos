@@ -396,8 +396,9 @@ mod tests {
     const PROBE: &str = "GET /probe HTTP/1.1\r\n\r\n";
 
     /// The head `stream` sends next, as the one reader of heads reads it
-    /// and writes it again; nothing where none comes whole.
-    pub(crate) fn head_of(stream: &mut impl std::io::Read) -> String {
+    /// and writes it again; nothing where none comes whole. What follows
+    /// the head stays in `stream`'s buffer for whoever reads on.
+    pub(crate) fn head_of(stream: &mut impl std::io::BufRead) -> String {
         atomos_http::receive::<Request>(stream, &Limits::STANDARD)
             .ok()
             .flatten()
@@ -417,7 +418,12 @@ mod tests {
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
             let within = Timeout::Answer.duration();
-            let mut from_client = Uninterrupted::new(client.try_clone().expect("a clone"), within);
+            // Buffered for its life: what the client sends after its head
+            // is passed on to the target from the buffer.
+            let mut from_client = std::io::BufReader::new(Uninterrupted::new(
+                client.try_clone().expect("a clone"),
+                within,
+            ));
             let head = head_of(&mut from_client);
             let mut to_client = Uninterrupted::new(client, within);
             std::io::Write::write_all(&mut to_client, answer.as_bytes()).expect("answered");
@@ -462,9 +468,10 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+            let mut client =
+                std::io::BufReader::new(Uninterrupted::new(client, Timeout::Answer.duration()));
             let head = head_of(&mut client);
-            let _ = std::io::Write::write_all(&mut client, answer.as_bytes());
+            let _ = std::io::Write::write_all(client.get_mut(), answer.as_bytes());
             head
         });
         (port, thread)
@@ -483,12 +490,12 @@ mod tests {
         let thread = std::thread::spawn(move || {
             let within = Timeout::Answer.duration();
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = Uninterrupted::new(client, within);
+            let mut client = std::io::BufReader::new(Uninterrupted::new(client, within));
             let heads = (0..requests)
                 .map(|_| {
                     let head = head_of(&mut client);
                     std::io::Write::write_all(
-                        &mut client,
+                        client.get_mut(),
                         b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
                     )
                     .expect("answered");
@@ -496,7 +503,9 @@ mod tests {
                 })
                 .collect();
             let (next, _) = listener.accept().expect("a second connection");
-            let next = head_of(&mut Uninterrupted::new(next, within));
+            let next = head_of(&mut std::io::BufReader::new(Uninterrupted::new(
+                next, within,
+            )));
             (heads, next)
         });
         (port, thread)
@@ -571,9 +580,13 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let thread = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut stream = server
-                .accept(Uninterrupted::new(client, Timeout::Answer.duration()))
-                .map_err(|error| atomos_error::said(&error))?;
+            // Buffered for its life: the body is read from the buffer the
+            // head was taken through.
+            let mut stream = std::io::BufReader::new(
+                server
+                    .accept(Uninterrupted::new(client, Timeout::Answer.duration()))
+                    .map_err(|error| atomos_error::said(&error))?,
+            );
             let head: Request = atomos_http::receive(&mut stream, &Limits::STANDARD)
                 .map_err(|error| atomos_error::said(&error))?
                 .ok_or("no head")?;
@@ -585,9 +598,9 @@ mod tests {
             let mut body = vec![0; length];
             std::io::Read::read_exact(&mut stream, &mut body)
                 .map_err(|error| atomos_error::said(&error))?;
-            std::io::Write::write_all(&mut stream, OK.as_bytes())
+            std::io::Write::write_all(stream.get_mut(), OK.as_bytes())
                 .map_err(|error| atomos_error::said(&error))?;
-            stream.close();
+            stream.into_inner().close();
             Ok(format!(
                 "{}{}",
                 String::from_utf8_lossy(&head.written()),
@@ -953,18 +966,18 @@ mod tests {
             let accepted = || {
                 let (socket, _) = listener.accept().expect("a connection");
                 let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-                server.accept(socket).expect("the handshake")
+                std::io::BufReader::new(server.accept(socket).expect("the handshake"))
             };
             let mut first = accepted();
             let asked = head_of(&mut first);
-            std::io::Write::write_all(&mut first, OK).expect("answered");
+            std::io::Write::write_all(first.get_mut(), OK).expect("answered");
             // The second `GET` read, and the connection cut unanswered.
             let dropped = head_of(&mut first);
             drop(first);
             let mut again = accepted();
             let again_asked = head_of(&mut again);
-            std::io::Write::write_all(&mut again, OK).expect("answered");
-            again.close();
+            std::io::Write::write_all(again.get_mut(), OK).expect("answered");
+            again.into_inner().close();
             (asked, dropped, again_asked)
         });
         let client = client(
@@ -1774,7 +1787,8 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let silent = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+            let mut client =
+                std::io::BufReader::new(Uninterrupted::new(client, Timeout::Answer.duration()));
             let head = head_of(&mut client);
             let _ = client.read(&mut [0_u8]);
             head
@@ -1941,9 +1955,10 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+            let mut client =
+                std::io::BufReader::new(Uninterrupted::new(client, Timeout::Answer.duration()));
             let _ = head_of(&mut client);
-            let _ = std::io::Write::write_all(&mut client, &answer);
+            let _ = std::io::Write::write_all(client.get_mut(), &answer);
         });
         port
     }
@@ -2156,10 +2171,11 @@ mod tests {
         let port = listener.local_addr().expect("its address").port();
         let silent = std::thread::spawn(move || {
             let (client, _) = listener.accept().expect("a connection");
-            let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+            let mut client =
+                std::io::BufReader::new(Uninterrupted::new(client, Timeout::Answer.duration()));
             let _ = head_of(&mut client);
             std::io::Write::write_all(
-                &mut client,
+                client.get_mut(),
                 b"HTTP/1.1 200 OK\r\nContent-Length: 9\r\n\r\nso",
             )
             .expect("a beginning");

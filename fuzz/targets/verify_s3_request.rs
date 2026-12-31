@@ -2,7 +2,10 @@
 
 //! A whole request head as `atomos-s3`'s SigV4 verification reads it
 //! (roadmap M23.1): the input is a method, a request target and header
-//! lines, one per line, `name: value`; the verification ends in who signed
+//! lines, one per line, `name: value`, the head built of them as atomos-http
+//! holds one (its request line, and each line that is a field by HTTP's one
+//! grammar of a field line, a name given twice kept twice and found in any
+//! case); the verification ends in who signed
 //! it or a refusal, never in a panic, and a request signed in no way --
 //! no `Authorization`, no presigned query -- is never answered as signed,
 //! and one that gives any part of a signature -- an `Authorization`, a
@@ -25,7 +28,7 @@
 //! own tests against AWS's examples, not here. The body's SHA-256 is not
 //! compared here: `verify` hands its check on.
 
-use atomos_s3::Parts;
+use atomos_http::{Field, Request, RequestLine};
 use atomos_s3::signature::{
     AmzDate, Authorization, CanonicalRequest, Credential, Error, Keys, Presigned, SignedHeaders,
     SigningKey, UNSIGNED, Verified, canonical_request, header_line, string_to_sign, verify,
@@ -67,53 +70,61 @@ impl Keys for Example {
 }
 
 /// The head `text` writes: its first line a method and a target, each
-/// other line a header.
-fn head(text: &str) -> Option<Parts> {
+/// other line a field where it reads as one.
+fn head(text: &str) -> Option<Request> {
     let mut lines = text.split('\n');
     let (method, target) = lines.next()?.split_once(' ')?;
-    let mut builder = http::Request::builder().method(method).uri(target);
-    for line in lines {
-        if let Some((name, value)) = line.split_once(": ") {
-            builder = builder.header(name, value);
-        }
-    }
-    Some(builder.body(()).ok()?.into_parts().0)
+    let line = RequestLine::new(method, target).ok()?;
+    Some(
+        lines
+            .filter_map(|line| Field::read(line.as_bytes()).ok())
+            .fold(Request::new(line), |head, field| {
+                head.with(field.name(), field.value())
+                    .expect("a field read is one a request holds")
+            }),
+    )
 }
 
 /// The one value of the header `name` of `head`, as text.
-fn value<'a>(head: &'a Parts, name: &str) -> Option<&'a str> {
-    let mut values = head.headers.get_all(name).iter();
+fn value<'a>(head: &'a Request, name: &'a str) -> Option<&'a str> {
+    let mut values = head.fields().all(name);
     let first = values.next()?;
     values.next().is_none().then_some(())?;
-    first.to_str().ok()
+    std::str::from_utf8(first).ok()
+}
+
+/// The query of `head`'s target, where it is in the origin form and has
+/// one.
+fn query(head: &Request) -> Option<&str> {
+    head.line().origin().and_then(|(_, query)| query)
 }
 
 /// The signature SigV4 makes of `head` for `credential` at `date`: its
 /// canonical request, each header `signed_headers` names on its line, the
 /// query but `unsigned_parameter`, the payload line `payload`.
 fn signature_of(
-    head: &Parts,
+    head: &Request,
     credential: &Credential,
     signed_headers: &SignedHeaders,
     unsigned_parameter: Option<&str>,
     payload: &str,
     date: AmzDate,
 ) -> Option<String> {
-    let query = Query::read(head.uri.query().unwrap_or("")).ok()?;
+    let (path, query) = head.line().origin()?;
+    let query = Query::read(query.unwrap_or("")).ok()?;
     let mut lines = Vec::new();
     for name in signed_headers.names() {
         let values: Vec<&str> = head
-            .headers
-            .get_all(name)
-            .iter()
-            .map(|value| std::str::from_utf8(value.as_bytes()))
+            .fields()
+            .all(name)
+            .map(std::str::from_utf8)
             .collect::<Result<_, _>>()
             .ok()?;
         lines.push((name, header_line(values.into_iter())));
     }
     let canonical = canonical_request(&CanonicalRequest {
-        method: head.method.as_str(),
-        path: head.uri.path(),
+        method: head.method(),
+        path,
         query: &query,
         unsigned_parameter,
         headers: &lines,
@@ -156,7 +167,7 @@ fn signatures(text: &str) -> Option<(String, String, Carrier)> {
         )?;
         return Some((made, read.signature.to_string(), Carrier::Header));
     }
-    let query = Query::read(head.uri.query()?).ok()?;
+    let query = Query::read(query(&head)?).ok()?;
     let read = Presigned::read(&query).ok()??;
     let payload = value(&head, "x-amz-content-sha256").unwrap_or(UNSIGNED);
     let made = signature_of(
@@ -218,26 +229,22 @@ fn signed(text: &str) -> Option<String> {
 /// The head `text` writes verified, held to what its signing says; and
 /// how `verify` answered.
 fn verified(text: &str) -> Option<Result<Verified, Error>> {
-    let parts = head(text)?;
+    let head = head(text)?;
     let now = jiff::Timestamp::from_second(1_369_353_600).ok()?;
-    let unsigned = !parts.headers.contains_key(http::header::AUTHORIZATION)
-        && !parts
-            .uri
-            .query()
-            .is_some_and(|query| query.contains("X-Amz-Algorithm"));
-    let presigning = parts
-        .uri
-        .query()
+    let authorised = head.fields().get("authorization").is_some();
+    let unsigned =
+        !authorised && !query(&head).is_some_and(|query| query.contains("X-Amz-Algorithm"));
+    let presigning = query(&head)
         .and_then(|query| Query::read(query).ok())
         .is_some_and(|query| PRESIGNING.iter().any(|name| query.has(name)));
-    let answer = verify(&parts, &Example, now);
+    let answer = verify(&head, &Example, now);
     match &answer {
         Ok(Verified::Signed { .. }) => {
             assert!(!unsigned, "a request signed in no way is never signed");
         }
         Ok(Verified::Anonymous { .. }) => {
             assert!(
-                !parts.headers.contains_key(http::header::AUTHORIZATION) && !presigning,
+                !authorised && !presigning,
                 "a request that gives any part of a signature is never anonymous"
             );
         }

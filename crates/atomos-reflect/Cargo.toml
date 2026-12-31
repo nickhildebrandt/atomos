@@ -25,6 +25,9 @@ atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # One loop over the sockets, the timers and the signals (decision 0149).
 atomos-event-loop = { workspace = true }
+# An SSDP field line read by HTTP's one field grammar, its fields looked
+# up by name as every head's are (D-20261226-2153).
+atomos-http = { workspace = true }
 # What is on a network's link, by the one vocabulary of an address's
 # prefix (decision 0364).
 atomos-ip-address = { workspace = true }
