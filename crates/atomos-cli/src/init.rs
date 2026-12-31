@@ -1095,7 +1095,7 @@ mod tests {
         let empty = super::init(
             Some(Path::new("")),
             (Some("ada"), Some("ada@example.org"), (None, None)),
-            (Some(false), &Facts::default()),
+            &Facts::default(),
             true,
             &output,
         )
@@ -1117,7 +1117,7 @@ mod tests {
         let refused = super::init(
             Some(&office),
             (Some("ada"), Some("ada@example.org"), (None, None)),
-            (Some(false), &Facts::default()),
+            &Facts::default(),
             true,
             &output,
         )
