@@ -9,21 +9,30 @@
 //! switched on as a test asks: busy before a job, an HTTP status in place
 //! of every answer, an answer to another request, an answer cut off or no
 //! IPP at all, a job aborted after it was taken, attributes it ignored and
-//! said so, a printer that takes a connection and never says a word, and
-//! answers filled to a length a test names.
+//! said so, a printer that takes a connection and never says a word,
+//! answers filled to a length a test names, and one request of an
+//! operation lost at a point of its exchange a test names
+//! ([`Interruption`]) -- before the printer read it, within its document,
+//! before the answer, after the answer's head, within its body, with the
+//! printer's power, which forgets every job, or with its link, after which
+//! it hears nothing.
 //!
 //! It reads and writes IPP by a code of its own, written from RFC 8010 and
 //! 8011 apart from `atomos-ipp`'s, so that the printer and the client a
 //! test holds to it cannot share a mistake. It answers what PWG 5100.14
 //! asks a printer to: Get-Printer-Attributes, for every attribute or those
-//! asked, with `media-col-database` a collection; Validate-Job and
-//! Print-Job, a job's format and attributes held to what it supports;
-//! Get-Job-Attributes and Cancel-Job. A request it cannot read is answered
+//! asked, with `media-col-database` a collection; Validate-Job, Print-Job,
+//! and Create-Job followed by Send-Document -- one document a job, the
+//! last -- a job's format and attributes held to what it supports;
+//! Get-Job-Attributes, Get-Jobs and Cancel-Job. A printer of the time
+//! before IPP Everywhere takes jobs by Print-Job alone
+//! ([`Device::printing_only`]). A request it cannot read is answered
 //! `client-error-bad-request`, one of a version it does not speak
 //! `server-error-version-not-supported`, one for an address other than its
 //! own `client-error-not-found`, and an operation it does not support
-//! `server-error-operation-not-supported`. A job is taken as processing,
-//! printed by the time it is next asked after, and aborted with
+//! `server-error-operation-not-supported`. A job is taken as processing --
+//! one Create-Job made is held, `job-incoming`, until its document comes,
+//! and processed from then -- printed by the time it is next asked after, and aborted with
 //! `document-format-error` where a document said to be a PDF does not open
 //! as one. Every job's attributes and document are kept as sent.
 //!
@@ -33,7 +42,7 @@ use std::time::Instant;
 
 use atomos_cryptography::tls::Fingerprint;
 use atomos_device_simulator::port::Kept;
-use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
+use atomos_device_simulator::{Answer, Cut, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
 
 use crate::timeout::Timeout;
 
@@ -42,6 +51,10 @@ const PATH: &str = "/ipp/print";
 
 /// A printer as it behaves when nothing is wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each a trait of a printer of its own a test chooses, none a state of another's"
+)]
 pub struct Device {
     name: String,
     formats: Vec<String>,
@@ -50,6 +63,8 @@ pub struct Device {
     reasons: Vec<String>,
     accepting: bool,
     chunked: bool,
+    creating: bool,
+    streaming: bool,
 }
 
 impl Device {
@@ -70,6 +85,8 @@ impl Device {
             reasons: vec!["none".to_owned()],
             accepting: true,
             chunked: false,
+            creating: true,
+            streaming: false,
         }
     }
 
@@ -101,7 +118,88 @@ impl Device {
             ..self
         }
     }
+
+    /// The printer, taking jobs by Print-Job alone: Create-Job and
+    /// Send-Document neither listed nor answered, as by a printer before
+    /// IPP Everywhere, which requires them (PWG 5100.14 section 5.2).
+    #[must_use]
+    pub fn printing_only(self) -> Self {
+        Self {
+            creating: false,
+            ..self
+        }
+    }
+
+    /// The printer, beginning to print a job as its document comes, before
+    /// it has it whole: a job whose document is lost half way has begun to
+    /// be printed.
+    #[must_use]
+    pub fn streaming(self) -> Self {
+        Self {
+            streaming: true,
+            ..self
+        }
+    }
 }
+
+/// One request of an operation lost at a point of its exchange, as by a
+/// printer whose link or power fails in the middle of it, or refused as by
+/// a busy printer: the first request of the operation after it is
+/// switched on, and none after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Interruption {
+    /// The operation's code.
+    pub operation: u16,
+    /// Where its exchange is lost.
+    pub at: Point,
+}
+
+/// Where in an exchange a request is lost.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Point {
+    /// Before the printer read the request's attributes: it takes nothing,
+    /// and answers nothing.
+    Request,
+    /// Within the request's document: the printer has the attributes and
+    /// half the document, then loses the connection -- the job aborted,
+    /// `submission-interrupted`, begun to be printed where the printer
+    /// prints as a document comes ([`Device::streaming`]). A request of no
+    /// document is lost as at [`Point::Request`].
+    Document,
+    /// After the request's last byte, before its answer: the printer acted
+    /// on the request whole, and answers nothing.
+    Answer,
+    /// After its answer's head: the head sent, nothing of its body.
+    Head,
+    /// Within its answer's body: half of it sent.
+    Body,
+    /// After the request's last byte, the printer's power lost: it acted on
+    /// the request whole, then forgets every job and starts anew, and
+    /// answers nothing.
+    Power,
+    /// After the request's last byte, the printer's link lost: it acted on
+    /// the request whole, and from then on hears nothing -- each
+    /// connection taken closed unanswered, as by the network between.
+    Link,
+    /// Before the printer acted on the request: answered
+    /// `server-error-busy`, nothing taken.
+    Busy,
+    /// After the request's last byte, before its answer: the printer acted
+    /// on the request whole, then a person at it cancelled its job
+    /// (`job-canceled-at-device`), and it answers nothing.
+    Operator,
+    /// Within the request's body, as it still comes: the printer reads
+    /// [`SENDING_CUT`] bytes of it, then closes the connection unanswered,
+    /// having heard nothing of it -- a client still writing a long document
+    /// fails to. The first request of its operation the printer is sent,
+    /// whatever the order given; one such at most.
+    Sending,
+}
+
+/// How much of a request's body a printer reads before it loses the
+/// request at [`Point::Sending`]: past its operation's code and its
+/// number, short of any document.
+pub const SENDING_CUT: usize = 64;
 
 /// What goes wrong, as real printers show it: nothing, by default.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -136,6 +234,10 @@ pub struct Faults {
     /// (RFC 8010 section 3.1.1): an answer as long as a client reads, or
     /// one byte longer.
     pub filled_to: Option<usize>,
+    /// The requests lost in their exchanges: each the first of its
+    /// operation after it is switched on, in the order given -- but one
+    /// lost at [`Point::Sending`], the first of its operation at all.
+    pub interrupted: Vec<Interruption>,
 }
 
 /// A job the printer took, as it was sent.
@@ -151,11 +253,22 @@ pub struct Job {
     pub document: Vec<u8>,
     /// Its state, as IPP numbers it.
     pub state: i32,
-    /// The printer's up time when it took the job, which it began at
-    /// once.
+    /// The printer's up time when it took the job.
     pub taken: i32,
+    /// The printer's up time when it began to process the job, where it
+    /// did: at once for a job of Print-Job, once its document came for one
+    /// of Create-Job, and as it came where the printer prints as a document
+    /// comes.
+    pub processing: Option<i32>,
     /// The printer's up time when the job ended, where it did.
     pub ended: Option<i32>,
+    /// Whether its document was lost half way ([`Point::Document`]).
+    pub interrupted: bool,
+    /// Whether a person at the printer cancelled it ([`Printer::cancel`]).
+    pub at_device: bool,
+    /// Whether the printer forgot it, its power lost ([`Point::Power`]):
+    /// it no longer says a word of it.
+    pub forgotten: bool,
 }
 
 impl Job {
@@ -186,6 +299,8 @@ struct Shared {
     operations: Vec<u16>,
     /// When it started, which its up time counts from.
     started: Instant,
+    /// Whether its link is lost ([`Point::Link`]).
+    cut_off: bool,
 }
 
 impl Printer {
@@ -211,7 +326,15 @@ impl Printer {
     }
 
     /// `device` served, over TLS for `name` where it is given.
-    fn serving(device: Device, faults: Faults, name: Option<&str>) -> Self {
+    fn serving(device: Device, mut faults: Faults, name: Option<&str>) -> Self {
+        // Lost as its body comes, by the server before the printer hears
+        // it: the operation's code is the body's third and fourth bytes
+        // (RFC 8010 section 3.1.1).
+        let sending = faults
+            .interrupted
+            .iter()
+            .position(|interruption| interruption.at == Point::Sending)
+            .map(|at| faults.interrupted.remove(at).operation);
         let manner = Manner {
             chunked: device.chunked,
             silent: faults.silent,
@@ -223,13 +346,23 @@ impl Printer {
             jobs: Vec::new(),
             operations: Vec::new(),
             started: Instant::now(),
+            cut_off: false,
         };
         let printer = Self {
             served: DeviceServer::start(LOOPBACK, shared, name, manner, answered)
                 .expect("a printer of the loopback, under a certificate of its own"),
         };
         let uri = printer.uri();
-        printer.served.locked().state.uri = uri;
+        let mut served = printer.served.locked();
+        served.state.uri = uri;
+        if let Some(operation) = sending {
+            served.server.cutting(Cut {
+                at: 2,
+                bytes: operation.to_be_bytes().to_vec(),
+                after: SENDING_CUT,
+            });
+        }
+        drop(served);
         printer
     }
 
@@ -299,13 +432,14 @@ impl Printer {
     }
 
     /// The job `id` cancelled at the printer, as a person at it cancels
-    /// one.
+    /// one: `job-canceled-at-device` (RFC 8011 section 5.3.8).
     pub fn cancel(&self, id: i32) {
         let mut served = self.served.locked();
         let ended = up_time(&served.state);
         for job in served.state.jobs.iter_mut().filter(|job| job.id == id) {
             job.state = 7;
             job.ended = Some(ended);
+            job.at_device = true;
         }
     }
 
@@ -539,6 +673,9 @@ impl Written {
 /// changes as a printer's state changes.
 fn answered(hosted: &mut DeviceState<Shared>, request: &Request, _connection: u64) -> Answer {
     let held = &mut hosted.state;
+    if held.cut_off {
+        return dropped();
+    }
     if let Some(status) = held.faults.status {
         return Answer::bare(status);
     }
@@ -551,14 +688,35 @@ fn answered(hosted: &mut DeviceState<Shared>, request: &Request, _connection: u6
     if held.faults.not_ipp {
         return Answer::document("text/html", b"<html>Printer</html>".to_vec());
     }
-    let mut body = if let Some(asked) = asked(&request.body) {
+    let mut point = None;
+    let mut body = if let Some(mut asked) = asked(&request.body) {
         held.operations.push(asked.operation);
         let request = if held.faults.other_request {
             asked.request.wrapping_add(1)
         } else {
             asked.request
         };
+        point = held
+            .faults
+            .interrupted
+            .iter()
+            .position(|interruption| interruption.operation == asked.operation)
+            .map(|at| held.faults.interrupted.remove(at).at);
+        if let Some(lost) = before(point, &mut asked, request) {
+            return lost;
+        }
+        let kept = held.jobs.len();
         let mut body = operated(held, &asked, request);
+        // The job the request is of: the one it names, or the one it made.
+        let job = match asked.operation {
+            0x0006 => asked
+                .operation_values("job-id")
+                .and_then(|values| values.first()?.parse::<i32>().ok()),
+            _ => held.jobs.get(kept).map(|job| job.id),
+        };
+        if let Some(lost) = after(held, point, job) {
+            return lost;
+        }
         // Answered in the version it was asked in, where it speaks that
         // (RFC 8011 section 4.1.8).
         if matches!(asked.major, 1 | 2) {
@@ -577,10 +735,91 @@ fn answered(hosted: &mut DeviceState<Shared>, request: &Request, _connection: u6
     }
     // Cut off, the length said is the whole answer's; the rest never
     // comes.
-    let cut = held.faults.cut.then_some(body.len() / 2);
+    let cut = match point {
+        Some(Point::Head) => Some(0),
+        Some(Point::Body) => Some(body.len() / 2),
+        _ => held.faults.cut.then_some(body.len() / 2),
+    };
     Answer {
         cut,
         ..Answer::document("application/ipp", body)
+    }
+}
+
+/// What a request lost at `point` before the printer acted on it is
+/// answered with, where it is lost there: nothing before the printer read
+/// it, or a busy printer's refusal; a document lost half way leaves
+/// `asked` the half the printer has.
+fn before(point: Option<Point>, asked: &mut Asked, request: u32) -> Option<Answer> {
+    match point {
+        Some(Point::Request) => Some(dropped()),
+        Some(Point::Busy) => Some(Answer::document(
+            "application/ipp",
+            Written::answer(0x0507, request).ended(),
+        )),
+        Some(Point::Document) if asked.document.is_empty() => Some(dropped()),
+        Some(Point::Document) => {
+            let half = asked.document.len() / 2;
+            asked.document.truncate(half);
+            None
+        }
+        _ => None,
+    }
+}
+
+/// What a request of the job `job`, acted on, lost at `point` after it
+/// was, is answered with, where it is lost there: nothing -- its job
+/// aborted where its document was lost half way, cancelled where a person
+/// at the printer cancelled it, every job forgotten where the printer's
+/// power was, nothing heard from then on where its link was.
+fn after(held: &mut Shared, point: Option<Point>, job: Option<i32>) -> Option<Answer> {
+    match point {
+        Some(Point::Document) => interrupted(held, job),
+        Some(Point::Operator) => {
+            let ended = up_time(held);
+            for kept in held.jobs.iter_mut().filter(|kept| Some(kept.id) == job) {
+                kept.state = 7;
+                kept.ended = Some(ended);
+                kept.at_device = true;
+            }
+        }
+        Some(Point::Link) => held.cut_off = true,
+        Some(Point::Power) => {
+            for job in &mut held.jobs {
+                job.forgotten = true;
+            }
+            held.started = Instant::now();
+        }
+        Some(Point::Answer) => {}
+        _ => return None,
+    }
+    Some(dropped())
+}
+
+/// No answer: the connection closed in its place.
+fn dropped() -> Answer {
+    Answer {
+        dropped: true,
+        ..Answer::bare(200)
+    }
+}
+
+/// The job `id` -- a Print-Job made it, or a Send-Document sent it the
+/// half of a document -- its connection lost: aborted, its document not
+/// whole (RFC 8011 section 5.3.8, `submission-interrupted`), begun to be
+/// printed where the printer prints as a document comes. A request refused
+/// made no job, and none is aborted.
+fn interrupted(held: &mut Shared, id: Option<i32>) {
+    let (streaming, now) = (held.device.streaming, up_time(held));
+    for job in held
+        .jobs
+        .iter_mut()
+        .filter(|job| Some(job.id) == id && !job.forgotten && job.state < 7)
+    {
+        job.state = 8;
+        job.interrupted = true;
+        job.processing = streaming.then_some(job.processing.unwrap_or(now));
+        job.ended = Some(now);
     }
 }
 
@@ -610,8 +849,8 @@ fn operated(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
             .get(index)
             .is_some_and(|heard| heard.group == tag::OPERATION && heard.name == name)
     };
-    let targeted =
-        at(2, "printer-uri") && (!matches!(asked.operation, 0x0008 | 0x0009) || at(3, "job-id"));
+    let targeted = at(2, "printer-uri")
+        && (!matches!(asked.operation, 0x0006 | 0x0008 | 0x0009) || at(3, "job-id"));
     if !opened || !targeted {
         return Written::answer(0x0400, request).ended();
     }
@@ -632,9 +871,12 @@ fn operated(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
     if named != Some(vec![Some(PATH.to_owned())]) {
         return Written::answer(0x0406, request).ended();
     }
+    let creating = held.device.creating;
     match asked.operation {
         0x000B => described(held, asked, request),
         0x0002 | 0x0004 => job_asked(held, asked, request),
+        0x0005 if creating => job_asked(held, asked, request),
+        0x0006 if creating => document_sent(held, asked, request),
         0x0009 | 0x0008 => job_followed(held, asked, request),
         0x000A => jobs_listed(held, asked, request),
         _ => Written::answer(0x0501, request).ended(),
@@ -691,16 +933,17 @@ fn media_size(written: &mut Written, name: &str, (x, y): (i32, i32)) {
     written.value(tag::END_COLLECTION, "", b"");
 }
 
+/// Each of `values`' octets.
+fn strings<S: AsRef<str>>(values: &[S]) -> Vec<Vec<u8>> {
+    values
+        .iter()
+        .map(|value| value.as_ref().as_bytes().to_vec())
+        .collect()
+}
+
 /// The printer's attributes but its collections: each by its name, its
 /// tag and its values' octets.
 fn description(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
-    /// Each of `values`' octets.
-    fn strings<S: AsRef<str>>(values: &[S]) -> Vec<Vec<u8>> {
-        values
-            .iter()
-            .map(|value| value.as_ref().as_bytes().to_vec())
-            .collect()
-    }
     let device = &held.device;
     let numbers = |values: &[i32]| -> Vec<Vec<u8>> {
         values
@@ -715,7 +958,6 @@ fn description(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
     };
     let mut copies = 1_i32.to_be_bytes().to_vec();
     copies.extend_from_slice(&99_i32.to_be_bytes());
-    let operations = [0x02, 0x04, 0x08, 0x09, 0x0A, 0x0B];
     let sides = ["one-sided", "two-sided-long-edge", "two-sided-short-edge"];
     let modes = ["auto", "color", "monochrome"];
     let honoured = ["copies", "media", "media-col", "print-color-mode", "sides"];
@@ -765,7 +1007,11 @@ fn description(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
             tag::KEYWORD,
             strings(&["1.1", "2.0"]),
         ),
-        ("operations-supported", tag::ENUM, numbers(&operations)),
+        (
+            "operations-supported",
+            tag::ENUM,
+            numbers(offered(device.creating)),
+        ),
         ("charset-supported", tag::CHARSET, strings(&["utf-8"])),
         (
             "document-format-supported",
@@ -791,7 +1037,45 @@ fn description(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
         ),
     ];
     description.extend(configured(held));
+    if device.creating {
+        description.extend(creating());
+    }
     description
+}
+
+/// The operations a printer offers: Print-Job, Validate-Job, Cancel-Job,
+/// Get-Job-Attributes, Get-Jobs and Get-Printer-Attributes, and Create-Job
+/// and Send-Document where it is `creating`.
+fn offered(creating: bool) -> &'static [i32] {
+    if creating {
+        &[0x02, 0x04, 0x05, 0x06, 0x08, 0x09, 0x0A, 0x0B]
+    } else {
+        &[0x02, 0x04, 0x08, 0x09, 0x0A, 0x0B]
+    }
+}
+
+/// What a printer of Create-Job must say besides: how long a job created
+/// waits for its document, and what becomes of it then (RFC 8011 section
+/// 5.4.31, PWG 5100.13 section 6.5.19) -- 60 seconds, then aborted -- and
+/// that a job holds one document.
+fn creating() -> [(&'static str, u8, Vec<Vec<u8>>); 3] {
+    [
+        (
+            "multiple-operation-time-out",
+            tag::INTEGER,
+            vec![60_i32.to_be_bytes().to_vec()],
+        ),
+        (
+            "multiple-operation-time-out-action",
+            tag::KEYWORD,
+            vec![b"abort-job".to_vec()],
+        ),
+        (
+            "multiple-document-jobs-supported",
+            tag::BOOLEAN,
+            vec![vec![0]],
+        ),
+    ]
 }
 
 /// The printer's attributes RFC 8011 and CUPS's ipptool ask of every
@@ -811,7 +1095,11 @@ fn configured(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
         .map_or_else(String::new, |address| {
             format!("{}/", address.replacen("ipp", "http", 1))
         });
-    let queued = held.jobs.iter().filter(|job| job.state < 7).count();
+    let queued = held
+        .jobs
+        .iter()
+        .filter(|job| job.state < 7 && !job.forgotten)
+        .count();
     vec![
         ("charset-configured", tag::CHARSET, strings(&["utf-8"])),
         (
@@ -846,15 +1134,16 @@ fn configured(held: &Shared) -> Vec<(&'static str, u8, Vec<Vec<u8>>)> {
     ]
 }
 
-/// The answer to Validate-Job or Print-Job: the job's format and
+/// The answer to Validate-Job, Print-Job or Create-Job: the job's format
+/// -- Create-Job names none, its document's being Send-Document's -- and
 /// attributes held to what the printer supports, and a job taken for
-/// Print-Job.
+/// Print-Job, made to wait for its document for Create-Job.
 fn job_asked(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
     let format = asked
         .operation_values("document-format")
         .and_then(|values| values.into_iter().next())
         .unwrap_or_else(|| "application/octet-stream".to_owned());
-    if !held.device.formats.contains(&format) {
+    if asked.operation != 0x0005 && !held.device.formats.contains(&format) {
         return Written::answer(0x040A, request).ended();
     }
     if !held.device.accepting {
@@ -871,7 +1160,7 @@ fn job_asked(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
         .filter(|heard| held.faults.ignore || !supported(&held.device, heard))
         .collect();
     let status = u16::from(!unsupported.is_empty());
-    if asked.operation == 0x0002 && held.faults.busy_before_job > 0 {
+    if matches!(asked.operation, 0x0002 | 0x0005) && held.faults.busy_before_job > 0 {
         held.faults.busy_before_job -= 1;
         return Written::answer(0x0507, request).ended();
     }
@@ -889,7 +1178,9 @@ fn job_asked(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
         return written.ended();
     }
     let id = i32::try_from(held.jobs.len() + 1).expect("a job's number");
-    let state = if format == "application/pdf" && !asked.document.starts_with(b"%PDF-") {
+    let state = if asked.operation == 0x0005 {
+        4
+    } else if format == "application/pdf" && !asked.document.starts_with(b"%PDF-") {
         8
     } else {
         5
@@ -910,10 +1201,70 @@ fn job_asked(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
         document: asked.document.clone(),
         state,
         taken,
+        processing: (state != 4).then_some(taken),
         ended: (state >= 7).then_some(taken),
+        interrupted: false,
+        at_device: false,
+        forgotten: false,
     });
     job_group(&mut written, held, &held.jobs[held.jobs.len() - 1]);
     written.ended()
+}
+
+/// The answer to Send-Document: the document of a job Create-Job made, one
+/// a job and the last (`multiple-document-jobs-supported` false), its
+/// format held to what the printer takes; the job processed from then.
+fn document_sent(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
+    let Some(index) = job_index(held, asked) else {
+        return Written::answer(0x0406, request).ended();
+    };
+    if held.jobs[index].state != 4 {
+        return Written::answer(0x0404, request).ended();
+    }
+    // RFC 8011 section 4.3.1: a Send-Document says whether its document is
+    // the last; a job of the printer holds one, the last.
+    match asked.operation_values("last-document").as_deref() {
+        Some([last]) if last == "true" => {}
+        None => return Written::answer(0x0400, request).ended(),
+        Some(_) => return Written::answer(0x0509, request).ended(),
+    }
+    let format = asked
+        .operation_values("document-format")
+        .and_then(|values| values.into_iter().next())
+        .unwrap_or_else(|| "application/octet-stream".to_owned());
+    if !held.device.formats.contains(&format) {
+        return Written::answer(0x040A, request).ended();
+    }
+    let now = up_time(held);
+    let job = &mut held.jobs[index];
+    job.document.clone_from(&asked.document);
+    job.operation.extend(
+        asked
+            .attributes
+            .iter()
+            .filter(|heard| heard.group == tag::OPERATION && heard.name == "document-format")
+            .map(|heard| (heard.name.clone(), said(heard))),
+    );
+    job.state = if format == "application/pdf" && !asked.document.starts_with(b"%PDF-") {
+        job.ended = Some(now);
+        8
+    } else {
+        5
+    };
+    job.processing = Some(now);
+    let mut written = Written::answer(0, request);
+    job_group(&mut written, held, &held.jobs[index]);
+    written.ended()
+}
+
+/// The index of the job the request names by `job-id`, among those the
+/// printer has not forgotten.
+fn job_index(held: &Shared, asked: &Asked) -> Option<usize> {
+    asked
+        .operation_values("job-id")
+        .and_then(|values| values.first()?.parse::<usize>().ok())
+        .and_then(|id| id.checked_sub(1))
+        .filter(|index| held.jobs.get(*index).is_some_and(|job| !job.forgotten))
 }
 
 /// Whether the printer supports the job attribute `heard` as sent.
@@ -940,12 +1291,7 @@ fn supported(device: &Device, heard: &Heard) -> bool {
 /// names: printed or aborted by the time it is next asked after, and
 /// cancelled where it is not over yet.
 fn job_followed(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
-    let index = asked
-        .operation_values("job-id")
-        .and_then(|values| values.first()?.parse::<usize>().ok())
-        .and_then(|id| id.checked_sub(1))
-        .filter(|index| *index < held.jobs.len());
-    let Some(index) = index else {
+    let Some(index) = job_index(held, asked) else {
         return Written::answer(0x0406, request).ended();
     };
     let (abort, printing) = (held.faults.abort, held.faults.printing);
@@ -988,7 +1334,7 @@ fn jobs_listed(held: &Shared, asked: &Asked, request: u32) -> Vec<u8> {
     for job in held
         .jobs
         .iter()
-        .filter(|job| (job.state >= 7) == completed)
+        .filter(|job| (job.state >= 7) == completed && !job.forgotten)
         .filter(|job| {
             user.as_deref()
                 .is_none_or(|user| job.values("requesting-user-name") == Some(user))
@@ -1008,17 +1354,20 @@ fn jobs_listed(held: &Shared, asked: &Asked, request: u32) -> Vec<u8> {
 /// `job`'s group, as the printer says it, at the printer of `uri`.
 fn job_group(written: &mut Written, held: &Shared, job: &Job) {
     let uri = &held.uri;
-    let reason = match job.state {
-        5 => "job-printing",
-        7 => "job-canceled-by-user",
-        8 => "document-format-error",
-        _ => "job-completed-successfully",
+    let reasons: &[&str] = match job.state {
+        _ if job.interrupted => &["submission-interrupted"],
+        4 => &["job-incoming", "job-data-insufficient"],
+        5 => &["job-printing"],
+        7 if job.at_device => &["job-canceled-at-device"],
+        7 => &["job-canceled-by-user"],
+        8 => &["document-format-error"],
+        _ => &["job-completed-successfully"],
     };
     written.group(tag::JOB);
     written.numbers(tag::INTEGER, "job-id", &[job.id]);
     written.strings(tag::URI, "job-uri", &[&format!("{uri}/{}", job.id)]);
     written.numbers(tag::ENUM, "job-state", &[job.state]);
-    written.strings(tag::KEYWORD, "job-state-reasons", &[reason]);
+    written.strings(tag::KEYWORD, "job-state-reasons", reasons);
     // Its impressions known once it is done, `no-value` until then (RFC
     // 8010 section 3.5.2), as CUPS's ipptool holds a printer to.
     if job.state == 9 {
@@ -1040,7 +1389,10 @@ fn job_group(written: &mut Written, held: &Shared, job: &Job) {
     );
     // Its times in the printer's up time (RFC 8011 section 5.3.14).
     written.numbers(tag::INTEGER, "time-at-creation", &[job.taken]);
-    written.numbers(tag::INTEGER, "time-at-processing", &[job.taken]);
+    match job.processing {
+        Some(processing) => written.numbers(tag::INTEGER, "time-at-processing", &[processing]),
+        None => written.value(tag::NO_VALUE, "time-at-processing", b""),
+    }
     match job.ended {
         Some(ended) => written.numbers(tag::INTEGER, "time-at-completed", &[ended]),
         None => written.value(tag::NO_VALUE, "time-at-completed", b""),
@@ -1064,7 +1416,7 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_http::{Head as _, Limits, Request, RequestLine, Response};
 
-    use super::{Device, Faults, Printer, Written, asked, tag};
+    use super::{Device, Faults, Interruption, Point, Printer, Written, asked, tag};
     use crate::timeout::Timeout;
 
     /// A request of `operation` for `uri`: its operation group opened as
@@ -1087,7 +1439,12 @@ mod tests {
     /// `body` posted to `path` of the plain `printer`, the request written
     /// by atomos-http: the answer's head, read by the one reader of heads,
     /// and its body.
-    fn posted(printer: &Printer, path: &str, method: &str, body: &[u8]) -> (Response, Vec<u8>) {
+    fn posted(
+        printer: &Printer,
+        path: &str,
+        method: &str,
+        body: &[u8],
+    ) -> (Option<Response>, Vec<u8>) {
         let stream = TcpStream::connect(printer.served.address().expect("an address"))
             .expect("a connection");
         let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
@@ -1102,11 +1459,21 @@ mod tests {
         stream.write_all(&sent).expect("written");
         let mut answer = Vec::new();
         let _ = stream.read_to_end(&mut answer);
-        let read = Response::read(&answer, &Limits::STANDARD)
-            .expect("a head that reads")
-            .expect("a whole head");
-        (read.head, answer[read.length..].to_vec())
+        match Response::read(&answer, &Limits::STANDARD).expect("a head that reads") {
+            Some(read) => (Some(read.head), answer[read.length..].to_vec()),
+            None => (None, answer),
+        }
     }
+
+    /// The status and the reason phrase of the answer's head `head`, none
+    /// where no whole head was answered.
+    fn said(head: Option<&Response>) -> Option<(u16, &[u8])> {
+        head.map(|head| (head.status(), head.line().reason()))
+    }
+
+    /// What [`said`] reads of the head the simulator answers a request it
+    /// took with: 200 and its own reason phrase.
+    const TAKEN: Option<(u16, &[u8])> = Some((200, b"Said"));
 
     /// The IPP status of `answer`.
     fn status(answer: &[u8]) -> u16 {
@@ -1196,8 +1563,8 @@ mod tests {
         for (path, method, refused) in [("/elsewhere", "POST", 404), ("/ipp/print", "GET", 405)] {
             let (head, _) = posted(&printer, path, method, b"");
             assert_eq!(
-                (head.status(), head.line().reason()),
-                (refused, &b"Said"[..]),
+                said(head.as_ref()),
+                Some((refused, &b"Said"[..])),
                 "{method} {path}"
             );
         }
@@ -1408,5 +1775,316 @@ mod tests {
         assert!(printer.jobs()[0].ended.is_some());
         assert!(listed(&completed).contains("job-uri"));
         assert!(!listed(&[]).contains("job-uri"));
+    }
+
+    /// The job group's state of `answer`, read past its attributes: the
+    /// first `job-state` it holds.
+    fn job_state(answer: &[u8]) -> Option<i32> {
+        let at = answer
+            .windows(9)
+            .position(|window| window == b"job-state")?;
+        let value = answer.get(at + 11..at + 15)?;
+        Some(i32::from_be_bytes([value[0], value[1], value[2], value[3]]))
+    }
+
+    /// Verifies: RFC 8011 sections 4.2.4 and 4.3.1, PWG 5100.14 section
+    /// 5.2 (a job created waits, `job-incoming`, for its one document,
+    /// the last, of a format it takes, `application/octet-stream` where it
+    /// says none -- a Send-Document that says not whether its document is
+    /// the last refused as a bad request -- and is
+    /// processed once it has it; a
+    /// printer of Create-Job says how long it waits; one of Print-Job alone
+    /// lists neither and answers neither). Technique: state transition,
+    /// created -> processing, and each refusal of a document. Oracle: the
+    /// RFC's statuses and states.
+    #[test]
+    fn a_job_created_waits_for_its_one_document_and_a_printer_of_print_job_alone_has_none() {
+        let printer = Printer::start(Device::office(), Faults::default());
+        let uri = printer.uri();
+        let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body).1;
+        let described =
+            String::from_utf8_lossy(&ipp(&request(0x000B, &uri, &[], b""))).into_owned();
+        for name in [
+            "multiple-operation-time-out",
+            "abort-job",
+            "multiple-document-jobs-supported",
+        ] {
+            assert!(described.contains(name), "{name}");
+        }
+        let created = ipp(&request(
+            0x0005,
+            &uri,
+            &[(tag::NAME, "requesting-user-name", b"person")],
+            b"",
+        ));
+        assert_eq!(status(&created), 0);
+        assert_eq!(job_state(&created), Some(4));
+        assert!(String::from_utf8_lossy(&created).contains("job-incoming"));
+        assert_eq!(printer.jobs()[0].processing, None);
+        let send = |last: &[u8], format: &[u8], document: &[u8], id: i32| {
+            status(&ipp(&request(
+                0x0006,
+                &uri,
+                &[
+                    (tag::INTEGER, "job-id", &id.to_be_bytes()),
+                    (tag::BOOLEAN, "last-document", last),
+                    (tag::MIME, "document-format", format),
+                ],
+                document,
+            )))
+        };
+        assert_eq!(send(&[0], b"application/pdf", b"%PDF-1.7", 1), 0x0509);
+        let unsaid = request(
+            0x0006,
+            &uri,
+            &[(tag::INTEGER, "job-id", &1_i32.to_be_bytes())],
+            b"%PDF-1.7",
+        );
+        assert_eq!(status(&ipp(&unsaid)), 0x0400);
+        assert_eq!(send(&[1], b"text/plain", b"%PDF-1.7", 1), 0x040A);
+        assert_eq!(send(&[1], b"application/pdf", b"%PDF-1.7", 2), 0x0406);
+        assert_eq!(send(&[1], b"application/pdf", b"%PDF-1.7", 1), 0);
+        assert_eq!(printer.jobs()[0].document, b"%PDF-1.7");
+        assert_eq!(printer.jobs()[0].state, 5);
+        assert!(printer.jobs()[0].processing.is_some());
+        assert_eq!(send(&[1], b"application/pdf", b"%PDF-1.7", 1), 0x0404);
+        // A document said to be a PDF that is none: aborted.
+        assert_eq!(status(&ipp(&request(0x0005, &uri, &[], b""))), 0);
+        assert_eq!(send(&[1], b"application/pdf", b"plain", 2), 0);
+        assert_eq!(printer.jobs()[1].state, 8);
+        // A document whose format is not said is of
+        // `application/octet-stream`, which the printer does not take.
+        assert_eq!(status(&ipp(&request(0x0005, &uri, &[], b""))), 0);
+        let unformatted = request(
+            0x0006,
+            &uri,
+            &[
+                (tag::INTEGER, "job-id", &3_i32.to_be_bytes()),
+                (tag::BOOLEAN, "last-document", &[1]),
+            ],
+            b"%PDF-1.7",
+        );
+        assert_eq!(status(&ipp(&unformatted)), 0x040A);
+        let plain = Printer::start(Device::office().printing_only(), Faults::default());
+        let uri = plain.uri();
+        let ipp = |body: &[u8]| posted(&plain, "/ipp/print", "POST", body).1;
+        let described =
+            String::from_utf8_lossy(&ipp(&request(0x000B, &uri, &[], b""))).into_owned();
+        assert!(!described.contains("multiple-operation-time-out"));
+        assert_eq!(status(&ipp(&request(0x0005, &uri, &[], b""))), 0x0501);
+        assert_eq!(plain.jobs(), []);
+    }
+
+    /// Verifies: M12.122 (the simulator's lost exchanges): at each point
+    /// of a Print-Job's exchange, what the printer took and what reached
+    /// the client -- nothing before it read the request; a job aborted,
+    /// `submission-interrupted`, half its document, begun where it prints
+    /// as a document comes; the job whole and no answer, a head alone, half
+    /// a body; every job forgotten with its power; nothing heard after its
+    /// link; the job whole, cancelled by a person at the printer, and no
+    /// answer; nothing heard of a request lost as its body came.
+    /// Technique: fault injection, every point. Oracle: RFC 8011
+    /// section 5.3.8, and the bytes the client read.
+    #[test]
+    fn a_request_is_lost_at_each_point_of_its_exchange_once() {
+        let document = b"%PDF-1.7 and the rest of it";
+        for (device, at) in [
+            (Device::office(), Point::Request),
+            (Device::office(), Point::Document),
+            (Device::office().streaming(), Point::Document),
+            (Device::office(), Point::Answer),
+            (Device::office(), Point::Head),
+            (Device::office(), Point::Body),
+            (Device::office(), Point::Power),
+            (Device::office(), Point::Link),
+            (Device::office(), Point::Busy),
+            (Device::office(), Point::Operator),
+            (Device::office(), Point::Sending),
+        ] {
+            let printer = Printer::start(
+                device.clone(),
+                Faults {
+                    interrupted: vec![Interruption {
+                        operation: 0x0002,
+                        at,
+                    }],
+                    ..Faults::default()
+                },
+            );
+            let uri = printer.uri();
+            let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body);
+            let pdf = [(tag::MIME, "document-format", &b"application/pdf"[..])];
+            let (line, body) = ipp(&request(0x0002, &uri, &pdf, document));
+            let jobs = printer.jobs();
+            match at {
+                Point::Request => {
+                    assert!(line.is_none(), "{at:?}");
+                    assert_eq!(jobs, []);
+                }
+                Point::Document => {
+                    assert!(line.is_none(), "{at:?}");
+                    assert_eq!(jobs[0].state, 8);
+                    assert!(jobs[0].interrupted);
+                    assert_eq!(jobs[0].document, document[..document.len() / 2]);
+                    assert_eq!(
+                        jobs[0].processing.is_some(),
+                        device == Device::office().streaming()
+                    );
+                }
+                Point::Answer | Point::Link => {
+                    assert!(line.is_none(), "{at:?}");
+                    assert_eq!(jobs[0].document, document);
+                    assert_eq!(jobs[0].state, 5);
+                }
+                Point::Head => {
+                    assert_eq!(said(line.as_ref()), TAKEN);
+                    assert_eq!(body, b"");
+                    assert_eq!(jobs[0].state, 5);
+                }
+                Point::Busy => {
+                    assert_eq!(status(&body), 0x0507);
+                    assert_eq!(jobs, []);
+                }
+                Point::Sending => {
+                    assert!(line.is_none(), "{at:?}");
+                    assert_eq!(jobs, []);
+                    assert_eq!(printer.operations(), Vec::<u16>::new());
+                }
+                Point::Operator => {
+                    assert!(line.is_none(), "{at:?}");
+                    assert_eq!(jobs[0].document, document);
+                    assert_eq!((jobs[0].state, jobs[0].at_device), (7, true));
+                }
+                Point::Body => {
+                    assert_eq!(said(line.as_ref()), TAKEN);
+                    // Half an answer: no whole message.
+                    assert!(!body.is_empty(), "{at:?}");
+                    assert!(asked(&body).is_none(), "{body:?}");
+                    assert_eq!(jobs[0].state, 5);
+                }
+                Point::Power => {
+                    assert!(line.is_none(), "{at:?}");
+                    assert!(jobs[0].forgotten);
+                    let job = [(tag::INTEGER, "job-id", &1_i32.to_be_bytes()[..])];
+                    assert_eq!(status(&ipp(&request(0x0009, &uri, &job, b"")).1), 0x0406);
+                    let listed = ipp(&request(
+                        0x000A,
+                        &uri,
+                        &[(tag::KEYWORD, "which-jobs", b"completed")],
+                        b"",
+                    ))
+                    .1;
+                    assert!(!String::from_utf8_lossy(&listed).contains("job-uri"));
+                }
+            }
+            // Lost once: the next is answered -- but by a printer whose link
+            // is lost, which hears nothing more.
+            let (line, _) = ipp(&request(0x000B, &uri, &[], b""));
+            let answered = at != Point::Link;
+            assert_eq!(said(line.as_ref()) == TAKEN, answered, "{at:?}: {line:?}");
+            let (line, _) = ipp(&request(0x0002, &uri, &pdf, document));
+            assert_eq!(said(line.as_ref()) == TAKEN, answered, "{at:?}: {line:?}");
+        }
+    }
+
+    /// Verifies: M12.122 (the simulator's lost exchanges of a job
+    /// created): a Create-Job lost within its document -- it has none --
+    /// is lost before the printer read it; a Send-Document lost within its
+    /// document leaves its job aborted with half of it; one refused as by a
+    /// busy printer takes nothing; several lost in the order given, each
+    /// once; a job a person at the printer cancels says so; and a Print-Job
+    /// refused, lost within its document, aborts no job taken before.
+    /// Technique:
+    /// fault injection. Oracle: RFC 8011 sections 5.3.8 and 13.1.5.8, and
+    /// the jobs kept.
+    #[test]
+    fn a_created_job_s_requests_are_lost_and_refused_as_switched_on() {
+        let printer = Printer::start(
+            Device::office(),
+            Faults {
+                interrupted: vec![
+                    Interruption {
+                        operation: 0x0005,
+                        at: Point::Document,
+                    },
+                    Interruption {
+                        operation: 0x0006,
+                        at: Point::Busy,
+                    },
+                    Interruption {
+                        operation: 0x0006,
+                        at: Point::Document,
+                    },
+                    Interruption {
+                        operation: 0x0006,
+                        at: Point::Operator,
+                    },
+                    Interruption {
+                        operation: 0x0002,
+                        at: Point::Document,
+                    },
+                ],
+                ..Faults::default()
+            },
+        );
+        let uri = printer.uri();
+        let ipp = |body: &[u8]| posted(&printer, "/ipp/print", "POST", body);
+        let create = || ipp(&request(0x0005, &uri, &[], b""));
+        assert!(create().0.is_none());
+        assert_eq!(printer.jobs(), []);
+        assert_eq!(status(&create().1), 0);
+        let send_to = |id: i32| {
+            ipp(&request(
+                0x0006,
+                &uri,
+                &[
+                    (tag::INTEGER, "job-id", &id.to_be_bytes()),
+                    (tag::BOOLEAN, "last-document", &[1]),
+                    (tag::MIME, "document-format", b"application/pdf"),
+                ],
+                b"%PDF-1.7 whole",
+            ))
+        };
+        let send = || send_to(1);
+        assert_eq!(status(&send().1), 0x0507);
+        assert_eq!(printer.jobs()[0].state, 4);
+        assert!(send().0.is_none());
+        let job = &printer.jobs()[0];
+        assert_eq!((job.state, job.interrupted), (8, true));
+        assert_eq!(job.document, b"%PDF-1.");
+        assert_eq!(job.processing, None);
+        let asked = ipp(&request(
+            0x0009,
+            &uri,
+            &[(tag::INTEGER, "job-id", &1_i32.to_be_bytes())],
+            b"",
+        ))
+        .1;
+        assert!(String::from_utf8_lossy(&asked).contains("submission-interrupted"));
+        // Each lost once: the next is answered.
+        assert_eq!(status(&create().1), 0);
+        printer.cancel(2);
+        let asked = ipp(&request(
+            0x0009,
+            &uri,
+            &[(tag::INTEGER, "job-id", &2_i32.to_be_bytes())],
+            b"",
+        ))
+        .1;
+        assert!(String::from_utf8_lossy(&asked).contains("job-canceled-at-device"));
+        assert!(printer.jobs()[1].at_device);
+        // A document whose job a person at the printer cancels before the
+        // answer: taken whole, the job cancelled there, nothing answered.
+        assert_eq!(status(&create().1), 0);
+        assert!(send_to(3).0.is_none());
+        let job = &printer.jobs()[2];
+        assert_eq!((job.state, job.at_device), (7, true));
+        assert_eq!(job.document, b"%PDF-1.7 whole");
+        // A Print-Job refused makes no job: lost within its document, it
+        // aborts none of those taken before.
+        let png = [(tag::MIME, "document-format", &b"image/png"[..])];
+        assert!(ipp(&request(0x0002, &uri, &png, b"\x89PNG")).0.is_none());
+        let states: Vec<i32> = printer.jobs().iter().map(|job| job.state).collect();
+        assert_eq!(states, [8, 7, 7]);
     }
 }

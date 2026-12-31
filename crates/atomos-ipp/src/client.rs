@@ -2,7 +2,9 @@
 
 //! A printer asked over IPPS through a client of the one HTTPS client's
 //! (decision 0249): described, a job validated, printed with its document
-//! streamed, followed and cancelled.
+//! streamed -- in one request, Print-Job, or created first and its
+//! document sent after, Create-Job and Send-Document -- followed, listed
+//! and cancelled.
 //!
 //! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI,
 //! which RFC 7472 maps to `https` at port 631 where it names none; an
@@ -13,7 +15,7 @@
 //! printer past it.
 //!
 //! Each request is an HTTP POST of `application/ipp`, the message's
-//! attributes and then, for Print-Job, the document copied from the
+//! attributes and then, for Print-Job and Send-Document, the document copied from the
 //! caller as it is read, never held whole: its body goes in chunks (RFC
 //! 9112 section 7.1), which IPP asks every printer to take (RFC 8010
 //! section 4). Each request follows no redirect -- its client's policy
@@ -28,6 +30,8 @@
 //!
 //! Whether a request is made again where the printer says it is busy is
 //! its caller's to decide: the status says so ([`crate::status::Status::is_temporary`]).
+//! So is whether a request whose answer did not come may have been taken:
+//! [`Error::took_nothing`] says where it cannot have been.
 //! So is holding a ticket to what the printer supports before it is sent
 //! ([`Ticket::held_to`]), with the description the caller holds: the
 //! printer judges what it is sent all the same.
@@ -91,9 +95,14 @@ pub enum Error {
         /// The address given.
         uri: String,
     },
-    /// No answer: the printer could not be connected to, the connection
-    /// failed, or the client refused the printer's key.
+    /// Nothing sent: the printer could not be connected to, or the client
+    /// refused its key or failed in TLS's handshake, before a byte of the
+    /// request's IPP message was handed to the connection.
     #[error("the printer could not be reached")]
+    Unsent(#[source] atomos_http_agent::Failure),
+    /// No answer: the connection failed, or a step took too long, once the
+    /// request's IPP message had begun to be sent.
+    #[error("the printer's answer did not come")]
     Unreachable(#[source] atomos_http_agent::Failure),
     /// The document could not be read from the caller.
     #[error("the document could not be read")]
@@ -125,6 +134,55 @@ pub enum Error {
     /// what it must say.
     #[error("the printer's answer could not be used")]
     Unusable(#[from] Unusable),
+}
+
+impl Error {
+    /// Whether the printer certainly took nothing of the request: it was
+    /// never sent -- the address refused, the request not written, or no
+    /// byte of its IPP message handed to a connection ([`Error::Unsent`])
+    /// -- or the printer answered it with a refusal: an HTTP status other
+    /// than 200, or an IPP status of no success. Where this is false, the
+    /// printer may have taken the request and acted on it, whatever came of
+    /// its answer: it did not come, came cut short or late, or could not be
+    /// read.
+    #[must_use]
+    pub fn took_nothing(&self) -> bool {
+        match self {
+            Self::Address { .. }
+            | Self::Unencrypted { .. }
+            | Self::Unwritable(_)
+            | Self::Unsent(_)
+            | Self::Answered { .. }
+            | Self::Unusable(Unusable::Refused { .. }) => true,
+            Self::Unreachable(_)
+            | Self::Document(_)
+            | Self::Unread(_)
+            | Self::Mismatched { .. }
+            | Self::Unusable(_) => false,
+        }
+    }
+}
+
+/// Which of a person's jobs Get-Jobs lists (RFC 8011 section 4.2.6.1,
+/// `which-jobs`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    /// The jobs not over: `not-completed`.
+    NotCompleted,
+    /// The jobs over -- completed, cancelled or aborted -- that the printer
+    /// still keeps: `completed`.
+    Completed,
+}
+
+impl Which {
+    /// Its keyword.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::NotCompleted => "not-completed",
+            Self::Completed => "completed",
+        }
+    }
 }
 
 impl Printer {
@@ -223,6 +281,78 @@ impl Printer {
         Ok(job::said(&answer)?)
     }
 
+    /// `ticket`'s job created, its document to follow by
+    /// [`Printer::send_document`]: Create-Job. The job, as the printer says
+    /// it took it -- with no document, it prints nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the printer could not be reached, refused the job,
+    /// or its answer could not be used.
+    pub fn create(&self, ticket: &Ticket) -> Result<Job, Error> {
+        let mut operation = self.addressed(None, &ticket.user);
+        operation.extend(ticket.creation_attributes());
+        let answer = self.asked(
+            Operation::CreateJob,
+            operation,
+            ticket.job_attributes(),
+            None,
+        )?;
+        Ok(job::said(&answer)?)
+    }
+
+    /// The document of the job numbered `id`, which Create-Job made for
+    /// `ticket`, sent as its one document and its last: Send-Document,
+    /// `document` copied into the request as it is read. The job, as the
+    /// printer says it took it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Document`] where `document` could not be read, and
+    /// [`Error`] where the printer could not be reached, refused the
+    /// document, or its answer could not be used.
+    pub fn send_document(
+        &self,
+        id: i32,
+        ticket: &Ticket,
+        document: &mut dyn Read,
+    ) -> Result<Job, Error> {
+        let mut operation = self.addressed(Some(id), &ticket.user);
+        operation.extend(ticket.document_attributes());
+        operation.push(Attribute::new("last-document", vec![Value::Boolean(true)]));
+        let answer = self.asked(
+            Operation::SendDocument,
+            operation,
+            Vec::new(),
+            Some(document),
+        )?;
+        Ok(job::said(&answer)?)
+    }
+
+    /// The jobs of `user` the printer lists as `which` says: Get-Jobs,
+    /// with `my-jobs`, each with the attributes a job is read from.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the printer could not be reached, refused the
+    /// request, or its answer could not be used.
+    pub fn jobs(&self, user: &str, which: Which) -> Result<Vec<Job>, Error> {
+        let mut operation = self.addressed(None, user);
+        operation.extend([
+            Attribute::new("which-jobs", vec![Value::keyword(which.word())]),
+            Attribute::new("my-jobs", vec![Value::Boolean(true)]),
+            Attribute::new(
+                "requested-attributes",
+                job::REQUESTED
+                    .iter()
+                    .map(|name| Value::keyword(name))
+                    .collect(),
+            ),
+        ]);
+        let answer = self.asked(Operation::GetJobs, operation, Vec::new(), None)?;
+        Ok(job::listed(&answer)?)
+    }
+
     /// The job numbered `id`, asked for `user`: Get-Job-Attributes.
     ///
     /// # Errors
@@ -316,10 +446,13 @@ impl Printer {
         let failure = Rc::new(RefCell::new(None));
         let mut empty = std::io::empty();
         let document: &mut dyn Read = document.unwrap_or(&mut empty);
-        let mut body = head.as_slice().chain(Watched {
-            inner: document,
-            failure: Rc::clone(&failure),
-        });
+        let mut body = Pulled {
+            inner: head.as_slice().chain(Watched {
+                inner: document,
+                failure: Rc::clone(&failure),
+            }),
+            pulled: false,
+        };
         let steps = Steps {
             resolve: None,
             connect: Some(self.answer),
@@ -337,7 +470,16 @@ impl Printer {
         if let Some(error) = failure.borrow_mut().take() {
             return Err(Error::Document(error));
         }
-        let response = sent.map_err(Error::Unreachable)?;
+        // A request none of whose message was taken from it was sent to no
+        // printer: the connection, or TLS over it, failed first.
+        let pulled = body.pulled;
+        let response = sent.map_err(|failure| {
+            if pulled {
+                Error::Unreachable(failure)
+            } else {
+                Error::Unsent(failure)
+            }
+        })?;
         match response.status() {
             200 => {}
             status => return Err(Error::Answered { status }),
@@ -351,6 +493,21 @@ impl Printer {
             });
         }
         Ok(answer)
+    }
+}
+
+/// A request's body, read through, and whether anything was taken from it
+/// yet: what the connection may have carried of it.
+struct Pulled<R> {
+    inner: R,
+    pulled: bool,
+}
+
+impl<R: Read> Read for Pulled<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.inner.read(buffer)?;
+        self.pulled |= read > 0;
+        Ok(read)
     }
 }
 
@@ -418,7 +575,14 @@ fn address(uri: &str) -> Result<String, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, address, numbered};
+    use std::time::Duration;
+
+    use atomos_http_agent::{Came, Failure, Given, Late, Step, Unread};
+
+    use super::{Error, Which, address, numbered};
+    use crate::Unusable;
+    use crate::message::Malformed;
+    use crate::status::Status;
 
     #[test]
     fn an_ipps_address_is_posted_to_over_https_at_port_631_where_it_names_none() {
@@ -494,5 +658,144 @@ mod tests {
         assert_eq!(numbered(0x7FFF_FFFE), 0x7FFF_FFFF);
         assert_eq!(numbered(0x7FFF_FFFF), 1);
         assert_eq!(numbered(u32::MAX), 2);
+    }
+
+    /// The printer's host and port the failures of these tests name.
+    const AT: &str = "192.0.2.1:631";
+
+    /// Half of a four-byte answer: what came of one cut short or late.
+    const CAME: Came = Came {
+        bytes: 2,
+        of: Some(4),
+    };
+
+    /// The system's error of a connection that went.
+    fn gone() -> std::io::Error {
+        std::io::Error::other("gone")
+    }
+
+    /// The connection to [`AT`], broken.
+    fn connection() -> Failure {
+        Failure::Connection {
+            at: AT.to_owned(),
+            cause: gone(),
+        }
+    }
+
+    /// `step` of a request to [`AT`] late, with what `came` of its answer.
+    fn late(step: Step, came: Option<Came>) -> Late {
+        Late {
+            at: AT.to_owned(),
+            step,
+            given: Given::Step(Duration::ZERO),
+            came,
+        }
+    }
+
+    /// Verifies: REQ-PRINT-123 (a request is taken to have reached nothing
+    /// only where it cannot have: never sent, or refused by the printer's
+    /// own answer; every failure once its message began to be sent may
+    /// have been acted on). Technique: equivalence partitioning, every
+    /// variant of the error. Oracle: RFC 9110 and RFC 8011 -- an answer
+    /// of a status but 200, or of an IPP status of no success, is the
+    /// printer's refusal; and the client's own order: nothing of a request
+    /// is sent before the connection and its TLS are made.
+    #[test]
+    fn a_request_took_nothing_only_where_it_cannot_have_reached_the_printer() {
+        for (error, took_nothing) in [
+            (
+                Error::Address {
+                    uri: "x".to_owned(),
+                    why: None,
+                },
+                true,
+            ),
+            (
+                Error::Unencrypted {
+                    uri: "ipp://p/".to_owned(),
+                },
+                true,
+            ),
+            (Error::Unwritable(Malformed::Crowded), true),
+            (Error::Unsent(connection()), true),
+            (
+                Error::Unsent(Failure::Late(late(Step::Connect, None))),
+                true,
+            ),
+            (Error::Answered { status: 500 }, true),
+            (
+                Error::Unusable(Unusable::Refused {
+                    status: Status(0x0507),
+                }),
+                true,
+            ),
+            (Error::Unreachable(connection()), false),
+            (
+                Error::Unreachable(Failure::Late(late(Step::Answer, None))),
+                false,
+            ),
+            (Error::Document(gone()), false),
+            (
+                Error::Unread(Unread::Oversized {
+                    at: AT.to_owned(),
+                    most: 1,
+                }),
+                false,
+            ),
+            (
+                Error::Unread(Unread::CutShort {
+                    at: AT.to_owned(),
+                    came: CAME,
+                }),
+                false,
+            ),
+            (
+                Error::Unread(Unread::Late(late(Step::Body, Some(CAME)))),
+                false,
+            ),
+            (Error::Unread(Unread::Broken(connection())), false),
+            (Error::Unread(Unread::Untaken(gone())), false),
+            (
+                Error::Mismatched {
+                    asked: 1,
+                    answered: 2,
+                },
+                false,
+            ),
+            (
+                Error::Unusable(Unusable::Malformed(Malformed::Crowded)),
+                false,
+            ),
+            (
+                Error::Unusable(Unusable::Missing {
+                    attribute: "job-id",
+                }),
+                false,
+            ),
+        ] {
+            assert_eq!(
+                error.took_nothing(),
+                took_nothing,
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+        assert_eq!(
+            atomos_error::said(&Error::Unsent(Failure::Unconnected {
+                at: AT.to_owned(),
+                cause: gone(),
+            })),
+            "the printer could not be reached: no connection to 192.0.2.1:631 could be made: \
+             gone"
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Unreachable(Failure::Late(late(Step::Answer, None)))),
+            "the printer's answer did not come: 192.0.2.1:631 had not begun its answer within \
+             0 ms"
+        );
+        assert_eq!(
+            [Which::NotCompleted, Which::Completed].map(Which::word),
+            ["not-completed", "completed"]
+        );
     }
 }
