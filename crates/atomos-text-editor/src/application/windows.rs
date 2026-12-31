@@ -193,8 +193,10 @@ impl Windows {
             for file in files {
                 asked.push((is_folder(&file).await, file));
             }
+            // Nor is the last window chosen while it goes, its session
+            // written first: the files would go with it.
             let window = match (new_window, windows.current()) {
-                (false, Some(window)) => window,
+                (false, Some(window)) if !window.is_leaving() => window,
                 _ => windows.empty_window(),
             };
             for (folder, file) in &asked {

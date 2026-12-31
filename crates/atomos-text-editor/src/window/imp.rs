@@ -64,7 +64,7 @@ pub struct Window {
     /// The visible document's title.
     #[template_child]
     pub(super) title: TemplateChild<gtk::Label>,
-    /// The mark of a document read-only or reached as the administrator.
+    /// The mark of a document the person may not write.
     #[template_child]
     pub(super) indicator: TemplateChild<gtk::Image>,
     /// Where the visible document's file lies.
@@ -134,6 +134,9 @@ pub struct Window {
     /// Whether the window, the last of a kept session, had the session
     /// written as ended before it goes: it closes now.
     pub(super) written: Cell<bool>,
+    /// Whether the window, the last of a kept session, waits for the
+    /// session to be written as ended before it goes.
+    pub(super) leaving: Cell<bool>,
     /// The pointer's watch that reveals the header bar in fullscreen.
     pub(super) fullscreen_motion: OnceCell<gtk::EventControllerMotion>,
 }

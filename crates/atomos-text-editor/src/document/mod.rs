@@ -17,8 +17,7 @@
 mod imp;
 
 use std::cell::Cell;
-use std::os::unix::ffi::OsStrExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use atomos_drafts::{Confirmation, Ending, Newer};
@@ -27,12 +26,14 @@ use atomos_text_editor_model::session::{
     Language as SessionLanguage, Position as SessionPosition, Selection,
 };
 use atomos_text_editor_model::weight::{self, Weight};
-use atomos_text_editor_model::{arguments::Target, editing, title};
+use atomos_text_editor_model::{arguments::Target, editing, encoding, title};
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
-use crate::messages::{self, translated};
+use crate::consent::Consent;
+use crate::messages::{self, filled, translated};
+use crate::worker::{Examined, Kind};
 
 /// A document of this many characters or more is large, and shown in the
 /// large-file mode ([`LargeFileMode::Large`]): 10 MiB of text, counted in
@@ -125,10 +126,6 @@ pub const SLICE: usize = 256 * 1024;
 /// 5 and 10 MiB of short lines was 8 to 9 ms (measurement 0483).
 pub const SLICE_LINES: usize = 8 * 1024;
 
-/// The scheme of the location through which `GVfs` writes as the
-/// administrator.
-pub const ADMINISTRATOR: &str = "admin";
-
 /// Where a stream read into a document comes from: standard input.
 const STANDARD_INPUT: &str = "/dev/stdin";
 
@@ -137,11 +134,16 @@ const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// The attributes read of a file before it is loaded: its stamp's
 /// ([`STAMPED`]) among them.
-const QUERIED: &str = "standard::size,standard::content-type,filesystem::readonly,etag::value,\
-                       unix::device,unix::inode";
+const QUERIED: &str = "standard::size,standard::content-type,filesystem::readonly,\
+                       access::can-write,etag::value,unix::device,unix::inode";
 
 /// The attributes a file's stamp is made of ([`stamp_of`]).
 const STAMPED: &str = "etag::value,standard::size,unix::device,unix::inode";
+
+/// The attributes read of a file once it is written: its stamp for the
+/// watch, and whether the person may write it.
+const WRITTEN: &str =
+    "filesystem::readonly,access::can-write,etag::value,standard::size,unix::device,unix::inode";
 
 /// How often a write of the draft asked while another runs looks whether
 /// the other ended.
@@ -193,6 +195,22 @@ enum Origin {
     Nowhere,
 }
 
+/// How a file is read ([`encoding::Reading`], as the program reads it).
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Way {
+    /// By GtkSourceView's loader.
+    Loader,
+    /// Converted from the character set a person chose: bytes it does not
+    /// hold are the read's error.
+    Chosen(String),
+    /// Converted from the character set found for the bytes; where it
+    /// does not read them all, read as the reading named says
+    /// ([`encoding::after`]).
+    Found(&'static str, encoding::Reading),
+    /// As UTF-8, its other bytes shown as their codes.
+    Shown,
+}
+
 /// What a load found of the file it read.
 #[derive(Debug, Clone, Default)]
 pub struct Loaded {
@@ -204,10 +222,11 @@ pub struct Loaded {
 
 /// What a read moved into the document, replacing its text: the weight of
 /// the text, counted as it was moved ([`Document::moved_in`]), and where
-/// some of it was read as escapes -- bytes of no encoding, or U+0000, which
-/// GTK's buffer cannot hold -- the conversion fallback's error, which the
-/// read returns once its text is in place: every character is read, and
-/// the person told.
+/// GtkSourceView's loader read some of it as escapes -- bytes of no
+/// encoding -- the conversion fallback's error, which the read returns once
+/// its text is in place: every character is read, and the person told. A
+/// read the document converts itself shows such bytes as their codes and
+/// keeps that as its failure ([`Document::fell_back`]).
 struct Moved {
     /// The text's weight.
     weight: Weight,
@@ -222,13 +241,6 @@ impl Moved {
         self.fallback.map_or(Ok(value), Err)
     }
 }
-
-/// The escape GtkSourceView's loader writes for a byte of no encoding, and
-/// a read in an encoding a person chose ([`Document::read_converted`]) for
-/// U+0000, which GTK's buffer refuses (`gtk_text_buffer_insert` takes valid
-/// UTF-8 alone, which `g_utf8_validate` ends at U+0000): `\00`, as the
-/// loader writes the byte 0.
-const NUL_ESCAPE: &str = "\\00";
 
 impl Document {
     /// A new, empty document without a file, whose draft is written into
@@ -278,13 +290,6 @@ impl Document {
     #[must_use]
     pub fn is_draft(&self) -> bool {
         self.file().is_none()
-    }
-
-    /// Whether the document's file is reached as the administrator.
-    #[must_use]
-    pub fn is_administrator(&self) -> bool {
-        self.file()
-            .is_some_and(|file| file.has_uri_scheme(ADMINISTRATOR))
     }
 
     /// The store of unsaved work the document's draft is written to.
@@ -343,6 +348,19 @@ impl Document {
         })
     }
 
+    /// Whether the last load showed bytes as their codes, `\00` or `\89`:
+    /// GTK's text buffer holds no NUL, and a save would write the codes in
+    /// their place, so the document is read-only -- its edits stopped
+    /// ([`Self::is_locked`]) and its own file never saved over
+    /// ([`Self::save`]); a copy elsewhere is asked about first (the
+    /// coordinator's ruling on U+0000, 2026-12-29 20:1x).
+    #[must_use]
+    pub fn shows_codes(&self) -> bool {
+        self.imp().failure.borrow().as_ref().is_some_and(|failure| {
+            failure.matches(sourceview5::FileLoaderError::ConversionFallback)
+        })
+    }
+
     /// Whether a person's edits are stopped: while the document is read,
     /// whose end replaces the text, and after its read failed. An undo or a
     /// redo, which is no user action, is stopped then too
@@ -352,9 +370,12 @@ impl Document {
     }
 
     /// Whether an edit now is a person's while the document holds its edits
-    /// ([`Self::holds_edits`]): the document stops it.
+    /// ([`Self::holds_edits`]), or on a file they may not write: the
+    /// document stops it, and what they may do with a file they may not
+    /// write is said over the text (a copy saved elsewhere is theirs).
     fn is_locked(&self) -> bool {
-        self.imp().user_action.get() && self.holds_edits()
+        self.imp().user_action.get()
+            && (self.holds_edits() || self.read_only() || self.shows_codes())
     }
 
     /// When the draft the text was last read from was last changed, where
@@ -377,11 +398,54 @@ impl Document {
         self.imp().needs_draft.get()
     }
 
+    /// Whether the last read was in an encoding the person chose, not one
+    /// found.
+    #[must_use]
+    pub fn charset_chosen(&self) -> bool {
+        self.imp().charset_chosen.get()
+    }
+
     /// The encoding the document is saved in.
     #[must_use]
     pub fn encoding(&self) -> sourceview5::Encoding {
         sourceview5::Encoding::from_charset(&self.charset())
             .unwrap_or_else(sourceview5::Encoding::utf8)
+    }
+
+    /// Whether the document's character set is the one its file was last
+    /// written in, rather than the one it was read in.
+    #[must_use]
+    pub fn charset_written(&self) -> bool {
+        self.imp().charset_written.get()
+    }
+
+    /// Sets the character set as a read or a write of the file found it,
+    /// told -- the properties word it as read or saved -- even where it
+    /// stays the same.
+    fn found_charset(&self, charset: &str, written: bool) {
+        self.imp().charset_written.set(written);
+        if self.charset() == charset {
+            self.notify_charset();
+        } else {
+            self.set_charset(charset.to_owned());
+        }
+    }
+
+    /// How many characters of the text, as it would be saved, the
+    /// encoding it is saved in ([`Self::encoding`]) cannot hold, as the
+    /// model's tables of iconv -- which GtkSourceView's saver writes
+    /// through -- judge them ([`encoding::unencodable_in`]): none for an
+    /// encoding that holds every character, and none for one the model
+    /// does not judge -- the sets of many bytes a character, TCVN 5712,
+    /// Windows-1258, and one GtkSourceView knows but does not offer --,
+    /// whose save fails, the text kept, where iconv cannot write a
+    /// character (M22.706's report).
+    #[must_use]
+    pub fn unencodable(&self) -> usize {
+        encoding::find(&self.encoding().charset())
+            .filter(|offered| !offered.holds_every_character())
+            .and_then(|offered| encoding::unencodable_in(&self.saved_text(), &offered))
+            .unwrap_or(0)
     }
 
     /// The position of the cursor, counted from one.
@@ -676,28 +740,6 @@ impl Document {
         })
     }
 
-    /// Reads the document again as [`Self::load`] does, its file reached as
-    /// the administrator: a local file a person may not read. A file
-    /// elsewhere, or none, is not read.
-    ///
-    /// # Errors
-    ///
-    /// The error of reading, which the document also keeps (see
-    /// [`Self::failure`]).
-    pub async fn load_as_administrator(&self) -> Result<Loaded, glib::Error> {
-        self.idle()?;
-        let Some(path) = self
-            .file()
-            .filter(|file| file.has_uri_scheme("file"))
-            .and_then(|file| file.path())
-        else {
-            return Ok(Loaded::default());
-        };
-        // Set only once no other read or save runs, which it would redirect.
-        self.imp().source.set_location(Some(&administrator(&path)));
-        self.load(None).await
-    }
-
     /// Waits until no read or save runs (see `idle`): what a person
     /// asked of a busy document is done once it is, rather than refused. A
     /// read or save begun without an await after this one ends is not
@@ -756,13 +798,17 @@ impl Document {
     ///
     /// The error of reading, which the document also keeps (see
     /// [`Self::failure`]).
-    pub async fn load(&self, syntax: Option<&SessionLanguage>) -> Result<Loaded, glib::Error> {
-        self.load_in(syntax, None).await
+    pub async fn load(
+        &self,
+        consent: Consent,
+        syntax: Option<&SessionLanguage>,
+    ) -> Result<Loaded, glib::Error> {
+        self.load_in(consent, syntax, None).await
     }
 
     /// Reads the document: from its draft where one exists, else from its
     /// file, in `charset` where a person chose one, else in the encoding
-    /// GtkSourceView detects; else leaves it as it is -- empty, or with
+    /// its bytes are found in (`read_file`); else leaves it as it is -- empty, or with
     /// what a person typed while it was read, which is then modified and
     /// due its draft. So is the part an earlier read in part took in, where
     /// this one finds its draft and its file gone -- Retry, say: held
@@ -780,10 +826,14 @@ impl Document {
     /// [`Self::failure`]).
     pub async fn load_in(
         &self,
+        consent: Consent,
         syntax: Option<&SessionLanguage>,
         charset: Option<&str>,
     ) -> Result<Loaded, glib::Error> {
+        // A busy document refuses any read, before the consent is looked
+        // at: a read runs.
         self.idle()?;
+        consent.spend(self)?;
         // The text an earlier read that failed left, which this read may
         // find nothing to replace.
         let part = self.read_failed() && self.char_count() > 0;
@@ -791,7 +841,6 @@ impl Document {
         self.set_loading(true);
         self.clear_failure();
         self.clear_refusal();
-        self.set_suggest_admin(false);
         let read = self.read(syntax, charset).await;
         // Text a read of nothing leaves, held nowhere else, is due its
         // draft, as standard input's is.
@@ -822,13 +871,22 @@ impl Document {
     }
 
     /// Reads the document again from its file, in `charset` where given,
-    /// else in the encoding GtkSourceView detects; its draft is set aside.
+    /// else in the encoding found as [`Self::load`] finds it; its changes
+    /// and its draft are set aside, which only a [`Consent`] allows: the
+    /// person's answer, or a text that has nothing to lose -- given for
+    /// this document, and still so.
     ///
     /// # Errors
     ///
-    /// The error of reading.
-    pub async fn reload(&self, charset: Option<&str>) -> Result<Loaded, glib::Error> {
+    /// The error of reading, or one that says the consent does not allow
+    /// it, the text left as it is.
+    pub async fn reload(
+        &self,
+        consent: Consent,
+        charset: Option<&str>,
+    ) -> Result<Loaded, glib::Error> {
         self.idle()?;
+        consent.spend(self)?;
         let Some(file) = self.file() else {
             return Ok(Loaded::default());
         };
@@ -937,6 +995,13 @@ impl Document {
         file: &gio::File,
         charset: Option<&str>,
     ) -> Result<(Loaded, Moved), glib::Error> {
+        // The administrator's address is refused before GVfs is asked
+        // anything, which would ask for the administrator's password: the
+        // editor edits a person's files, the system's come from its
+        // configuration (the coordinator's ruling of 2026-12-28).
+        if file.has_uri_scheme(ADMINISTRATOR) {
+            return Err(refused(Refusal::Administrator));
+        }
         let info = asked(file, QUERIED).await?;
         // Refused before a byte is read: its size is all that is known of
         // what reading and holding it would cost (measurement 0202).
@@ -946,15 +1011,36 @@ impl Document {
         if let Some(error) = refusal(size) {
             return Err(error);
         }
-        let moved = if let Some(charset) = charset {
-            self.read_converted(file, charset).await?
-        } else {
-            let scratch = self.scratch();
-            let loader = sourceview5::FileLoader::new(&scratch, &self.imp().source);
-            let moved = self.loaded_by(&loader, &scratch).await?;
-            self.set_newline_type(loader.newline_type());
-            self.set_charset(loader.encoding().charset().to_string());
-            moved
+        let content_type = info
+            .as_ref()
+            .and_then(gio::FileInfo::content_type)
+            .map(|kind| kind.to_string());
+        // A file is examined, and refused where it is no regular file or
+        // not text, whatever encoding is chosen for it. One of no local
+        // path, one a GVfs backend reaches, is GtkSourceView's to read,
+        // unexamined (M22.706's report).
+        let found = match file.path() {
+            Some(path) => examined(path, content_type.as_deref(), charset).await?,
+            None => Way::Loader,
+        };
+        self.imp().charset_chosen.set(charset.is_some());
+        let way = charset.map_or(found, |charset| Way::Chosen(charset.to_owned()));
+        let moved = match way {
+            Way::Loader => {
+                let scratch = self.scratch();
+                let loader = sourceview5::FileLoader::new(&scratch, &self.imp().source);
+                self.set_last_resort(false);
+                let moved = self.loaded_by(&loader, &scratch).await?;
+                self.set_newline_type(loader.newline_type());
+                self.found_charset(loader.encoding().charset().as_str(), false);
+                moved
+            }
+            Way::Chosen(charset) => self.read_converted(file, &charset, None).await?,
+            Way::Found(charset, then) => self.read_converted(file, charset, Some(then)).await?,
+            Way::Shown => Moved {
+                weight: self.read_shown(&file.load_contents_future().await?.0).await,
+                fallback: None,
+            },
         };
         // A read whole or with escapes for the bytes of no encoding (its
         // error carried in `Moved` and returned by the caller) holds the
@@ -963,49 +1049,105 @@ impl Document {
         self.set_externally_modified(false);
         let found = info.as_ref().map_or_else(Loaded::default, |info| Loaded {
             size: u64::try_from(info.size()).unwrap_or(0),
-            content_type: info.content_type().map(|kind| kind.to_string()),
+            content_type,
         });
-        let read_only = info
-            .as_ref()
-            .is_some_and(|info| info.boolean("filesystem::readonly"));
-        self.set_read_only(read_only);
+        self.set_read_only(info.as_ref().is_some_and(unwritable));
         self.watch(info.as_ref().and_then(stamp_of));
         Ok((found, moved))
     }
 
     /// Reads `file`'s bytes and converts them from `charset`: the text of
-    /// [`Self::read_file`] in an encoding a person chose, which
-    /// GtkSourceView's loader cannot be told in its Rust binding. The bytes
-    /// are read and converted on GIO's threads, their steps dispatched at
-    /// [`READ_PRIORITY`], and the text moved into the document as a
-    /// loader's is ([`Self::moved_in`]). U+0000, which GTK's buffer refuses,
-    /// is read as the loader reads the byte 0, an escape ([`NUL_ESCAPE`]),
-    /// and the read says so as the loader does, by the conversion
-    /// fallback's error: no character is lost without a word.
-    async fn read_converted(&self, file: &gio::File, charset: &str) -> Result<Moved, glib::Error> {
-        let priority = glib::Priority::from(READ_PRIORITY);
-        let converter = gio::CharsetConverter::new("UTF-8", charset)?;
-        let read = file.read_future(priority).await?;
-        let decoded = gio::ConverterInputStream::new(&read, &converter);
-        let text = gio::MemoryOutputStream::new_resizable();
-        text.splice_future(
-            &decoded,
-            gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gio::OutputStreamSpliceFlags::CLOSE_TARGET,
-            priority,
-        )
-        .await?;
-        let text = text.steal_as_bytes();
-        // GLib's conversion into UTF-8 writes UTF-8 alone: read without a
-        // second check, which could not fail.
-        let text = String::from_utf8_lossy(&text);
-        let escaped = text.contains('\0').then(|| text.replace('\0', NUL_ESCAPE));
-        let fallback = escaped.is_some().then(|| {
-            glib::Error::new(
-                sourceview5::FileLoaderError::ConversionFallback,
-                "the text holds the character U+0000, read as an escape",
-            )
-        });
-        let text = escaped.as_deref().unwrap_or(text.as_ref());
+    /// [`Self::read_file`] in an encoding a person chose or the legacy set
+    /// the bytes were found in, which GtkSourceView's loader cannot be told
+    /// in its Rust binding (its candidates are not bound). The bytes are
+    /// converted on GIO's threads, their steps dispatched at
+    /// [`READ_PRIORITY`] ([`converted`]), and the text moved into the
+    /// document as a loader's is ([`Self::moved_in`]). Where the encoding
+    /// was found, not chosen, and does not read every byte, or the file ends
+    /// inside a character, the file is read as `then` says
+    /// ([`encoding::after`]): in ISO 8859-1, which reads every byte and
+    /// writes it back as it was, said as the last resort
+    /// (`Document::last_resort`); or with its bytes shown as their codes
+    /// ([`Self::read_shown`]). A set chosen that cannot read the file is
+    /// the read's error, which a read again does not mend ([`retriable`]),
+    /// and leaves the text as it was. A NUL the encoding writes is shown as
+    /// its code, as the loader shows it ([`encoding::nul_escaped`]). What it
+    /// moved in.
+    async fn read_converted(
+        &self,
+        file: &gio::File,
+        charset: &str,
+        then: Option<encoding::Reading>,
+    ) -> Result<Moved, glib::Error> {
+        let (bytes, _) = file.load_bytes_future().await?;
+        let weight = match (converted(&bytes, charset).await, then) {
+            // GLib's conversion into UTF-8 writes UTF-8 alone: read without
+            // a second check, which could not fail.
+            (Ok(text), _) => {
+                self.set_last_resort(false);
+                self.set_converted(&String::from_utf8_lossy(&text), charset)
+                    .await
+            }
+            (Err(_), Some(encoding::Reading::Converted(last))) => {
+                self.set_last_resort(true);
+                self.set_converted(&encoding::latin1(&bytes), last.charset)
+                    .await
+            }
+            (Err(_), Some(_)) => self.read_shown(&bytes).await,
+            (Err(error), None) => return Err(error),
+        };
+        Ok(Moved {
+            weight,
+            fallback: None,
+        })
+    }
+
+    /// Moves `text`, converted from `charset`, into the document, a NUL in
+    /// it shown as its code; its weight.
+    async fn set_converted(&self, text: &str, charset: &str) -> Weight {
+        let shown = encoding::nul_escaped(text);
+        let weight = self.set_read_text(shown.as_deref().unwrap_or(text)).await;
+        self.found_charset(charset, false);
+        if shown.is_some() {
+            self.fell_back();
+        }
+        weight
+    }
+
+    /// Sets whether the file was read in the last resort, ISO 8859-1.
+    fn set_last_resort(&self, last: bool) {
+        if self.imp().last_resort.replace(last) != last {
+            self.notify_last_resort();
+        }
+    }
+
+    /// Moves `bytes` into the document as UTF-8, each byte that is no UTF-8
+    /// and each NUL shown as its code ([`encoding::escaped`]): what no
+    /// encoding tried reads; its weight.
+    async fn read_shown(&self, bytes: &[u8]) -> Weight {
+        self.set_last_resort(false);
+        let weight = self.set_read_text(&encoding::escaped(bytes)).await;
+        self.found_charset(encoding::UTF_8.charset, false);
+        self.fell_back();
+        weight
+    }
+
+    /// Keeps a conversion fallback as the read's failure, which the page
+    /// says, naming the encoding and what saving does with the codes, and
+    /// which keeps the document from being saved by itself
+    /// ([`crate::page::autosave`]).
+    fn fell_back(&self) {
+        self.imp().failure.replace(Some(glib::Error::new(
+            sourceview5::FileLoaderError::ConversionFallback,
+            "bytes that could not be shown as characters are shown as their codes",
+        )));
+        self.notify_had_error();
+    }
+
+    /// Moves `text`, read whole, into the document ([`Self::moved_in`]),
+    /// its line ends found by its first and the last one implicit where the
+    /// buffer keeps it so; its weight, counted as it was moved.
+    async fn set_read_text(&self, text: &str) -> Weight {
         let newline = newline_of(text);
         let mut rest = if self.enables_implicit_trailing_newline() {
             text.strip_suffix(newline.text()).unwrap_or(text)
@@ -1020,8 +1162,7 @@ impl Document {
             })
             .await;
         self.set_newline_type(newline);
-        self.set_charset(charset.to_owned());
-        Ok(Moved { weight, fallback })
+        weight
     }
 
     /// Reads `text`, the document's draft, through a `GtkSourceFile` of its
@@ -1043,7 +1184,13 @@ impl Document {
             .location(&place)
             .build();
         let moved = self.loaded_by(&loader, &scratch).await?;
+        self.set_last_resort(false);
         self.set_newline_type(loader.newline_type());
+        // Taken once the draft is read: a retry of a failed read reads the
+        // same draft, which shows the codes still.
+        if self.imp().codes_listed.take() {
+            self.fell_back();
+        }
         if let Some(file) = self.file() {
             // The file as the person last read or saved it -- the stamp the
             // session listed with the draft (`Self::restored`) -- beside the
@@ -1063,7 +1210,7 @@ impl Document {
                 .await
                 .ok();
             if let Some(info) = &info {
-                self.set_read_only(info.boolean("filesystem::readonly"));
+                self.set_read_only(unwritable(info));
             }
             let changed = info.as_ref().and_then(stamp_of) != kept;
             self.watch(kept);
@@ -1180,9 +1327,13 @@ impl Document {
 
     /// Saves the document to its file, or to `target` where given (and the
     /// document's file becomes `target` once it is saved there, not before,
-    /// #31). Where writing is denied on a local file, it is written again as
-    /// the administrator (upstream). A document whose read failed (see
-    /// [`Self::read_failed`]) is not written over its own file (#862).
+    /// #31). A document whose read failed (see [`Self::read_failed`]) is
+    /// not written over its own file (#862), and a text is not written in
+    /// an encoding that cannot hold every character of it
+    /// ([`Self::unencodable`]): its page asks first. Where writing is
+    /// denied, the save fails with that: nothing is written as the
+    /// administrator (upstream retried unasked through `GVfs`'s `admin`
+    /// backend; R23.8, system changes come from the configuration).
     /// Text changed while the file is written leaves the document modified
     /// and its draft due (upstream lost it, the saver marking the text
     /// unchanged at its end). Where the page's settings say so (see
@@ -1203,7 +1354,8 @@ impl Document {
     /// [`sourceview5::FileSaverError::ExternallyModified`] where `target` is
     /// not given and another program changed the file; where `target` is
     /// not given, the error of asking the file whether it changed (but that
-    /// it is gone, or that its file system cannot be asked, see `asked`).
+    /// it is gone, or that its file system cannot be asked, see `asked`); an
+    /// invalid data error where its encoding cannot hold every character.
     pub async fn save(&self, target: Option<&gio::File>) -> Result<(), glib::Error> {
         self.saved_as(target, Saving::ByHand).await
     }
@@ -1212,9 +1364,8 @@ impl Document {
     /// made by itself while the person may be typing: where the settings
     /// trim, every line is trimmed but those the cursor and the selection
     /// occupy, as one step to undo that moves no cursor; the byte order mark
-    /// is written as it stands; a file the person may not write is not
-    /// written again as the administrator, which would ask for a password
-    /// unasked; and a file another program changed since it was read or
+    /// is written as it stands; and a file another program changed since
+    /// it was read or
     /// written is not written over, as by a save to its file by hand, nor
     /// one that cannot be asked (gone, or out of reach), which a save by
     /// hand writes anew: the document is marked externally modified, for
@@ -1276,7 +1427,25 @@ impl Document {
                 &translated(messages::OPEN_FAILED),
             ));
         }
+        // A text showing bytes as their codes is never written over its own
+        // file, which would lose the bytes (`Self::shows_codes`).
+        if self.shows_codes() && self.file().is_some_and(|file| file.equal(&target)) {
+            return Err(glib::Error::new(
+                gio::IOErrorEnum::ReadOnly,
+                &filled(
+                    messages::BYTES_SHOWN,
+                    &[&crate::encoding_dialog::name_of(&self.charset())],
+                ),
+            ));
+        }
         self.idle()?;
+        let unencodable = self.unencodable();
+        if unencodable > 0 {
+            return Err(glib::Error::new(
+                gio::IOErrorEnum::InvalidData,
+                &unencodable_said(unencodable, &self.charset()),
+            ));
+        }
         self.emit_by_name::<()>("save", &[]);
         self.mark_busy();
         // Saved elsewhere after its read failed, the text written is the
@@ -1341,16 +1510,7 @@ impl Document {
         } else if let Err(error) = elsewhere {
             Err(error)
         } else {
-            let local = target.path().filter(|_| target.has_uri_scheme("file"));
-            match (self.write_to(&target).await, local) {
-                (Err(error), Some(path))
-                    if error.matches(gio::IOErrorEnum::PermissionDenied)
-                        && saving == Saving::ByHand =>
-                {
-                    self.write_to(&administrator(&path)).await
-                }
-                (written, _) => written,
-            }
+            self.write_to(&target).await
         };
         if let Ok(file) = &written {
             self.set_was_restored(false);
@@ -1366,7 +1526,15 @@ impl Document {
                 // the file: it stays modified, and its draft due.
                 self.set_modified(true);
             }
-            self.watch(stamp(file).await);
+            self.found_charset(&self.charset(), true);
+            if self.shows_codes() {
+                // The codes are the file's text now, written by the
+                // person's save: nothing is shown as codes any more.
+                self.clear_failure();
+            }
+            let info = asked(file, WRITTEN).await.ok().flatten();
+            self.set_read_only(info.as_ref().is_some_and(unwritable));
+            self.watch(info.as_ref().and_then(stamp_of));
         }
         self.unmark_busy();
         written.map(|_| ())
@@ -1418,8 +1586,11 @@ impl Document {
         // person's word. The saver's own check is not asked: it compares a
         // modification time only its loader keeps, so it would refuse a
         // changed file the loader read and pass one read in an encoding a
-        // person chose (`read_converted`). Characters the encoding cannot
-        // hold are written as escapes rather than lost (as upstream).
+        // person chose (`read_converted`). The codes a read shows for bytes it could not
+        // read (`Self::read_shown`, and GtkSourceView's own fallback) are
+        // written as the text shows them, which the page's bar says (as
+        // upstream). A character the encoding cannot hold never reaches the
+        // saver (`Self::saved_as`).
         saver.set_flags(
             sourceview5::FileSaverFlags::IGNORE_MODIFICATION_TIME
                 | sourceview5::FileSaverFlags::IGNORE_INVALID_CHARS,
@@ -1614,13 +1785,9 @@ impl Document {
         self.notify_busy_progress();
     }
 
-    /// Keeps `error` as the last load's, and offers to open the file as the
-    /// administrator where reading it was denied.
+    /// Keeps `error` as the last load's.
     fn track(&self, error: &glib::Error) {
         self.imp().failure.replace(Some(error.clone()));
-        self.set_suggest_admin(
-            error.matches(gio::IOErrorEnum::PermissionDenied) && !self.is_administrator(),
-        );
         self.notify_had_error();
     }
 
@@ -1668,6 +1835,14 @@ impl Document {
         self.set_remnant(true);
     }
 
+    /// Marks the document, not read yet, as showing bytes as their codes
+    /// in its draft (the session's list says so), which its read from the
+    /// draft says again: the bar, autosave held, and the question before a
+    /// save.
+    pub(crate) fn mark_codes(&self) {
+        self.imp().codes_listed.set(true);
+    }
+
     /// Sets whether the text is a remnant, told where it changes.
     fn set_remnant(&self, remnant: bool) {
         if self.imp().remnant.replace(remnant) != remnant {
@@ -1702,14 +1877,7 @@ impl Document {
         }
     }
 
-    /// Sets whether opening the file as the administrator is offered.
-    fn set_suggest_admin(&self, suggest: bool) {
-        if self.imp().suggest_admin.replace(suggest) != suggest {
-            self.notify_suggest_admin();
-        }
-    }
-
-    /// Sets whether the file's file system is read-only.
+    /// Sets whether the person may not write the file.
     fn set_read_only(&self, read_only: bool) {
         if self.imp().read_only.replace(read_only) != read_only {
             self.notify_read_only();
@@ -1906,6 +2074,31 @@ fn slice_end(text: &str) -> usize {
     }
 }
 
+/// `bytes` converted from `charset` into UTF-8 by GIO's converter, on
+/// GIO's threads, the steps of their copy dispatched at [`READ_PRIORITY`]
+/// ([`Document::read_converted`]).
+///
+/// # Errors
+///
+/// GIO's: the set not known; a byte that is no character of it, invalid
+/// data; the bytes ending inside a character, partial input -- each a
+/// conversion, unlike `glib::convert`, which leaves such a tail out
+/// without a word where its count of bytes read is asked.
+async fn converted(bytes: &glib::Bytes, charset: &str) -> Result<glib::Bytes, glib::Error> {
+    let priority = glib::Priority::from(READ_PRIORITY);
+    let converter = gio::CharsetConverter::new("UTF-8", charset)?;
+    let read = gio::MemoryInputStream::from_bytes(bytes);
+    let decoded = gio::ConverterInputStream::new(&read, &converter);
+    let text = gio::MemoryOutputStream::new_resizable();
+    text.splice_future(
+        &decoded,
+        gio::OutputStreamSpliceFlags::CLOSE_SOURCE | gio::OutputStreamSpliceFlags::CLOSE_TARGET,
+        priority,
+    )
+    .await?;
+    Ok(text.steal_as_bytes())
+}
+
 /// The line end `text` ends its first line with, else the line feed.
 fn newline_of(text: &str) -> sourceview5::NewlineType {
     match text.find(['\r', '\n']) {
@@ -1913,6 +2106,17 @@ fn newline_of(text: &str) -> sourceview5::NewlineType {
         Some(at) if text[at..].starts_with('\r') => sourceview5::NewlineType::Cr,
         _ => sourceview5::NewlineType::Lf,
     }
+}
+
+/// What a save refused for the characters its encoding cannot hold says:
+/// how many, and the encoding by its registered name.
+fn unencodable_said(count: usize, charset: &str) -> String {
+    let name = encoding::find(charset).map_or(charset, |offered| offered.registered);
+    messages::counted(
+        messages::UNENCODABLE,
+        u64::try_from(count).unwrap_or(u64::MAX),
+        &[&count.to_string(), name],
+    )
 }
 
 /// Whether `character` parts the words of a title: white space, or a
@@ -2090,15 +2294,154 @@ impl Drop for Watch<'_> {
     }
 }
 
-/// The local file at `path` -- a `file` location's -- as the administrator
-/// reaches it: its path after `admin://`, escaped as its `file` URI's path
-/// is, by the one encoder of one (`atomos_uri::file`, decision 0366) --
-/// what upstream makes of the URI's text after `file://`.
-fn administrator(path: &Path) -> gio::File {
-    gio::File::for_uri(&format!(
-        "{ADMINISTRATOR}://{}",
-        atomos_uri::percent::write(path.as_os_str().as_bytes(), atomos_uri::file::PATH)
-    ))
+/// Whether `info`, a file's, says the person may not write it: its file
+/// system is read-only, or the file is not writable for them. A file
+/// system that tells neither is taken to allow it, the write's own error
+/// saying otherwise.
+fn unwritable(info: &gio::FileInfo) -> bool {
+    info.boolean("filesystem::readonly")
+        || (info.has_attribute(gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE)
+            && !info.boolean(gio::FILE_ATTRIBUTE_ACCESS_CAN_WRITE))
+}
+
+/// The locale the person's text is written in, as POSIX names the one of
+/// a character's type: `LC_ALL`, else `LC_CTYPE`, else `LANG`, the first
+/// set and not empty.
+fn locale() -> String {
+    ["LC_ALL", "LC_CTYPE", "LANG"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .find(|value| !value.is_empty())
+        .map_or_default(|value| value.to_string_lossy().into_owned())
+}
+
+/// How the file at `path` is read, decided by a look at it on GIO's pool
+/// before it is read ([`crate::worker::examine`]): a file that is no
+/// regular file, or not text, is refused; `content_type` names a file that
+/// is not text in its refusal.
+///
+/// # Errors
+///
+/// A refusal ([`refused`]), or the error of the look.
+async fn examined(
+    path: PathBuf,
+    content_type: Option<&str>,
+    chosen: Option<&str>,
+) -> Result<Way, glib::Error> {
+    let shown = path.display().to_string();
+    let looked = gio::spawn_blocking(move || crate::worker::examine(&path)).await;
+    let (head, utf8) =
+        match crate::worker::joined(looked).map_err(|error| io_error(&shown, &error))? {
+            Examined::Other(kind) => return Err(refused(Refusal::Kind(kind))),
+            Examined::Regular { head, utf8 } => (head, utf8),
+        };
+    let legacy = encoding::legacy(&locale());
+    // UTF-16 or UTF-32 without its mark holds a NUL for every letter of
+    // ASCII: chosen by the person, it is their reading of the bytes.
+    let unicode_chosen = chosen
+        .and_then(encoding::find)
+        .is_some_and(|chosen| chosen.region == encoding::Region::Unicode);
+    let sniffed = encoding::sniff(&head);
+    // GtkSourceView's loader unpacks gzip, and shows what it unpacks: a
+    // gzip of plain text is read, an archive packed so -- a `.tar.gz`, of
+    // its own type, a subclass of gzip -- is not text (the coordinator's
+    // ruling of 2026-12-28 on the review's finding 5).
+    let archive = sniffed == encoding::Sniffed::Compressed
+        && !content_type.is_some_and(|kind| gio::content_type_equals(kind, GZIP));
+    match encoding::reading(sniffed, utf8, legacy) {
+        None if unicode_chosen => Ok(Way::Loader),
+        None => Err(refused(Refusal::NotText(content_type))),
+        Some(_) if archive => Err(refused(Refusal::NotText(content_type))),
+        Some(encoding::Reading::Loader) => Ok(Way::Loader),
+        Some(encoding::Reading::Converted(found)) => {
+            Ok(Way::Found(found.charset, encoding::after(sniffed)))
+        }
+        Some(encoding::Reading::Shown) => Ok(Way::Shown),
+    }
+}
+
+/// The scheme of `GVfs`'s administrator's addresses, which the editor
+/// refuses.
+const ADMINISTRATOR: &str = "admin";
+
+/// The content type of a gzip file, GIO's name of what the loader unpacks.
+const GZIP: &str = "application/gzip";
+
+/// Why a file is not read.
+#[derive(Debug, Clone, Copy)]
+pub enum Refusal<'a> {
+    /// It is no regular file but this.
+    Kind(Kind),
+    /// Its bytes are not text; the content type its file system tells.
+    NotText(Option<&'a str>),
+    /// It is named by the administrator's address, `admin://`.
+    Administrator,
+}
+
+/// The error a file is refused with before it is read, said as the person
+/// reads it: a folder, a pipe, a socket or a device named as such, which
+/// reading would wait on for good or read no file of; bytes that are not
+/// text named by their type, which reading would show as codes, a line of
+/// them each. Neither is retried: reading again finds the same
+/// ([`retriable`]).
+#[must_use]
+pub fn refused(refusal: Refusal<'_>) -> glib::Error {
+    match refusal {
+        Refusal::Kind(kind) => glib::Error::new(
+            gio::IOErrorEnum::NotRegularFile,
+            &translated(match kind {
+                Kind::Folder => messages::NOT_A_FILE_FOLDER,
+                Kind::Pipe => messages::NOT_A_FILE_PIPE,
+                Kind::Socket => messages::NOT_A_FILE_SOCKET,
+                Kind::Device => messages::NOT_A_FILE_DEVICE,
+            }),
+        ),
+        Refusal::NotText(content_type) => glib::Error::new(
+            gio::IOErrorEnum::InvalidData,
+            &filled(
+                messages::NOT_TEXT,
+                &[&content_type.map_or_else(
+                    || translated(messages::UNKNOWN_TYPE),
+                    |kind| gio::content_type_get_description(kind).to_string(),
+                )],
+            ),
+        ),
+        Refusal::Administrator => glib::Error::new(
+            gio::IOErrorEnum::NotSupported,
+            &translated(messages::NOT_AS_ADMINISTRATOR),
+        ),
+    }
+}
+
+/// Whether reading a file again may succeed where it failed with `error`:
+/// not where it is too large, no regular file, not text, an address of the
+/// administrator's, not in the encoding chosen for it, nor where its bytes
+/// were read and shown: a read again finds the same bytes.
+#[must_use]
+pub fn retriable(error: &glib::Error) -> bool {
+    !(error.matches(sourceview5::FileLoaderError::TooBig)
+        || error.matches(gio::IOErrorEnum::PartialInput)
+        || error.matches(sourceview5::FileLoaderError::ConversionFallback)
+        || error.matches(gio::IOErrorEnum::NotRegularFile)
+        || error.matches(gio::IOErrorEnum::IsDirectory)
+        || error.matches(gio::IOErrorEnum::InvalidData)
+        || error.matches(gio::IOErrorEnum::NotSupported))
+}
+
+/// `error`, of a look at the file at `path` through the standard library,
+/// as the GIO error a read of it gives: a file not found as one, for the
+/// read takes it as a new file; one denied as one; the rest as failed;
+/// each said with the file's path, as GIO says it.
+fn io_error(path: &str, error: &std::io::Error) -> glib::Error {
+    let kind = match error.kind() {
+        std::io::ErrorKind::NotFound => gio::IOErrorEnum::NotFound,
+        std::io::ErrorKind::PermissionDenied => gio::IOErrorEnum::PermissionDenied,
+        _ => gio::IOErrorEnum::Failed,
+    };
+    glib::Error::new(
+        kind,
+        &messages::filled(messages::NOT_READ, &[path, &atomos_error::said(error)]),
+    )
 }
 
 /// Makes `directory` and its parents where missing, on GIO's pool, the new
@@ -2255,6 +2598,39 @@ mod tests {
                 "{gone:?}"
             );
             assert_eq!(context.block_on(super::super::stamp(&file)), None);
+        }
+    }
+
+    mod refusals {
+        use super::super::{Refusal, io_error, refused};
+
+        /// Bytes that are not text of a file no type is known for are said so
+        /// in the port's words.
+        #[test]
+        fn a_file_of_no_known_type_is_refused_as_of_an_unknown_type() {
+            let error = refused(Refusal::NotText(None));
+            assert!(error.matches(gio::IOErrorEnum::InvalidData));
+            assert_eq!(error.message(), "This file is not text (unknown type)");
+        }
+
+        /// A look at a file that fails is the GIO error a read gives: a file
+        /// gone as not found, which a read takes as new; any other failure as
+        /// failed; each with the file's path and the system's words.
+        #[test]
+        fn a_look_that_fails_is_the_error_a_read_gives() {
+            let gone = io_error(
+                "/gone.txt",
+                &std::io::Error::from(std::io::ErrorKind::NotFound),
+            );
+            assert!(gone.matches(gio::IOErrorEnum::NotFound));
+            assert!(
+                gone.message()
+                    .starts_with("\u{201c}/gone.txt\u{201d} could not be read: "),
+                "{}",
+                gone.message()
+            );
+            let looped = io_error("/loop.txt", &std::io::Error::from_raw_os_error(40));
+            assert!(looped.matches(gio::IOErrorEnum::Failed));
         }
     }
 }
