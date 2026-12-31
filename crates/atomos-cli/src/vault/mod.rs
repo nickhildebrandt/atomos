@@ -26,6 +26,8 @@
 //! names its file before its first step or is refused (CLI-026, CLI-030;
 //! `atomos_tui::Secret`).
 
+pub(crate) mod begun;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

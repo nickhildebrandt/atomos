@@ -70,7 +70,7 @@ pub(crate) fn for_the_stick(
     let administrator = signer(project, key)?;
     // The admission register before every version signed for a machine,
     // pushed or carried (decision 0379 item 15).
-    crate::register::pushable(project.file(), name, output)
+    crate::register::pushable(project.file(), (name, key), output)
         .with_context(|| format!("no version is signed for the stick of {name}"))?;
     let store = Store::at(keys.join(store::DIRECTORY), store::LOCK_WAIT)?;
     // No stick takes a machine back: a version newer than this one kept --
@@ -151,7 +151,7 @@ mod tests {
     use atomos_update::manifest::VALID_DAYS;
     use atomos_vault::administrator::Day;
 
-    use super::super::tests::{Change, Project, approved_in, registered};
+    use super::super::tests::{Change, Project, Vaulting, approved_in, registered, vault_as};
 
     /// Verifies: REQ-UPDATE-160. Technique: scenario. Oracle: reference.
     #[test]
@@ -402,7 +402,10 @@ mod tests {
             "{}",
             status.status()
         );
-        // A register that does not read holds every version back.
+        // A register that does not read holds every version back: one the
+        // project's vault says was begun, whose verifier is not the one
+        // the vault's checkpoint key makes.
+        vault_as(&project, Vaulting::Seeded);
         registered(&project, &[]);
         std::fs::write(
             crate::register::directory(&project.file()).join(crate::register::VERIFIER),
@@ -412,7 +415,7 @@ mod tests {
         let held = said(signed(&project.place(), &newer, &output));
         assert!(
             held.starts_with("no version is signed for the stick of gw: ")
-                && held.contains("is no verifier key"),
+                && held.contains("is not the verifier of the checkpoint key"),
             "{held}"
         );
     }
