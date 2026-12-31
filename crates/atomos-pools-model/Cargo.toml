@@ -15,6 +15,10 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+# The backup's names of a restore order -- its file and the pool's marks of
+# it -- which the key's check of a restore due reads, from the leaf that
+# holds them for every side (atomos-backup-moment's `keeping`), no copy.
+atomos-backup-moment = { workspace = true }
 # A label's checksum is a SHA-256: the policy's (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
