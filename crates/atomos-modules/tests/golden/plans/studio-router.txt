@@ -33,6 +33,7 @@ networks	Configure DHCP and DNS for network guests
 networks	Configure DNS for network remote
 reflect	Reflect multicast DNS and SSDP along 2 pairs of networks
 ssh	Allow SSH login: lena
+ssh	Write OpenSSH's client configuration whole
 storage	Create and import the pools state and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
 users	Create user account: lena

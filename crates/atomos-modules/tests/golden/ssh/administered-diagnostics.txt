@@ -1,8 +1,9 @@
 == /etc/ssh/sshd_config
 # Written by atomos: ssh.users, and the configuration from master prompt section 20, written whole.
 # Changes here are replaced on the next build; change the configuration instead.
-# What is in OpenSSH's own directory is read first: the build refuses an
-# image with a file there, and sshd -T says whether what it read is the policy.
+# What is in /etc/ssh/sshd_config.d is read first: the claims' breakers alone
+# write there, the build refuses an image with a file there, and sshd -T says
+# whether what it read is the policy.
 Include /etc/ssh/sshd_config.d/*.conf
 
 PubkeyAuthentication yes
