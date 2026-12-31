@@ -1505,8 +1505,11 @@ impl Facility for Pinned {
     }
 
     fn keep_file(&self, sha256: &[u8; 32], bytes: &[u8]) -> Result<(), Refusal> {
-        std::fs::write(self.kept.path().join(atomos_hexadecimal::encode(sha256)), bytes)
-            .map_err(|error| Refusal(atomos_error::said(&error)))
+        std::fs::write(
+            self.kept.path().join(atomos_hexadecimal::encode(sha256)),
+            bytes,
+        )
+        .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
     fn file(&self, sha256: &[u8; 32], size: u64) -> Option<Vec<u8>> {
@@ -1632,7 +1635,9 @@ fn the_pinned_releases_lay_every_family_whole() {
                     if path != RECORD {
                         assert_eq!(
                             record.get(&path),
-                            Some(&atomos_hexadecimal::encode(atomos_cryptography::digest::content(contents))),
+                            Some(&atomos_hexadecimal::encode(
+                                atomos_cryptography::digest::content(contents)
+                            )),
                             "{path}"
                         );
                     }

@@ -796,7 +796,6 @@ crate	pq-src	-	-	libpq is reached through atomos's own binding and Diesel's conn
 # coordinator's rulings of 2026-12-28 03:56 and of 2026-12-30 on
 # coretech-r72, L72-1 part 2). A user that leaves shortens its row in the
 # same commit.
-crate	ciborium	atomos-cbor	-	a second CBOR implementation beside atomos-cbor, the reference its differential test holds the reader to, until owntestparts (M0.554) takes it out (Q-715, D-20261226-2249)
 # Decision 0343: one crate, atomos-statistics, holds every estimator a
 # measurement is judged by -- the quantile by Hyndman and Fan's eighth
 # definition, the spread, the comparison of two versions, the sequential
