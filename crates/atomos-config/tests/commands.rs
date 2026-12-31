@@ -35,6 +35,10 @@ const PROGRAMS: &[(&str, &str)] = &[
     // The trust claims, by its path as the instance's root's are: Debian's
     // `ca-certificates`, which the trust module installs, depends on it.
     ("/usr/bin/openssl", "openssl"),
+    // The updater, by its path: its `held-back`, what `updates:unheld` runs
+    // (decision 0067 as amended 2026-12-30). Every machine the claim is
+    // made of takes its updates, and carries it.
+    (atomos_config::schema::update::PROGRAM, "atomos-update"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),

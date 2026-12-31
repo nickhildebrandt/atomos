@@ -43,8 +43,10 @@ fn an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_versio
     let at = workspace();
     let update = below_the_minimum(&at);
     // The version that runs is below the minimum: its record and floor
-    // fail, as the test says, so the daemon is told and waits for neither.
-    let below = ["updates:floor", "updates:recorded"];
+    // fail, as the test says, so the daemon is told and waits for neither;
+    // and the machine is held back from its updates by it, said
+    // (`updates:unheld`, decision 0067 as amended 2026-12-30).
+    let below = ["updates:floor", "updates:recorded", "updates:unheld"];
     let said = update.refused_below_the_minimum(&update.started_failing(&at, &below));
     held_with_the_updater(&said, &["updates:slot"]);
     failed_as_told(&said, &below);

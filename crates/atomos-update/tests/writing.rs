@@ -17,6 +17,7 @@ use atomos_fat::medium::{Medium, Source};
 use atomos_image::entries;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::esp;
+use atomos_update::held_back::HeldBack;
 use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::{Held, Part};
@@ -188,7 +189,7 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
             )
             .expect("asked");
             assert!(
-                matches!(failed, Newest::Failed { .. }),
+                matches!(failed, Newest::Held(HeldBack::Refused { .. })),
                 "{}: {failed:?}",
                 atomos_error::said(&error)
             );
@@ -208,7 +209,7 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
             )
             .expect("asked");
             assert_eq!(
-                matches!(failed, Newest::Failed { .. }),
+                matches!(failed, Newest::Held(HeldBack::Refused { .. })),
                 noted,
                 "{}: {failed:?}",
                 atomos_error::said(&error)
@@ -555,14 +556,16 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     );
     assert_eq!(
         written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
-        Newest::Failed {
+        Newest::Held(HeldBack::OutOfTries {
             version: NEWER.to_owned()
-        }
+        })
     );
     let failed = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
         .expect_err("failed");
     assert!(
-        failed.to_string().contains("did not start here"),
+        failed
+            .to_string()
+            .contains("did not start here three times, and is never written again"),
         "{}",
         atomos_error::said(&failed)
     );
@@ -801,6 +804,15 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it() {
         Existing::Refused,
     )
     .expect("renamed");
+    // The version that ran is gone with its UKI, its two entries with it:
+    // the machine holds the lowered version alone.
+    let gone = entries::Version::new(RUNNING).expect("a moment");
+    for path in [
+        format!("efi/{}/atomos_{RUNNING}.conf", entries::ENTRIES),
+        format!("efi/{}", entries::path(gone, entries::Kind::Setup)),
+    ] {
+        std::fs::remove_file(machine.path(&path)).expect("removed");
+    }
     machine.entries_of(lowered, "");
     machine.says(&format!("NAME=\"atomos\"\nIMAGE_VERSION={lowered}\n"));
     let handing = Handing::of(Update::of("20261130t2359z", &machine.key).served(&machine));
@@ -1997,18 +2009,25 @@ fn a_version_written_and_never_started_is_taken_again_and_one_passed_over_is_not
     // again, chosen over it, as a person at the menu does once it was
     // tried: the next pass writes nothing, rather than write it and start
     // the machine again for ever.
-    // Marked good, and passed over since: the same.
+    // Marked good, and passed over since: an older version chosen at the
+    // menu runs (decision 0067 as amended 2026-12-30, realuse-r10-1) --
+    // nothing written, and the machine starts the version marked good at
+    // its next start, said.
     let placed = entry(&machine, &format!("atomos_{NEWER}+3-0.conf"));
     let blessed = entry(&machine, &format!("atomos_{NEWER}.conf"));
     moved(Name::path(&placed), Name::path(&blessed), Existing::Refused).expect("blessed");
-    assert!(matches!(
-        written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
-        Newest::Passed { tried: true, .. }
-    ));
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("passed");
+    let error = written::newest(&machine.updater(), &handing, common::pass()).expect_err("waiting");
     assert!(
-        error.to_string().contains("was started after it"),
+        matches!(&error, written::Error::Waiting { good, .. } if good == NEWER),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("waiting");
+    assert!(
+        error
+            .to_string()
+            .contains("is written already and marked good"),
         "{}",
         atomos_error::said(&error)
     );
@@ -2021,7 +2040,7 @@ fn a_version_written_and_never_started_is_taken_again_and_one_passed_over_is_not
     .expect("used up");
     assert!(matches!(
         written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
-        Newest::Failed { .. }
+        Newest::Held(HeldBack::OutOfTries { .. })
     ));
 }
 
