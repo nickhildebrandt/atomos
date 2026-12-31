@@ -179,6 +179,25 @@ mod tests {
         }
     }
 
+    /// Verifies: Q-397, decision 0268 (class S: the entries that never go
+    /// onto a machine). Technique: partition -- each such entry, and a
+    /// name a person gives. Oracle: specification: a reference names an
+    /// entry as a person names one, which none of
+    /// `atomos_vault::NEVER_ON_A_MACHINE` is, so no field of a
+    /// configuration can bring one onto a machine.
+    #[test]
+    fn no_reference_names_an_entry_that_never_goes_onto_a_machine() {
+        let validated = |written: &str| {
+            let reference: atomos_yaml::Spanned<VaultRef> =
+                atomos_yaml::read(written).expect("any text is read");
+            super::validate("gw.atomos.yaml", "networks.wifi.passphrase", &reference)
+        };
+        for entry in atomos_vault::NEVER_ON_A_MACHINE {
+            assert!(validated(&format!("vault:{entry}")).is_err(), "{entry}");
+        }
+        assert!(validated("vault:wifi-passphrase").is_ok());
+    }
+
     #[test]
     fn a_reference_is_read_by_any_reader_as_its_text() {
         let read: VaultRef = atomos_json::from_str("\"vault:wifi\"").expect("text");

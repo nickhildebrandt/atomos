@@ -170,16 +170,18 @@ impl PrivateKey {
     }
 
     /// The key whose 32-byte seed is `seed` (RFC 8032, section 5.1.5): what
-    /// the recovery engine derives from the project's recovery key's words.
-    pub(super) fn from_seed(seed: &[u8; key::SEED]) -> Result<Self, Error> {
+    /// the recovery engine derives from the project's recovery key's words,
+    /// and what the backup key pair's entry keeps ([`crate::deposit`]).
+    pub(crate) fn from_seed(seed: &[u8; key::SEED]) -> Result<Self, Error> {
         let key = key::PrivateKey::ed25519_from_seed(seed)
             .map_err(unusable("no Ed25519 key could be made of the seed"))?;
         Ok(Self { key })
     }
 
     /// Its 32-byte seed, in a box that wipes it: what a recovery key's
-    /// printed form writes, and what issues an admission certificate.
-    pub(super) fn seed(&self) -> Result<SecretBox<[u8; key::SEED]>, Error> {
+    /// printed form writes, what issues an admission certificate, and what
+    /// the backup key pair's entry keeps.
+    pub(crate) fn seed(&self) -> Result<SecretBox<[u8; key::SEED]>, Error> {
         self.key
             .ed25519_seed()
             .map_err(unusable("the key's seed could not be read"))

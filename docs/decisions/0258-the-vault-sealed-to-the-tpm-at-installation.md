@@ -24,7 +24,11 @@ vault's passphrase is kept in the project vault's compartment of the
 machine, `machines/<machine>`, with the vault itself, and nowhere else;
 **amended 2026-12-27 (devicekeypassphrase)**: K is the device's own where a
 passphrase opens the vault too, wrapped on every ESP under a key of the
-image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way))
+image's unlock key, which opens that wrap alone ([below](#amended-2026-12-27-devicekeypassphrase-the-devices-own-key-on-every-way));
+**amended 2026-12-30 (keyescrow; the coordinator's ruling on its review,
+item 8)**: K's escrow to the recovery key stays apart from roadmap M10.16's
+deposit, and its migration onto the backup key is struck (below, *K
+escrowed to the recovery key*)
 · **Paragraphs:** §4, §12, §13 · **Builds on:** decisions
 [0065](0065-the-signed-pcr-policy.md) (the signed PCR policy),
 [0098](0098-versions-pushed-without-a-management-server.md) (versions pushed
@@ -615,7 +619,14 @@ the passphrase's K, and the limit said openly there.
   for the administrators holding `full` and the recovery key -- replaces
   the age wrap in this one writer and its one reader, and devices installed
   before are installed again (decision 0082). M4.18 gives that wrap its
-  primitive, HPKE; it carries no form of the escrow of its own. Where the
+  primitive, HPKE; it carries no form of the escrow of its own.
+  **Amended 2026-12-30** (keyescrow; the coordinator's ruling of 01:08 on
+  its review, item 8): the migration is struck. This escrow recovers the
+  device's vault from its ESPs to the recovery key, a path with no hub,
+  where M10.16's deposit opens a machine's backups; it keeps its word and
+  its wrap, and the deposit has a word of its own (the coordinator's
+  addendum of 2026-12-29 04:50). It moves to HPKE with the vault's
+  recipient wrap (M4.18), as the deposit does. Where the
   image carries none, the stand-in installs all the same and says at the
   warning level that the key is escrowed nowhere. That `validate` refuse
   a TPM machine whose project has no recovery key unless the project
@@ -658,9 +669,11 @@ the passphrase's K, and the limit said openly there.
   the installation's own: until the escrow of every key is built (M10.16,
   47-keyescrow, ordered directly after this block), a backup opens on the
   installation that made it, or with its K recovered from the escrow on
-  its disk; every command says so of a TPM machine a hub backs up
-  (`unbuilt-key-escrow`, operational), and the backup's page says a
-  reinstall does not open earlier backups yet (Q1 of the review).
+  its disk; the backup's page says a reinstall does not open earlier
+  backups (Q1 of the review). **Amended 2026-12-30** (keyescrow; clarity
+  C53-a, C62-a, C64-a; D-20261229-1348-3, no notice for a part not built):
+  the warning every command said this by is withdrawn, and the manual's
+  backups page says which key opens a backup and where it lies.
 - **The passphrase's and the hypervisor's ways** (Q2 of the review): struck
   2026-12-27 by the amendment below -- K is the device's own on them too,
   and D-20261224-0120 is met on every way the vault opens at boot.

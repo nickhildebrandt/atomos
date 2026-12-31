@@ -27,9 +27,8 @@ half is on paper -- the one way to K without the TPM. Where the project has
 no recovery key, the escrow reaches nobody: a new mainboard, a TPM cleared
 by its firmware's menu or a firmware update that resets it, and every
 pool's key goes with it, for good, and with them the backups of those
-pools, which are sends under the same keys (until
-[`unbuilt-key-escrow`](unbuilt-key-escrow.md)'s escrow with the backups is
-built, roadmap M10.16). Setup installs the machine all the same and says at
+pools, which are sends under the same keys (the manual's backups page,
+*Which key opens a backup*). Setup installs the machine all the same and says at
 the warning level that the key is escrowed nowhere (REQ-VAULT-285); this
 finding says it before anything is built. It is the coordinator's ruling
 on devicekey's question Q3 (2026-12-24, roadmap M8.48).

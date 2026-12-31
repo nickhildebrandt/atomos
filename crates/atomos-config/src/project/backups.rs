@@ -63,6 +63,7 @@ pub(super) fn derived(
             holding: None,
             entered: at(&entry.name),
             signer: None,
+            deposit: None,
             orders: Vec::new(),
         })
     };
