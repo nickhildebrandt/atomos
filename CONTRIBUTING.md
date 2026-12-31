@@ -6782,9 +6782,18 @@ again to write it (`atomos_syscall_process::file::openat2`,
     directory, or the harness's home for a window target); it never takes
     the system's temporary directory or the target's for one, since on a
     host they may lie on one file system with the test's directory and the
-    harness's home (the release host's do, on purpose; 2026-12-27). Where
-    the code reaches a socket in a directory deeper than an address holds,
-    rule 40's way, the test makes it deep on purpose
+    harness's home (the release host's do, on purpose; 2026-12-27). A
+    budget of processor time whose work syncs a file system -- the archive
+    reader's `tests/budgets.rs`, extracting through `Destination`, which
+    syncs every 128 files -- writes into a tmpfs of its binary's own,
+    mounted over `/dev/shm` in a user and mount namespace `main` enters
+    before any thread; the tmpfs ends with the last process of that
+    namespace, however it ends. A sync's wait is no processor time, the
+    file system's own work falls on both sides of each pair alike, and on
+    a disk the gates share the syncs took three fifths of a run
+    (measurement 0195); the syncs are held by `Destination`'s own tests.
+    Where the code reaches a socket in a directory deeper than an address
+    holds, rule 40's way, the test makes it deep on purpose
     (`atomos_testkit::qemu::deeper_than_an_address`).
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the

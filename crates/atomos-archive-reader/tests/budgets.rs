@@ -75,6 +75,22 @@
 //! the build that is not, and the cause was the median of three paired
 //! runs on a loaded machine (measurement 0195's appendix of 2026-12-24).
 //! The reader's lines are covered by the tests of its behaviour.
+//!
+//! Every file the budgets write lies in memory, a tmpfs of this binary's
+//! own (§5d rule 31): `main` gives the process a user and a mount namespace
+//! of its own before its harness makes a thread, and mounts a tmpfs over
+//! `/dev/shm` there ([`entered`]). Extraction goes through `Destination`,
+//! which syncs the file system every 128 files; on a disk the gates share,
+//! those syncs took three fifths of a run, a wait no budget counts, since a
+//! sync's wait is no processor time, and the file system's own work falls
+//! on both sides of each pair alike (measurement 0195, its amendment of
+//! 2026-12-31). The syncs themselves are `Destination`'s tests'. Each
+//! process of the binary -- each run apart, each share's process held to
+//! one processor -- mounts its own, which ends with it however it ends: a
+//! run killed leaves no memory taken. The measurement of the extraction
+//! share alone lays its files and writes where a person's lie, on the disk
+//! or where `ATOMOS_MEASURED_INTO` says, since it measures what a person
+//! waits ([`the_extraction_share_over_paired_runs`]).
 
 mod common;
 
@@ -82,6 +98,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, BufReader};
 use std::path::{Path, PathBuf};
+use std::process::ExitCode;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, UNIX_EPOCH};
 
@@ -97,14 +114,169 @@ use atomos_archive_manager_model::time::{Modified, Utc};
 use atomos_archive_read::tar::Reader;
 use atomos_archive_reader::decoding;
 use atomos_statistics::{BudgetSequence, Level, MOST_RUNS, Sample, Standing};
+use atomos_syscall::fs::{statfs, statvfs};
+use atomos_syscall::mount::MountFlags;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;
+use atomos_test_harness::{Failed, Threads, Trial};
 use atomos_testkit::budget::held::{self, Count, processors_of, this_processor};
-use atomos_testkit::budget::{Absolute, Statistic};
+use atomos_testkit::budget::{self, Absolute, Statistic};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::{created, said, scratch};
+use common::{created, namespaces, said, scratch};
+
+fn main() -> ExitCode {
+    atomos_test_harness::main(Threads::Asked, |arguments| {
+        // Entered before the harness makes a thread, which `unshare(2)`
+        // requires; a list asked for enters nothing.
+        let entered = if arguments.lists() {
+            Ok(String::new())
+        } else {
+            entered()
+        };
+        let in_memory = |test: fn()| {
+            let entered = entered.clone();
+            move || {
+                entered
+                    .map_err(|why| Failed::from(format!("no memory of the binary's own: {why}")))?;
+                test();
+                Ok(())
+            }
+        };
+        let outside = entered.clone();
+        vec![
+            budget::trial(
+                "the_first_entry_comes_within_its_budget",
+                in_memory(the_first_entry_comes_within_its_budget),
+            ),
+            budget::trial(
+                "listing_keeps_nine_tenths_of_the_speed_in_process",
+                in_memory(listing_keeps_nine_tenths_of_the_speed_in_process),
+            ),
+            budget::trial(
+                "extraction_keeps_nine_tenths_of_the_speed_in_process",
+                in_memory(extraction_keeps_nine_tenths_of_the_speed_in_process),
+            ),
+            // A measurement: run it with --ignored when measurement 0195's
+            // extraction share is measured again, twenty paired runs.
+            Trial::test("the_extraction_share_over_paired_runs", || {
+                the_extraction_share_over_paired_runs();
+                Ok(())
+            })
+            .with_ignored_flag(true),
+            Trial::test(
+                "a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed",
+                || {
+                    a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed();
+                    Ok(())
+                },
+            ),
+            Trial::test(
+                "a_share_is_decided_once_the_sequence_of_its_median_leaves_the_floor",
+                || {
+                    a_share_is_decided_once_the_sequence_of_its_median_leaves_the_floor();
+                    Ok(())
+                },
+            ),
+            Trial::test(
+                "the_budgets_files_lie_in_a_memory_of_the_binary_s_own",
+                move || {
+                    let outside = outside.map_err(|why| {
+                        Failed::from(format!("no memory of the binary's own: {why}"))
+                    })?;
+                    the_budgets_files_lie_in_a_memory_of_the_binary_s_own(&outside);
+                    Ok(())
+                },
+            ),
+        ]
+    })
+}
+
+/// Where the budgets' files lie: `/dev/shm` as this binary sees it, a tmpfs
+/// of its own over the machine's ([`entered`]).
+const MEMORY: &str = "/dev/shm";
+
+/// The room of the binary's memory: 512 MiB. A share's process holds the
+/// most at once, about 175 MiB -- the files, 48 MiB, their archives whole
+/// and half, about 75 MiB plain and a few compressed, and one extraction,
+/// 48 MiB -- and the first entry's test about 65 MiB; a bound, taken only
+/// as it is written.
+const ROOM: u64 = 512 << 20;
+
+/// The magic number statfs(2) says a tmpfs by (linux/magic.h,
+/// `TMPFS_MAGIC`).
+const TMPFS_MAGIC: i64 = 0x0102_1994;
+
+/// This process, which has no thread but its first, given a user and a
+/// mount namespace of its own ([`namespaces`]), and in it a tmpfs of
+/// [`ROOM`] over [`MEMORY`], which only this process and its children see
+/// and which ends with the last of them. The mount namespace the process
+/// was started in, as `/proc/self/ns/mnt` names it; else why none was
+/// entered.
+fn entered() -> Result<String, String> {
+    let outside = mount_namespace()?;
+    namespaces()?;
+    atomos_syscall::mount::mount(
+        "memory",
+        MEMORY,
+        "tmpfs",
+        MountFlags::NOSUID | MountFlags::NODEV | MountFlags::NOEXEC,
+        format!("mode=0700,size={ROOM}").as_str(),
+    )
+    .map_err(|errno| format!("a tmpfs over {MEMORY}: {}", said(&errno)))?;
+    Ok(outside)
+}
+
+/// The mount namespace this process is in, as `/proc/self/ns/mnt` names
+/// it.
+fn mount_namespace() -> Result<String, String> {
+    fs::read_link("/proc/self/ns/mnt")
+        .map(|link| link.to_string_lossy().into_owned())
+        .map_err(|error| format!("/proc/self/ns/mnt: {}", said(&error)))
+}
+
+/// A directory of the test's own in the binary's memory ([`MEMORY`]),
+/// removed when the test ends (§5d rule 31).
+fn memory() -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix("archive-")
+        .tempdir_in(MEMORY)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+}
+
+/// Verifies: REQ-CI-6238. Technique: partition. Oracle: specification --
+/// statfs(2)'s magic number of a tmpfs (linux/magic.h), statvfs(3)'s size of
+/// the file system, and the room [`entered`] mounted.
+///
+/// A test's directory in memory lies on a tmpfs, of the room this binary
+/// mounted -- not the machine's `/dev/shm`, whatever its size -- in a
+/// mount namespace other than the one the process was started in
+/// (`outside`): its own, which no process outside it sees and which ends,
+/// with the tmpfs in it, with the last process in it (namespaces(7)), so
+/// that nothing a run wrote outlives it, a run killed included.
+fn the_budgets_files_lie_in_a_memory_of_the_binary_s_own(outside: &str) {
+    let directory = memory();
+    let system = statfs(directory.path()).unwrap_or_else(|errno| panic!("{}", said(&errno)));
+    assert_eq!(
+        system.f_type,
+        TMPFS_MAGIC,
+        "{} lies on no tmpfs",
+        directory.path().display()
+    );
+    let room = statvfs(directory.path()).unwrap_or_else(|errno| panic!("{}", said(&errno)));
+    assert_eq!(
+        room.f_blocks * room.f_frsize,
+        ROOM,
+        "{} lies on a tmpfs other than the binary's own",
+        directory.path().display()
+    );
+    let inside = mount_namespace().unwrap_or_else(|why| panic!("{why}"));
+    assert_ne!(
+        inside, outside,
+        "the binary's memory is mounted in the namespace it was started in"
+    );
+}
 
 /// The first entry's budget at the 95th percentile.
 const FIRST_ENTRY: Duration = Duration::from_millis(10);
@@ -145,10 +317,9 @@ const HELD_TO: &str = "ATOMOS_BUDGET_HELD_TO";
 /// (forty opens alone on their core, the 95th percentile). Oracle:
 /// specification -- decision 0114's first entry within ten milliseconds, as
 /// amended 2026-12-20; its breaker a reader that decodes 64 MiB first.
-#[test]
-#[cfg_attr(
-    coverage,
-    ignore = "a performance budget: judged in a build not measured for coverage"
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, on its standard error beside the test harness's report, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_first_entry_comes_within_its_budget() {
     let since = held::counts();
@@ -159,7 +330,7 @@ fn the_first_entry_comes_within_its_budget() {
     let runs = FIRST_ENTRY_BUDGET.runs(
         since,
         || {
-            let directory = scratch();
+            let directory = memory();
             let tree = directory.path().join("one");
             common::lay_out(&tree, &[("one.txt", "one")]);
             let path = directory.path().join("one.tar");
@@ -174,7 +345,7 @@ fn the_first_entry_comes_within_its_budget() {
         .judged(&runs)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     eprintln!("{judged}");
-    let directory = scratch();
+    let directory = memory();
     let large = directory.path().join("large");
     fs::write(&large, vec![0_u8; LARGE_BYTES]).unwrap_or_else(|error| panic!("{}", said(&error)));
     let decoded = directory.path().join("large.tar.gz");
@@ -193,11 +364,6 @@ fn the_first_entry_comes_within_its_budget() {
 /// specification -- decision 0114's nine tenths of the speed in process,
 /// as amended 2026-12-20; its breaker the listing done twice, half the
 /// speed.
-#[test]
-#[cfg_attr(
-    coverage,
-    ignore = "a performance budget: judged in a build not measured for coverage"
-)]
 fn listing_keeps_nine_tenths_of_the_speed_in_process() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     on_one_processor(
@@ -208,7 +374,7 @@ fn listing_keeps_nine_tenths_of_the_speed_in_process() {
 
 /// The listing's share and its breaker judged, every count on `processor`.
 fn listing_kept(processor: usize) {
-    let measuring = Measuring::new();
+    let measuring = Measuring::new(memory());
     let listed = |times: usize| {
         move |measured: &Measured| {
             compared(
@@ -246,11 +412,6 @@ fn listing_kept(processor: usize) {
 /// specification -- decision 0114's nine tenths of the speed in process,
 /// as amended 2026-12-20; its breaker the extraction done twice, half the
 /// speed.
-#[test]
-#[cfg_attr(
-    coverage,
-    ignore = "a performance budget: judged in a build not measured for coverage"
-)]
 fn extraction_keeps_nine_tenths_of_the_speed_in_process() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     on_one_processor(
@@ -262,8 +423,8 @@ fn extraction_keeps_nine_tenths_of_the_speed_in_process() {
 /// The extraction's share and its breaker judged, every count on
 /// `processor`.
 fn extraction_kept(processor: usize) {
-    let measuring = Measuring::new();
-    let out = scratch();
+    let measuring = Measuring::new(memory());
+    let out = memory();
     let extracted = |times: usize| {
         let out = out.path();
         move |measured: &Measured| {
@@ -304,11 +465,13 @@ const PAIRED_RUNS: usize = 20;
 /// each a paired comparison -- the engine's process alone and through the
 /// reader, by turns, on the whole archive and on the half -- so that what
 /// loads the machine during a run loads both sides of it, every count on
-/// one processor as the budget's are. The files are written beneath the
-/// folder `ATOMOS_MEASURED_INTO` names (a disk's, or a tmpfs), or the
-/// test's scratch folder; a build measured for coverage says so.
-#[test]
-#[ignore = "a measurement: run it with --ignored when measurement 0195's extraction share is measured again, twenty paired runs"]
+/// one processor as the budget's are. The archives and the files
+/// extracted lie beneath the folder `ATOMOS_MEASURED_INTO` names (a
+/// disk's, or a tmpfs other than `/dev/shm`, which is the budgets' memory
+/// in this binary), or the test's scratch folder on the disk
+/// ([`measured_into`]); a build measured for coverage says so. A
+/// measurement, ignored: run it with --ignored when measurement 0195's
+/// extraction share is measured again.
 fn the_extraction_share_over_paired_runs() {
     let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     on_one_processor(
@@ -317,20 +480,28 @@ fn the_extraction_share_over_paired_runs() {
     );
 }
 
-/// Measurement 0195's twenty paired runs of the extraction share, every
-/// count on `processor`.
-#[expect(
-    clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
-)]
-fn extraction_share_measured(processor: usize) {
-    let measuring = Measuring::new();
-    let into = std::env::var_os("ATOMOS_MEASURED_INTO").map_or_else(scratch, |folder| {
+/// A directory of the measurement's own beneath the folder
+/// `ATOMOS_MEASURED_INTO` names, or the test's scratch folder on the disk:
+/// where a person's files lie, never the budgets' memory ([`MEMORY`],
+/// which a folder named `/dev/shm` is in this binary).
+fn measured_into() -> tempfile::TempDir {
+    std::env::var_os("ATOMOS_MEASURED_INTO").map_or_else(scratch, |folder| {
         tempfile::Builder::new()
             .prefix("archive-")
             .tempdir_in(folder)
             .unwrap_or_else(|error| panic!("{}", said(&error)))
-    });
+    })
+}
+
+/// Measurement 0195's twenty paired runs of the extraction share, every
+/// count on `processor`.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, on its standard error beside the test harness's report, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn extraction_share_measured(processor: usize) {
+    let measuring = Measuring::new(measured_into());
+    let into = measured_into();
     let out = into.path().join("out");
     let mut extracted = |measured: &Measured| {
         compared(
@@ -357,10 +528,11 @@ fn extraction_share_measured(processor: usize) {
     }
 }
 
+/// Verifies: REQ-CI-619. Technique: boundary. Oracle: specification.
+///
 /// A run whose processes through the reader counted no time is no
 /// measurement, and is judged as none of the speed: a median the gate
 /// takes can only be lowered by it, never carried over the floor.
-#[test]
 fn a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed() {
     let millis = Duration::from_millis;
     let share = |own, engine, reader| Share::of([own, engine, reader], [Duration::ZERO; 3]);
@@ -388,7 +560,6 @@ fn a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed() {
 /// three runs). Oracle: specification -- rule 45's judgement of a median,
 /// whose counts are worked by hand in atomos-statistics: ten runs on one
 /// side of the bound decide, one run on the other side takes fifteen.
-#[test]
 fn a_share_is_decided_once_the_sequence_of_its_median_leaves_the_floor() {
     let runs = |speeds: &[f64], times: usize| -> Vec<f64> {
         speeds.iter().copied().cycle().take(times).collect()
@@ -468,9 +639,8 @@ struct Measuring {
 }
 
 impl Measuring {
-    /// The files laid out.
-    fn new() -> Self {
-        let directory = scratch();
+    /// The files laid out in `directory`.
+    fn new(directory: tempfile::TempDir) -> Self {
         let tree = directory.path().join("tree");
         for index in 0..FILES {
             let folder = tree.join(format!("folder-{}", index / 256));
@@ -529,7 +699,7 @@ impl Measuring {
     /// takes.
     #[expect(
         clippy::print_stderr,
-        reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+        reason = "a test's own lines, on its standard error beside the test harness's report, are no tool's output (CONTRIBUTING.md §6b)"
     )]
     fn beyond(
         &self,
@@ -733,8 +903,9 @@ fn compared(
 /// (`atomos_testkit::budget::held`); no other test of this process does. Run so,
 /// the test finds the variable set, asserts the hold, and does its work --
 /// an ignored test too, as the run that started it asked for it. What the
-/// process said is said with this test; its failure is this test's, with
-/// what it said, and so is a process that ran no test or more than one.
+/// process said is said on this program's standard error, each line
+/// indented; its failure is this test's, with what it said, and so is a
+/// process that ran no test or more than one.
 /// Its bound is one beyond any delay, rule 45's for a wait that only
 /// liveness bounds: no category of rule 35 names a test program run to its
 /// end, and a share's test runs from four to more than twenty minutes on a
@@ -744,7 +915,7 @@ fn compared(
 /// takes the longest, the acceptance run's three hours.
 #[expect(
     clippy::print_stderr,
-    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+    reason = "a test's own lines, on its standard error beside the test harness's report, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn on_one_processor(test: &str, measured: impl FnOnce(usize)) {
     if let Ok(processor) = std::env::var(HELD_TO) {
@@ -777,7 +948,11 @@ fn on_one_processor(test: &str, measured: impl FnOnce(usize)) {
             })
     });
     let told = String::from_utf8_lossy(&ran.stdout);
-    eprint!("{told}");
+    // Indented: the process's own report (`test result: ...`) is no line
+    // of this program's for a reader of the test log.
+    for line in told.lines() {
+        eprintln!("    {line}");
+    }
     assert!(
         ran.status.success() && told.contains("test result: ok. 1 passed;"),
         "{test}, held to processor {processor}, {}: {told}",
