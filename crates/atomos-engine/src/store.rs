@@ -849,32 +849,15 @@ impl Cache {
 
     /// The container images' layout kept under `key`
     /// ([`crate::containers`]), if a build kept it and it still matches the
-    /// hash noted for it: none for a build that serves nothing. What the recipe kept while it was built -- the
-    /// files its result names by their hashes -- is used again with it, as
-    /// a step's references are ([`Cache::restore`]): they stay as long as
-    /// the result does.
+    /// hash noted for it: none for a build that serves nothing.
     #[must_use]
     pub fn containers(&self, key: &[u8; 32]) -> Option<Vec<u8>> {
         if !self.serves {
             return None;
         }
         let under = containers_key(key);
-        let store = self.steps.as_ref()?;
-        let bytes = store.get(&under).ok()??;
-        let result = opened(&under, &bytes).map(<[u8]>::to_vec)?;
-        // Gone or unreadable, what the recipe kept is nothing worse than an
-        // entry that may go: a file of it the store lost is made again by
-        // the one who asks ([`atomos_modulekit::facility::Facility::file`]).
-        let references = recipe_references(key);
-        if let Some(steps) = &self.steps
-            && let Ok(Some(bytes)) = steps.get(&references)
-            && let Some(listed) = opened(&references, &bytes)
-            && let Ok(listed) = std::str::from_utf8(listed)
-            && let Ok(listed) = atomos_cache::usage::read(listed)
-        {
-            self.marks_all_used(listed);
-        }
-        Some(result)
+        let bytes = self.steps.as_ref()?.get(&under).ok()??;
+        opened(&under, &bytes).map(<[u8]>::to_vec)
     }
 
     /// Each of `references` noted, so that the build's root reaches it, and
@@ -919,7 +902,10 @@ impl Cache {
 
     /// What a recipe built under `key` ([`crate::facility`]), if a build
     /// kept it: the key is the recipe's own, the hash of everything its
-    /// result depends on.
+    /// result depends on. What the recipe kept while it was built -- the
+    /// files its result names by their hashes -- is used again with it, as
+    /// a step's references are ([`Cache::restore`]): they stay as long as
+    /// the result does.
     ///
     /// # Errors
     ///
@@ -931,13 +917,26 @@ impl Cache {
             return Err(Unserved::Unasked);
         }
         let under = recipe_key(key);
-        match store.answered(&under) {
+        let result = match store.answered(&under) {
             Ok(atomos_cache::Answer::Whole(bytes)) => opened(&under, &bytes)
                 .map(<[u8]>::to_vec)
                 .ok_or(Unserved::Unreadable),
             Ok(atomos_cache::Answer::Absent) => Err(Unserved::Absent),
             Ok(atomos_cache::Answer::Unreadable) | Err(_) => Err(Unserved::Unreadable),
+        }?;
+        // Gone or unreadable, what the recipe kept is nothing worse than an
+        // entry that may go: a file of it the store lost is made again by
+        // the one who asks ([`atomos_modulekit::facility::Facility::file`]).
+        let references = recipe_references(key);
+        if let Some(steps) = &self.steps
+            && let Ok(Some(bytes)) = steps.get(&references)
+            && let Some(listed) = opened(&references, &bytes)
+            && let Ok(listed) = std::str::from_utf8(listed)
+            && let Ok(listed) = atomos_cache::usage::read(listed)
+        {
+            self.marks_all_used(listed);
         }
+        Ok(result)
     }
 
     /// Whether the recipes' store serves and never keeps

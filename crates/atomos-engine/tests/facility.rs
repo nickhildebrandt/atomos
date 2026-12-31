@@ -21,7 +21,7 @@ use atomos_engine::upstream::Unfetched;
 use atomos_journal::event::inherited;
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
-use atomos_modulekit::facility::{Package};
+use atomos_modulekit::facility::Package;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_recipe::source::Source;
 use atomos_recipe::value::Moment;

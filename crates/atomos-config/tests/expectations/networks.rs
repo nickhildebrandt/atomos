@@ -2010,8 +2010,8 @@ fn a_learnt_way_out_s_congestion_control_is_claimed_and_a_dialled_one_s_is_not()
         assert_eq!(congestion.is_some(), claimed, "{joined}{ids:?}");
         if let Some(claim) = congestion {
             // Where the network's address is placed: a DHCP server's.
-            assert_eq!(claim.origin.field, "networks.address");
-            assert!(claim.origin.line.is_some(), "{:?}", claim.origin);
+            assert_eq!(claim.origin.field(), "networks.address");
+            assert!(claim.origin.line().is_some(), "{:?}", claim.origin);
         }
     }
 }

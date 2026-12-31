@@ -416,6 +416,7 @@ impl Containers {
                         sha256: sha256.clone(),
                     }],
                     crates: lists.get(declared.program.name).cloned(),
+                    version: None,
                 },
                 bill: String::new(),
             })
