@@ -27,7 +27,7 @@
 //! (`kconfig_value`). Its `clear` is the empty string -- the module
 //! signing key's, which the kernel's documented reproducible signing asks
 //! (`Documentation/kbuild/reproducible-builds.rst@v7.3.10`). A kernel build
-//! also names the configuration it starts from ([`Kernel`]).
+//! also names the fragments of its configuration ([`Kernel`]).
 //!
 //! `make` is a Makefile configured by the project's own script in
 //! OpenSSL's grammar (`Configure`: `enable-N`, `no-N`, `--N=V`); `makefile`
@@ -129,16 +129,19 @@ use super::source::Source;
 use super::value::{Citations, GitObject, Moment, Sha256, Word};
 use gn::RawGn;
 use go::RawGo;
+use kernel::RawKernel;
 
 pub use configure::{COMPONENTS, Configure, EVERYTHING, Licence, Listed};
 pub(crate) use gn::literal as gn_literal;
 pub use gn::{Gn, GnValue, Implied, Label as GnLabel, LinkFlag, Linked, OUT as GN_OUT, Tool};
 pub(crate) use go::CGO;
 pub use go::{Definitions, Embedded, Go, Program};
+pub use kernel::{Fragment, Kernel};
 
 mod configure;
 mod gn;
 mod go;
+mod kernel;
 
 /// One switch a recipe sets, where its release's build file says what it
 /// does, why it is set, and -- worked out as its build is read, so that no
@@ -968,6 +971,12 @@ pub enum Unbuildable {
          option or a variable"
     )]
     Target(String),
+    /// A kernel's fragments that are none, or one named twice.
+    #[error(
+        "fragments: a kernel is configured from one fragment at least, each file named once, \
+         in the order Kconfig reads them"
+    )]
+    Fragments,
     /// A Makefile's directories that are not the line's.
     #[error(
         "directories: a Makefile names the variables it reads the line's prefix and libdir from, \
@@ -1799,59 +1808,6 @@ pub struct Beside {
     pub verified_in: Citations,
 }
 
-/// The kernel's build: the configuration it starts from, which the line
-/// carries, and the switches set after it.
-///
-/// A distribution's kernel is configured for the hardware people plug in
-/// -- thousands of drivers as modules -- which no list of switches written
-/// by hand covers (Q-064: a device that silently does nothing is not
-/// acceptable). So a kernel recipe names one such configuration, taken
-/// once as data, carried in the line's data and read from it when the
-/// kernel is built (`atomos_base_line::configuration`), pinned by its
-/// SHA-256; and its switches are what atomos changes of it: each written
-/// after it, which Kconfig reads last and so takes
-/// (`scripts/kconfig/confdata.c:538@v7.3.10`, "override: reassigning to
-/// symbol"), the kernel's own `make olddefconfig` filling in every symbol
-/// neither names by its default, and the result held to every switch.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Kernel {
-    configuration: Configuration,
-    test_modules: Vec<ReleasePath>,
-    switches: Vec<Switch>,
-}
-
-impl Kernel {
-    /// The configuration it starts from.
-    #[must_use]
-    pub fn configuration(&self) -> &Configuration {
-        &self.configuration
-    }
-
-    /// The directories of its module tree, below `kernel/`, whose modules
-    /// only the tests load (roadmap M24.16): built in the one tree, then
-    /// moved out of the tree an image lays, before its indexes are made
-    /// ([`crate::plan::TEST_MODULES`]).
-    #[must_use]
-    pub fn test_modules(&self) -> &[ReleasePath] {
-        &self.test_modules
-    }
-}
-
-/// A kernel configuration the line carries: its file beside the recipes,
-/// pinned by its SHA-256, and where it was taken from -- in a plan, handed
-/// to the runner as it was read.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Configuration {
-    /// Its file in the line's configurations.
-    pub file: Word,
-    /// That file's SHA-256: what the build trusts it by.
-    pub sha256: Sha256,
-    /// Where it was taken from, as the reviewer reads it: the
-    /// distribution's package and version.
-    pub from: String,
-}
-
 /// The kernel's headers' build, which takes nothing but the release.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1898,16 +1854,6 @@ impl Cmake {
 struct RawCmake {
     #[serde(default)]
     directory: Option<ReleasePath>,
-    #[serde(default)]
-    switches: Vec<Written>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawKernel {
-    configuration: Configuration,
-    #[serde(default)]
-    test_modules: Vec<ReleasePath>,
     #[serde(default)]
     switches: Vec<Written>,
 }
@@ -2450,7 +2396,7 @@ fn written_kinds(raw: RawBuild) -> Vec<(Build, Vec<Written>)> {
         }),
         raw.kernel.map(|raw| {
             let kernel = Kernel {
-                configuration: raw.configuration,
+                fragments: raw.fragments.0,
                 test_modules: raw.test_modules,
                 switches: Vec::new(),
             };

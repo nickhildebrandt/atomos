@@ -34,8 +34,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cd "$work"
 
-curl -sSfLO "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.xz"
-curl -sSfLO "https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.sign"
+curl -sSfLO "https://www.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.xz"
+curl -sSfLO "https://www.kernel.org/pub/linux/kernel/v7.x/linux-$version.tar.sign"
 export GNUPGHOME="$work/gnupg"
 mkdir -m 700 "$GNUPGHOME"
 gpg --batch --quiet --keyserver hkps://keyserver.ubuntu.com --recv-keys "$stable_key"

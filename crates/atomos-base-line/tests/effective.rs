@@ -18,11 +18,10 @@ use atomos_recipe::system::Build;
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
-/// A kernel's kind of build, without its switches: the configuration it
-/// starts from.
-const KERNEL: &str = "kernel:\n  configuration:\n    file: a.config\n    sha256: \
-                      0000000000000000000000000000000000000000000000000000000000000000\n    \
-                      from: a\n";
+/// A kernel's kind of build, without its switches: the fragment it starts
+/// from.
+const KERNEL: &str = "kernel:\n  fragments:\n    - file: a.config\n      sha256: \
+                      0000000000000000000000000000000000000000000000000000000000000000\n";
 
 /// The `.config` the line's kernel recipe's release wrote on a build VM,
 /// named by that release: a recipe moved to another release has no golden
@@ -1087,21 +1086,21 @@ fn a_cargo_root_takes_the_features_its_recipe_asks() {
 }
 
 /// Requirement: the line's kernel took every switch its recipe asks on the
-/// configuration it starts from -- every symbol after `make olddefconfig`
+/// fragments it starts from -- every symbol after `make olddefconfig`
 /// with the value asked, none dropped by a dependency or kept by a
 /// `select` (brief kernelline: "config golden"; archreview-r30 item 1) --
 /// and what the owner decided of the kernel is what it took. Technique:
-/// golden: the `.config` the recipe's plan left on a build VM (2026-12-26,
-/// the fifth evidence build, by the official Clang 23.1.8 with the line's
-/// `KCFLAGS` and a test's module certificate; made again 2026-12-30 with
-/// `SELinux` built, by the same compiler and the plan's switches, its kernel
-/// built whole, roadmap M24.103; made again by the same plan for IPE's
-/// switches and its platform keyring, 2026-12-30), held as the plan's hold
-/// step holds it. Oracle: Kconfig's own record of what it took, and the
-/// owner's decisions read as its values: the LSM order and `AppArmor`
-/// (decision 0300), `SELinux` built beside it with no switch of its own at
-/// run time -- no permissive mode, no `selinux=` -- and no statistics of its
-/// cache (D-20261229-2247; the selinuxhardening study, §2, its breaker B2.3:
+/// golden: the `.config` the recipe's fragments and switches resolved to
+/// on a build VM, the kernel built from it (2026-12-30, brief
+/// kernelownconfig, by the official Clang 23.1.8 with the line's `KCFLAGS`
+/// and a test's module certificate; made again 2026-12-31 with `SELinux`'s
+/// switches beside them, roadmap M24.103, and again with IPE's switches and
+/// its platform keyring), held as the plan's hold step
+/// holds it. Oracle: Kconfig's own record of what it took, and the owner's
+/// decisions read as its values: the LSM order and `AppArmor` (decision
+/// 0300), `SELinux` built beside it with no switch of its own at run time --
+/// no permissive mode, no `selinux=` -- and no statistics of its cache
+/// (D-20261229-2247; the selinuxhardening study, §2, its breaker B2.3:
 /// `SELINUX_DEVELOP` and `SELINUX_BOOTPARAM` said unset here, and a
 /// configuration that sets either refused by the hold in
 /// `a_kernel_that_keeps_a_switch_of_selinux_s_at_run_time_is_refused`),
@@ -1140,6 +1139,12 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
         ("IPE_BOOT_POLICY", "CONFIG_IPE_BOOT_POLICY=\"\""),
         // A policy signed by the project's db key, believed from the
         // platform keyring the firmware's db fills (Q-578, option A).
+        // The integrity subsystem's signatures, which the keyring stands on.
+        ("INTEGRITY_SIGNATURE", "CONFIG_INTEGRITY_SIGNATURE=y"),
+        (
+            "INTEGRITY_ASYMMETRIC_KEYS",
+            "CONFIG_INTEGRITY_ASYMMETRIC_KEYS=y",
+        ),
         (
             "INTEGRITY_PLATFORM_KEYRING",
             "CONFIG_INTEGRITY_PLATFORM_KEYRING=y",
@@ -1173,7 +1178,8 @@ fn the_line_s_kernel_took_every_switch_its_recipe_asks() {
         ("MODULE_SIG_KEY", "CONFIG_MODULE_SIG_KEY=\"\""),
         // A task's children listed without checkpoint/restore (finding 3).
         ("PROC_CHILDREN", "CONFIG_PROC_CHILDREN=y"),
-        // kcmp is its own switch, Debian's, and stays (not checkpoint's).
+        // kcmp stays, as Kconfig takes it without checkpoint/restore: no
+        // fragment departs from it.
         ("KCMP", "CONFIG_KCMP=y"),
         // The tests' modules of the same tree (finding 2, roadmap M24.16).
         ("DRM_VKMS", "CONFIG_DRM_VKMS=m"),
