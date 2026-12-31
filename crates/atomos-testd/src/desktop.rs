@@ -36,10 +36,10 @@
 //! it loads or links to and the search index it names, relative to it
 //! ([`atomos_testd::manual`]).
 //!
-//! **The machine's fonts** are asked of the one reader the PDF engine
-//! draws a font a document does not embed from (`atomos-pdf-font`'s
-//! `SystemFonts`, decision 0254 section 5): a face for every script it
-//! draws, and each Han script a face of its own region.
+//! **The machine's fonts** are asked of the font index the image builder
+//! wrote, as the PDF engine reads it for a font a document does not embed
+//! (`atomos-pdf-font`'s `SystemFonts`, decision 0254 section 5): a face for
+//! every script it draws, and each Han script a face of its own region.
 
 use std::path::{Component, Path, PathBuf};
 
@@ -59,7 +59,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
             opens_in(root, &Dirs::of_the_environment(), media_type, entry)
         }
         ("manual-page", [page]) => whole(root, page),
-        ("font-scripts", [directory]) => every_script_drawn(Path::new(directory)),
+        ("font-scripts", [index]) => every_script_drawn(Path::new(index)),
         ("translated", [domain, release, locale, messages @ ..]) => {
             crate::translated::answer(root, domain, release, locale, messages)
         }
@@ -67,15 +67,18 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     })
 }
 
-/// Whether the fonts beneath `directory`, read as the PDF engine reads
-/// them for a font a document does not embed, draw every substitute of the
+/// Whether the faces of the font index at `index`, read as the PDF engine
+/// reads them for a font a document does not embed, draw every substitute of the
 /// desktop image ([`DRAWN`]): for each script the engine draws and each
 /// letterform a descriptor asks for -- upright and regular, as a document
 /// whose font names nothing the machine has asks -- the family the table
 /// names, Han in its region's face.
-fn every_script_drawn(directory: &Path) -> Answer {
-    let fonts = SystemFonts::read(directory);
-    let read = format!("{} faces beneath {}", fonts.faces(), directory.display());
+fn every_script_drawn(index: &Path) -> Answer {
+    let fonts = SystemFonts::read(index);
+    let read = fonts.unread().map_or_else(
+        || format!("{} faces in {}", fonts.faces(), index.display()),
+        |unread| atomos_error::said(unread),
+    );
     judged(&read, |script, letterforms| {
         fonts
             .find(&letterforms.request(script))
@@ -404,6 +407,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_directories::{Directories, Variable};
+    use atomos_font_index::{Coverage, Face, Index, Slant};
     use atomos_pdf_font::substitute::{DRAWN, Letterforms, Script};
 
     use super::{ANY, Dirs, Found, about, folded, judged, opens_in, resolved, whole};
@@ -805,82 +809,74 @@ mod tests {
         );
     }
 
-    /// A font file of one face of `family` that maps every one of
-    /// `characters`: the table directory of ISO/IEC 14496-22 section 4.5.1,
-    /// a `cmap` of one format 12 subtable (section 5.1.2.3.8) and a `name`
-    /// table of one record, the family (name 1) in Windows' Unicode for
-    /// English.
-    fn font(family: &str, characters: &[char]) -> Vec<u8> {
-        let mut cmap = Vec::new();
-        // The header and the one encoding record, Windows' full Unicode,
-        // whose subtable follows at offset 12.
-        for field in [0_u16, 1, 3, 10, 0, 12, 12, 0] {
-            cmap.extend_from_slice(&field.to_be_bytes());
-        }
-        let count = u32::try_from(characters.len()).expect("a few characters");
-        for field in [16 + 12 * count, 0, count] {
-            cmap.extend_from_slice(&field.to_be_bytes());
-        }
-        for (glyph, c) in (1_u32..).zip(characters) {
-            for field in [u32::from(*c), u32::from(*c), glyph] {
-                cmap.extend_from_slice(&field.to_be_bytes());
+    /// An index of one face of `family` that maps every one of
+    /// `characters`, upright and regular, as the image builder writes it.
+    fn index_of(family: &str, characters: &[char]) -> Vec<u8> {
+        let mut points: Vec<u32> = characters.iter().map(|c| u32::from(*c)).collect();
+        points.sort_unstable();
+        points.dedup();
+        let mut ranges: Vec<(u32, u32)> = Vec::new();
+        for point in points {
+            match ranges.last_mut() {
+                Some((_, last)) if *last + 1 == point => *last = point,
+                _ => ranges.push((point, point)),
             }
         }
-        let name: Vec<u8> = family.encode_utf16().flat_map(u16::to_be_bytes).collect();
-        let length = u16::try_from(name.len()).expect("a short name");
-        let mut names = Vec::new();
-        for field in [0_u16, 1, 18, 3, 1, 0x0409, 1, length, 0] {
-            names.extend_from_slice(&field.to_be_bytes());
-        }
-        names.extend_from_slice(&name);
-        let mut file = vec![0, 1, 0, 0];
-        for field in [2_u16, 32, 1, 0] {
-            file.extend_from_slice(&field.to_be_bytes());
-        }
-        let mut offset = 12_u32 + 2 * 16;
-        for (tag, table) in [(b"cmap", &cmap), (b"name", &names)] {
-            let length = u32::try_from(table.len()).expect("a small table");
-            file.extend_from_slice(tag);
-            file.extend_from_slice(&0_u32.to_be_bytes());
-            file.extend_from_slice(&offset.to_be_bytes());
-            file.extend_from_slice(&length.to_be_bytes());
-            offset += length;
-        }
-        file.extend_from_slice(&cmap);
-        file.extend_from_slice(&names);
-        file
+        let face = Face {
+            path: "/usr/share/fonts/cantarell.ttf".to_owned(),
+            index: 0,
+            family: family.to_owned(),
+            style: "Regular".to_owned(),
+            names: Vec::new(),
+            weight: 400,
+            width: 100,
+            slant: Slant::Upright,
+            fixed_pitch: false,
+            panose: [0; 10],
+            family_class: 0,
+            code_pages: 0,
+            axes: Vec::new(),
+            coverage: Coverage::new(ranges).expect("a coverage"),
+        };
+        atomos_font_index::write(&Index::new(vec![face], Vec::new()).expect("an index"))
     }
 
     /// Verifies: REQ-PDF-42. Technique: boundary. Oracle: specification
-    /// (a directory with no font gives no script a face; one face that
-    /// draws Latin alone draws each of its letterforms, the table's family
-    /// only where the table names it, and no other script).
+    /// (no index gives no script a face and says why; an index of no face
+    /// gives none; one face that draws Latin alone draws each of its
+    /// letterforms, the table's family only where the table names it, and
+    /// no other script).
     #[test]
-    fn the_machine_s_fonts_are_read_beneath_their_directory() {
-        let empty = tempfile::tempdir().expect("a directory");
-        let directory = empty.path().to_str().expect("a path in UTF-8");
-        let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
-            panic!("an empty directory draws nothing");
+    fn the_machine_s_fonts_are_read_from_their_index() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let index = directory.path().join("atomos-font-index");
+        let index = index.to_str().expect("a path in UTF-8");
+        let Some(Answer::Failed(said)) = about("font-scripts", &[index]) else {
+            panic!("no index draws nothing");
         };
         assert!(
-            said.starts_with(&format!(
-                "0 faces beneath {directory}: Latin Sans by no face, "
-            )) && said.ends_with(" by no face"),
+            said.starts_with(&format!("the font index {index} cannot be read: "))
+                && said.contains(": Latin Sans by no face, ")
+                && said.ends_with(" by no face"),
             "{said}"
         );
-        let latin = tempfile::tempdir().expect("a directory");
-        std::fs::write(
-            latin.path().join("cantarell.ttf"),
-            font("Cantarell", Script::Latin.samples()),
-        )
-        .expect("written");
-        let directory = latin.path().to_str().expect("a path in UTF-8");
-        let Some(Answer::Failed(said)) = about("font-scripts", &[directory]) else {
+        // The index of no face: its magic, version 1, no face, no chain.
+        std::fs::write(index, b"atomosFI\x01\x00\x00").expect("written");
+        let Some(Answer::Failed(said)) = about("font-scripts", &[index]) else {
+            panic!("an index of no face draws nothing");
+        };
+        assert!(
+            said.starts_with(&format!("0 faces in {index}: Latin Sans by no face, "))
+                && said.ends_with(" by no face"),
+            "{said}"
+        );
+        std::fs::write(index, index_of("Cantarell", Script::Latin.samples())).expect("written");
+        let Some(Answer::Failed(said)) = about("font-scripts", &[index]) else {
             panic!("one face draws Latin alone");
         };
         assert!(
             said.starts_with(&format!(
-                "1 faces beneath {directory}: Latin Serif by Cantarell, not DejaVu Serif, \
+                "1 faces in {index}: Latin Serif by Cantarell, not DejaVu Serif, \
                  Latin Monospace by Cantarell, not DejaVu Sans Mono, Greek Sans by no face, "
             )),
             "{said}"

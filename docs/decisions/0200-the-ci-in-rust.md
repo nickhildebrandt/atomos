@@ -73,7 +73,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | Crate | Holds | Links |
 | --- | --- | --- |
 | `atomos-xtask` | the one entry, `cargo xtask <task>`: `ci`, `judge`, `adopted`, `setup`, and `manual`, `desktop`, `site`, `oracles` and `claims` handed on | `atomos-ci` |
-| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-time-notation`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
+| `atomos-ci` | the driver: the model of stages and tiers, the planner, the ledger, the supervision of programs, the reaper, the history, the judge, the report, the host's tools, the fold, the resolved features' generator; and the checks written new since CI-2 that a legacy stage asks, as tasks (adopted code's record and advisories, decision 0125) | `atomos-accounts`, `atomos-cargo`, `atomos-cargo-workspace`, `atomos-checksum`, `atomos-concordance`, `atomos-conformance`, `atomos-cryptography`, `atomos-debian`, `atomos-diff`, `atomos-directories`, `atomos-dns`, `atomos-elf`, `atomos-error`, `atomos-example-operation`, `atomos-fnmatch`, `atomos-frametrace`, `atomos-gettext`, `atomos-graph`, `atomos-hexadecimal`, `atomos-image-names`, `atomos-intake`, `atomos-journal-export`, `atomos-leb128`, `atomos-json`, `atomos-lexical-path`, `atomos-output`, `atomos-programs`, `atomos-quantity-notation`, `atomos-secret-patterns`, `atomos-statistics`, `atomos-synthetic`, `atomos-syscall-process`, `atomos-test-world`, `atomos-text-location`, `atomos-time-notation`, `atomos-toolchain-file`, `atomos-tsv`, `atomos-unit-file`, `atomos-uri`; `jiff`, `jobserver`, `serde`, `tempfile`, `thiserror`, `toml` |
 | `atomos-accounts` | the one reader of the account databases' lines ([decision 0290](0290-one-reader-of-the-account-databases.md)): subuid(5), subgid(5) and nsswitch's `subid:` read as `newuidmap` reads them, which the host's check of the build sandbox's range asks; atomos-accounts is a leaf with thiserror alone, so the driver still builds while the product does not, which is what the rule protects; one reader is right (amendment of 2026-12-28) | `thiserror` |
 | `atomos-cargo` | Cargo's files read -- the resolved features, Cargo's configuration (amendment of 2026-12-24) -- the resolved features written (FNV-1a moved to `atomos-checksum`, amendment of 2026-12-26); a manifest moved to `atomos-cargo-workspace` (amendment of 2026-12-28); the lock read strictly, line by line as cargo writes it, its one reader, which a shipped program's build of a project reads too (amended the same day) | `atomos-checksum`, `atomos-json`, `atomos-tsv`; `thiserror` |
 | `atomos-cargo-workspace` | a manifest and the members read on the `toml` crate's document, which no shipped program links (amendment of 2026-12-28); the origin a manifest declares (amendment of 2026-12-30), its repository's URL read by the one reader of URI references | `atomos-cargo`, `atomos-fnmatch`, `atomos-uri`; `thiserror`, `toml` |
@@ -131,6 +131,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-hexadecimal` | bytes written and read as hexadecimal, the one codec ([decision 0053](0053-hex.md), amended 2026-12-27), by which the driver, the rules and the one SHA-256 write a digest's text (amendment of 2026-12-30, M3.236) | `thiserror` |
 | `atomos-fnmatch` | the one matcher of shell patterns, `fnmatch(3)`'s as the GNU C library reads them, which the driver's skips, members and rules' places are matched by as the product's presets, filters and aliases are (amendment of 2026-12-28) | nothing |
 | `atomos-quantity-notation` | the one writer of a quantity for a person (§5d rule 55), by which the driver writes a size, a share and a count | `atomos-gettext`, `thiserror` |
+| `atomos-leb128` | the one variable-length integer of atomos's formats, LEB128, read to a width and in a form its caller names, by which the driver reads the numbers of LLVM's coverage mapping (amendment of 2026-12-31, M22.477) | `thiserror` |
 
 *Amended 2026-12-22 ([decision 0273](0273-debian-s-formats-read-once.md)):*
 the driver links three leaves beyond the table's first list --
@@ -280,6 +281,14 @@ and the driver link so that a step's time and an age are written once
 (decision 0331). It depends on no program of the product and on no crate
 of the workspace but `atomos-gettext`; like `atomos-dns`, product crates
 depend on it, and the driver builds whenever it does.
+
+*Amended 2026-12-31 (M22.477, block uifontindex; coretech-r85):* a leaf
+more, `atomos-leb128`, the one LEB128 of the workspace, by which the
+coverage stage reads the numbers of LLVM's coverage mapping where it
+read them by a copy of its own. It depends on nothing of this project
+but `thiserror`. Like `atomos-dns`, crates of the product depend on it
+-- the scene, the font index and protobuf's wire -- so the driver builds
+whenever `atomos-leb128` itself does.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts
