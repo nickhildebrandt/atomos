@@ -132,7 +132,7 @@ pub(crate) fn told_when_first_answered(said: &str, claim: &str) -> Vec<String> {
             whole.push(' ');
             whole.push_str(next.trim());
         }
-        found.push(whole.split_whitespace().collect::<Vec<_>>().join(" "));
+        found.push(whole.split_ascii_whitespace().collect::<Vec<_>>().join(" "));
     }
     found
 }
@@ -163,7 +163,12 @@ pub(crate) fn broken_because(said: &str, claim: &str) -> Vec<String> {
             because.push(' ');
             because.push_str(next.trim());
         }
-        found.push(because.split_whitespace().collect::<Vec<_>>().join(" "));
+        found.push(
+            because
+                .split_ascii_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
     }
     found
 }

@@ -874,7 +874,7 @@ fn every_package_checksummed_or_said(packages: &[atomos_json::Value], said: &str
     }
     if !unnamed.is_empty() {
         // As said, a long line wrapped: its words, one space apart.
-        let flowed = said.split_whitespace().collect::<Vec<_>>().join(" ");
+        let flowed = said.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
         assert!(
             flowed.contains(&format!(
                 "warning[packages-without-checksum]: {} installed package(s) are not in the \

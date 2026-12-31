@@ -110,7 +110,7 @@ fn a_machine_that_does_not_settle_after_a_step_fails_it_naming_the_claim_that_di
         &[],
     );
     assert!(!passed, "a machine that never settled passed:\n{said}");
-    let collapsed = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let collapsed = said.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
     for part in [
         "tests:the-spare-is-stopped-for-good/1",
         "the machine did not settle after it within 5 minutes:",
@@ -150,7 +150,7 @@ fn seconds_said(said: &str) -> Option<(f64, &str)> {
               no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn worlds_beside_each_other(said: &str, tests: &[&str]) {
-    let collapsed = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let collapsed = said.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
     let worlds = tests.len();
     let plural = if worlds == 1 { "" } else { "s" };
     let sized = format!("note: {worlds} world{plural} of tests of steps, ");

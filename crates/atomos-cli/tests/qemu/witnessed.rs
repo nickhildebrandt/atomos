@@ -37,7 +37,12 @@ fn failed_because(said: &str, claim: &str) -> Vec<String> {
             because.push(' ');
             because.push_str(next.trim());
         }
-        found.push(because.split_whitespace().collect::<Vec<_>>().join(" "));
+        found.push(
+            because
+                .split_ascii_whitespace()
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
     }
     found
 }
