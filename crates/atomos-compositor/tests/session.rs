@@ -24,6 +24,7 @@ use atomos_statistics::{Level, Sample};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::quota;
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_server::bounds::INCOMING_BYTES;
 use wayland_client::protocol::{wl_buffer, wl_compositor, wl_surface};
 
 use common::desktop::{held, server_id};
@@ -2088,6 +2089,90 @@ fn an_application_s_window_is_said_once_at_its_first_presentation() {
     let said = first_presented(&mut world);
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(said[0].contains(", application unnamed, at "), "{said:?}");
+}
+
+/// The requests a client can make the compositor work longest for in one
+/// read, as measured on a build VM (the porting record's F-14): an opaque
+/// region of [`quota::REGION_RECTANGLES`] set and committed, and another
+/// set and committed, so that each commit cuts the whole region anew -- 40
+/// bytes a pair.
+const COSTLIEST_PAIR: usize = 40;
+
+/// Rounds of two reads of the costliest requests: more than a holder
+/// takes to pass its window where the compositor has a processor's time --
+/// five reads in a build for release, fewer in one for tests.
+const COSTLIEST_ROUNDS: usize = 8;
+
+/// Verifies: R22.33 (F-14: what bounds one dispatch). Technique: boundary
+/// -- a client that fills every read with the costliest requests it can
+/// send, two reads at a time. Oracle: specification -- one dispatch reads
+/// it once (`atomos_wayland_server::bounds::READS`), so that two reads
+/// take two dispatches, the client ready after the first, each of a
+/// read's requests at most. Counted by dispatches, never by time: the
+/// window it passes is counted on the clock, so that where it is ended --
+/// as it is, in a build for tests, in the first rounds -- its line names
+/// the commits, no more of them handled than the dispatches read.
+#[test]
+fn a_client_filling_its_reads_with_the_costliest_requests_is_read_once_a_dispatch() {
+    let mut world = World::new(60_000);
+    let window = world.shown(64, 48, BLUE);
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
+    let handle = world.handle();
+    let regions: Vec<_> = (0..2)
+        .map(|shift| {
+            let region = compositor.create_region(&handle, ());
+            for index in 0..i32::try_from(quota::REGION_RECTANGLES).expect("a count") {
+                region.add((index % 32) * 2 + shift, (index / 32) * 2 + shift, 1, 1);
+            }
+            region
+        })
+        .collect();
+    world.pump();
+    let commits = INCOMING_BYTES / COSTLIEST_PAIR * 2;
+    let mut dispatches = 0;
+    for _ in 0..COSTLIEST_ROUNDS {
+        for _ in 0..commits {
+            for region in &regions {
+                window.surface.set_opaque_region(Some(region));
+                window.surface.commit();
+            }
+        }
+        world.connection.flush().expect("two reads written");
+        // The first read leaves the second's requests in the socket, the
+        // client ready; the second takes the rest.
+        for ready in [true, false] {
+            let now_us = world.now_us();
+            world.session.dispatch_clients(now_us).expect("dispatched");
+            dispatches += 1;
+            let ended = world.session.take_dropped();
+            if !ended.is_empty() {
+                return ended_for_its_commits(&ended, dispatches * commits);
+            }
+            assert_eq!(world.session.clients_ready().expect("polled"), ready);
+        }
+    }
+}
+
+/// `ended` is one client ended by its holder's window, its line naming
+/// its commits, no more than `read` of them handled.
+fn ended_for_its_commits(ended: &[atomos_wayland::clients::Dropped], read: usize) {
+    let [ended] = ended else {
+        panic!("one client ended: {ended:?}");
+    };
+    let line = ended.to_string();
+    assert_eq!(ended.word(), "window", "{line}");
+    let handled: usize = line
+        .split_once(", wl_surface.commit took ")
+        .and_then(|(_, rest)| {
+            rest.split_once(" in ")?
+                .1
+                .split_once(" handled")?
+                .0
+                .parse()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("the commits named the costliest: {line}"));
+    assert!(handled <= read, "{handled} of {read}: {line}");
 }
 
 /// Verifies: decision 0256 §2 (what a reader acts on is a field of the

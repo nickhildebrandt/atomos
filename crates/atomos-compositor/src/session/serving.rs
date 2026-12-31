@@ -12,6 +12,7 @@ use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::COMPOSITOR_FRAME_STATISTICS;
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::process::Signal;
+use atomos_wayland::clients;
 use atomos_wayland::security_context::ContextAccepted;
 use atomos_wayland::socket::ListeningSocketSource;
 
@@ -46,6 +47,28 @@ pub fn signals() -> Result<Signals, Error> {
 pub const STOPPING: [Signal; 3] = [Signal::TERM, Signal::INT, Signal::HUP];
 
 impl<S: Screen> Session<S> {
+    /// The clients the compositor ended since the last call, taken, each
+    /// what [`Session::say_said`] would have recorded as its line: why a
+    /// client was ended -- for its holder's processor time, the figures
+    /// with it --, which a test reads where its client was ended.
+    pub fn take_dropped(&mut self) -> Vec<clients::Dropped> {
+        std::mem::take(&mut self.dropped)
+    }
+
+    /// Whether a client has something to read or hung up: what makes the
+    /// clients' source of the loop ready ([`serve_clients`]),
+    /// level-triggered, so that a client one dispatch read once of a socket
+    /// that holds more ([`atomos_wayland_server::bounds::READS`]) is
+    /// dispatched again at the loop's next turn. The way a test that turns
+    /// the session itself dispatches until none is.
+    ///
+    /// # Errors
+    ///
+    /// When the clients' sockets cannot be polled.
+    pub fn clients_ready(&self) -> Result<bool, Error> {
+        Ok(!self.display.ready_clients()?.is_empty())
+    }
+
     /// Does what `signal`, one of [`signals`], asks: the session asked to
     /// stop where it is one of [`STOPPING`]; any other is read and does
     /// nothing.

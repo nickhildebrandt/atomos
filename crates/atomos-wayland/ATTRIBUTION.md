@@ -349,7 +349,7 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/alpha_modifier.rs`
 - own -> `src/clients/account.rs` -- what a dispatch's processor time went to, counted by the one delegation
 - own -> `src/clients/connections.rs` -- the connections served, bounded per holder and over all
-- own -> `src/clients/deadline.rs`
+- own -> `src/clients/call.rs` -- a dispatch measured on its thread's processor time
 - own -> `src/clients/machine/group.rs`
 - own -> `src/clients/machine/mod.rs`
 - own -> `src/clients/machine/processors.rs`

@@ -1921,13 +1921,19 @@ messages! {
         subject: "A client was disconnected for what it did",
         explanation: "The compositor disconnected the client the entry names, \
                       for the reason it says: the compositor failed in serving \
-                      it, its requests kept the compositor longer than a \
-                      client may, it held more objects than a client may, or \
-                      it sent a request its protocol forbids and was ended \
-                      with the protocol's error. Its windows are gone; every \
-                      other client goes on.",
-        remedy: "Start the program again. Where it comes again, report the \
-                 entry against the program, or against atomos where the \
+                      it, the requests of its holder -- its process, its \
+                      sandboxed app's instance or its role -- kept the \
+                      compositor longer than they may together, every \
+                      connection of the holder disconnected with it, it held \
+                      more objects than a client may, or it sent a request its \
+                      protocol forbids and was ended with the protocol's \
+                      error. Its windows are gone; every client of another \
+                      holder goes on.",
+        remedy: "Start the program again: the same process, app instance \
+                 or shell part, connecting again within two seconds, is \
+                 charged what it used before, and may be disconnected \
+                 again. Where it comes again, report the entry \
+                 against the program, or against atomos where the \
                  compositor failed.",
         finding: None,
     };
@@ -2354,8 +2360,8 @@ pub const STALLS_FROM: FieldName = FieldName::new("ATOMOS_COMPOSITOR_STALLS_FROM
 pub const CLIENT_PID: FieldName = FieldName::new("ATOMOS_COMPOSITOR_CLIENT_PID");
 
 /// The field of [`COMPOSITOR_CLIENT_DISCONNECTED`] that names the bound
-/// the client passed, as a word: `failure`, `dispatch`, `window` or
-/// `objects`.
+/// the client passed, as a word: `failure`, `window` (its holder's),
+/// `objects`, `backlog` or `protocol-error`.
 pub const BOUND: FieldName = FieldName::new("ATOMOS_COMPOSITOR_BOUND");
 
 /// The field of [`COMPOSITOR_SCREENSHOT_TAKEN`] and

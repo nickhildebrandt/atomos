@@ -62,7 +62,10 @@ pub const REFUSALS_SAID_EVERY: Duration = Duration::from_secs(10);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Holder {
     /// The process at its other end, by its id; `None` where the kernel
-    /// could not say it in the compositor's namespace.
+    /// could not say it in the compositor's namespace -- every such
+    /// connection one holder, counted together and charged together (its
+    /// processor time's window, `super::Clients`), as the compositor cannot
+    /// tell their processes apart.
     Process(Option<i32>),
     /// A sandboxed app's instance, as its sandbox named it.
     Sandbox(SandboxIdentity),

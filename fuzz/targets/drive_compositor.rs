@@ -145,6 +145,11 @@ use atomos_wayland_server::{Display, Resource as _};
 /// The registry's id on every connection: the client asks for it first.
 const REGISTRY: u32 = 2;
 
+/// How many dispatches one turn makes at most while the client is ready:
+/// a socket's buffer of reads of `atomos_wayland_server::bounds::INCOMING_BYTES`
+/// each, and more.
+const MOST_DISPATCHES: usize = 1024;
+
 /// `wl_display`'s requests, which the backend answers itself and
 /// `wayland-server` makes no type of: `sync`, whose callback has no
 /// requests and is not held, and `get_registry`.
@@ -343,7 +348,7 @@ impl Driven {
         let mut driven = Self {
             display,
             desktop,
-            clients: Clients::new().expect("the deadline's thread and the waker's epoll instance"),
+            clients: Clients::new().expect("the waker's epoll instance"),
             client: Client::connecting(),
             role: None,
         };
@@ -382,8 +387,24 @@ impl Driven {
         self.dispatch();
     }
 
-    /// The compositor dispatches and sends; the client reads.
+    /// The compositor dispatches and sends, the client reads -- again
+    /// while the client is ready, as the compositor's loop turns: one
+    /// dispatch reads it once (`atomos_wayland_server::bounds::READS`).
     fn dispatch(&mut self) {
+        for _ in 0..MOST_DISPATCHES {
+            self.dispatch_once();
+            match self.display.ready_clients() {
+                Ok(ready) if ready.is_empty() => return,
+                Ok(_) => {}
+                Err(error) => panic!("the clients ready could not be asked: {error}"),
+            }
+        }
+        panic!("a client stayed ready past {MOST_DISPATCHES} dispatches");
+    }
+
+    /// One turn of the compositor's loop: it dispatches and sends; the
+    /// client reads.
+    fn dispatch_once(&mut self) {
         let dispatched = self.clients.dispatch(&mut self.display, &mut self.desktop);
         if let Err(error) = dispatched {
             panic!("the clients could not be dispatched: {error}");

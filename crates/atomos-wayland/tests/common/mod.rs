@@ -65,6 +65,13 @@ pub(crate) fn wire(text: &str) -> WireString {
 /// in answer to that.
 const ROUNDS: usize = 4;
 
+/// Rounds of the pump at most: past [`ROUNDS`], the pump goes on while the
+/// display names a client ready -- one dispatch reads a client once
+/// ([`atomos_wayland_server::bounds::READS`]), so a burst of requests or of
+/// descriptors, which the kernel hands one sending at a time, takes a
+/// round a read.
+const MOST_ROUNDS: usize = 1024;
+
 /// A display and one client of it.
 pub(crate) struct World<S: Served = Server> {
     pub(crate) display: Display<S>,
@@ -190,10 +197,17 @@ fn pumped<S: 'static>(
     queue: &mut EventQueue<Heard>,
     heard: &mut Heard,
 ) {
-    for _ in 0..ROUNDS {
+    for round in 0.. {
         // A client the server ended can neither write nor read: what it was
         // told is in its connection's protocol error.
         let _ = connection.flush();
+        if round >= ROUNDS && display.ready_clients().expect("asked").is_empty() {
+            return;
+        }
+        assert!(
+            round < MOST_ROUNDS,
+            "a client was still ready after {MOST_ROUNDS} rounds"
+        );
         match clients.as_deref_mut() {
             Some(clients) => clients
                 .dispatch(display, server)

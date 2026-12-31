@@ -2,10 +2,11 @@
 
 //! atomos's own.
 //!
-//! The processor time one client's dispatches used over the last
-//! [`crate::quota::DISPATCH_WINDOW`]: what bounds a client that writes in
-//! bursts, each short of the deadline of one dispatch
-//! ([`crate::quota::DISPATCH_TIME`]), with pauses between, and so would
+//! The processor time one holder's dispatches used over the last
+//! [`crate::quota::DISPATCH_WINDOW`] -- a process's, a sandboxed app's
+//! instance's or a role's, over every connection of it
+//! (`super::connections::Holder`): what bounds a holder that writes in
+//! bursts, on one connection or on many, with pauses between, and so would
 //! hold every other client's frames at each burst for as long as it
 //! writes.
 //!
@@ -24,7 +25,7 @@ const LENGTH: usize = 16;
 /// The spans the window is kept in, as spans are counted.
 pub(crate) const SPANS: u64 = LENGTH as u64;
 
-/// What one client's dispatches used, span by span.
+/// What one holder's dispatches used, span by span.
 #[derive(Debug, Default)]
 pub(crate) struct Spent {
     /// The processor time of each span, at its index modulo [`SPANS`].
@@ -55,6 +56,13 @@ impl Spent {
         }
         self.latest = self.latest.max(span);
         self.spans.iter().sum()
+    }
+
+    /// Whether the window that ends with span `span` -- never before the
+    /// latest added -- holds no dispatch: the latest is a whole window
+    /// past, or none used any time.
+    pub(crate) fn is_passed(&self, span: u64) -> bool {
+        span.saturating_sub(self.latest) >= SPANS || self.spans.iter().all(Duration::is_zero)
     }
 }
 
@@ -87,5 +95,21 @@ mod tests {
         assert_eq!(spent.add(SPANS + 3, Duration::ZERO), tenth);
         // Long after, all of it is.
         assert_eq!(spent.add(SPANS * 40, tenth), tenth);
+    }
+
+    /// Verifies: R22.33 (a holder's window kept for one window after its
+    /// last connection). Technique: boundary. Oracle: specification -- the
+    /// window that ends with a span holds the fifteen before it.
+    #[test]
+    fn a_window_is_passed_once_its_latest_dispatch_is_a_window_behind() {
+        let mut spent = Spent::default();
+        assert!(spent.is_passed(0));
+        spent.add(3, Duration::ZERO);
+        assert!(spent.is_passed(3));
+        // However little: a thousandth of a second, a 250th of the budget.
+        spent.add(3, crate::quota::DISPATCH_TIME / 250);
+        assert!(!spent.is_passed(3));
+        assert!(!spent.is_passed(3 + SPANS - 1));
+        assert!(spent.is_passed(3 + SPANS));
     }
 }

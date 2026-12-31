@@ -23,7 +23,7 @@ use atomos_dbus::specified::PEER;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CARD_NOT_SETTLED, COMPOSITOR_CLIENT_CHARGING,
-    COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CLIENT_HELD,
+    COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_FAILURES_CONTAINED,
     COMPOSITOR_CONNECTION_CLOSED_UNREAD, COMPOSITOR_DAMAGE_CHECK, COMPOSITOR_DESCRIPTORS_NOT_TAKEN,
     COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_NOT_WRITTEN,
     COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION, COMPOSITOR_FRAME_STATISTICS,
@@ -1227,8 +1227,70 @@ fn this_process() -> i32 {
     i32::try_from(std::process::id()).expect("a pid")
 }
 
+/// Set in the flooding child of
+/// [`a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on`]:
+/// the compositor's socket it floods.
+const FLOODING: &str = "ATOMOS_COMPOSITOR_TEST_FLOODING";
+
+/// The test's name, which its flooding child is run by.
+const FLOOD_TEST: &str = "a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on";
+
+/// Where this is the flooding child: a surface, and a region of a thousand
+/// rectangles set as its opaque region without end -- each request makes
+/// the compositor copy the region, which costs it far more than writing
+/// the request costs the client, so the socket never runs empty. None is
+/// ever answered. Its process said first; written until the compositor
+/// closes the connection, which the write's `EPIPE` or `ECONNRESET` says.
+#[expect(clippy::disallowed_methods, reason = "the test's output: no state")]
+fn flooding_child() -> bool {
+    let Some(socket) = std::env::var_os(FLOODING) else {
+        return false;
+    };
+    // The output opened anew by its name, as a program the test runs
+    // writes to it: past libtest's capture.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open("/dev/stdout")
+        .and_then(|mut said| {
+            said.write_all(format!("flooding process {}\n", std::process::id()).as_bytes())
+        })
+        .expect("said");
+    let mut client = hostile(std::path::Path::new(&socket));
+    let mut made = wire::message(3, 0, &[4]);
+    made.extend(wire::message(3, 1, &[5]));
+    for rectangle in 0..1000 {
+        made.extend(wire::message(5, 1, &[rectangle * 2, 0, 1, 1]));
+    }
+    client.write_all(&made).expect("written");
+    let opaque = wire::message(4, 4, &[5]).repeat(256);
+    let refused = loop {
+        if let Err(error) = client.write_all(&opaque) {
+            break error.kind();
+        }
+    };
+    // Closed with what it wrote unread, the connection is reset; closed
+    // after it read all, the pipe is broken.
+    assert!(
+        matches!(
+            refused,
+            std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+        ),
+        "{refused:?}"
+    );
+    true
+}
+
+/// Verifies: R22.33 (F-14). Technique: scenario -- a process that floods
+/// the compositor beside a client of another process. Oracle:
+/// specification -- the flooding process's connection is read once a
+/// dispatch, served in turns, and ended by its holder's window; the other
+/// client is served on, and the line names the process, the budget, its
+/// own time and what that went to.
 #[test]
 fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
+    if flooding_child() {
+        return;
+    }
     let program = started();
     let socket = program.runtime.path().join(&program.name);
     let well = wayland_client::Connection::from_socket(
@@ -1237,81 +1299,41 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     .expect("a client");
     let mut queue = well.new_event_queue::<()>();
     queue.roundtrip(&mut ()).expect("served");
-    // A surface, and a region of a thousand rectangles set as its opaque
-    // region without end: each request makes the compositor copy the
-    // region, which costs it far more than writing the request costs the
-    // client, so the socket never runs empty and one dispatch uses the
-    // budget even on a loaded machine. None is ever answered.
-    let mut client = hostile(&socket);
-    let mut made = wire::message(3, 0, &[4]);
-    made.extend(wire::message(3, 1, &[5]));
-    for rectangle in 0..1000 {
-        made.extend(wire::message(5, 1, &[rectangle * 2, 0, 1, 1]));
-    }
-    client.write_all(&made).expect("written");
-    let opaque = wire::message(4, 4, &[5]).repeat(256);
-    let writer = std::thread::spawn(move || {
-        loop {
-            if let Err(error) = client.write_all(&opaque) {
-                return error.kind();
-            }
-        }
-    });
-    let since = Instant::now();
-    while !writer.is_finished() {
-        assert!(
-            since.elapsed() < Timeout::Answer.duration(),
-            "never disconnected"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the flooding writer's end, its thread looked at every 10 ms; the event it should wait on instead: a channel the writer sends on as its write fails, received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    assert_eq!(
-        writer.join().expect("the writer"),
-        std::io::ErrorKind::BrokenPipe
-    );
+    // The flood comes from a process of its own: every connection of this
+    // test's own is one holder, whose window it would share
+    // (`atomos_wayland::clients`).
+    let flooded = run::test_output(FLOOD_TEST, FLOODING, &socket, Timeout::Answer)
+        .expect("the flooding process ran");
+    assert!(flooded.status.success(), "{flooded:?}");
+    let flooding: i32 = String::from_utf8_lossy(&flooded.stdout)
+        .lines()
+        // After libtest's own "test ... " on that line.
+        .find_map(|line| line.split_once("flooding process ")?.1.parse().ok())
+        .expect("its process said");
     queue
         .roundtrip(&mut ())
         .expect("the other client still served");
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    // Ended by the deadline of one dispatch, or -- where a loaded machine
-    // let its socket run empty between dispatches -- by its window; each
-    // line names the client, the budget, what of the time measured was its
-    // own, and the kind of request its time went to most.
+    // Ended by its holder's window -- the flooding process's; the line
+    // names the client, the budget, what of the time measured was its own,
+    // and the kind of request its time went to most.
     let ended = format!(
-        "{}the client of process {} was disconnected: ",
+        "{}the client of process {flooding} was disconnected, the one connection of process \
+         {flooding}: its",
         opening(Priority::Warning, &COMPOSITOR_CLIENT_DISCONNECTED),
-        this_process()
     );
     assert!(
         said.lines().any(|line| line.starts_with(&ended)
-            && (line.contains("one dispatch of its requests kept the compositor for ")
-                && line.contains("past the 250 ms one dispatch may use; of the ")
-                || line.contains("its dispatches kept the compositor for ")
-                    && line.contains("past the 250 ms a client may use in that time; of the "))
+            && line.contains(" dispatches kept the compositor for ")
+            && line.contains(
+                "past the 250 ms the connections of one process, sandboxed app's instance or \
+                 role may use together in that time; of the "
+            )
             && line.contains(" ms were its own work and ")
             && line.contains(" ms accounted, wl_surface.set_opaque_region took ")),
         "{said}"
     );
-    // A dispatch ended at its deadline held the compositor past its part
-    // of the processor: said as a notice, with what its time went to.
-    let held = format!(
-        "{}a dispatch of the client of process {} held the compositor for ",
-        opening(Priority::Notice, &COMPOSITOR_CLIENT_HELD),
-        this_process()
-    );
-    if said.contains("one dispatch of its requests kept the compositor for ") {
-        assert!(
-            said.lines()
-                .any(|line| line.starts_with(&held)
-                    && line.contains(": wl_surface.set_opaque_region x")),
-            "{said}"
-        );
-    }
 }
 
 #[test]
@@ -1326,9 +1348,8 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
     queue.roundtrip(&mut ()).expect("served");
     // wl_display, the registry, the compositor, a surface and the regions:
     // the bound filled, a socket buffer's worth at a time, each answered
-    // before the next, so that no dispatch comes near the deadline; paced
-    // by the compositor's processor time, so that the client is not taken
-    // for one that hogs it.
+    // before the next; paced by the compositor's processor time, so that
+    // its holder -- this process -- is not taken for one that hogs it.
     let compositor = program.child.0.id();
     let mut busy = processor_time(compositor);
     let mut client = hostile(&socket);

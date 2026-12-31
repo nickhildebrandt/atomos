@@ -196,8 +196,6 @@ pub struct ClientAccess {
     placed: Option<Placed>,
     ended: Mutex<Option<DisconnectReason>>,
     dmabuf_refused: AtomicBool,
-    /// Whether the dispatch's deadline shut its socket for reading.
-    shut: AtomicBool,
     /// Whether one of its buffers was shown without its writers waited
     /// for ([`crate::compositor::Unready`]), said once.
     dmabuf_unready: AtomicBool,
@@ -214,7 +212,6 @@ impl ClientAccess {
             placed: None,
             ended: Mutex::new(None),
             dmabuf_refused: AtomicBool::new(false),
-            shut: AtomicBool::new(false),
             dmabuf_unready: AtomicBool::new(false),
         }
     }
@@ -334,16 +331,6 @@ impl ClientAccess {
         !self.dmabuf_refused.swap(true, Ordering::Relaxed)
     }
 
-    /// Takes the client's socket as shut for reading by its dispatch's
-    /// deadline, which it used: the client is told so as the display reads
-    /// the end the shut makes ([`ClientData::shut_with`]).
-    pub(crate) fn shut_for_time(&self) {
-        // Ordering: Release -- pairs with the Acquire load in `shut_with`: what
-        // the dispatch did before it took the socket as shut is seen by the
-        // display that reads the end.
-        self.shut.store(true, Ordering::Release);
-    }
-
     /// Whether this is the first of the client's commits applied without
     /// its buffer's writers waited for ([`crate::compositor::Unready`]):
     /// said once of each client, as [`Self::first_dmabuf_refusal`] is.
@@ -358,14 +345,6 @@ impl ClientData for ClientAccess {
     // The backend's own empty answer to the client's start is kept.
     fn disconnected(&self, _client: ClientId, reason: DisconnectReason) {
         *locked(&self.ended) = Some(reason);
-    }
-
-    fn shut_with(&self) -> Option<(u32, &'static str)> {
-        let ending = crate::clients::Ending::Time;
-        self.shut
-            // Ordering: Acquire -- pairs with the Release store in `shut_for_time`.
-            .load(Ordering::Acquire)
-            .then(|| (ending.code(), ending.message()))
     }
 }
 

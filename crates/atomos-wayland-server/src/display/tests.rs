@@ -1040,7 +1040,11 @@ fn a_descriptor_a_handler_keeps_stays_counted_and_the_bound_holds_across_its_kee
     for batch in left.chunks(28) {
         keeper.send_raw(&Peer::request(3, PAIR, &[1, 2]), batch);
     }
-    display.dispatch_clients(&mut served).expect("dispatched");
+    // The kernel hands one sending a read: a dispatch each.
+    for _ in 0..left.len().div_ceil(28) {
+        display.dispatch_clients(&mut served).expect("dispatched");
+    }
+    assert_eq!(display.ready_clients().expect("asked"), []);
     assert!(Peer::error(&keeper.events()).is_none());
     assert_eq!(ledger.held(&keeper.id), DESCRIPTORS);
     keeper.send_raw(&Peer::request(3, PAIR, &[1, 2]), &[file.as_fd()]);
@@ -1360,9 +1364,12 @@ fn every_handler_is_run_by_the_meter_in_its_part() {
             .expect("dispatched"),
         4
     );
+    // `wl_display.get_registry` first, which the server answers itself:
+    // handed to the meter once answered, as a request of `wl_display`.
     assert_eq!(
         meter.take(),
         [
+            ("wl_display", Handling::Request(1), Part::Requests, true),
             ("test_factory", Handling::Bind, Part::Requests, true),
             (
                 "test_factory",
@@ -1403,6 +1410,20 @@ fn every_handler_is_run_by_the_meter_in_its_part() {
     // Nothing is left for a clean-up on its own.
     display.clean_up(&mut served, &meter);
     assert_eq!(meter.take(), []);
+    // A `wl_display.sync`, answered by the server, is handed on as one.
+    let other = Peer::new(&display);
+    let meter = Recording {
+        of: other.id.clone(),
+        runs: Mutex::new(Vec::new()),
+    };
+    other.send(1, 0, &[2]);
+    display
+        .dispatch_client(&mut served, &other.id, &meter)
+        .expect("dispatched");
+    assert_eq!(
+        meter.take(),
+        [("wl_display", Handling::Request(0), Part::Requests, true)]
+    );
     assert_eq!(
         served.seen,
         [
@@ -1897,6 +1918,55 @@ fn a_dispatch_says_what_it_read_and_of_whom() {
         display.dispatch_clients(&mut served).expect("none ready"),
         0
     );
+}
+
+/// Verifies: R22.33 (F-14: no client holds the compositor's thread past
+/// one read's requests). Technique: boundary -- a socket holding more than
+/// one read's bytes of the shortest request the server answers itself, and
+/// another client ready beside it. Oracle: specification -- libwayland
+/// reads a client once a wake-up; a dispatch hands on what one read of
+/// [`crate::bounds::INCOMING_BYTES`] brings, at most
+/// [`crate::bounds::MESSAGES`], and the display names the client ready
+/// again while its socket holds more.
+#[test]
+fn a_dispatch_reads_a_client_once_and_names_it_ready_again_while_its_socket_holds_more() {
+    let mut display = display();
+    let mut served = Served::new(Making::Make);
+    let flooding = Peer::new(&display);
+    let other = Peer::new(&display);
+    // Three reads' worth of `wl_display.sync`, twelve bytes each, and a
+    // request of the other client beside them.
+    let sync = Peer::request(1, 0, &[2]);
+    let per_read = crate::bounds::INCOMING_BYTES / sync.len();
+    flooding.send_raw(&sync.repeat(per_read * 3), &[]);
+    other.send(1, 0, &[2]);
+    assert_eq!(
+        display
+            .dispatch_client(&mut served, &flooding.id, &())
+            .expect("read"),
+        per_read
+    );
+    assert!(per_read <= crate::bounds::MESSAGES);
+    // Both are ready: the rest of the one, the request of the other.
+    let mut ready = display.ready_clients().expect("polled");
+    ready.sort_by_key(|id| id.index);
+    let mut both = vec![flooding.id.clone(), other.id.clone()];
+    both.sort_by_key(|id| id.index);
+    assert_eq!(ready, both);
+    // One read each turn, the other client's in the first; the rest
+    // brought whole, a request cut at a read's end among them.
+    let mut turns = Vec::new();
+    loop {
+        let read = display.dispatch_clients(&mut served).expect("dispatched");
+        if read == 0 {
+            break;
+        }
+        turns.push(read);
+    }
+    assert_eq!(turns.first(), Some(&(per_read + 1)));
+    assert!(turns.iter().all(|read| *read <= per_read + 1), "{turns:?}");
+    assert_eq!(turns.iter().sum::<usize>(), per_read * 2 + 1);
+    assert_eq!(display.ready_clients().expect("polled"), []);
 }
 
 /// Verifies: R22.32. Technique: partition. Oracle: specification.

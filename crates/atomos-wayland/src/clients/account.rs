@@ -19,19 +19,23 @@
 //! hands on. No protocol is written with a word of it, and none is served
 //! unaccounted: the server's handlers are reached by its dispatch alone.
 //!
-//! **What it costs.** Nothing is read for a call that ends early: a
-//! handler first asks the call's mark, which the deadline's thread sets
-//! once the call has used [`crate::quota::ACCOUNTED_TIME`] of the
-//! processor (`deadline::Mark`), a load of one word. From then on each
-//! handler reads the thread's processor clock once, as it ends, and its
-//! kind is charged the time since the handler before it ended -- the
-//! backend's reading and parsing of its message with it, and the requests
-//! of `wl_display` and the registry's globals announced before it, which
-//! the backend answers itself -- or since the mark, or the release of the
-//! clean-up; what follows the last handler is the account's rest. A
-//! client whose window is watched ([`super::Clients`]) is counted from the
-//! start of each dispatch, so that the line that ends it for its window
-//! can name what its time went to. The read is a system call
+//! **What it costs.** No processor clock is read for a call that ends
+//! early: each handler's end asks the call whether its account is due
+//! (`call::Call::mark_due`), which the monotonic clock answers through the
+//! vDSO until the time that passed reaches
+//! [`crate::quota::ACCOUNTED_TIME`] -- a thread uses no more processor time
+//! than passes --, and only then the thread's own clock. From the mark on
+//! each handler reads the thread's processor clock once, as it ends, and
+//! its kind is charged the time since the handler before it ended -- the
+//! backend's reading and parsing of its message with it -- or since the
+//! mark, or the release of the clean-up; what follows the last handler is
+//! the account's rest. The requests the server answers itself, `wl_display`'s
+//! `sync` and `get_registry`, are handed to the meter once answered, as a
+//! request with nothing left to run, and so counted as their own kind,
+//! `wl_display.sync`, with their reading and answer. A holder whose window
+//! is watched ([`super::Clients`]) is counted from the start of each
+//! dispatch, so that the line that ends it for its window can name what
+//! its time went to. The read is a system call
 //! (`CLOCK_THREAD_CPUTIME_ID` has no vDSO path): measured 2026-12-26 on a
 //! build VM (`what_the_account_costs_a_handler`, 200,000 empty handlers),
 //! 871 ns of processor time a handler kept in a release build and 901 ns
@@ -52,7 +56,7 @@
 //! protocol error (`atomos_wayland_server::Display::dispatch_client`). The
 //! display tells each handler's part (`meter::Part`): the first handler of
 //! the clean-up ends what the dispatch is charged
-//! (`deadline::Dispatch::release`), so the client dispatched pays for its
+//! (`call::Call::release`), so the client dispatched pays for its
 //! requests alone, and the clean-up after them is counted, said where it is
 //! long, and charged to no one. A clean-up called on its own -- the objects
 //! of clients ended between dispatches -- is counted as one from its start.
@@ -66,7 +70,7 @@ use atomos_wayland_server::ClientId;
 use atomos_wayland_server::meter::{Handled, Handling, Meter, Part};
 use atomos_wayland_server::protocol::Interface;
 
-use super::deadline::Dispatch;
+use super::call::Call;
 
 thread_local! {
     /// The call of the backend under way on this thread, where one is
@@ -264,9 +268,9 @@ pub struct Account {
 /// The call under way on this thread.
 #[derive(Debug)]
 struct UnderWay {
-    /// The call the deadline watches: its mark, where its account begins,
-    /// and what is released at the clean-up's start.
-    dispatch: Rc<Dispatch>,
+    /// The call: where its account begins, and what is released at the
+    /// clean-up's start.
+    call: Rc<Call>,
     /// Where the clean-up began, on the dispatch's clock: [`Duration::ZERO`] for a
     /// call that is one from its start.
     released: Option<Duration>,
@@ -297,11 +301,11 @@ impl UnderWay {
         if self.depth != 0 {
             return;
         }
-        let Some(mark) = self.dispatch.mark().get() else {
+        let Some(mark) = self.call.mark_due() else {
             return;
         };
         let from = self.read.map_or(mark, |read| read.max(mark));
-        let now = self.dispatch.used().unwrap_or(from);
+        let now = self.call.used().unwrap_or(from);
         self.read = Some(now);
         let part = if self.released.is_some() {
             &mut self.account.clean_up
@@ -315,13 +319,13 @@ impl UnderWay {
     /// covering its time from where the account began.
     fn ended(self, now: Duration) -> (Account, Option<ClientId>) {
         let Self {
-            dispatch,
+            call,
             released,
             last,
             mut account,
             ..
         } = self;
-        if let Some(since) = dispatch.mark().get() {
+        if let Some(since) = call.mark() {
             let charged_until = released.unwrap_or(now).max(since);
             account.charged.covered = charged_until.saturating_sub(since);
             if let Some(released) = released {
@@ -340,13 +344,13 @@ impl UnderWay {
 pub(crate) struct Accounting(());
 
 impl Accounting {
-    /// Begins to account the call of the display that `dispatch` watches,
-    /// on the calling thread, its dispatching one: from `part` on -- a
-    /// client's dispatch, its requests first, or a clean-up from its start.
-    pub(crate) fn begin(dispatch: &Rc<Dispatch>, part: Part) -> Self {
+    /// Begins to account the call of the display `call` measures, on the
+    /// calling thread, its dispatching one: from `part` on -- a client's
+    /// dispatch, its requests first, or a clean-up from its start.
+    pub(crate) fn begin(call: &Rc<Call>, part: Part) -> Self {
         UNDER_WAY.with_borrow_mut(|under_way| {
             *under_way = Some(UnderWay {
-                dispatch: Rc::clone(dispatch),
+                call: Rc::clone(call),
                 released: (part == Part::CleanUp).then_some(Duration::ZERO),
                 depth: 0,
                 read: None,
@@ -365,7 +369,7 @@ impl Accounting {
         // Taken: nothing is left for its drop to forget.
         drop(self);
         under_way.map_or_default(|under_way| {
-            let now = under_way.dispatch.used().unwrap_or(Duration::ZERO);
+            let now = under_way.call.used().unwrap_or(Duration::ZERO);
             under_way.ended(now)
         })
     }
@@ -416,7 +420,7 @@ fn destroyed<R>(
             return;
         };
         if part == Part::CleanUp && under_way.released.is_none() {
-            let released = under_way.dispatch.release();
+            let released = under_way.call.release();
             under_way.released = Some(released);
             under_way.read = Some(released);
         }
@@ -475,21 +479,20 @@ mod tests {
     use super::{
         Accountant, Accounting, Cost, Costs, Kind, Message, UNDER_WAY, bound, destroyed, request,
     };
-    use crate::clients::deadline::{self, Charged, Deadline, Dispatch};
-    use crate::clients::machine::Machine;
+    use crate::clients::call::{self, Call, ProcessorClock, ThreadClocks};
 
-    /// A deadline no call of the test comes near, on a machine that takes
-    /// nothing.
-    fn deadline() -> Deadline {
-        let none = std::path::Path::new("/nonexistent/atomos-wayland-test");
-        let budget = Timeout::Answer.duration();
-        Deadline::new(
-            budget,
-            budget / 4,
-            budget / 4,
-            Arc::new(Machine::at(none.join("stat"), none.join("task"), None)),
-        )
-        .expect("the thread")
+    /// A dispatch on the kernel's clock of the calling thread, its account
+    /// kept from its start where `kept`, otherwise once it used a part no
+    /// call of the test comes near.
+    fn dispatch(kept: bool) -> Rc<Call> {
+        let processor: Arc<dyn ProcessorClock> = Arc::new(ThreadClocks);
+        Rc::new(Call::dispatch(&processor, Timeout::Answer.duration(), kept).expect("begun"))
+    }
+
+    /// A clean-up alone, as [`dispatch`] is measured.
+    fn clean_up() -> Rc<Call> {
+        let processor: Arc<dyn ProcessorClock> = Arc::new(ThreadClocks);
+        Rc::new(Call::clean_up(&processor, Timeout::Answer.duration()).expect("begun"))
     }
 
     /// Keeps the calling thread busy for `time` of its processor.
@@ -497,8 +500,8 @@ mod tests {
         let clock = atomos_syscall::time::ClockId::ThreadCpuTime(
             atomos_syscall::thread::gettid().expect("own"),
         );
-        let began = deadline::used(clock).expect("read");
-        while deadline::used(clock).expect("read").saturating_sub(began) < time {
+        let began = call::used(clock).expect("read");
+        while call::used(clock).expect("read").saturating_sub(began) < time {
             std::hint::spin_loop();
         }
     }
@@ -523,12 +526,10 @@ mod tests {
         client
     }
 
-    /// The account of `dispatch` begins now, as the deadline's thread has
-    /// it once the call used its part.
-    fn kept_from_now(dispatch: &Dispatch) {
-        dispatch
-            .mark()
-            .set(deadline::used(dispatch.clock()).expect("read"));
+    /// The account of `call` begins now, as a handler's end sets it once
+    /// the call used its part.
+    fn kept_from_now(call: &Call) {
+        call.keep_from(call::used(call.clock()).expect("read"));
     }
 
     fn kind(interface: &'static str, message: Message) -> Kind {
@@ -608,13 +609,7 @@ mod tests {
 
     #[test]
     fn a_call_is_counted_only_once_its_account_is_kept_and_each_handler_by_its_kind() {
-        let deadline = deadline();
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(
-            deadline
-                .arm(Charged::public(Arc::new(ours)), false)
-                .expect("armed"),
-        );
+        let dispatch = dispatch(false);
         let own = client();
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         // Not yet kept: nothing read, nothing counted.
@@ -629,7 +624,7 @@ mod tests {
         // charged to it.
         destroyed(WlRegion::interface(), &own, Part::Requests, || {});
         let (account, gone) = accounting.end();
-        let _disarmed = deadline.disarm(&dispatch);
+        let _disarmed = dispatch.end();
         assert_eq!(gone, None);
         let costs = account.charged.costs();
         let counts: Vec<(String, u64)> = costs
@@ -655,18 +650,12 @@ mod tests {
 
     #[test]
     fn an_account_taken_inside_a_handler_leaves_that_handler_in_none() {
-        let deadline = deadline();
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(
-            deadline
-                .arm(Charged::public(Arc::new(ours)), true)
-                .expect("armed"),
-        );
+        let dispatch = dispatch(true);
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         // Taken before the handler closed: what it would be counted in is
         // gone, and the handler is handed on all the same.
         let (account, gone) = request(WlRegion::interface(), 1, || accounting.end());
-        let _disarmed = deadline.disarm(&dispatch);
+        let _disarmed = dispatch.end();
         assert_eq!(account.charged.costs(), []);
         assert_eq!(gone, None);
         assert!(UNDER_WAY.with_borrow(Option::is_none));
@@ -674,25 +663,20 @@ mod tests {
 
     #[test]
     fn a_handler_under_way_as_the_account_begins_is_counted_from_there() {
-        let deadline = deadline();
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(
-            deadline
-                .arm(Charged::public(Arc::new(ours)), false)
-                .expect("armed"),
-        );
+        let dispatch = dispatch(false);
         let accounting = Accounting::begin(&dispatch, Part::Requests);
-        // The one handler of the call, the deadline's thread keeping its
-        // account from midway: counted from there, not from its start.
+        // The one handler of the call, its account kept from midway, as a
+        // handler inside it ending once the call used its part keeps it:
+        // counted from there, not from its start.
         let mark = request(WlRegion::interface(), 1, || {
             busy(Duration::from_millis(20));
             kept_from_now(&dispatch);
-            let mark = dispatch.mark().get();
+            let mark = dispatch.mark();
             busy(Duration::from_millis(2));
             mark
         });
         let (account, _gone) = accounting.end();
-        let disarmed = deadline.disarm(&dispatch);
+        let disarmed = dispatch.end();
         let costs = account.charged.costs();
         let [cost] = costs.as_slice() else {
             panic!("{costs:?}");
@@ -710,13 +694,7 @@ mod tests {
     #[test]
     fn the_first_handler_of_the_clean_up_releases_the_dispatch_and_counts_the_rest_as_its_clean_up()
     {
-        let deadline = deadline();
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(
-            deadline
-                .arm(Charged::public(Arc::new(ours)), true)
-                .expect("armed"),
-        );
+        let dispatch = dispatch(true);
         let [own, other, gone] = clients();
         assert!(own != other && other != gone);
         let accounting = Accounting::begin(&dispatch, Part::Requests);
@@ -735,7 +713,7 @@ mod tests {
             busy(Duration::from_millis(1));
         });
         let (account, last) = accounting.end();
-        let disarmed = deadline.disarm(&dispatch);
+        let disarmed = dispatch.end();
         // The client whose object was destroyed last.
         assert_eq!(last, Some(gone));
         let charged: Vec<String> = account
@@ -766,13 +744,7 @@ mod tests {
 
     #[test]
     fn its_own_objects_destroyed_in_the_clean_up_once_it_is_gone_release_the_dispatch() {
-        let deadline = deadline();
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(
-            deadline
-                .arm(Charged::public(Arc::new(ours)), true)
-                .expect("armed"),
-        );
+        let dispatch = dispatch(true);
         let own = client();
         let accounting = Accounting::begin(&dispatch, Part::Requests);
         request(WlRegion::interface(), 1, || busy(Duration::from_millis(1)));
@@ -781,7 +753,7 @@ mod tests {
             busy(Duration::from_millis(3));
         });
         let (account, last) = accounting.end();
-        let disarmed = deadline.disarm(&dispatch);
+        let disarmed = dispatch.end();
         assert_eq!(last, Some(own));
         assert_eq!(account.charged.costs().len(), 1);
         assert_eq!(account.clean_up.costs().len(), 1);
@@ -798,13 +770,7 @@ mod tests {
     /// Oracle: the kinds the account names, in the part each was told.
     #[test]
     fn the_accountant_counts_each_handler_the_display_hands_it_by_its_kind_and_part() {
-        let deadline = deadline();
-        let (ours, _theirs) = UnixStream::pair().expect("a pair");
-        let dispatch = Rc::new(
-            deadline
-                .arm(Charged::public(Arc::new(ours)), true)
-                .expect("armed"),
-        );
+        let dispatch = dispatch(true);
         let [own, other] = clients();
         let handled = |interface, handling, client, part| Handled {
             interface,
@@ -840,7 +806,7 @@ mod tests {
         );
         Accountant.run(&cleaned, || {});
         let (account, last) = accounting.end();
-        let _disarmed = deadline.disarm(&dispatch);
+        let _disarmed = dispatch.end();
         let names = |costs: &Costs| -> Vec<String> {
             costs
                 .costs
@@ -862,8 +828,7 @@ mod tests {
 
     #[test]
     fn a_clean_up_alone_is_counted_as_one_from_its_start() {
-        let deadline = deadline();
-        let watched = Rc::new(deadline.watch().expect("watched"));
+        let watched = clean_up();
         kept_from_now(&watched);
         let accounting = Accounting::begin(&watched, Part::CleanUp);
         let gone = client();
@@ -879,7 +844,7 @@ mod tests {
                 && account.clean_up.covered() < Duration::from_secs(1),
             "{account:?}"
         );
-        assert_eq!(deadline.disarm(&watched).used, Duration::ZERO);
+        assert_eq!(watched.end().used, Duration::ZERO);
     }
 
     /// Verifies: R22.33. Technique: measurement. Oracle: none but the
@@ -891,25 +856,19 @@ mod tests {
     #[ignore = "a measurement: run it with --ignored when what the account costs a handler is measured again (quota::ACCOUNTED_TIME, F-14), in a debug and a release build, its figures said with --nocapture"]
     fn what_the_account_costs_a_handler() {
         const HANDLERS: u32 = 200_000;
-        let deadline = deadline();
         let mut said = Vec::new();
         for kept in [false, true] {
-            let (ours, _theirs) = UnixStream::pair().expect("a pair");
-            let dispatch = Rc::new(
-                deadline
-                    .arm(Charged::public(Arc::new(ours)), kept)
-                    .expect("armed"),
-            );
+            let dispatch = dispatch(kept);
             let accounting = Accounting::begin(&dispatch, Part::Requests);
-            let began = deadline::used(dispatch.clock()).expect("read");
+            let began = call::used(dispatch.clock()).expect("read");
             for _ in 0..HANDLERS {
                 request(WlRegion::interface(), 1, || std::hint::black_box(()));
             }
-            let used = deadline::used(dispatch.clock())
+            let used = call::used(dispatch.clock())
                 .expect("read")
                 .saturating_sub(began);
             let (account, _last) = accounting.end();
-            let _disarmed = deadline.disarm(&dispatch);
+            let _disarmed = dispatch.end();
             let counted = account.charged.costs().first().map_or(0, |cost| cost.count);
             assert_eq!(counted, if kept { u64::from(HANDLERS) } else { 0 });
             said.push((kept, used.as_nanos() / u128::from(HANDLERS)));
@@ -922,8 +881,7 @@ mod tests {
 
     #[test]
     fn an_accounting_dropped_leaves_no_call_under_way() {
-        let deadline = deadline();
-        let watched = Rc::new(deadline.watch().expect("watched"));
+        let watched = clean_up();
         kept_from_now(&watched);
         let accounting = Accounting::begin(&watched, Part::CleanUp);
         assert!(UNDER_WAY.with_borrow(Option::is_some));
@@ -934,6 +892,6 @@ mod tests {
             destroyed(WlRegion::interface(), &client(), Part::CleanUp, || 3),
             3
         );
-        let _disarmed = deadline.disarm(&watched);
+        let _disarmed = watched.end();
     }
 }
