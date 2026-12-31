@@ -171,8 +171,9 @@ Usage: cargo xtask build corpus [OPTION]...
 Fetch every file the corpus table pins into a store
 
 Fetches every file the corpus table pins into a store, each kept only where it
-is that file: pdf-corpus beneath the target directory, where --into names no
-other directory.
+is that file: the one store of the pinned corpora a host keeps, corpora in
+atomos's own directory of the user's cache, where --into names no other
+directory.
 
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
@@ -467,7 +468,7 @@ A target with no history yet has no times.
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
@@ -574,8 +575,8 @@ Write the corpus's files that make seeds into the fuzz target's corpus
 
 Writes the files of the corpus table that make seeds into the corpus of the
 fuzz target that reads a whole file, read_pdf_cross_reference, fetched first
-into the store: pdf-corpus beneath the target directory, where --store names no
-other directory.
+into the store: the one store of the pinned corpora a host keeps, where --store
+names no other directory.
 
       --store=DIRECTORY       fetch the files into the store in DIRECTORY first
   -v, --verbose               say everything every step logs, between the steps
@@ -843,8 +844,8 @@ command beneath lays what a run on this host needs besides.
       --help                  display this help and exit
 
 Commands:
-  corpus                      Lay the files the PDF parse-level gate reads in a
-                              tier
+  corpora                     Lay the pinned corpora the tests read, before
+                              they run
 
 Exit status:
  0  if what was asked was done and holds
@@ -855,32 +856,38 @@ Examples:
   $ cargo xtask setup --for fuzz,mutation
       the tools of the fuzzing and mutation stages
 
-==> cargo xtask setup corpus <==
-Usage: cargo xtask setup corpus [OPTION]...
-Lay the files the PDF parse-level gate reads in a tier
+==> cargo xtask setup corpora <==
+Usage: cargo xtask setup corpora [OPTION]...
+Lay the pinned corpora the tests read, before they run
 
-Lays the files the PDF engine's parse-level gate reads in a tier into a store
-before the gate runs, which reads them offline: every file of the gate in the
-release tier, the sample stage 2 reads in every other. Each is kept only where
-it is that file, and a lay that stopped is resumed. It is bounded by the bytes
-it fetches, or by --within where that is shorter, and says where it stands each
-minute it runs on. The store -- pdf-corpus beneath the target directory, where
---into names no other directory -- is answered on standard output; the gate is
-told it in ATOMOS_PDF_CORPUS.
+Lays every file of the pinned corpora the tests read into one store before they
+run, which read them offline: every public test collection
+crates/atomos-suites/data/suites.tsv pins (decision 0442), and the files the
+PDF engine's parse-level gate reads in a tier -- every file of the gate in the
+release tier, the sample stage 2 reads in every other. Each is fetched by its
+SHA-256 where the store lacks it, and a file --taken names, fetched already, is
+kept in its place first. It is bounded by the bytes it fetches, or by --within
+where that is shorter, an hour where it is not said, and says where it stands
+each minute it runs on. The store -- corpora in atomos's own directory of the
+user's cache, one a host keeps across checkouts, where --into names no other
+directory -- is answered on standard output; the tests are told it in
+ATOMOS_CORPORA.
 
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
       --within=SECONDS        how long it is given to end, in whole seconds: at
                               most a week where a machine is asked; setup
-                              corpus's, where that is shorter than the bound of
-                              the bytes it fetches
+                              corpora's, where that is shorter than the bound
+                              of the bytes it fetches
+      --taken=FILE            keep FILE, one the tables pin and fetched
+                              already, in its place in the store first
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -891,8 +898,8 @@ Exit status:
  3  if the command line is wrong; nothing was done
 
 Examples:
-  $ cargo xtask setup corpus --tier release
-      every file of the gate, in target/pdf-corpus
+  $ cargo xtask setup corpora --tier release
+      every file of every corpus, in the user's cache
 
 ==> cargo xtask test <==
 Usage: cargo xtask test [OPTION]... [STAGE]...
@@ -1251,7 +1258,7 @@ phases are added to that history.
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
@@ -1908,7 +1915,7 @@ an older form is left behind, kept aside, and begun anew.
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
@@ -1971,7 +1978,7 @@ Judge a history's times as each of its runs was judged
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
@@ -2209,8 +2216,8 @@ the machine and takes it away.
                               $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl
       --within=SECONDS        how long it is given to end, in whole seconds: at
                               most a week where a machine is asked; setup
-                              corpus's, where that is shorter than the bound of
-                              the bytes it fetches
+                              corpora's, where that is shorter than the bound
+                              of the bytes it fetches
       --cycles=COUNT          the cycles a claim runs, at most 10000
       --seconds=COUNT         how long each cycle or recording measures, in
                               seconds, at most 86400
@@ -2269,8 +2276,8 @@ runtime file read, and every step said, none done.
                               $XDG_STATE_HOME/atomos-ci/hardware/HOST/trend.jsonl
       --within=SECONDS        how long it is given to end, in whole seconds: at
                               most a week where a machine is asked; setup
-                              corpus's, where that is shorter than the bound of
-                              the bytes it fetches
+                              corpora's, where that is shorter than the bound
+                              of the bytes it fetches
       --restore=PATH          a runtime file under /run/ written back after the
                               restart, the unit a drop-in belongs to restarted
       --rollback              put a version that cannot start on trial first,
@@ -2314,8 +2321,8 @@ machine without the mark /var/lib/atomos-hardware-harness/test-machine.
                               $XDG_STATE_HOME/atomos-ci/hardware/HOST/captures/
       --within=SECONDS        how long it is given to end, in whole seconds: at
                               most a week where a machine is asked; setup
-                              corpus's, where that is shorter than the bound of
-                              the bytes it fetches
+                              corpora's, where that is shorter than the bound
+                              of the bytes it fetches
       --samples=COUNT         the inputs a claim injects, at most 100000
       --cycles=COUNT          the cycles a claim runs, at most 10000
       --seconds=COUNT         how long each cycle or recording measures, in
@@ -3449,53 +3456,6 @@ Exit status:
  126  if the program was not started; why is said
  127  if the program could not be run, the driver left in its group
 
-==> cargo xtask __corpus <==
-Usage: cargo xtask __corpus [OPTION]... COMMAND [ARGUMENT]...
-Name the PDF corpus's readers, and lay it before them
-
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Commands:
-  list                        Name the workspace's crates whose tests read the
-                              PDF corpus
-  lay                         Lay the PDF corpus's files of a tier within the
-                              job's deadline
-
-==> cargo xtask __corpus list <==
-Usage: cargo xtask __corpus list [OPTION]...
-Name the workspace's crates whose tests read the PDF corpus
-
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
-
-==> cargo xtask __corpus lay <==
-Usage: cargo xtask __corpus lay [OPTION]... HISTORY KEPT [TIER]
-Lay the PDF corpus's files of a tier within the job's deadline
-
-  -v, --verbose               say everything every step logs, between the steps
-      --json                  answer as one JSON document on standard output
-      --help                  display this help and exit
-
-Operands:
-  HISTORY                     the history the job's time is kept in
-  KEPT                        the tier the time is kept under
-  TIER                        the tier whose files are laid: none lays the
-                              sample; TIER is 'commit', 'feature',
-                              'after-landing', or 'release'
-
-Exit status:
- 0  if what was asked was done and holds
- 1  if it failed, or what was asked does not hold
- 3  if the command line is wrong; nothing was done
-
 ==> cargo xtask __coverage <==
 Usage: cargo xtask __coverage [OPTION]... EXPORTS RAN
 Judge what a coverage run measured against the lists
@@ -3522,7 +3482,7 @@ Say the deadline of each name on standard input
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
@@ -3953,7 +3913,7 @@ time kept in --timings and its step's files written in --results.
       --tier=TIER             the tier meant: commit, feature, after-landing,
                               release, or none for a stage no tier runs -- the
                               one the history kept the runs under; setup
-                              corpus's, the one whose gate's files are laid,
+                              corpora's, the one whose gate's files are laid,
                               every file in release and the sample in the
                               others; TIER is 'commit', 'feature',
                               'after-landing', 'release', or 'none'
