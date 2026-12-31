@@ -450,6 +450,10 @@ fn a_machine_asks_another_of_its_project_as_its_tests_say() {
     );
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: observation.
+///
+/// A certificate that names the site in its Common Name alone is trusted by no claim (RFC 9525
+/// section 2 and Appendix A), asked of the servers below by OpenSSL's client.
 #[test]
 #[ignore = "an oracle: needs openssl and unshare, and the mechanism stage runs it"]
 fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
@@ -463,25 +467,32 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     // made -- an NTS key exchange a client that offers no `ntske/1`: the
     // certificate is trusted however the race of the two ends goes, asked
     // this often. One serves a certificate of a root the bundle does not
-    // hold: refused.
+    // hold: refused. And one serves a certificate of the bundle's root that
+    // names the site in its Common Name alone, no subject alternative name:
+    // refused too, as RFC 9525 has a client refuse it (section 2 and
+    // Appendix A; REQ-CRYPTO-278): its names are read from the handshake
+    // that verified it, one connection each claim.
     const RACED: usize = 20;
     // Each test, how often it is asked, and whether it is to hold.
-    const ASKED: [(&str, usize, bool); 6] = [
+    const ASKED: [(&str, usize, bool); 8] = [
         ("closed", 1, false),
         ("closed-not", 1, false),
         ("raced", RACED, true),
         ("raced-not", 1, false),
         ("stranger", 1, false),
         ("stranger-not", 1, true),
+        ("common", 1, false),
+        ("common-not", 1, true),
     ];
     let temporary = common::directory("handshake");
     let at = temporary.path();
-    for directory in ["certs", "stranger"] {
+    for directory in ["certs", "stranger", "common"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
     let site = "wiki.office.example.com";
     issued(at, site);
     issued(&at.join("stranger"), site);
+    common_name_only(at, &at.join("common"));
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     std::fs::write(
         at.join("hosts"),
@@ -498,7 +509,11 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
         ),
         (
             "stranger",
-            closing_after_the_handshake("stranger", &at.join("stranger"), 2, served),
+            closing_after_the_handshake("stranger", &at.join("stranger"), 2, served.clone()),
+        ),
+        (
+            "common",
+            closing_after_the_handshake("common", &at.join("common"), 2, served),
         ),
     ];
     let tests: String = ports
@@ -517,7 +532,7 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     // And each server was asked as often as the claims say: a claim that
     // failed failed of what its server did, not of a name or a bundle.
     let mut seen = std::collections::BTreeMap::new();
-    for _ in 0..2 + RACED + 1 + 2 {
+    for _ in 0..2 + RACED + 1 + 2 + 2 {
         let by = connections
             .recv_timeout(Timeout::Answer.duration())
             .expect("every connection served");
@@ -525,7 +540,12 @@ fn a_machine_asks_another_of_its_project_for_a_certificate_a_handshake_shows() {
     }
     assert_eq!(
         seen,
-        std::collections::BTreeMap::from([("closed", 2), ("raced", RACED + 1), ("stranger", 2)])
+        std::collections::BTreeMap::from([
+            ("closed", 2),
+            ("common", 2),
+            ("raced", RACED + 1),
+            ("stranger", 2),
+        ])
     );
 }
 
@@ -546,19 +566,7 @@ fn asked_with_the_test_s_bundle(
     );
     let mut expected = String::new();
     for &(name, times, held) in asked {
-        let id = format!("tests:{name}");
-        let claim = claims
-            .iter()
-            .find(|claim| claim.id == id)
-            .unwrap_or_else(|| panic!("{id} is the desk's"));
-        let Check::CommandSucceeds { argv } = &claim.check else {
-            panic!("a command: {:?}", claim.check);
-        };
-        let check = argv
-            .iter()
-            .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let check = quoted_check(claims, name);
         for _ in 0..times {
             let _ = writeln!(
                 script,
@@ -645,6 +653,10 @@ fn closing_after_the_handshake(
     port
 }
 
+/// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: observation.
+///
+/// A page whose certificate names the site in its Common Name alone is answered by no claim (RFC
+/// 9525 section 2 and Appendix A), each page served by `openssl s_server`.
 #[test]
 #[ignore = "an oracle: needs openssl and unshare, and the mechanism stage runs it"]
 fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
@@ -652,13 +664,20 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     // authority issues for its host in a test -- untrusted by the machine's
     // bundle, which holds the instance's root alone, and trusted once
     // `SSL_CERT_DIR` names the directory a test image keeps that authority
-    // in beside the machine's own, as the daemon's drop-in does.
+    // in beside the machine's own, as the daemon's drop-in does. And the
+    // instance's site, its page served with a certificate the bundle's root
+    // issued: answered where it names the site among its subject
+    // alternative names, and not answered, either way, where it names it in
+    // its Common Name alone (RFC 9525 section 2 and Appendix A;
+    // REQ-CRYPTO-278).
     let temporary = common::directory("paged");
     let at = temporary.path();
-    for directory in ["certs", "world", "served"] {
+    for directory in ["certs", "world", "served", "common"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
-    issued(at, "wiki.office.example.com");
+    let site = "wiki.office.example.com";
+    issued(at, site);
+    common_name_only(at, &at.join("common"));
     std::fs::copy(at.join("root.crt"), at.join("certs/ca-certificates.crt")).expect("a bundle");
     let page = "status.example.net";
     let world = atomos_engine::world::signed(std::time::SystemTime::now(), &[page.to_owned()])
@@ -678,35 +697,40 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     std::fs::write(at.join("served/health"), "all well\n").expect("the page");
     std::fs::write(
         at.join("hosts"),
-        format!("127.0.0.1 localhost\n127.0.0.1 {page}\n"),
+        format!("127.0.0.1 localhost\n127.0.0.1 {page}\n127.0.0.1 {site}\n"),
     )
     .expect("written");
 
     let desk = common::the_desk_testing(&format!(
         "tests:\n  - name: status-answers\n    http: https://{page}/health\n    contains: all \
-         well\n    by: desk\n"
+         well\n    by: desk\n  - name: named-answers\n    http: https://{site}:8444/health\n    \
+         contains: all well\n    by: desk\n  - name: common-answers\n    http: \
+         https://{site}:8443/health\n    contains: all well\n    by: desk\n  - name: \
+         common-otherwise\n    http: https://{site}:8443/health\n    contains: all well\n    \
+         holds: false\n    by: desk\n"
     ));
-    let claim = derive(&desk)
-        .into_iter()
-        .find(|claim| claim.id == "tests:status-answers")
-        .expect("the desk's");
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("a command: {:?}", claim.check);
-    };
-    let check = argv
-        .iter()
-        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let claims = derive(&desk);
+    let check = |name: &str| quoted_check(&claims, name);
     let script = format!(
         "mount --bind {at}/certs /etc/ssl/certs && mount --bind {at}/hosts /etc/hosts && \
          ip link set lo up && cd {at}/served && \
          (openssl s_server -accept 443 -cert {at}/page.crt -key {at}/page.key -WWW -quiet \
-         >/dev/null 2>&1 &) && sleep 1\n\
-         if {check}; then echo bundle=held; else echo bundle=failed; fi\n\
-         if SSL_CERT_DIR=/etc/ssl/certs:{at}/world {check}; then echo world=held; \
-         else echo world=failed; fi\n",
+         >/dev/null 2>&1 &) && \
+         (openssl s_server -accept 8444 -cert {at}/site.crt -key {at}/site.key -WWW -quiet \
+         >/dev/null 2>&1 &) && \
+         (openssl s_server -accept 8443 -cert {at}/common/site.crt -key {at}/common/site.key \
+         -WWW -quiet >/dev/null 2>&1 &) && sleep 1\n\
+         if {status}; then echo bundle=held; else echo bundle=failed; fi\n\
+         if SSL_CERT_DIR=/etc/ssl/certs:{at}/world {status}; then echo world=held; \
+         else echo world=failed; fi\n\
+         if {named}; then echo named=held; else echo named=failed; fi\n\
+         if {common}; then echo common=held; else echo common=failed; fi\n\
+         if {otherwise}; then echo otherwise=held; else echo otherwise=failed; fi\n",
         at = at.display(),
+        status = check("status-answers"),
+        named = check("named-answers"),
+        common = check("common-answers"),
+        otherwise = check("common-otherwise"),
     );
     let out = atomos_testkit::run::command("unshare")
         .args([
@@ -727,10 +751,27 @@ fn a_page_the_world_serves_is_trusted_where_the_test_names_its_authority() {
     let said = String::from_utf8_lossy(&out.stdout);
     assert_eq!(
         said,
-        "bundle=failed\nworld=held\n",
+        "bundle=failed\nworld=held\nnamed=held\ncommon=failed\notherwise=failed\n",
         "{}",
         String::from_utf8_lossy(&out.stderr)
     );
+}
+
+/// The command of the claim `tests:<name>` among `claims`, its words quoted
+/// for `sh`.
+fn quoted_check(claims: &[atomos_config::expectations::Expectation], name: &str) -> String {
+    let id = format!("tests:{name}");
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == id)
+        .unwrap_or_else(|| panic!("{id} is the desk's"));
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a command: {:?}", claim.check);
+    };
+    argv.iter()
+        .map(|word| format!("'{}'", word.replace('\'', "'\\''")))
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The instance's root in `at`, and a server's certificate it issued for
@@ -798,6 +839,28 @@ fn issued(at: &std::path::Path, site: &str) {
         "-extfile",
         "site.ext",
     ]);
+}
+
+/// In `into`, a server's certificate for the site [`issued`] wrote in
+/// `at`, of its key and the root there, that names the site in its subject's
+/// Common Name alone, no subject alternative name: `site.crt` and
+/// `site.key`, as [`issued`] names them.
+fn common_name_only(at: &std::path::Path, into: &std::path::Path) {
+    let made = atomos_testkit::run::command("openssl")
+        .args([
+            "x509", "-req", "-in", "site.csr", "-CA", "root.crt", "-CAkey", "root.key",
+        ])
+        .args(["-CAcreateserial", "-days", "30", "-out"])
+        .arg(into.join("site.crt"))
+        .current_dir(at)
+        .output()
+        .expect("openssl runs");
+    assert!(
+        made.status.success(),
+        "{}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    std::fs::copy(at.join("site.key"), into.join("site.key")).expect("the key");
 }
 
 /// Verifies: the project's declared cryptographic exceptions are the

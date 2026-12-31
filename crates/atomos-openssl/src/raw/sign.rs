@@ -854,7 +854,7 @@ pub(crate) mod tests {
     }
 
     /// `openssl` run with `arguments` in `directory`, and ended well.
-    fn openssl(directory: &Path, arguments: &[&str]) {
+    pub(crate) fn openssl(directory: &Path, arguments: &[&str]) {
         let done = openssl_run(directory, arguments);
         assert!(
             done.status.success(),
