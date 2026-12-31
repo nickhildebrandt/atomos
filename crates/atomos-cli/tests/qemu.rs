@@ -102,6 +102,10 @@ mod app_starts_killed;
 // twenty times (REQ-COMPOSITOR-10, roadmap M22.636).
 #[path = "qemu/apps_opened_and_closed.rs"]
 mod apps_opened_and_closed;
+// A folder Files copies, moves or renames on a FAT stick, whole on it once
+// the stick is pulled out after Files said done (REQ-FILE-10).
+#[path = "qemu/fat_stick.rs"]
+mod fat_stick;
 // Who may trace a process: Yama's scope 1 with a desktop session, its
 // debugger tracing what it starts and no secret holder, and 2 without one
 // (Q-575, Q-577).

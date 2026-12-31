@@ -8715,10 +8715,12 @@ it ran left behind -- is taken by its descriptor while it lives
     is the same module's `moved`, `Existing::Refused` where nothing may be
     overwritten, and its `moved_durably` where the name must be on the
     disk -- the ESP's movers (an update's UKI, a boot count given back, the
-    update's ledger) and the trash's (a file put in a removable disk's
-    trash, and restored), which sync their directories after, the one the
-    name left and then the one it came to: what was moved is synced under
-    its new name on FAT, for the reason above. Two names that
+    update's ledger), the trash's (a file put in a removable disk's trash,
+    and restored), and Files' renames, moves and copies' folders named,
+    which a person may take away on a stick the moment Files says done
+    (REQ-FILE-10) -- which sync their directories after, the one the name
+    left and then the one it came to: what was moved is synced under its
+    new name on FAT, for the reason above. Two names that
     trade what they hold in one step, a file, a link or a directory at
     either and neither name empty at any moment, are its `exchanged`
     (`RENAME_EXCHANGE`): two names a person exchanges (`mv --exchange`),

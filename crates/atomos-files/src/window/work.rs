@@ -660,24 +660,20 @@ impl Window {
             &title.clone(),
             Scope::Write,
             None,
-            move |_, _| match operation::rename(&path, &name) {
-                Ok(to) => {
-                    let placed = Placed { from: path, to };
-                    stars_moved(std::slice::from_ref(&placed));
-                    Finished::whole(Some(placed))
+            move |_, _| {
+                let folder = path.parent().map_or_default(display_name);
+                let subject = Subject {
+                    item: &title,
+                    name: &name,
+                    folder: &folder,
+                };
+                let finished = renamed(path.clone(), operation::rename(&path, &name), |error| {
+                    operation_failure(error, operation::Operation::Rename, &subject)
+                });
+                if let Some(placed) = &finished.done {
+                    stars_moved(std::slice::from_ref(placed));
                 }
-                Err(error) => {
-                    let folder = path.parent().map_or_default(display_name);
-                    let subject = Subject {
-                        item: &title,
-                        name: &name,
-                        folder: &folder,
-                    };
-                    Finished::short(
-                        None,
-                        operation_failure(&error, operation::Operation::Rename, &subject),
-                    )
-                }
+                finished
             },
             move |_, placed| {
                 let Some(placed) = placed else {
@@ -1053,6 +1049,31 @@ fn starring_failure(
     }
 }
 
+/// What the rename of `from` answered, as its work's end: the placement
+/// wherever the name was given -- for the history, the stars and an undo
+/// --, also where a sync after the name failed (a FAT stick that answers
+/// `EIO`), its failure said in `failure`'s words; nothing placed where no
+/// name was given.
+fn renamed(
+    from: PathBuf,
+    answered: Result<operation::Given, operation::Error>,
+    failure: impl FnOnce(&operation::Error) -> String,
+) -> Finished<Option<Placed>> {
+    match answered {
+        Ok(given) => {
+            let placed = Placed {
+                from,
+                to: given.path,
+            };
+            match given.unsynced {
+                None => Finished::whole(Some(placed)),
+                Some(error) => Finished::short(Some(placed), failure(&error)),
+            }
+        }
+        Err(error) => Finished::short(None, failure(&error)),
+    }
+}
+
 /// Why `error` stopped an operation of `kind` on `subject`, in the
 /// person's words: what upstream says under its heading, where it says
 /// more, or the heading (the indicator names the operation).
@@ -1316,11 +1337,11 @@ async fn cut_marked(clipboard: &gtk::gdk::Clipboard) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
-    use atomos_files_model::operation::Progress;
+    use atomos_files_model::operation::{self, Placed, Progress};
 
-    use super::{Finished, civil_now, display_name, fraction, joined, starring_failure};
+    use super::{Finished, civil_now, display_name, fraction, joined, renamed, starring_failure};
 
     /// How far an operation is: by bytes where they are known, by items
     /// otherwise, nothing of nothing.
@@ -1342,6 +1363,37 @@ mod tests {
     fn a_name_is_the_last_part_of_a_path() {
         assert_eq!(display_name(Path::new("/srv/report.txt")), "report.txt");
         assert_eq!(display_name(Path::new("/")), "/");
+    }
+
+    /// Verifies: REQ-FILE-10. Technique: fault injection -- a rename whose
+    /// sync after the name failed (a FAT stick that answers `EIO`), beside
+    /// one that went well and one refused. Oracle: specification -- the
+    /// name given is placed, for the history, the stars and an undo, and
+    /// its failure said; a name not given places nothing.
+    #[test]
+    fn a_rename_whose_sync_failed_after_its_name_is_placed_and_its_failure_said() {
+        let (from, to) = (
+            PathBuf::from("/media/stick/Photos"),
+            PathBuf::from("/media/stick/Pictures"),
+        );
+        let given = |unsynced| {
+            Ok(operation::Given {
+                path: to.clone(),
+                unsynced,
+            })
+        };
+        let said = |error: &operation::Error| error.to_string();
+        let placed = Some(Placed {
+            from: from.clone(),
+            to: to.clone(),
+        });
+        let cancelled = Some(operation::Error::Cancelled.to_string());
+        let whole = renamed(from.clone(), given(None), said);
+        assert_eq!((whole.done, whole.failure), (placed.clone(), None));
+        let short = renamed(from.clone(), given(Some(operation::Error::Cancelled)), said);
+        assert_eq!((short.done, short.failure), (placed, cancelled.clone()));
+        let refused = renamed(from, Err(operation::Error::Cancelled), said);
+        assert_eq!((refused.done, refused.failure), (None, cancelled));
     }
 
     /// The local time now is a time of this era.
