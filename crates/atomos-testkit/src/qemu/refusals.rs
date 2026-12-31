@@ -331,7 +331,7 @@ fn borne() -> Vec<refusal::Borne> {
 /// The kernel's records in `said`, a machine's serial line: none refused
 /// but those the test declares it provokes, `provoked`, those the test
 /// daemon says in `transcript`, its transcript, it passed over, and those
-/// the programs bear by design ([`borne`]); none lost;
+/// the programs bear by design ([`atomos_program_manifest::BORNE`]); none lost;
 /// a system call named by the one table of them
 /// (`atomos_syscall::seccomp::name_of`).
 ///
