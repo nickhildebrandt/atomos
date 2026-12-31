@@ -569,6 +569,8 @@ atomos-wake.service 0.9
     AmbientCapabilities
 atomos-zfs-arc.service 1.1
     UserOrDynamicUser
+atomos-zfs-hostid.service 1.1
+    UserOrDynamicUser
 intranet.service 1.6
     PrivateNetwork
     CapabilityBoundingSet_CAP_NET_BIND_SERVICE_BROADCAST_RAW)

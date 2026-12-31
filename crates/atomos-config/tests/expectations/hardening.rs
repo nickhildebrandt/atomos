@@ -2045,10 +2045,9 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     // Beside the holder of the way to sleep, as the machine provides
     // nothing and may sleep (decision 0400).
-    assert_eq!(
-        enforced_on(&config),
-        ["atomos-resident.service", "atomos-zfs-arc.service"]
-    );
+    let units = ["atomos-resident", "atomos-zfs-arc", "atomos-zfs-hostid"];
+    let units = units.map(|unit| format!("{unit}.service"));
+    assert_eq!(enforced_on(&config), units);
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
@@ -2121,6 +2120,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
             "atomos-pcrphase-pools.service",
             "atomos-resident.service",
             "atomos-zfs-arc.service",
+            "atomos-zfs-hostid.service",
         ]
     );
     let expectations = claims(&kept);
@@ -2523,7 +2523,11 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
     }
     assert_eq!(
         enforced_on(&pooled),
-        ["atomos-resident.service", "atomos-zfs-arc.service"]
+        [
+            "atomos-resident.service",
+            "atomos-zfs-arc.service",
+            "atomos-zfs-hostid.service",
+        ]
     );
     assert_eq!(enforced_on(&sleeping), ["atomos-resident.service"]);
     assert_eq!(enforced_on(&neither), Vec::<String>::new());

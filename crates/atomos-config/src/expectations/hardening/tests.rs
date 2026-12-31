@@ -441,8 +441,8 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
     for (source, count) in [
         ("sleep: never\n", 0),
         ("", 1),
-        (pooled, 2),
-        (kept.as_str(), 5),
+        (pooled, 3),
+        (kept.as_str(), 6),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));

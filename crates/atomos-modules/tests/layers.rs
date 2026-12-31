@@ -81,6 +81,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-restore-", false, Layer::Storage),
     ("zfs-zed.service", true, Layer::Storage),
     ("atomos-zfs-arc.service", true, Layer::Storage),
+    ("atomos-zfs-hostid.service", true, Layer::Storage),
     // The network: the firewall, the size of its connection table and its
     // sets, links, the ingress program, DHCP, the resolver, the reflection
     // of multicast DNS and SSDP between the networks a router provides, and
