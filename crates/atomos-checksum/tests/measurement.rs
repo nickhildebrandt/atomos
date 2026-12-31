@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The tables measured against the bitwise loop the crate replaced: 64 MiB
 //! of bytes, as a PNG's image data or a disk's partition entries would
