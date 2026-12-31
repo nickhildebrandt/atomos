@@ -359,6 +359,14 @@ same.
   is, and the refusal at no screen is said once, as before. A process
   that ended is let go unsaid. The service ends, said, where the
   directories cannot be watched, before it takes its name.
+- **Not yet: a demoted sound server granted again.** A sound server's
+  threads demoted by the starvation canary (point 7) are not kept as
+  asks yet: a sound server demoted once stays demoted until it is started
+  again, as on develop before this amendment, since it asks once at its
+  start. By the coordinator's ruling of 2026-12-31 00:05 (finding
+  speed-r14-5) it is granted again through these same kept asks, once
+  the refusal has ended and at most once a minute for one caller; that
+  follows as an entry of its own.
 - **Not taken: ordering the sound units after the session.** It would
   mend the first login alone; a session that comes back to the screen, or
   another person's, would have the same gap.
