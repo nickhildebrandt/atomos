@@ -46,6 +46,10 @@ atomos-archive-decoder = { features = ["brotli"], workspace = true }
 atomos-archive-methods = { workspace = true }
 atomos-budget = { workspace = true }
 atomos-pdf-syntax = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): a font of the machine read whole to the length its budget
+# reserved.
+atomos-syscall-process = { workspace = true }
 # The flags of a font descriptor's /Flags (ISO 32000-2 Table 121), the
 # workspace's one way to spell a set of flags.
 bitflags = { workspace = true }

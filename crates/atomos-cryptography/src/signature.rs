@@ -70,6 +70,7 @@ use atomos_openssl::pkey::{KeyType, PKey, Private, Public};
 use atomos_openssl::pkey_ctx::NonceType;
 use atomos_openssl::sign::{Signer, Verifier};
 use atomos_secret::Key;
+use atomos_syscall_process::bounded;
 
 use crate::derive;
 use crate::policy::KEY_DERIVATION;
@@ -651,8 +652,10 @@ impl Signature {
     }
 
     /// The signature a `.sig` file holds, read from `reader` to its end:
-    /// its bytes as they are. No more than one byte past [`SIGNATURE_MAX`]
-    /// is read, which tells a file that is too long.
+    /// its bytes as they are, read through the one bounded read
+    /// (`atomos_syscall_process::bounded`) to [`SIGNATURE_MAX`], which
+    /// reads no more than one byte past it and so tells a file that is too
+    /// long.
     ///
     /// # Errors
     ///
@@ -660,14 +663,11 @@ impl Signature {
     /// [`Malformed::Length`] for fewer, and [`Malformed::Unread`] where
     /// the reader failed.
     pub fn read_from(reader: impl Read) -> Result<Self, Malformed> {
-        let mut bytes = Vec::with_capacity(SIGNATURE_MAX + 1);
-        reader
-            .take(u64::try_from(SIGNATURE_MAX + 1).unwrap_or(u64::MAX))
-            .read_to_end(&mut bytes)
-            .map_err(Malformed::Unread)?;
-        if bytes.len() > SIGNATURE_MAX {
-            return Err(Malformed::Longer);
-        }
+        let most = u64::try_from(SIGNATURE_MAX).unwrap_or(u64::MAX);
+        let bytes = bounded::read(reader, most).map_err(|error| match error {
+            bounded::Error::Unread { source, .. } => Malformed::Unread(source),
+            bounded::Error::Longer { .. } => Malformed::Longer,
+        })?;
         Self::read(&bytes)
     }
 

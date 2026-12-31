@@ -33,7 +33,7 @@
 //!
 //! The answer is `made`, `kept`, `lost`, or `refused:` and why.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::net::Shutdown;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -46,6 +46,7 @@ use atomos_journal::message::keyring::KEYRING_DECIDING_ENDED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_journal::{Journal, Priority, Said};
 use atomos_serving::accepting::{Accepted, Accepting};
+use atomos_syscall_process::bounded;
 
 use crate::device_vault::{Kept, Refusal, Status};
 use crate::keep::Refused;
@@ -80,7 +81,8 @@ pub const KEPT: &str = "kept";
 /// device vault is open.
 pub const REFUSED: u8 = 69;
 
-/// The longest question: a word.
+/// The longest question, its line's end with it: a word, read through the
+/// one bounded read (`atomos_syscall_process::bounded`) and refused past it.
 const LONGEST: u64 = 16;
 
 /// How long a unit may take to ask: a word.
@@ -239,11 +241,10 @@ fn asked(
     journal: &mut dyn Journal,
 ) -> Result<&'static str, Unanswered> {
     // The word read first, bounded, whoever asks: a refusal is then read
-    // by the asker whole, never cut by a reset of what it sent unread.
-    let mut question = String::new();
-    (&mut *stream)
-        .take(LONGEST)
-        .read_to_string(&mut question)
+    // by the asker whole, never cut by a reset of what it sent unread; one
+    // longer than a word is refused, never cut to one.
+    let question = bounded::read_text(&mut *stream, LONGEST)
+        .map_err(std::io::Error::from)
         .map_err(Unanswered::Unread)?;
     let judged = atomos_peer::Caller::of(stream.get_ref())
         .and_then(|caller| caller.system_unit(&decider.processes))
@@ -324,20 +325,21 @@ pub fn decided(
 }
 
 /// Asks the keyring at `socket` `question` -- [`KEPT`], or a word of
-/// [`RECORD_UNIT`]'s: what it answered, the word, or why not.
+/// [`RECORD_UNIT`]'s: what it answered, the word, or why not, read through
+/// the one bounded read (`atomos_syscall_process::bounded`).
 ///
 /// # Errors
 ///
 /// Where the keyring could not be reached or did not answer -- said
 /// nothing, or nothing within the time an asker waits (`ANSWERED_WITHIN`,
-/// private); what it answered is [`Refused`] where it refused.
+/// private), or an answer past 4096 bytes, which none is; what it answered
+/// is [`Refused`] where it refused.
 pub fn ask(socket: &Path, question: &str) -> Result<Result<String, Refused>, std::io::Error> {
     let mut stream = Uninterrupted::new(UnixStream::connect(socket)?, ANSWERED_WITHIN);
     stream.write_all(question.as_bytes())?;
     stream.write_all(b"\n")?;
     stream.get_ref().shutdown(Shutdown::Write)?;
-    let mut answer = String::new();
-    stream.take(4096).read_to_string(&mut answer)?;
+    let answer = bounded::read_text(stream, 4096)?;
     let answer = answer.trim_end_matches('\n');
     Ok(match answer.strip_prefix("refused: ") {
         Some(why) => Err(Refused {

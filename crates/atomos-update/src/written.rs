@@ -129,7 +129,7 @@ use crate::judged::{Refusal, Running, Verdict, judged};
 use crate::machine::{self, Machine, SlotName};
 use crate::manifest::{self, LARGEST, Manifest, Part};
 use crate::prefix::{Begun, Prefix, hashed_from_the_disk};
-use crate::source::{Request, Source, bounded};
+use crate::source::{Request, Source, read_request};
 use crate::verifier::{Ed25519, Verifier, Vouched};
 
 /// When a pass of the writer's judges what it is offered: the day a
@@ -648,10 +648,11 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     if !esp.in_place(&running)? {
         return Err(Error::Unplaced { version: running });
     }
-    let handed = bounded(source, &Request::Manifest, LARGEST).map_err(|source| Error::Asked {
-        asked: Request::Manifest.file(),
-        source,
-    })?;
+    let handed =
+        read_request(source, &Request::Manifest, LARGEST).map_err(|source| Error::Asked {
+            asked: Request::Manifest.file(),
+            source,
+        })?;
     let verifier = Ed25519 { administrators };
     let offered = verified_then_read(&handed, &verifier, today, manifest::read)?;
     // What the hardware's unit recorded last: none where it could not read

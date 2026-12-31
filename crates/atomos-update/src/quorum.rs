@@ -51,6 +51,7 @@ use atomos_etcd::turn::{
 use atomos_journal::message::{Message, update};
 use atomos_journal::{Journal, Priority, Process, say};
 use atomos_monotonic::{Clock, Monotonic};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::machine::{Machine, RESTART, Restart};
@@ -646,15 +647,15 @@ pub fn rejoin_standing(
 }
 
 /// The most of a standing file read: a word and what it said, on one
-/// line ([`crate::report::LONGEST_SAID`]).
+/// line ([`crate::report::LONGEST_SAID`]); one longer is refused.
 const LONGEST_STANDING: u64 = 2048;
 
 /// What the file at `at` says, its line's end taken away: none where it
 /// is not there. Read as the report reads it, as root, from a directory
 /// another account writes: a regular file alone, never through a link,
-/// and bounded.
+/// and through the one bounded read (`atomos_syscall_process::bounded`),
+/// refused past [`LONGEST_STANDING`].
 fn standing(machine: &Machine, at: &str) -> Result<Option<String>, crate::machine::Error> {
-    use std::io::Read as _;
     use std::os::unix::fs::OpenOptionsExt as _;
     let path = machine.path(at);
     let flags = atomos_syscall::fs::OFlags::NOFOLLOW | atomos_syscall::fs::OFlags::NONBLOCK;
@@ -669,9 +670,7 @@ fn standing(machine: &Machine, at: &str) -> Result<Option<String>, crate::machin
                     "not a regular file",
                 ));
             }
-            let mut text = String::new();
-            file.take(LONGEST_STANDING).read_to_string(&mut text)?;
-            Ok(text)
+            Ok(bounded::read_text(file, LONGEST_STANDING).map_err(|error| error.at(&path))?)
         });
     match read {
         Ok(text) => Ok(Some(text.strip_suffix('\n').unwrap_or(&text).to_owned())),
@@ -1488,5 +1487,26 @@ mod tests {
         assert_eq!(asked.reached().expect("asked"), BTreeSet::from([2, 3]));
         let unmade: Result<Member3, super::Unmade> = Err(super::Unmade::Uncredentialed);
         assert!(keys(&unmade).is_none());
+    }
+
+    #[test]
+    fn a_standing_past_its_bound_is_refused_naming_its_file() {
+        // Requirement: roadmap M3.403 -- a bounded read's refusal says the
+        // bound and the file. Technique: a standing one byte past
+        // `LONGEST_STANDING`. Oracle: the refusal's cause names the file.
+        let (_directory, machine) = machine(&[]);
+        let path = machine.path(ADMISSION);
+        let longest = usize::try_from(super::LONGEST_STANDING).expect("a size");
+        std::fs::write(&path, vec![b'a'; longest + 1]).expect("written");
+        let refused = super::standing(&machine, ADMISSION).expect_err("past its bound");
+        assert!(matches!(refused, crate::machine::Error::Read { .. }));
+        assert_eq!(
+            std::error::Error::source(&refused).map(ToString::to_string),
+            Some(format!(
+                "{} holds more than the {} bytes it is read to",
+                path.display(),
+                super::LONGEST_STANDING
+            ))
+        );
     }
 }

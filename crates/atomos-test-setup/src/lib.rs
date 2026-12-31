@@ -55,7 +55,6 @@
 
 #![forbid(unsafe_code)]
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -68,6 +67,7 @@ use atomos_journal::message::test_setup::{
     TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
 };
 use atomos_journal::{Journal, Priority};
+use atomos_syscall_process::bounded;
 use atomos_tpm::device::{Installed, Kept, Unjudged, firmware_debug_mode, firmware_log};
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey};
@@ -652,23 +652,21 @@ fn recovered(path: &Path) -> Result<Vec<atomos_vault::administrator::PublicKey>,
     Ok(vec![key])
 }
 
-/// The file at `path`, `most` bytes at most.
+/// The file at `path`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`): refused, never cut, where it holds
+/// more than `most` bytes -- the program's [`Failure::Unread`] of it either
+/// way, saying what the kernel answered or the bound.
 fn read(path: &Path, most: u64) -> Result<Vec<u8>, Failure> {
-    let unread = |why: std::io::Error| Failure::Unread {
+    bounded::read_file(path, most).map_err(|error| Failure::Unread {
         path: path.to_path_buf(),
-        why: atomos_error::said(&why),
-    };
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .map_err(unread)?
-        .take(most)
-        .read_to_end(&mut bytes)
-        .map_err(unread)?;
-    Ok(bytes)
+        why: atomos_error::said(&std::io::Error::from(error)),
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use atomos_journal::message::test_setup::{
         TEST_SETUP_FIRMWARE_DEBUG_MODE, TEST_SETUP_FIRMWARE_UNJUDGED,
     };
@@ -742,5 +740,19 @@ mod tests {
                 .remedy
                 .contains("The firmware's measurement error")
         );
+    }
+
+    /// Verifies: REQ-FILE-11. Technique: boundary -- a source without end
+    /// read to a bound of 4 bytes. Oracle: specification -- refused as the
+    /// file unread, by its path, saying the bound.
+    #[test]
+    fn a_file_past_its_bound_is_unread_saying_the_bound() {
+        let endless = Path::new("/dev/zero");
+        let refused = super::read(endless, 4);
+        assert!(matches!(
+            &refused,
+            Err(super::Failure::Unread { path, why })
+                if path == endless && why.contains("more than the 4 bytes")
+        ));
     }
 }

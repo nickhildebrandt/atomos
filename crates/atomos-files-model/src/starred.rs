@@ -16,11 +16,12 @@
 
 use std::collections::BTreeSet;
 use std::fs::File;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::location;
@@ -137,7 +138,9 @@ impl Starred {
             .collect()
     }
 
-    /// The list kept at `path`; none starred where there is no file.
+    /// The list kept at `path`; none starred where there is no file. Read
+    /// through the one bounded read (`atomos_syscall_process::bounded`) to
+    /// [`LONGEST_TEXT`].
     ///
     /// # Errors
     ///
@@ -153,14 +156,17 @@ impl Starred {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
             Err(error) => return Err(io(error)),
         };
-        let mut bytes = Vec::new();
-        file.take(u64::try_from(LONGEST_TEXT).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut bytes)
-            .map_err(io)?;
-        if bytes.len() > LONGEST_TEXT {
-            return Err(Error::TooLong);
-        }
-        let text = String::from_utf8(bytes).map_err(|_| Error::NotText)?;
+        let most = u64::try_from(LONGEST_TEXT).unwrap_or(u64::MAX);
+        let text = match bounded::read_text(file, most) {
+            Ok(text) => text,
+            Err(bounded::Unreadable::Read(bounded::Error::Longer { .. })) => {
+                return Err(Error::TooLong);
+            }
+            Err(bounded::Unreadable::NoText { .. }) => return Err(Error::NotText),
+            Err(bounded::Unreadable::Read(bounded::Error::Unread { source, .. })) => {
+                return Err(io(source));
+            }
+        };
         Self::read(&text)
     }
 

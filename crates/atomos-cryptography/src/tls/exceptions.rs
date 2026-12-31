@@ -19,8 +19,9 @@
 //! exceptions as the image is built, and never by hand.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
 use std::path::Path;
+
+use atomos_syscall_process::bounded;
 
 use super::Error;
 use crate::approved::{APPROVED, Need, under};
@@ -95,7 +96,8 @@ impl Exceptions {
     }
 
     /// Those the file at `path` holds, as [`Exceptions::machine`] reads
-    /// them.
+    /// them: read through the one bounded read
+    /// (`atomos_syscall_process::bounded`) to [`MOST`].
     fn kept(path: &Path) -> Result<Self, Error> {
         let unexcepted = |why: String| Error::Unexcepted { why };
         let file = match std::fs::File::open(path) {
@@ -103,13 +105,12 @@ impl Exceptions {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Self::none()),
             Err(error) => return Err(unexcepted(atomos_error::said(&error))),
         };
-        let mut text = String::new();
-        file.take(MOST + 1)
-            .read_to_string(&mut text)
-            .map_err(|error| unexcepted(atomos_error::said(&error)))?;
-        if !u64::try_from(text.len()).is_ok_and(|length| length <= MOST) {
-            return Err(unexcepted(format!("longer than {MOST} bytes")));
-        }
+        let text = bounded::read_text(file, MOST).map_err(|error| match error {
+            bounded::Unreadable::Read(bounded::Error::Longer { .. }) => {
+                unexcepted(format!("longer than {MOST} bytes"))
+            }
+            error => unexcepted(atomos_error::said(&std::io::Error::from(error))),
+        })?;
         Self::read(&text).map_err(|unread| unexcepted(atomos_error::said(&unread)))
     }
 

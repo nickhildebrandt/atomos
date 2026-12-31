@@ -43,7 +43,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::File;
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -53,6 +53,7 @@ use atomos_syscall::fs::{
     AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, fstat, mkdirat, openat, statat,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{
     Attributes, Existing, Name, Replacement, Uncommitted, Unflushed, directory_synced,
     moved_durably,
@@ -833,7 +834,8 @@ fn directory_status(directory: BorrowedFd<'_>, path: &Path) -> Result<Stat, Unop
     fstat(directory).map_err(|errno| Unopened::Io(path.to_path_buf(), errno.into()))
 }
 
-/// the information file `name` in the open `info` directory, read.
+/// the information file `name` in the open `info` directory, read through the one bounded read
+/// (`atomos_syscall_process::bounded`).
 ///
 /// It is `Some` only where the entry is a regular file reached through no link, at most
 /// [`Info::LONGEST`] bytes long, UTF-8 text, and [`Info::read`] takes it; `None` otherwise. No
@@ -848,16 +850,8 @@ fn read_information(info: BorrowedFd<'_>, name: &OsStr) -> Option<Info> {
     let file = File::from(openat(info, name, flags, Mode::empty()).ok()?);
     // The entry may have been replaced since the look: what was opened is looked at again.
     fstat(&file).ok().filter(regular)?;
-    // One byte more than the longest is read, to tell a longer file from one of the longest.
     let longest = u64::try_from(Info::LONGEST).ok()?;
-    let mut bytes = Vec::new();
-    file.take(longest.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .ok()?;
-    if bytes.len() > Info::LONGEST {
-        return None;
-    }
-    Info::read(std::str::from_utf8(&bytes).ok()?).ok()
+    Info::read(&bounded::read_text(file, longest).ok()?).ok()
 }
 
 /// whether `name` is exactly one name in a directory: not empty, no `/`, no NUL

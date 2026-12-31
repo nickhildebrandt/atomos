@@ -9,9 +9,10 @@
 //!
 //! The loader trusts nothing the fetcher kept: the fetcher reaches the
 //! internet, and the loader holds the firewall. Each file is read within a
-//! bound of its weight ([`kept::read_within`]); each list by the reader of
-//! its kind, held to every bound of its feed's the loader can measure by
-//! what it trusts -- the most entries and the most addresses a feed ever
+//! bound of its weight, by the one bounded read
+//! (`atomos_syscall_process::bounded`); each list by the reader of its
+//! kind, held to every bound of its feed's the loader can measure by what
+//! it trusts -- the most entries and the most addresses a feed ever
 //! lists ([`kept::checked`], [`kept::overreaching`]), a single address for
 //! each entry of a feed of addresses, and each set of countries against the
 //! image's floor ([`kept::resized`]) -- and written as the fewest prefixes
@@ -49,13 +50,14 @@
 //! back from being counted good.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead, Read as _, Write};
+use std::io::{BufRead, Write};
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
 use atomos_journal::Priority;
 use atomos_metrics::name::LabelName;
 use atomos_metrics::{Family, LabelSet, Number, Subject, label_name, metric_name};
+use atomos_syscall_process::bounded;
 
 use crate::countries::{self, Country, Located};
 use crate::feed::{Feed, Format, UNPACKED};
@@ -192,7 +194,7 @@ fn needed(
         .map(|needed| needed.address)
         .collect();
     let (lines, bytes) = settings::resolved_most(settings.passed.len());
-    match kept::read_within(&context.directory.join(kept::RESOLVED), bytes) {
+    match bounded::read_file_text(&context.directory.join(kept::RESOLVED), bytes) {
         Ok(text) => match settings::needed(text.as_bytes(), lines) {
             Ok(resolved) => needed.extend(resolved.iter().map(|needed| needed.address)),
             Err(error) => say(
@@ -206,7 +208,7 @@ fn needed(
             ),
         },
         // Not resolved yet: the fetcher writes it at its first run.
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) if error.kind() == Some(std::io::ErrorKind::NotFound) => {}
         Err(error) => say(
             journal,
             Priority::Error,
@@ -503,7 +505,9 @@ pub fn measures(before: Option<&Kept>, context: &Context) -> Vec<Vec<Located>> {
     let feed = Feed::Countries;
     let kept = before
         .filter(|before| before.entries > 0 && before.fresh(feed, context.now))
-        .and_then(|_| kept::read_within(&kept::list_file(&context.directory, feed), UNPACKED).ok())
+        .and_then(|_| {
+            bounded::read_file_text(&kept::list_file(&context.directory, feed), UNPACKED).ok()
+        })
         .and_then(|text| read_table(&text).ok());
     kept.into_iter()
         .chain(floor(context).ok().map(|(_, located)| located))
@@ -622,7 +626,7 @@ fn believed(
     if kept.entries == 0 || !kept.fresh(feed, context.now) {
         return None;
     }
-    match kept::read_within(&kept::list_file(directory, feed), UNPACKED) {
+    match bounded::read_file_text(&kept::list_file(directory, feed), UNPACKED) {
         Ok(text) => Some((kept, text)),
         Err(error) => {
             say(
@@ -694,7 +698,8 @@ pub fn metrics(loaded: &[Loaded], now: u64) -> Vec<Family> {
     ]
 }
 
-/// The most bytes of the record read: as the reader of any provider takes
+/// The most bytes of the record read, through the one bounded read
+/// (`atomos_syscall_process::bounded`): as the reader of any provider takes
 /// ([`atomos_metrics::collecting::BYTES`]).
 const RECORD: u64 = atomos_metrics::collecting::BYTES as u64;
 
@@ -715,18 +720,13 @@ pub fn provided(
     let place = &context.metrics;
     let mut said = Vec::new();
     let mut families = || {
-        let read = std::fs::File::open(place).and_then(|file| {
-            let mut bytes = Vec::new();
-            file.take(RECORD + 1).read_to_end(&mut bytes)?;
-            if bytes.len() as u64 > RECORD {
-                return Err(std::io::Error::other(format!(
-                    "it is larger than {RECORD} bytes"
-                )));
-            }
-            atomos_metrics::record::read(INTERFACE, &bytes)
-                .map(|read| read.families)
-                .map_err(std::io::Error::other)
-        });
+        let read = bounded::read_file(place, RECORD)
+            .map_err(std::io::Error::from)
+            .and_then(|bytes| {
+                atomos_metrics::record::read(INTERFACE, &bytes)
+                    .map(|read| read.families)
+                    .map_err(std::io::Error::other)
+            });
         match read {
             Ok(families) => Ok(families),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
@@ -1385,10 +1385,12 @@ mod tests {
         .expect("resolved");
         let ran = loading.run(200);
         assert!(
-            ran.said.contains(
+            ran.said.contains(&format!(
                 "what the names never refused resolve to cannot be read, and only the settings' \
-                 addresses are kept out of the sets: it weighs more than 17408 bytes"
-            ),
+                 addresses are kept out of the sets: {} holds more than the 17408 bytes it is \
+                 read to",
+                loading.state().join(kept::RESOLVED).display()
+            )),
             "{}",
             ran.said
         );
@@ -1802,7 +1804,11 @@ mod tests {
         for (kept, why) in [
             (
                 vec![b' '; usize::try_from(super::RECORD).expect("a size") + 1],
-                format!("it is larger than {} bytes", super::RECORD),
+                format!(
+                    "{} holds more than the {} bytes it is read to",
+                    record.display(),
+                    super::RECORD
+                ),
             ),
             (
                 b"no record".to_vec(),

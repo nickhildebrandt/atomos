@@ -48,9 +48,10 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::{Priority, Said};
 use atomos_syscall::fs::OFlags;
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{self, Attributes, Existing, Name, Replacement};
 
-use super::{MOST_BYTES, Record};
+use super::{MOST_BYTES, Record, Refused};
 
 /// The record's file in the state directory.
 pub const FILE: &str = "windows.json";
@@ -215,9 +216,12 @@ impl Drop for Keeper {
 /// could not be read.
 fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
     let path = directory.join(FILE);
-    let bytes = match read_bounded(&path) {
-        Ok(bytes) => bytes,
-        Err(error) if error.kind() == ErrorKind::NotFound => return Record::default(),
+    let read = match read_bounded(&path) {
+        Ok(bytes) => Record::read(&bytes),
+        // Read to one byte past the bound and no further: refused as a
+        // record of that length is, and set aside as one.
+        Err(bounded::Error::Longer { .. }) => Err(Refused::TooLong(MOST_BYTES + 1)),
+        Err(error) if error.kind() == Some(ErrorKind::NotFound) => return Record::default(),
         Err(error) => {
             said.push((
                 Priority::Warning,
@@ -225,13 +229,13 @@ fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
                 format!(
                     "the windows open as new ones: their layouts could not be read from {}: {}",
                     path.display(),
-                    atomos_error::said(&error)
+                    atomos_error::said(&std::io::Error::from(error))
                 ),
             ));
             return Record::default();
         }
     };
-    match Record::read(&bytes) {
+    match read {
         Ok(record) => record,
         Err(refused) => {
             let aside = directory.join(SET_ASIDE);
@@ -255,25 +259,25 @@ fn read(directory: &Path, said: &mut Vec<Said>) -> Record {
     }
 }
 
-/// The bytes of `path`, read up to one past [`MOST_BYTES`], so that a file
-/// of any length costs no more than a record may: opened as no link and
+/// The bytes of `path`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`) to [`MOST_BYTES`], so that a file of
+/// any length costs no more than a record may: opened as no link and
 /// without waiting, so that a named pipe there cannot stall the start, and
 /// refused where it is no file.
-fn read_bounded(path: &Path) -> Result<Vec<u8>, std::io::Error> {
-    use std::io::Read as _;
+fn read_bounded(path: &Path) -> Result<Vec<u8>, bounded::Error> {
+    let unread = |source| bounded::Error::Unread {
+        place: None,
+        source,
+    };
     let file = OpenOptions::new()
         .read(true)
         .custom_flags((OFlags::NOFOLLOW | OFlags::NONBLOCK).bits().cast_signed())
-        .open(path)?;
-    if !file.metadata()?.file_type().is_file() {
-        return Err(std::io::Error::other("it is no file"));
+        .open(path)
+        .map_err(unread)?;
+    if !file.metadata().map_err(unread)?.file_type().is_file() {
+        return Err(unread(std::io::Error::other("it is no file")));
     }
-    let mut bytes = Vec::new();
-    let most = u64::try_from(MOST_BYTES)
-        .unwrap_or(u64::MAX)
-        .saturating_add(1);
-    file.take(most).read_to_end(&mut bytes)?;
-    Ok(bytes)
+    bounded::read(file, u64::try_from(MOST_BYTES).unwrap_or(u64::MAX))
 }
 
 /// Writes each record `taken` hands into `directory`, the newest of those

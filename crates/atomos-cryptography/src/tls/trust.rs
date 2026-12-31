@@ -56,6 +56,7 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 
 use atomos_openssl::x509::X509;
+use atomos_syscall_process::bounded;
 
 /// The variable naming the file of roots, as OpenSSL reads it.
 pub(crate) const FILE_VARIABLE: &str = "SSL_CERT_FILE";
@@ -266,15 +267,13 @@ const LARGEST_ROOT: u64 = 64 * 1024;
 /// a read would wait on -- holding one certificate, whose name as the first
 /// of its subject's hash ([`Hashed::name`]) is `name`. OpenSSL looks for
 /// `<hash>.0` first and stops at the first number missing, so a root it
-/// finds has the first name.
+/// finds has the first name. It is read whole through the one bounded read
+/// (`atomos_syscall_process::bounded`), and a file grown past the bound
+/// since its length was asked is none.
 fn holds_its_root(path: &Path, name: &str) -> bool {
-    use std::io::Read as _;
-    let mut pem = Vec::new();
     std::fs::metadata(path).is_ok_and(|kind| kind.is_file() && kind.len() <= LARGEST_ROOT)
-        && std::fs::File::open(path)
-            .and_then(|file| file.take(LARGEST_ROOT).read_to_end(&mut pem))
-            .is_ok()
-        && Hashed::read(&pem).is_ok_and(|root| root.name(0) == name)
+        && bounded::read_file(path, LARGEST_ROOT)
+            .is_ok_and(|pem| Hashed::read(&pem).is_ok_and(|root| root.name(0) == name))
 }
 
 /// One certificate as a directory of hashed roots holds it: what OpenSSL

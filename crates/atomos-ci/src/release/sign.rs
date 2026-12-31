@@ -55,11 +55,12 @@
 //!   `answer.part/` and moved into place, and removed by the next lane.
 
 use std::fs;
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{self, Existing, Name};
 
 use crate::json::Unparsed;
@@ -282,22 +283,19 @@ pub fn built(side: Side, directory: &Path) -> Result<Built, Refusal> {
     Ok(Built { sums, statement })
 }
 
-/// The file at `path`, where it is at most [`LONGEST_FILE`] bytes.
+/// The file at `path`, where it is at most [`LONGEST_FILE`] bytes: read
+/// through the one bounded read (`atomos_syscall_process::bounded`), and
+/// refused as a build's file where it is longer or cannot be read.
 fn read(path: &Path) -> Result<Vec<u8>, Refusal> {
-    let unread = |source| Refusal::Unread {
-        path: path.to_owned(),
-        source,
-    };
-    let mut bytes = Vec::new();
-    fs::File::open(path)
-        .and_then(|file| file.take(LONGEST_FILE + 1).read_to_end(&mut bytes))
-        .map_err(unread)?;
-    if u64::try_from(bytes.len()).map_or(true, |length| length > LONGEST_FILE) {
-        return Err(Refusal::Oversized {
+    bounded::read_file(path, LONGEST_FILE).map_err(|error| match error {
+        bounded::Error::Longer { .. } => Refusal::Oversized {
             path: path.to_owned(),
-        });
-    }
-    Ok(bytes)
+        },
+        error @ bounded::Error::Unread { .. } => Refusal::Unread {
+            path: path.to_owned(),
+            source: error.into(),
+        },
+    })
 }
 
 /// Two builds' lists compared and their statements checked against
