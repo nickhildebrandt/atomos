@@ -10,7 +10,7 @@
 //! functional keys' table, and the legacy forms it keeps, with F3 as `CSI
 //! 13 ~` so that it is never taken for a cursor position).
 
-use super::{Decoder, Step};
+use super::{CSI, Decoder, Step};
 use crate::event::{Event, Focus};
 use crate::key::{Key, KeyCode, Keypad, Kind, Media, ModifierKey, Modifiers};
 use crate::mouse::Mouse;
@@ -21,19 +21,25 @@ use crate::reply::{Colour, ModeState, Query, Reply};
 type Field = Vec<Option<u32>>;
 
 impl Decoder {
-    /// What the whole control sequence `whole` (`ESC [` to its final byte)
-    /// says.
-    pub(super) fn control(&self, whole: &[u8]) -> Step {
-        let said = self.said(whole);
-        said.map_or_else(
-            || Step::Event(Event::Unrecognised(whole.to_vec())),
-            Step::from,
-        )
+    /// What the whole control sequence `whole` (its introducer, `ESC [` or
+    /// CSI's C1 code, to its final byte) says, `body` being what follows
+    /// its introducer.
+    pub(super) fn control(&self, body: &[u8], whole: &[u8]) -> Step {
+        match self.said(body) {
+            // Its end comes in the form it opened in.
+            Some(Said::Paste) => Step::Paste {
+                raw: whole.first() == Some(&CSI),
+            },
+            Some(Said::Key(key)) => Step::Event(Event::Key(key)),
+            Some(Said::Event(event)) => Step::Event(event),
+            None => Step::Event(Event::Unrecognised(whole.to_vec())),
+        }
     }
 
-    /// What a control sequence says, none where it says nothing known.
-    fn said(&self, whole: &[u8]) -> Option<Said> {
-        let (&last, body) = whole[2..].split_last()?;
+    /// What a control sequence says by `body`, its bytes after its
+    /// introducer: none where it says nothing known.
+    fn said(&self, body: &[u8]) -> Option<Said> {
+        let (&last, body) = body.split_last()?;
         let (marker, body) = match body.first() {
             Some(&marker @ b'<'..=b'?') => (Some(marker), &body[1..]),
             _ => (None, body),
@@ -56,7 +62,15 @@ impl Decoder {
             (None, b"", b'~') => {
                 tilde(&fields).filter(|said| self.bracketing || !matches!(said, Said::Paste))
             }
-            (None, b"", b'R') if self.awaits(Query::CursorPosition) => {
+            // A cursor position report while one is awaited, and never a
+            // key: xterm's F3 with a modifier, `CSI 1 ; m R`, is also the
+            // report of a cursor in the first row, which any program can
+            // ask for (ctlseqs, "Device Status Report": "it is possible
+            // for this sequence to be sent by a function key").
+            (None, b"", b'R') => {
+                if !self.awaits(Query::CursorPosition) {
+                    return None;
+                }
                 let [row, column] = numbers(&fields)?;
                 Some(Said::Event(Event::Reply(Reply::CursorPosition {
                     row: u16::try_from(row.checked_sub(1)?).ok()?,
@@ -116,22 +130,13 @@ enum Said {
     Paste,
 }
 
-impl From<Said> for Step {
-    fn from(said: Said) -> Self {
-        match said {
-            Said::Key(key) => Self::Event(Event::Key(key)),
-            Said::Event(event) => Self::Event(event),
-            Said::Paste => Self::Paste,
-        }
-    }
-}
-
-/// What the whole single shift `whole` (`ESC O`, parameters, its byte)
-/// says: xterm's application cursor keys, Home and End, F1 to F4 and the
-/// application keypad ("PC-Style Function Keys", "VT220-Style Function
-/// Keys"); nothing where it is no key.
-pub(super) fn single_shift(whole: &[u8]) -> Option<Key> {
-    whole[2..].split_last().and_then(|(&last, parameters)| {
+/// What a single shift says by `body`, its parameters and its byte after
+/// its introducer (`ESC O` or SS3's C1 code): xterm's application cursor
+/// keys, Home and End, F1 to F4 and the application keypad ("PC-Style
+/// Function Keys", "VT220-Style Function Keys"); nothing where it is no
+/// key.
+pub(super) fn single_shift(body: &[u8]) -> Option<Key> {
+    body.split_last().and_then(|(&last, parameters)| {
         let fields = fields(parameters)?;
         // The VT220's numbered keys behind a single shift: VTE's keypad
         // Delete with Num Lock and Alt or Control, `ESC O 3 ~`.
@@ -167,11 +172,14 @@ pub(super) fn single_shift(whole: &[u8]) -> Option<Key> {
     })
 }
 
-/// What a string says, with its introducer (`ESC ]`, `ESC P` ...): the
-/// background's colour (`OSC 11 ; rgb:...`), or nothing known.
+/// What a string says, with its introducer (`ESC ]`, `ESC P` ..., or its
+/// C1 code, raw or in UTF-8): the background's colour (`OSC 11 ; rgb:...`), or nothing
+/// known.
 pub(super) fn string(kept: Vec<u8>) -> Event {
     let colour = kept
         .strip_prefix(b"\x1b]11;")
+        .or_else(|| kept.strip_prefix(b"\x9d11;"))
+        .or_else(|| kept.strip_prefix(b"\xc2\x9d11;"))
         .filter(|_| kept.len() < super::STRING_LIMIT)
         .and_then(Colour::reported);
     match colour {
