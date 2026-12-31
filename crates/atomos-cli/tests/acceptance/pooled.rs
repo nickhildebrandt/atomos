@@ -1649,6 +1649,79 @@ pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
     drop(machine);
 }
 
+/// The pooled machine built in `at`, its journal on the pool, the barrier
+/// before the pools stopped by hand -- which takes the pool's import, the
+/// journal's mount and systemd's flush of the journal with it, whose stop
+/// has journald leave the pool for memory -- and the journal's mount
+/// started again, which starts the import and the barrier it requires:
+/// journald is back on the pool by itself, the flush started again by the
+/// mount that wants it (finding foldtrainb26-1, open-reds bc1cd99fdb), and
+/// what was written while it kept the journal in memory is on the pool
+/// too, beside what was written before and after. No breaker runs, and
+/// nothing but the mount is started again.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn keeps_its_journal_on_the_pool_once_its_place_is_back(at: &Path) {
+    let (machine, port, root, _) = booted_on_its_pool(at);
+    let barrier = atomos_config::schema::vault::BARRIER_UNIT;
+    let flush = atomos_config::schema::journal::FLUSH;
+    let (before, between, after) = (
+        "atomos-kept-before-the-barrier-stopped",
+        "atomos-kept-while-in-memory",
+        "atomos-kept-once-the-mount-is-back",
+    );
+    as_root(
+        port,
+        &root,
+        &format!("echo {before} | systemd-cat -t atomos-claim && journalctl --sync"),
+    );
+    kept_on_the_pool(port, &root, before);
+    let stopped = as_root(
+        port,
+        &root,
+        &format!(
+            "cd / && echo \"LOADED $(systemctl show -P LoadState {barrier})\" && \
+             systemctl stop {barrier} && echo {between} | systemd-cat -t atomos-claim && \
+             journalctl --sync && echo \"FLUSH $(systemctl is-active {flush})\" && \
+             echo \"MOUNTED $(findmnt -n -o SOURCE /var/log/journal)\""
+        ),
+    );
+    assert!(
+        stopped.lines().any(|line| line == "LOADED loaded")
+            && stopped.lines().any(|line| line == "FLUSH inactive")
+            && stopped.lines().any(|line| line == "MOUNTED "),
+        "the barrier's stop did not take the flush and the journal's mount with it:\n{stopped}"
+    );
+    let back = as_root(
+        port,
+        &root,
+        &format!(
+            "systemctl start var-log-journal.mount && echo {after} | systemd-cat -t atomos-claim \
+             && journalctl --sync && echo \"BARRIER $(systemctl is-active {barrier})\""
+        ),
+    );
+    assert!(
+        back.lines().any(|line| line == "BARRIER active"),
+        "the journal's mount did not start again with what it requires:\n{back}"
+    );
+    kept_on_the_pool(port, &root, after);
+    let read = read_from_the_pool(port, &root);
+    for line in [before, between] {
+        assert!(
+            read.lines().any(|kept| kept == line),
+            "{line:?} is not on the pool once its place is back:\n{read}"
+        );
+    }
+    assert_eq!(
+        as_root(port, &root, &format!("systemctl is-active {flush}")).trim(),
+        "active",
+        "the flush did not start again with the journal's mount"
+    );
+    drop(machine);
+}
+
 /// The testkit's loads that meet OpenZFS's open data-integrity defects
 /// (`atomos-testkit`, `tests/openzfs_defects.rs`), in the order they are
 /// measured: each its test, the name it is said by, and what root runs
