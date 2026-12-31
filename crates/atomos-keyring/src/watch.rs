@@ -8,14 +8,15 @@
 //!
 //! What it looks at comes with the wall clock: the day an authority begins
 //! to be said to end, and the moment a certificate is to be issued again.
-//! The watch waits for the earliest of them on atomos-event-loop's
-//! [`WallTimer`], the one timer of the wall clock -- never a look for
-//! nothing in between -- which is woken at once where the clock is set, as
-//! what is due is judged by the clock as it is then: a step during a look
-//! too, told by a second [`WallTimer`] armed before the look reads the
-//! clock. Only what stands is looked at again after its period -- every
-//! [`EVERY`], as shipped: an authority that ends, said again each day, and
-//! what did not succeed, tried again.
+//! The watch waits for the earliest of them on one timer of
+//! atomos-event-loop's wall clock ([`Timer::at`] a [`Moment::Realtime`]),
+//! in a loop of its own -- never a look for nothing in between -- which is
+//! told at once where the clock is set, as what is due is judged by the
+//! clock as it is then: a step during a look too, as the loop's descriptor
+//! of the wall clock is armed before the first look reads the clock and
+//! never disarmed after (`looking`). Only what stands is looked at again
+//! after its period -- every [`EVERY`], as shipped: an authority that
+//! ends, said again each day, and what did not succeed, tried again.
 //!
 //! An authority is renewed where the project's vault is: the machine's
 //! issuing intermediate lasts the policy's ninety days and a build issues
@@ -55,14 +56,13 @@ use std::time::{Duration, SystemTime};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
-use atomos_event_loop::{Error as Refused, WallTimer};
+use atomos_event_loop::{Error as Refused, EventLoop, Moment, TimeoutAction, Timer, make_ping};
 use atomos_journal::message::keyring::{
     KEYRING_ISSUED_AGAIN, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED,
     KEYRING_UNIT_RESTARTED, KEYRING_WATCH_ENDED, KEYRING_WATCH_TIMERS_FAILED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_pki::authority::written;
-use atomos_syscall::event::{PollFd, PollFlags, poll_until};
 use atomos_systemd_client::Error;
 use atomos_systemd_client::manager::{self, Instance, Mode};
 use atomos_vault::Vault;
@@ -306,31 +306,34 @@ impl Watch {
     }
 }
 
-/// Keeps `watch` on a thread of its own, its two timers made first on that
-/// thread -- a [`WallTimer`] is its thread's -- at the keyring's start
-/// before it serves: looks now, and again as each thing comes due or the
-/// wall clock is set, for as long as the keyring runs, and says what it
-/// sees in the journal. Only the moment is set on the timers held; one
-/// that fails is said as an error and the two are made anew, once -- the
-/// watch ends, said as critical, only where the kernel makes none, or
-/// where those made anew fail before they kept a wait.
+/// Keeps `watch` on a thread of its own, its loop made first on that
+/// thread -- a loop is its thread's -- at the keyring's start before it
+/// serves: looks now, and again as each thing comes due or the wall clock
+/// is set, for as long as the keyring runs, and says what it sees in the
+/// journal. Only the moment of the loop's one timer is set after; a loop
+/// that fails is said as an error and made anew, once -- the watch ends,
+/// said as critical, only where the kernel makes none, or where the one
+/// made anew fails before it kept a wait.
 ///
 /// # Errors
 ///
-/// What the kernel answered where it would not make a timer: a keyring
-/// that could not keep watch does not start.
-pub fn begun(watch: Watch) -> Result<(), Refused> {
+/// What the kernel answered where it would not make the loop or its timer:
+/// a keyring that could not keep watch does not start.
+pub fn begun(mut watch: Watch) -> Result<(), Refused> {
     let (made, told) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
-        let timers = match timers_made() {
-            Ok(timers) => timers,
+        let watching = match looking(&mut watch, looked) {
+            Ok(watching) => watching,
             Err(refused) => {
                 let _ = made.send(Err(refused));
                 return;
             }
         };
         let _ = made.send(Ok(()));
-        kept(watch, timers, &mut timers_made, &mut round);
+        let mut anew = |watch: &mut Watch| looking(watch, looked);
+        let mut round =
+            |watch: &mut Watch, watching: &mut EventLoop<Watch>| watching.dispatch(None, watch);
+        kept(watch, watching, &mut anew, &mut round);
     });
     // A thread that ended without a word panicked, which ends the keyring
     // as it is built (`panic = "abort"`); a test's build reads it as the
@@ -338,67 +341,102 @@ pub fn begun(watch: Watch) -> Result<(), Refused> {
     told.recv().unwrap_or(Err(Refused::Ended))
 }
 
-/// The watch's two timers, made as [`Timers`] says, at its start and as
-/// [`kept`] makes them anew.
-fn timers_made() -> Result<Timers, Refused> {
-    Ok(Timers {
-        due: WallTimer::new()?,
-        stepped: WallTimer::new()?,
-    })
+/// The watch's loop, with `data`, made as [`begun`] starts it and as
+/// [`kept`] makes it anew: its one timer, of the wall clock, whose every
+/// firing is a look by `look`. The timer is set first for the far future
+/// while a ping, pinged already, ends one wait at once -- a wait in which
+/// the loop arms its descriptor of the wall clock, to be cancelled as the
+/// clock is set (`TFD_TIMER_CANCEL_ON_SET`; decision 0149 §4 as amended
+/// 2026-12-31), as it does in every wait but one that only looks, as one
+/// with a timer due at once does -- and then at the epoch, due at once:
+/// the first look, which reads the clock only once that descriptor is
+/// armed. It is never disarmed after, as the timer never leaves the loop
+/// ([`looked`]): a step of the clock during any look, the first too, is
+/// the kernel's word as the loop arms the descriptor again or reads it,
+/// and every timer of the wall clock is then told (atomos-event-loop's
+/// `src/wall.rs`), which has the watch look again.
+///
+/// # Errors
+///
+/// What the kernel answered where the loop, its timer or its ping could
+/// not be made, or its first wait failed.
+fn looking<D: 'static>(
+    data: &mut D,
+    look: fn(&mut D) -> TimeoutAction,
+) -> Result<EventLoop<D>, Refused> {
+    let mut watching = EventLoop::new()?;
+    let handle = watching.handle();
+    let far = Timer::at(Moment::Realtime(moment(i64::MAX)));
+    let far = handle.insert_source(far, move |_, data| look(data))?;
+    let (ping, pinged) = make_ping()?;
+    handle.insert_source(pinged, |(), _| ())?;
+    ping.ping();
+    // The source leaves with its last ping, after its one wait.
+    drop(ping);
+    watching.dispatch(None, data)?;
+    handle.remove(far)?;
+    let now = Timer::at(Moment::Realtime(SystemTime::UNIX_EPOCH));
+    handle.insert_source(now, move |_, data| look(data))?;
+    Ok(watching)
 }
 
-/// The two timers of the watch, each on the wall clock and woken as it is
-/// set ([`WallTimer`]).
-#[derive(Debug)]
-struct Timers {
-    /// Armed for the moment the watch is to look next; for nothing where
-    /// nothing will come due but by the clock set.
-    due: WallTimer,
-    /// Armed for the far future before the clock is read for a look, so
-    /// that a step of the clock from then on -- during the look, before
-    /// `due` is armed, which forgets what its arming before had to tell --
-    /// is the kernel's word on it, and wakes the wait that follows.
-    stepped: WallTimer,
+/// One look of `watch`, at the wall clock's now, said in the journal,
+/// whatever its timer was told -- its moment come, or the clock set --:
+/// the moment it is to look next, or the far future where nothing will
+/// come due but by the clock set. Never none, so that the timer stays in
+/// the loop and the loop's descriptor of the wall clock armed.
+fn looked(watch: &mut Watch) -> TimeoutAction {
+    let now = SystemTime::now();
+    for (priority, message, line) in watch.look(now) {
+        atomos_journal::say(priority, message, line);
+    }
+    TimeoutAction::ToMoment(next_moment(watch.next(now)))
 }
 
-/// [`begun`]'s watch, on `timers`, each [`round`] by `round`, the timers
-/// made anew by `made` where they fail: what the kernel answered that
-/// ended the watch.
+/// The moment of the wall clock a timer is set for to look at `next`, in
+/// seconds of it: the far future for none.
+fn next_moment(next: Option<i64>) -> Moment {
+    Moment::Realtime(moment(next.unwrap_or(i64::MAX)))
+}
+
+/// [`begun`]'s watch, on `watching`, each round -- a dispatch, a look
+/// where its timer fired -- by `round`, its loop made anew by `made` where
+/// one fails: what the kernel answered that ended the watch.
 fn kept<T>(
     mut watch: Watch,
-    mut timers: T,
-    made: &mut dyn FnMut() -> Result<T, Refused>,
-    round: &mut dyn FnMut(&mut Watch, &T) -> Result<(), Refused>,
+    mut watching: T,
+    made: &mut dyn FnMut(&mut Watch) -> Result<T, Refused>,
+    round: &mut dyn FnMut(&mut Watch, &mut T) -> Result<(), Refused>,
 ) -> Refused {
-    // Whether the timers held were made anew since a wait was last kept.
+    // Whether the loop held was made anew since a wait was last kept.
     let mut anew = false;
     loop {
-        let Err(refused) = round(&mut watch, &timers) else {
+        let Err(refused) = round(&mut watch, &mut watching) else {
             anew = false;
             continue;
         };
         let said = atomos_error::said(&refused);
         // Why the watch ends, and the error it ends with; none where its
-        // timers are made anew. The end is said at one place.
+        // loop is made anew. The end is said at one place.
         let ending = if anew {
             Some((
-                format!("its timers, made anew, failed too ({said})"),
+                format!("its timer's loop, made anew, failed too ({said})"),
                 refused,
             ))
         } else {
             atomos_journal::say(
                 Priority::Error,
                 &KEYRING_WATCH_TIMERS_FAILED,
-                format!("the watch's timers failed ({said}): they are made anew"),
+                format!("the watch's timer failed ({said}): its loop is made anew"),
             );
-            match made() {
+            match made(&mut watch) {
                 Ok(new) => {
-                    (timers, anew) = (new, true);
+                    (watching, anew) = (new, true);
                     None
                 }
                 Err(unmade) => {
                     let said = atomos_error::said(&unmade);
-                    Some((format!("no timer is made anew ({said})"), unmade))
+                    Some((format!("no loop is made anew ({said})"), unmade))
                 }
             }
         };
@@ -407,19 +445,6 @@ fn kept<T>(
             return refused;
         }
     }
-}
-
-/// One round of the watch on `timers`: the timer of steps armed, a look at
-/// the wall clock's now, said in the journal, and a wait until what the
-/// look found comes due next or the clock is set; what the kernel answered
-/// where a timer failed.
-fn round(watch: &mut Watch, timers: &Timers) -> Result<(), Refused> {
-    let armed = timers.stepped.arm(moment(i64::MAX));
-    let now = SystemTime::now();
-    for (priority, message, line) in watch.look(now) {
-        atomos_journal::say(priority, message, line);
-    }
-    armed.and_then(|()| waited(timers, watch.next(now).map(moment)))
 }
 
 /// What is said where the watch ends, `why`.
@@ -475,38 +500,6 @@ fn seconds(at: SystemTime) -> i64 {
 /// future.
 fn moment(seconds: i64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(u64::try_from(seconds).unwrap_or_default())
-}
-
-/// `timers.due` armed for `at` -- for nothing where it is none -- then both
-/// timers waited on until either says something: the moment came, or the
-/// clock was set -- since the look's reading of it, by `timers.stepped`
-/// -- the one wait of the watch. Each is read, so that neither says it
-/// again; what either says has the watch look again, and arm its timers
-/// again by the clock as it is.
-///
-/// # Errors
-///
-/// What the kernel answered where a timer could not be armed, waited on or
-/// read.
-fn waited(timers: &Timers, at: Option<SystemTime>) -> Result<(), Refused> {
-    match at {
-        Some(at) => timers.due.arm(at)?,
-        None => timers.due.disarm()?,
-    }
-    poll_until(
-        &mut [
-            PollFd::new(&timers.due, PollFlags::IN),
-            PollFd::new(&timers.stepped, PollFlags::IN),
-        ],
-        None,
-    )
-    .map_err(|errno| Refused::Kernel {
-        call: "poll",
-        errno,
-    })?;
-    timers.due.read()?;
-    timers.stepped.read()?;
-    Ok(())
 }
 
 /// How many days before the authority in the vault entry `entry` ends it
@@ -604,14 +597,17 @@ fn restart(bus: Option<&str>, unit: &str) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::mpsc;
     use std::time::{Duration, Instant, SystemTime};
 
+    use atomos_event_loop::{Moment, TimeoutAction};
     use atomos_journal::message::keyring::{KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{DAY, Refused, Validity, WARNED_PAIR, authority, due, moment, next_look, waited};
+    use super::{
+        DAY, Refused, Validity, WARNED_PAIR, authority, due, looked, looking, moment, next_look,
+        next_moment,
+    };
     use crate::periods::Periods;
 
     /// A certificate begun on day 635 that ends on day 1,000, under an
@@ -686,54 +682,91 @@ mod tests {
         );
     }
 
-    /// The watch's wait, its timer due at `at` and its timer of steps armed
-    /// for `stepped`, on a thread of its own -- where its timers are made,
-    /// as a [`super::WallTimer`] is its thread's: its answer, and how long
-    /// it took, or a failed test where it did not end within
-    /// [`Timeout::Answer`].
-    fn waited_for(at: Option<SystemTime>, stepped: SystemTime) -> (Result<(), Refused>, Duration) {
-        let (ended, ends) = mpsc::channel();
-        let began = Instant::now();
-        std::thread::spawn(move || {
-            let timers = super::timers_made().expect("the kernel makes both timers");
-            timers.stepped.arm(stepped).expect("armed");
-            let _ = ended.send(waited(&timers, at));
-        });
-        let answer = ends
-            .recv_timeout(Timeout::Answer.duration())
-            .expect("the wait ended within its bound");
-        (answer, began.elapsed())
+    /// A test's looks on the watch's loop: how many there were, and how far
+    /// ahead of the clock each sets the timer for -- the far future for
+    /// none.
+    #[derive(Debug, Default)]
+    struct Looks {
+        count: usize,
+        ahead: Option<Duration>,
+    }
+
+    impl Looks {
+        /// One look: counted, and the timer set `ahead` of the clock.
+        fn look(&mut self) -> TimeoutAction {
+            self.count += 1;
+            TimeoutAction::ToMoment(self.ahead.map_or_else(
+                || next_moment(None),
+                |ahead| Moment::Realtime(SystemTime::now() + ahead),
+            ))
+        }
+    }
+
+    /// State transition, oracle decision 0149 §4 as amended 2026-12-31 (a
+    /// loop arms its descriptor of the wall clock, cancelled as the clock
+    /// is set, in every wait but one that only looks): the loop is made
+    /// with one wait and no look -- its timer then set for the far future,
+    /// so that the wait arms that descriptor, which a step of the clock
+    /// from then on cancels -- and its first look comes at the next
+    /// dispatch, at once; set for the far future again, it looks no more,
+    /// its timer kept in the loop, the descriptor armed. A step is the
+    /// kernel's alone to make, as no test may set the clock: that the loop
+    /// tells a step to every timer of the wall clock as it re-arms the
+    /// descriptor or reads it is atomos-event-loop's, tested there
+    /// (`src/wall.rs`, `src/timer.rs`).
+    #[test]
+    fn the_first_look_reads_the_clock_only_after_a_wait_that_armed_the_wall_clock() {
+        let mut looks = Looks::default();
+        let mut watching = looking(&mut looks, Looks::look).expect("the loop is made");
+        assert_eq!(looks.count, 0, "the loop's first wait looks at nothing");
+        watching
+            .dispatch(Some(Duration::ZERO), &mut looks)
+            .expect("dispatched");
+        assert_eq!(looks.count, 1, "the first look comes at once");
+        watching
+            .dispatch(Some(Duration::ZERO), &mut looks)
+            .expect("dispatched");
+        assert_eq!(looks.count, 1, "set for the far future, it waits");
     }
 
     /// State transition, oracle the wall clock's timer (`TFD_TIMER_ABSTIME`):
     /// the watch's wait, set to a moment of the wall clock 50 ms ahead, ends
-    /// as the timer runs out -- not before it, and long before its bound --
-    /// and one set to a moment passed ends at once.
+    /// as the timer runs out -- not before it, and long before its bound.
     #[test]
     fn the_watch_s_wait_ends_at_the_moment_it_is_set_to() {
         let ahead = Duration::from_millis(50);
+        let mut looks = Looks {
+            ahead: Some(ahead),
+            ..Looks::default()
+        };
+        let mut watching = looking(&mut looks, Looks::look).expect("the loop is made");
+        watching
+            .dispatch(Some(Duration::ZERO), &mut looks)
+            .expect("dispatched");
         let began = Instant::now();
-        let (answer, _) = waited_for(Some(SystemTime::now() + ahead), moment(i64::MAX));
+        while looks.count < 2 && began.elapsed() < Timeout::Answer.duration() {
+            watching
+                .dispatch(Some(Timeout::Answer.duration()), &mut looks)
+                .expect("dispatched");
+        }
         let took = began.elapsed();
-        assert!(answer.is_ok(), "{answer:?}");
+        assert_eq!(looks.count, 2, "the wait ended within its bound");
         // The wall clock slewed at the most the kernel slews it, 500 ppm,
         // moves the end by 25 us against the monotonic clock: 5 ms spare.
         assert!(took >= Duration::from_millis(45), "{took:?}");
-        let (answer, took) = waited_for(Some(moment(1)), moment(i64::MAX));
-        assert!(answer.is_ok(), "{answer:?}");
-        assert!(took < Timeout::Answer.duration(), "{took:?}");
     }
 
-    /// State transition, oracle the wall clock's timer (`TFD_TIMER_ABSTIME`):
-    /// the timer of steps saying something -- as the kernel has it say once
-    /// the clock is set, here by running out, as no test may set the clock
-    /// -- ends the wait at once, though nothing comes due for as long as the
-    /// clock goes.
+    /// Equivalence partitioning, oracle the module's rules: a look that
+    /// finds nothing to come due but by the clock set keeps its timer, set
+    /// for the far future -- never dropped, so that the loop keeps its
+    /// descriptor of the wall clock armed and a step of the clock wakes
+    /// the watch --, and one that finds a moment sets it for that moment.
     #[test]
-    fn the_timer_of_steps_ends_the_wait_though_nothing_comes_due() {
-        let (answer, took) = waited_for(None, moment(1));
-        assert!(answer.is_ok(), "{answer:?}");
-        assert!(took < Timeout::Answer.duration(), "{took:?}");
+    fn a_look_that_finds_nothing_due_keeps_its_timer_for_the_far_future() {
+        let far = Moment::Realtime(moment(i64::MAX));
+        assert_eq!(next_moment(None), far);
+        assert_eq!(next_moment(Some(5)), Moment::Realtime(moment(5)));
+        assert_eq!(looked(&mut idle()), TimeoutAction::ToMoment(far));
     }
 
     /// A watch over nothing: no unit given anything, nothing issued.
@@ -752,11 +785,11 @@ mod tests {
         )
     }
 
-    /// The kernel's refusal `errno` of a timer's arming, as a round that
-    /// fails is handed it.
+    /// The kernel's refusal `errno` of a wait, as a round that fails is
+    /// handed it.
     fn refused(errno: Errno) -> Refused {
         Refused::Kernel {
-            call: "timerfd_settime",
+            call: "epoll_pwait2",
             errno,
         }
     }
@@ -771,10 +804,10 @@ mod tests {
     }
 
     /// The watch kept by the rounds `rounds` -- a round past them fails
-    /// `EBADF` -- its timers made anew by `made`: the answer that ended it,
-    /// and how often it made its timers anew. The rounds are handed in:
-    /// timers that keep a wait and then fail are no state the kernel can be
-    /// brought to; the timers themselves, armed and read, are
+    /// `EBADF` -- its loop made anew by `made`: the answer that ended it,
+    /// and how often it made its loop anew. The rounds are handed in: a
+    /// loop that keeps a wait and then fails is no state the kernel can be
+    /// brought to; the loop itself, its timer armed and read, is
     /// atomos-event-loop's and tested there.
     fn kept_by(
         rounds: impl IntoIterator<Item = Result<(), Errno>>,
@@ -785,22 +818,22 @@ mod tests {
         let answer = super::kept(
             idle(),
             (),
-            &mut || {
+            &mut |_| {
                 asked += 1;
                 made()
             },
-            &mut |_, ()| rounds.next().unwrap_or(Err(Errno::BADF)).map_err(refused),
+            &mut |_, (): &mut ()| rounds.next().unwrap_or(Err(Errno::BADF)).map_err(refused),
         );
         (errno(&answer), asked)
     }
 
-    /// Fault injection, oracle the module's rules: timers that fail are
-    /// made anew once, and the watch ends only where those made anew fail
-    /// before they kept a wait; where the kernel makes none anew
+    /// Fault injection, oracle the module's rules: a loop that fails is
+    /// made anew once, and the watch ends only where the one made anew
+    /// fails before it kept a wait; where the kernel makes none anew
     /// (`EMFILE`), it ends with that answer. Never a watch that goes on
-    /// without waiting, nor one that makes its timers anew without end.
+    /// without waiting, nor one that makes its loop anew without end.
     #[test]
-    fn failed_timers_are_made_anew_once_and_the_watch_ends_where_those_fail() {
+    fn a_failed_loop_is_made_anew_once_and_the_watch_ends_where_that_fails() {
         let failing = std::iter::repeat(Err(Errno::INVAL));
         assert_eq!(
             kept_by(failing.clone().take(2), || Ok(())),
@@ -812,11 +845,11 @@ mod tests {
         );
     }
 
-    /// State transition: a wait kept resets the one making anew, so timers
-    /// that fail again after it are made anew again, and only those made
-    /// anew that fail before they keep a wait end the watch.
+    /// State transition: a wait kept resets the one making anew, so a loop
+    /// that fails again after it is made anew again, and only one made
+    /// anew that fails before it keeps a wait ends the watch.
     #[test]
-    fn timers_that_kept_a_wait_are_made_anew_again_where_they_fail_later() {
+    fn a_loop_that_kept_a_wait_is_made_anew_again_where_it_fails_later() {
         let rounds = [
             Err(Errno::INVAL),
             Ok(()),
@@ -826,17 +859,17 @@ mod tests {
         assert_eq!(kept_by(rounds, || Ok(())), (Some(Errno::INVAL), 2));
     }
 
-    /// A watch begun returns at once, its timers made on its thread, and
+    /// A watch begun returns at once, its loop made on its thread, and
     /// keeps watch there -- an idle one, which only a step of the clock
     /// wakes, for the rest of the test's process.
     #[test]
-    fn a_watch_begun_returns_once_its_timers_are_made() {
+    fn a_watch_begun_returns_once_its_loop_is_made() {
         let begun = super::begun(idle());
         assert!(begun.is_ok(), "{begun:?}");
     }
 
-    /// The far future the timer of steps is armed for, and a moment before
-    /// the epoch, as a timer is armed for them.
+    /// The far future a look that finds nothing due sets the timer for,
+    /// and a moment before the epoch, as a timer is set for them.
     #[test]
     fn a_moment_before_the_epoch_is_the_epoch_and_the_far_future_is_time_t_max() {
         assert_eq!(moment(-1), SystemTime::UNIX_EPOCH);

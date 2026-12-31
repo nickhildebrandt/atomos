@@ -266,7 +266,11 @@ not wiped:
 
 PAM's helpers -- `unix_chkpwd`, a program `pam_exec` runs -- are started
 from the daemon's threads and inherit its signal mask, in which `SIGTERM`
-and `SIGINT` are blocked: the main thread waits for them. A helper still
+and `SIGINT` are blocked: the main thread's loop reads them, and ends.
+The socket is accepted on that loop, held to the one serving core's caps
+-- seven places, one user's or all, and the eighth kept for the greeter;
+each connection then has a thread of its own, since PAM's conversation
+blocks until the person answers. A helper still
 running when the daemon is stopped ignores systemd's `SIGTERM` and is
 ended by the `SIGKILL` that follows for what is left of the unit. The
 helpers `pam_unix` runs end within a moment of their own.

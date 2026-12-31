@@ -879,7 +879,7 @@ impl Running {
                 &places,
                 Ok(socket),
                 &mut supervisor,
-                atomos_node::status::Kernel::over(std::os::fd::OwnedFd::from(stopped)),
+                &atomos_node::status::Kernel::over(std::os::fd::OwnedFd::from(stopped)),
                 &clock,
                 &mut heard,
                 &[],
@@ -1200,10 +1200,10 @@ fn the_system_s_clock_reads_now() {
 }
 
 /// Verifies: REQ-STATUS-16. Technique: partition -- no socket handed, one
-/// that does not listen, no timer, and a loop that cannot be made: its stop
-/// signal asked of a process that runs other threads, which one of them
-/// could take. Oracle: decision 0202 (a service that cannot serve ends
-/// with 1 and says why).
+/// that does not listen, and a loop that cannot be made: its stop signal
+/// asked of a process that runs other threads, which one of them could
+/// take. Oracle: decision 0202 (a service that cannot serve ends with 1
+/// and says why).
 #[test]
 fn the_agent_ends_with_one_and_says_why_where_it_cannot_serve() {
     use atomos_node::status::Kernel;
@@ -1216,12 +1216,7 @@ fn the_agent_ends_with_one_and_says_why_where_it_cannot_serve() {
     };
     let (one, _) = UnixStream::pair().expect("a pair");
     let term = [atomos_syscall_process::process::Signal::TERM];
-    let cases: Vec<(
-        &str,
-        Handed,
-        Result<Kernel, atomos_node::status::Error>,
-        &[_],
-    )> = vec![
+    let cases: Vec<(&str, Handed, Kernel, &[_])> = vec![
         (
             "systemd's socket could not be taken",
             Err(std::io::Error::other("none")),
@@ -1232,14 +1227,6 @@ fn the_agent_ends_with_one_and_says_why_where_it_cannot_serve() {
             "systemd's socket was not handed",
             Ok(std::os::fd::OwnedFd::from(one)),
             Kernel::open(),
-            &[],
-        ),
-        (
-            "a timer of the boot clock could not be made",
-            listening("timer"),
-            Err(atomos_node::status::Error::Timer(
-                atomos_syscall_process::Errno::NOENT,
-            )),
             &[],
         ),
         (
@@ -1256,7 +1243,7 @@ fn the_agent_ends_with_one_and_says_why_where_it_cannot_serve() {
             &places,
             socket,
             &mut Told::default(),
-            kernel,
+            &kernel,
             &Still(at(0)),
             &mut heard,
             stop_on,

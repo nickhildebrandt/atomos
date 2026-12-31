@@ -2467,7 +2467,6 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
- "atomos-event-loop",
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",

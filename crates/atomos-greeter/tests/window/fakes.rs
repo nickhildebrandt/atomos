@@ -671,7 +671,19 @@ impl Daemon {
             .set_nonblocking(true)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let serving = Arc::clone(&daemon);
-        std::thread::spawn(move || server::serve(listener, "socket", &serving));
+        // On a loop of the thread's own, which no signal ends: the test's
+        // process runs other threads.
+        std::thread::spawn(move || {
+            let service = server::service(&[])
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            server::serve(
+                listener,
+                "socket",
+                &serving,
+                service,
+                &mut atomos_journal::notify::Systemd::default(),
+            )
+        });
         Self {
             directory,
             started,

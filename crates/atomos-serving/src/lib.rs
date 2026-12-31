@@ -6,9 +6,9 @@
 //! one wait; decision 0149's loop) that a small service runs them on.
 //! atomos-reactor, the many-thread drive of the servers and proxies, stands
 //! on the same pieces: it accepts by [`accepting`] and holds its peers to a
-//! [`Census`]. Power and the Secret Service serve on the loop; the other
-//! services that wait in a loop of their own move onto it one after the
-//! other.
+//! [`Census`]. Power, the Secret Service and the login daemon serve on the
+//! loop; the other services that wait in a loop of their own move onto it
+//! one after the other.
 //!
 //! - [`accepting`]: a listening socket's connections accepted, a few at
 //!   each readiness so that a flood holds no other source, and a failure to accept -- a process out of descriptors --
@@ -21,7 +21,9 @@
 //!   over a cap closed as it came, as systemd closes one past
 //!   `MaxConnections=` -- but where the service keeps a reserve past the
 //!   total for the callers its own rule admits --, and one whose caller the
-//!   service's rule of who may connect refuses closed alike;
+//!   service's rule of who may connect refuses closed alike: that rule
+//!   judges each caller once, as it is accepted, and what it judged is
+//!   handed on with the connection;
 //! - [`Census`]: the connections held, in all and per [`Source`] -- a
 //!   user, an address [`Prefix`], a virtual machine's [`ContextId`] --,
 //!   one table without a lock that every thread of a drive admits into;

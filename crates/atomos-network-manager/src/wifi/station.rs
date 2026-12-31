@@ -48,6 +48,8 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use atomos_serving::Backoff;
+
 use crate::supplicant::Scan;
 use crate::supplicant::elements;
 use crate::supplicant::event::Event;
@@ -371,16 +373,6 @@ impl Attempt {
     }
 }
 
-/// A refused passphrase's standing: tried again not before `at`, after a
-/// wait that doubles from `wait` with each refusal more.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Backoff {
-    /// When it may be tried again.
-    at: Duration,
-    /// The wait that ends there.
-    wait: Duration,
-}
-
 /// What `wpa_supplicant` last said of the card's interface, whatever the
 /// station's phase.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -414,10 +406,14 @@ struct Knowledge {
     supplicant: Supplicant,
     /// The attempts refused in a row.
     refusals: u8,
-    /// Where the profile's passphrase was refused -- until a passphrase is
-    /// given, the profile told anew or the network joined --: when it is
+    /// The waits after the profile's passphrase was refused: [`RETRY`]'s
+    /// first, doubled with each refusal more, its longest at most -- a run
+    /// until a passphrase is given, the profile told anew or the network
+    /// joined.
+    refused: Backoff,
+    /// Where the passphrase was refused, while that run lasts: when it is
     /// tried again.
-    backoff: Option<Backoff>,
+    retry_at: Option<Duration>,
     /// Why the network was last said unjoinable: said once.
     said: Option<Unjoinable>,
     /// Until when the card's link, taken down and up for an address, may
@@ -451,7 +447,8 @@ impl Station {
                 bsss: BTreeMap::new(),
                 supplicant: Supplicant::new(),
                 refusals: 0,
-                backoff: None,
+                refused: Backoff::new(RETRY.0, RETRY.1),
+                retry_at: None,
                 said: None,
                 readdressing: None,
                 now: Duration::ZERO,
@@ -597,7 +594,7 @@ impl Knowledge {
     ) -> Phase {
         self.profile = profile;
         self.refusals = 0;
-        self.backoff = None;
+        self.forgiven();
         self.said = None;
         self.supplicant.auth_mode = None;
         self.scanned_targeted = false;
@@ -624,7 +621,7 @@ impl Knowledge {
         };
         profile.passphrase = Some(passphrase);
         self.refusals = 0;
-        self.backoff = None;
+        self.forgiven();
         self.said = None;
         match phase {
             Phase::Joining(_) => {
@@ -967,7 +964,7 @@ impl Knowledge {
         profile.frequencies.insert(0, frequency);
         profile.frequencies.truncate(REMEMBERED_FREQUENCIES);
         self.refusals = 0;
-        self.backoff = None;
+        self.forgiven();
         self.said = None;
         Phase::Joined { bss }
     }
@@ -1026,16 +1023,20 @@ impl Knowledge {
         // restarted -- until a passphrase is given anew: refusals can be
         // forged, so the passphrase is never dropped.
         self.refusals = 0;
-        let wait = if let Some(backoff) = self.backoff {
-            (backoff.wait * 2).min(RETRY.1)
-        } else {
+        if self.retry_at.is_none() {
             reports.push(Report::PassphraseRefused { ssid: attempt.ssid });
-            RETRY.0
-        };
-        let at = self.now + wait;
-        self.backoff = Some(Backoff { at, wait });
+        }
+        let at = self.now + self.refused.failed();
+        self.retry_at = Some(at);
         commands.push(Command::Leave);
         Phase::BackingOff { until: at }
+    }
+
+    /// The run of refusals ended: the passphrase is tried as soon as the
+    /// network is in range.
+    fn forgiven(&mut self) {
+        self.refused.succeeded();
+        self.retry_at = None;
     }
 
     /// The profile's network looked for among the BSSs known: joined where
@@ -1050,10 +1051,10 @@ impl Knowledge {
         let Some(profile) = &self.profile else {
             return search.map_or(Phase::Idle, Phase::Searching);
         };
-        if let Some(backoff) = self.backoff
-            && self.now < backoff.at
+        if let Some(at) = self.retry_at
+            && self.now < at
         {
-            return Phase::BackingOff { until: backoff.at };
+            return Phase::BackingOff { until: at };
         }
         let mut seen: Vec<&Seen> = self
             .bsss
@@ -1158,9 +1159,7 @@ fn scan_for(profile: &Profile, targeted: bool) -> Scan {
 mod tests {
     use std::time::Duration;
 
-    use super::{
-        Attempt, Backoff, Command, Phase, Profile, Report, Search, Seen, Station, Supplicant,
-    };
+    use super::{Attempt, Command, Phase, Profile, Report, Search, Seen, Station, Supplicant};
     use crate::supplicant::Scan;
     use crate::supplicant::event::Event;
     use crate::supplicant::network::{KeyManagement, Passphrase};
@@ -1234,10 +1233,9 @@ mod tests {
             | Phase::BackingOff { .. } => Supplicant::new(),
         };
         if let Phase::BackingOff { until } = phase {
-            knowledge.backoff = Some(Backoff {
-                at: until,
-                wait: super::RETRY.0,
-            });
+            // One refusal of the run, which waited the first wait.
+            knowledge.refused.failed();
+            knowledge.retry_at = Some(until);
         }
         station.phase = phase;
         station
@@ -1710,10 +1708,8 @@ mod tests {
         let mut again = in_phase(attempt());
         again.knowledge.supplicant.state = State::FourWayHandshake;
         again.knowledge.refusals = 1;
-        again.knowledge.backoff = Some(Backoff {
-            at: Duration::ZERO,
-            wait: super::RETRY.0,
-        });
+        again.knowledge.refused.failed();
+        again.knowledge.retry_at = Some(Duration::ZERO);
         let (asked, said) = again.heard(&entered(State::Disconnected), EARLY);
         assert_eq!(
             (again.phase, words(&asked, &said)),

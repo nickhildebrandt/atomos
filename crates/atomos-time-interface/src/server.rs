@@ -110,9 +110,10 @@ pub const fn caps() -> Caps {
 
 /// Whether the caller at the other end of `stream` is one of the system's
 /// own accounts, which the reserve is kept for: the user the kernel names
-/// no [`person`]'s. One the kernel would not name is none.
+/// no [`person`]'s, whatever the caller was judged. One the kernel would
+/// not name is none.
 #[must_use]
-pub fn system(stream: &UnixStream) -> bool {
+pub fn system<Judged>(stream: &UnixStream, _judged: &Judged) -> bool {
     atomos_peer::User::of(stream).is_ok_and(|user| !person(user.uid()))
 }
 
@@ -535,7 +536,7 @@ mod tests {
         // kernel names it.
         let (one, _other) = UnixStream::pair().expect("a pair");
         let uid = atomos_peer::User::of(&one).expect("named").uid();
-        assert_eq!(system(&one), !person(uid));
+        assert_eq!(system(&one, &()), !person(uid));
     }
 
     #[test]
