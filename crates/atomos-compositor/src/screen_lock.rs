@@ -22,13 +22,25 @@
 //! tests check): **sleep is inhibited exactly while the session is in front
 //! and its screen not shown locked**, and **`LockedHint` is true exactly
 //! while the screen is shown locked**. So the inhibitor is taken when the
-//! session starts or comes to the front, and again before each unlock, and
+//! session starts in front, or comes to the front unlocked -- a session
+//! opened behind the login screen --, and again before each unlock, and
 //! let go once a lock frame flipped; a sleep that begins while the screen
 //! is shown locked waits for nothing. A session away from the front --
 //! another virtual terminal, the greeter -- has nothing on the screen to
 //! hide and holds no inhibitor, as gnome-shell's `_syncInhibitor` reads
-//! logind's `Active`; a sleep then still locks it, and its first frame
-//! back in front is the lock's.
+//! logind's `Active`.
+//!
+//! **Leaving the front locks** (D-20261230-0127): a session that leaves
+//! the front of its seat, whichever way -- a key, the menu's switch of
+//! person, another person's sign-in, a switch nobody announced -- is
+//! locked at that moment ([`ScreenLock::front`]), and where the session
+//! reads the switch first, a key, before logind is asked to make it
+//! ([`Cause::Switch`]). Away, none of its outputs is lit, so a lock there
+//! is shown at once and logind told so at the switch, not at the return;
+//! back in front, its first frame is the lock's, and only the person's
+//! authentication in front unlocks it: a word that the person is
+//! authenticated that comes while the session is away is undone
+//! ([`Cause::Away`]), as one during a sleep is.
 //!
 //! **An unlock takes two steps.** The lock screen's word that the person
 //! is authenticated ([`ScreenLock::unlocked`]) first asks logind for the
@@ -80,6 +92,14 @@ pub enum Cause {
     /// its own as well, so that the client's unlock ends its own lock
     /// alone (rules R22.36).
     Client,
+    /// The person asked by a key to switch the virtual terminal: the
+    /// session locks before logind is asked to switch (D-20261230-0127,
+    /// decision 0269 point 5).
+    Switch,
+    /// The session left the front of its seat (D-20261230-0127).
+    Left,
+    /// The lock screen unlocked while the session was away from the front.
+    Away,
 }
 
 impl Cause {
@@ -93,6 +113,9 @@ impl Cause {
             Self::Asleep => "again: it was unlocked as the machine went to sleep",
             Self::Kept => "as the compositor before this one left it",
             Self::Client => "as a lock client asked",
+            Self::Switch => "before the virtual terminal is switched",
+            Self::Left => "as the session left the front",
+            Self::Away => "again: it was unlocked while the session was away from the front",
         }
     }
 }
@@ -209,6 +232,14 @@ impl ScreenLock {
         !matches!(self.told.inhibitor, Inhibitor::Released)
     }
 
+    /// Whether the person's word that they are authenticated would be
+    /// taken now ([`ScreenLock::unlocked`]): the session is in front and
+    /// the machine not going to sleep. A word at any other time is undone.
+    #[must_use]
+    pub const fn takes_unlock(&self) -> bool {
+        self.in_front && !self.sleeping
+    }
+
     /// The screen is to lock, for `cause`. Locking a locked screen does
     /// nothing more; an unlock under way is given up, and the lock screen
     /// started again.
@@ -246,8 +277,9 @@ impl ScreenLock {
     /// screen, a closed lid: the session is locked on the screen, and
     /// logind may be told so and let the machine sleep. The session calls
     /// it once the last lit output flipped such a frame, and at once when
-    /// none is lit, for no flip comes then. A frame of an unlocked screen
-    /// changes nothing.
+    /// none is lit, for no flip comes then; away from the front, where
+    /// none of the session's is lit, the lock takes itself as shown. A
+    /// frame of an unlocked screen changes nothing.
     pub fn shown(&mut self) -> Vec<Act> {
         match self.stage {
             Stage::Engaged => self.stage = Stage::Shown,
@@ -259,16 +291,19 @@ impl ScreenLock {
 
     /// The lock screen said the person is authenticated, and let its lock
     /// go. The session is unlocked once logind holds an inhibitor of sleep
-    /// for it -- at once where one is held, or where the session is away
-    /// from the front. While the machine goes to sleep the unlock is
+    /// for it -- at once where one is held. While the machine goes to
+    /// sleep, or while the session is away from the front, the unlock is
     /// undone: the lock stays, as shown as it was, and the lock screen is
     /// started again. The session reads what logind said before it takes
-    /// this step, so that a sleep already announced is known.
+    /// this step, so that a sleep or a leaving already announced is known.
     pub fn unlocked(&mut self) -> Vec<Act> {
         let shown = self.is_shown();
         match self.stage {
             Stage::Engaged | Stage::Shown if self.sleeping => {
                 self.settled(vec![Act::Lock(Cause::Asleep)])
+            }
+            Stage::Engaged | Stage::Shown if !self.in_front => {
+                self.settled(vec![Act::Lock(Cause::Away)])
             }
             Stage::Engaged | Stage::Shown => {
                 self.stage = Stage::Unlocking { shown };
@@ -278,10 +313,18 @@ impl ScreenLock {
         }
     }
 
-    /// The session came to the front of its seat (`true`) or left it.
+    /// The session came to the front of its seat (`true`) or left it,
+    /// whichever way it left: leaving locks (D-20261230-0127), an unlock
+    /// under way given up, and the lock is shown at once, for none of the
+    /// session's outputs is lit away from the front. Back in front, the
+    /// lock stays until the person is authenticated there.
     pub fn front(&mut self, in_front: bool) -> Vec<Act> {
         self.in_front = in_front;
-        self.settled(Vec::new())
+        if in_front {
+            self.settled(Vec::new())
+        } else {
+            self.lock(Cause::Left)
+        }
     }
 
     /// logind gave the inhibitor asked for: an unlock waiting for it goes
@@ -334,14 +377,18 @@ impl ScreenLock {
         self.in_front && !matches!(self.stage, Stage::Shown)
     }
 
-    /// `acts`, followed by what brings the unlock, the hint and the
-    /// inhibitor in line with the invariant: an unlock waiting for the
-    /// inhibitor done once it is held or not wanted, the hint true exactly
-    /// while shown locked, the inhibitor asked for while wanted and let go
-    /// while not. No inhibitor is asked for while a sleep runs: logind
-    /// refuses it then.
+    /// `acts`, followed by what brings the lock, the unlock, the hint and
+    /// the inhibitor in line with the invariant: a lock away from the front
+    /// shown, none of the session's outputs being lit; an unlock waiting
+    /// for the inhibitor done once it is held; the hint true exactly while
+    /// shown locked, the inhibitor asked for while wanted and let go while
+    /// not. No inhibitor is asked for while a sleep runs: logind refuses it
+    /// then. No unlock waits away from the front: leaving gives it up.
     fn settled(&mut self, mut acts: Vec<Act>) -> Vec<Act> {
-        if self.is_unlocking() && (self.told.inhibitor == Inhibitor::Held || !self.in_front) {
+        if !self.in_front && self.stage == Stage::Engaged {
+            self.stage = Stage::Shown;
+        }
+        if self.is_unlocking() && self.told.inhibitor == Inhibitor::Held {
             self.stage = Stage::Unlocked;
             acts.push(Act::Unlock);
         }
@@ -404,24 +451,96 @@ mod tests {
 
     #[test]
     fn a_session_away_from_the_front_holds_no_inhibitor_and_still_locks() {
+        // Started away -- a person's session starting behind the greeter --
+        // it is unlocked, and holds nothing.
         let (mut lock, acts) = ScreenLock::started(false);
         assert_eq!(acts, []);
-        assert_eq!(lock.front(true), [Act::InhibitSleep]);
-        let _ = lock.inhibitor_held();
-        assert_eq!(lock.front(false), [Act::AllowSleep]);
-        // A sleep away from the front locks, and waits for nothing.
-        assert_eq!(lock.sleep(true), [Act::Lock(Cause::Sleep)]);
+        assert!(!lock.is_locked());
+        // A sleep away from the front locks, shown at once: nothing of the
+        // session is lit, nothing to wait for.
+        assert_eq!(
+            lock.sleep(true),
+            [Act::Lock(Cause::Sleep), Act::LockedHint(true)]
+        );
         let _ = lock.sleep(false);
-        // Back in front, the lock not yet drawn: held until it is.
-        assert_eq!(lock.front(true), [Act::InhibitSleep]);
-        let _ = lock.inhibitor_held();
-        assert_eq!(lock.shown(), [Act::LockedHint(true), Act::AllowSleep]);
+        // Back in front, shown locked: its first frame is the lock's, and
+        // nothing is held up for it.
+        assert_eq!(lock.front(true), []);
+        assert!(lock.is_shown());
+        assert!(!lock.is_inhibiting());
         // Away and back while shown locked: nothing to hold.
         assert_eq!(lock.front(false), []);
         assert_eq!(lock.front(true), []);
-        // An unlock away from the front needs no inhibitor.
-        let _ = lock.front(false);
-        assert_eq!(lock.unlocked(), [Act::Unlock, Act::LockedHint(false)]);
+    }
+
+    /// Verifies: REQ-LOGIN-180. Technique: state-transition. Oracle: specification.
+    ///
+    /// Leaving the front locks at that moment, the lock shown at once and
+    /// logind told so at the switch -- breaker: the hint told only once a
+    /// frame is shown back in front --; back in front nothing is held up,
+    /// and only an unlock in front unlocks.
+    #[test]
+    fn leaving_the_front_locks_and_is_told_at_once() {
+        let (mut lock, _) = ScreenLock::started(true);
+        let _ = lock.inhibitor_held();
+        assert_eq!(
+            lock.front(false),
+            [
+                Act::Lock(Cause::Left),
+                Act::LockedHint(true),
+                Act::AllowSleep
+            ]
+        );
+        assert!(lock.is_shown());
+        assert!(!lock.is_inhibiting());
+        assert!(!lock.takes_unlock());
+        // Back: still locked, nothing asked of logind.
+        assert_eq!(lock.front(true), []);
+        assert!(lock.takes_unlock());
+        assert!(lock.is_shown());
+        assert_eq!(lock.unlocked(), [Act::InhibitSleep]);
+        assert_eq!(lock.inhibitor_held(), [Act::Unlock, Act::LockedHint(false)]);
+        // A lock already engaged in front -- a key's switch locks before
+        // logind is asked -- is shown once the session left.
+        assert_eq!(lock.lock(Cause::Switch), [Act::Lock(Cause::Switch)]);
+        assert!(!lock.is_shown());
+        assert_eq!(lock.front(false), [Act::LockedHint(true), Act::AllowSleep]);
+    }
+
+    /// Verifies: REQ-LOGIN-182. Technique: state-transition. Oracle: specification.
+    ///
+    /// An unlock waiting for its inhibitor as the session leaves is given
+    /// up, and the person's word that comes while the session is away is
+    /// undone, the lock screen started again -- breaker: the unlock done
+    /// away from the front, as it was before leaving locked.
+    #[test]
+    fn an_unlock_away_from_the_front_is_undone() {
+        let (mut lock, _) = ScreenLock::started(true);
+        let _ = lock.inhibitor_held();
+        let _ = lock.lock(Cause::Keys);
+        let _ = lock.shown();
+        assert_eq!(lock.unlocked(), [Act::InhibitSleep]);
+        assert_eq!(lock.front(false), [Act::Lock(Cause::Left), Act::AllowSleep]);
+        assert!(!lock.is_unlocking());
+        // The inhibitor given late changes nothing but itself.
+        assert_eq!(lock.inhibitor_held(), [Act::AllowSleep]);
+        assert!(lock.is_shown());
+        assert_eq!(lock.unlocked(), [Act::Lock(Cause::Away)]);
+        assert!(lock.is_shown());
+        assert!(!lock.is_unlocking());
+        // Before the flip, and an unlock waiting then: given up as well.
+        let (mut early, _) = ScreenLock::started(true);
+        let _ = early.lock(Cause::Keys);
+        assert_eq!(early.unlocked(), []);
+        assert_eq!(
+            early.front(false),
+            [
+                Act::Lock(Cause::Left),
+                Act::LockedHint(true),
+                Act::AllowSleep
+            ]
+        );
+        assert!(early.is_shown());
     }
 
     #[test]
@@ -505,6 +624,7 @@ mod tests {
         assert_eq!(lock.unlocked(), [Act::Lock(Cause::Asleep)]);
         assert!(lock.is_shown());
         assert!(!lock.is_inhibiting());
+        assert!(!lock.takes_unlock());
         // Woken, the next unlock is one.
         assert_eq!(lock.sleep(false), []);
         let acts = lock.unlocked();
@@ -612,6 +732,15 @@ mod tests {
             "as the compositor before this one left it"
         );
         assert_eq!(Cause::Client.said(), "as a lock client asked");
+        assert_eq!(
+            Cause::Switch.said(),
+            "before the virtual terminal is switched"
+        );
+        assert_eq!(Cause::Left.said(), "as the session left the front");
+        assert_eq!(
+            Cause::Away.said(),
+            "again: it was unlocked while the session was away from the front"
+        );
     }
 
     /// One step the session may take.
@@ -639,7 +768,8 @@ mod tests {
                 Just(Cause::Sleep),
                 Just(Cause::Keys),
                 Just(Cause::Kept),
-                Just(Cause::Client)
+                Just(Cause::Client),
+                Just(Cause::Switch)
             ]
             .prop_map(Step::Lock),
             any::<bool>().prop_map(Step::Sleep),
@@ -661,13 +791,16 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever happens, in whatever order, logind answering each
         /// inhibitor asked for as it may: logind is told locked exactly
-        /// while the lock is shown; the session is unlocked only with an
-        /// inhibitor held, away from the front or past logind's policy,
-        /// and never while a sleep runs; the screen is locked while a
-        /// sleep runs; sleep is inhibited exactly while the session is in
-        /// front and the lock not shown, or an unlock waits, once logind
-        /// gave what was asked; every `Lock` comes from an unlocked screen,
-        /// an unlock given up, or one undone during sleep.
+        /// while the lock is shown; the session is unlocked only in front,
+        /// with an inhibitor held or past logind's policy, and never while
+        /// a sleep runs; the screen is locked while a sleep runs; once the
+        /// session left the front, it is locked and shown so for as long
+        /// as it is away, and a lock away is shown at once
+        /// (D-20261230-0127); sleep is inhibited exactly while the session
+        /// is in front and the lock not shown, or an unlock waits, once
+        /// logind gave what was asked; every `Lock` comes from an unlocked
+        /// screen, an unlock given up, or one undone during sleep or away
+        /// from the front.
         #[test]
         fn the_inhibitor_and_the_hint_follow_the_shown_lock(
             in_front in any::<bool>(),
@@ -679,6 +812,8 @@ mod tests {
             let mut held = false;
             let mut hinted = false;
             let mut sleeping = false;
+            // Whether the session left the front since it was last there.
+            let mut left = false;
             let mut answers = answers.iter().copied().cycle();
             let mut pending = acts;
             for step in std::iter::once(None).chain(steps.into_iter().map(Some)) {
@@ -688,6 +823,7 @@ mod tests {
                     pending = match *step {
                         Step::Front(now) => {
                             front = now;
+                            left = !now;
                             lock.front(now)
                         }
                         Step::Lock(cause) => lock.lock(cause),
@@ -708,10 +844,13 @@ mod tests {
                         Act::Lock(Cause::Asleep) => {
                             prop_assert!(was_locked && sleeping);
                         }
+                        Act::Lock(Cause::Away) => {
+                            prop_assert!(was_locked && !front);
+                        }
                         Act::Lock(_) => prop_assert!(!was_locked || was_unlocking),
                         Act::Unlock => {
-                            prop_assert!(was_locked && !sleeping);
-                            prop_assert!(held || !front || refused);
+                            prop_assert!(was_locked && !sleeping && front);
+                            prop_assert!(held || refused);
                         }
                         Act::InhibitSleep => {
                             prop_assert!(!held && !sleeping);
@@ -745,6 +884,9 @@ mod tests {
                 prop_assert_eq!(hinted, lock.is_shown());
                 prop_assert_eq!(held, lock.is_inhibiting());
                 prop_assert!(!sleeping || lock.is_locked());
+                prop_assert_eq!(lock.takes_unlock(), front && !sleeping);
+                prop_assert!(!left || (lock.is_shown() && !lock.is_unlocking()));
+                prop_assert!(front || !lock.is_locked() || lock.is_shown());
                 let wanted = front && (!lock.is_shown() || lock.is_unlocking());
                 if sleeping || refused {
                     prop_assert!(!held || wanted);

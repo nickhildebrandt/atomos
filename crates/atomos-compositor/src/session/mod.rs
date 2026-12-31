@@ -1069,12 +1069,13 @@ impl<S: Screen> Session<S> {
     /// greeter's after this ([`Session::set_kiosk`],
     /// [`Session::set_greeter`], as `main` does) gives its own lock up.
     pub fn keep_lock(&mut self, record: lock_record::Record) {
+        let start = record.start();
         self.desktop.keep_lock(record);
         // The time the lock's frames are asked for at. The screen's clock
         // reads wherever the session runs (as at a kiosk's client's
         // connection); were it not to, the clients' last reading stands in.
         let now_us = self.now_us().unwrap_or(self.desktop.dispatched_us);
-        self.start_locking(now_us);
+        self.start_locking(start, now_us);
     }
 
     /// Serves a client of the public socket: it sees the public globals
@@ -1535,8 +1536,8 @@ impl<S: Screen> Session<S> {
         self.desktop.set_in_front(false, milliseconds(now_us));
         self.input.lose_keys(&mut self.desktop);
         self.screen.set_active(false);
-        // Away, nothing of the session is on the screen to hide: sleep is
-        // not held up for it.
+        // Leaving locks, whichever way (D-20261230-0127): away, nothing of
+        // the session is on the screen, so the lock is shown at once.
         self.lock_follows_front(now_us);
         // Away, no monitor shows the session's frames.
         self.wait_for_first_frames(|_| false);
@@ -1656,14 +1657,16 @@ impl<S: Screen> Session<S> {
 
     /// Does what a key asked of the session.
     ///
-    /// A switch of the virtual terminal is logind's to make, and logind is
-    /// asked first: a switch it refuses changes nothing on the screen. Once
-    /// it said yes, the session lets go of its picture at once
+    /// A switch of the virtual terminal is logind's to make. A session that
+    /// locks itself locks first, before logind is asked (D-20261230-0127,
+    /// decision 0269 point 5), and stays locked whatever logind answers; then
+    /// logind is asked: a switch it refuses changes nothing else on the screen.
+    /// Once it said yes, the session lets go of its picture at once
     /// ([`Screen::set_active`]), before logind -- which answers before it
-    /// pauses the session -- gives DRM's master to the next session
-    /// (decision 0293, rule 3). Where logind said yes but has not said the
-    /// session left within [`SWITCH_WAIT_US`], logind is asked, and the
-    /// session follows its answer ([`Session::advance`]).
+    /// pauses the session -- gives DRM's master to the next session (decision
+    /// 0293, rule 3). Where logind said yes but has not said the session left
+    /// within [`SWITCH_WAIT_US`], logind is asked, and the session follows its
+    /// answer ([`Session::advance`]).
     fn request(&mut self, request: Request, now_us: i64) {
         match request {
             Request::Lock => self.asked_to_lock(Cause::Keys, now_us),
@@ -1689,6 +1692,7 @@ impl<S: Screen> Session<S> {
                 // (decision 0294 point 6), whatever logind answers.
                 self.desktop.cancel_prompts(Cancel::Switched);
                 self.follow_questions();
+                self.lock_before_switch(own, now_us);
                 // A session with no terminal of its own is refused by
                 // `switch_to` before logind is asked, and keeps its
                 // picture: a yes always comes from a session in front.
