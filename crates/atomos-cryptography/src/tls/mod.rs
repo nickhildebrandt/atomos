@@ -406,7 +406,7 @@ pub enum Error {
     /// older key exchange -- and no declared exception names it: refused,
     /// said with what it offered and the exception that would let it in,
     /// never answered by a fallback (D-20261227-2253-12).
-    #[error("{}", refusal(named, *offered))]
+    #[error("{}", exceptions::refusal(named, *offered))]
     Unoffered {
         /// The server asked, or the site a visitor asked for.
         named: Named,
@@ -497,38 +497,6 @@ pub(crate) enum Asked {
     Excepting(Option<Allowance>),
     /// As no declared exception changes.
     Fixed(&'static str),
-}
-
-/// What a refusal of an older offer says: whom, what it offered, and the
-/// declared exception to write where it is wanted.
-fn refusal(named: &Named, offered: Offered) -> String {
-    let whom = side(named);
-    let (field, name, form) = match named {
-        Named::Server(host) => (
-            "server",
-            host,
-            "a server by its host name or its IPv4 address",
-        ),
-        Named::Site(site) => (
-            "served",
-            site,
-            "a site by the host name its certificate is for",
-        ),
-    };
-    let lacked = lacked(named, offered);
-    if !Exceptions::nameable(name) {
-        return format!(
-            "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception \
-             named for it and acknowledged, which names {form}: this one is not, so none can be \
-             declared for it (D-20261227-2253-12)"
-        );
-    }
-    format!(
-        "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception named \
-         for it and acknowledged: `cryptographic_exceptions: [{{{field}: {name}, allows: {}}}]` in \
-         the project's file (D-20261227-2253-12)",
-        offered.allowance().word()
-    )
 }
 
 /// What a refusal of an older offer to a build's fetch says: the server,
