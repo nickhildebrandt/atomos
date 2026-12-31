@@ -167,6 +167,25 @@ changed safety comment is the narrower signal: a soundness fix changes the
 reasoning beside the unsafe code it fixes, whether or not its author writes
 the word.
 
+## Amended 2026-12-30: "undefined behaviour" in code counts beside `unsafe`
+
+On the real network the watch found MiniJinja's documentation of its own
+templates -- "with strict undefined behavior.", "undefined behavior is
+used." -- urgent, for a template's undefined values that have nothing to do
+with memory (A54-1, clarity point 2). Since then "undefined behaviour"
+counts as a sign of security in a line of the changelog and in a commit's
+subject, as before, and in a changed line of C, C++ or assembly, which
+have no safe subset, but in a changed line of other code only where the
+same release's changed lines in the files followed change `unsafe` code
+(`security::Said`, `security::is_unchecked`; the predicate, `speaks_of_security`, moved with them into `crates/atomos-ci/src/watch/security.rs`); every other word and the safety comments count as
+before. Read again by that rule from the table above, no figure changes
+but one: rustix 1.0.6's two lines are documentation in a release that
+changes no line holding `unsafe`, so the release is no longer urgent, and
+6 of the 29 releases are; both soundness fixes stay marked, by their
+safety comments. The watch's test
+`undefined_behaviour_is_urgent_beside_unsafe_code_or_in_the_changelog`
+holds the rule.
+
 ## Limits
 
 - 29 releases and two known soundness fixes are a small sample. The

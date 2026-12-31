@@ -31,11 +31,10 @@
 //! - A row nobody touches grows old with the calendar, not with a change:
 //!   that is no gate's to refuse (archreview-r48, R48-4: a check whose
 //!   verdict a date turns red fails every lane at once).
-//!   [`lapsed`](crate::technology_register::lapsed) names each such row for
-//!   the CI's scheduled job `technology-choices`, which the driver hands
-//!   the day. The register is read by its one reader,
-//!   [`technology_register`](crate::technology_register), which that job's
-//!   program counts as its own code.
+//!   [`looks`](crate::technology_register::looks) gives each row's look
+//!   with the day it lapses to the CI's upstream watch, whose date item
+//!   opens before it (decision 0412 point 3). The register is read by its
+//!   one reader, [`technology_register`](crate::technology_register).
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
@@ -516,8 +515,8 @@ fn holds_the_page(tree: &Tree) -> bool {
 /// other than by a mechanical rename ([`compared`]) -- says a look of at
 /// most [`LOOK_DAYS`] days before the day of the run, UTC, and of at most
 /// [`AHEAD_DAYS`] after it. A row the step leaves as the tree before it
-/// has it is no finding, however old: that lapse is
-/// [`lapsed`](crate::technology_register::lapsed)'s to say.
+/// has it is no finding, however old: that lapse is the upstream watch's
+/// date item ([`looks`](crate::technology_register::looks)).
 fn looked(change: &Change<'_>) -> Vec<Finding> {
     let Some(bytes) = change.tree.file(REGISTER) else {
         return Vec::new();
@@ -553,7 +552,7 @@ fn looked(change: &Change<'_>) -> Vec<Finding> {
                     "is written by this change with a look of {day}, {age} days before the run on \
                      {today}: a row a change adds or changes has been looked at, at most \
                      {LOOK_DAYS} days back (D-20261224-0545-5); a row no change touches lapses \
-                     into the scheduled job `technology-choices`, never a gate"
+                     into the scheduled job `upstream-watch`, never a gate"
                 )
             } else {
                 return None;
@@ -901,7 +900,7 @@ mod tests {
     };
     use crate::change::Change;
     use crate::day::Day;
-    use crate::technology_register::{LOOK_DAYS, REGISTER, Unread, is_delimiter, lapsed, register};
+    use crate::technology_register::{LOOK_DAYS, REGISTER, Unread, is_delimiter, looks, register};
     use crate::{Finding, Tree};
 
     /// What each finding says, as `<path>:<line> <message>`.
@@ -1243,7 +1242,7 @@ mod tests {
                 "5 is written by this change with a look of 2026-10-24, 61 days before the run on \
                  2026-12-24: a row a change adds or changes has been looked at, at most 60 days \
                  back (D-20261224-0545-5); a row no change touches lapses into the scheduled job \
-                 `technology-choices`, never a gate"
+                 `upstream-watch`, never a gate"
             ]
         );
         assert_eq!(
@@ -1278,7 +1277,7 @@ mod tests {
         let lapsed = "5 is written by this change with a look of 2026-01-01, 357 days before the \
                       run on 2026-12-24: a row a change adds or changes has been looked at, at \
                       most 60 days back (D-20261224-0545-5); a row no change touches lapses into \
-                      the scheduled job `technology-choices`, never a gate";
+                      the scheduled job `upstream-watch`, never a gate";
         let base = "| Build | lld | [decision 0001](../decisions/0001-a.md) | ld (0001) | a gap: \
                     M5.18 | 2026-01-01 |";
         // A decision's file renamed: the same record.
@@ -1316,26 +1315,27 @@ mod tests {
     }
 
     /// Verifies: C-TECHNOLOGY-2. Technique: state transition with a set
-    /// clock -- a register read on its 60th day and its 61st, by the job
-    /// and by a gate that changes nothing of it; a register absent, out of
-    /// its form and empty. Oracle: specification -- a lapse is the
-    /// scheduled job's to say, never a gate's; a register no look can be
-    /// counted in is said why.
+    /// clock -- each row's look lapses on its 61st day, which a gate that
+    /// changes nothing of the register never says; a register absent, out
+    /// of its form and empty. Oracle: specification -- a lapse is the
+    /// upstream watch's date item, never a gate's; a register no look can
+    /// be read in is said why.
     #[test]
-    fn a_row_no_change_touches_lapses_into_the_scheduled_job() {
+    fn a_row_no_change_touches_lapses_into_the_watch() {
         let tree = tree(WHOLE);
+        let read = looks(tree.file(REGISTER)).expect("a register");
+        assert_eq!(read.len(), LAYERS.len());
         assert_eq!(
-            lapsed(tree.file(REGISTER), day("2027-02-22")),
-            Ok(Vec::new())
+            (
+                read[0].line,
+                read[0].layer.as_str(),
+                read[0].choice.as_str()
+            ),
+            (7, "Kernel interfaces", "epoll")
         );
-        let lapses = lapsed(tree.file(REGISTER), day("2027-02-23")).expect("a register");
-        assert_eq!(lapses.len(), LAYERS.len());
-        assert_eq!(
-            lapses[0],
-            "docs/planning/performance.md:7: Kernel interfaces, \"epoll\": last looked at on \
-             2026-12-24, 61 days ago, more than 60: look at it again against the newest stable \
-             state of the art (D-20261224-0545-5)"
-        );
+        assert_eq!(read[0].looked, day("2026-12-24"));
+        assert_eq!(read[0].lapses(), day("2026-12-24").plus(LOOK_DAYS + 1));
+        assert_eq!(read[0].lapses(), day("2027-02-23"));
         assert_eq!(
             looked_lines(&step(&tree, &tree, "2030-01-01")),
             Vec::<String>::new()
@@ -1343,10 +1343,9 @@ mod tests {
         let counted = |text: &[u8]| {
             let mut tree = Tree::new();
             tree.insert(REGISTER, text);
-            lapsed(tree.file(REGISTER), day("2026-12-24"))
-                .map_err(|unread| atomos_error::said(&unread))
+            looks(tree.file(REGISTER)).map_err(|unread| atomos_error::said(&unread))
         };
-        assert_eq!(lapsed(None, day("2026-12-24")), Err(Unread::Absent));
+        assert_eq!(looks(None), Err(Unread::Absent));
         assert_eq!(
             Unread::Absent.to_string(),
             "docs/planning/performance.md is not there (C-TECHNOLOGY-1)"
@@ -1473,10 +1472,10 @@ mod tests {
             for finding in looked(&step(&none, &tree, "2026-12-24")) {
                 prop_assert_eq!(finding.path.as_str(), REGISTER);
             }
-            match lapsed(tree.file(REGISTER), day("2027-12-24")) {
-                Ok(lapses) => {
-                    for lapse in lapses {
-                        prop_assert!(lapse.starts_with("docs/planning/performance.md:"), "{}", lapse);
+            match looks(tree.file(REGISTER)) {
+                Ok(read) => {
+                    for look in read {
+                        prop_assert!(look.line > 0, "{:?}", look);
                     }
                 }
                 Err(unread) => {

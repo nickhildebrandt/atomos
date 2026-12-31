@@ -45,6 +45,8 @@ use serde::Deserialize;
 
 use super::feeds::{Entry, is_commit};
 use super::items::{Found, Key, Urgency};
+use super::lag::Lag;
+use super::security::{Said, is_unchecked, is_unsafe, speaks_of_security};
 use super::upstreams::{File, Files, Unread, Upstreams};
 
 /// The longest piece of a changed line an item quotes.
@@ -127,12 +129,15 @@ impl Watched {
     }
 }
 
-/// What a survey found: the items, and whether the upstream's source was
-/// read.
+/// What a survey found: the items, how far the crates are behind, and
+/// whether the upstream's source was read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Surveyed {
     /// What it asks.
     pub found: Vec<Found>,
+    /// How far the crates that follow it are behind it, where its releases
+    /// or commits were read.
+    pub lag: Option<Lag>,
     /// Why its source could not be read, where it could not.
     pub unread: Option<Unread>,
 }
@@ -205,24 +210,44 @@ pub fn release_of(text: &str) -> Option<Version> {
 
 /// What `watched`'s upstream asks, read through `upstreams` on `today`.
 pub fn survey(watched: &Watched, upstreams: &dyn Upstreams, today: Date) -> Surveyed {
+    let mut lag = None;
     let read = match (&watched.source, watched.kind) {
-        (Source::Git(url), Kind::Generated) => generated(watched, url, upstreams, today),
-        (Source::CratesIo, _) => crate_releases(watched, upstreams, today),
-        (Source::Git(url), _) if is_commit(&watched.follows) => {
-            commits(watched, url, upstreams, today)
+        (Source::Git(url), Kind::Generated) => {
+            generated(watched, url, upstreams, (today, &mut lag))
         }
-        (Source::Git(url), _) => tags(watched, url, upstreams, today),
+        (Source::CratesIo, _) => crate_releases(watched, upstreams, (today, &mut lag)),
+        (Source::Git(url), _) if is_commit(&watched.follows) => {
+            commits(watched, url, upstreams, (today, &mut lag))
+        }
+        (Source::Git(url), _) => tags(watched, url, upstreams, (today, &mut lag)),
     };
     match read {
         Ok(found) => Surveyed {
             found,
+            lag,
             unread: None,
         },
         Err((found, unread)) => Surveyed {
             found,
+            lag,
             unread: Some(unread),
         },
     }
+}
+
+/// How far `watched`'s crates are behind among `releases`, read on
+/// `today`.
+fn lag_of<'a>(
+    watched: &Watched,
+    releases: impl IntoIterator<Item = super::lag::Release<'a>>,
+    today: Date,
+) -> Option<Lag> {
+    super::lag::measured(
+        (&watched.directory, &watched.name),
+        &watched.follows,
+        releases,
+        today,
+    )
 }
 
 /// Why an upstream followed at what reads as no version is not read: no
@@ -243,11 +268,11 @@ type Stopped = (Vec<Found>, Unread);
 
 /// An item due today that says what is wrong with what the crate follows.
 fn urgent_now(watched: &Watched, problems: &[String], today: Date) -> Found {
-    Found {
-        key: watched.key(&watched.follows),
-        urgency: Urgency::Urgent,
-        due: today,
-        what: format!(
+    Found::version(
+        watched.key(&watched.follows),
+        Urgency::Urgent,
+        today,
+        format!(
             "{} follows {} {}, and {}: read why, take over what matters, and record a release that \
              stands (the crate's manifest and ci/adopted/{}.sha256)",
             watched.directory,
@@ -256,7 +281,7 @@ fn urgent_now(watched: &Watched, problems: &[String], today: Date) -> Found {
             problems.join("; and "),
             watched.name
         ),
-    }
+    )
 }
 
 /// Whether the upstream file `path` is of a language whose declarations
@@ -272,6 +297,14 @@ fn is_read_language(path: &str) -> bool {
 /// a directory ending in `/` above it.
 fn beneath(path: &str, unit: &str) -> bool {
     path == unit || (unit.ends_with('/') && path.starts_with(unit))
+}
+
+/// What [`unlike_followed`] finds of `watched` and `files`, the comparison
+/// made again only where `upstreams` keeps no pass of it ([`super::comparison`]).
+fn compared(watched: &Watched, files: &Files, upstreams: &dyn Upstreams) -> Vec<String> {
+    super::comparison::compared(watched, files, upstreams.comparisons(), || {
+        unlike_followed(watched, files)
+    })
 }
 
 /// What is wrong with the records of `watched`, held to `files`, the
@@ -444,15 +477,40 @@ fn assess(watched: &Watched, before: &Files, release: &Files) -> (Vec<String>, O
         })
         .map(|path| (*path).to_owned())
         .collect();
-    let changelogs = paths
+    let changed: Vec<(&str, Vec<String>)> = touched
         .iter()
-        .filter(|path| is_changelog(path))
-        .map(|path| (*path).to_owned());
-    let evidence = touched.iter().cloned().chain(changelogs).find_map(|path| {
-        changed_lines(before.get(&path), release.get(&path))
-            .into_iter()
-            .find(|line| speaks_of_security(line))
-            .map(|line| quoted(&path, &line))
+        .map(|path| {
+            (
+                path.as_str(),
+                changed_lines(before.get(path), release.get(path)),
+            )
+        })
+        .collect();
+    // Undefined behaviour is a fault of unsafe code where RustSec words it:
+    // said in code, it is evidence beside a changed line of `unsafe`, or in
+    // a language every line of which is unchecked.
+    let beside_unsafe = changed
+        .iter()
+        .any(|(_, lines)| lines.iter().any(|line| is_unsafe(line)));
+    let code = changed.iter().find_map(|(path, lines)| {
+        let said = Said::Code {
+            beside_unsafe: beside_unsafe || is_unchecked(path),
+        };
+        lines
+            .iter()
+            .find(|line| speaks_of_security(line, said))
+            .map(|line| quoted(path, line))
+    });
+    let evidence = code.or_else(|| {
+        paths
+            .iter()
+            .filter(|path| is_changelog(path))
+            .find_map(|path| {
+                changed_lines(before.get(*path), release.get(*path))
+                    .into_iter()
+                    .find(|line| speaks_of_security(line, Said::Statement))
+                    .map(|line| quoted(path, &line))
+            })
     });
     (touched, evidence)
 }
@@ -584,16 +642,16 @@ fn release_item(
     let pinned = release_of(&watched.follows)?;
     let release = release_of(version)?;
     let due = due_of(&pinned, &release, published, evidence.is_some(), today)?;
-    Some(Found {
-        key: watched.key(version),
-        urgency: if evidence.is_some() {
+    Some(Found::version(
+        watched.key(version),
+        if evidence.is_some() {
             Urgency::Urgent
         } else {
             Urgency::Routine
         },
         due,
-        what: work(watched, version, (touched, map), evidence.as_deref()),
-    })
+        work(watched, version, (touched, map), evidence.as_deref()),
+    ))
 }
 
 /// The newer releases of `entries` than `follows`, oldest first: neither
@@ -613,12 +671,28 @@ fn newer_entries<'a>(entries: &'a [Entry], follows: &Version) -> Vec<(Version, &
 fn crate_releases(
     watched: &Watched,
     upstreams: &dyn Upstreams,
-    today: Date,
+    (today, lag): (Date, &mut Option<Lag>),
 ) -> Result<Vec<Found>, Stopped> {
     let stopped = |found: Vec<Found>| move |unread: Unread| (found, unread);
     let entries = upstreams
         .index(&watched.name)
         .map_err(stopped(Vec::new()))?;
+    *lag = lag_of(
+        watched,
+        entries
+            .iter()
+            .flatten()
+            .filter(|entry| !entry.yanked)
+            .filter_map(|entry| {
+                Some((
+                    release_of(&entry.version)?,
+                    entry.version.as_str(),
+                    entry.published,
+                ))
+            })
+            .filter(|(version, _, _)| !version.is_development(false)),
+        today,
+    );
     let follows = watched.follows.as_str();
     let declared = watched.checksum.as_deref().unwrap_or_default();
     let listed = entries
@@ -650,7 +724,7 @@ fn crate_releases(
     let base = upstreams
         .release(&watched.name, follows, &entry.checksum)
         .map_err(stopped(Vec::new()))?;
-    problems.extend(unlike_followed(watched, &base));
+    problems.extend(compared(watched, &base, upstreams));
     let mut found = Vec::new();
     if !problems.is_empty() {
         found.push(urgent_now(watched, &problems, today));
@@ -706,18 +780,18 @@ fn crate_releases(
 /// keyed as the branch's items are, and withdrawn by the first run that
 /// reads the branch again; `newest` the release it was to be read after.
 fn branch_unread(watched: &Watched, newest: &str, unread: &Unread, today: Date) -> Found {
-    Found {
-        key: watched.key(&format!("{newest}{AFTER}unread")),
-        urgency: Urgency::Routine,
-        due: today,
-        what: format!(
+    Found::version(
+        watched.key(&format!("{newest}{AFTER}unread")),
+        Urgency::Routine,
+        today,
+        format!(
             "the commits after the one {} {} was packaged from could not be read ({}): read its \
              repository's default branch for fixes no release carries yet, by hand until it reads",
             watched.name,
             newest,
             atomos_error::said(unread)
         ),
-    }
+    )
 }
 
 /// The commits of the repository the newest crates.io release read was
@@ -782,7 +856,7 @@ fn branch(
     let evidence = evidence.or_else(|| {
         relevant
             .iter()
-            .find(|listed| speaks_of_security(&listed.subject))
+            .find(|listed| speaks_of_security(&listed.subject, Said::Statement))
             .map(|listed| quoted(&listed.id[..12], &listed.subject))
     });
     let due = release_of("0")
@@ -822,15 +896,17 @@ fn branch(
     if let Some(evidence) = &evidence {
         let _ = write!(what, "; it speaks of security ({evidence})");
     }
-    Ok(due.map(|due| Found {
-        key: watched.key(&format!("{release}{AFTER}{}", &newest.id[..12])),
-        urgency: if evidence.is_some() {
-            Urgency::Urgent
-        } else {
-            Urgency::Routine
-        },
-        due,
-        what,
+    Ok(due.map(|due| {
+        Found::version(
+            watched.key(&format!("{release}{AFTER}{}", &newest.id[..12])),
+            if evidence.is_some() {
+                Urgency::Urgent
+            } else {
+                Urgency::Routine
+            },
+            due,
+            what,
+        )
     }))
 }
 
@@ -908,16 +984,11 @@ fn moved(
     today: Date,
 ) -> Result<Option<Found>, Unread> {
     let now = upstreams.answers_at(url)?;
-    Ok((normalised(&now) != normalised(url)).then(|| Found {
-        key: watched.key(&now),
-        urgency: Urgency::Routine,
-        due: today,
-        what: format!(
+    Ok((normalised(&now) != normalised(url)).then(|| Found::version(watched.key(&now), Urgency::Routine, today, format!(
             "the repository {url} of {} answers from {now}: read where and why it moved, and declare \
              its source anew in {}'s manifest",
             watched.name, watched.directory
-        ),
-    }))
+        ))))
 }
 
 /// A Git upstream's tags after the one followed, as releases.
@@ -925,7 +996,7 @@ fn tags(
     watched: &Watched,
     url: &str,
     upstreams: &dyn Upstreams,
-    today: Date,
+    (today, lag): (Date, &mut Option<Lag>),
 ) -> Result<Vec<Found>, Stopped> {
     let mut found = Vec::new();
     found.extend(moved(watched, url, upstreams, today).map_err(|unread| (Vec::new(), unread))?);
@@ -933,6 +1004,7 @@ fn tags(
         Ok(listed) => listed,
         Err(unread) => return Err((found, unread)),
     };
+    *lag = tags_lag(watched, &listed, today);
     let units = wanted_units(watched);
     let Some(pinned) = release_of(&watched.follows)
         .filter(|_| listed.iter().any(|tag| tag.name == watched.follows))
@@ -951,7 +1023,7 @@ fn tags(
         Ok(base) => base,
         Err(unread) => return Err((found, unread)),
     };
-    let problems = unlike_followed(watched, &base);
+    let problems = compared(watched, &base, upstreams);
     if !problems.is_empty() {
         found.push(urgent_now(watched, &problems, today));
     }
@@ -980,13 +1052,32 @@ fn tags(
     Ok(found)
 }
 
+/// How far `watched`'s crates are behind among its repository's `listed`
+/// tags, those of a development series left out.
+fn tags_lag(watched: &Watched, listed: &[super::feeds::Tag], today: Date) -> Option<Lag> {
+    lag_of(
+        watched,
+        listed
+            .iter()
+            .filter_map(|tag| {
+                Some((
+                    release_of(&tag.name)?,
+                    tag.name.as_str(),
+                    Some(tag.published),
+                ))
+            })
+            .filter(|(version, _, _)| !tag_in_development(version)),
+        today,
+    )
+}
+
 /// A generated crate's upstream: a newer tag is a work item to generate
 /// the crate from it.
 fn generated(
     watched: &Watched,
     url: &str,
     upstreams: &dyn Upstreams,
-    today: Date,
+    (today, lag): (Date, &mut Option<Lag>),
 ) -> Result<Vec<Found>, Stopped> {
     let mut found = Vec::new();
     found.extend(moved(watched, url, upstreams, today).map_err(|unread| (Vec::new(), unread))?);
@@ -994,6 +1085,7 @@ fn generated(
         Ok(listed) => listed,
         Err(unread) => return Err((found, unread)),
     };
+    *lag = tags_lag(watched, &listed, today);
     let Some(pinned) = release_of(&watched.follows) else {
         return Err((found, unversioned(watched)));
     };
@@ -1013,16 +1105,16 @@ fn generated(
                 watched.generators.join(", ")
             )
         };
-        found.push(Found {
-            key: watched.key(&tag.name),
-            urgency: Urgency::Routine,
+        found.push(Found::version(
+            watched.key(&tag.name),
+            Urgency::Routine,
             due,
-            what: format!(
+            format!(
                 "{} {} is released after {}, which {} is generated from: generate it anew from {} \
                  {by}",
                 watched.name, tag.name, watched.follows, watched.directory, tag.name
             ),
-        });
+        ));
     }
     Ok(found)
 }
@@ -1033,7 +1125,7 @@ fn commits(
     watched: &Watched,
     url: &str,
     upstreams: &dyn Upstreams,
-    today: Date,
+    (today, lag): (Date, &mut Option<Lag>),
 ) -> Result<Vec<Found>, Stopped> {
     let mut found = Vec::new();
     found.extend(moved(watched, url, upstreams, today).map_err(|unread| (Vec::new(), unread))?);
@@ -1046,7 +1138,7 @@ fn commits(
         Ok(base) => base,
         Err(unread) => return Err((found, unread)),
     };
-    let problems = unlike_followed(watched, &base);
+    let problems = compared(watched, &base, upstreams);
     if !problems.is_empty() {
         found.push(urgent_now(watched, &problems, today));
     }
@@ -1062,6 +1154,7 @@ fn commits(
                     .any(|path| watched.follows_file(path, &followed))
         })
         .collect();
+    *lag = Some(commits_lag(watched, &relevant, &listed, today));
     let (Some(newest), Some(oldest)) = (relevant.first(), relevant.last()) else {
         return Ok(found);
     };
@@ -1073,7 +1166,7 @@ fn commits(
     let evidence = evidence.or_else(|| {
         relevant
             .iter()
-            .find(|commit| speaks_of_security(&commit.subject))
+            .find(|commit| speaks_of_security(&commit.subject, Said::Statement))
             .map(|commit| quoted(&commit.id[..12], &commit.subject))
     });
     // The step from the commit followed to the newest is one release past
@@ -1114,17 +1207,43 @@ fn commits(
     if let Some(evidence) = &evidence {
         let _ = write!(what, "; it speaks of security ({evidence})");
     }
-    found.extend(due.map(|due| Found {
-        key: watched.key(&watched.follows),
-        urgency: if evidence.is_some() {
-            Urgency::Urgent
-        } else {
-            Urgency::Routine
-        },
-        due,
-        what,
+    found.extend(due.map(|due| {
+        Found::version(
+            watched.key(&watched.follows),
+            if evidence.is_some() {
+                Urgency::Urgent
+            } else {
+                Urgency::Routine
+            },
+            due,
+            what,
+        )
     }));
     Ok(found)
+}
+
+/// The lag of `watched`, which follows a commit: the `relevant` commits
+/// after it, newest first, of all those `listed`.
+fn commits_lag(
+    watched: &Watched,
+    relevant: &[&super::feeds::Commit],
+    listed: &[super::feeds::Commit],
+    today: Date,
+) -> Lag {
+    let short = |id: &str| id.get(..12).unwrap_or(id).to_owned();
+    super::lag::of_commits(
+        (&watched.directory, &watched.name),
+        &watched.follows,
+        (
+            relevant.len(),
+            relevant.first().map(|newest| short(&newest.id)).as_deref(),
+        ),
+        (
+            relevant.last().map(|oldest| oldest.published),
+            listed.iter().map(|commit| commit.published).max(),
+        ),
+        today,
+    )
 }
 
 /// Whether the crate that follows `watched` has reached `release`, an open
@@ -1209,73 +1328,6 @@ fn counted(lines: &[String]) -> BTreeMap<&str, usize> {
     counted
 }
 
-/// The words, as whole words in any case, that make a changed line speak of
-/// security: decision 0125 §6's three, the names of an advisory -- RustSec
-/// and GitHub's identifiers, a CVE -- and of the memory errors advisories
-/// name, each a run of words (measurement 0178).
-const SECURITY: &[&[&str]] = &[
-    &["security"],
-    &["soundness"],
-    &["unsound"],
-    &["unsoundness"],
-    &["undefined", "behaviour"],
-    &["undefined", "behavior"],
-    &["use", "after", "free"],
-    &["out", "of", "bounds"],
-    &["double", "free"],
-    &["memory", "safety"],
-    &["buffer", "overflow"],
-    &["data", "race"],
-    &["cve"],
-    &["rustsec"],
-    &["ghsa"],
-];
-
-/// Whether `line` speaks of security: a word of the list `SECURITY`, a
-/// word that begins `vulnerab` -- a name of code joined by `_` one word, no
-/// run of them -- or a comment that justifies unsafe code (`// SAFETY:`,
-/// `// Safety:`, a `# Safety` section) -- a soundness fix changes
-/// the reasoning beside the unsafe code it fixes, whether or not its author
-/// says the word (measurement 0178).
-#[must_use]
-pub fn speaks_of_security(line: &str) -> bool {
-    let lower = line.to_ascii_lowercase();
-    let words: Vec<&str> = lower
-        // A name of code is one word: `undefined_behavior()` is
-        // the template engine's setting of how an undefined value behaves.
-        .split(|character: char| !(character.is_ascii_alphanumeric() || character == '_'))
-        .filter(|word| !word.is_empty())
-        .collect();
-    let named = SECURITY
-        .iter()
-        .any(|run| words.windows(run.len()).any(|window| window == *run));
-    named || words.iter().any(|word| word.starts_with("vulnerab")) || safety_comment(&lower)
-}
-
-/// Whether `lower`, a line in lower case, holds a comment that begins with
-/// the word `safety`, a `#` before it allowed: `// safety:`, `/// # safety`,
-/// `/* safety: ... */`.
-fn safety_comment(lower: &str) -> bool {
-    let mut rest = lower;
-    while let Some(at) = rest.find("//").or_else(|| rest.find("/*")) {
-        let after = &rest[at + 2..];
-        let after = after
-            .strip_prefix(['/', '!', '*'])
-            .unwrap_or(after)
-            .trim_start();
-        let after = after.strip_prefix('#').map_or(after, str::trim_start);
-        if let Some(tail) = after.strip_prefix("safety")
-            && !tail.starts_with(|character: char| {
-                character.is_ascii_alphanumeric() || character == '_'
-            })
-        {
-            return true;
-        }
-        rest = &rest[at + 2..];
-    }
-    false
-}
-
 #[cfg(test)]
 mod tests {
     //! Each kind of upstream surveyed against a registry of the tests' own,
@@ -1291,8 +1343,8 @@ mod tests {
     use jiff::civil::{Date, date};
 
     use super::{
-        Evidence, Watched, changed_lines, due_of, is_changelog, marked_lines, reached, release_of,
-        speaks_of_security, survey,
+        Evidence, Watched, assess, changed_lines, due_of, is_changelog, is_unchecked, marked_lines,
+        reached, release_of, survey,
     };
     use crate::watch::feeds::{Commit, Entry, Tag};
     use crate::watch::items::{Found, Urgency};
@@ -2308,43 +2360,62 @@ mod tests {
     }
 
     /// Verifies: REQ-DEP-271.
-    /// Technique: partition -- the words that make a line urgent, as words,
-    /// in any case, and none within another word or a name of code (the
-    /// smoke run's `undefined_behavior()`, a template engine's setting); a
-    /// comment that justifies unsafe code as each upstream spells it, and
-    /// the word elsewhere not (the Python watch's cases, measurement 0178).
+    /// Technique: scenario over `MiniJinja`'s two comments as the router read
+    /// them (crates/minijinja's src/filters.rs at 3.0.0 and 3.1.0) -- a
+    /// release whose changed lines say "undefined behavior" in code that
+    /// changes no `unsafe` opens a routine item; the same words beside a
+    /// changed line of `unsafe` code, or in the changelog, an urgent one.
     #[test]
-    fn a_line_speaks_of_security_by_its_words_or_a_safety_comment() {
-        for line in [
-            "// Fixes a SOUNDNESS hole",
-            "Fixes CVE-2026-1234.",
-            "See RUSTSEC-2026-0486 and GHSA-jh2m-fhpj-3vr7.",
-            "// was unsound; undefined behavior reachable",
-            "Fix a vulnerability: use-after-free in Foo::drop",
-            "An out-of-bounds read, a double free",
-            "a data race and a buffer overflow, memory safety",
-            "undefined behaviour",
-            "unsoundness",
-            "        // SAFETY: `getxattr` behaves",
-            "// Safety: normalized_op2 lives long enough",
-            "/// # Safety",
-            "/* safety: held */",
-            "//! safety",
-            "x // y // SAFETY: z",
-        ] {
-            assert!(speaks_of_security(line), "{line}");
-        }
-        for line in [
-            "let secure = 1; // insecurities, cvec, sound, overflowing_add",
-            "let safety_margin = 2; // the margin",
-            "/// Thread safety",
-            "// safety_net",
-            "/ safety",
-            "let iter = ok!(state.undefined_behavior().try_iter(value));",
-            "UndefinedBehavior::Strict",
-        ] {
-            assert!(!speaks_of_security(line), "{line}");
-        }
+    fn undefined_behaviour_is_urgent_beside_unsafe_code_or_in_the_changelog() {
+        let watched = adopting(
+            "lib",
+            "1.0.0",
+            "",
+            &[("src/filters.rs", "a\n")],
+            &["src/filters.rs"],
+        );
+        let before = files(&[("src/filters.rs", "a\n")]);
+        let urgent = |release: &Files| assess(&watched, &before, release).1;
+        let comment = "a\n/// Iterates with strict undefined behavior.\n";
+        assert_eq!(urgent(&files(&[("src/filters.rs", comment)])), None);
+        let beside = format!("{comment}unsafe {{ s.get_unchecked(0) }}\n");
+        assert_eq!(
+            urgent(&files(&[("src/filters.rs", beside.as_str())])),
+            Some("src/filters.rs: /// Iterates with strict undefined behavior.".to_owned())
+        );
+        assert_eq!(
+            urgent(&files(&[
+                ("src/filters.rs", comment),
+                (
+                    "CHANGELOG.md",
+                    "- Fixed undefined behavior in `Value::from_raw`.\n"
+                ),
+            ])),
+            Some("CHANGELOG.md: - Fixed undefined behavior in `Value::from_raw`.".to_owned())
+        );
+        // C has no safe subset: said in a file of it, undefined behaviour is
+        // urgent beside no `unsafe`.
+        let watched = adopting(
+            "lib",
+            "1.0.0",
+            "",
+            &[("lib/decode.c", "a\n")],
+            &["lib/decode.c"],
+        );
+        let before = files(&[("lib/decode.c", "a\n")]);
+        assert_eq!(
+            assess(
+                &watched,
+                &before,
+                &files(&[(
+                    "lib/decode.c",
+                    "a\n/* avoid undefined behaviour on shift */\n"
+                )])
+            )
+            .1,
+            Some("lib/decode.c: /* avoid undefined behaviour on shift */".to_owned())
+        );
+        assert!(is_unchecked("x.hpp") && !is_unchecked("x.rs") && !is_unchecked("Makefile"));
     }
 
     /// Verifies: REQ-DEP-271.

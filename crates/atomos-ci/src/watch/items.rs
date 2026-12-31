@@ -16,6 +16,12 @@
 //! where the crate has reached its release, or withdrawn where upstream
 //! took the release back; while its crate's source cannot be read, it is
 //! kept as it was, and said overdue in its time all the same.
+//!
+//! One item for every trigger (decision 0412 point 3): each says the kind
+//! of part it is of ([`Part`]) and what opened it ([`Trigger`]) -- a newer
+//! version, timed as above; a known weakness, withheld from every published
+//! row while its advisory is embargoed; or a dated fact, opened at its lead
+//! and due by the day before the fact lapses ([`super::dates`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -41,12 +47,14 @@ pub const LIFETIME_DAYS: i64 = 2;
 /// The head of the items file.
 const ITEMS_HEAD: &str = "\
 # The upstream watch's open work items (decision 0125 §6, changed
-# 2026-12-22; roadmap M24.9), kept by `cargo xtask schedule run
-# upstream-watch` -- not a gate. Each line: the day first found, the day
-# due by the intake's rule, the deadline, the urgency (urgent or
-# routine), what the job has said of it (opened, overdue), the crate or
-# lock, the upstream, the release, and the work, tab-separated -- the work
-# one quoted value, its controls escaped.
+# 2026-12-22; decision 0412 point 3; roadmap M24.9), kept by `cargo xtask
+# schedule run upstream-watch` -- not a gate. Each line: the day first
+# found, the day due, the deadline, the urgency (urgent or routine), what
+# the job has said of it (opened, overdue), the kind of part (source,
+# credential, departure, service), the trigger (version, weakness,
+# embargoed, date), the crate, lock or page, the upstream or subject, the
+# release, commit or day, and the work, tab-separated -- the work one
+# quoted value, its controls escaped.
 ";
 
 /// The head of the file of sources read.
@@ -104,6 +112,90 @@ impl Told {
     }
 }
 
+/// The kind of part an item is of: the kinds of decision 0412 point 1 the
+/// watch reads a part of (`docs/upkeep/README.md`, "The seven kinds").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Part {
+    /// Everything taken from outside: adopted and generated code, the
+    /// locks' crates, a technology chosen and how a module cuts it.
+    Source,
+    /// A key, certificate or trust anchor with a lifetime; the release
+    /// index's expiry among them.
+    Credential,
+    /// A dated exception.
+    Departure,
+    /// What the project runs on or rents.
+    Service,
+}
+
+impl Part {
+    /// Every kind, in the order a table says them.
+    pub const ALL: [Self; 4] = [
+        Self::Source,
+        Self::Credential,
+        Self::Departure,
+        Self::Service,
+    ];
+
+    /// Its word, in the items file and the published tables.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Source => "source",
+            Self::Credential => "credential",
+            Self::Departure => "departure",
+            Self::Service => "service",
+        }
+    }
+
+    /// The kind `word` names.
+    #[must_use]
+    pub fn of(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|part| part.word() == word)
+    }
+}
+
+/// What opened an item (decision 0412 point 3: three triggers, one item).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Trigger {
+    /// A newer version, or commits after the one followed, due by the
+    /// intake's rule; its deadline [`Urgency::days`] after.
+    Version,
+    /// A known weakness: an advisory that names the part. While the
+    /// advisory is embargoed the item stays out of every published row
+    /// (`SECURITY.md`; [`super::published`]).
+    Weakness {
+        /// Whether its advisory is not public yet.
+        embargoed: bool,
+    },
+    /// A dated fact, due at its lead before the day it lapses, its
+    /// deadline the day before that ([`super::dates`]).
+    Date {
+        /// The first day the fact has lapsed.
+        lapses: Date,
+    },
+}
+
+impl Trigger {
+    /// Its word, in the items file and the published tables: a weakness
+    /// still embargoed says so.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Version => "version",
+            Self::Weakness { embargoed: false } => "weakness",
+            Self::Weakness { embargoed: true } => "embargoed",
+            Self::Date { .. } => "date",
+        }
+    }
+
+    /// Whether every published row may name it.
+    #[must_use]
+    pub const fn is_public(self) -> bool {
+        !matches!(self, Self::Weakness { embargoed: true })
+    }
+}
+
 /// What an item is of: the crate's directory -- or the lock -- the
 /// upstream, and the release.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -135,12 +227,16 @@ impl Key {
     }
 }
 
-/// What a run found: an item's key, how urgent, the day it is due by the
-/// intake's rule, and the work.
+/// What a run found: an item's key, the kind of part and the trigger, how
+/// urgent, the day it is due, and the work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
     /// What it is of.
     pub key: Key,
+    /// The kind of part.
+    pub part: Part,
+    /// What opened it.
+    pub trigger: Trigger,
     /// How soon.
     pub urgency: Urgency,
     /// The day it is due.
@@ -149,19 +245,39 @@ pub struct Found {
     pub what: String,
 }
 
+impl Found {
+    /// A source's newer version or commits, `key` of them, due on `due`
+    /// by the intake's rule.
+    #[must_use]
+    pub const fn version(key: Key, urgency: Urgency, due: Date, what: String) -> Self {
+        Self {
+            key,
+            part: Part::Source,
+            trigger: Trigger::Version,
+            urgency,
+            due,
+            what,
+        }
+    }
+}
+
 /// A work item.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Item {
     /// The day first found.
     pub found: Date,
-    /// The day due by the intake's rule.
+    /// The day due: by the intake's rule, or a dated fact's lead.
     pub due: Date,
-    /// The day by which the crate follows the release.
+    /// The day by which the work is done.
     pub deadline: Date,
     /// How soon.
     pub urgency: Urgency,
     /// What the job has said of it.
     pub told: Told,
+    /// The kind of part.
+    pub part: Part,
+    /// What opened it.
+    pub trigger: Trigger,
     /// What it is of.
     pub key: Key,
     /// The work.
@@ -225,15 +341,20 @@ impl fmt::Display for Said {
 }
 
 /// `day` and `days` after it, or the last day there is.
-fn after(day: Date, days: i64) -> Date {
+pub(crate) fn after(day: Date, days: i64) -> Date {
     day.checked_add(days.days()).unwrap_or(Date::MAX)
+}
+
+/// `day` and `days` before it, or the first day there is.
+pub(crate) fn before(day: Date, days: i64) -> Date {
+    day.checked_sub(days.days()).unwrap_or(Date::MIN)
 }
 
 /// `text` as one value on a line: quoted as every text of another is
 /// (CONTRIBUTING.md §6b, `Foreign::quoted`), its controls and line feeds
 /// escaped, so that what an upstream wrote acts on no terminal and ends no
 /// line.
-fn one_value(text: &str) -> String {
+pub(crate) fn one_value(text: &str) -> String {
     Foreign::new(text.as_bytes()).quoted()
 }
 
@@ -271,10 +392,14 @@ fn of_one_lag(one: &Key, other: &Key) -> bool {
             .any(|part| other.directory.split(" and ").any(|other| other == part))
 }
 
-/// The deadline of an item due on `due`, first found on `found`, as
-/// urgent as `urgency`: its days after the later of the two.
-fn deadline_of(due: Date, found: Date, urgency: Urgency) -> Date {
-    after(due.max(found), urgency.days())
+/// The deadline of an item opened by `trigger`, due on `due`, first found
+/// on `found`, as urgent as `urgency`: a dated fact's the day before it
+/// lapses; any other's its days after the later of the two.
+fn deadline_of(trigger: Trigger, due: Date, found: Date, urgency: Urgency) -> Date {
+    match trigger {
+        Trigger::Date { lapses } => before(lapses, 1),
+        Trigger::Version | Trigger::Weakness { .. } => after(due.max(found), urgency.days()),
+    }
 }
 
 /// What a run makes of the items: `previous` those kept, by key; `current`
@@ -283,10 +408,13 @@ fn deadline_of(due: Date, found: Date, urgency: Urgency) -> Date {
 /// item no longer found; `today` the day. The items after it, by deadline,
 /// and each change, said once.
 ///
-/// An item no longer found nor reached whose upstream has a new item of
-/// the same crate or lock -- the newest release only asked, and a newer
-/// one out -- is carried into the new one: the lag keeps the day first
-/// found, its due day and its deadline, the earlier of each.
+/// An item of a version no longer found nor reached whose upstream has a
+/// new item of a version of the same crate or lock -- the newest release
+/// only asked, and a newer one out -- is carried into the new one: the lag
+/// keeps the day first found, its due day and its deadline, the earlier of
+/// each. An item of a weakness or a date no longer found is closed: the
+/// advisory or the fact is gone, or its day was written anew, and nothing
+/// of it is carried.
 pub fn merge(
     previous: &BTreeMap<Key, Item>,
     current: Vec<Found>,
@@ -299,7 +427,9 @@ pub fn merge(
     let carried: Vec<&Item> = previous
         .iter()
         .filter(|(key, _)| !found_keys.contains(key))
-        .filter(|(key, _)| !unread.contains(&key.crate_of()) && !reached(key))
+        .filter(|(key, item)| {
+            item.trigger == Trigger::Version && !unread.contains(&key.crate_of()) && !reached(key)
+        })
         .map(|(_, item)| item)
         .collect();
     let mut superseded: BTreeSet<Key> = BTreeSet::new();
@@ -321,26 +451,12 @@ pub fn merge(
         }
     };
     let mut seen = BTreeSet::new();
-    for found in current {
+    for mut found in current {
         seen.insert(found.key.clone());
-        let what = found.what;
+        let what = std::mem::take(&mut found.what);
         let item = match previous.get(&found.key) {
             None => {
-                let mut item = Item {
-                    found: today,
-                    due: found.due,
-                    deadline: deadline_of(found.due, today, found.urgency),
-                    urgency: found.urgency,
-                    told: Told::Opened,
-                    key: found.key,
-                    what,
-                };
-                for old in carried.iter().filter(|old| of_one_lag(&old.key, &item.key)) {
-                    item.found = item.found.min(old.found);
-                    item.due = item.due.min(old.due);
-                    item.deadline = item.deadline.min(old.deadline);
-                    superseded.insert(old.key.clone());
-                }
+                let item = opened(found, what, today, &carried, &mut superseded);
                 said.push(Said {
                     change: Change::Opened,
                     item: item.clone(),
@@ -351,8 +467,14 @@ pub fn merge(
                 let due = old.due.min(found.due);
                 let item = Item {
                     due,
-                    deadline: old.deadline.min(deadline_of(due, old.found, found.urgency)),
+                    deadline: old.deadline.min(deadline_of(
+                        found.trigger,
+                        due,
+                        old.found,
+                        found.urgency,
+                    )),
                     urgency: found.urgency,
+                    trigger: found.trigger,
                     what,
                     ..old.clone()
                 };
@@ -363,9 +485,11 @@ pub fn merge(
                 item
             }
             // The stricter stays: evidence once found is not unfound by a
-            // later reading, nor a due day moved later.
+            // later reading, nor a due day moved later. An advisory made
+            // public since is published from now on.
             Some(old) => Item {
                 what,
+                trigger: found.trigger,
                 ..old.clone()
             },
         };
@@ -379,7 +503,7 @@ pub fn merge(
             items.push(overdue(item.clone(), &mut said));
         } else {
             said.push(Said {
-                change: if reached(key) {
+                change: if item.trigger != Trigger::Version || reached(key) {
                     Change::Closed
                 } else {
                     Change::Withdrawn
@@ -392,6 +516,39 @@ pub fn merge(
     (items, said)
 }
 
+/// The item `found` opens `today`, its work `what`: an item of a version
+/// carries the lag of each of `carried` of its crate or lock and upstream,
+/// which it supersedes.
+fn opened(
+    found: Found,
+    what: String,
+    today: Date,
+    carried: &[&Item],
+    superseded: &mut BTreeSet<Key>,
+) -> Item {
+    let mut item = Item {
+        found: today,
+        due: found.due,
+        deadline: deadline_of(found.trigger, found.due, today, found.urgency),
+        urgency: found.urgency,
+        told: Told::Opened,
+        part: found.part,
+        trigger: found.trigger,
+        key: found.key,
+        what,
+    };
+    if item.trigger != Trigger::Version {
+        return item;
+    }
+    for old in carried.iter().filter(|old| of_one_lag(&old.key, &item.key)) {
+        item.found = item.found.min(old.found);
+        item.due = item.due.min(old.due);
+        item.deadline = item.deadline.min(old.deadline);
+        superseded.insert(old.key.clone());
+    }
+    item
+}
+
 /// The items file's text.
 #[must_use]
 pub fn written(items: &[Item]) -> String {
@@ -399,12 +556,14 @@ pub fn written(items: &[Item]) -> String {
     for item in items {
         let _ = writeln!(
             text,
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             item.found,
             item.due,
             item.deadline,
             item.urgency.word(),
             item.told.word(),
+            item.part.word(),
+            item.trigger.word(),
             item.key.directory,
             item.key.upstream,
             item.key.release,
@@ -429,7 +588,10 @@ pub struct Malformed {
 /// # Errors
 ///
 /// [`Malformed`]: the first line, neither blank nor a comment, that is no
-/// item of nine fields, or names one key a second time.
+/// item of eleven fields, or names one key a second time. A file of the
+/// nine fields an earlier watch wrote is refused at its first item, never
+/// translated (decision 0082): its runs' items are opened again once it is
+/// moved away.
 pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
     let mut items = BTreeMap::new();
     for (number, line) in text.lines().enumerate() {
@@ -438,7 +600,8 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
         }
         let malformed = Malformed {
             line: number + 1,
-            what: "an item: three days, routine or urgent, opened or overdue, and four fields",
+            what: "an item: three days, routine or urgent, opened or overdue, a kind of part, a \
+                   trigger, and four fields",
         };
         if line
             .chars()
@@ -453,6 +616,8 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
             deadline,
             urgency,
             told,
+            part,
+            trigger,
             directory,
             upstream,
             release,
@@ -472,6 +637,17 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
             "overdue" => Told::Overdue,
             _ => return Err(malformed),
         };
+        let part = Part::of(part).ok_or_else(|| malformed.clone())?;
+        let deadline = day(deadline)?;
+        let trigger = match *trigger {
+            "version" => Trigger::Version,
+            "weakness" => Trigger::Weakness { embargoed: false },
+            "embargoed" => Trigger::Weakness { embargoed: true },
+            "date" => Trigger::Date {
+                lapses: after(deadline, 1),
+            },
+            _ => return Err(malformed),
+        };
         if [directory, upstream, release]
             .iter()
             .any(|field| field.is_empty())
@@ -482,9 +658,11 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
         let item = Item {
             found: day(found)?,
             due: day(due)?,
-            deadline: day(deadline)?,
+            deadline,
             urgency,
             told,
+            part,
+            trigger,
             key: key.clone(),
             what: of_one_value(what).ok_or_else(|| malformed.clone())?,
         };
@@ -635,8 +813,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Change, Found, Item, Key, LIFETIME_DAYS, Malformed, Reading, Told, Urgency, merge, read,
-        read_readings, readings, written, written_readings,
+        Change, Found, Item, Key, LIFETIME_DAYS, Malformed, Part, Reading, Told, Trigger, Urgency,
+        merge, read, read_readings, readings, written, written_readings,
     };
 
     const TODAY: Date = date(2099, 1, 10);
@@ -646,12 +824,7 @@ mod tests {
     }
 
     fn found(release: &str, urgency: Urgency, due: Date) -> Found {
-        Found {
-            key: key(release),
-            urgency,
-            due,
-            what: "w".to_owned(),
-        }
+        Found::version(key(release), urgency, due, "w".to_owned())
     }
 
     fn item(release: &str, due: Date, deadline: Date) -> Item {
@@ -661,6 +834,8 @@ mod tests {
             deadline,
             urgency: Urgency::Routine,
             told: Told::Opened,
+            part: Part::Source,
+            trigger: Trigger::Version,
             key: key(release),
             what: "w".to_owned(),
         }
@@ -957,7 +1132,7 @@ mod tests {
         let text = written(&items);
         assert!(text.starts_with("# The upstream watch's open work items"));
         assert_eq!(read(&text), Ok(kept(&items)));
-        let line = "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\td\tu\t1.0\t\"w\"";
+        let line = "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\tsource\tversion\td\tu\t1.0\t\"w\"";
         assert_eq!(read(&format!("\n{line}\n")).map(|items| items.len()), Ok(1));
         for (broken, line_number) in [
             (line.replacen("\t\"w\"", "", 1), 1),
@@ -1029,7 +1204,9 @@ mod tests {
         // A control character is no part of a line the watch writes.
         assert!(read_readings("2099-01-01\ta\tb").is_err());
         assert!(
-            read("2099-01-01\t2099-01-01\t2099-01-01\troutine\topened\td\tu\tr\tw\u{b}").is_err()
+            read(
+                "2099-01-01\t2099-01-01\t2099-01-01\troutine\topened\tsource\tversion\td\tu\tr\tw\u{b}"
+            ).is_err()
         );
         assert!(read_readings("2099-01-01\t").is_err());
         assert!(read_readings("2099-01-01\t\"\"").is_err());
@@ -1055,6 +1232,141 @@ mod tests {
         assert_eq!(Change::Withdrawn.word(), "WITHDRAWN");
         assert_eq!(Change::Raised.word(), "RAISED");
         assert_eq!(Change::Overdue.word(), "OVERDUE");
+    }
+
+    /// Verifies: REQ-DEP-291.
+    /// Technique: partition over the triggers -- a dated fact's deadline is
+    /// the day before it lapses, whatever its urgency and its due day; a
+    /// version's its days after; a weakness embargoed when first found is
+    /// public once its advisory is, the item kept with its days. Each kind
+    /// and trigger is written and read back as it was; an item as the
+    /// earlier watch wrote it, nine fields, a kind or a trigger of none, is
+    /// refused.
+    #[test]
+    fn each_trigger_times_its_item_and_reads_back_as_written() {
+        let lapses = date(2099, 3, 1);
+        let dated = Found {
+            part: Part::Credential,
+            trigger: Trigger::Date { lapses },
+            ..found("2099-03-01", Urgency::Urgent, date(2099, 1, 1))
+        };
+        let (items, said) = merge(
+            &BTreeMap::new(),
+            vec![dated.clone()],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(said.len(), 1);
+        assert_eq!(items[0].deadline, date(2099, 2, 28));
+        assert_eq!(items[0].part, Part::Credential);
+        // Raised, a dated fact keeps its own deadline.
+        let routine = Item {
+            urgency: Urgency::Routine,
+            ..items[0].clone()
+        };
+        let (raised, said) = merge(
+            &kept(&[routine]),
+            vec![dated],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(words(&said), [Change::Raised]);
+        assert_eq!(raised[0].deadline, date(2099, 2, 28));
+        let weakness = |embargoed| Found {
+            trigger: Trigger::Weakness { embargoed },
+            ..found("RUSTSEC-2099-0001", Urgency::Urgent, TODAY)
+        };
+        let (embargoed, _) = merge(
+            &BTreeMap::new(),
+            vec![weakness(true)],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert!(!embargoed[0].trigger.is_public());
+        let (public, said) = merge(
+            &kept(&embargoed),
+            vec![weakness(false)],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(said, []);
+        assert!(public[0].trigger.is_public());
+        assert_eq!(public[0].found, embargoed[0].found);
+        let every: Vec<Item> = Part::ALL
+            .into_iter()
+            .zip([
+                Trigger::Version,
+                Trigger::Weakness { embargoed: false },
+                Trigger::Weakness { embargoed: true },
+                Trigger::Date { lapses },
+            ])
+            .enumerate()
+            .map(|(at, (part, trigger))| Item {
+                part,
+                trigger,
+                deadline: if matches!(trigger, Trigger::Date { .. }) {
+                    date(2099, 2, 28)
+                } else {
+                    date(2099, 1, 24)
+                },
+                ..item(&format!("1.{at}.0"), TODAY, TODAY)
+            })
+            .collect();
+        let text = written(&every);
+        assert_eq!(read(&text), Ok(kept(&every)), "{text}");
+        for (word, part) in ["source", "credential", "departure", "service"]
+            .into_iter()
+            .zip(Part::ALL)
+        {
+            assert_eq!(Part::of(word), Some(part));
+        }
+        let line =
+            "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\tsource\tversion\td\tu\t1.0\tw";
+        for broken in [
+            "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\td\tu\t1.0\tw".to_owned(),
+            line.replace("\tsource\t", "\tinterface\t"),
+            line.replace("\tversion\t", "\tnews\t"),
+        ] {
+            assert!(read(&broken).is_err(), "{broken}");
+        }
+    }
+
+    /// Verifies: REQ-DEP-291, REQ-DEP-293.
+    /// Technique: state transition -- gone, an advisory's item and a date's
+    /// close, never withdrawn, never carried into a new release's item of
+    /// the same upstream.
+    #[test]
+    fn a_gone_advisory_or_date_closes_and_carries_nothing() {
+        let lapses = date(2099, 3, 1);
+        let dated = Item {
+            trigger: Trigger::Date { lapses },
+            deadline: date(2099, 2, 28),
+            ..item("2099-03-01", TODAY, TODAY)
+        };
+        let advised = Item {
+            trigger: Trigger::Weakness { embargoed: false },
+            deadline: date(2099, 1, 12),
+            ..item("RUSTSEC-2099-0001", TODAY, TODAY)
+        };
+        let (closed, said) = merge(
+            &kept(&[dated, advised]),
+            vec![found("1.1.0", Urgency::Routine, TODAY)],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(
+            words(&said),
+            [Change::Opened, Change::Closed, Change::Closed]
+        );
+        assert_eq!(
+            (closed.len(), closed[0].found, closed[0].deadline),
+            (1, TODAY, date(2099, 1, 24))
+        );
     }
 
     proptest! {
