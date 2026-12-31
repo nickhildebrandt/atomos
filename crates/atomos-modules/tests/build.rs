@@ -285,14 +285,15 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        24,
+        25,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
          timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
          system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
          slices, the made-up accounts' names, the disks' health, the power service, a new \
-         version's boots counted, atomos Setup: its install program's libraries and its \
-         target, and the way to sleep and back held in memory, as a machine that provides \
-         nothing may sleep, with the one loader of its enforced profile"
+         version's boots counted, OpenSSH's client configuration, atomos Setup: its \
+         install program's libraries and its target, and the way to sleep and back held \
+         in memory, as a machine that provides nothing may sleep, with the one loader of \
+         its enforced profile"
     );
 }
 
