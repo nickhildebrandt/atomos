@@ -220,6 +220,36 @@ fn a_stateless_image_says_it_is_one_and_a_persistent_one_names_its_pool() {
     );
 }
 
+/// Verifies: REQ-CONFIG-731. Technique: partition. Oracle: specification.
+/// A stateless image's persistence decision names its desktop's people's
+/// homes among what does not outlive a boot, and a persistent one's does
+/// not: a desktop without a pool, with one, and a machine without a
+/// desktop, held to Q-114 (a configuration
+/// without a pool is stateless, "which says so") and D-20261229-1348 (a
+/// person's home lies on a pool).
+#[test]
+fn a_stateless_desktop_names_its_people_s_homes_among_what_no_boot_outlives() {
+    let desk = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                users: [ada]\n";
+    let stateless = decided(desk);
+    let said = about(&stateless, "persistence");
+    assert_eq!(said.decided, "none: a stateless image");
+    assert_eq!(
+        said.because,
+        "`target: installation` declares no pool, so nothing written while it runs outlives a \
+         boot -- not even what is saved in the home of ada --, no installer is needed, and the \
+         checks an installer makes of the hardware do not run"
+    );
+    // Without a desktop, no home is named.
+    assert!(
+        !about(&decided(""), "persistence").because.contains("home"),
+        "{said:?}"
+    );
+    // With a pool, it is its pool that is decided.
+    let kept = decided(&format!("{desk}{WITH_A_POOL}"));
+    assert_eq!(about(&kept, "persistence").decided, "on the pool data");
+}
+
 #[test]
 fn what_the_services_keep_is_said_kept_on_the_pool_or_lost_and_the_proven_version_anchored() {
     // Decision 0094: a machine that hands out addresses keeps Kea's leases

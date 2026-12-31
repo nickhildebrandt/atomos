@@ -119,6 +119,15 @@ configuration, it holds the build until the machine has a pool or
 acknowledges the warning with its reason -- a test machine, or a router whose clients
 all hold fixed addresses.
 
+The same holds for the homes of the people a desktop is for. A person's
+home lies on a pool; without one, it lies in the writable layer with
+everything else, so whatever its person saves -- a document, a setting, a
+browser's profile -- has only the layer's share of the memory, half of it,
+and is gone at the next start. The warning names each home by its
+account, and the build stops until the machine has a pool or the
+configuration says why its desktop starts clean -- a classroom's laptops,
+or one lent to whoever needs it next.
+
 ### Anchored in the TPM
 
 The last version marked good has to survive on every machine
