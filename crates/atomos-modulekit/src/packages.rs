@@ -574,6 +574,7 @@ mod tests {
             ..Extracting::default()
         };
         let mut image = Rootfs::new();
+        let record = image.recorded();
         let root = with_build(&extracting, &mut image, |build| {
             Installation::root(build, Variant::Essential)
         })
@@ -581,7 +582,7 @@ mod tests {
         assert_eq!(root.laid(), ["usr/share/dpkg", "usr/share/libc6"]);
         assert!(image.exists("/usr/share/libc6"), "laid before dpkg runs");
         // The build's record of the base: laid from Debian's packages.
-        assert_eq!(image.take_base(), Some(Laid::Debian));
+        assert_eq!(record.take_base(&mut image), Ok(Some(Laid::Debian)));
         assert_eq!(image.base(), None, "taken once");
         assert_eq!(
             *extracting.fetched.lock().expect("nothing else holds it"),
