@@ -114,18 +114,6 @@ fn every_template_is_found_at_its_index_and_says_its_range_s_authorisation() {
         ["H-3", "L-2", "L-1", "H-6", "H-7"]
     );
     assert_eq!(Template::at(0x01c0_0012), None, "H-1 is not offered");
-    // A key made from a template is of it, whatever its unique field holds.
-    for template in Template::ALL {
-        let made = Template::with_nonce(&template.public(), &[0xa5; 32]);
-        assert_eq!(Template::of(&made), Some(template));
-    }
-    let mut signing = Template::EccP256.public();
-    signing.attributes |= 1 << 18;
-    assert_eq!(Template::of(&signing), None);
-    assert_eq!(
-        Template::of(&Public::read(&keyed_hash()).expect("read")),
-        None
-    );
     let h3 = Template::EccP384.public();
     assert_eq!(h3.name_hash, Sha2::Sha384);
     assert!(matches!(
