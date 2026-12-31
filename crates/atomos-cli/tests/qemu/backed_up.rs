@@ -403,8 +403,8 @@ fn said_in_place(site: &Site, order: &str) {
 /// The start before the restore's, as the order's own units said it in
 /// the journal that start kept through the restart it ended with
 /// (REQ-OBSERVE-391): the fetch fetched the backup's moment `backed_up`,
-/// and the check checked it for the order `order` and said the machine
-/// starts again.
+/// and the check checked it for the order `order` and said each of
+/// [`DATASETS`] is put in place as the machine starts again.
 fn the_order_ran_in_the_start_before(site: &Site, order: &str, backed_up: &str) {
     let journal = site.order_journal(-1);
     said_in_the_start_before(
@@ -417,7 +417,8 @@ fn the_order_ran_in_the_start_before(site: &Site, order: &str, backed_up: &str) 
         &order_check_unit(POOL),
         &format!(
             "the backups of {POOL} as of {backed_up} are fetched and checked for the restore \
-             {order}: the machine starts again to put them in place"
+             {order}: {} put in place as the machine starts again",
+            DATASETS.map(|(name, _)| name).join(", ")
         ),
     );
 }
