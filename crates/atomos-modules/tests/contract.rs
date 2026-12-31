@@ -339,6 +339,21 @@ const ROWS: &[Row] = &[
         faults: Not(RUNS_NOTHING),
     },
     Row {
+        id: "aosh",
+        claims: Claimed::Ids(&["aosh:"]),
+        // The build lays the Shell and its trees, and the program that reads
+        // them is the Shell itself, which the claims ask on the machine.
+        oracle: Not(
+            "it writes nothing of its own: the build lays the Shell and its trees, and the Shell, \
+             their one reader, is asked by the claims on the machine",
+        ),
+        scenario: Tests(EVERY_IMAGE),
+        // Each claim's breaker -- the program shadowed, the language's data
+        // moved aside, a place of fish's added to where it looks for
+        // functions -- broken and mended by the breaking run.
+        faults: Tests(BROKEN),
+    },
+    Row {
         id: "memory",
         claims: Claimed::Ids(&["memory:"]),
         oracle: Tests(&["systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory"]),

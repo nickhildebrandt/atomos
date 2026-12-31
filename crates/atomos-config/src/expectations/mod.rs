@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod aosh;
 mod asks;
 mod backup;
 mod base;
@@ -2569,6 +2570,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(manuals::derive());
     out.extend(health::derive());
     out.extend(power::derive());
+    out.extend(aosh::derive());
     out.extend(bus::derive());
     out.extend(memory::derive(config));
     out.extend(nss::derive());

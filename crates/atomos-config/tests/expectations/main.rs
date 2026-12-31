@@ -10,6 +10,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod aosh;
 mod blocklist;
 mod checks;
 mod delivery;

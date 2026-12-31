@@ -150,6 +150,14 @@ const BASE: &[(&str, &str)] = &[
     ("kea", "the networks' module asks for a network's addresses"),
 ];
 
+/// The modules that plan no step on any machine, and so write no unit to
+/// ask, each with why: a module that names a program the build lays and no
+/// unit of its own runs.
+const PLANS_NOTHING: &[(&str, &str)] = &[(
+    "aosh",
+    "it names the Shell, which the build lays where the table of programs places it",
+)];
+
 /// The root of the project's internal authority, as the build that made it
 /// wrote it beside the project: the trust module's golden case's, a
 /// certificate the module reads -- what is asked here is the units.
@@ -264,7 +272,10 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
                 .any(|step| step.module.word() == id)
         })
     };
-    let idle: Vec<&str> = planning.into_iter().filter(|id| !planned(id)).collect();
+    let idle: Vec<&str> = planning
+        .into_iter()
+        .filter(|id| !planned(id) && PLANS_NOTHING.iter().all(|(none, _)| none != id))
+        .collect();
     assert!(
         idle.is_empty(),
         "modules that plan no step for the machine that runs everything, whose units this test \
@@ -274,6 +285,12 @@ fn every_module_s_units_keep_state_only_where_the_state_model_knows_it() {
         assert!(
             !planned(id),
             "{id} plans a step of its own, and is no base module: {why}"
+        );
+    }
+    for (id, why) in PLANS_NOTHING {
+        assert!(
+            registry.named(id).is_some() && !planned(id),
+            "{id} is no module of the registry, or plans a step: {why}"
         );
     }
 

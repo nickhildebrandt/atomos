@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	2dc3c4c653b4a247
+inputs	71d5b7d06290a8d1
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1399,6 +1399,19 @@ release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
+release	atomos-aosh 0.1.0	-
+release	atomos-aosh-colour 0.1.0	-
+release	atomos-aosh-common 0.1.0	-
+release	atomos-aosh-fallback 0.1.0	-
+release	atomos-aosh-feature-flags 0.1.0	-
+release	atomos-aosh-pcre2 0.1.0	-
+release	atomos-aosh-printf 0.1.0	-
+release	atomos-aosh-sys 0.1.0	-
+release	atomos-aosh-util 0.1.0	-
+release	atomos-aosh-wcstringutil 0.1.0	-
+release	atomos-aosh-wgetopt 0.1.0	-
+release	atomos-aosh-widecharwidth 0.1.0	-
+release	atomos-aosh-widestring 0.1.0	-
 release	atomos-append 0.1.0	-
 release	atomos-archive 0.1.0	-
 release	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -1662,6 +1675,8 @@ release	cairo-sys-rs 0.22.9	glib-sys,use_glib,v1_16
 release	cc 1.4.7	parallel
 release	cfg-expr 0.20.11	default,target-lexicon,targets
 release	cfg-if 1.0.5	-
+release	cfg_aliases 0.2.2	-
+release	chacha20 0.10.2	rng
 release	clap 4.6.7	derive,error-context,help,std,suggestions,usage
 release	clap_builder 4.6.7	error-context,help,std,suggestions,usage
 release	clap_complete 4.6.11	default
@@ -1708,7 +1723,7 @@ release	gdk4 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 release	gdk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 release	gdk4-wayland 0.11.5	-
 release	gdk4-wayland-sys 0.11.5	-
-release	getrandom 0.4.3	-
+release	getrandom 0.4.3	std,sys_rng
 release	gio 0.22.11	v2_58,v2_60,v2_62,v2_64,v2_66,v2_68,v2_70,v2_72,v2_74,v2_76,v2_78,v2_80,v2_82,v2_84
 release	gio-sys 0.22.11	v2_58,v2_60,v2_62,v2_64,v2_66,v2_68,v2_70,v2_72,v2_74,v2_76,v2_78,v2_80,v2_82,v2_84
 release	gio-unix 0.22.11	default,v2_58,v2_60,v2_66,v2_82,v2_84
@@ -1738,6 +1753,7 @@ release	gtk4-macros 0.11.5	default
 release	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_8
 release	handlebars 6.4.4	default
 release	hashbrown 0.17.2	-
+release	hashbrown 0.17.2	default-hasher,inline-more
 release	heck 0.5.0	-
 release	hex 0.4.3	alloc,default,std
 release	hostname-validator 1.1.1	-
@@ -1756,6 +1772,7 @@ release	kstring 2.0.5	default,std,unsafe
 release	kurbo 0.13.2	std
 release	libadwaita 0.9.2	gtk_v4_10,gtk_v4_18,gtk_v4_2,gtk_v4_6,v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
 release	libadwaita-sys 0.9.2	v1_1,v1_2,v1_3,v1_4,v1_5,v1_6,v1_7
+release	libc 0.2.192	default,extra_traits,std
 release	libc 0.2.192	default,std
 release	liblzma 0.4.8	bindgen,default
 release	liblzma-sys 0.4.9	bindgen
@@ -1763,6 +1780,9 @@ release	libz-sys 1.1.33	-
 release	linux-raw-sys 0.12.1	auxvec,elf,errno,general,if_ether,ioctl,net,netlink,no_std,prctl,xdp
 release	lock_api 0.4.14	atomic_usize,default
 release	log 0.4.34	alloc,std
+release	lru 0.18.5	default,hashbrown
+release	macro_rules_attribute 0.2.3	default
+release	macro_rules_attribute-proc_macro 0.2.3	-
 release	markup5ever 0.39.0	-
 release	mbox 0.7.1	default,stable_deref_trait,std
 release	mdbook-core 0.5.4	-
@@ -1781,6 +1801,7 @@ release	muldiv 1.0.1	-
 release	netlink-packet-core 0.9.0	-
 release	netlink-packet-route 0.34.0	-
 release	new_debug_unreachable 1.0.6	-
+release	nix 0.31.4	event,feature,fs,hostname,inotify,mman,poll,process,resource,signal,term,time,user
 release	num-derive 0.4.2	-
 release	num-integer 0.1.47	i128
 release	num-modular 0.6.5	-
@@ -1824,6 +1845,8 @@ release	pxfm 0.2.2	default
 release	quick-error 2.0.1	-
 release	quick-xml 0.41.0	default
 release	quote 1.0.47	default,proc-macro
+release	rand 0.10.4	alloc,std,std_rng,sys_rng,thread_rng
+release	rand_core 0.10.1	-
 release	read-fonts 0.47.0	agl,std,type1
 release	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 release	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
@@ -1884,6 +1907,7 @@ release	ucd-trie 0.1.8	std
 release	unicase 2.10.0	-
 release	unicode-ident 1.0.26	-
 release	unicode-normalization 0.1.26	std
+release	unicode-segmentation 1.14.0	-
 release	vcpkg 0.2.15	-
 release	version-compare 0.2.2	-
 release	vte4 0.10.0	default,v0_66,v0_70,v0_72,v0_74,v0_76,v0_78,v0_80
@@ -1893,6 +1917,7 @@ release	wayland-client 0.31.15	-
 release	wayland-scanner 0.31.11	-
 release	wayland-sys 0.31.11	-
 release	web_atoms 0.2.6	-
+release	widestring 1.2.1	alloc,default,std
 release	winnow 1.0.5	-
 release	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 release	yoke 0.8.4	alloc,default,derive,zerofrom
