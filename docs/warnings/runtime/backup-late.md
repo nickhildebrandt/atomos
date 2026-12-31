@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `backup-late` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `backup.copies.<backup>`, a finding for each backup |
+| Item of the machine's status | `backup.copies.<backup>`, a finding for each backup |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::backup_late`, on the machine |
 | Inputs | the time of the backup's last good copy; the time now; how often the project asks for a copy (its `every`) |

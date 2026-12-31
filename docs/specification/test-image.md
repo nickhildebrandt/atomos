@@ -4,10 +4,10 @@ The requirements of the image `atomos test` and the acceptance tests boot,
 made from the image that ships by the test fitting (`atomos-test-image`;
 Q-184, Q-185) -- each once, with a stable identifier that is never reused
 (decision 0259, proposed: the test strategy's specification, a page per
-area). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-TESTIMAGE-<n>`. What a test image differs
-in decides whether what is tested is what ships, so the requirements of
-what it carries are critical (decision 0259, section 6).
+area). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-TESTIMAGE-<n>`. What a test image differs in
+decides whether what is tested is what ships, so the requirements of what it
+carries are critical (decision 0259, section 6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

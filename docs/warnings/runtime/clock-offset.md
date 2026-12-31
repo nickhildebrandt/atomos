@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `clock-offset` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `time` |
+| Item of the machine's status | `time` |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::clock_offset`, on the machine |
 | Inputs | the clock's offset from its time sources, as the time service says it |
@@ -26,11 +26,7 @@ By the row `clock-offset-magnitude` of the [table of thresholds](README.md#the-t
 
 ## What to do
 
-- **warning:** See whether the machine reaches its time servers and whether they authenticate: this names each and how it answers.
-
-  ```text
-  atomos status time
-  ```
+- **warning:** See whether the machine reaches its time servers and whether they authenticate.
 - **fault:** Mend the way to the time servers now: a clock a second or more off makes the machine's records disagree with every other machine's, and further off it refuses certificates that are valid.
 - **unknown:** The time service's state could not be read: see whether it runs; the machine's messages say why.
 

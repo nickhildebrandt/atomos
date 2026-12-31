@@ -6,7 +6,9 @@
 //! any octets, Starts, Logoffs, responses --, its link going and coming,
 //! the server's answers to what it was asked and to what it was not, the
 //! times it asked to be woken at, the server's Disconnects and
-//! reauthentications, and the stations the kernel saw on the link.
+//! reauthentications, and the stations the kernel saw on the link. The
+//! input comes from any station on the port's link, the RADIUS server, and
+//! the time between.
 //!
 //! The input is a run. Its first byte says the most stations the port
 //! keeps, one to four; then instructions follow, each a byte and what it

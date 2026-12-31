@@ -11,6 +11,16 @@
 //! read as its format's one reader reads it, CycloneDX's, OpenVEX's or
 //! SARIF's.
 //!
+//! Its entries are counted over its bytes before anything is built. Each
+//! statement's status and justification are held to the rules between
+//! them, its moment is its own or the document's, each product's and
+//! subcomponent's package URL is of its `@id` or its identifiers, never
+//! two that differ, and its SHA-256 is read as a digest.
+//!
+//! Its seeds are the specification's minimal document, the reference
+//! implementation's document of 0.2.0, and one statement of each status
+//! with a product's hashes and subcomponents.
+//!
 //! Checksums: none.
 
 use atomos_security_documents::evidence::Writer;

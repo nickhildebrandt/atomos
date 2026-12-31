@@ -45,6 +45,14 @@
 //! before it reads the fields sealed in it, applied by `described` under
 //! the target's own session key, whose cookie the target seals; the flag
 //! 16 keeps the path that hands the input on unchanged.
+//!
+//! The input is the time a machine serves over NTS, and the key a client's
+//! cookie carries. Its seeds are a sealed request with a unique
+//! identifier, one with three placeholders, a field after the
+//! authenticator and a cookie field sealed within it, a plain request
+//! handed on unchanged, and a plain request of NTP version 3, answered in
+//! its own version, which the first campaign found the target's oracle
+//! opening as NTS's.
 
 use std::time::Instant;
 

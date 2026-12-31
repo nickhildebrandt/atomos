@@ -10,14 +10,14 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use mdbook_driver::MDBook;
-use mdbook_driver::book::Book;
+use mdbook_driver::book::{Book, Chapter};
 use mdbook_driver::config::{Config, HtmlConfig};
 use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
 use super::{
-    Error, commands, configuration, diagrams, pages, pictures, read, structure, terminology, terms,
-    transcripts, warned, write,
+    Error, commands, configuration, diagrams, directives, pages, pictures, read, structure,
+    terminology, terms, transcripts, warned, write,
 };
 
 /// The chapter the command reference is put under, one page a command.
@@ -122,6 +122,17 @@ impl Preprocessor for Atomos {
                 pictures::inline(&source, &chapter.content, &pictures, &mut shown);
             chapter.content = figured;
             found.faults.extend(faults);
+            // What the page of releases says once, held where a page names
+            // it (crate::site::checking).
+            let (held, faults) = directives::replaced(
+                &source.display().to_string(),
+                &chapter.content,
+                "release",
+                &mut BTreeSet::new(),
+                |name| crate::site::checking::held(&self.workspace, name),
+            );
+            chapter.content = held;
+            found.faults.extend(faults);
             found.faults.extend(structure::cited(
                 &source.display().to_string(),
                 &chapter.content,
@@ -133,29 +144,7 @@ impl Preprocessor for Atomos {
             let (linked, faults) = commands::linked(&at, &chapter.content, &commands);
             chapter.content = linked;
             found.faults.extend(faults);
-            let generated = match chapter.path.as_deref().and_then(Path::to_str) {
-                Some(COMMANDS) => commands::pages(&grammar),
-                Some(CONFIGURATION) => configuration::pages(),
-                Some(GLOSSARY) => {
-                    chapter.content.push_str(&terminology::glossary(&terms));
-                    BTreeMap::new()
-                }
-                Some(REQUIREMENTS) => {
-                    chapter.content.push('\n');
-                    chapter
-                        .content
-                        .push_str(&atomos_config::requirements::documented());
-                    BTreeMap::new()
-                }
-                Some(HARDWARE) => {
-                    chapter.content.push('\n');
-                    chapter
-                        .content
-                        .push_str(&atomos_config::requirements::judged_beyond());
-                    BTreeMap::new()
-                }
-                _ => BTreeMap::new(),
-            };
+            let generated = generated(chapter, &grammar, &terms);
             found.generated += generated.len();
             let (items, faults) = structure::nested(&generated, chapter);
             chapter.sub_items.extend(items);
@@ -196,6 +185,40 @@ fn undrawn<'a>(
                 diagrams::SOURCES
             )
         })
+}
+
+/// What is generated for `chapter`, by its path: the command reference's
+/// pages, from `grammar`, and the configuration's, each beneath it; the
+/// glossary of `terms`, and the requirements' and the hardware's tables,
+/// written into its text. None for any other chapter.
+fn generated(
+    chapter: &mut Chapter,
+    grammar: &clap::Command,
+    terms: &[terminology::Entry],
+) -> BTreeMap<String, commands::Generated> {
+    match chapter.path.as_deref().and_then(Path::to_str) {
+        Some(COMMANDS) => commands::pages(grammar),
+        Some(CONFIGURATION) => configuration::pages(),
+        Some(GLOSSARY) => {
+            chapter.content.push_str(&terminology::glossary(terms));
+            BTreeMap::new()
+        }
+        Some(REQUIREMENTS) => {
+            chapter.content.push('\n');
+            chapter
+                .content
+                .push_str(&atomos_config::requirements::documented());
+            BTreeMap::new()
+        }
+        Some(HARDWARE) => {
+            chapter.content.push('\n');
+            chapter
+                .content
+                .push_str(&atomos_config::requirements::judged_beyond());
+            BTreeMap::new()
+        }
+        _ => BTreeMap::new(),
+    }
 }
 
 /// What mdBook would only warn of in the page at `source`, in `pages`, read

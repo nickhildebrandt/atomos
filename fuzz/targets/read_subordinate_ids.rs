@@ -10,6 +10,12 @@
 //! text, a line read written again reads back to itself, and a line's own
 //! range is granted to its owner.
 //!
+//! Its seeds are a Fedora nsswitch.conf naming SSSD, a subuid file by name,
+//! by number and in hexadecimal, and lines that run on beside a NIS entry
+//! and a line of four fields. Its input comes from: `/etc/nsswitch.conf`,
+//! `/etc/subuid` and `/etc/subgid`, written by root, `usermod` and
+//! configuration management.
+//!
 //! Checksums: none.
 
 use atomos_accounts::subid::{self, Owner, Ranges, Source};

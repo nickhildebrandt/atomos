@@ -18,6 +18,9 @@
 //!   ends in commands or a refusal, and every command read has its program
 //!   first.
 //!
+//! Its seeds are units the build and packages ship and the lines systemd
+//! 257 was measured reading.
+//!
 //! Checksums: none.
 
 use atomos_unit_file::written::{Part, Unit};

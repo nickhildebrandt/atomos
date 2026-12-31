@@ -8,14 +8,13 @@ resize by (`atomos-resample`), and of how a helper's frame reaches its
 parent ([decision 0247](../decisions/0247-the-decode-helper.md): in memory
 the program made, which the program seals), each once, with a stable
 identifier that is never reused (decision 0259: the test strategy's
-specification, a page per area). A test names the requirement it
-verifies in the first line of its doc comment, as `Verifies:
-REQ-PAINT-<n>`. The list is drawn from documents that come from outside
-the machine, so the rasteriser is of major integrity; the frame's seals
-are critical, because a frame the helper can still change after the
-program checked it lets a hostile picture change memory the program reads
-(decision 0259, section 6). ISO 32000-2 is cited by its clauses
-(ISO 32000-2:2020).
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-PAINT-<n>`. The list is
+drawn from documents that come from outside the machine, so the rasteriser
+is of major integrity; the frame's seals are critical, because a frame the
+helper can still change after the program checked it lets a hostile picture
+change memory the program reads (decision 0259, section 6). ISO 32000-2 is
+cited by its clauses (ISO 32000-2:2020).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

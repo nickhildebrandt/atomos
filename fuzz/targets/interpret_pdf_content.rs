@@ -15,7 +15,8 @@
 //! is interpreted for the screen and for paper on a small budget; each
 //! ends, never a panic, and each item and finding names a source of its
 //! interpretation and, made by the page's content, bytes within it; each
-//! image the list holds is decoded small, ending in pixels or none.
+//! image the list holds is decoded small, ending in pixels or none. The
+//! page is one of any PDF a person opens or prints.
 //!
 //! Checksums: none.
 

@@ -1,7 +1,7 @@
 # The words of PostScript as PDF embeds it -- CMap files (Adobe's
 # Technical Note #5014) and Type 4 functions (ISO 32000-2 section
 # 7.10.5) -- for a campaign on read_postscript_tokens or
-# decode_postscript_strings (fuzz/README.md): AFL finds an operator, a
+# decode_postscript_strings (fuzz/targets/): AFL finds an operator, a
 # delimiter or a string's form slowly byte by byte.
 procedure="{"
 procedure_end="}"

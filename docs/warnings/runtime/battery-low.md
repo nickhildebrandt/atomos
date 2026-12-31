@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `battery-low` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `health.power` |
+| Item of the machine's status | `health.power` |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::battery_low`, on the machine |
 | Inputs | node_power_supply_capacity; whether the machine runs on its batteries, as the power service says it |
