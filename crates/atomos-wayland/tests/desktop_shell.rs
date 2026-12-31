@@ -244,7 +244,7 @@ struct World {
 
 impl World {
     fn new() -> Self {
-        let display = Display::<Server>::new().expect("a display");
+        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
         let shell = ShellState::new::<Server>(&display.handle());
         let mut clients = Clients::new().expect("the clients served");
         let (ours, theirs) = UnixStream::pair().expect("a socket pair");

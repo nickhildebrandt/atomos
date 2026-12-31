@@ -234,7 +234,8 @@ fn region_of_one(world: &mut World<Server>, x: i32, y: i32, width: i32, height: 
 #[test]
 fn both_globals_are_served_at_version_one() {
     let mut world = World::new();
-    let display = atomos_wayland_server::Display::<Server>::new().expect("a display");
+    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+        .expect("a display");
     let constraints = PointerConstraintsState::new::<Server>(&display.handle(), &world.server.seat);
     let relative = RelativePointerState::new::<Server>(&display.handle(), &world.server.seat);
     for (global, name, version) in [

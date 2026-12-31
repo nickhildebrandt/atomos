@@ -796,7 +796,7 @@ mod tests {
     /// 2026-12-29, "session-1 in use twice").
     #[test]
     fn a_session_s_id_is_never_made_twice() {
-        let display = Display::<Harness>::new().expect("a display");
+        let display = Display::<Harness>::new(crate::quota::IDS).expect("a display");
         let mut harness = Harness::new(&display.handle()).expect("the harness");
         let first = harness.new_session_id();
         let second = harness.new_session_id();
