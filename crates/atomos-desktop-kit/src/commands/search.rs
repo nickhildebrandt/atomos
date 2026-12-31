@@ -613,7 +613,7 @@ fn run(opened: &Opened, row: Option<&gtk::ListBoxRow>) {
         origin.grab_focus();
         // Found from the row as the search showed it, the action is there
         // to activate from the widget the row hangs from.
-        atomos_journal::failed_if(
+        crate::journal::failed_if(
             &origin.activate_action(&command.action, command.target.as_ref()),
             Priority::Warning,
             &APP_COMMAND_NOT_RUN,

@@ -85,7 +85,7 @@ pub fn run() -> glib::ExitCode {
             atomos_journal::say(
                 Priority::Error,
                 &SHELL_COMPONENT_NOT_STARTED,
-                atomos_error::said(&error),
+                atomos_desktop_kit::journal::said(&error),
             );
             return glib::ExitCode::FAILURE;
         }
@@ -102,7 +102,7 @@ pub fn run() -> glib::ExitCode {
             atomos_journal::say(
                 Priority::Error,
                 &SHELL_COMPONENT_NOT_STARTED,
-                atomos_error::said(&error),
+                atomos_desktop_kit::journal::said(&error),
             );
             glib::ExitCode::FAILURE
         }
@@ -194,7 +194,7 @@ pub fn own_icons(registered: Result<(), glib::Error>) {
             &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the shell's own icons could not be loaded: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -336,7 +336,7 @@ pub fn panel(
                 &SHELL_COMPONENT_NOT_STARTED,
                 format_args!(
                     "the clock could not be started: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             failed(application);
@@ -362,7 +362,7 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
                 &SHELL_COMPOSITOR_CONNECTION_LOST,
                 format_args!(
                     "the compositor's connection ended: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
             failed(&application);
@@ -379,7 +379,7 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
                 &SHELL_COMPONENT_NOT_STARTED,
                 format_args!(
                     "the compositor's connection could not be made: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             failed(application);
@@ -488,7 +488,7 @@ pub fn providers_on(
             &SHELL_BUS_NOT_REACHED,
             format_args!(
                 "the session bus could not be reached for the providers: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -531,7 +531,7 @@ pub fn quick_settings_on(
             &SHELL_BUS_NOT_REACHED,
             format_args!(
                 "the session bus could not be reached for the quick settings: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }
@@ -572,7 +572,7 @@ pub fn listen_on(
             &SHELL_BUS_NOT_REACHED,
             format_args!(
                 "the session bus could not be reached for the dock's progress: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         ),
     }

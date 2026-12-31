@@ -17,8 +17,7 @@
 )]
 
 use atomos_journal::message::secret_service::{
-    COLLECTION, CONNECTION, LABEL as LABEL_FIELD, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
-    SECRET_SERVICE_SECRET_KEPT,
+    COLLECTION, CONNECTION, PROGRAM, SECRET_SERVICE_SECRET_GIVEN, SECRET_SERVICE_SECRET_KEPT,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -32,7 +31,7 @@ const SECRET: &str = "qemu-secret-4f1c9a27d03b";
 /// The attribute it is kept and found by, which is no secret.
 const CONTROL: &str = "qemu-control-77e25b10c9a4";
 
-/// The label the person reads it as.
+/// The label the person reads it as, which no entry of the journal holds.
 const LABEL: &str = "QEMU secret";
 
 /// How the provider's records name a process of the person's login
@@ -57,17 +56,16 @@ fn kept_and_read(desktop: &Desktop) -> String {
     ))
 }
 
-/// The journal's selection of the provider's records of the secret this
-/// test keeps, given to or kept for a process of ada's login session: by
-/// the records' fields, each quoted for the shell the selection is read by
-/// -- each record written as JSON with the connection it names, whose
-/// message its reader finds by its identity ([`entries`]).
+/// The journal's selection of the provider's records of the secrets of
+/// the collection `login` given to or kept for a process of ada's login
+/// session: by the records' fields, each quoted for the shell the
+/// selection is read by -- each record written as JSON with the connection
+/// it names, whose message its reader finds by its identity ([`entries`]).
 fn selection() -> String {
     format!(
         "_SYSTEMD_USER_UNIT=atomos-secret-service.service \
-         \"{}=login\" \"{}={LABEL}\" \"{}={OUTSIDE}\" {}",
+         \"{}=login\" \"{}={OUTSIDE}\" {}",
         COLLECTION.word(),
-        LABEL_FIELD.word(),
         PROGRAM.word(),
         entries::json_options(&[CONNECTION.word()]),
     )
@@ -98,9 +96,13 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
     // `secret-tool` runs in ada's login session, not under her service
     // manager: the provider tells it so, by the cgroup of its process,
     // and never as a process it could not tell. Each record is found by
-    // its message and its fields (decision 0256): the item, and the
-    // program it was given to or kept for, and the connection on the
-    // session bus it asked on: a unique name, which begins with `:1.`.
+    // its message and its fields (decision 0256): the program it was given
+    // to or kept for, and the connection on the session bus it asked on: a
+    // unique name, which begins with `:1.`. It names the item by its number
+    // in its collection, never by the label the person reads it as: a
+    // name a person gave is their content (CONTRIBUTING §12d,
+    // REQ-SEC-250), and the label stands in no field of the service's
+    // entries, at any level.
     for message in [&SECRET_SERVICE_SECRET_GIVEN, &SECRET_SERVICE_SECRET_KEPT] {
         let said = desktop.line_of(
             &selection(),
@@ -116,6 +118,15 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
         );
         println!("{said}");
     }
+    let labelled = desktop.as_root(&format!(
+        "echo \"labelled=$(journalctl -b -q --no-pager -o verbose \
+         _SYSTEMD_USER_UNIT=atomos-secret-service.service | grep -c -F '{LABEL}')\""
+    ));
+    assert_eq!(
+        value_of(&labelled, "labelled"),
+        "0",
+        "the service's entries name the item by its label: {labelled}"
+    );
 
     // The breaker's other half: asked for on the bus, `plain` is refused.
     let plain = desktop.as_ada(

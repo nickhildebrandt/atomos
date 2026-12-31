@@ -705,7 +705,7 @@ pub(crate) fn pasted(
                 &CALCULATOR_CLIPBOARD_NOT_READ,
                 format_args!(
                     "the clipboard could not be read: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT))
@@ -738,7 +738,8 @@ mod tests {
         // (archreview-r31 R31-10). Technique: partition of what GDK's read
         // gives: a text, none, an error. Oracle: the text, else the
         // program's one message for a clipboard without text.
-        // The error's reason, and it alone, goes to the journal.
+        // The error's code, its text withheld, goes to the journal
+        // (REQ-SEC-250).
         let mut journal = Recording::default();
         assert_eq!(
             pasted(Ok(Some("12".into())), &mut journal),
@@ -752,7 +753,9 @@ mod tests {
         assert_eq!(journal.said(), [CALCULATOR_CLIPBOARD_NOT_READ.name]);
         assert_eq!(journal.entries[0].priority, Priority::Info);
         assert!(
-            journal.entries[0].text.ends_with("no text offered"),
+            journal.entries[0]
+                .text
+                .ends_with("G_IO_ERROR_NOT_SUPPORTED (its text withheld)"),
             "{}",
             journal.entries[0].text
         );

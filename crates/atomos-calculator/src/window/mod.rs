@@ -892,7 +892,7 @@ fn written(key: &str, result: Result<(), glib::BoolError>) {
             &APP_SETTING_NOT_WRITTEN,
             format_args!(
                 "the setting {key} could not be written: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }

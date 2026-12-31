@@ -1097,9 +1097,11 @@ fn bell_stream_failing() {
     let unrung = Sought::Message(&CLOCKS_BELL_NOT_RUNG);
     let failure = journal::awaited(unrung);
     assert_eq!(failure.priority, Priority::Warning);
+    // GLib's error by its code's name: its text withheld, as it may name
+    // the sound's file (CONTRIBUTING §12d).
     assert_eq!(
         failure.text,
-        "a sound could not be played: a planted failure"
+        "a sound could not be played: G_FILE_ERROR_IO (its text withheld)"
     );
     // GTK keeps the first error; a second neither replaces it nor tells
     // the ringer again.
@@ -1318,7 +1320,10 @@ fn unserved() {
     assert!(alarms.alarms().is_empty() && timers.timers().is_empty());
     let failure = nobody.failure().unwrap_or_default();
     assert!(failure.contains("StartTimer"), "{failure}");
-    assert!(failure.contains("ServiceUnknown"), "{failure}");
+    assert!(
+        failure.ends_with(": org.freedesktop.DBus.Error.ServiceUnknown (its text withheld)"),
+        "{failure}"
+    );
     let untaken = journal::awaited(Sought::Text(&failure));
     assert_eq!(untaken.priority, Priority::Warning);
     assert!(format!("{nobody:?}").contains("Nobody"));

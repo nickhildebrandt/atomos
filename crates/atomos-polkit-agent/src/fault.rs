@@ -5,18 +5,20 @@
 //! The agent carries the person's typed answer, so its errors hold no cause
 //! of a foreign crate's (CONTRIBUTING §6, §5d rule 39): a GLib error becomes
 //! the `std::io` error GIO itself makes of it (`gio::to_std_io_result`) --
-//! GIO's kind where it names one, and GLib's words, which name the socket,
-//! bus or call that failed and never what was written to it.
+//! GIO's kind where it names one -- said as the desktop kit says an error
+//! of GLib's in the journal, by its code's or its D-Bus error's name, its
+//! text withheld (`atomos_desktop_kit::journal::said`, CONTRIBUTING §12d):
+//! these errors are said in the journal alone.
 
 use std::io;
 
 /// A GLib error as `std::io`'s: the kind GIO names for it, `Other` where it
-/// names none (a D-Bus error among them), with GLib's message.
+/// names none (a D-Bus error among them), said by the kit's `said`.
 pub(crate) fn from_glib(error: &glib::Error) -> io::Error {
     let kind = error
         .kind::<gio::IOErrorEnum>()
         .map_or(io::ErrorKind::Other, io::ErrorKind::from);
-    io::Error::new(kind, error.message().to_owned())
+    io::Error::new(kind, atomos_desktop_kit::journal::said(error))
 }
 
 /// A value GLib could not build, as `std::io`'s invalid input.
@@ -30,29 +32,32 @@ mod tests {
 
     use super::{from_glib, unbuilt};
 
+    /// Verifies: REQ-SEC-250.
     #[test]
-    fn a_gio_error_keeps_its_kind_and_words() {
+    fn a_gio_error_keeps_its_kind_and_is_said_by_its_code_s_name() {
         // Technique: equivalence classes of GLib's error domains; oracle:
-        // GIO's own mapping and the message given.
+        // GIO's own mapping and the names of its codes (`gioenums.h`).
         let refused = glib::Error::new(gio::IOErrorEnum::ConnectionRefused, "no helper here");
         let made = from_glib(&refused);
         assert_eq!(made.kind(), io::ErrorKind::ConnectionRefused);
-        assert_eq!(made.to_string(), "no helper here");
+        assert_eq!(
+            made.to_string(),
+            "G_IO_ERROR_CONNECTION_REFUSED (its text withheld)"
+        );
     }
 
+    /// Verifies: REQ-SEC-250.
     #[test]
-    fn a_bus_error_is_other_and_says_the_name_and_the_words() {
+    fn a_bus_error_is_other_and_says_the_name_alone() {
         let refused = gio::DBusError::new_for_dbus_error(
             "org.freedesktop.PolicyKit1.Error.Failed",
             "an agent is already registered",
         );
         let made = from_glib(&refused);
         assert_eq!(made.kind(), io::ErrorKind::Other);
-        let said = made.to_string();
-        assert!(
-            said.contains("org.freedesktop.PolicyKit1.Error.Failed")
-                && said.contains("an agent is already registered"),
-            "{said}"
+        assert_eq!(
+            made.to_string(),
+            "org.freedesktop.PolicyKit1.Error.Failed (its text withheld)"
         );
     }
 

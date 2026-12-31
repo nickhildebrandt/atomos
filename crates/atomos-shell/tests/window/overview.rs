@@ -1485,10 +1485,11 @@ fn the_state_alone() {
     assert_eq!(journal.said(), ["shell-bus-not-reached"]);
     let unreached = &journal.of(&SHELL_BUS_NOT_REACHED)[0];
     assert_eq!(unreached.priority, Priority::Warning);
-    assert!(
-        unreached.text.contains("no session bus"),
-        "{}",
-        unreached.text
+    // GLib's text withheld, its code said (REQ-SEC-250).
+    assert_eq!(
+        unreached.text,
+        "the session bus could not be reached for the dock's progress: G_IO_ERROR_NOT_FOUND \
+         (its text withheld)"
     );
 }
 

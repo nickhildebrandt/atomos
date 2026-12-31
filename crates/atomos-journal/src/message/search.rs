@@ -52,8 +52,9 @@ messages! {
         subject: "The search service serves the person's home",
         explanation: "The person's search service took its name on the session \
                       bus and answers the shell's search for the names of the \
-                      home the entry names, from the index kept at the last \
-                      session until its walk is done.",
+                      person's home, from the index kept at the last session \
+                      until its walk is done. The entry names no path: a \
+                      place below a person's home is their content.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -171,8 +172,9 @@ messages! {
         name: "search-index-kept",
         subject: "The search index was kept for the next session",
         explanation: "The search service wrote its index of the home's names to \
-                      the place the entry names, readable by the person alone, \
-                      so that the next session answers at once.",
+                      its place in the person's cache, \
+                      ~/.cache/atomos/search/names, readable by the person \
+                      alone, so that the next session answers at once.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -183,8 +185,9 @@ messages! {
         name: "search-index-not-kept",
         subject: "The search index could not be kept",
         explanation: "The search service could not write its index of the home's \
-                      names to the place the entry names, for the reason it \
-                      says: the next session walks the home before it answers.",
+                      names to its place in the person's cache, \
+                      ~/.cache/atomos/search/names, for the reason it says: \
+                      the next session walks the home before it answers.",
         remedy: "Read the cause: a home that is full or read only is the \
                  person's to mend. Otherwise report it with the entry.",
         finding: None,

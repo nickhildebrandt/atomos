@@ -148,7 +148,7 @@ WantedBy=timers.target
 Subject: An operation of the Archive Manager failed
 Defined-By: atomos
 
-An operation the person started -- opening, extracting, testing or making an archive, adding to it or deleting from it -- failed, for the reason the entry says after the operation's name: the archive is damaged, encrypted by a password not given, of a format not read, or a file could not be read or written. The person was told in an alert, or in a notification where the window had closed.
+An operation the person started -- opening, extracting, testing or making an archive, adding to it or deleting from it -- failed, for the reason the entry says after the operation's kind, which names no archive: the archive is damaged, encrypted by a password not given, of a format not read, or a file could not be read or written. The person was told in an alert, or in a notification where the window had closed.
 
 What to do: Mend what the entry names -- the password, room on the disk, a folder that can be written -- and start the operation again. An archive the entry calls damaged may be read in part by another tool.
 
@@ -169,10 +169,10 @@ A member opened from an archive is extracted into a folder of its own in the per
 What to do: See that the person's cache folder can be written and the disk has room; then open the member again.
 
 -- 5eadb8049d4141d8b375ef50517f3492
-Subject: A partial file an ended Archive Manager left was removed
+Subject: Partial files an ended Archive Manager left were removed
 Defined-By: atomos
 
-The Archive Manager records each file it writes until it is whole -- a member being extracted, an archive being made -- so that a process that ends unexpectedly, killed or crashed, leaves nothing half written. As the next process starts, it removes what such a process left: the entry names the partial file removed. Nothing whole was removed.
+The Archive Manager records each file it writes until it is whole -- a member being extracted, an archive being made -- so that a process that ends unexpectedly, killed or crashed, leaves nothing half written. As the next process starts, it removes what such a process left: the entry says how many partial files were removed, never which. Nothing whole was removed.
 
 What to do: Nothing; where the operation the file was of matters, start it again.
 
@@ -1220,9 +1220,9 @@ What to do: Read logind's entries around this one.
 Subject: The windows' state directory is not the person's own
 Defined-By: atomos
 
-The compositor keeps each window's last layout in the person's state directory, which its unit hands it. The directory the entry names is not one the person owns, or no directory, for the reason it says: it is neither read nor written, and no window's place is kept.
+The compositor keeps each window's last layout in the person's state directory, which its unit hands it. The directory is not one the person owns, or no directory, for the reason the entry says -- it names no path, which lies in the person's home: it is neither read nor written, and no window's place is kept.
 
-What to do: Look at the directory the entry names in the person's home: something that is not the person's own lies there, put by another account or a link. Remove it; the directory is made again at the next login.
+What to do: Look at the state directory the compositor's unit hands it in the person's home: something that is not the person's own lies there, put by another account or a link. Remove it; the directory is made again at the next login.
 
 -- 3970cda6b62e4c458742a8a7ae164669
 Subject: The session's bus handed to the compositor is not the person's
@@ -1996,7 +1996,7 @@ What to do: Read the reason the entry gives. Where the memory could not be read,
 Subject: A shell starts in the home, not in the directory asked for
 Defined-By: atomos
 
-The Console was asked to open a shell in the directory the entry names, whose name is not UTF-8: neither the session bus nor the service manager, whose working directory is a string, can be told it. The shell starts in the person's home instead.
+The Console was asked to open a shell in a directory whose name is not UTF-8 -- the entry names none, as a directory's name is the person's: neither the session bus nor the service manager, whose working directory is a string, can be told it. The shell starts in the person's home instead.
 
 What to do: Rename the directory to a name in UTF-8, or change to it in the shell.
 
@@ -2260,7 +2260,7 @@ What to do: Nothing for a caller's fault, which the unit keeps out of the journa
 Subject: A file the person's search found could not be opened
 Defined-By: atomos
 
-The person's search service (atomos-search serve) finds the files of the home folder, and Files opens the one the person chooses: a folder in a window of Files, a file in the app of its type. The result chosen was not opened, for the reason the entry says with the result: it names no file of the home folder, the file is gone, no app opens its type, or the app could not be asked to open it.
+The person's search service (atomos-search serve) finds the files of the home folder, and Files opens the one the person chooses: a folder in a window of Files, a file in the app of its type. The result chosen was not opened, for the reason the entry says -- never which result, whose address names the person's file: it names no file of the home folder, the file is gone, no app opens its type, or the app could not be asked to open it.
 
 What to do: Search again: a file moved or deleted since is found anew or no more. Where no app opens the file's type, install one, or open the file from an app.
 
@@ -3584,7 +3584,7 @@ What to do: Nothing.
 Subject: The login daemon serves its socket
 Defined-By: atomos
 
-The login daemon bound its socket and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface and the socket.
+The login daemon bound its socket and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface; the socket is the one its unit hands it.
 
 What to do: Nothing.
 
@@ -3608,7 +3608,7 @@ What to do: Mend what the entry names and start the daemon's unit again; a list 
 Subject: The failed attempts did not read, and every account waits an hour
 Defined-By: atomos
 
-The file that keeps every account's failed attempts to log in held something it never writes, or could not be read. The throttle fails closed: every account waits the longest wait, an hour, from now, and the file was written anew so, so that the machine opens again an hour later rather than at no start. The entry names the file.
+The file that keeps every account's failed attempts to log in held something it never writes, or could not be read. The throttle fails closed: every account waits the longest wait, an hour, from now, and the file was written anew so, so that the machine opens again an hour later rather than at no start. The file is the one the daemon's unit hands it.
 
 What to do: Wait the hour, or log in through another way an administrator has. Where it comes again, the state directory's disk is failing: look at the kernel's messages about it.
 
@@ -3616,7 +3616,7 @@ What to do: Wait the hour, or log in through another way an administrator has. W
 Subject: The failed attempts did not read, nor could they be written anew
 Defined-By: atomos
 
-The file that keeps every account's failed attempts to log in could not be read, and the throttle, failing closed, holds every account at the longest wait, an hour, from now; the file could not be written anew either, so every start of the daemon holds every account again, and no attempt can be counted. The entry names the file and why it could not be written.
+The file that keeps every account's failed attempts to log in could not be read, and the throttle, failing closed, holds every account at the longest wait, an hour, from now; the file could not be written anew either, so every start of the daemon holds every account again, and no attempt can be counted. The entry says why it could not be written; the file is the one the daemon's unit hands it.
 
 What to do: Mend the daemon's state directory -- its disk, its room, its owner -- and start the daemon's unit again.
 
@@ -4256,7 +4256,7 @@ What to do: Where the machine's storage is full or read-only, mend that.
 Subject: The notification daemon serves
 Defined-By: atomos
 
-The notification daemon owns its names on the session bus -- org.freedesktop.Notifications, org.gtk.Notifications and atomos's own notification name -- and serves them. The entry says how many notifications it holds from its record, and where the record is kept.
+The notification daemon owns its names on the session bus -- org.freedesktop.Notifications, org.gtk.Notifications and atomos's own notification name -- and serves them. The entry says how many notifications it holds from its record, $XDG_STATE_HOME/atomos/notifications, which it names by its role: a path below a person's home is no entry's.
 
 What to do: Nothing.
 
@@ -5098,7 +5098,7 @@ What to do: Read the cause. Where it comes again at every start, the session lac
 Subject: The search service serves the person's home
 Defined-By: atomos
 
-The person's search service took its name on the session bus and answers the shell's search for the names of the home the entry names, from the index kept at the last session until its walk is done.
+The person's search service took its name on the session bus and answers the shell's search for the names of the person's home, from the index kept at the last session until its walk is done. The entry names no path: a place below a person's home is their content.
 
 What to do: Nothing.
 
@@ -5162,7 +5162,7 @@ What to do: Close a program that follows many files, or raise the limit of marks
 Subject: The search index was kept for the next session
 Defined-By: atomos
 
-The search service wrote its index of the home's names to the place the entry names, readable by the person alone, so that the next session answers at once.
+The search service wrote its index of the home's names to its place in the person's cache, ~/.cache/atomos/search/names, readable by the person alone, so that the next session answers at once.
 
 What to do: Nothing.
 
@@ -5170,7 +5170,7 @@ What to do: Nothing.
 Subject: The search index could not be kept
 Defined-By: atomos
 
-The search service could not write its index of the home's names to the place the entry names, for the reason it says: the next session walks the home before it answers.
+The search service could not write its index of the home's names to its place in the person's cache, ~/.cache/atomos/search/names, for the reason it says: the next session walks the home before it answers.
 
 What to do: Read the cause: a home that is full or read only is the person's to mend. Otherwise report it with the entry.
 
@@ -5242,7 +5242,7 @@ What to do: Make room in the person's home, or mend what the file system said, a
 Subject: A secret of the person's was given to a program
 Defined-By: atomos
 
-The provider handed a secret out of the person's store to the program the entry names, told by the unit its process runs in, on the connection it names. The entry names the item by its collection and its label, never the secret; a program that asks for several at once has an entry for each. It is an audit record, said however often a program asks.
+The provider handed a secret out of the person's store to the program the entry names, told by the unit its process runs in, on the connection it names. The entry names the item by its collection and its number there, as its object's path does, never by its label -- the person's words -- and never the secret; a program that asks for several at once has an entry for each. It is an audit record, said however often a program asks.
 
 What to do: Nothing, where the program is one the person keeps the secret for. Where it is not, it may read every secret of the person's: find it by its unit and take it away, then change the secrets it read.
 
@@ -5250,7 +5250,7 @@ What to do: Nothing, where the program is one the person keeps the secret for. W
 Subject: A secret was kept for a program
 Defined-By: atomos
 
-The provider kept a secret in the person's store -- a new item, or a new secret of one -- for the program the entry names, told by the unit its process runs in, on the connection it names, and kept it on disk before it answered. The entry names the item by its collection and its label, never the secret. It is an audit record, said however often a program asks.
+The provider kept a secret in the person's store -- a new item, or a new secret of one -- for the program the entry names, told by the unit its process runs in, on the connection it names, and kept it on disk before it answered. The entry names the item by its collection and its number there, as its object's path does, never by its label -- the person's words -- and never the secret. It is an audit record, said however often a program asks.
 
 What to do: Nothing, where the program is one the person keeps the secret for.
 
@@ -5530,7 +5530,7 @@ What to do: Read atomos-power's own entries, and see whether atomos-power.servic
 Subject: The settings daemon found no power service
 Defined-By: atomos
 
-The settings daemon could not connect to the power service's socket, which the entry names with the cause. The socket is systemd's, and a connection made while the service does not run waits for systemd to start it: a socket that is not there finds no service to come, so the daemon asks no more. The battery is not known: no low battery is warned of, and the policy is that of a machine on mains, until the daemon starts again.
+The settings daemon could not connect to the power service's socket, for the cause the entry names. The socket is systemd's, and a connection made while the service does not run waits for systemd to start it: a socket that is not there finds no service to come, so the daemon asks no more. The battery is not known: no low battery is warned of, and the policy is that of a machine on mains, until the daemon starts again.
 
 What to do: Nothing, where the machine has no power service. Otherwise see whether atomos-power.socket is listening, and read its entries; then restart the settings daemon's unit, or log in again.
 
@@ -5642,7 +5642,7 @@ What to do: Nothing, where the daemon was started by hand: the session starts it
 Subject: Bluetooth is served to Settings and the shell
 Defined-By: atomos
 
-The settings daemon hosts the session's one client of BlueZ and its one pairing agent, and serves them to Settings and the shell over Varlink. The entry names the interface and the socket in the person's runtime directory.
+The settings daemon hosts the session's one client of BlueZ and its one pairing agent, and serves them to Settings and the shell over Varlink. The entry names the interface, served on its socket in the person's runtime directory.
 
 What to do: Nothing.
 
@@ -5730,7 +5730,7 @@ What to do: Nothing, where it is rare. Where it repeats for one caller, report t
 Subject: The settings daemon speaks to the sound server
 Defined-By: atomos
 
-The settings daemon reaches the person's sound server -- PipeWire's PulseAudio server, at pulse/native in their runtime directory, which the entry names -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the server's devices and volumes.
+The settings daemon reaches the person's sound server -- PipeWire's PulseAudio server, at pulse/native in their runtime directory -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the server's devices and volumes.
 
 What to do: Nothing.
 
@@ -5738,7 +5738,7 @@ What to do: Nothing.
 Subject: The settings daemon could not reach the sound server
 Defined-By: atomos
 
-The settings daemon could not connect to the sound server's socket, which the entry names with the cause: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
+The settings daemon could not connect to the sound server's socket, for the cause the entry names: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
 
 What to do: Nothing, where the session is starting. Otherwise see whether the person's pipewire-pulse.service runs, and read its entries.
 
@@ -5778,7 +5778,7 @@ What to do: Where the compositor ended, nothing: the session starts it again, an
 Subject: A component of the shell was handed settings that are not the person's
 Defined-By: atomos
 
-A component's unit hands it the person's settings' directory (dconf, in her configuration directory) read-only. The component judges the directory it was handed -- its owner and its type, never the path that led to it -- and this one is not the person's own: another account's, root's, or something other than a directory, as a link she laid where her directory would be can make it. Nothing in it is read: the component runs on the settings' defaults, and shows none of her choices -- the clock's format, the battery's percentage -- until it is started with her own directory. The entry names the place and why it is not hers.
+A component's unit hands it the person's settings' directory (dconf, in her configuration directory) read-only. The component judges the directory it was handed -- its owner and its type, never the path that led to it -- and this one is not the person's own: another account's, root's, or something other than a directory, as a link she laid where her directory would be can make it. Nothing in it is read: the component runs on the settings' defaults, and shows none of her choices -- the clock's format, the battery's percentage -- until it is started with her own directory. The entry says why it is not hers, never where it lies.
 
 What to do: Make ~/.config/dconf the person's own directory again -- remove a link laid in its place -- and end the session and log in again, or restart the component's unit.
 

@@ -359,17 +359,47 @@ impl From<gstreamer::StateChangeError> for Error {
     }
 }
 
+/// Why a capture or the camera's stream failed: an error of GStreamer's,
+/// whose message names the capture's file, or one the pipeline meets
+/// itself, in words of its own that name none (CONTRIBUTING §12d).
+#[derive(Debug, thiserror::Error)]
+pub enum Failure {
+    /// GStreamer's error, its cause, which the kit's journal says by its
+    /// code's name alone (`atomos_desktop_kit::journal::said`).
+    #[error("an error of GStreamer's")]
+    Foreign(#[source] glib::Error),
+    /// A picture's camera was given up while the picture was written.
+    #[error("the picture was cut off: its camera was given up before it was written")]
+    CutOff,
+    /// A video was stopped before its first frame reached its file.
+    #[error("the video was stopped before its first frame")]
+    Unbegun,
+    /// A video's end did not reach its file within [`FINISHING`].
+    #[error("the video's end did not reach its file in time")]
+    Unfinished,
+    /// The camera's stream ended: its node is gone.
+    #[error("the camera's stream ended")]
+    Ended,
+    /// No frame came from the camera for its stall's bound, in whole
+    /// seconds, rounded up ([`stall_bound`]).
+    #[error("the camera's stream stopped: no frame came for {seconds} s")]
+    Stalled {
+        /// The bound, in seconds.
+        seconds: u128,
+    },
+}
+
 /// What the pipeline says to its window.
 #[derive(Debug)]
 pub enum Happened {
     /// A picture is written.
     Photographed(Capture),
     /// A picture could not be written, at its path.
-    Unphotographed(PathBuf, glib::Error),
+    Unphotographed(PathBuf, Failure),
     /// A video is finished.
     Recorded(Capture),
     /// A video failed, at its path; what was written of it is kept.
-    Unrecorded(PathBuf, glib::Error),
+    Unrecorded(PathBuf, Failure),
     /// A video failed before anything reached its file, at its path: its
     /// encoder's way failed, which another encoder's may not.
     Unstarted(PathBuf, glib::Error),
@@ -381,7 +411,7 @@ pub enum Happened {
     /// A QR code was read.
     Code(Read),
     /// The camera's stream failed.
-    Failed(glib::Error),
+    Failed(Failure),
     /// The camera's stream failed in the decoder of its JPEG frames.
     Undecoded(glib::Error),
 }
@@ -1236,11 +1266,7 @@ impl Pipeline {
         // A picture being written, or waiting for its frame.
         for still in self.stills.take() {
             let _ = still.graph.set_state(gstreamer::State::Null);
-            let cut = glib::Error::new(
-                gstreamer::ResourceError::Write,
-                "the picture was cut off: its camera was given up before it was written",
-            );
-            (self.said)(Happened::Unphotographed(still.path, cut));
+            (self.said)(Happened::Unphotographed(still.path, Failure::CutOff));
         }
         self.halt();
         self.watch.take();
@@ -1568,22 +1594,17 @@ impl Pipeline {
             (recording.path.clone(), begun)
         };
         if !begun {
-            let unbegun = glib::Error::new(
-                gstreamer::StreamError::Failed,
-                "the video was stopped before its first frame",
-            );
-            self.finish(&path.clone(), Happened::Unrecorded(path, unbegun));
+            self.finish(&path.clone(), Happened::Unrecorded(path, Failure::Unbegun));
             return;
         }
         // The bound holds the pipeline, so that a camera given up lives on
         // until its video is finished.
         let pipeline = Rc::clone(self);
         glib::timeout_add_local_once(FINISHING, move || {
-            let late = glib::Error::new(
-                gstreamer::ResourceError::Write,
-                "the video's end did not reach its file in time",
+            pipeline.finish(
+                &path.clone(),
+                Happened::Unrecorded(path, Failure::Unfinished),
             );
-            pipeline.finish(&path.clone(), Happened::Unrecorded(path, late));
         });
     }
 
@@ -1698,7 +1719,7 @@ impl Pipeline {
                 self.finish(
                     &path,
                     if begun {
-                        Happened::Unrecorded(written.path, error.error())
+                        Happened::Unrecorded(written.path, Failure::Foreign(error.error()))
                     } else {
                         Happened::Unstarted(written.path, error.error())
                     },
@@ -1715,14 +1736,11 @@ impl Pipeline {
                 (self.said)(if self.decodes(message) {
                     Happened::Undecoded(error.error())
                 } else {
-                    Happened::Failed(error.error())
+                    Happened::Failed(Failure::Foreign(error.error()))
                 });
             }
             (gstreamer::MessageView::Eos(_), None) if !self.retired.get() => {
-                (self.said)(Happened::Failed(glib::Error::new(
-                    gstreamer::StreamError::Failed,
-                    "the camera's stream ended",
-                )));
+                (self.said)(Happened::Failed(Failure::Ended));
             }
             _ => {}
         }
@@ -1746,14 +1764,10 @@ pub fn stall_bound(rate: Rate) -> Duration {
 /// The failure of a camera from which no frame came for `bound`: none
 /// passed the tee, whose branches each begin with a valve or a queue that
 /// drops, so that only the camera, or its decoder, holds frames back.
-fn stalled(bound: Duration) -> glib::Error {
-    glib::Error::new(
-        gstreamer::StreamError::Failed,
-        &format!(
-            "the camera's stream stopped: no frame came for {} s",
-            bound.as_millis().div_ceil(1000)
-        ),
-    )
+fn stalled(bound: Duration) -> Failure {
+    Failure::Stalled {
+        seconds: bound.as_millis().div_ceil(1000),
+    }
 }
 
 /// `branch`, a bin of the pipeline about to be taken out of it, held out
@@ -2226,14 +2240,32 @@ pub fn shielded(
 /// recording's failure.
 fn branch_failed(parent: Option<&gstreamer::Object>, error: gstreamer::FlowError) {
     let branch = parent.and_then(|parent| parent.downcast_ref::<gstreamer::Element>());
+    let message = gstreamer::message::Error::builder_from_error(flow_failure(error))
+        .src_if_some(branch)
+        .build();
+    let _ = branch.map(|branch| branch.post_message(message));
+}
+
+/// The error a branch whose flow failed by `error` is said by: GStreamer's
+/// code for the flow's reason -- caps the elements did not agree on
+/// `GST_CORE_ERROR_NEGOTIATION`, an operation an element does not support
+/// `GST_CORE_ERROR_NOT_IMPLEMENTED`, any other `GST_STREAM_ERROR_FAILED`
+/// --, since the journal says an error of GStreamer's by its code alone;
+/// the flow's words in its text, for the window.
+fn flow_failure(error: gstreamer::FlowError) -> glib::Error {
     let said = format!(
         "the recording's branch failed: {}",
         atomos_error::said(&error)
     );
-    let message = gstreamer::message::Error::builder(gstreamer::StreamError::Failed, &said)
-        .src_if_some(branch)
-        .build();
-    let _ = branch.map(|branch| branch.post_message(message));
+    match error {
+        gstreamer::FlowError::NotNegotiated => {
+            glib::Error::new(gstreamer::CoreError::Negotiation, &said)
+        }
+        gstreamer::FlowError::NotSupported => {
+            glib::Error::new(gstreamer::CoreError::NotImplemented, &said)
+        }
+        _ => glib::Error::new(gstreamer::StreamError::Failed, &said),
+    }
 }
 
 /// The branch that reads QR codes from frames under `fed` ([`fed`]), whose
@@ -2969,7 +3001,7 @@ fn still_message(
     let happened = match message.view() {
         gstreamer::MessageView::Eos(_) => Happened::Photographed(written.clone()),
         gstreamer::MessageView::Error(error) => {
-            Happened::Unphotographed(written.path.clone(), error.error())
+            Happened::Unphotographed(written.path.clone(), Failure::Foreign(error.error()))
         }
         _ => return,
     };

@@ -117,7 +117,7 @@ pub fn serve(
         atomos_journal::say(
             Priority::Critical,
             &APP_TOOLKIT_NOT_STARTED,
-            atomos_error::said(&error),
+            atomos_desktop_kit::journal::said(&error),
         );
         return ExitCode::from(SOFTWARE);
     }
@@ -130,7 +130,7 @@ pub fn serve(
                 &POLKIT_AGENT_ENDED,
                 format_args!(
                     "the polkit agent has no session to serve: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             return ExitCode::from(UNAVAILABLE);
@@ -146,7 +146,7 @@ pub fn serve(
                 settings.journal.borrow_mut().say(
                     Priority::Error,
                     &POLKIT_AGENT_ENDED,
-                    atomos_error::said(&error),
+                    atomos_desktop_kit::journal::said(&error),
                 );
                 code.set(ExitCode::from(UNAVAILABLE));
             }
@@ -211,7 +211,7 @@ async fn served(
             &POLKIT_AGENT_NOT_UNREGISTERED,
             format_args!(
                 "the agent ends unregistered by polkitd: {}",
-                atomos_error::said(&error)
+                atomos_desktop_kit::journal::said(&error)
             ),
         );
     }

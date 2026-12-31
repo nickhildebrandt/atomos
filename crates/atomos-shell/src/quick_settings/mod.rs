@@ -182,7 +182,7 @@ pub fn own_shell_name(bus: &gio::DBusConnection) {
                 &SHELL_NAME_NOT_OWNED,
                 format_args!(
                     "{SHELL} could not be asked for: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             ),
         }
@@ -432,7 +432,11 @@ impl QuickSettings {
                 atomos_journal::say(
                     Priority::Warning,
                     &SHELL_QUICK_SETTING_NOT_ANSWERED,
-                    format_args!("{}: {}", question.failed, atomos_error::said(&error)),
+                    format_args!(
+                        "{}: {}",
+                        question.failed,
+                        atomos_desktop_kit::journal::said(&error)
+                    ),
                 );
             }
         });
@@ -484,7 +488,7 @@ impl QuickSettings {
                     &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!(
                         "the settings daemon did not take the brightness: {}",
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
             }
@@ -621,7 +625,7 @@ impl QuickSettings {
                 atomos_journal::say(
                     Priority::Warning,
                     &SHELL_QUICK_SETTING_NOT_ANSWERED,
-                    format_args!("{failed}: {}", atomos_error::said(error)),
+                    format_args!("{failed}: {}", atomos_desktop_kit::journal::said(error)),
                 );
             }
             answered(&model);
@@ -687,7 +691,7 @@ impl QuickSettings {
                     &SHELL_QUICK_SETTING_NOT_ANSWERED,
                     format_args!(
                         "the notification daemon did not take Do Not Disturb: {}",
-                        atomos_error::said(error)
+                        atomos_desktop_kit::journal::said(error)
                     ),
                 );
             }
@@ -810,7 +814,7 @@ impl QuickSettings {
                 Err(error) => atomos_journal::say(
                     Priority::Warning,
                     &SHELL_QUICK_SETTING_NOT_ANSWERED,
-                    format_args!("{failed}: {}", atomos_error::said(&error)),
+                    format_args!("{failed}: {}", atomos_desktop_kit::journal::said(&error)),
                 ),
             }
         });

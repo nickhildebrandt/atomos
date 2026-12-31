@@ -557,7 +557,10 @@ pub fn note(message: Message) -> Option<&'static str> {
 }
 
 /// What the person reads of an engine's failure: its reason in words, the
-/// heading being the operation's.
+/// heading being the operation's. The person reads the names of their own
+/// files and entries, which the engine's errors hold as fields and their
+/// texts never format: these words are shown, never said to the journal
+/// (CONTRIBUTING §12d).
 #[must_use]
 pub fn failure(error: &Error) -> String {
     let path = |path: &std::path::Path| path.display().to_string();
@@ -571,7 +574,7 @@ pub fn failure(error: &Error) -> String {
             std::io::ErrorKind::PermissionDenied => translated(NO_PERMISSION),
             _ => filled(UNREADABLE, &[&path(place)]),
         },
-        Error::Unsupported { .. } => translated(NOT_SUPPORTED),
+        Error::Unsupported => translated(NOT_SUPPORTED),
         // A reader that failed -- ended by its limits or its filter, silent
         // past its deadline, out of turn -- failed on what the archive
         // holds, as far as the person can tell: the archive is told as
@@ -664,10 +667,7 @@ mod tests {
                 open(io::ErrorKind::InvalidData),
                 "\u{201c}/srv/project.zip\u{201d} could not be read.",
             ),
-            (
-                Error::Unsupported { path: path.clone() },
-                "Archive type not supported.",
-            ),
+            (Error::Unsupported, "Archive type not supported."),
             (
                 Error::Damaged {
                     path: path.clone(),
@@ -765,9 +765,8 @@ mod tests {
     /// it failed: the person can do the same about either.
     #[test]
     fn a_reader_s_failure_is_said_as_a_damaged_archive() {
-        let path = PathBuf::from("/srv/project.zip");
         let damaged = failure(&Error::Damaged {
-            path: path.clone(),
+            path: PathBuf::from("/srv/project.zip"),
             source: system(io::ErrorKind::InvalidData),
         });
         for source in [
@@ -776,10 +775,7 @@ mod tests {
                 said: "a listing before the format",
             },
         ] {
-            let error = Error::Reader {
-                path: path.clone(),
-                source,
-            };
+            let error = Error::Reader { source };
             assert_eq!(failure(&error), damaged, "{}", atomos_error::said(&error));
         }
         assert_eq!(damaged, "The archive is damaged.");

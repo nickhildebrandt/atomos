@@ -94,7 +94,10 @@ fn said(error: Option<&glib::Error>, ringer: &dyn Fn()) {
         atomos_journal::say(
             Priority::Warning,
             &CLOCKS_BELL_NOT_RUNG,
-            format_args!("a sound could not be played: {}", atomos_error::said(error)),
+            format_args!(
+                "a sound could not be played: {}",
+                atomos_desktop_kit::journal::said(error)
+            ),
         );
         ringer();
     }
