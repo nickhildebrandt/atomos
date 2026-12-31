@@ -136,6 +136,31 @@ fn a_program_talked_to_hears_and_answers_a_line_at_a_time_and_says_how_it_ended(
     );
 }
 
+/// Requirement: roadmap M4.283 -- what a claim's answer has the daemon say
+/// on its line besides the answer, a provoking claim's `TESTD excused`
+/// line, reaches whoever holds the line's transcript, once and in the
+/// order it was told, from the asking it was told in. Technique: scenario
+/// -- two lines told, handed on, and handed on again. Oracle: the lines as
+/// told.
+#[test]
+fn the_lines_an_asking_is_told_are_handed_on_once_in_their_order() {
+    let asking = super::Asking::default();
+    asking.tell("TESTD excused a:first");
+    asking.tell("TESTD excused b:second");
+    assert_eq!(
+        asking.told(),
+        ["TESTD excused a:first", "TESTD excused b:second"]
+    );
+    assert_eq!(asking.told(), Vec::<String>::new());
+    let said = std::cell::RefCell::new(Vec::new());
+    let (claims, _) = crate::claim::read("system:root\t2\ttarget:-\tfile-exists\t/\n");
+    let answer = super::about_saying(&claims[0], &|line: &str| {
+        said.borrow_mut().push(line.to_owned());
+    });
+    assert_eq!(answer, super::about(&claims[0]));
+    assert_eq!(said.into_inner(), Vec::<String>::new());
+}
+
 #[test]
 fn a_list_beneath_a_file_or_a_program_that_is_not_there_says_why() {
     let temporary = tempfile::Builder::new()
@@ -565,21 +590,22 @@ fn a_journal_claim_is_answered_by_the_journal_s_reader() {
     }
 }
 
-/// Requirement M4.97 (`nothing-denied`): asked as every claim is, by
+/// Requirement M4.97 (`nothing-refused`): asked as every claim is, by
 /// the daemon's own reader of the kernel's records -- on the host the
 /// test runs on, whatever its journal holds: an answer of the kind's
 /// own, never one of a kind this daemon does not understand.
 #[test]
-fn a_claim_that_apparmor_refused_nothing_is_answered_by_the_daemon_s_own_reader() {
-    let answer = about(&claim("nothing-denied", &[]));
+fn a_claim_that_no_enforcer_refused_anything_is_answered_by_the_daemon_s_own_reader() {
+    let answer = about(&claim("nothing-refused", &[]));
     assert!(
         !answer.detail().contains("this daemon does not understand"),
         "{answer:?}"
     );
     assert_eq!(
-        about(&claim("nothing-denied", &["x"])),
+        about(&claim("nothing-refused", &["x"])),
         Answer::Failed(
-            "this daemon does not understand a \"nothing-denied\" claim with 1 field(s)".to_owned()
+            "this daemon does not understand a \"nothing-refused\" claim with 1 field(s)"
+                .to_owned()
         )
     );
 }
@@ -1864,6 +1890,27 @@ fn a_claim_about_what_is_not_built_is_asked_and_is_never_a_failure() {
         about(&claim("unbuilt", &["why"])),
         Answer::Failed(_)
     ));
+}
+
+/// Verifies: M4.283 (a provoking claim's line, the coordinator's ruling
+/// of 2026-12-29). Technique: partition over its fields (too few to hold
+/// a claim; a declaration of no enforcer's). Oracle: docs/boot/testd.md's
+/// `provoking`.
+#[test]
+fn a_provoking_claim_without_a_refusal_or_a_claim_inside_it_fails() {
+    assert_eq!(
+        about(&claim("provoking", &["seccomp", "errno", "socket"])),
+        Answer::Failed("a provoking claim with no refusal or no claim inside it".to_owned())
+    );
+    assert_eq!(
+        about(&claim(
+            "provoking",
+            &["nobody", "errno", "socket", "path-is", "/", "anything"]
+        )),
+        Answer::Failed(
+            "a provoking claim declares no enforcer's refusal: nobody errno socket".to_owned()
+        )
+    );
 }
 
 #[test]

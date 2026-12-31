@@ -931,17 +931,22 @@ in one test and left unbroken in the others.
 An image that was made for a test already is booted as it is and not
 broken, and the run says so.
 
-### A refusal of AppArmor fails the run
+### A refusal of any wall fails the run
 
-Every run ends by asking the image's daemon once more whether AppArmor
-refused anything in the boot (`hardening:apparmor/nothing_denied`). The
-daemon reads the kernel's own audit records -- never a line a program wrote
-that only looks like one -- names each refusal by its profile, its
-operation and what it was asked of, and says whether any of those records
-could have been lost unseen.
+Every run ends by asking the image's daemon once more whether any of the
+machine's walls refused anything in the boot (`hardening:nothing_refused`)
+-- AppArmor, a service's system-call filter, a Landlock domain a program
+laid, the service manager starting a service's program, and the mediators
+of atomos that decide what a program may ask. The daemon reads the kernel's
+own audit records and the manager's and the mediators' own entries --
+never a line a program wrote that only looks like one --, names each
+refusal by the wall that refused, what it refused, the program and its
+service, and says whether any of those records could have been lost unseen.
+A test machine has the kernel record every refusal of a service's
+system-call filter, which systemd otherwise answers silently.
 
 A breaker whose break is a refusal declares the refusal it provokes: the
-profile, the operation and the object's name. The breaking run excuses
+wall's kind, the wall and what it refuses. The breaking run excuses
 exactly that refusal while the breaker is broken, and holds the breaker `✗`
 where it never came. Every other refusal fails the run.
 
@@ -955,7 +960,11 @@ without them. Only the lines the kernel began are read, never one journald
 forwarded; a line a process writes straight to the console the serial line
 cannot tell from the kernel's, which the daemon's claim can. A breaker's
 declared refusal is excused by the daemon alone: breakers run under `atomos
-test`, whose machines the daemon's claim judges.
+test`, whose machines the daemon's claim judges. A claim whose probe is
+refused on purpose declares that refusal too; the daemon excuses the
+records of it that came while it asked, and says their numbers in its
+transcript -- its own channel, which no other program writes -- and the
+serial line's judge passes over those records and no other.
 
 ## Leaving out what is asked
 

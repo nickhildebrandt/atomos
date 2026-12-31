@@ -1,0 +1,2 @@
+audit: type=1424 audit(1798510507.900:6): domain=1a6fdc66f status=allocated mode=enforcing pid=812 uid=0 exe="/usr/lib/atomos/atomos-x" comm="atomos-x"
+audit: type=1423 audit(1798510507.900:6): domain=1a6fdc66f blockers=fs.read_file path="/etc/shadow" dev="vda2" ino=1234

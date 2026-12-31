@@ -272,7 +272,12 @@ fn held_under_its_profile(port: u16, root: &std::path::Path, enforced: &[&str]) 
 /// its profile -- the unconfined manager's change to a profile the kernel
 /// does not hold --, which it makes only at times.
 fn refused_for_want_of_its_profile() -> atomos_test_world::refusal::Provoked {
-    atomos_test_world::refusal::Provoked::of("unconfined", "change_onexec", profile())
+    atomos_test_world::refusal::Provoked::of(
+        "apparmor",
+        "unconfined",
+        &format!("change_onexec {}", profile()),
+    )
+    .expect("an enforcer's refusal")
 }
 
 /// The profiles of `enforced`, its units, in order.

@@ -263,7 +263,7 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
         out.push(in_the_sandbox(
             id,
             (&the_writer(&template, None), instance, script),
-            undone,
+            (taken_back(&template, undone), None),
             origin.clone(),
         ));
     }
@@ -277,11 +277,29 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
             "clock",
             &clock_asked(settable),
         ),
-        "ProtectClock=yes\n",
+        // `ProtectClock=` refuses the reading by the unit's filter: its
+        // `clock_adjtime` answered `EPERM` (measured on a router's breaking
+        // run, 2026-12-29), declared.
+        (
+            super::super::refusing_a_call(&template, "ProtectClock=yes\n", "clock_adjtime"),
+            None,
+        ),
         origin.clone(),
     ));
     out
 }
+
+/// The breaker of a claim asked in `template`'s sandbox: a drop-in over the
+/// template that takes back, as `undone` says, the one setting it holds to.
+fn taken_back(template: &str, undone: &str) -> Breaker {
+    crate::expectations::dropped_in(template, crate::expectations::Section::Service, undone)
+}
+
+/// The refusal `updates:receiver_unix_alone`'s shell provokes: the
+/// receiver's filter answering its `socket` of an IPv4 and an IPv6 family
+/// an error (`RestrictAddressFamilies=AF_UNIX`, systemd's
+/// `EAFNOSUPPORT`), which the kernel records as the filter's `errno`.
+const UNIX_ALONE_PROVOKES: &str = "socket";
 
 /// What the receiver is confined by, as `systemctl show` says it: its
 /// account, no capability and none to gain, the network systemd handed it
@@ -380,36 +398,40 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
             )),
         },
     ];
-    for (id, instance, script, undone) in [
+    for (id, instance, script, undone, provokes) in [
         (
             "updates:receiver_powerless",
             "powerless",
             POWERLESS,
             "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
+            None,
         ),
         (
             "updates:receiver_unnetworked",
             "unnetworked",
             UNNETWORKED,
             "PrivateNetwork=no\n",
+            None,
         ),
         (
             "updates:receiver_unix_alone",
             "unix",
             UNIX_ALONE,
             "RestrictAddressFamilies=\n",
+            Some(UNIX_ALONE_PROVOKES),
         ),
         (
             "updates:receiver_sees_its_sockets",
             "sockets",
             &seen,
             "TemporaryFileSystem=\n",
+            None,
         ),
     ] {
         out.push(in_the_sandbox(
             id,
             (&THE_RECEIVER, instance, script),
-            undone,
+            (taken_back(THE_RECEIVER.template, undone), provokes),
             origin.clone(),
         ));
     }
@@ -547,12 +569,14 @@ const THE_RECEIVER: Sandboxed<'static> = Sandboxed {
 /// locale, a drop-in of the claim's own taken away again, passes where its
 /// start succeeds -- where it waits for something, that asked first, and the
 /// start waited for as long as it may wait.
-/// Broken by a drop-in that takes back what the template is confined by,
-/// `undone`.
+/// Broken by `breaker`, a drop-in that takes back what the template is
+/// confined by ([`taken_back`]) or one whose filter's refusal it declares;
+/// and where its probe is refused on purpose, the call `provokes`, said as
+/// the refusal it provokes ([`Check::Provoking`]).
 fn in_the_sandbox(
     id: &str,
     (sandboxed, instance, script): (&Sandboxed<'_>, &str, &str),
-    undone: &str,
+    (breaker, provokes): (Breaker, Option<&str>),
     origin: Origin,
 ) -> Expectation {
     let Sandboxed {
@@ -588,46 +612,49 @@ fn in_the_sandbox(
         asked_in.laid(&[(crate::expectations::Section::Service, &asked)]),
         asked_in.taken(),
     );
-    Expectation {
-        breaker: crate::expectations::dropped_in(
-            template,
-            crate::expectations::Section::Service,
-            undone,
-        ),
-        id: id.to_owned(),
-        level: Level::Two,
-        origin,
-        check: Check::CommandSucceeds {
-            argv: match waits {
-                None => vec![
-                    "bash".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "{dropped} && systemctl start {instance}; reached=$?; {taken}; \
+    let asked = Check::CommandSucceeds {
+        argv: match waits {
+            None => vec![
+                "bash".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{dropped} && systemctl start {instance}; reached=$?; {taken}; \
                          exit $reached"
-                    ),
-                ],
-                // What it waits for asked first; the start bounded by how
-                // long it may wait, and the claim by that and half a minute
-                // to take the drop-in away after: a start cut short leaves
-                // its job queued, stopped before the drop-in goes.
-                Some(Waits {
-                    ready,
-                    seconds: waited,
-                }) => vec![
-                    "timeout".to_owned(),
-                    (waited + 30).to_string(),
-                    "bash".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "{}{dropped} && timeout {waited} systemctl start {instance}; \
+                ),
+            ],
+            // What it waits for asked first; the start bounded by how
+            // long it may wait, and the claim by that and half a minute
+            // to take the drop-in away after: a start cut short leaves
+            // its job queued, stopped before the drop-in goes.
+            Some(Waits {
+                ready,
+                seconds: waited,
+            }) => vec![
+                "timeout".to_owned(),
+                (waited + 30).to_string(),
+                "bash".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "{}{dropped} && timeout {waited} systemctl start {instance}; \
                          reached=$?; [ $reached -ne 124 ] || {{ echo '{instance} did not \
                          start within {waited} seconds' >&2; systemctl stop {instance}; }}; \
                          {taken}; exit $reached",
-                        ready.map_or_else(String::new, |ready| format!("{ready}; "))
-                    ),
-                ],
+                    ready.map_or_else(String::new, |ready| format!("{ready}; "))
+                ),
+            ],
+        },
+    };
+    Expectation {
+        breaker,
+        id: id.to_owned(),
+        level: Level::Two,
+        origin,
+        check: match provokes {
+            Some(call) => Check::Provoking {
+                provoked: super::super::a_filter_s_error(call),
+                claim: Box::new(asked),
             },
+            None => asked,
         },
     }
 }
@@ -986,7 +1013,9 @@ mod tests {
                 "{}",
                 argv[4]
             );
-            let Breaker::Commands { breaks, .. } = &claim.breaker else {
+            let (Breaker::Commands { breaks, .. } | Breaker::Refusing { breaks, .. }) =
+                &claim.breaker
+            else {
                 panic!("{:?}", claim.breaker);
             };
             assert!(breaks.contains(undone), "{breaks}");
@@ -1066,10 +1095,14 @@ mod tests {
             "{}",
             argv[4]
         );
-        let Breaker::Commands { breaks, .. } = &clock.breaker else {
+        let Breaker::Refusing {
+            breaks, provoked, ..
+        } = &clock.breaker
+        else {
             panic!("{:?}", clock.breaker);
         };
         assert!(breaks.contains("ProtectClock=yes\n"), "{breaks}");
+        assert_eq!(provoked.fields(), ["seccomp", "errno", "clock_adjtime"]);
     }
 
     #[test]
@@ -1500,8 +1533,17 @@ echo '{said}'
         ] {
             assert_eq!(claim.id, id);
             assert_eq!(claim.origin.field, "administrators");
-            let Check::CommandSucceeds { argv } = &claim.check else {
-                panic!("{:?}", claim.check);
+            // The shell refused its sockets declares the refusal, the
+            // others none (the coordinator's ruling of 2026-12-29).
+            let asked = match &claim.check {
+                Check::Provoking { provoked, claim } if id == "updates:receiver_unix_alone" => {
+                    assert_eq!(provoked.fields(), ["seccomp", "errno", "socket"]);
+                    &**claim
+                }
+                other => other,
+            };
+            let Check::CommandSucceeds { argv } = asked else {
+                panic!("{id}: {asked:?}");
             };
             // Waited for as a claim is: its start waits for nothing.
             assert_eq!(argv[..2], ["bash", "-c"]);

@@ -25,13 +25,18 @@ const CONTENT: usize = 9;
 
 /// The kind of a claim's line, after its id, level and origin -- or, where
 /// it is about work not built yet, of the claim inside it, after `unbuilt`
-/// and why (docs/boot/testd.md): where in `fields` it is.
+/// and why, and where it says the refusal it provokes, after `provoking`
+/// and the refusal's three fields (docs/boot/testd.md): where in `fields`
+/// it is.
 fn kind_at(fields: &[String]) -> usize {
     let mut at = 3;
-    while fields.get(at).is_some_and(|kind| kind == "unbuilt") {
-        at += 2;
+    loop {
+        match fields.get(at).map(String::as_str) {
+            Some("unbuilt") => at += 2,
+            Some("provoking") => at += 4,
+            _ => return at,
+        }
     }
-    at
 }
 
 /// What the image `uki` carries, as a test of the configuration it was
@@ -151,15 +156,24 @@ mod tests {
         // A test named as a tunnel network is, on a machine whose vault is
         // sealed: about work not built yet, its page inside.
         let unbuilt = |page: String| page.replacen("\thttp\t", "\tunbuilt\tsealed\thttp\t", 1);
+        // One whose page an enforcer refuses on purpose, said before it.
+        let provoking = |page: String| {
+            page.replacen(
+                "\thttp\t",
+                "\tunbuilt\tsealed\tprovoking\tseccomp\terrno\tsocket\thttp\t",
+                1,
+            )
+        };
         let claims = format!(
-            "{untouched}{}{}{}",
+            "{untouched}{}{}{}{}",
             page("own", "tests.http:12", "tests/a.json"),
             page(
                 "projects",
                 "atomos.project.yaml: tests.http:40",
                 "tests/a.json"
             ),
-            unbuilt(page("vpn", "tests.http:20", "tests/a.json"))
+            unbuilt(page("vpn", "tests.http:20", "tests/a.json")),
+            provoking(page("wg", "tests.http:30", "tests/a.json"))
         );
         let written = filled(
             &claims,
@@ -174,7 +188,7 @@ mod tests {
         assert_eq!(
             written,
             format!(
-                "{untouched}{}{}{}",
+                "{untouched}{}{}{}{}",
                 page("own", "tests.http:12", "tests/a.json")
                     .replace("\t-\n", &format!("\t{own}\n")),
                 page(
@@ -184,6 +198,8 @@ mod tests {
                 )
                 .replace("\t-\n", &format!("\t{projects}\n")),
                 unbuilt(page("vpn", "tests.http:20", "tests/a.json"))
+                    .replace("\t-\n", &format!("\t{own}\n")),
+                provoking(page("wg", "tests.http:30", "tests/a.json"))
                     .replace("\t-\n", &format!("\t{own}\n"))
             )
         );
