@@ -1071,10 +1071,14 @@ pub fn recipe<Held, E: From<atomos_modulekit::module::Error>>(
     let started = std::time::Instant::now();
     // What the recipe uses and keeps while it is built is what its result
     // is made of: kept beside it, so that it stays as long as the result
-    // does ([`Cache::keep_recipe_result`]).
-    let scope = cache.scope();
+    // does ([`Cache::keep_recipe_result`]). Read as what the build's usage
+    // gained while `build` ran, through whichever handle of the cache it
+    // used: a recipe built beside another may name the other's entries
+    // too, which keeps more for as long as it stands, never less.
+    let before = cache.used();
     let result = build()?;
-    let references = scope.ended();
+    let references: BTreeSet<atomos_cache::usage::Reference> =
+        cache.used().difference(&before).cloned().collect();
     let said = held(&result)?;
     keep(cache, key, (&result, &references));
     drop(making);

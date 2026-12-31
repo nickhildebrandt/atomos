@@ -80,12 +80,16 @@ const OWN: [&str; 10] = [
 /// The programs of atomos's that read their words by hand still, no tree
 /// of theirs declared yet: their start lines are not read here. A debt
 /// that only shrinks -- each program leaves it as its tree comes.
-const BY_HAND: [&str; 7] = [
+const BY_HAND: [&str; 8] = [
     // Reads its words by hand in its `act.rs`; 02-backupport, which ports
     // the backup's programs into it, gives it its tree and takes this row.
     "atomos-backup",
     "atomos-clipboard-history",
     "atomos-compositor",
+    // Reads its words by hand in its `main.rs` (T3, laid before the one
+    // grammar reached it): its tree comes with its port to
+    // `atomos-arguments`, which takes this row.
+    "atomos-lease-names",
     "atomos-node-health",
     "atomos-pools",
     "atomos-setup",

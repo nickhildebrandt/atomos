@@ -504,6 +504,8 @@ fn a_kernel_carries_the_congestion_control_a_way_out_names_or_refuses_the_image(
     let image = kernel_exactly(vec![
         (BBR, xz(&object(&["name=tcp_bbr", "depends="]))),
         ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+        // As depmod writes it beside the modules.
+        ("modules.dep", format!("{BBR}:\n").into_bytes()),
     ])
     .expect("a kernel with BBR's module");
     assert!(image.exists(&format!("/usr/lib/modules/{RELEASE}/{BBR}")));
@@ -514,12 +516,14 @@ fn a_kernel_carries_the_congestion_control_a_way_out_names_or_refuses_the_image(
             "modules.builtin",
             b"kernel/fs/ext4/ext4.ko\nkernel/net/ipv4/tcp_bbr.ko\n".to_vec(),
         ),
+        ("modules.dep", b"kernel/net/llc/llc.ko:\n".to_vec()),
     ])
     .expect("a kernel with BBR built in");
     // Neither: refused, naming the module and the release.
     let why = kernel_exactly(vec![
         ("kernel/net/llc/llc.ko", object(&["name=llc", "depends="])),
         ("modules.builtin", b"kernel/fs/ext4/ext4.ko\n".to_vec()),
+        ("modules.dep", b"kernel/net/llc/llc.ko:\n".to_vec()),
     ])
     .expect_err("a kernel without BBR");
     assert!(
