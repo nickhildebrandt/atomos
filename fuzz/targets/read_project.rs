@@ -6,8 +6,9 @@
 //! verified link by link back to the first administrator -- and its
 //! recovery key: vouched for, each replacement linked to the next by an
 //! administrator's signature over the uses it covers, each use and each
-//! acknowledgement signed. A project's file is anyone's who commits to the
-//! repository, and the list of who is an administrator is in it.
+//! acknowledgement signed; and its cables, each between two of its
+//! machines. A project's file is anyone's who commits to the repository,
+//! and the list of who is an administrator is in it.
 //!
 //! Pure, as `check_machine` is: no file, no clock, no network -- a crash is
 //! reproducible from the input alone. Its seeds are a project of one machine
@@ -15,7 +16,8 @@
 //! right, scoped by machines and by sites, one external, one whose key was
 //! renewed, and a recovery key that admitted an administrator, whose use
 //! was acknowledged, and that replaced another; and a shop's workloads and
-//! the entries that keep their data (roadmap M5.87). Read, the project's
+//! the entries that keep their data (roadmap M5.87); and a cable between
+//! two machines carrying two networks (roadmap M5.123). Read, the project's
 //! own choices are gathered, and every one missing said; what `validate`
 //! prints of its workloads is derived and said.
 //!

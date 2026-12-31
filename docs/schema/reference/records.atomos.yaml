@@ -5,6 +5,8 @@ description: The reference's second application server
 
 networks:
   - network: lan
+  - network: storage
+    address: 10.30.0.2
 
 pools:
   - name: data

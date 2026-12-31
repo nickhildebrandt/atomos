@@ -1,0 +1,24 @@
+name: office
+domain: office.example.com
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 6
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    vlan: 10
+  - name: voice
+    range: 192.168.30.0/24
+    vlan: 30
+machines:
+  - name: gw
+    instances: one
+  - name: files
+    instances: one
+  - name: desks
+    instances: many
+cables:
+  - name: gw-files
+    between: [gw, files]
+    networks: [lan, voice]

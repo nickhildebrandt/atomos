@@ -10,6 +10,7 @@ mod common;
 
 mod addresses;
 mod apart;
+mod cables;
 mod classes;
 mod cluster;
 mod dns;
@@ -92,6 +93,16 @@ fn refused<T: std::fmt::Debug>(result: Result<T, Error>) -> atomos_config::error
     match result {
         Err(Error::Invalid(invalid)) => *invalid,
         other => panic!("expected a refusal of one field, got {other:?}"),
+    }
+}
+
+/// What a project was refused for, where it was a contradiction.
+fn contradicted<T: std::fmt::Debug>(
+    result: Result<T, Error>,
+) -> atomos_config::error::Contradiction {
+    match result {
+        Err(Error::Contradiction(contradiction)) => *contradiction,
+        other => panic!("expected a contradiction, got {other:?}"),
     }
 }
 

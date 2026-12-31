@@ -494,6 +494,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `acknowledge` | project | Of the file it is in: the warnings the project file's lines raise | of its file |
 | `tests` | project | Of the file it is in: tests between machines, or of a network's clients | of its file |
 | `links` | project | A WireGuard link joins two sites' machines | |
+| `cables` | project | A cable joins one socket of each of two machines, and its MACsec key is the two machines' (roadmap M5.123) | |
 | `backup` | project | How often every machine of the project is backed up | |
 | `administrators` | project | The one list of the project's administrators (until Q-491 moves it into the ledger) | |
 | `recovery` | project | The project's one recovery key | |

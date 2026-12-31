@@ -430,6 +430,45 @@
       ],
       "additionalProperties": false
     },
+    "Cable": {
+      "type": "object",
+      "description": "One cable, as the project declares it.",
+      "properties": {
+        "name": {
+          "description": "Its name: what its key in the vault and the claims name it by.",
+          "type": "string",
+          "x-atomos-value": "text",
+          "x-atomos-kind": "identity",
+          "x-atomos-absent": "Refused: the cable's own name, its key's"
+        },
+        "between": {
+          "description": "The two machines it joins.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the two machines it joins"
+        },
+        "networks": {
+          "description": "The networks it carries, each one both machines are on.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "x-atomos-value": "text"
+          },
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the networks it carries"
+        }
+      },
+      "required": [
+        "name",
+        "between",
+        "networks"
+      ],
+      "additionalProperties": false
+    },
     "Cache": {
       "type": "object",
       "description": "How much of the build machine's cache what the project's own builds alone use may take (decision 0091).",
@@ -1315,6 +1354,19 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no tunnel between sites"
+        },
+        "cables": {
+          "description": "Cables between two of its machines, declared once, each with a key of its own for MACsec that the two carry; MACsec on the wire is roadmap M5.123's second part, not built yet (Q-560).",
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/Cable"
+              }
+            ]
+          },
+          "x-atomos-kind": "list",
+          "x-atomos-absent": "none: no cable is declared, and no cable's key made"
         },
         "backup": {
           "description": "How often the project's machines are backed up, and how long their hub keeps a backup (Q-454): choices, written where a pool of the project holds backups (Q-518).",

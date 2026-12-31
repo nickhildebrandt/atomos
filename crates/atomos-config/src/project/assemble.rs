@@ -14,7 +14,7 @@ use super::check::{
 };
 use super::{
     Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, backups,
-    cluster, controls, guests, host_keys, image_with, introduce, links, network_plan,
+    cables, cluster, controls, guests, host_keys, image_with, introduce, links, network_plan,
     one_provider_each, pair, plane, read, refused,
 };
 use crate::error::{Error, Location};
@@ -212,6 +212,7 @@ fn assemble_one(
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
+        cables: cables::of(project, entry),
         published: published(project, project_path),
         recovery: recovery(project, project_path),
         updates: machine.updates,
@@ -251,6 +252,7 @@ fn assemble_one(
     if let Some(empty) = machine.written_empty {
         return Err(*empty);
     }
+    cables::ends_its_cables(project, project_path, (path, &config))?;
     if many {
         owned.push(named_as_a_class(&mut config, entry));
     }
@@ -323,9 +325,9 @@ pub(crate) fn scale(project: &Project) -> crate::risk::Scale {
 }
 
 /// What of a machine's the project file says beyond its fields: a link's
-/// key and its port, said of the link's lines there, and a test of the
-/// project's, said of its lines there, whatever of it is refused or
-/// claimed.
+/// key and its port, said of the link's lines there, a cable's key, said
+/// of the cable's name there, and a test of the project's, said of its
+/// lines there, whatever of it is refused or claimed.
 fn written_there(project: &Project, entry: &Entry, config: &Config) -> Vec<FromTheProject> {
     config
         .links
@@ -337,6 +339,11 @@ fn written_there(project: &Project, entry: &Entry, config: &Config) -> Vec<FromT
             field: "links",
             written: "links",
         })
+        .chain(config.cables.iter().map(|cable| FromTheProject {
+            at: cable.entered,
+            field: "cables",
+            written: "cables",
+        }))
         .chain(
             of_the_project(project, entry)
                 .chain(asked_by(project, entry))

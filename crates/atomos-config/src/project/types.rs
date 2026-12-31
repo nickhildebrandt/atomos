@@ -91,6 +91,11 @@ pub struct Project {
     /// 15, Q-274).
     #[serde(default)]
     pub links: Vec<Link>,
+    /// Cables between two of its machines, declared once, each with a key
+    /// of its own for MACsec that the two carry; MACsec on the wire is
+    /// roadmap M5.123's second part, not built yet (Q-560).
+    #[serde(default)]
+    pub cables: Vec<super::Cable>,
     /// How often the project's machines are backed up, and how long their
     /// hub keeps a backup (Q-454): choices, written where a pool of the
     /// project holds backups (Q-518).
@@ -234,6 +239,7 @@ impl Described for Project {
             acknowledge,
             tests,
             links,
+            cables,
             backup,
             administrators,
             recovery,
@@ -276,6 +282,7 @@ impl Described for Project {
                 acknowledge,
                 tests,
                 links,
+                cables,
                 backup,
                 administrators,
                 recovery,
@@ -319,6 +326,7 @@ impl Described for Project {
                 Some(acknowledge),
                 Some(tests),
                 Some(links),
+                Some(cables),
                 Some(backup),
                 Some(administrators),
                 Some(recovery),
@@ -347,7 +355,7 @@ impl Described for Project {
             None => (
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -512,6 +520,15 @@ impl Described for Project {
                     Absence::Nothing("none: no tunnel between sites"),
                     "`WireGuard` between two sites' machines, each declared once (round 15, \
                         Q-274).",
+                ),
+                Field::of(
+                    cables,
+                    "cables",
+                    Kind::List,
+                    Absence::Nothing("none: no cable is declared, and no cable's key made"),
+                    "Cables between two of its machines, declared once, each with a key of its own \
+                        for MACsec that the two carry; MACsec on the wire is roadmap M5.123's \
+                        second part, not built yet (Q-560).",
                 ),
                 Field::of(
                     backup,
