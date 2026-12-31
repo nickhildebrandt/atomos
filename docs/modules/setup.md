@@ -302,16 +302,20 @@ well. Kept out so are:
   it writes them;
 - the SSH host key's opener, whose seal the TPM refuses in Setup, where
   PCR 11 and PCR 12 are not those it is bound to (decision 0260);
-- an encrypted first pool's early unit, `atomos-early-unlock.service`,
-  which its early key's unit requires: it would find no seal it opens in
-  Setup and halt Setup's start (decision 0152 §7's halt);
+- the early unit, `atomos-early-unlock.service`, which an encrypted first
+  pool's early key's unit requires and which, where the TPM opens the
+  vault, opens its seal before any pool is read: it would find no seal it
+  opens in Setup and halt Setup's start (decision 0152 §7's halt);
 - the vault's units -- the keyring's, the vault's gate, the device vault's
   two and the serial line's password agent's watch -- which an encrypted
   pool's units pull in (its key's unit requires the vault's gate, which
-  wants the keyring; its early unit is bound to the keyring where it hands
-  the unlock key on): Setup runs no keyring and no vault
-  (decision 0260 point 4), and the gate would fail there, no seal opening
-  in Setup, and every unit that requires it with it.
+  wants the keyring; the early unit is bound to the keyring): Setup runs
+  no keyring and no vault (decision 0260 point 4), and the gate would fail
+  there, no seal opening in Setup, and every unit that requires it with
+  it;
+- the barrier before the pools, `atomos-pcrphase-pools.service`, which
+  ends the moment the seal opens in before any pool is read (roadmap
+  M4.60): Setup reads no pool.
 
 ## Parameters
 
