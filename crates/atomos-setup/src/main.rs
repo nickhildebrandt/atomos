@@ -50,7 +50,7 @@ use atomos_uefi_variables::Variables;
 
 /// Where `atomos-init` mounted the ESP the machine started from, which
 /// holds the UKI that started it, its boot loader and its settings.
-const ESP: &str = atomos_init::esp::RUNNING_AT;
+const ESP: &str = atomos_boot_disk::esp::RUNNING_AT;
 
 /// The directory of `/run` the service hands the program as its own
 /// (`RuntimeDirectory=atomos-setup`), where the writer lays each disk out
@@ -902,7 +902,7 @@ mod tests {
         // The installed version's UKI taken away by its name: the directory
         // holds the machine's ID beside it.
         std::fs::remove_file(
-            esp.join(atomos_init::esp::BOOT_IMAGES)
+            esp.join(atomos_boot_disk::esp::BOOT_IMAGES)
                 .join("atomos_20261223t0900z.efi"),
         )
         .expect("gone");
@@ -1090,12 +1090,12 @@ mod tests {
         atomos_installer::install::Target {
             pool: "data".to_owned(),
             member: 1,
-            partition: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            partition: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
             serial: "S1".to_owned(),
             identification: atomos_installer::serial::Identification::BySerial,
             path: std::path::PathBuf::from("/dev/sdb"),
             bytes: 24 << 30,
-            sector: atomos_image::sector::Size::Bytes512,
+            sector: atomos_boot_disk::sector::Size::Bytes512,
             device: true,
             numbers: (8, 16),
             said: "QEMU HARDDISK, 24.0 GiB, serial S1".to_owned(),
@@ -1404,16 +1404,16 @@ mod tests {
         let (first, _) = on_the_esp(whole);
         // The same onto another disk as far as a stop let it: past its
         // partition table, a mebibyte into its ESP.
-        let sector = atomos_image::sector::Size::Bytes512;
-        let mut front = vec![0; atomos_image::gpt::front_bytes(sector)];
+        let sector = atomos_boot_disk::sector::Size::Bytes512;
+        let mut front = vec![0; atomos_boot_disk::gpt::front_bytes(sector)];
         std::fs::File::open(whole)
             .and_then(|mut file| file.read_exact(&mut front))
             .expect("its front");
-        let table = atomos_image::gpt::read(&front, sector).expect("its table");
+        let table = atomos_boot_disk::gpt::read(&front, sector).expect("its table");
         let esp = table
             .held()
             .into_iter()
-            .find(|partition| partition.kind == atomos_image::gpt::Kind::EfiSystem.guid())
+            .find(|partition| partition.kind == atomos_boot_disk::gpt::Kind::EfiSystem.guid())
             .expect("an ESP");
         let cut = esp.extent.first() * sector.bytes() + (1 << 20);
         let cut_short = directory.path().join("cut-short.raw");

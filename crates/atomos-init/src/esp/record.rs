@@ -465,7 +465,7 @@ mod tests {
         assert_eq!(esps(&entries, 16), []);
         // The GUID's text, as `esp::guid` reads it.
         assert_eq!(
-            crate::esp::guid("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+            atomos_boot_disk::esp::guid("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
             Some(ESP_TYPE)
         );
     }

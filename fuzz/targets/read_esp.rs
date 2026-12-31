@@ -30,7 +30,7 @@
 //! `zio_checksum_label_verifier` takes over the block, recomputed by
 //! `sealed_labels`.
 
-use atomos_init::esp;
+use atomos_boot_disk::esp;
 use atomos_pools_model as pools;
 
 /// Where a label's configuration lies, `vl_vdev_phys`.
@@ -120,7 +120,7 @@ fn exercise(data: &[u8]) {
         .unwrap_or([0; 16]);
     for size in [0, 16, 128, 256] {
         let _ = esp::partition_number(data, size, wanted);
-        let _ = esp::record::esps(data, size);
+        let _ = atomos_init::esp::record::esps(data, size);
     }
     for size in [0, 128, 256] {
         for number in [0, 1, 2, 128] {
