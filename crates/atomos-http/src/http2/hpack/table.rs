@@ -139,6 +139,18 @@ impl Table {
         self.max_size
     }
 
+    /// The bytes the entries take (RFC 7541 section 4.1).
+    pub(super) fn size(&self) -> usize {
+        self.size
+    }
+
+    /// The bytes its index and its list of entries hold allocated, used or
+    /// not: neither gives its room back once entries are evicted.
+    pub(super) fn storage(&self) -> usize {
+        self.indices.capacity() * size_of::<Option<Pos>>()
+            + self.slots.capacity() * size_of::<Slot>()
+    }
+
     /// The entries the index holds before it grows: three in four of its
     /// positions.
     fn capacity(&self) -> usize {
@@ -398,11 +410,6 @@ impl Table {
     /// The entries held.
     pub(super) fn entries(&self) -> usize {
         self.slots.len()
-    }
-
-    /// The bytes the entries take.
-    pub(super) fn size(&self) -> usize {
-        self.size
     }
 }
 

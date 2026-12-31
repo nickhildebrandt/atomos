@@ -80,6 +80,28 @@ record against RFC 9113, with these findings among others:
    borrowed slice, and granted again only as the caller says it consumed
    it. h2's queue of buffered DATA and its assignment of capacity to
    streams are not taken.
+
+   **Amended 2026-12-31** (block http2bound, roadmap M4.324;
+   archreview-r146 R146-3): the bound is every byte the machine writes,
+   its own replies -- PING and SETTINGS acknowledgements, `RST_STREAM`,
+   GOAWAY -- as much as the caller's content: while what it wrote and has
+   not transmitted holds `Limits::output` or more, it takes nothing
+   (`receive` says 0) and reads no frame, so that a peer that never reads
+   stops being read, and the output holds at most the bound and the
+   replies to one frame (h2 0.4.21 sends a pending reply before it reads
+   on). Measured on the base by the block's probe (atomos-build8, release):
+   10^6 PINGs at 99 a span, transmit withheld, held 17,000,009 bytes; the
+   test that replaces it holds the output within 2 MiB and 17 bytes over a
+   thousand spans. The resets of malformed requests (point 4 as amended)
+   come on top: those a caller's late answer writes, and those
+   `next_span` writes for the ones left unanswered, 13 bytes each and at
+   most one a stream. A field block's buffers are given back to 4 KiB
+   each once it is read or written, and `Footprint` says the buffers the
+   machine holds and its tables' sizes (`buffers`, `tables`). The
+   block's probe, one block of 100 KB past the field list: the heap after
+   it held 570,098 bytes on the base, for the connection's life, and
+   holds 287,873 on the block's tree, of which the probe's own two copies
+   of the block take 262,216; `Footprint::buffers` then says 24,601.
 4. **Every limit is the caller's** (`Limits`, API-1118), each announced
    where RFC 9113 has a setting and held whether or not the peer heeds
    it; `Limits::STANDARD`, the server library's default: 100 streams at
@@ -102,6 +124,54 @@ record against RFC 9113, with these findings among others:
    and nothing waits to be accepted, so a request not yet taken is one of
    the streams at once (`Limits::streams`), counted until its work is let
    go.
+
+   **Amended 2026-12-31** (block http2bound, roadmap M4.324;
+   archreview-r146 Q2-2; norms-r22-3 and the coordinator's ruling
+   h2answers-1 (1)(c) of 2026-12-30): the frames that carry nothing count
+   a field block on a stream this endpoint reset -- decoded whole all the
+   same, its fields handed to nobody (RFC 7541 section 2.3.2, RFC 9113
+   section 4.3), as is one on a stream opened past this endpoint's
+   GOAWAY -- and a `WINDOW_UPDATE` on a
+   stream closed (10^5 blocks of 60 references on a stream reset held a
+   core 3.9 s on the base in the block's probe, atomos-build8, release,
+   and never ended the connection; it now ends within the span's count).
+   A block on a stream opened past this endpoint's GOAWAY is counted so
+   once more than `Limits::streams` of them came since it, the requests a
+   peer may have had open before it read the GOAWAY. A span lets one more
+   frame that carries nothing pass for every stream that closed or was
+   reset in it or in the span before, the frame a peer may send before
+   it learns of the close, a round trip later
+   (RFC 9113 section 6.9 makes a `WINDOW_UPDATE` after END_STREAM no
+   error), so that a client's last update racing each answer passes while
+   a flood on one stream is still counted (the review of http2bound,
+   decisions 1 (b) and 2 (c), as the coordinator ruled them on
+   2026-12-31). A malformed request's small DATA frames cost the
+   budget of small frames as any stream's, given back when it closes.
+   Every string of such a block is decoded and checked as any, its
+   padding and an EOS in it a decoding error and the connection's end
+   with COMPRESSION_ERROR (RFC 7541 section 5.2; the coordinator's ruling
+   h2pad-1 of 2026-12-31, D-20261231-1330, finding norms-r36-5). A request whose field block decoded whole and is
+   malformed, or past the field list, is no `431` of the machine's own: it
+   is handed to the caller (`Event::Malformed`, `Malformed::Large` for the
+   field list) before any frame is written, and its stream kept for the
+   caller's one final response, its problem (`400` or `431`; API-500,
+   API-505); the stream is closed by it where the request had ended, reset
+   with `PROTOCOL_ERROR` after it where it had not, and reset by the
+   machine where no answer came when the second span after it begins. Its
+   content is passed over, its window granted again to the connection
+   alone; it counts among the streams at once and among the streams this
+   endpoint resets because of its peer. Malformed trailers keep the reset
+   alone. A field block's size updates are two at most (RFC 7541 section
+   4.2; archreview-r152 R152-6), a third a decoding error, which h2 0.4.21
+   and libnghttp2 1.64.0 take. A server's peer that opens a stream of a
+   number below one it opened since is a connection error,
+   `PROTOCOL_ERROR` (RFC 9113 section 5.1.1), as h2 0.4.21 ends it; a
+   client's peer answering a stream gone stays `STREAM_CLOSED`. The
+   machine forgets a stream closed both ways, so a HEADERS on a stream
+   once opened and since closed meets the same `PROTOCOL_ERROR`: where
+   h2spec's "closed" group (its section 5.1) reads `STREAM_CLOSED` for it,
+   that line is owed to 06-httpproof's deviations file (norms-r22 item
+   1 (a)).
 5. **A reset stream holds its place until the caller lets it go**: a
    request the peer reset is an `Event::Reset`, and the stream counts
    against the streams at once until the server's caller says
@@ -115,6 +185,19 @@ record against RFC 9113, with these findings among others:
    `PUSH_PROMISE` a connection error; no extended CONNECT (RFC 8441).
    Every field block is decoded before its stream's fate is decided, so
    the dynamic table never parts from the peer's.
+
+   **Amended 2026-12-31** (block http2bound, roadmap M4.324; norms-r22-3,
+   the coordinator's ruling h2answers-1 (2)(a) of 2026-12-30): a PRIORITY
+   frame whose stream depends on itself is read, its length checked, and
+   passed over with the frames that carry nothing, never answered with a
+   reset: RFC 9113 section 6.4 forbids a `RST_STREAM` on an idle stream,
+   and the rule of the dependency on itself is RFC 7540 section 5.3.1's.
+   A HEADERS frame's dependency on itself stays a stream error. A
+   PRIORITY frame of a wrong length is a stream error (RFC 9113 section
+   6.3), FRAME_SIZE_ERROR, and on an idle stream, which no `RST_STREAM`
+   may name (section 6.4), the connection's (section 5.4.1; the
+   coordinator's ruling h2pad-1 of 2026-12-31). Every field block is
+   still decoded whole (point 4 as amended).
 7. **One message model**: a request read is the crate's `Request` with
    one canonical `Authority`, its target's form and the length it said
    (`Inbound`), a response the crate's `Response`; `:authority` and `Host`
