@@ -91,12 +91,13 @@ pub enum Fitting {
     /// certified by, for each program that asks one of them (Q-150, Q-151,
     /// Q-169; Q-135, decision 0089, roadmap M1.7 and M7.5).
     WorldTrust,
-    /// What the machine times by made short, for the long run on the
-    /// virtual clock (Q-266): the one place a test says so, the
-    /// configuration of each program that keeps a period -- the keyring's,
+    /// The test's certificate periods made short, for the long run
+    /// (Q-266), which a run asks for by its own word and no clock does (the
+    /// coordinator's ruling of 2026-12-31): the one place a test says so,
+    /// the configuration of the program that keeps them -- the keyring's,
     /// [`atomos_keyring::configuration::FILE`], saying `short`, written by
     /// the keyring's own writer.
-    ShortPeriods,
+    ShortCertificatePeriods,
     /// Each slot's writer of a machine an administrator pushes versions to
     /// says what it does on the console as well (decision 0098).
     UpdatesSaid,
@@ -175,7 +176,7 @@ impl Fitting {
         Self::Daemon,
         Self::Devices,
         Self::WorldTrust,
-        Self::ShortPeriods,
+        Self::ShortCertificatePeriods,
         Self::UpdatesSaid,
         Self::VaultOpenedLate,
         Self::Vault,
@@ -196,7 +197,7 @@ impl Fitting {
         match self {
             Self::Breaking => "Q-230",
             Self::SelinuxFirst => "roadmap M24.103",
-            Self::ShortPeriods => "Q-266",
+            Self::ShortCertificatePeriods => "Q-266",
             Self::Console => "Q-184, decision 0031",
             Self::Daemon => "Q-184",
             Self::JournalOnTheConsole => "Q-184, roadmap M4.222",
@@ -231,7 +232,7 @@ impl Fitting {
             | Self::Daemon
             | Self::Devices
             | Self::WorldTrust
-            | Self::ShortPeriods
+            | Self::ShortCertificatePeriods
             | Self::UpdatesSaid
             | Self::VaultOpenedLate
             | Self::Vault
@@ -255,7 +256,7 @@ impl Fitting {
             Self::Policy => &[Section::PcrPublicKey, Section::PcrSignature],
             Self::Breaking
             | Self::SelinuxFirst
-            | Self::ShortPeriods
+            | Self::ShortCertificatePeriods
             | Self::Console
             | Self::JournalOnTheConsole
             | Self::KernelLogUnlimited
@@ -322,8 +323,9 @@ pub struct TestFitting<'a> {
     /// The exclusive security module the kernel starts: the image's own,
     /// or `SELinux` in `AppArmor`'s place ([`Fitting::SelinuxFirst`]).
     pub exclusive_module: ExclusiveModule,
-    /// Whether the machine's periods are short ([`Fitting::ShortPeriods`]).
-    pub short_periods: bool,
+    /// Whether the test's certificate periods are short
+    /// ([`Fitting::ShortCertificatePeriods`]).
+    pub short_certificate_periods: bool,
     /// For an image whose vault opens at boot, the vault the test opens
     /// instead ([`Fitting::Vault`]): the operator's under a passphrase of
     /// the run's own.
@@ -383,7 +385,7 @@ impl std::fmt::Debug for TestFitting<'_> {
             .field("fixtures", &self.fixtures)
             .field("breaking", &self.breaking)
             .field("exclusive_module", &self.exclusive_module)
-            .field("short_periods", &self.short_periods)
+            .field("short_certificate_periods", &self.short_certificate_periods)
             .field("vault", &self.vault.map(|_| "the test's copy"))
             .field("signers", &self.signers.map(str::len))
             .field("aired", &self.aired)
@@ -413,7 +415,7 @@ impl<'a> TestFitting<'a> {
             fixtures: Vec::new(),
             breaking: false,
             exclusive_module: ExclusiveModule::AsShipped,
-            short_periods: false,
+            short_certificate_periods: false,
             vault: None,
             signers: None,
             aired: &[],
@@ -783,7 +785,7 @@ mod tests {
         let fast = format!("{hardware} console=ttyS0,115200n8");
         let selinux = " lsm=landlock,lockdown,yama,selinux,ipe,bpf";
         let (shipped, first) = (ExclusiveModule::AsShipped, ExclusiveModule::Selinux);
-        for (breaking, exclusive_module, short_periods, said) in [
+        for (breaking, exclusive_module, short_certificate_periods, said) in [
             (false, shipped, false, String::new()),
             (true, shipped, false, " atomos.break".to_owned()),
             (false, shipped, true, String::new()),
@@ -796,7 +798,7 @@ mod tests {
             let fitting = TestFitting {
                 breaking,
                 exclusive_module,
-                short_periods,
+                short_certificate_periods,
                 ..TestFitting::alone(b"a daemon")
             };
             for (image, consoles, own, shown) in [
@@ -866,7 +868,7 @@ mod tests {
             Fitting::Daemon => 5,
             Fitting::Devices => 6,
             Fitting::WorldTrust => 7,
-            Fitting::ShortPeriods => 8,
+            Fitting::ShortCertificatePeriods => 8,
             Fitting::UpdatesSaid => 9,
             Fitting::VaultOpenedLate => 10,
             Fitting::Vault => 11,
@@ -986,7 +988,7 @@ mod tests {
             shown,
             "TestFitting { daemon: 8 bytes, fixtures: [Fixture { to: \"/srv/import/key.pem\", \
              mode: 600, content: 25 bytes }], breaking: false, exclusive_module: AsShipped, \
-             short_periods: false, vault: Some(\"the test's copy\"), signers: None, aired: [], \
+             short_certificate_periods: false, vault: Some(\"the test's copy\"), signers: None, aired: [], \
              setup: false, provisioning: None, road: Nobody, updates_said: false, laid: [], \
              measured: [] }"
         );

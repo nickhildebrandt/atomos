@@ -61,6 +61,11 @@ pub enum Timeout {
     /// test of several runs -- the pairwise variants, 16 693 s for all of
     /// them, two at a time -- bounds each run by it, not the test.
     Acceptance,
+    /// `atomos test`'s long run through to its verdict: a machine living
+    /// eight hours on the real clock beside its neighbours, an
+    /// [`Self::Acceptance`] before and after them -- nine hours, its limit
+    /// (the coordinator's ruling of 2026-12-31 on the eight-hour router).
+    LongRun,
 }
 
 impl Timeout {
@@ -74,6 +79,7 @@ impl Timeout {
             Self::Build => Duration::from_mins(10),
             Self::Scenario => Duration::from_mins(15),
             Self::Acceptance => Duration::from_hours(3),
+            Self::LongRun => Duration::from_hours(9),
         }
     }
 }
@@ -99,6 +105,7 @@ mod tests {
             Timeout::Build,
             Timeout::Scenario,
             Timeout::Acceptance,
+            Timeout::LongRun,
         ];
         for pair in categories.windows(2) {
             assert!(pair[0].duration() < pair[1].duration(), "{pair:?}");

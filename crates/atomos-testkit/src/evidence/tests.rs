@@ -863,6 +863,52 @@ fn a_failed_test_keeps_every_machine_s_journal_and_a_passed_one_none() {
     }
 }
 
+/// Verifies: a unit's words are read whole from the machine's journal of
+/// the start it runs now (QA's row 61cbfd0326). Technique: equivalence
+/// classes of an entry -- another boot's, another program's, one with no
+/// process number, a binary message, the last entry's boot. Oracle: the
+/// export format read back, the identifier and boot matched exactly.
+#[test]
+fn a_unit_s_words_are_read_from_the_journal_of_the_start_it_runs_now() {
+    let mut export = Vec::new();
+    for (message, identifier, pid, boot) in [
+        ("== verify", "keyring-order", "40", "old"),
+        ("== verify", "keyring-order", "70", "now"),
+        ("not its own", "systemd", "1", "now"),
+        ("its next", "keyring-order", "71", "now"),
+    ] {
+        export.extend_from_slice(
+            format!(
+                "MESSAGE={message}\nSYSLOG_IDENTIFIER={identifier}\n_PID={pid}\n_BOOT_ID={boot}\n\n"
+            )
+            .as_bytes(),
+        );
+    }
+    // No process number: a line none of its processes said.
+    export.extend_from_slice(b"MESSAGE=kernel\nSYSLOG_IDENTIFIER=keyring-order\n_BOOT_ID=now\n\n");
+    // A message of bytes, as journald writes one with a line break in it.
+    let binary = "two\nlines";
+    export.extend_from_slice(b"MESSAGE\n");
+    export.extend_from_slice(&u64::try_from(binary.len()).expect("short").to_le_bytes());
+    export.extend_from_slice(binary.as_bytes());
+    export.extend_from_slice(b"\nSYSLOG_IDENTIFIER=keyring-order\n_PID=72\n_BOOT_ID=now\n\n");
+    assert_eq!(
+        super::said_in_this_boot(&export, "keyring-order"),
+        [
+            (70, "== verify".to_owned()),
+            (71, "its next".to_owned()),
+            (72, "two\nlines".to_owned()),
+        ]
+    );
+    assert_eq!(super::said_in_this_boot(&export, "nobody"), []);
+    assert_eq!(super::said_in_this_boot(b"", "keyring-order"), []);
+    // The last entry holds no boot: nothing is the start's.
+    assert_eq!(
+        super::said_in_this_boot(b"MESSAGE=x\n\n", "keyring-order"),
+        []
+    );
+}
+
 /// A field `name` of the value `value`, as [`journal_entries`] gives one.
 fn field(name: &str, value: &str) -> (String, String) {
     (name.to_owned(), value.to_owned())

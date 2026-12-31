@@ -15,7 +15,7 @@
 //! file that would only say so is not written (the configuration
 //! principles: minimal). The test fitting writes one into the image of a
 //! machine under test on the virtual clock, saying `short`
-//! (`atomos_test_image::fitting::TestFitting::short_periods`): one build, the difference
+//! (`atomos_test_image::fitting::TestFitting::short_certificate_periods`): one build, the difference
 //! made by configuration alone (decision 0318). Not an environment
 //! variable, which systemd would hand every unit and nothing would say.
 //!

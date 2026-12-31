@@ -1161,7 +1161,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
             Timeout::Boot.duration(),
         )
         .plain();
-    keyring_order::ordered(&machine, "the keyring a person opens");
+    keyring_order::ordered(&at, "the keyring a person opens");
     asked_twice_on_its_own_line(&machine, question);
     for claim in [
         "vault:held_open/passphrase",

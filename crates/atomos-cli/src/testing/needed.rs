@@ -14,7 +14,7 @@ use atomos_qemu::machine::{QEMU, QEMU_PACKAGE};
 use atomos_qemu::tpm::{SWTPM, SWTPM_LOCALCA, SWTPM_SETUP};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES};
 
-use super::qemu::Clock;
+use super::qemu::{Clock, LongRun};
 
 /// The files a machine started here needs, each with the Debian package
 /// that installs it: QEMU, swtpm -- every machine's TPM (decision 0063) --
@@ -47,18 +47,23 @@ pub(crate) fn host() -> (atomos_engine::host::Kvm, Vec<(String, String)>) {
 
 /// What is missing for a machine to be started here, in one sentence each,
 /// by the requirement's id: the requirements of a test machine the one
-/// table holds ([`atomos_engine::host`]) judged short, and a clock
-/// `ATOMOS_TEST_CLOCK` names that atomos does not know; nothing when
+/// table holds ([`atomos_engine::host`]) judged short, a clock
+/// `ATOMOS_TEST_CLOCK` names that atomos does not know, and a long run
+/// `ATOMOS_TEST_LONG_RUN` says nothing atomos knows of; nothing when
 /// everything is there. KVM is not needed on QEMU's own clock.
 pub(crate) fn missing() -> Vec<String> {
-    missing_on(Clock::chosen())
+    missing_on(Clock::chosen(), LongRun::chosen())
 }
 
 /// What is missing for a machine to be started here on the clock `chosen`,
-/// or, where it names none atomos knows, why -- said first -- and what is
+/// or, where it names none atomos knows, why -- said first, after why the
+/// long run `long_run` is none atomos knows, where it is not -- and what is
 /// missing on the real clock, which a run then keeps.
-fn missing_on(chosen: Result<Clock, String>) -> Vec<String> {
-    let mut missing = Vec::new();
+fn missing_on(
+    chosen: Result<Clock, String>,
+    long_run: Result<Option<LongRun>, String>,
+) -> Vec<String> {
+    let mut missing: Vec<String> = long_run.err().into_iter().collect();
     let clock = chosen.unwrap_or_else(|why| {
         missing.push(why);
         Clock::Real
@@ -175,12 +180,32 @@ mod tests {
     #[test]
     fn a_clock_atomos_does_not_know_is_said_first_and_the_real_one_judged() {
         let why = "ATOMOS_TEST_CLOCK says \"sundial\": it is `real` or `virtual`";
-        let missing = super::missing_on(Err(why.to_owned()));
+        let missing = super::missing_on(Err(why.to_owned()), Ok(None));
         assert_eq!(missing.first().map(String::as_str), Some(why));
         assert_eq!(
             missing[1..],
-            super::missing_on(Ok(super::Clock::Real)),
+            super::missing_on(Ok(super::Clock::Real), Ok(None)),
             "judged as on the real clock"
+        );
+    }
+
+    /// Requirement: a long run `ATOMOS_TEST_LONG_RUN` says nothing atomos
+    /// knows of is said first of what is missing, before anything is
+    /// built (the coordinator's ruling of 2026-12-31 on the eight-hour
+    /// router). Technique: partition -- a long run refused, beside a
+    /// refused clock and a known one. Oracle: the refusals' order, and
+    /// the rest judged as without it.
+    #[test]
+    fn a_long_run_atomos_does_not_know_is_said_first() {
+        let long = "ATOMOS_TEST_LONG_RUN says \"8h\": it is how many hours the long run lives";
+        let clock = "ATOMOS_TEST_CLOCK says \"sundial\": it is `real` or `virtual`";
+        let both = super::missing_on(Err(clock.to_owned()), Err(long.to_owned()));
+        assert_eq!(both[..2], [long.to_owned(), clock.to_owned()]);
+        let known = super::missing_on(Ok(super::Clock::Real), Err(long.to_owned()));
+        assert_eq!(known.first().map(String::as_str), Some(long));
+        assert_eq!(
+            known[1..],
+            super::missing_on(Ok(super::Clock::Real), Ok(Some(super::LongRun { hours: 8 }))),
         );
     }
 }

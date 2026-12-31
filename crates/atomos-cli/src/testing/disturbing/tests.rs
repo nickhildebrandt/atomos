@@ -2614,3 +2614,74 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
         "no member of its cluster is booted beside it"
     );
 }
+
+/// Verifies: the coordinator's ruling of 2026-12-31 on the eight-hour
+/// router -- the long run asks a short set of the machine's claims (a
+/// lease, the name service, trusted time, room, memory) each hour, every
+/// claim at its end, and goes on to its end whatever of the short set did
+/// not hold. Technique: scenario -- a run of two hours, each an instant, a
+/// daemon that answers the short set's claims, one failing in the second
+/// hour. Oracle: the ruling's set by id and by family, the lines told in
+/// their order, and the claim lost named with its hour.
+#[test]
+fn the_long_run_asks_its_short_set_each_hour_and_every_claim_at_its_end() {
+    let claims = "networks:lease_name_held/lan\tnetworks.dhcp:24\n\
+                  networks:lease_name_never_given/lan\tnetworks.dhcp:24\n\
+                  dns:resolves_through_itself\tdns:-\n\
+                  time:synchronised\ttime.servers:66\n\
+                  time:nts/lan\tnetworks.role:13\n\
+                  storage:room/state\tpools:3\n\
+                  journal:files_at_most\tjournal:-\n\
+                  memory:upper\tmemory:-\n\
+                  memory:services/guaranteed\tmemory:-\n\
+                  memory:services/survivors\tmemory:-\n";
+    let short = super::hourly(claims);
+    assert_eq!(
+        short,
+        [
+            "networks:lease_name_held/lan",
+            "dns:resolves_through_itself",
+            "time:synchronised",
+            "storage:room/state",
+            "journal:files_at_most",
+            "memory:upper",
+            "memory:services/guaranteed",
+        ]
+    );
+    let answer = |id: &str, hour: u32| {
+        if id == "time:synchronised" && hour == 2 {
+            format!("TESTD failed {id} [time:-]\tunsynchronised\n")
+        } else {
+            format!("TESTD ok {id} [x:-]\n")
+        }
+    };
+    let mut answers: Vec<String> = (1..=2)
+        .flat_map(|hour| short.iter().map(move |id| answer(id, hour)))
+        .collect();
+    answers.push(String::new());
+    let mut daemon = Scripted::answering(answers);
+    let long_run = super::qemu::LongRun { hours: 2 };
+    let lost =
+        super::lived(&mut daemon, claims, (long_run, std::time::Duration::ZERO)).expect("lived");
+    let mut told: Vec<String> = (1..=2)
+        .flat_map(|_| short.iter().map(|id| format!("ask {id}")))
+        .collect();
+    told.push("ask".to_owned());
+    assert_eq!(daemon.told, told);
+    assert_eq!(
+        lost,
+        [(
+            "time:synchronised".to_owned(),
+            "the long run's hour 2: TESTD failed time:synchronised [time:-]\tunsynchronised"
+                .to_owned()
+        )]
+    );
+    // A claim of the set not answered ends the run there.
+    let mut silent = Scripted::saying(&[]);
+    let unanswered = super::lived(&mut silent, claims, (long_run, std::time::Duration::ZERO))
+        .expect_err("not answered");
+    assert_eq!(
+        format!("{unanswered:#}"),
+        "ask networks:lease_name_held/lan: not answered"
+    );
+}

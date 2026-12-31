@@ -35,10 +35,12 @@ use crate::command_line::arguments::LeftOut;
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Disturbance {
-    /// The long run (Q-266): left alone for [`LIVED`] of the host's on the
-    /// virtual clock, which a machine's own time races ahead on while it
-    /// idles -- some eight hours of its own (measurement 0108), every short
-    /// period of it run several times.
+    /// The long run (Q-266), where it is asked ([`qemu::LongRun`]): the
+    /// machine left to live its hours on the clock every machine of its
+    /// test shares, beside its neighbours, its certificates' periods short
+    /// so that each is renewed several times, a short set of its claims
+    /// asked each hour ([`HOURLY`]) and every claim at the end (the
+    /// coordinator's ruling of 2026-12-31 on the eight-hour router).
     Time,
     /// Every link of every wired segment it is on degraded by a profile
     /// (M3.175) -- each frame held a while, [`Impairment::DELAY`], or lost
@@ -171,9 +173,9 @@ impl Disturbance {
     /// `world`.
     pub(crate) fn applies(self, world: World) -> bool {
         match self {
-            // Only where its time races: on the real clock, an hour is an
-            // hour, and nothing of a year in it.
-            Self::Time => qemu::Clock::under_test() == qemu::Clock::Virtual,
+            // Only where the long run is asked for, by its own word: no
+            // clock asks for it.
+            Self::Time => qemu::LongRun::asked().is_some(),
             Self::Cables | Self::Disk | Self::Reset | Self::Reboot => true,
             // Only where it is on a wire: a machine of no wire has no link
             // to degrade, and a WLAN's air runs through no switch (M3.187).
@@ -217,7 +219,10 @@ impl Disturbance {
     /// Its step, as the route names it.
     fn step(self) -> &'static str {
         match self {
-            Self::Time => "Leave it some eight hours of its own, and ask every claim again",
+            Self::Time => {
+                "Let it live the long run's hours, a short set of its claims asked each hour, and \
+                 ask every claim again"
+            }
             Self::Degraded(Impairment::Delay { .. }) => {
                 "Delay every frame on its wired segments, ask every claim meanwhile, clear the \
                  delay, and ask every claim again"
@@ -263,7 +268,7 @@ impl Disturbance {
     fn done(self) -> String {
         match self {
             Self::Degraded(impairment) => impairment.to_string(),
-            Self::Time => "some eight hours of its own passed".to_owned(),
+            Self::Time => "the long run's hours lived, a short set asked each hour".to_owned(),
             Self::Cables => "every cable pulled out and plugged back".to_owned(),
             Self::Provider => "its provider hung up, its line dead".to_owned(),
             Self::Air => "its access points off the air".to_owned(),
@@ -284,13 +289,39 @@ impl Disturbance {
 /// disturbed: it may be starting again, and its claims settling.
 const RECOVERING: Duration = Duration::from_mins(5);
 
-/// How long the long run leaves a machine to itself (Q-266): three
-/// quarters of the hour it is given, the rest its boot and its answers. On
-/// the virtual clock a machine's hour of idling passes in about two minutes
-/// (measurement 0061), but the router of the long run, never idle for long,
-/// lives some ten of its seconds to one of the host's: eight to nine of its
-/// hours (measurement 0108).
-const LIVED: Duration = Duration::from_mins(45);
+/// How often the long run asks its short set ([`HOURLY`]).
+const HOUR: Duration = Duration::from_hours(1);
+
+/// The long run's short set (the coordinator's ruling of 2026-12-31): what
+/// the hours wear down first -- a lease, the name service, trusted time,
+/// room and memory -- each an id, or, ending in `/`, every id it begins.
+const HOURLY: [&str; 7] = [
+    "networks:lease_name_held/",
+    "dns:resolves_through_itself",
+    "time:synchronised",
+    "storage:room/",
+    "journal:files_at_most",
+    "memory:upper",
+    "memory:services/guaranteed",
+];
+
+/// Of `claims`, the image's (docs/boot/testd.md, a claim a line, its id
+/// first), the ids of the long run's short set ([`HOURLY`]).
+fn hourly(claims: &str) -> Vec<&str> {
+    claims
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .filter(|id| {
+            HOURLY.iter().any(|of| {
+                if of.ends_with('/') {
+                    id.starts_with(of)
+                } else {
+                    id == of
+                }
+            })
+        })
+        .collect()
+}
 
 /// How long an operator's own test is given, asked once more.
 const A_TEST: Duration = Duration::from_mins(2);
@@ -638,17 +669,61 @@ pub(crate) fn disturbed(
     Ok(out)
 }
 
-/// The long run: `image` left to itself for [`LIVED`], and then asked every
-/// claim again -- the world keeping its clock all along, as the prober
-/// keeps the machine's time on the virtual clock (decision 0132).
-fn lived(image: &mut Running) -> Result<(), Error> {
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the long run itself: the machine left to itself for LIVED, the time that passes \
-                  being the disturbance, which no event ends"
-    )]
-    std::thread::sleep(LIVED);
-    image.tell("ask")
+/// The long run, `long_run`: `image` left to live its hours, each `hour`
+/// long ([`HOUR`]), the short set
+/// of its `claims` ([`hourly`]) asked of it after each, and then every claim
+/// asked again -- what of the short set did not hold, by the hour, the run
+/// going on to its end all the same.
+///
+/// # Errors
+///
+/// A claim of the short set not answered in time, or the round not asked.
+fn lived(
+    image: &mut dyn Asked,
+    claims: &str,
+    (long_run, hour): (qemu::LongRun, Duration),
+) -> Result<Vec<(String, String)>, Error> {
+    let short = hourly(claims);
+    let mut lost = Vec::new();
+    for which in 1..=long_run.hours {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the long run itself: an hour of the machine's life, the time that passes \
+                      being the disturbance, which no event ends"
+        )]
+        std::thread::sleep(hour);
+        lost.extend(asked_in_its_hour(image, &short, which)?);
+    }
+    image.tell("ask")?;
+    Ok(lost)
+}
+
+/// The short set `short` asked of `image` once each, in the long run's
+/// hour `hour`: each that did not hold, with why.
+///
+/// # Errors
+///
+/// A claim not answered in time.
+fn asked_in_its_hour(
+    image: &mut dyn Asked,
+    short: &[&str],
+    hour: u32,
+) -> Result<Vec<(String, String)>, Error> {
+    let mut lost = Vec::new();
+    for id in short {
+        let line = image.told(&format!("ask {id}"), A_TEST, &|line| {
+            report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == *id)
+        })?;
+        if let Some(answered) = report::answered(&line, Speaker::Machine)
+            && answered.given != report::Given::Held
+        {
+            lost.push((
+                (*id).to_owned(),
+                format!("the long run's hour {hour}: {line}"),
+            ));
+        }
+    }
+    Ok(lost)
 }
 
 /// Another member of its cluster, `member`, stopped where it is and gone
@@ -721,6 +796,8 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         .map(|(_, provider)| provider.machine_at())
         .collect();
     let mut took = None;
+    // What of the long run's short set did not hold in its hours.
+    let mut hours = Vec::new();
     match what {
         // A degraded link: every claim of both machines asked while it is,
         // and again once it is clear.
@@ -749,7 +826,11 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         // Its start with every other member gone: rounds of its own, while
         // they are and once they are back.
         Disturbance::Alone => return alone(machines, held),
-        Disturbance::Time => lived(image)?,
+        Disturbance::Time => {
+            let long_run = qemu::LongRun::asked()
+                .ok_or_else(|| anyhow::anyhow!("no long run was asked for"))?;
+            hours = lived(image, machines.claims, (long_run, HOUR))?;
+        }
         Disturbance::Uplink => {
             took = Some(failing_over::failed_over(
                 image,
@@ -812,9 +893,11 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     member_back(what, machines.members.first(), image)?;
     let round = said.get(from..).unwrap_or_default();
     let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
+    let mut lost = lost(held, &again);
+    lost.extend(hours);
     Ok(Disturbed {
         what,
-        lost: lost(held, &again),
+        lost,
         meanwhile: None,
         took,
         said: again,

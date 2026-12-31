@@ -2,14 +2,17 @@
 
 //! How a machine's systemd ordered the keyring (decision 0327 as amended
 //! 2026-12-28): a unit the test image lays over the root
-//! ([`order_asked_laid`]) says on the console, once the machine is up, what
+//! ([`order_asked_laid`]) says in the machine's journal, once it is up, what
 //! systemd's verifier finds of the keyring's unit -- its unit and every
 //! unit it names loaded, and its start's job made, which an ordering cycle
 //! fails --, what `systemd-analyze critical-chain` answers of it -- a test
 //! image's boot never finishes, which it refuses ([`super::boot_phases`])
 //! --, the units
 //! ordered after the keyring, the units `local-fs.target` is ordered after
-//! and those it wants, and every unit's stamps. Read here ([`ordered`]):
+//! and those it wants, and every unit's stamps. Read here ([`ordered`]), from
+//! the journal the machine hands out as it writes it, by the unit's name --
+//! never from the console, where the kernel writes into a line a unit is
+//! saying (QA's row 61cbfd0326, 2026-12-31):
 //! none of the units `local-fs.target` waits for waits for the keyring --
 //! which, the keyring ordered after systemd's tmpfiles and so after
 //! `local-fs.target`, would be a cycle --, a unit it only wants that waits
@@ -23,11 +26,12 @@
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
+use std::path::Path;
 use std::sync::LazyLock;
 use std::time::Duration;
 
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::evidence::said_in_this_boot;
 use atomos_testkit::timeout::Timeout;
 
 use super::boot_phases::{blocks, chain_from, units_of};
@@ -44,7 +48,8 @@ const KEYRING_UNIT: &str = "atomos-keyring.service";
 /// after since decision 0327's amendment of 2026-12-28.
 const TMPFILES: &str = "systemd-tmpfiles-setup.service";
 
-/// The name each of the laid unit's lines is said under on the console.
+/// The name each of the laid unit's lines is said under, its journal's
+/// `SYSLOG_IDENTIFIER`.
 const SAYS: &str = "keyring-order";
 
 /// What the laid unit says before each of its answers, then the answer's
@@ -135,28 +140,26 @@ pub(crate) fn order_asked_laid() -> Vec<Laid> {
         .collect()
 }
 
-/// The lines the laid unit said in `said`, a machine's console, each part
-/// by its name: what each line said, under [`SAYS`]. Each of the unit's
-/// commands is a process of its own, and journald reads each one's stream
-/// apart -- a part's last lines may come after the next part's name -- so
-/// a line is the part's whose name was said by the latest process started
-/// before its own: by the process numbers each line is said with.
-fn said_parts(said: &str) -> Vec<(String, Vec<String>)> {
+/// What the laid unit said in the start the machine whose workspace is `at`
+/// runs now, each line with the process that said it, as its journal holds
+/// it ([`atomos_testkit::evidence::said_in_this_boot`]).
+fn said_now(at: &Path) -> Vec<(u32, String)> {
+    let export = std::fs::read(at.join(atomos_testkit::qemu::JOURNAL)).unwrap_or_default();
+    said_in_this_boot(&export, SAYS)
+}
+
+/// The lines in `said` ([`said_now`]), each part by its name. Each of the
+/// unit's commands is a process of its own, and journald reads each one's
+/// stream apart -- a part's last lines may come after the next part's name
+/// -- so a line is the part's whose name was said by the latest process
+/// started before its own: by the process numbers each line is said with.
+fn said_parts(said: &[(u32, String)]) -> Vec<(String, Vec<String>)> {
     let mut names: Vec<(u32, String)> = Vec::new();
     let mut lines: Vec<(u32, String)> = Vec::new();
-    for line in said.lines() {
-        let Some((_, rest)) = line.split_once(&format!("{SAYS}[")) else {
-            continue;
-        };
-        let Some((pid, text)) = rest.split_once("]: ") else {
-            continue;
-        };
-        let Ok(pid) = pid.parse::<u32>() else {
-            continue;
-        };
+    for (pid, text) in said {
         match text.strip_prefix(PART) {
-            Some(name) => names.push((pid, name.to_owned())),
-            None => lines.push((pid, text.to_owned())),
+            Some(name) => names.push((*pid, name.to_owned())),
+            None => lines.push((*pid, text.clone())),
         }
     }
     let mut parts: Vec<(String, Vec<String>)> = names
@@ -172,9 +175,10 @@ fn said_parts(said: &str) -> Vec<(String, Vec<String>)> {
     parts
 }
 
-/// The keyring's order as the machine said it: waits, within
-/// [`Timeout::Boot`], until the laid unit said everything, says on the
-/// test's output each of its answers, and holds that none of the units
+/// The keyring's order as the machine whose workspace is `at` said it in its
+/// journal ([`said_now`]): waits, within [`Timeout::Boot`] -- looked at each
+/// time the journal grows --, until the laid unit said everything, says on
+/// the test's output each of its answers, and holds that none of the units
 /// `local-fs.target` waits for waits for the keyring, and that `verify`
 /// found nothing. `form` names the machine in what is said.
 ///
@@ -183,9 +187,22 @@ fn said_parts(said: &str) -> Vec<(String, Vec<String>)> {
 /// Where the laid unit did not say everything, `verify` found anything, a
 /// unit `local-fs.target` waits for is ordered after the keyring, or the
 /// keyring's stamps are not there.
-pub(crate) fn ordered(machine: &Machine, form: &str) {
-    let said = plain(&machine.until(&[SAID], Timeout::Boot.duration()));
-    let parts = said_parts(&said);
+pub(crate) fn ordered(at: &Path, form: &str) {
+    let mut said_lines = Vec::new();
+    let whole = atomos_testkit::watched::until(at, Timeout::Boot.duration(), || {
+        said_lines = said_now(at);
+        said_lines.iter().any(|(_, text)| text == SAID)
+    });
+    let said: String = said_lines
+        .iter()
+        .map(|(pid, text)| format!("{SAYS}[{pid}]: {text}\n"))
+        .collect();
+    assert!(
+        whole,
+        "{form}: the laid unit did not say everything in the machine's journal:\n{}",
+        tail(&said)
+    );
+    let parts = said_parts(&said_lines);
     let part = |name: &str| -> &[String] {
         let Some((_, lines)) = parts.iter().find(|(named, _)| named == name) else {
             panic!("{form}: the part {name:?} was not said:\n{}", tail(&said))

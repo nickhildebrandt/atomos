@@ -132,6 +132,57 @@ impl Clock {
     }
 }
 
+/// The long run (Q-266; the coordinator's ruling of 2026-12-31 on the
+/// eight-hour router): the machine under test left to live `hours` of the
+/// clock under test after its first round, among every neighbour of its
+/// test on that clock, a short set of its claims asked about once an hour
+/// and every claim at the end -- its certificates' periods made short for
+/// the test, so that they are renewed several times meanwhile.
+/// `ATOMOS_TEST_LONG_RUN` says how many hours; none without it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct LongRun {
+    /// How many hours of the clock under test it lives.
+    pub(crate) hours: u32,
+}
+
+impl LongRun {
+    /// The most hours a long run lives: a day.
+    const LONGEST: u32 = 24;
+
+    /// As `ATOMOS_TEST_LONG_RUN` says, or why it says nothing atomos knows.
+    pub(crate) fn chosen() -> Result<Option<Self>, String> {
+        Self::named(std::env::var("ATOMOS_TEST_LONG_RUN").ok().as_deref())
+    }
+
+    /// The long run asked for, which a run has refused already where the
+    /// variable says nothing atomos knows ([`super::needed::missing`]).
+    pub(crate) fn asked() -> Option<Self> {
+        Self::chosen().ok().flatten()
+    }
+
+    fn named(word: Option<&str>) -> Result<Option<Self>, String> {
+        let Some(word) = word else {
+            return Ok(None);
+        };
+        word.parse::<u32>()
+            .ok()
+            .filter(|hours| (1..=Self::LONGEST).contains(hours))
+            .map(|hours| Some(Self { hours }))
+            .ok_or_else(|| {
+                format!(
+                    "ATOMOS_TEST_LONG_RUN says {word:?}: it is how many hours the long run lives, \
+                     1 to {}",
+                    Self::LONGEST
+                )
+            })
+    }
+
+    /// How long it lives, all of it.
+    pub(crate) fn lived(self) -> Duration {
+        Duration::from_secs(u64::from(self.hours) * 3600)
+    }
+}
+
 /// The firmware every machine of a run starts in -- Secure Boot always,
 /// enforced (owner, 2026-12-13): Debian's OVMF built for Secure Boot,
 /// starting from these variables, which enrol a project's db certificate
