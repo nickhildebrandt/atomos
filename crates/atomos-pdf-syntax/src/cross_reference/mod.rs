@@ -42,6 +42,7 @@ pub(crate) mod repair;
 mod revision;
 pub(crate) mod section;
 
+use std::cell::OnceCell;
 use std::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -62,7 +63,7 @@ use crate::object::{
 };
 use crate::reader::SyntaxReader;
 use crate::scan::last_occurrence;
-use repair::{Position, Scan, names_header};
+use repair::{Position, Scan, header_numbers};
 
 pub use revision::Revision;
 
@@ -398,6 +399,18 @@ impl std::fmt::Debug for CrossReference {
     }
 }
 
+/// What one decision on encryption reads of the whole file, each at most
+/// once however many trailers it weighs: a scan per trailer would read the
+/// file as many times as it holds trailers.
+#[derive(Default)]
+struct Whole {
+    /// The repair's scan, for an object the table in force got wrong.
+    scan: OnceCell<Scan>,
+    /// The number of every object header, for an object that does not
+    /// read; none where the budget left them unread.
+    headers: OnceCell<Option<HeldVec<u32>>>,
+}
+
 impl CrossReference {
     /// Reads the cross-reference data of `data`, repairing it when it
     /// cannot be read, and opens an encrypted document with `unlock`.
@@ -472,11 +485,12 @@ impl CrossReference {
     /// The security the trailers at `trailers` name, opened with
     /// `unlock`; none for a plain document.
     fn opened(&self, trailers: &[usize], unlock: Unlock<'_>) -> Result<Option<Security>, Error> {
+        let whole = Whole::default();
         let named = trailers
             .iter()
             .rev()
             .filter_map(|offset| self.trailer_at(*offset))
-            .filter_map(|trailer| self.named_encryption(&trailer));
+            .filter_map(|trailer| self.named_encryption(&trailer, &whole));
         let Some((dictionary, identifier)) = encryption::decide(named, &self.context)? else {
             return Ok(None);
         };
@@ -496,8 +510,14 @@ impl CrossReference {
     /// of the file is null (section 7.3.10); one whose number has a header
     /// in the file, but no object there that reads -- cut short, or more
     /// than the budget allows -- is no reference to an undefined object,
-    /// and something other than a dictionary.
-    fn named_encryption<'a>(&'a self, trailer: &Dictionary<'a>) -> Option<Named<'a>> {
+    /// and something other than a dictionary, as is one the budget leaves
+    /// unread. What is read of the whole file is read into `whole`, once
+    /// however many trailers the decision weighs.
+    fn named_encryption<'a>(
+        &'a self,
+        trailer: &Dictionary<'a>,
+        whole: &Whole,
+    ) -> Option<Named<'a>> {
         let Some(read) = trailer.value(ENCRYPT) else {
             return trailer.contains_key(ENCRYPT).then_some(Named::Other);
         };
@@ -507,11 +527,19 @@ impl CrossReference {
                     Some(Entry::Compressed { .. }) => return Some(Named::Other),
                     Some(Entry::Uncompressed(offset)) => self
                         .object_at(reference, offset)
-                        .or_else(|| self.scanned(reference)),
-                    None => self.scanned(reference),
+                        .or_else(|| self.scanned(reference, whole)),
+                    None => self.scanned(reference, whole),
                 };
-                if found.is_none() && names_header(self.data.as_ref(), reference.number) {
-                    return Some(Named::Other);
+                if found.is_none() {
+                    let headers = whole
+                        .headers
+                        .get_or_init(|| header_numbers(self.data.as_ref(), &self.context));
+                    if headers
+                        .as_ref()
+                        .is_none_or(|numbers| numbers.binary_search(&reference.number).is_ok())
+                    {
+                        return Some(Named::Other);
+                    }
                 }
                 found
             }
@@ -530,12 +558,15 @@ impl CrossReference {
     /// The object `identifier` where a scan of the file finds its latest
     /// occurrence, said as an entry the table got wrong; none where the
     /// table in force is the scan's already, or the file holds no such
-    /// object.
-    fn scanned(&self, identifier: ObjectIdentifier) -> Option<Object<'_>> {
+    /// object. The scan is `whole`'s, made at most once a decision.
+    fn scanned(&self, identifier: ObjectIdentifier, whole: &Whole) -> Option<Object<'_>> {
         if self.rebuilt {
             return None;
         }
-        let offset = Scan::new(self.data.as_ref(), &self.context).occurrence(identifier)?;
+        let offset = whole
+            .scan
+            .get_or_init(|| Scan::new(self.data.as_ref(), &self.context))
+            .occurrence(identifier)?;
         self.context
             .record(Diagnostic::new(Code::EntryOffsetWrong).of(identifier));
         self.object_at(identifier, offset)
