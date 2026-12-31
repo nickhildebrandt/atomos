@@ -11,7 +11,10 @@
 //! it is in.
 
 mod cut;
+#[path = "common/device.rs"]
+mod device;
 mod holding;
+mod issuing;
 mod made;
 mod model;
 mod standing;
@@ -46,6 +49,7 @@ use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{DeviceVault, DeviceVaultKey, EarlyKey, UNLOCK_KEY, UnlockKey, Vault};
 
+use crate::device::{asked_as_systemd, connected_as_systemd, random_part};
 use crate::holding::holds_exactly;
 use crate::made::opened_or_made;
 use crate::standing::{a_vault, directory, processes, socket_in};
@@ -94,52 +98,6 @@ fn table() -> Table {
 
 /// The unit the table lets keep, which the test stands for.
 const KEEPER: &str = "keeper.service";
-
-/// The part of an end's name systemd makes at random: 16 hexadecimal
-/// digits, this process's number and a count of its own, so that no two
-/// ends of this binary's tests -- threads of one process -- and of another
-/// run of it share an abstract name, which is the network namespace's.
-fn random_part() -> String {
-    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-    // Ordering: Relaxed -- a sequence that makes names unique, whose
-    // own value is all that is read; no other data is published through it.
-    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    format!("{:08x}{count:08x}", std::process::id())
-}
-
-/// What the keyring gives over a connection whose end is named as systemd
-/// names it, for `unit` and `credential`.
-fn asked_as_systemd(socket: &Path, unit: &str, credential: &str) -> Vec<u8> {
-    use std::io::Read as _;
-    let mut given = Vec::new();
-    connected_as_systemd(socket, unit, credential)
-        .read_to_end(&mut given)
-        .expect("read");
-    given
-}
-
-/// A connection to the keyring whose end is named as systemd names it, for
-/// `unit` and `credential`.
-fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStream {
-    let end = atomos_syscall::net::socket(
-        atomos_syscall::net::AddressFamily::UNIX,
-        atomos_syscall::net::SocketType::STREAM,
-        None,
-    )
-    .expect("a socket");
-    let name = format!("{}/unit/{unit}/{credential}", random_part());
-    atomos_syscall::net::bind(
-        &end,
-        &atomos_syscall::net::SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("a name"),
-    )
-    .expect("bound");
-    atomos_syscall::net::connect(
-        &end,
-        &atomos_syscall::net::SocketAddrUnix::new(socket).expect("a path"),
-    )
-    .expect("connected");
-    UnixStream::from(end)
-}
 
 /// Verifies: D-20261225-0413-3, REQ-VAULT-343. Technique: state transition, made at the start
 /// that created the pool, then opened. Oracle: specification (decision 0033
@@ -591,7 +549,7 @@ fn what_is_kept_with_its_mark_left_undone_is_answered_kept_and_said() {
             .given("atomos-kea@lan.service", "failover.pem")
             .expect("given"),
     );
-    let (_, said) = issue::issued_or_kept(
+    let (_, said) = issuing::issued_or_kept(
         &pair_table,
         &vault,
         &mut kept.lock().expect("not poisoned"),
@@ -1822,7 +1780,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // Issued, and kept as it is: nothing to say but that the servers'
     // certificates were issued.
     let mut kept = open(&vault);
-    let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
+    let (first, said) = issuing::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(
         said.iter()
             .map(|&(priority, message, _)| (priority, message.name))
@@ -1854,7 +1812,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // same.
     assert!(vault.remove("pair_gw"));
     let mut kept = open(&vault);
-    let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
+    let (second, said) = issuing::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     let said = loud(said);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Critical);
@@ -1953,7 +1911,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     )
     .expect("made")
     .0;
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, Periods::Short);
+    let (issued, said) = issuing::issued_or_kept(&table, &vault, &mut fresh, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Error);
     assert_eq!(said[0].1, &KEYRING_INTERMEDIATE_NOT_ISSUED);
@@ -1996,7 +1954,7 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     .expect("made")
     .0;
     std::fs::remove_dir_all(&pool).expect("gone");
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
+    let (issued, said) = issuing::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
     assert_eq!(said[0].1, &KEYRING_PAIR_CERTIFICATE_NOT_KEPT);
@@ -2062,13 +2020,13 @@ fn a_pair_member_s_kept_set_outlives_a_write_that_fails_as_it_is_issued_anew() {
     };
 
     let mut kept = open();
-    let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
+    let (first, said) = issuing::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(said, []);
     let first = given(&first);
     assert_eq!(held(&kept), first);
 
     Fault::Unwritable.injected(&file);
-    let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
+    let (second, said) = issuing::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     Fault::Unwritable.lifted(&file);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
@@ -2208,7 +2166,7 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     )
     .expect("made")
     .0;
-    let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, Periods::Short);
+    let (issued, said) = issuing::issued_or_kept(&table, &vault, &mut nothing, now, Periods::Short);
     let critical: Vec<&Said> = said
         .iter()
         .filter(|(priority, ..)| *priority == Priority::Critical)
