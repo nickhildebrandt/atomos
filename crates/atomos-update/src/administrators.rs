@@ -209,9 +209,12 @@ fn entry(text: &str) -> Result<Administrator, Refused> {
         next(Field::Expires)?,
         next(Field::Key)?,
     );
-    let name = atomos_update_interface::well_named(name).ok_or_else(|| Refused::Name {
-        written: name.to_owned(),
-    })?;
+    let name = crate::manifest::named((
+        name,
+        Refused::Name {
+            written: name.to_owned(),
+        },
+    ))?;
     let created = created.parse::<Day>().map_err(Refused::Created)?;
     let expires = expires.parse::<Day>().map_err(Refused::Expires)?;
     let key = PublicKey::read(written_key).map_err(Refused::Key)?;
