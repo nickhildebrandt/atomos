@@ -29,14 +29,14 @@
 //! certificate's; a certificate whose key the TPM does not make from its
 //! template is refused, naming it. The certified ECC key is taken first,
 //! P-384 before P-256, then RSA ([`Template::ALL`]). Without a
-//! certificate, the key kept at [`KEPT`] where it is the very key the TPM
-//! makes from one of the templates read here -- of the endorsement seed, so
-//! that no key of another hierarchy kept at the handle, which the owner's
-//! `TPM2_Clear` would end, is taken for the TPM's identity --, else the
-//! profile's L-2 key, every PC Client TPM's. A key the TPM makes is taken
-//! only where its public area is the template's it was made from, but for
-//! the unique field (TPM 2.0 Part 3, §24.1); one that is not is refused,
-//! naming the template and each field that differs
+//! certificate, the key is the profile's L-2 key, every PC Client TPM's,
+//! made as above whatever is kept at [`KEPT`] (D-20261230-1444-2): such a
+//! TPM is named by one key all its life, and a key kept there comes and
+//! goes -- systemd's, of whichever template, evicted by the owner, or one
+//! of another hierarchy, which the owner's `TPM2_Clear` ends. A key the
+//! TPM makes is taken only where its public area is the template's it was
+//! made from, but for the unique field (TPM 2.0 Part 3, §24.1); one that
+//! is not is refused, naming the template and each field that differs
 //! ([`Error::NotOfTemplate`]).
 //!
 //! **Who wrote an index.** Each index read here -- a certificate's, and the
@@ -263,7 +263,8 @@ impl EndorsementKey {
         &self.public
     }
 
-    /// Whether it is the one systemd keeps at [`KEPT`].
+    /// Whether it is the one systemd keeps at [`KEPT`], taken because a
+    /// certificate is its own: never for a TPM without a certificate.
     #[must_use]
     pub fn kept(&self) -> bool {
         self.kept
@@ -485,13 +486,8 @@ pub fn made_from(
 pub fn read(tpm: &mut Tpm, parent: &StorageParent) -> Result<Endorsement, Error> {
     let mut departures = Vec::new();
     let (certificates, unreadable) = certificates(tpm, parent, &mut departures)?;
-    let kept = match tpm.public_area(KEPT) {
-        Ok(bytes) => Some(Public::read_sized(&bytes)?),
-        Err(atomos_cryptography::tpm::Error::Empty(_)) => None,
-        Err(other) => return Err(other.into()),
-    };
     let Some(first) = certificates.first() else {
-        let key = uncertified(tpm, parent, kept, &mut departures)?;
+        let key = made(tpm, parent, Template::EccP256, &mut departures)?;
         return Ok(Endorsement {
             certificates,
             unreadable,
@@ -500,6 +496,11 @@ pub fn read(tpm: &mut Tpm, parent: &StorageParent) -> Result<Endorsement, Error>
             departures,
             warnings: warned(tpm),
         });
+    };
+    let kept = match tpm.public_area(KEPT) {
+        Ok(bytes) => Some(Public::read_sized(&bytes)?),
+        Err(atomos_cryptography::tpm::Error::Empty(_)) => None,
+        Err(other) => return Err(other.into()),
     };
     for found in &certificates {
         if let Some(public) = kept
@@ -549,31 +550,6 @@ fn warned(tpm: &mut Tpm) -> Vec<String> {
         }
     }
     said
-}
-
-/// The endorsement key of a TPM without a certificate: the key kept at
-/// [`KEPT`] where it is the one the TPM makes from its template -- the
-/// endorsement seed's, not a key of another hierarchy kept there --, else
-/// the L-2 key the TPM makes.
-fn uncertified(
-    tpm: &mut Tpm,
-    parent: &StorageParent,
-    kept: Option<Public>,
-    departures: &mut Vec<Departure>,
-) -> Result<EndorsementKey, Error> {
-    if let Some((public, template)) =
-        kept.and_then(|public| Template::of(&public).map(|template| (public, template)))
-    {
-        let made = made(tpm, parent, template, departures)?;
-        if made.public == public {
-            return Ok(EndorsementKey {
-                kept: true,
-                made_from: Vec::new(),
-                ..made
-            });
-        }
-    }
-    made(tpm, parent, Template::EccP256, departures)
 }
 
 /// The key of `template` as the TPM makes it from what it keeps.
