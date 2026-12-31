@@ -271,6 +271,8 @@ Each held entry's own impact:
 | [`software-against-principles`](software-against-principles.md) | medium |
 | [`browser-behind`](browser-behind.md) | high, critical where a release it lacks is due at once, as every urgent finding weighs |
 | [`processor-vulnerable`](processor-vulnerable.md) | high |
+| [`memory-readable-after-reset`](memory-readable-after-reset.md) | medium |
+| [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | medium |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
 | [`scanner-results-open`](scanner-results-open.md) | high |
 
@@ -607,6 +609,8 @@ space of the identifiers here.
 | [`below-recommended-disks`](below-recommended-disks.md) | the hardware | The machine has fewer or smaller disks than its image recommends | held until acknowledged | -- |
 | [`below-recommended-ports`](below-recommended-ports.md) | the hardware | The machine has fewer network ports than its image recommends | held until acknowledged | -- |
 | [`processor-vulnerable`](processor-vulnerable.md) | the hardware | The processor has a flaw the kernel leaves unmitigated | held until acknowledged | -- |
+| [`memory-readable-after-reset`](memory-readable-after-reset.md) | the hardware | The memory is not encrypted where the processor can encrypt it | held until acknowledged | -- |
+| [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | the hardware | The graphics' driver refuses the GPU while memory is encrypted | held until acknowledged | -- |
 | [`hardware-unread`](hardware-unread.md) | the hardware | A fact of the machine's hardware could not be read | operational | -- |
 | [`hardware-selection-not-detected`](hardware-selection-not-detected.md) | the hardware | The hardware selection was not detected on the machine that installs it | operational | -- |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | operational | -- |

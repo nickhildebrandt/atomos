@@ -628,8 +628,8 @@ fn serial_paths_installers_find(
     let here = installation::Here {
         root: Path::new("/"),
         processor: atomos_hardware::cpuid::Processor {
-            capabilities: std::collections::BTreeSet::new(),
             hypervisor: true,
+            ..atomos_hardware::cpuid::Processor::default()
         },
         // None is read in locating the disks.
         command_line: None,
