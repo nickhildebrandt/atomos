@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-IDS-13, REQ-IDS-14, REQ-IDS-15. Technique: property.
+//! Verifies: REQ-IDS-13, REQ-IDS-14, REQ-IDS-15, REQ-IDS-39. Technique: property.
 //! Oracle: invariant.
 //!
 //! A frame the intrusion detection engine reads from a capture socket
@@ -19,14 +19,29 @@
 //! a TCP header's options within its length, and a fragment read no
 //! further than its network layer. Never a panic.
 //!
+//! A server of the link a frame says (roadmap M5.285) is read off it too,
+//! by the way it came -- the input's first byte's fourth bit says a frame
+//! this machine sent -- with 192.168.1.1 this machine's own address: a
+//! frame it sent is never one, a DHCP server's address is IPv4's, a
+//! router's IPv6's and its lifetime never nought; a DHCP message is read
+//! by `atomos-dhcp`'s codec and a router advertisement by `atomos-packet`,
+//! so this target is theirs too as the engine reaches them.
+//!
 //! Checksums: IPv4's header checksum is read and an event said where it
 //! does not add up; the frame is read on either way, as a target reads
 //! it. Where the input's first byte has its third bit set, an untagged
 //! frame's IPv4 header checksum is recomputed by `checksummed` before the
 //! frame is read, so that the header that adds up is read as often as
-//! the one that does not. No transport checksum is checked: a copy of the
-//! traffic is read as it is.
+//! the one that does not. No other transport checksum is checked: a copy
+//! of the traffic is read as it is. A router advertisement is taken as a
+//! host takes one, its `ICMPv6` checksum holding over IPv6's
+//! pseudo-header: where the input's first byte has its fifth bit set, an
+//! untagged frame's `ICMPv6` checksum is recomputed by
+//! `icmpv6_checksummed` before the frame is read.
 
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+
+use atomos_intrusion_detection::decode::link::{self, Direction, Lifetime, Role};
 use atomos_intrusion_detection::decode::{Family, MOST_TAGS, Transport, read};
 use atomos_syscall::net::packet::Tag;
 
@@ -57,6 +72,40 @@ fn checksummed(frame: &mut [u8]) {
     header[10..12].copy_from_slice(&checksum.to_be_bytes());
 }
 
+/// `frame`'s `ICMPv6` checksum set to the one that holds over IPv6's
+/// pseudo-header, where it is an untagged frame of IPv6 whose next header
+/// is `ICMPv6` and whose message the frame holds as its length says.
+fn icmpv6_checksummed(frame: &mut [u8]) {
+    if frame.get(12..14) != Some(&[0x86, 0xdd][..]) || frame.get(20) != Some(&58) {
+        return;
+    }
+    let (Some(length), Some(source), Some(destination)) = (
+        frame.get(18..20).and_then(|bytes| bytes.first_chunk::<2>()),
+        frame
+            .get(22..38)
+            .and_then(|bytes| bytes.first_chunk::<16>()),
+        frame
+            .get(38..54)
+            .and_then(|bytes| bytes.first_chunk::<16>()),
+    ) else {
+        return;
+    };
+    let length = u16::from_be_bytes(*length);
+    let (source, destination) = (Ipv6Addr::from(*source), Ipv6Addr::from(*destination));
+    let Some(message) = frame.get_mut(54..54 + usize::from(length)) else {
+        return;
+    };
+    if message.len() < 8 {
+        return;
+    }
+    message[2..4].copy_from_slice(&[0, 0]);
+    let checksum =
+        atomos_packet::checksum::ipv6_pseudo_header(source, destination, 58, u32::from(length))
+            .then(message)
+            .checksum();
+    message[2..4].copy_from_slice(&checksum.to_be_bytes());
+}
+
 /// One run: a tag from the first three bytes where the first is odd, the
 /// rest as one frame.
 fn exercise(data: &[u8]) {
@@ -68,14 +117,34 @@ fn exercise(data: &[u8]) {
         control: u16::from_be_bytes([head[1], head[2]]),
     });
     let mut owned = Vec::new();
-    let frame = if head[0] & 4 == 4 {
-        owned.extend_from_slice(frame);
-        checksummed(&mut owned);
-        &owned[..]
-    } else {
+    let frame = if head[0] & (4 | 16) == 0 {
         frame
+    } else {
+        owned.extend_from_slice(frame);
+        if head[0] & 4 == 4 {
+            checksummed(&mut owned);
+        }
+        if head[0] & 16 == 16 {
+            icmpv6_checksummed(&mut owned);
+        }
+        &owned[..]
     };
     let packet = read(frame, tag);
+    let direction = if head[0] & 8 == 8 {
+        Direction::Sent
+    } else {
+        Direction::Arrived
+    };
+    if let Some(server) = link::server(&packet, direction, &[Ipv4Addr::new(192, 168, 1, 1)]) {
+        assert_eq!(direction, Direction::Arrived);
+        match server.role {
+            Role::DhcpServer => assert!(matches!(server.address, IpAddr::V4(_))),
+            Role::Ipv6Router => {
+                assert!(matches!(server.address, IpAddr::V6(_)));
+                assert_ne!(server.lifetime, Lifetime::Seconds(0));
+            }
+        }
+    }
     assert!(packet.tags.ids().len() <= MOST_TAGS);
     assert!(packet.tags.ids().iter().all(|id| *id <= 0x0fff));
     let Some(ip) = packet.ip else {

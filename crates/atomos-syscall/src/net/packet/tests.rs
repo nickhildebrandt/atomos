@@ -8,7 +8,8 @@
 //! answers, is a test of the processes test program's
 //! (`tests/processes/packet.rs`), each in a process of its own.
 
-use super::{Fanout, Statistics, Tag, auxiliary_tag};
+use super::{Fanout, PacketType, Statistics, Tag, auxiliary_tag};
+use crate::net::SocketAddrAny;
 
 /// `struct tpacket_auxdata` as the kernel writes it: `status`, the
 /// frame's lengths and offsets nought, then `control` and `protocol`.
@@ -75,4 +76,61 @@ fn the_statistics_are_two_counts_and_fewer_bytes_are_none() {
     for short in 0..bytes.len() {
         assert_eq!(Statistics::read(&bytes[..short]), None);
     }
+}
+
+/// Verifies: REQ-SYSCALL-126. Technique: partition. Oracle: packet(7)
+/// and `<linux/if_packet.h>`: `sll_pkttype` numbers a frame's way by its
+/// card, `PACKET_OUTGOING` the frames this machine sent.
+#[test]
+fn each_packet_type_is_the_kernel_s_number_and_any_other_is_kept() {
+    for (number, kind) in [
+        (0, PacketType::Host),
+        (1, PacketType::Broadcast),
+        (2, PacketType::Multicast),
+        (3, PacketType::OtherHost),
+        (4, PacketType::Outgoing),
+        (5, PacketType::Other(5)),
+        (7, PacketType::Other(7)),
+        (u8::MAX, PacketType::Other(u8::MAX)),
+    ] {
+        assert_eq!(PacketType::of(number), kind, "{number}");
+    }
+}
+
+/// Verifies: REQ-SYSCALL-126. Technique: partition, boundary. Oracle:
+/// packet(7): `struct sockaddr_ll` holds the family, the protocol, the
+/// card's index and the hardware type before `sll_pkttype`, its eleventh
+/// byte.
+#[test]
+fn a_packet_address_says_its_type_and_any_other_or_a_short_one_says_none() {
+    let family = u16::try_from(libc::AF_PACKET)
+        .expect("a family")
+        .to_ne_bytes();
+    let link = |kind: u8| {
+        [
+            &family[..],
+            &0x0003_u16.to_be_bytes(),
+            &7_u32.to_ne_bytes(),
+            &1_u16.to_ne_bytes(),
+            &[kind, 6],
+            &[2, 0, 0, 0, 0, 1, 0, 0],
+        ]
+        .concat()
+    };
+    let outgoing = SocketAddrAny::read(&link(4)).expect("an address");
+    assert_eq!(outgoing.packet_type(), Some(PacketType::Outgoing));
+    let heard = SocketAddrAny::read(&link(1)).expect("an address");
+    assert_eq!(heard.packet_type(), Some(PacketType::Broadcast));
+    // Cut before its type: none.
+    let short = SocketAddrAny::read(&link(4)[..10]).expect("an address");
+    assert_eq!(short.packet_type(), None);
+    // An address of another family: none, whatever its eleventh byte.
+    let mut other = link(4);
+    other[..2].copy_from_slice(
+        &u16::try_from(libc::AF_INET)
+            .expect("a family")
+            .to_ne_bytes(),
+    );
+    let other = SocketAddrAny::read(&other).expect("an address");
+    assert_eq!(other.packet_type(), None);
 }

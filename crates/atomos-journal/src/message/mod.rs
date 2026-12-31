@@ -27,6 +27,8 @@
 
 use std::fmt::Write as _;
 
+use crate::entry::FieldName;
+
 pub mod access;
 pub mod archive_manager;
 pub mod build;
@@ -87,6 +89,15 @@ pub mod text_editor;
 pub mod time;
 pub mod update;
 pub mod weather;
+
+/// The field naming a device on a network a machine is on by its IP
+/// address: the neighbour that proves a leak of the network's isolation,
+/// a router or DHCP server that is not the machine, or the partner a
+/// client chose. One name for every program that says one.
+pub const PEER_ADDRESS: FieldName = FieldName::new("ATOMOS_PEER_ADDRESS");
+
+/// The field naming such a device by its hardware address.
+pub const PEER_HARDWARE_ADDRESS: FieldName = FieldName::new("ATOMOS_PEER_HARDWARE_ADDRESS");
 
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

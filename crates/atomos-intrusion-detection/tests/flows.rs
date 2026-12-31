@@ -96,6 +96,7 @@ fn packet(step: Step) -> Packet<'static> {
         })
     };
     Packet {
+        source: [0; 6],
         tags: Tags::NONE,
         ethertype: 0x0800,
         ip: Some(Ip {

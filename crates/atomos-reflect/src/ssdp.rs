@@ -514,10 +514,14 @@ struct Device {
 /// sender is the host its `LOCATION` names, and a byebye only from the
 /// sender whose announcement was passed (decision 0284). A sender's address
 /// on a link can be forged: the isolation of the port it is on prevents
-/// that, not the reflector. Within a network that keeps its clients apart,
-/// a search is not multicast back into it, where every other client would
-/// hear what was searched for: it is asked of each host its pair reaches by
-/// unicast, and their answers go to the asker alone.
+/// that, not the reflector, so REQ-NET-270 holds where that port keeps a
+/// device from sending as another -- an atomos switch's isolated port, or
+/// behind a foreign switch that switch's own guards (the protection
+/// matrix's C11, `control-plane-at-the-switch`). Within a network that
+/// keeps its clients apart, a search is not multicast back into it, where
+/// every other client would hear what was searched for: it is asked of each
+/// host its pair reaches by unicast, and their answers go to the asker
+/// alone.
 #[derive(Debug)]
 pub struct Reflector {
     table: Table,

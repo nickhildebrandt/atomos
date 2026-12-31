@@ -212,12 +212,12 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ replaced      /etc/motd by ./motd              `replaces_atomos` says so at line 24, and atomos  │
 │                                                would write it otherwise                          │
 ├─ Protection ─────────────────────────────────────────────────────────────────────────────────────┤
-│ Admission            22 not built (M5.72)                                                        │
+│ Admission            20 not built (M5.72), 2 gaps (control-plane-at-the-switch)                  │
 │ Isolation            6 at run time (M5.74), 2 not built (M5.71)                                  │
-│ Firewall             21 held, 4 not built (M5.71)                                                │
+│ Firewall             21 held, 2 not built (M5.71), 2 gaps (control-plane-at-the-switch)          │
 │ Threat lists         6 held, 6 by design or another machine's                                    │
 │ Ingress program      20 held, 2 not built (M5.71), 1 by design or another machine's              │
-│ Intrusion detection  18 not built (M5.58), 2 by design or another machine's                      │
+│ Intrusion detection  20 not built (M5.285, M5.58), 2 by design or another machine's              │
 │ Decoys               5 not built (M5.128)                                                        │
 │ Rate limits          21 held, 2 not built (M5.71), 2 by design or another machine's              │
 │ Destination host     14 by design or another machine's                                           │
@@ -232,6 +232,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 note[no-vault-to-check-against]: the secrets' names would be checked against a vault without a passphrase; examples/office/atomos.project.yaml lists no administrator yet: `atomos admin init examples/office/atomos.project.yaml <your name> --mail <address>` admits you as its first and makes the vault
 warning[clients-isolated-on-a-wire]: the clients of "private", "admin" are kept apart where what one sends another passes this machine, and on a wire it passes only where the switch keeps its ports apart -- protected ports, an isolated private VLAN: on any other switch they reach each other directly. Isolation there depends on the switch, and atomos enforces it once an administrator states, signed, that the switch keeps its ports apart, a statement a leak found at run time revokes (M5.74)
+warning[control-plane-at-the-switch]: "private", "admin" are served through one socket each, and the switch or access point beyond each holds the link's control plane: enable DHCP snooping with dynamic ARP inspection, RA guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its ports, this machine's port the one trusted. atomos serves IPv4 alone, so the IPv6 router and the DHCPv6 server of each are vacant, and a device that advertises itself as either becomes the router and resolver of every client keeping IPv6 on -- which DHCP snooping alone does not stop. Once its intrusion detection runs (M5.269), this machine says a rogue router advertisement or DHCPv4 server its port hears; a unicast advertisement and a DHCPv6 answer never reach it, and an advertisement whose every lifetime is nought it does not say, though a host still takes its hop limit, link MTU and the flags that send it to a DHCPv6 server; it opens the protection matrix's cells C11 admin / ADM, C11 admin / NFT, C11 private / ADM, C11 private / NFT (`atomos protection show`)
 warning[data-without-backup] acknowledged: the office has no machine that holds backups yet; /srv is mirrored on two disks
 warning[unlock-key-without-escrow] acknowledged: remove when copying: `atomos init` makes your project's recovery key
 warning[instance-root-not-made]: every machine of the project is to trust the internal CA's root, as the clock of gw01 is served with a certificate of the internal CA, and every machine of the project may ask it -- and the root is not made: this image trusts it not, until a build of a machine of the project makes it in the project's vault and the image is built again

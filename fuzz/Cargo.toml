@@ -514,8 +514,9 @@ atomos-db = { path = "../crates/atomos-db" }
 atomos-portal = { path = "../crates/atomos-portal" }
 # A packet on the wire, read once (decision 0440): ARP's packets
 # (`read_arp_packet`), a TCP segment in its IPv4 packet (`read_tcp_segment`),
-# the Ethernet frame PPPoE travels in (`read_pppoe_frame`) and a capture in
-# pcap's format, each frame walked (`read_capture`).
+# the Ethernet frame PPPoE travels in (`read_pppoe_frame`), a capture in
+# pcap's format, each frame walked (`read_capture`), and an IPv6 router
+# advertisement with its options (`read_router_advertisement`).
 atomos-packet = { path = "../crates/atomos-packet" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
 atomos-qemu = { path = "../crates/atomos-qemu" }
@@ -2363,6 +2364,10 @@ path = "targets/read_dhcp4_dnr.rs"
 [[bin]]
 name = "read_arp_packet"
 path = "targets/read_arp_packet.rs"
+
+[[bin]]
+name = "read_router_advertisement"
+path = "targets/read_router_advertisement.rs"
 
 [[bin]]
 name = "read_domain_search"

@@ -28,6 +28,11 @@
 //!   the IEEE 802.1Q tag the card or the kernel took off it among it, which
 //!   [`super::datagrams::Datagram::tag`] gives back, so that a frame read
 //!   from a card that strips tags says the virtual network it came on.
+//! - **The way a frame came** ([`PacketType`], `sll_pkttype` of the
+//!   sender's address a receive writes): to this machine, to a broadcast
+//!   or multicast group, to another machine, or sent by this machine
+//!   itself -- which a reader of a copy tells its own frames from a
+//!   neighbour's by.
 
 use std::os::fd::AsFd;
 
@@ -200,6 +205,45 @@ pub(crate) fn auxiliary_tag(data: &[u8]) -> Option<Tag> {
 /// The bytes of `struct tpacket_auxdata`, which a control message of
 /// `PACKET_AUXDATA` carries.
 pub(crate) const AUXILIARY: usize = 20;
+
+/// How a frame a packet socket received came by its card
+/// (`sll_pkttype` of the sender's `struct sockaddr_ll`, packet(7)), as
+/// the kernel decides it -- never what the frame says of itself: a frame
+/// this machine sent is [`PacketType::Outgoing`] whatever addresses it
+/// carries, which is what tells a machine's own frames from a neighbour's
+/// that forges its addresses ([`super::SocketAddrAny::packet_type`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PacketType {
+    /// To this machine's own hardware address (`PACKET_HOST`).
+    Host,
+    /// To the broadcast address (`PACKET_BROADCAST`).
+    Broadcast,
+    /// To a multicast address (`PACKET_MULTICAST`).
+    Multicast,
+    /// To another machine's address, seen by a card that hears it
+    /// (`PACKET_OTHERHOST`).
+    OtherHost,
+    /// Sent by this machine (`PACKET_OUTGOING`).
+    Outgoing,
+    /// Another the kernel names by its number (`PACKET_LOOPBACK`,
+    /// `PACKET_USER`, `PACKET_KERNEL`, or one a later kernel adds).
+    Other(u8),
+}
+
+impl PacketType {
+    /// The type the kernel numbers `number`.
+    #[must_use]
+    pub const fn of(number: u8) -> Self {
+        match number {
+            libc::PACKET_HOST => Self::Host,
+            libc::PACKET_BROADCAST => Self::Broadcast,
+            libc::PACKET_MULTICAST => Self::Multicast,
+            libc::PACKET_OTHERHOST => Self::OtherHost,
+            libc::PACKET_OUTGOING => Self::Outgoing,
+            other => Self::Other(other),
+        }
+    }
+}
 
 #[cfg(test)]
 mod tests;

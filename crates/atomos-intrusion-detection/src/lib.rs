@@ -22,6 +22,10 @@
 //!   the table held to its memory bound and every flow it gives up
 //!   counted.
 //! - [`network`]: the networks watched, each with its own `HOME_NET`.
+//! - [`servers`]: the servers of each network's link that are not this
+//!   machine -- a `DHCPv4` server, an IPv6 router -- as the findings
+//!   `rogue-dhcp-server` and `rogue-ipv6-router`, cleared by their own
+//!   lifetimes ([`decode::link`] reads them off a frame).
 //! - [`engine`]: the path whole: a frame decoded, joined and followed.
 //!
 //! A household's frame of UDP followed into its flow:
@@ -74,6 +78,7 @@ pub mod event;
 pub mod flow;
 pub mod network;
 pub mod policy;
+pub mod servers;
 
 /// A moment of the engine's clock: nanoseconds of the machine's monotonic
 /// clock, read once for each batch of frames. Every timeout of the packet

@@ -441,6 +441,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`intrusion-detection-unread`](#intrusion-detection-unread) | `atomos-intrusion-detection` | The reconciler reads no more of what the intrusion detection engine answers |
 | [`intrusion-detection-counts-untaken`](#intrusion-detection-counts-untaken) | `atomos-intrusion-detection` | The intrusion detection engine could not take the kernel's counts |
 | [`intrusion-detection-socket-unread`](#intrusion-detection-socket-unread) | `atomos-intrusion-detection` | The intrusion detection engine could not read a capture socket |
+| [`rogue-ipv6-router`](#rogue-ipv6-router) | `atomos-intrusion-detection` | A device advertises itself as an IPv6 router on a network this machine serves |
+| [`rogue-ipv6-router-cleared`](#rogue-ipv6-router-cleared) | `atomos-intrusion-detection` | No device advertises itself as an IPv6 router on a network this machine serves |
+| [`rogue-dhcp-server`](#rogue-dhcp-server) | `atomos-intrusion-detection` | A DHCP server that is not this machine serves a network this machine serves |
+| [`rogue-dhcp-server-cleared`](#rogue-dhcp-server-cleared) | `atomos-intrusion-detection` | No DHCP server but this machine is seen on a network this machine serves |
 | [`keyring-stopped`](#keyring-stopped) | `atomos-keyring` | The keyring stopped, and gives no secret |
 | [`keyring-vault-not-opened`](#keyring-vault-not-opened) | `atomos-keyring` | The vault did not open, and the machine runs without its secrets |
 | [`keyring-early-key-not-opened`](#keyring-early-key-not-opened) | `atomos-keyring` | The early key did not open, and the pool's first datasets stay shut |
@@ -6277,6 +6281,54 @@ The engine reads every network's frames from its capture socket in turn. One cou
 ### What to do
 
 Where the network's card went down, nothing: its frames are read again once it is up. Otherwise read the network's entries of the same moment.
+
+## rogue-ipv6-router
+
+**A device advertises itself as an IPv6 router on a network this machine serves.** · Said by `atomos-intrusion-detection` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2473d4a1dd44400b9458027f92981d0b`
+
+### What it says
+
+atomos serves every network IPv4 alone, so the IPv6 router of a network it serves is vacant: a device that sends router advertisements there becomes the router, and with RDNSS or a DHCPv6 server the resolver, of every client that keeps IPv6 on -- Windows, macOS, phones, printers --, past this machine's firewall and resolver. The intrusion detection engine read such an advertisement, sent on the link from a link-local address as a host takes one, from a device that is not this machine by the way the frame came, never by an address. ATOMOS_NETWORK names the network, ATOMOS_SOCKET the router's socket it was seen on, ATOMOS_PEER_ADDRESS and ATOMOS_PEER_HARDWARE_ADDRESS the device. It is said for each new device, and the finding lasts until the longest lifetime the devices' advertisements gave runs out. Past sixteen devices on one network it says that the finding is crowded, once each time it fills, and counts the rest. It is said only on a network this machine serves, never on one it joins, as an uplink. An advertisement sent to one client alone never reaches this machine's port, so its silence proves nothing; nor is one whose every lifetime is nought said, though a host still takes its hop limit, link MTU and its flags that send it to ask DHCPv6.
+
+### What to do
+
+Find the device by its hardware address on the switch or access point behind the named socket, and switch on RA guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its ports, the router's port alone trusted -- as the build's finding control-plane-at-the-switch recommends. atomos blocks nothing: it cannot hold a foreign switch's ports.
+
+## rogue-ipv6-router-cleared
+
+**No device advertises itself as an IPv6 router on a network this machine serves.** · Said by `atomos-intrusion-detection` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98c7050b883a48d68dbcb3f69bab7670`
+
+### What it says
+
+The router advertisements said earlier for the network ATOMOS_NETWORK names have run out: the longest lifetime any of them gave its clients has passed without a new one. It says that no advertisement reached this machine's port since, not that the switch stops them; where more devices than the sixteen said were counted, it says so, and those may advertise still.
+
+### What to do
+
+Nothing, where RA guard was switched on at the switch. Where nothing was changed, the device stopped of itself, and is said again when it advertises once more.
+
+## rogue-dhcp-server
+
+**A DHCP server that is not this machine serves a network this machine serves.** · Said by `atomos-intrusion-detection` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7ea97724c1fe4d71b39af92a2fdb7802`
+
+### What it says
+
+A client of a network this machine serves takes its address, router and resolver from whichever DHCP server answers first. The intrusion detection engine read a DHCP server's message from a device that is not this machine, by the way the frame came, never by an address; or a client's broadcast request that chose a server whose identifier is none of this machine's -- a server that answers by unicast alone, found without asking. ATOMOS_NETWORK names the network, ATOMOS_SOCKET the router's socket it was seen on, ATOMOS_PEER_ADDRESS the server's identifier, and ATOMOS_PEER_HARDWARE_ADDRESS the device that sent it or ATOMOS_CLIENT_HARDWARE_ADDRESS the client that chose it. It is said for each new server, and again when a server a client chose is heard from its own card; past sixteen servers on one network it says that the finding is crowded, once each time it fills, and counts the rest, a server heard from its own card taking the place of one a client's choice alone found. It is said only on a network this machine serves, never on one it joins, as an uplink, and never of this machine's partner in a router pair, whose card the call names. The finding lasts until the longest lease the servers gave runs out -- for as long as the engine runs where no message of a server that reached this machine named a lease.
+
+### What to do
+
+Find the device on the switch or access point behind the named socket, and switch on DHCP snooping with ARP inspection on its ports, the router's port alone trusted -- as the build's finding control-plane-at-the-switch recommends; a second DHCP server on purpose belongs on a network of its own. atomos blocks nothing: it cannot hold a foreign switch's ports.
+
+## rogue-dhcp-server-cleared
+
+**No DHCP server but this machine is seen on a network this machine serves.** · Said by `atomos-intrusion-detection` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=756183730b62425a82fad511ca7e3e3d`
+
+### What it says
+
+The DHCP servers said earlier for the network ATOMOS_NETWORK names have run out: the longest lease any of them gave has passed without a new message. It says that none reached this machine's port since, not that the switch stops them; where more servers than the sixteen said were counted, it says so, and those may serve still. It also ends where the one server a client's choice alone had found is this machine's partner's, once the partner's own frames say its address.
+
+### What to do
+
+Nothing, where DHCP snooping was switched on at the switch. Where nothing was changed, the server stopped of itself, and is said again when it answers once more.
 
 ## keyring-stopped
 

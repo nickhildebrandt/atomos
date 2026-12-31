@@ -122,6 +122,58 @@ fn clients_isolated_on_a_wire(config: &Config) -> Option<Warning> {
     ))
 }
 
+/// The networks this machine serves on a wire (Q-446, D-20261229-2137-4),
+/// said once for the machine (Q-338, Q-617): each is served through one
+/// socket -- a card, a bond, a VLAN on one -- beyond which a switch or an
+/// access point atomos does not run carries the link, so that only that
+/// switch's ports can drop a rogue DHCP server's answer, a router
+/// advertisement or a forged ARP reply. atomos serves IPv4 alone (Q-570),
+/// so the IPv6 router and the `DHCPv6` server of every such network are
+/// vacant roles a device takes by announcing itself; what the router's
+/// intrusion detection sees of it is said at run time once the engine runs
+/// on the image (`rogue-ipv6-router`, `rogue-dhcp-server`, roadmap M5.285
+/// and M5.269), what never reaches its port -- a unicast advertisement, a
+/// `DHCPv6` answer -- only the switch's guards stop. An operational
+/// finding, about the wiring the configuration cannot describe, never
+/// acknowledged.
+fn control_plane_at_the_switch(config: &Config) -> Option<Warning> {
+    let wires: Vec<String> = config
+        .networks
+        .iter()
+        .filter(|network| {
+            network.role.value == crate::schema::networks::Role::Provider
+                && !config.is_tunnel(network)
+        })
+        .map(|network| format!("{:?}", network.name.value))
+        .collect();
+    if wires.is_empty() {
+        return None;
+    }
+    let (are, each, it) = if wires.len() == 1 {
+        ("is", "", "it")
+    } else {
+        ("are", " each", "each")
+    };
+    Some(Warning::new(
+        &warnings::CONTROL_PLANE_AT_THE_SWITCH,
+        format!(
+            "{} {are} served through one socket{each}, and the switch or access point beyond {it} holds \
+             the link's control plane: enable DHCP snooping with dynamic ARP inspection, \
+             RA guard (RFC 6105) and DHCPv6-Shield (RFC 7610) on its ports, this machine's \
+             port the one trusted. atomos serves IPv4 alone, so the IPv6 router and the DHCPv6 \
+             server of {it} are vacant, and a device that advertises itself as either becomes \
+             the router and resolver of every client keeping IPv6 on -- which DHCP snooping \
+             alone does not stop. Once its intrusion detection runs (M5.269), this machine \
+             says a rogue router advertisement or DHCPv4 server its port hears; a unicast \
+             advertisement and a DHCPv6 answer never reach it, and an advertisement whose every \
+             lifetime is nought it does not say, though a host still takes its hop limit, link \
+             MTU and the flags that send it to a DHCPv6 server{}",
+            wires.join(", "),
+            opens(config, &warnings::CONTROL_PLANE_AT_THE_SWITCH, None),
+        ),
+    ))
+}
+
 /// The cells of the machine's protection matrix a weakening opens, as its
 /// finding says them -- one finding for the weakening, naming every cell
 /// (Q-338) -- or nothing where it opens none.
@@ -168,6 +220,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     let mut out = Vec::new();
     out.extend(clients_not_isolated(config));
     out.extend(clients_isolated_on_a_wire(config));
+    out.extend(control_plane_at_the_switch(config));
     out.extend(pppoe_password_in_the_clear(config));
     out.extend(pools_without_integrity(config));
     out.extend(pools_with_lowered_redundancy(config));
@@ -1176,7 +1229,10 @@ mod tests {
     fn derived(config: &crate::schema::Config) -> Vec<crate::warnings::Warning> {
         let (each, said): (Vec<_>, Vec<_>) = super::derive(config)
             .into_iter()
-            .filter(|warning| warning.id() != "clients-isolated-on-a-wire")
+            .filter(|warning| {
+                !["clients-isolated-on-a-wire", "control-plane-at-the-switch"]
+                    .contains(&warning.id())
+            })
             .partition(|warning| {
                 ["instance-root-not-made", "state-in-memory"].contains(&warning.id())
             });
@@ -1377,6 +1433,101 @@ mod tests {
                 .replace("vlan: 20\n", "vlan: 20\n    isolation: none\n"),
         );
         assert_eq!(none_apart, Vec::new());
+    }
+
+    /// Verifies: REQ-NET-56. Technique: equivalence partitioning over a
+    /// machine's wiring: wires served, kept apart or not, beside a
+    /// WireGuard network of its own (said once, each wire named, the
+    /// tunnel not); one wire served (said of it alone); only a WireGuard
+    /// network served (not said); nothing served (not said). Oracle:
+    /// D-20261229-2137-4 (the coordinator's ruling, rulings-1229-2145.md
+    /// item 6) -- snooping with ARP inspection, RA guard and DHCPv6-Shield
+    /// recommended at the switch, an operational finding of no line and
+    /// no subject -- and decision 0154's gap traced to its finding: the
+    /// cells it names are the matrix's C11 admission and firewall of each
+    /// wire.
+    #[test]
+    fn the_link_s_control_plane_is_said_at_the_switch_once_for_every_network_served_on_a_wire() {
+        let blocks = format!(
+            "{GATEWAY_BLOCKS}  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    \
+             isolation: none\n  - name: vpn\n    range: 10.99.0.0/24\n    wireguard:\n      \
+             peers:\n        - name: phone\n          address: 10.99.0.2\n          key: \
+             AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+        );
+        let said_on = |blocks: &str, source: &str| -> Vec<crate::warnings::Warning> {
+            super::derive(&crate::recommended::on(blocks, source).expect("parses"))
+                .into_iter()
+                .filter(|warning| warning.id() == "control-plane-at-the-switch")
+                .collect()
+        };
+        let said = |source: &str| said_on(&blocks, source);
+        // Where this machine does not provide `lan`, the project says what
+        // the internet is to it: none, its provider somebody else's.
+        let elsewhere = blocks
+            .replace("vlan: 10\n", "vlan: 10\n    internet: none\n")
+            .replace(
+                "vlan: 20\n    isolation: none\n",
+                "vlan: 20\n    internet: none\n",
+            );
+        let served = GATEWAY.replace(
+            "  - network: wan\n",
+            "  - network: wan\n  - network: guests\n    role: provider\n  - network: vpn\n    \
+             role: provider\n",
+        );
+        let wires = said(&served);
+        assert_eq!(wires.len(), 1, "{wires:?}");
+        assert_eq!(wires[0].subject, None);
+        assert_eq!(wires[0].at, None);
+        assert_eq!(
+            wires[0].entry.kind,
+            atomos_catalogue::Kind::Operational,
+            "never held, never acknowledged"
+        );
+        let text = &wires[0].text;
+        assert!(
+            text.starts_with(
+                "\"lan\", \"guests\" are served through one socket each, and the switch"
+            ),
+            "{text}"
+        );
+        for named in [
+            "DHCP snooping with dynamic ARP inspection",
+            "RA guard (RFC 6105)",
+            "DHCPv6-Shield (RFC 7610)",
+            "a unicast advertisement and a DHCPv6 answer never reach it",
+            "an advertisement whose every lifetime is nought it does not say",
+            "it opens the protection matrix's cells C11 guests / ADM, C11 guests / NFT, C11 lan \
+             / ADM, C11 lan / NFT",
+        ] {
+            assert!(text.contains(named), "{named}: {text}");
+        }
+        assert!(!text.contains("vpn"), "{text}");
+        // One wire served: said of it alone.
+        let one = said_on(GATEWAY_BLOCKS, GATEWAY);
+        assert_eq!(one.len(), 1, "{one:?}");
+        assert!(
+            one[0].text.starts_with(
+                "\"lan\" is served through one socket, and the switch or access point beyond \
+                 it holds"
+            ),
+            "{}",
+            one[0].text
+        );
+        // A WireGuard network alone served: every packet passes the machine.
+        let tunnel_alone = GATEWAY.replace(
+            "  - network: lan\n    role: provider\n",
+            "  - network: lan\n  - network: vpn\n    role: provider\n",
+        );
+        assert_eq!(said_on(&elsewhere, &tunnel_alone), Vec::new());
+        // Nothing served: the provider's link is its provider's.
+        let joined = GATEWAY
+            .replace(
+                "  - network: lan\n    role: provider\n",
+                "  - network: lan\n",
+            )
+            .replace("vault:\n  unlock: passphrase\n", "");
+        let nothing_served = GATEWAY_BLOCKS.replace("vlan: 10\n", "vlan: 10\n    internet: none\n");
+        assert_eq!(said_on(&nothing_served, &joined), Vec::new());
     }
 
     /// Verifies: REQ-FIREWALL-5 (what the exemption from the feeds costs,

@@ -179,6 +179,23 @@ VLAN 7, or the provider's equipment ignores them.
   switch that keeps its ports apart -- a device that never spoke to an
   atomos machine left nothing to see. An observer without privilege proves a
   leak, never the isolation of a switch it does not manage.
+- The same switch holds the link's control plane: who answers DHCP, who
+  advertises a router, whose ARP replies stand. Such frames go from one of
+  its ports to another and never pass the router, so a rogue DHCP server,
+  a forged ARP reply or a device announcing itself as an IPv6 router is
+  stopped there or nowhere -- and as atomos serves IPv4 alone, the IPv6
+  router and DHCPv6 server of every network it serves are roles any device
+  can take, becoming the router and resolver of every client that keeps
+  IPv6 on. Every build of a router says once which networks it serves on a
+  wire and what to switch on there, `control-plane-at-the-switch`: DHCP
+  snooping with dynamic ARP inspection, RA guard and DHCPv6-Shield, the
+  router's port the one trusted. The router's intrusion detection, once it
+  runs on the image (roadmap M5.269), says what its port hears of such a
+  server, `rogue-ipv6-router` and
+  `rogue-dhcp-server`, with the network, the router's socket and the
+  sender's addresses, and blocks nothing; a router advertisement sent to
+  one client alone and a DHCPv6 server's answers never reach its port, and
+  only the switch's guards stop them.
 
 ## Specifications
 
@@ -190,6 +207,11 @@ VLAN 7, or the provider's equipment ignores them.
 - [RFC 3069](https://www.rfc-editor.org/rfc/rfc3069), *VLAN Aggregation
   for Efficient IP Address Allocation*, the router's proxy ARP between the
   hosts a switch keeps apart, which Linux's `proxy_arp_pvlan` implements
+- [RFC 6105](https://www.rfc-editor.org/rfc/rfc6105), *IPv6 Router
+  Advertisement Guard*, the switch's drop of router advertisements from
+  ports no router is on
+- [RFC 7610](https://www.rfc-editor.org/rfc/rfc7610), *DHCPv6-Shield*, the
+  switch's drop of DHCPv6 servers' messages from ports no server is on
 - [Ethernet Bridging](https://www.kernel.org/doc/html/latest/networking/bridge.html),
   the Linux kernel's documentation of its bridge and its VLAN filtering
 

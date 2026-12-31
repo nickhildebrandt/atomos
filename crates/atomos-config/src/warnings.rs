@@ -280,6 +280,14 @@ entries! {
     /// (M5.74) -- once per machine, naming every such network (Q-338).
     CLIENTS_ISOLATED_ON_A_WIRE = "clients-isolated-on-a-wire", Security, Operational, Configuration, None,
         "Clients kept apart on a wire depend on the switch";
+    /// A machine that serves networks through one socket each (Q-446,
+    /// D-20261229-2137-4): their link's control
+    /// plane -- who answers DHCP, who advertises a router, whose ARP
+    /// answers stand -- is the switch's or access point's beyond the
+    /// socket, which atomos does not run; once per machine, naming every
+    /// such network (Q-338, Q-617).
+    CONTROL_PLANE_AT_THE_SWITCH = "control-plane-at-the-switch", Security, Operational, Configuration, None,
+        "A served network's link is guarded by the switch";
     /// The machines of a project are to trust the internal CA's root, and
     /// there is none to give them yet (round 15): made by the build of a
     /// machine of the project.

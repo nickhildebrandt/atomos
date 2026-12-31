@@ -130,6 +130,9 @@ pub struct Observed<'a> {
     pub network: NetworkId,
     /// The packet: a frame read, or a datagram joined from its fragments.
     pub packet: &'a Packet<'a>,
+    /// Whether it is a datagram joined from its fragments, which no frame
+    /// carried whole.
+    pub joined: bool,
     /// Its flow, where it has one.
     pub flow: Option<Followed>,
 }
@@ -218,6 +221,7 @@ impl Engine {
             visit(Observed {
                 network,
                 packet: &packet,
+                joined: false,
                 flow,
             });
             return;
@@ -239,6 +243,7 @@ impl Engine {
         let (ip, transport) = decode::datagram(&joined, ip.family, &mut events);
         self.counters.count(events);
         let whole = Packet {
+            source: packet.source,
             tags: packet.tags,
             ethertype: packet.ethertype,
             ip,
@@ -250,6 +255,7 @@ impl Engine {
         visit(Observed {
             network,
             packet: &whole,
+            joined: true,
             flow,
         });
     }

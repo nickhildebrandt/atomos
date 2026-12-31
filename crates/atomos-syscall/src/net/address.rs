@@ -123,6 +123,21 @@ impl SocketAddrAny {
     fn bytes(&self) -> &[u8] {
         &self.bytes[..self.length]
     }
+
+    /// How the frame a packet socket received with this address came by
+    /// its card: `sll_pkttype`, the eleventh byte of `struct sockaddr_ll`
+    /// (after the family, the protocol, the card's index and the hardware
+    /// type). `None` for an address of another family, or one too short to
+    /// hold it.
+    #[must_use]
+    pub fn packet_type(&self) -> Option<super::packet::PacketType> {
+        if self.family() != Some(AddressFamily::PACKET) {
+            return None;
+        }
+        self.bytes()
+            .get(10)
+            .map(|&number| super::packet::PacketType::of(number))
+    }
 }
 
 impl TryFrom<SocketAddrAny> for SocketAddrV4 {

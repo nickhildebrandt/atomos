@@ -10,13 +10,18 @@
 //! The call comes from the reconciler, the one peer of the engine's
 //! connection, and is read strictly all the same: a parameter the method
 //! does not take, a network named twice or without a home prefix, a prefix
-//! that does not read, a policy of another word, or descriptors of another
-//! count than the networks refuse it. Every network the reconciler serves
+//! that does not read, a socket not named, an own address that is not
+//! IPv4's, whether this machine serves it not said, a partner's card that
+//! does not read or one on a network it does not serve, a policy of
+//! another word, or descriptors of another count than the networks refuse
+//! it. Every network the reconciler serves
 //! has prefixes of its own; one without would make `HOME_NET` empty, a
 //! rule's `$HOME_NET` match nothing and `$EXTERNAL_NET` everything.
 
 use std::collections::BTreeSet;
+use std::net::Ipv4Addr;
 
+use atomos_dhcp::message::HardwareAddress;
 use atomos_ip_address::Prefix;
 use atomos_json::{Map, Value, json};
 use atomos_varlink::message::{Call, Reply};
@@ -66,15 +71,31 @@ fn invalid(name: &str) -> Failure {
     Failure::InvalidParameter(name.to_owned())
 }
 
+/// The card `text` names, six bytes of two hexadecimal digits each apart
+/// by colons, as a card's address is written.
+fn hardware(text: &str) -> Option<[u8; 6]> {
+    let mut address = [0_u8; 6];
+    let mut parts = text.split(':');
+    for byte in &mut address {
+        let part = parts.next().filter(|part| {
+            part.len() == 2 && part.bytes().all(|digit| digit.is_ascii_hexdigit())
+        })?;
+        *byte = u8::from_str_radix(part, 16).ok()?;
+    }
+    parts.next().is_none().then_some(address)
+}
+
 /// One network of the call, read.
 fn network(value: &Value) -> Result<Network, Failure> {
     let Some(fields) = value.as_object() else {
         return Err(invalid("networks"));
     };
-    if fields
-        .keys()
-        .any(|key| !["name", "home", "overlaps"].contains(&key.as_str()))
-    {
+    if fields.keys().any(|key| {
+        ![
+            "name", "home", "socket", "own", "serves", "partners", "overlaps",
+        ]
+        .contains(&key.as_str())
+    }) {
         return Err(invalid("networks"));
     }
     let name = fields
@@ -91,7 +112,44 @@ fn network(value: &Value) -> Result<Network, Failure> {
         .iter()
         .map(|value| prefix(value).ok_or_else(|| invalid("home")))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut read = Network::new(name, home);
+    let socket = fields
+        .get("socket")
+        .and_then(Value::as_str)
+        .filter(|socket| !socket.is_empty())
+        .ok_or_else(|| invalid("socket"))?;
+    let own = fields
+        .get("own")
+        .and_then(Value::as_array)
+        .ok_or_else(|| invalid("own"))?
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .and_then(|text| text.parse::<Ipv4Addr>().ok())
+                .ok_or_else(|| invalid("own"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let serves = fields
+        .get("serves")
+        .and_then(Value::as_bool)
+        .ok_or_else(|| invalid("serves"))?;
+    let partners = fields
+        .get("partners")
+        .and_then(Value::as_array)
+        .filter(|partners| serves || partners.is_empty())
+        .ok_or_else(|| invalid("partners"))?
+        .iter()
+        .map(|value| {
+            value
+                .as_str()
+                .and_then(hardware)
+                .ok_or_else(|| invalid("partners"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut read = Network::new(name, home).on(socket, own);
+    if serves {
+        read = read.serving(partners);
+    }
     let overlaps = match fields.get("overlaps") {
         None => &Vec::new(),
         Some(overlaps) => overlaps.as_array().ok_or_else(|| invalid("overlaps"))?,
@@ -123,7 +181,9 @@ fn network(value: &Value) -> Result<Network, Failure> {
 /// method; `ExpectedMore` for a call that wants no stream of replies --
 /// without `more`, or one-way --; `InvalidParameter` for a call that
 /// asks an upgrade, a parameter not taken, a network that does not read,
-/// has no home prefix or is named twice, none or more than
+/// has no home prefix, names no socket or an own address that is not
+/// IPv4's, does not say whether this machine serves it, names a partner's
+/// card that does not read or one where it does not serve, or is named twice, none or more than
 /// [`MOST_NETWORKS`], or descriptors of another count than the networks.
 pub fn read_capture(call: &Call, handed: usize) -> Result<Networks, Failure> {
     if call.method != CAPTURE {
@@ -175,7 +235,25 @@ pub fn capture_call(networks: &[Network]) -> Call {
                 .iter()
                 .map(|prefix| Value::String(prefix.to_string()))
                 .collect();
-            json!({ "name": network.name(), "home": home, "overlaps": overlaps })
+            let own: Vec<Value> = network
+                .own()
+                .iter()
+                .map(|address| Value::String(address.to_string()))
+                .collect();
+            let partners: Vec<Value> = network
+                .partners()
+                .iter()
+                .map(|card| Value::String(HardwareAddress(*card).to_string()))
+                .collect();
+            json!({
+                "name": network.name(),
+                "home": home,
+                "socket": network.socket(),
+                "own": own,
+                "serves": network.serves(),
+                "partners": partners,
+                "overlaps": overlaps,
+            })
         })
         .collect();
     let mut parameters = Map::new();
@@ -247,11 +325,16 @@ mod tests {
     use crate::network::{Network, NetworkId};
     use crate::policy::Policy;
 
-    /// The household's network, its home one prefix.
+    /// The household's network, its home one prefix, on the router's
+    /// socket by its slot, where the router holds 192.168.1.1.
     fn household() -> Network {
         Network::new(
             "household",
             vec!["192.168.1.0/24".parse().expect("a prefix")],
+        )
+        .on(
+            "pci-0000:03:00.0",
+            vec!["192.168.1.1".parse().expect("an address")],
         )
     }
 
@@ -287,7 +370,9 @@ mod tests {
     /// empty.
     #[test]
     fn a_network_without_a_home_prefix_is_refused() {
-        let call = capture_call(&[Network::new("household", Vec::new())]);
+        let call = capture_call(&[
+            Network::new("household", Vec::new()).on("pci-0000:03:00.0", Vec::new())
+        ]);
         assert_eq!(
             read_capture(&call, 1),
             Err(Failure::InvalidParameter("home".to_owned()))
@@ -337,6 +422,91 @@ mod tests {
         assert_eq!(read.get(NetworkId(0)), Some(&household()));
     }
 
+    /// Verifies: REQ-IDS-18, REQ-IDS-41. Technique: partition. Oracle:
+    /// specification. A network names the router's socket its frames come
+    /// by and this machine's own IPv4 addresses on it, none among them,
+    /// and reads back as written; one that leaves either out is refused by
+    /// it.
+    #[test]
+    fn a_network_names_its_socket_and_this_machine_s_own_addresses() {
+        let read = read_capture(&capture_call(&[household()]), 1).expect("read");
+        let network = read.get(NetworkId(0)).expect("the network");
+        assert_eq!(network.socket(), "pci-0000:03:00.0");
+        assert_eq!(
+            network.own(),
+            ["192.168.1.1"
+                .parse::<std::net::Ipv4Addr>()
+                .expect("an address")]
+        );
+        let apart = household().on("02:00:00:00:00:01", Vec::new());
+        let read = read_capture(&capture_call(std::slice::from_ref(&apart)), 1).expect("read");
+        assert_eq!(read.get(NetworkId(0)), Some(&apart));
+        for field in ["socket", "own"] {
+            let mut call = capture_call(&[household()]);
+            call.parameters["networks"][0]
+                .as_object_mut()
+                .expect("a network")
+                .remove(field);
+            assert_eq!(read_capture(&call, 1), Err(invalid(field)), "{field}");
+        }
+    }
+
+    /// Verifies: REQ-IDS-41. Technique: partition, boundary. Oracle: the
+    /// coordinator's decision of 2026-12-30 22:51 on the review (finding
+    /// 3, (a)): a network says whether this machine serves it, and where
+    /// it does the cards of its partners, each six bytes of two
+    /// hexadecimal digits apart by colons; each reads back as written, and
+    /// a network that leaves either out, or names a card otherwise, is
+    /// refused by it.
+    #[test]
+    fn a_network_says_whether_it_is_served_and_its_partners_cards() {
+        let partner = [0x02, 0, 0, 0, 0xab, 0x02];
+        let served = household().serving(vec![partner]);
+        let read = read_capture(&capture_call(std::slice::from_ref(&served)), 1).expect("read");
+        let network = read.get(NetworkId(0)).expect("the network");
+        assert!(network.serves());
+        assert_eq!(network.partners(), [partner]);
+        assert_eq!(
+            capture_call(std::slice::from_ref(&served)).parameters["networks"][0]["partners"],
+            json!(["02:00:00:00:ab:02"])
+        );
+        let joined = read_capture(&capture_call(&[household()]), 1).expect("read");
+        assert!(!joined.get(NetworkId(0)).expect("the network").serves());
+        for field in ["serves", "partners"] {
+            let mut call = capture_call(std::slice::from_ref(&served));
+            call.parameters["networks"][0]
+                .as_object_mut()
+                .expect("a network")
+                .remove(field);
+            assert_eq!(read_capture(&call, 1), Err(invalid(field)), "{field}");
+        }
+        for card in [
+            "02:00:00:00:ab",
+            "02:00:00:00:ab:02:07",
+            "02:00:00:00:ab:0g",
+            "02:00:00:00:ab:+2",
+            "02:00:00:00:ab:002",
+            "02-00-00-00-ab-02",
+            "",
+        ] {
+            let mut call = capture_call(std::slice::from_ref(&served));
+            call.parameters["networks"][0]["partners"] = json!([card]);
+            assert_eq!(read_capture(&call, 1), Err(invalid("partners")), "{card}");
+        }
+        let mut call = capture_call(std::slice::from_ref(&served));
+        call.parameters["networks"][0]["partners"] = json!([7]);
+        assert_eq!(read_capture(&call, 1), Err(invalid("partners")));
+        let mut call = capture_call(std::slice::from_ref(&served));
+        call.parameters["networks"][0]["partners"] = json!(["02:00:00:00:AB:02"]);
+        assert_eq!(
+            read_capture(&call, 1)
+                .expect("read")
+                .get(NetworkId(0))
+                .map(Network::partners),
+            Some(&[partner][..])
+        );
+    }
+
     /// Verifies: REQ-IDS-18. Technique: partition. Oracle: specification.
     /// Each part of a call that does not read refuses it, by the method or
     /// by the parameter it is in.
@@ -376,6 +546,21 @@ mod tests {
             (changed("name", json!("")), invalid("name")),
             (changed("home", json!(["192.168.1.0/33"])), invalid("home")),
             (changed("overlaps", json!("none")), invalid("overlaps")),
+            (changed("socket", json!("")), invalid("socket")),
+            (changed("socket", json!(7)), invalid("socket")),
+            (changed("own", json!("192.168.1.1")), invalid("own")),
+            (changed("own", json!(["2001:db8::1"])), invalid("own")),
+            (changed("own", json!([1])), invalid("own")),
+            (changed("serves", json!("yes")), invalid("serves")),
+            (
+                changed("partners", json!("02:00:00:00:00:02")),
+                invalid("partners"),
+            ),
+            // A partner of a network this machine joins.
+            (
+                changed("partners", json!(["02:00:00:00:00:02"])),
+                invalid("partners"),
+            ),
             (
                 changed(
                     "overlaps",

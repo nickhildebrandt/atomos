@@ -420,6 +420,20 @@ that the switch keeps its ports apart, watched by this finding and revoked
 by a leak it finds (roadmap M5.74), built with the acknowledgement of
 findings at run time.
 
+The same wiring leaves the link's control plane to the switch: a DHCP
+server's answer, a router advertisement and an ARP reply go from one of
+its ports to another past the provider, and only its ports can drop a
+rogue one. A provider says so once for the machine at every build,
+naming each network it serves on a wire and what to switch on there --
+DHCP snooping with dynamic ARP inspection, RA guard (RFC 6105) and
+DHCPv6-Shield (RFC 7610) -- as
+[`control-plane-at-the-switch`](../warnings/control-plane-at-the-switch.md),
+an operational finding (REQ-NET-56; roadmap M5.285). IPv4 being all atomos
+serves (Q-570), the IPv6 router and DHCPv6 server of each such network
+are roles any device can take; the provider's intrusion detection, once
+it runs on the image (roadmap M5.269), says a router advertisement or a DHCPv4 server its port hears that is
+not its own, and blocks nothing.
+
 ## A way out numbered into what a tunnel carries
 
 A tunnel's prefixes are asked before every route a lease brings, and the

@@ -28,6 +28,7 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::node::{ISOLATION_LEAK, ISOLATION_LEAK_CLEARED};
+use atomos_journal::message::{PEER_ADDRESS, PEER_HARDWARE_ADDRESS};
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_syscall_process::Errno;
 
@@ -43,12 +44,6 @@ pub const SPACING: Duration = Duration::from_secs(1);
 
 /// The field naming the network a finding is of.
 pub const NETWORK: FieldName = FieldName::new("ATOMOS_NETWORK");
-
-/// The field naming the neighbour that proves a leak, by its IP address.
-pub const PEER_ADDRESS: FieldName = FieldName::new("ATOMOS_PEER_ADDRESS");
-
-/// The field naming its hardware address.
-pub const PEER_HARDWARE_ADDRESS: FieldName = FieldName::new("ATOMOS_PEER_HARDWARE_ADDRESS");
 
 /// The field naming the hardware addresses the provider answers with,
 /// space apart.

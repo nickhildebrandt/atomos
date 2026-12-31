@@ -37,6 +37,10 @@ atomos-budget = { workspace = true }
 # The engine's confinement before its first frame: limits, no new
 # privileges, Landlock and its seccomp allow-list (decision 0139).
 atomos-confinement = { workspace = true }
+# A DHCPv4 message a served network carries, read by DHCP's one codec
+# (decision 0137) to tell a server of the link that is not this machine
+# (roadmap M5.285).
+atomos-dhcp = { workspace = true }
 # An error said with every cause under it (section 5d rule 39).
 atomos-error = { workspace = true }
 # A network's prefixes, in the one vocabulary of an address's prefix

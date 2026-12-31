@@ -43,6 +43,7 @@ fn ip(protocol: u8, source: &str, destination: &str) -> Ip<'static> {
 /// A TCP segment from `source`:`from` to `destination`:`to` with `flags`.
 fn tcp(source: &str, from: u16, destination: &str, to: u16, flags: u16) -> Packet<'static> {
     Packet {
+        source: [0; 6],
         tags: Tags::NONE,
         ethertype: 0x0800,
         ip: Some(ip(6, source, destination)),
@@ -64,6 +65,7 @@ fn tcp(source: &str, from: u16, destination: &str, to: u16, flags: u16) -> Packe
 /// A UDP datagram from `source`:`from` to `destination`:`to`.
 fn udp(source: &str, from: u16, destination: &str, to: u16) -> Packet<'static> {
     Packet {
+        source: [0; 6],
         transport: Transport::Udp(Udp {
             source_port: from,
             destination_port: to,
@@ -77,6 +79,7 @@ fn udp(source: &str, from: u16, destination: &str, to: u16) -> Packet<'static> {
 /// A packet of the protocol `protocol` and no ports.
 fn portless(protocol: u8, source: &str, destination: &str) -> Packet<'static> {
     Packet {
+        source: [0; 6],
         transport: Transport::Other(&[]),
         ip: Some(ip(protocol, source, destination)),
         ..tcp(source, 0, destination, 0, 0)
