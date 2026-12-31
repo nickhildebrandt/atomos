@@ -253,7 +253,9 @@ impl Client {
     ///
     /// # Errors
     ///
-    /// [`InvalidId`] for a client gone.
+    /// [`InvalidId`] for a client gone, and for one whose objects the
+    /// server made hold every id the display keeps for a client, which it
+    /// ends with `wl_display.no_memory`.
     pub fn create_resource<
         I: Served<U, D> + 'static,
         U: Send + Sync + 'static,

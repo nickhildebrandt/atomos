@@ -566,7 +566,8 @@ fn served(
     ready: &mpsc::Sender<Result<Sender<Asked>, String>>,
     said: &Arc<Mutex<Vec<String>>>,
 ) -> Result<(), Failed> {
-    let display = Display::<Compositor>::new().map_err(failed("its display"))?;
+    let display =
+        Display::<Compositor>::new(atomos_wayland::quota::IDS).map_err(failed("its display"))?;
     let compositor = compositor(&display.handle(), role)?;
     let mut event_loop = EventLoop::<Served>::new().map_err(failed("its loop"))?;
     let handle = event_loop.handle();
@@ -1267,7 +1268,7 @@ mod tests {
     /// no copy standing in for a program gone.
     #[test]
     fn the_clipboard_s_history_is_answered_as_the_world_has_none() {
-        let display = Display::<Compositor>::new().expect("a display");
+        let display = Display::<Compositor>::new(atomos_wayland::quota::IDS).expect("a display");
         let compositor = compositor(&display.handle(), ShellRole::Panel).expect("a compositor");
         let (stream, _other) = UnixStream::pair().expect("a pair");
         let client = display
@@ -1338,7 +1339,7 @@ mod tests {
     /// socket says it.
     #[test]
     fn a_connection_not_accepted_is_said() {
-        let display = Display::new().expect("a display");
+        let display = Display::new(atomos_wayland::quota::IDS).expect("a display");
         let compositor = compositor(&display.handle(), ShellRole::Panel).expect("a compositor");
         let mut served = Served {
             display,

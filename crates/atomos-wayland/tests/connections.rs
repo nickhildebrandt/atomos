@@ -86,7 +86,7 @@ fn a_process_at_its_bound_is_refused_while_another_process_is_served() {
     );
     // Its connections wait in the socket's queue: each is taken at once.
     listener.set_nonblocking(true).expect("not waiting");
-    let display = Display::<()>::new().expect("a display");
+    let display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut clients = Clients::new().expect("the clients");
     let mut handle = display.handle();
     let mut refused = Vec::new();
@@ -148,7 +148,7 @@ fn room_for(wanted: u64) {
 #[test]
 fn the_apps_stop_short_of_the_roles_reserve_and_a_role_is_served_up_to_the_total() {
     room_for(3 * u64::try_from(quota::CONNECTIONS).expect("a count"));
-    let display = Display::<()>::new().expect("a display");
+    let display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut clients = Clients::new().expect("the clients");
     let mut handle = display.handle();
     let mut kept = Vec::new();
@@ -228,7 +228,7 @@ fn the_apps_stop_short_of_the_roles_reserve_and_a_role_is_served_up_to_the_total
 /// Verifies: R22.33. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_connection_that_cannot_be_served_is_said_and_takes_no_place() {
-    let display = Display::<()>::new().expect("a display");
+    let display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut clients = Clients::new().expect("the clients");
     let mut handle = display.handle();
     // Streams the display cannot watch: regular files, which epoll refuses,
@@ -261,7 +261,7 @@ fn a_connection_that_cannot_be_served_is_said_and_takes_no_place() {
 /// later, and the ending said once, as a backlog.
 #[test]
 fn a_client_that_reads_nothing_is_ended_past_its_outgoing_bound_and_said_so() {
-    let mut display = Display::<()>::new().expect("a display");
+    let mut display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut handle = display.handle();
     let mut clients = Clients::new().expect("the clients");
     let (near, far) = UnixStream::pair().expect("a socket pair");

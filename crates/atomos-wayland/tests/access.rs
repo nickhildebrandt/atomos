@@ -268,7 +268,7 @@ fn a_client_s_access_and_role_are_read_from_how_it_was_inserted() {
 
 #[test]
 fn a_client_s_access_keeps_the_protocol_error_it_was_ended_with() {
-    let mut display = Display::<()>::new().expect("a display");
+    let mut display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
     let mut handle = display.handle();
     let (_ours, theirs) = UnixStream::pair().expect("a pair");
     let access = Arc::new(ClientAccess::public());
