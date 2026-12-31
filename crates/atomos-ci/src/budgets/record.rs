@@ -1647,4 +1647,76 @@ mod tests {
             "{untold:?}"
         );
     }
+
+    /// Verifies: REQ-CI-6141. Technique: specification walk of the job's
+    /// definition -- its command, its row of the table, its place and
+    /// schedule -- and partition of what its check finds (the last run, two
+    /// reds, a checkout of no table). Oracle: specification -- the release
+    /// VM's daily job, installed by no gate machine, saying the last run
+    /// or failing with each red said.
+    #[test]
+    fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red() {
+        use atomos_output::Output;
+
+        use crate::schedule::{
+            BUDGETS_JUDGED, Command, Failed, Misused, Place, Schedule, budgets_judged, installed,
+            read, run, table,
+        };
+        use crate::snapshot::adopted::Given;
+        let job = &BUDGETS_JUDGED;
+        assert_eq!(job.command(), "cargo xtask schedule run budgets-judged");
+        assert_eq!(
+            read(&["run".to_owned(), job.name.to_owned()]),
+            Ok(Command::Run(job, Given::Recorded))
+        );
+        assert_eq!(
+            read(&["check".to_owned(), job.name.to_owned()]),
+            Err(Misused::NoSnapshot(job.name.to_owned()))
+        );
+        assert!(table().contains(&format!(
+            "| {} | `{}`: finds every absolute budget",
+            job.title,
+            job.command()
+        )));
+        assert_eq!(
+            (job.place, job.schedule),
+            (Place::ReleaseVm, Schedule::Every { hours: 24 })
+        );
+        assert!(
+            installed(Path::new("/l"), Path::new("/u"))
+                .iter()
+                .all(|(path, _)| !path.to_string_lossy().contains(job.name))
+        );
+        let output = Output::new(false);
+        let last = Last {
+            ended: 1,
+            age: std::time::Duration::from_hours(1),
+            tree: "t".to_owned(),
+            judged: 4,
+            waiting: Vec::new(),
+        };
+        assert!(budgets_judged(Ok(last), &output).is_ok());
+        let reds = vec![
+            Unfound::Unplaced("no place".to_owned()),
+            Unfound::Unlisted("no table".to_owned()),
+        ];
+        let failed = budgets_judged(Err(reds), &output).expect_err("two reds");
+        assert_eq!(
+            atomos_error::said(&failed),
+            "2 finding(s) of the absolute budgets' record, each said above: every absolute \
+             budget is judged on the release machine by stage 3's budgets step, at least once a \
+             day (roadmap M0.503)"
+        );
+        // Run here, in the crate's directory, which holds no table.
+        let here = run(
+            job,
+            &Given::Recorded,
+            &crate::snapshot::Places::default(),
+            &output,
+        );
+        assert!(
+            matches!(here, Err(Failed::Unjudged { count: 1 })),
+            "{here:?}"
+        );
+    }
 }
