@@ -1020,7 +1020,7 @@ fn kernel_with_its_security_modules() -> String {
 /// appends after the architecture's flags, and the release's moment and
 /// builder as Kbuild writes them into the kernel's version (archreview-r30
 /// item 2). Technique: example. Oracle: Kbuild's `KCFLAGS`
-/// (`Makefile:1234@v7.3.10`) and its reproducible build's variables
+/// (`Makefile:1237@v7.3.11`) and its reproducible build's variables
 /// (`Documentation/kbuild/reproducible-builds.rst`).
 #[test]
 fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
@@ -1054,8 +1054,8 @@ fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
 /// kernelline: "Debian's config imported once as data and cut by
 /// fragments"; archreview-r30 item 2); its environment, no compile line,
 /// is the test above's. Technique: example. Oracle: Kconfig's `.config`
-/// syntax (`scripts/kconfig/confdata.c:336-352` and `:538@v7.3.10`) and
-/// Kbuild's `MODLIB` (`Makefile:1331`).
+/// syntax (`scripts/kconfig/confdata.c:336-352` and `:538@v7.3.11`) and
+/// Kbuild's `MODLIB` (`Makefile:1334@v7.3.11`).
 #[test]
 fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     let text = kernel_with_its_security_modules();
@@ -1154,7 +1154,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
 /// ruling on it: the release's ephemeral module certificate in
 /// `SYSTEM_TRUSTED_KEYS`, only `MODULE_SIG_KEY` empty). Technique:
 /// example, the line's own kernel recipe. Oracle:
-/// `Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`: "Set the
+/// `Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.11`: "Set the
 /// `CONFIG_SYSTEM_TRUSTED_KEYS` symbol to include the signing key's
 /// certificate, set `CONFIG_MODULE_SIG_KEY` to an empty string, and
 /// disable `CONFIG_MODULE_SIG_ALL`".
@@ -1189,15 +1189,14 @@ fn a_kernel_trusts_the_module_certificate_its_key_was_given() {
 }
 
 /// Requirement: the modules only the tests load are built in the one tree
-/// and moved apart after the install, and the tree's indexes are made
-/// again without them, so that what an image lays names no module it does
-/// not hold (the review of kernelline, finding 2, and the coordinator's
-/// ruling on it; roadmap M24.16); a kernel without such modules has no
-/// such steps (the example kernel of the test above). Technique: example,
-/// the line's own kernel recipe. Oracle: `scripts/depmod.sh@v7.3.10`, the
-/// `depmod` line `modules_install` itself runs (`-ae -F System.map -b
-/// <INSTALL_MOD_PATH> <release>`), and depmod(8): `-b` names the root the
-/// tree is below.
+/// and moved apart after the install, and the tree's indexes made again
+/// without them, so that what an image lays names no module it does not hold
+/// (the review of kernelline, finding 2, and the coordinator's ruling on it;
+/// roadmap M24.16); a kernel without such modules has no such steps (the
+/// example kernel of the test above). Technique: example, the line's own
+/// kernel recipe. Oracle: `scripts/depmod.sh@v7.3.11`, the `depmod` line
+/// `modules_install` itself runs (`-ae -F System.map -b <INSTALL_MOD_PATH>
+/// <release>`), and depmod(8), whose `-b` names the tree's root.
 #[test]
 fn a_kernel_s_test_modules_are_moved_apart_and_the_indexes_made_again() {
     let linux = recipe("linux");
@@ -1207,15 +1206,16 @@ fn a_kernel_s_test_modules_are_moved_apart_and_the_indexes_made_again() {
         .iter()
         .position(|step| step.contains(" modules_install "))
         .expect("the modules' install");
-    let tree = "/destination/usr/lib/modules/7.3.10";
-    let apart = "/destination/usr/lib/kernel-test-modules/7.3.10/kernel";
+    let release = linux.version.as_str();
+    let tree = format!("/destination/usr/lib/modules/{release}");
+    let apart = format!("/destination/usr/lib/kernel-test-modules/{release}/kernel");
     assert_eq!(
         said[install + 1..install + 5],
         [
             format!("run in {tree}: mkdir -p {apart}/drivers/gpu/drm {apart}/drivers/usb"),
             format!("run in {tree}: mv kernel/drivers/gpu/drm/vkms {apart}/drivers/gpu/drm/vkms"),
             format!("run in {tree}: mv kernel/drivers/usb/gadget {apart}/drivers/usb/gadget"),
-            "run in /source: depmod -ae -F System.map -b /destination/usr 7.3.10".to_owned(),
+            format!("run in /source: depmod -ae -F System.map -b /destination/usr {release}"),
         ]
     );
     assert!(said[install + 5].starts_with("install /source/arch/x86/boot/bzImage"));
@@ -1228,7 +1228,7 @@ fn a_kernel_s_test_modules_are_moved_apart_and_the_indexes_made_again() {
         .map(|left| left.path.to_string())
         .collect();
     assert!(left_out.contains(&format!("/usr/lib/{}", atomos_recipe::plan::TEST_MODULES)));
-    assert!(left_out.contains(&"/usr/lib/modules/7.3.10/modules.order".to_owned()));
+    assert!(left_out.contains(&format!("/usr/lib/modules/{release}/modules.order")));
 }
 
 /// Requirement: meson and `CMake` build apart from their source, in
@@ -2622,11 +2622,11 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
 /// carries its source release's date). Technique: examples of the line's
 /// own recipes, each moment changed alone. Oracle: the reproducible-builds
 /// specification's variable, and the moment each recipe cites: its
-/// project's own signature where it signs, as `gpg --list-packets` read it
-/// on 2026-12-24 (OpenSSL's `.asc`, kernel.org's `.tar.sign`, zlib-rs's
-/// signed tag) and on 2026-12-26 (Mesa's `.sig`, elfutils', libdrm's,
-/// Wayland's, wayland-protocols'), on 2026-12-29 (FFmpeg's, libvorbis'
-/// and libvpx's), and its announcement where it signs
+/// project's own signature where it signs, read by `gpg --list-packets` on
+/// 2026-12-24 (OpenSSL's `.asc`, zlib-rs's signed tag), 2026-12-26 (Mesa's
+/// `.sig`, elfutils', libdrm's, Wayland's, wayland-protocols') and
+/// 2026-12-29 (FFmpeg's, libvorbis', libvpx's), by `gpgv` on 2026-12-31
+/// (Linux 7.3.11's `.tar.sign`); and its announcement where it signs
 /// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
 /// Vulkan loader's; the tag's commit as its archive carries it, ninja's,
 /// read on 2026-12-30; the annotated tag's own date, the Vulkan headers'; the
@@ -2692,7 +2692,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libvorbis".to_owned(), 1_593_844_377),
             ("libvpx".to_owned(), 1_787_323_272),
             ("libxcrypt".to_owned(), 1_762_795_951),
-            ("linux".to_owned(), 1_797_684_761),
+            ("linux".to_owned(), 1_798_019_235),
             ("lz4".to_owned(), 1_794_289_748),
             ("mesa-clc".to_owned(), 1_797_891_068),
             ("mesa".to_owned(), 1_797_891_068),
