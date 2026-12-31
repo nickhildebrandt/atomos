@@ -737,7 +737,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
     // names it.
     assert_eq!(
         atomos_update::machine::VERIFIED_ROOT,
-        atomos_init::verity::NAME
+        atomos_boot_disk::verity::NAME
     );
 }
 

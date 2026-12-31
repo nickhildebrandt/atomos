@@ -119,7 +119,7 @@ impl Opened {
         let esp = made(&at.join(ESP))?;
         // As `atomos-init` mounts the running machine's: its files root's
         // alone.
-        mounted(&laid.esp, &esp, "vfat", atomos_init::esp::RUNNING_OPTIONS)?;
+        mounted(&laid.esp, &esp, "vfat", atomos_boot_disk::esp::RUNNING_OPTIONS)?;
         Ok(Self {
             esp,
             esp_mounted: true,

@@ -10,7 +10,7 @@
 //! daemon's claim of the machine's ID (`boot:machine_id_kept`) and the
 //! hardware harness's rollback trial both hold a machine to; PID 1 makes
 //! the same choice before udev runs, from the disks' own tables
-//! (`atomos_init::esp::carried`).
+//! (`atomos_boot_disk::esp::carried`).
 //!
 //! udev's link `/dev/disk/by-partuuid/<GUID>` is no answer: where two
 //! partitions carry the GUID it names whichever udev saw last, a stick's as

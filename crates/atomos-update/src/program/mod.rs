@@ -974,7 +974,7 @@ fn trial(machine: &Machine, context: &Context) -> u8 {
 /// the boot is not counted and a check that failed started the run
 /// (`by_a_failure`), what [`stayed`] says.
 fn trial_decided(machine: &Machine, by_a_failure: bool) -> Result<Option<&'static str>, u8> {
-    use atomos_init::esp::trial::Trial;
+    use atomos_boot_disk::esp::trial::Trial;
 
     use crate::esp::Esp;
     if let Err(error) = machine.restart_cleared_of(Restart::Trial) {
@@ -1029,8 +1029,8 @@ type Decided = (
 /// said, then the reason to start the machine again ([`RESTARTED`]), none,
 /// or the status the unit fails with. Pure, so that each state's lines are
 /// tested.
-fn decided(trial: Result<atomos_init::esp::trial::Trial, String>, passed: bool) -> Decided {
-    use atomos_init::esp::trial::Trial;
+fn decided(trial: Result<atomos_boot_disk::esp::trial::Trial, String>, passed: bool) -> Decided {
+    use atomos_boot_disk::esp::trial::Trial;
     let mut lines = Vec::new();
     if let (Ok(Trial::Restarted | Trial::Exhausted), Some(late)) = (&trial, passed_late(passed)) {
         lines.push((
@@ -1172,13 +1172,13 @@ fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
 fn marked_good_judged(
     read: Result<
         (
-            atomos_init::esp::trial::Trial,
-            Option<atomos_init::slot::CountedFile>,
+            atomos_boot_disk::esp::trial::Trial,
+            Option<atomos_boot_disk::slot::CountedFile>,
         ),
         String,
     >,
 ) -> (u8, Option<(Priority, String)>) {
-    use atomos_init::esp::trial::Trial;
+    use atomos_boot_disk::esp::trial::Trial;
     let why = match read {
         Ok((Trial::Good | Trial::Uncounted, _)) => return (0, None),
         Ok((Trial::Restarted | Trial::Exhausted | Trial::Bad, _)) => return (1, None),

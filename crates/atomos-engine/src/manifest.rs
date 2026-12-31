@@ -1326,7 +1326,7 @@ pub(crate) fn needed(
         config,
         &atomos_config::requirements::Image {
             uki: uki.len() as u64,
-            fixed: atomos_image::disk::BOOT_DISK,
+            fixed: atomos_boot_disk::disk::BOOT_DISK,
         },
     )
 }
@@ -1334,12 +1334,13 @@ pub(crate) fn needed(
 /// The version the record `record` names (Q-325), as the name of its UKI
 /// carries it: what `atomos install` and `atomos test` name the system they
 /// write into slot A with. Nothing where the text is no record, or names no
-/// version ([`atomos_init::esp::is_version`]).
+/// version ([`atomos_boot_disk::esp::is_version`]).
 #[must_use]
 pub fn version(record: &str) -> Option<String> {
     let record: atomos_json::Value = atomos_json::from_str(record).ok()?;
     let version = record["version"].as_str()?;
-    atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
+    atomos_boot_disk::disk::version_of(&atomos_boot_disk::disk::version_name(version))
+        .map(str::to_owned)
 }
 
 /// What the image of the record `record` declares of whom its machine trusts
@@ -2448,7 +2449,7 @@ pub(crate) mod tests {
             &config,
             &atomos_config::requirements::Image {
                 uki: 3 << 20,
-                fixed: atomos_image::disk::BOOT_DISK,
+                fixed: atomos_boot_disk::disk::BOOT_DISK,
             },
         );
         assert_eq!(begun.requirements, needs);

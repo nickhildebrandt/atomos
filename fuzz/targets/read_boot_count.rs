@@ -12,7 +12,7 @@
 //!
 //! Checksums: none.
 
-use atomos_init::esp::boot_count::{self, MOST};
+use atomos_boot_disk::esp::boot_count::{self, MOST};
 
 /// One run: the name read, written back, started and failed.
 fn exercise(data: &[u8]) {

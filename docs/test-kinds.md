@@ -186,6 +186,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ingress | yes | yes | yes | yes |
 | atomos-ingress-definition | yes | no -- data and pure readers, each held by its unit and property tests where it is, and what the build and the units make of them by atomos-modules' and atomos-config's integration tests | yes | yes |
 | atomos-init | yes | yes | yes | yes |
+| atomos-boot-disk | yes | yes | yes | yes |
 | atomos-init-interface | yes | yes | yes | yes |
 | atomos-installer | yes | yes | yes | yes |
 | atomos-jinja | yes | yes | yes | yes |
@@ -395,7 +396,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-connection-table | yes | yes | yes | no -- it reads two files: a share, read by `atomos_hardware::memory::Share::read`, and `/etc/atomos/handshakes.nft`, the build's own, whose `limit <name> {` lines `handshakes` finds by a `strip_prefix` and a `strip_suffix` and writes under `/run` for the table in force, a file only root writes, held by its unit test that what it writes it reads back to the same, and by `atomos-modules`' property test over random ports and tables; the rest is arithmetic over the memory, held by its property test |
 | atomos-pipewire | yes | yes | yes | yes |
 | atomos-program-manifest | yes | yes | yes | no -- it reads nothing: a description is Rust the build holds, compiled into lines systemd's own reader and the verifier read |
-| atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
+| atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-boot-disk's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-boot-disk's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-cddl | yes | no -- its one surface, `generate`, is a pure function its unit tests and its example take whole; its callers, `cargo xtask build generated` and the lint stage's C-GENERATED-3, hold what it makes to the tree | yes | yes |
 | atomos-web-protocol | yes | yes | yes | yes |

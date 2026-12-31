@@ -110,7 +110,7 @@ fn two_versions(parts: &Parts, at: &Path) -> (std::path::PathBuf, String) {
     add_the_line(&mut newer_archive, &broken_line);
     let newer = every_image_s_uki(parts, &newer_archive, &broken_line, &policy);
     let newer_version = Version::new(NEWER).expect("a version");
-    let newer_path = atomos_image::disk::boot_image(NEWER);
+    let newer_path = atomos_boot_disk::disk::boot_image(NEWER);
     let [system_path, setup_path] =
         [Kind::System, Kind::Setup].map(|kind| entries::path(newer_version, kind));
     let [system_text, setup_text] =

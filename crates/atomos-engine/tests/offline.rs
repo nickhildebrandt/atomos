@@ -1931,7 +1931,7 @@ fn the_same_root_the_slow_way(work: &Path) {
 /// The command line of the UKI a build of `work` wrote.
 fn command_line(work: &Path) -> String {
     let uki = std::fs::read(work.join("written-gw").join("gw.efi")).expect("the UKI it wrote");
-    let line = atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline)
+    let line = atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::Cmdline)
         .expect("a command line");
     String::from_utf8_lossy(line).into_owned()
 }
@@ -1958,7 +1958,7 @@ fn where_the_system_is(work: &Path) {
         )
     );
     let uki = std::fs::read(on_a_disk.join("written-gw").join("gw.efi")).expect("the UKI");
-    let release = atomos_image::uki::carried(&uki, atomos_image::uki::Section::OsRelease)
+    let release = atomos_boot_disk::uki::carried(&uki, atomos_boot_disk::uki::Section::OsRelease)
         .expect("an os-release");
     let release = String::from_utf8_lossy(release);
     assert_eq!(
