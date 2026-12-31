@@ -27,6 +27,26 @@ messages! {
         finding: None,
     };
 
+    /// A program's journal on a socket it was handed dropped the entries
+    /// its full socket did not take: [`crate::System::on`].
+    ENTRIES_DROPPED = Message {
+        id: 0x9df2_db74_848d_49f1_b98f_238b_5180_b9e6,
+        name: "entries-dropped",
+        subject: "Entries dropped at journald's full socket",
+        explanation: "The program says its entries on a socket to journald that \
+                      never waits, so that its work -- reading a network's \
+                      frames, say -- is never held up by the journal. For a \
+                      while journald took none, its socket full, and the \
+                      program dropped what it said meanwhile, counted: the entry \
+                      says how many. journald was busy or restarting, or the \
+                      program said more than journald writes in the time.",
+        remedy: "Read journald's own entries (systemd-journald.service) of the \
+                 same moment, and the program's entries before this one: what \
+                 was dropped is not said again. Where it comes often, report \
+                 it with those entries.",
+        finding: None,
+    };
+
     /// A serving loop could not accept a connection, at the first, second,
     /// fourth failure in a row and on: `atomos_serving::accepting`.
     CONNECTION_NOT_ACCEPTED = Message {
