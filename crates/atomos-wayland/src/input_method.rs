@@ -22,27 +22,6 @@
 //! takes the popup's role here, and is shown once popups are drawn
 //! (roadmap M22.89).
 //!
-//! **A popup is told where the field's text is** (`text_input_rectangle`):
-//! the field's cursor rectangle, exactly as its client said it in its
-//! surface's coordinates, moved into the coordinates of the popup by the
-//! origin the popup is placed at ([`in_popup`]), one computation for both.
-//! No popup is placed yet: placing and drawing them is roadmap M22.89,
-//! which constrains a popup to its output and hands [`in_popup`] the
-//! origin it places it at. Until then the origin is the unconstrained one
-//! ([`popup_origin`]: the popup's top-left corner at the cursor's
-//! bottom-left, below the text). Each popup is told at its making while a
-//! field takes text, and every popup again where that area changes: at an
-//! activation, and where the cursor's size changes
-//! ([`InputMethodState::cursor_moved`] for one applied by a surface's
-//! commit).
-//!
-//! **No input method atomos ships makes such a popup today:** fcitx5 runs
-//! without its classic interface, and the shell draws its candidates
-//! (04-inputmethodstart, through fcitx5's kimpanel), placed by the served
-//! field's applied cursor in output coordinates, which that block has the
-//! compositor hand the shell over `atomos_shell_v1`. The popup's rectangle
-//! is the protocol's answer for an input method that draws its own popup.
-//!
 //! **One input method a seat.** The protocol's rule: an input method made
 //! while another is there is told it is `unavailable` at once, and is inert
 //! -- every request but its destruction passed over, the objects it asks
@@ -81,7 +60,6 @@ use atomos_wayland_server::{
 use atomos_wayland_server::{ClientId, GlobalId};
 
 use crate::compositor::{Role, exhausted, give_role};
-use crate::geometry::{Logical, Point, Rectangle};
 use crate::locking::locked;
 use crate::quota;
 use crate::seat::{KeymapFile, Modifiers, Repeat};
@@ -122,9 +100,6 @@ struct Inner {
     described: TextState,
     /// What it set and has not committed.
     pending: Sent,
-    /// Where the field's text is in its popups' coordinates, as they were
-    /// told last while a field takes text.
-    area: Option<Rectangle<Logical>>,
     keymap: Arc<KeymapFile>,
     repeat: Repeat,
     serials: Arc<SerialCounter>,
@@ -144,7 +119,6 @@ impl Inner {
             active: false,
             described: TextState::default(),
             pending: Sent::default(),
-            area: None,
             keymap,
             repeat,
             serials,
@@ -274,7 +248,6 @@ impl InputMethodState {
         inner.active = true;
         described(&method, text);
         inner.described = text.clone();
-        placed(&mut inner, text);
         done(&mut inner, &method);
         inner.activated_at = inner.dones;
         inner.answers_from = inner.dones;
@@ -307,20 +280,7 @@ impl InputMethodState {
         };
         described(&method, text);
         inner.described = text.clone();
-        placed(&mut inner, text);
         done(&mut inner, &method);
-    }
-
-    /// Tells the input method's popups where the text of the field it
-    /// serves is, now that `text` says its cursor anew -- applied by the
-    /// commit of the field's surface, at text-input version 2 -- and
-    /// nothing else: the input method's own description of the field is
-    /// unchanged. Nothing is told where no field takes text.
-    pub fn cursor_moved(&self, text: &TextState) {
-        let mut inner = locked(&self.inner);
-        if inner.active {
-            placed(&mut inner, text);
-        }
     }
 
     /// Tells the input method no field takes text from it now.
@@ -330,7 +290,6 @@ impl InputMethodState {
             return;
         };
         inner.active = false;
-        inner.area = None;
         method.deactivate();
         done(&mut inner, &method);
     }
@@ -391,61 +350,6 @@ fn described(method: &ZwpInputMethodV2, text: &TextState) {
     if let WEnum::Value(purpose) = text.purpose {
         method.content_type(text.hint, purpose);
     }
-}
-
-/// Where an input method's popup is placed for a field whose cursor is
-/// `cursor`, in the field surface's coordinates, before it is constrained
-/// to its output (roadmap M22.89): its top-left corner at the cursor's
-/// bottom-left corner, below the text. None where that corner lies beyond
-/// the coordinates' range.
-#[must_use]
-pub fn popup_origin(cursor: Rectangle<Logical>) -> Option<Point<Logical>> {
-    let y = cursor.location.y.checked_add(cursor.size.height)?;
-    Some(Point::new(cursor.location.x, y))
-}
-
-/// Where the text of a field whose cursor is `cursor` lies in an input
-/// method's popup placed at `origin`, both in the field surface's
-/// coordinates: the cursor moved by the origin, as wide and as high as the
-/// field said -- exactly, nothing rounded or scaled. None where it lies
-/// beyond the coordinates' range.
-#[must_use]
-pub fn in_popup(cursor: Rectangle<Logical>, origin: Point<Logical>) -> Option<Rectangle<Logical>> {
-    Some(Rectangle {
-        location: Point::new(
-            cursor.location.x.checked_sub(origin.x)?,
-            cursor.location.y.checked_sub(origin.y)?,
-        ),
-        size: cursor.size,
-    })
-}
-
-/// Every popup told where the text of the field `text` describes is, where
-/// that moved: nothing where the field says no cursor, or where the popup
-/// could not be placed for it.
-fn placed(inner: &mut Inner, text: &TextState) {
-    let area = text
-        .cursor_rectangle
-        .and_then(|cursor| in_popup(cursor, popup_origin(cursor)?));
-    if area == inner.area {
-        return;
-    }
-    inner.area = area;
-    if let Some(area) = area {
-        for popup in &inner.popups {
-            told_area(popup, area);
-        }
-    }
-}
-
-/// `popup` told the field's text lies at `area`, in its coordinates.
-fn told_area(popup: &ZwpInputPopupSurfaceV2, area: Rectangle<Logical>) {
-    popup.text_input_rectangle(
-        area.location.x,
-        area.location.y,
-        area.size.width,
-        area.size.height,
-    );
 }
 
 /// `method` sent its `done`, and the count of them kept.
@@ -530,7 +434,6 @@ where
         inner.activated_at = 0;
         inner.answers_from = 0;
         inner.pending = Sent::default();
-        inner.area = None;
         drop(inner);
         state.input_method_arrived();
         made
@@ -672,12 +575,8 @@ where
                     );
                     return taken;
                 }
-                // Where it is shown comes with the drawing of popups
-                // (roadmap M22.89); where the field's text is, it is told at
-                // once.
-                if let Some(area) = inner.area {
-                    told_area(&popup, area);
-                }
+                // Where it is shown, and the rectangle it is told it is shown
+                // beside, come with the drawing of popups (roadmap M22.89).
                 inner.popups.push(popup);
                 taken
             }
@@ -785,85 +684,9 @@ macro_rules! delegate_input_method {
 mod tests {
     use std::sync::{Arc, Mutex};
 
-    use super::{Inner, InputMethodGlobalData, in_popup, popup_origin};
-    use crate::geometry::{Point, Rectangle, Size};
+    use super::{Inner, InputMethodGlobalData};
     use crate::seat::{KeymapFile, Repeat};
     use crate::serial::SerialCounter;
-
-    #[test]
-    fn the_field_s_text_lies_just_above_the_popup_as_wide_and_high_as_its_cursor() {
-        let cursor = Rectangle {
-            location: Point::new(120, 48),
-            size: Size::new(2, 17),
-        };
-        let origin = popup_origin(cursor).expect("a place");
-        assert_eq!(origin, Point::new(120, 65));
-        assert_eq!(
-            in_popup(cursor, origin),
-            Some(Rectangle {
-                location: Point::new(0, -17),
-                size: Size::new(2, 17),
-            })
-        );
-        // A popup M22.89 slid left and flipped above the cursor is told
-        // where the text is from where it was placed.
-        assert_eq!(
-            in_popup(cursor, Point::new(100, 20)),
-            Some(Rectangle {
-                location: Point::new(20, 28),
-                size: Size::new(2, 17),
-            })
-        );
-    }
-
-    #[test]
-    fn a_popup_beyond_the_coordinates_range_is_placed_nowhere_and_told_nothing() {
-        let lowest = Rectangle {
-            location: Point::new(0, i32::MAX),
-            size: Size::new(2, 1),
-        };
-        assert_eq!(popup_origin(lowest), None);
-        let leftmost = Rectangle {
-            location: Point::new(i32::MIN, i32::MIN),
-            size: Size::new(2, 17),
-        };
-        assert_eq!(in_popup(leftmost, Point::new(1, 0)), None);
-        assert_eq!(in_popup(leftmost, Point::new(0, 1)), None);
-    }
-
-    mod properties {
-        //! Wherever the cursor is, the popup placed at its bottom-left
-        //! corner is told exactly the cursor's rectangle.
-
-        use proptest::prelude::*;
-
-        use crate::geometry::{Point, Rectangle, Size};
-        use crate::input_method::{in_popup, popup_origin};
-
-        proptest! {
-            #![proptest_config(atomos_testkit::properties::configuration())]
-            #[test]
-            fn the_popup_s_origin_and_its_area_give_back_the_cursor_exactly(
-                x in -100_000i32..100_000,
-                y in -100_000i32..100_000,
-                width in 0i32..10_000,
-                height in 0i32..10_000,
-            ) {
-                let cursor = Rectangle { location: Point::new(x, y), size: Size::new(width, height) };
-                // The popup's origin, in the field's surface, and an origin
-                // M22.89 might constrain it to anywhere near.
-                let origin = popup_origin(cursor).expect("a place");
-                prop_assert_eq!(origin, Point::new(x, y + height));
-                for placed in [origin, Point::new(origin.x - width, origin.y - 2 * height)] {
-                    let area = in_popup(cursor, placed).expect("an area");
-                    prop_assert_eq!(
-                        (placed.x + area.location.x, placed.y + area.location.y, area.size.width, area.size.height),
-                        (x, y, width, height)
-                    );
-                }
-            }
-        }
-    }
 
     #[test]
     fn the_global_s_data_is_shown_without_its_filter_or_state() {

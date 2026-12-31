@@ -28,45 +28,13 @@
 //! compositor's, which reads each committed state ([`TextInputData::current`])
 //! and sends text with [`TextInputState::send`].
 //!
-//! **Version 2 is served** ([`TEXT_INPUT_VERSION`], decision 0222 as
-//! amended by 0393's plan): a client binds version 1 or 2, and a text
-//! input speaks the version of the manager it was made of -- the
-//! protocol's backend refuses a request of version 2 on one of version 1.
-//! What version 2 adds, and where each goes:
-//!
-//! - **The actions a field offers** (`set_available_actions`) are checked
-//!   ([`available_actions`]: a whole number of actions, each one version 2
-//!   names, none of them `none`, none twice; anything else is the
-//!   protocol's `invalid_action`) and not kept: only a person's on-screen
-//!   panel performs an action, and sends the `action` event -- the input
-//!   method cannot, as its own protocol (`zwp_input_method_v2`,
-//!   [`crate::input_method`]) has none -- and there is no panel yet (its
-//!   on-screen keyboard is the owner's open question, roadmap M22.13). Its
-//!   carrier keeps the actions with the reader that needs them.
-//! - **The input panel's show and hide** are hints a compositor may pass
-//!   over, the protocol says, and are passed over: there is no panel to
-//!   show, and the input method's protocol carries none either.
-//! - **The cursor rectangle takes two steps** at version 2, as the
-//!   protocol says: a `commit` holds it aside, and the next commit of the
-//!   focused surface ([`TextInputState::surface_committed`]) applies it, so
-//!   that the input method's popup moves in the frame that moves the text.
-//!   A committed `enable` or `disable`, and a move of the focus, drop both
-//!   the rectangle held and the one applied. At version 1 a `commit`
-//!   applies it, as before.
-//! - **The language and the preedit's hints** are the input method's to
-//!   say, which `zwp_input_method_v2` cannot: its preedit carries a cursor
-//!   and no style, and it names no language. The compositor knows neither
-//!   -- a keyboard's layout is not the language typed -- so neither event
-//!   is sent; a client shows a preedit without hints in the plain style,
-//!   as the protocol says.
-//! - **The content hints `on_screen_input_provided`, `no_emoji` and
-//!   `preedit_shown`** are kept with the others, and the input method told
-//!   them as every hint (`zwp_input_method_v2.content_type` takes the same
-//!   enumeration).
-//!
-//! The protocol's code is generated at version 2 (its pin's `version`), so
-//! a version 3 of the XML adds no request this module would leave
-//! unanswered.
+//! **Version 1 is served.** Version 2 adds actions, the language of the
+//! text and preedit hints, which an input method cannot send: the input
+//! method's own protocol (`zwp_input_method_v2`, [`crate::input_method`])
+//! has none of them, so a compositor that offered version 2 would promise
+//! what no input method delivers. GTK 4 speaks version 1. The protocol's
+//! code is generated at version 1 too (its pin's `version`), so no request
+//! of version 2 is one this module answers.
 //!
 //! **Every bound of [`crate::quota`] holds.** A client makes at most
 //! [`quota::TEXT_INPUTS`] text inputs. Surrounding text longer than the
@@ -87,7 +55,7 @@ use atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::{
     self, ZwpTextInputManagerV3,
 };
 use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
-    self, Action, ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3,
+    self, ChangeCause, ContentHint, ContentPurpose, ZwpTextInputV3,
 };
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::protocol::WEnum;
@@ -102,56 +70,8 @@ use crate::locking::locked;
 use crate::quota;
 
 /// The version of `zwp_text_input_manager_v3` and `zwp_text_input_v3`
-/// served: 2, the newest (the module's documentation says what of it
-/// reaches the input method).
-pub const TEXT_INPUT_VERSION: u32 = 2;
-
-/// Why a client's list of the actions its field offers
-/// (`set_available_actions`) was refused: the protocol's `invalid_action`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum ActionRefused {
-    /// The array is no whole number of actions.
-    #[error("an array of {0} bytes holds no whole number of actions")]
-    Torn(usize),
-    /// `none`, which is no action to offer.
-    #[error("the action none is offered")]
-    Nothing,
-    /// An action offered twice.
-    #[error("the action {0} is offered twice")]
-    Repeated(u32),
-    /// A number version 2 names no action by.
-    #[error("{0} is no action of version 2")]
-    Unknown(u32),
-}
-
-/// The actions a field offers, read from the array a client sent with
-/// `set_available_actions`: each in the client's byte order, as the wire
-/// carries an array, in the client's order. Refused, as the protocol has
-/// it, where the array holds `none`, an action twice, or anything else
-/// than whole actions version 2 names.
-///
-/// # Errors
-///
-/// [`ActionRefused`] names the first fault, in the array's order.
-pub fn available_actions(array: &[u8]) -> Result<Vec<Action>, ActionRefused> {
-    let (actions, rest) = array.as_chunks::<4>();
-    if !rest.is_empty() {
-        return Err(ActionRefused::Torn(array.len()));
-    }
-    let mut offered = Vec::with_capacity(Action::ALL.len());
-    for bytes in actions {
-        let number = u32::from_ne_bytes(*bytes);
-        let action = Action::try_from(number).map_err(|()| ActionRefused::Unknown(number))?;
-        if action == Action::None {
-            return Err(ActionRefused::Nothing);
-        }
-        if offered.contains(&action) {
-            return Err(ActionRefused::Repeated(number));
-        }
-        offered.push(action);
-    }
-    Ok(offered)
-}
+/// served: 1 (the module's documentation says why not 2).
+pub const TEXT_INPUT_VERSION: u32 = 1;
 
 /// The text around a field's cursor, as its client said it: the cursor and
 /// the anchor of the selection are byte offsets into the text, each at a
@@ -230,9 +150,7 @@ pub struct TextState {
     /// The kind of text the field takes, or the number of one this version
     /// does not name.
     pub purpose: WEnum<ContentPurpose>,
-    /// Where the cursor is, in the coordinates of the surface with the
-    /// focus, exactly as the client said it; none where it said none, or a
-    /// rectangle of a negative width or height ([`cursor_rectangle`]).
+    /// Where the cursor is, relative to the surface with the focus.
     pub cursor_rectangle: Option<Rectangle<Logical>>,
 }
 
@@ -249,17 +167,6 @@ impl Default for TextState {
             cursor_rectangle: None,
         }
     }
-}
-
-/// The cursor's rectangle a client said with `set_cursor_rectangle`, in
-/// its surface's coordinates, unchanged; none where its width or height is
-/// negative, which no rectangle has.
-#[must_use]
-pub fn cursor_rectangle(x: i32, y: i32, width: i32, height: i32) -> Option<Rectangle<Logical>> {
-    (width >= 0 && height >= 0).then(|| Rectangle {
-        location: Point::new(x, y),
-        size: Size::new(width, height),
-    })
 }
 
 impl TextState {
@@ -365,22 +272,6 @@ struct Instance {
     current: TextState,
     commits: u32,
     entered: Option<WlSurface>,
-    /// At version 2, the cursor rectangle committed and not yet applied:
-    /// the next commit of the focused surface applies it.
-    staged: Staged,
-    /// Whether an `enable` or a `disable` came since the last commit.
-    toggled: bool,
-}
-
-/// What a text input of version 2 holds aside of its cursor for the next
-/// commit of its surface.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Staged {
-    /// Nothing: the surface's commit applies nothing.
-    #[default]
-    Nothing,
-    /// The rectangle its last commit said, or that it said none.
-    Cursor(Option<Rectangle<Logical>>),
 }
 
 /// What a `zwp_text_input_v3` carries: its state, and the module's it is
@@ -490,8 +381,6 @@ impl TextInputState {
                 // it.
                 instance.current = TextState::default();
                 instance.pending = TextState::default();
-                instance.staged = Staged::Nothing;
-                instance.toggled = false;
                 if old.is_alive() {
                     input.leave(&old);
                 }
@@ -521,32 +410,6 @@ impl TextInputState {
                 instance.current.enabled && instance.entered.as_ref() == Some(focus)
             })
             .map(|(input, _)| input.clone())
-    }
-
-    /// `surface` committed: where it has the focus, each text input of
-    /// version 2 that entered it applies the cursor rectangle its last
-    /// commit held aside. Returns whether a rectangle applied changed. Every
-    /// client's every commit comes here, and only the focused surface's can
-    /// apply anything: any other is answered at once, no text input looked
-    /// at.
-    #[must_use = "a cursor that moved is the input method's popups' to be told"]
-    pub fn surface_committed(&self, surface: &WlSurface) -> bool {
-        let inner = locked(&self.inner);
-        if inner.focus.as_ref() != Some(surface) {
-            return false;
-        }
-        let mut moved = false;
-        for (_, instance) in &inner.inputs {
-            let mut instance = locked(instance);
-            if instance.entered.as_ref() != Some(surface) {
-                continue;
-            }
-            if let Staged::Cursor(cursor) = std::mem::take(&mut instance.staged) {
-                moved |= instance.current.cursor_rectangle != cursor;
-                instance.current.cursor_rectangle = cursor;
-            }
-        }
-        moved
     }
 
     /// Sends `sent` to `field`, then a `done` naming the commits it made:
@@ -708,12 +571,8 @@ where
                     enabled: true,
                     ..TextState::default()
                 };
-                instance.toggled = true;
             }
-            zwp_text_input_v3::Request::Disable => {
-                instance.pending.enabled = false;
-                instance.toggled = true;
-            }
+            zwp_text_input_v3::Request::Disable => instance.pending.enabled = false,
             zwp_text_input_v3::Request::SetSurroundingText {
                 text,
                 cursor,
@@ -735,40 +594,15 @@ where
                 y,
                 width,
                 height,
-            } => instance.pending.cursor_rectangle = cursor_rectangle(x, y, width, height),
-            // Checked and not kept (the module's documentation): a list the
-            // protocol refuses is its error.
-            zwp_text_input_v3::Request::SetAvailableActions {
-                available_actions: array,
             } => {
-                if let Err(refused) = available_actions(&array) {
-                    drop(instance);
-                    input.post_error(
-                        zwp_text_input_v3::Error::InvalidAction,
-                        atomos_error::said(&refused),
-                    );
-                }
+                instance.pending.cursor_rectangle = Some(Rectangle {
+                    location: Point::new(x, y),
+                    size: Size::new(width, height),
+                });
             }
             zwp_text_input_v3::Request::Commit => {
                 instance.commits = instance.commits.wrapping_add(1);
                 let mut committed = instance.pending.clone();
-                // At version 2 the cursor waits for the surface's commit; a
-                // committed enable or disable drops the one applied, and a
-                // disable the one held too.
-                if input.version() >= 2 {
-                    let applied = if instance.toggled {
-                        None
-                    } else {
-                        instance.current.cursor_rectangle
-                    };
-                    instance.staged = if committed.enabled {
-                        Staged::Cursor(committed.cursor_rectangle)
-                    } else {
-                        Staged::Nothing
-                    };
-                    committed.cursor_rectangle = applied;
-                }
-                instance.toggled = false;
                 // A text input enabled while another of the seat is stays
                 // disabled: the protocol has the enable passed over.
                 if committed.enabled && !instance.current.enabled {
@@ -783,13 +617,8 @@ where
                 drop(instance);
                 state.text_input_committed(input);
             }
-            // The input panel's show and hide, hints the protocol lets a
-            // compositor pass over: there is no panel (the module's
-            // documentation). The destructor: the instance is forgotten
-            // below.
-            zwp_text_input_v3::Request::ShowInputPanel
-            | zwp_text_input_v3::Request::HideInputPanel
-            | zwp_text_input_v3::Request::Destroy => {}
+            // The destructor: the instance is forgotten below.
+            zwp_text_input_v3::Request::Destroy => {}
         }
     }
 
@@ -817,83 +646,15 @@ macro_rules! delegate_text_input {
 mod tests {
     use atomos_wayland_protocols::WireString;
     use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
-        Action, ContentHint, ContentPurpose,
+        ContentHint, ContentPurpose,
     };
     use atomos_wayland_server::protocol::WEnum;
 
-    use super::{
-        ActionRefused, Preedit, Surrounding, TextState, available_actions, cursor_rectangle,
-    };
+    use super::{Preedit, Surrounding, TextState};
 
     /// `text` as the wire carries it.
     fn wire(text: &str) -> WireString {
         WireString::new(text).expect("no NUL")
-    }
-
-    /// `numbers` as an array on the wire: each in this machine's order.
-    fn array(numbers: &[u32]) -> Vec<u8> {
-        numbers
-            .iter()
-            .flat_map(|number| number.to_ne_bytes())
-            .collect()
-    }
-
-    #[test]
-    fn a_list_of_actions_is_read_whole() {
-        assert_eq!(available_actions(&[]), Ok(Vec::new()));
-        assert_eq!(available_actions(&array(&[1])), Ok(vec![Action::Submit]));
-    }
-
-    #[test]
-    fn none_an_action_twice_an_unnamed_number_or_a_torn_array_is_refused() {
-        assert_eq!(available_actions(&array(&[0])), Err(ActionRefused::Nothing));
-        assert_eq!(
-            available_actions(&array(&[1, 1])),
-            Err(ActionRefused::Repeated(1))
-        );
-        assert_eq!(
-            available_actions(&array(&[1, 2])),
-            Err(ActionRefused::Unknown(2))
-        );
-        // The first fault in the array's order is the one said.
-        assert_eq!(
-            available_actions(&array(&[7, 0])),
-            Err(ActionRefused::Unknown(7))
-        );
-        let mut torn = array(&[1]);
-        torn.push(0);
-        assert_eq!(available_actions(&torn), Err(ActionRefused::Torn(5)));
-        assert_eq!(
-            [
-                ActionRefused::Torn(5),
-                ActionRefused::Nothing,
-                ActionRefused::Repeated(1),
-                ActionRefused::Unknown(2),
-            ]
-            .map(|refused| refused.to_string()),
-            [
-                "an array of 5 bytes holds no whole number of actions",
-                "the action none is offered",
-                "the action 1 is offered twice",
-                "2 is no action of version 2",
-            ]
-        );
-    }
-
-    #[test]
-    fn a_cursor_rectangle_is_kept_exactly_and_one_of_a_negative_size_is_none() {
-        let kept = cursor_rectangle(-3, 7, 0, 16).expect("a rectangle");
-        assert_eq!(
-            (
-                kept.location.x,
-                kept.location.y,
-                kept.size.width,
-                kept.size.height
-            ),
-            (-3, 7, 0, 16)
-        );
-        assert_eq!(cursor_rectangle(0, 0, -1, 16), None);
-        assert_eq!(cursor_rectangle(0, 0, 2, -1), None);
     }
 
     #[test]
@@ -1009,10 +770,9 @@ mod tests {
         //! bound, with its offsets at characters' boundaries.
 
         use atomos_wayland_protocols::WireString;
-        use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::Action;
         use proptest::prelude::*;
 
-        use crate::text_input::{Surrounding, available_actions};
+        use crate::text_input::Surrounding;
 
         proptest! {
             #![proptest_config(atomos_testkit::properties::configuration())]
@@ -1030,25 +790,6 @@ mod tests {
                 } else {
                     let inside = |at: i32| usize::try_from(at).is_ok_and(|at| text.is_char_boundary(at));
                     prop_assert!(!(inside(cursor) && inside(anchor)));
-                }
-            }
-
-            #[test]
-            fn an_action_list_taken_is_submit_alone_or_none_as_the_client_said(
-                numbers in proptest::collection::vec(0u32..4, 0..6),
-                torn in 0usize..4,
-            ) {
-                // Numbers near the named ones, and at times a torn tail.
-                let mut array: Vec<u8> = numbers.iter().flat_map(|number| number.to_ne_bytes()).collect();
-                array.extend(std::iter::repeat_n(1, torn));
-                // Submit is the one action version 2 offers: a list is taken
-                // exactly where it is whole and none or Submit alone, and is
-                // what the client said.
-                let wanted = torn == 0 && (numbers.is_empty() || numbers == [1]);
-                let taken = available_actions(&array);
-                prop_assert_eq!(taken.is_ok(), wanted);
-                if let Ok(actions) = taken {
-                    prop_assert_eq!(actions, vec![Action::Submit; numbers.len()]);
                 }
             }
         }

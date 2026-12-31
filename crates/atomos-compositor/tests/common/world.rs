@@ -1942,13 +1942,6 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
                 after_length,
             } => format!("delete {before_length} {after_length}"),
             zwp_text_input_v3::Event::Done { serial } => format!("text done {serial}"),
-            zwp_text_input_v3::Event::Action { action, serial } => {
-                format!("action {} {serial}", u32::from(action))
-            }
-            zwp_text_input_v3::Event::Language { language } => format!("language {language}"),
-            zwp_text_input_v3::Event::PreeditHint { start, end, hint } => {
-                format!("preedit hint {start} {end} {}", u32::from(hint))
-            }
         };
         told.heard.push(line);
     }
