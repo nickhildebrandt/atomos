@@ -926,7 +926,7 @@ TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	nothing in the output matc
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20:20]	a port is answered from a network, not from here	took=0	kind=port-open	asked=private\t22	at=1798134596128
 TESTD unbuilt example:claim [example.field:-]	what it waits for	took=2	kind=unbuilt	asked=what it waits for\tpath-is\t/srv/x\tanything	at=1798134596130
 TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1	kind=file-equals	asked=/proc/sys/net/ipv4/ip_forward\t0	at=1798134596133
-TESTD ok networks:dns/lan [networks.dns:9]		took=12	kind=command-contains	asked=nameserver 10.0.0.1\tcat\t/etc/resolv.conf	raw-digest=57 sha256:99c6c08d24b77f11d7ad88454a3557c80f9caeb80b277d13524475ee895efd03	at=1798134596145
+TESTD ok networks:dns/lan [networks.dns:9:10]		took=12	kind=command-contains	asked=nameserver 10.0.0.1\tcat\t/etc/resolv.conf	raw-digest=57 sha256:99c6c08d24b77f11d7ad88454a3557c80f9caeb80b277d13524475ee895efd03	at=1798134596145
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
 
@@ -1193,7 +1193,7 @@ the machine's host took from it while it was asked, before the reason
 and outside any cut, in one form (`atomos_test_world::answer::Taken`):
 
 ```text
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	the machine's host took 1200 ms of its processors as steal meanwhile, and every processor stood still 25100 ms beside, accounted to nothing; nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=27104	steal=1200	unaccounted=25100	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	the machine's host took 1200 ms of its processors as steal meanwhile, and every processor stood still 25100 ms beside, accounted to nothing; nothing in the output matched "198.41.0.4": it printed nothing; the command: dig +short @127.0.0.53 root-servers.net	took=27104	steal=1200	unaccounted=25100	kind=command-contains	asked=198.41.0.4\tdig\t+short\t@127.0.0.53\troot-servers.net	at=1798134596127
 ```
 
 The two figures are the machine's kernel's own accounting, read just
@@ -1370,7 +1370,7 @@ something did -- or that it said nothing of them, and the first sixteen
 starts of other units since:
 
 ```
-TESTD broken held tests:web-runs [tests.name:14]	it held while it was broken; since web.service was held, the manager said: at 52.104 s, web.service: Stopping web.service - Web...; at 52.130 s, web.service: Stopped web.service - Web.; at 52.171 s, timer-of-web.service: Starting timer-of-web.service...; at 52.172 s, web.service: web.service - Web skipped, unmet condition check ConditionPathExists=!/run/systemd/system/web.service.d/atomos-held.conf	took=5402	at=1798134652180
+TESTD broken held tests:web-runs [tests.name:14:11]	it held while it was broken; since web.service was held, the manager said: at 52.104 s, web.service: Stopping web.service - Web...; at 52.130 s, web.service: Stopped web.service - Web.; at 52.171 s, timer-of-web.service: Starting timer-of-web.service...; at 52.172 s, web.service: web.service - Web skipped, unmet condition check ConditionPathExists=!/run/systemd/system/web.service.d/atomos-held.conf	took=5402	at=1798134652180
 ```
 
 `unmended` is a
@@ -2310,7 +2310,7 @@ answer: the word after `TESTD probed ` is no verdict.
 TESTD probed network namespaces	probe2
 TESTD probed network probe2 addresses	wire             UP             172.16.20.254/24
 TESTD probed network probe2 listening	tcp   LISTEN 0      128    172.16.20.254:7      0.0.0.0:*
-TESTD probed failed firewall:routes/private->dmz [firewall.routes.from:53]	a connection from private to 172.16.20.254 on dmz, port tcp/7, did not get through	from=private	took=2030
+TESTD probed failed firewall:routes/private->dmz [firewall.routes.from:53:13]	a connection from private to 172.16.20.254 on dmz, port tcp/7, did not get through	from=private	took=2030
 ```
 
 `atomos test`, hearing the failed line, asks the machine under test for its
