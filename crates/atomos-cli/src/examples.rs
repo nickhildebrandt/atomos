@@ -378,7 +378,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos device wipe",
         &[Example {
-            does: "Order the locked machine first-image to wipe itself.",
+            does: "Log the order to wipe the locked machine first-image.",
             line: "atomos device wipe first-image",
             runs: Runs::Elsewhere(ADMITTED),
         }],

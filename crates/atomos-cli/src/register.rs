@@ -8,10 +8,11 @@
 //!   its TPM's endorsement key's public area, or a foreign device's
 //!   `WireGuard` key -- with its name, site and role;
 //! - **`atomos device lock|unlock|revoke|lift|wipe`** decide a machine's
-//!   standing; locking an infrastructure machine first says what stands at
-//!   its site and is confirmed by the machine's name;
+//!   standing -- `wipe` by an order the register logs; locking an
+//!   infrastructure machine first says what stands at its site and is
+//!   confirmed by the machine's name;
 //! - **`atomos publish`** reads it before every push and pushes nothing to
-//!   a machine it locked, wiped or revoked ([`pushable`]);
+//!   a machine it holds as locked, to be wiped or revoked ([`pushable`]);
 //! - **`atomos key rotate administrator`** logs the renewal where the
 //!   project keeps a register -- one act, the new key granted to the same
 //!   person with the same rights in place of the old, signed by the old
@@ -64,7 +65,7 @@
 //! verifier or log not there is a register lost ([`Lost`]), never one the
 //! project does not keep. Every push and every act is refused until it is
 //! put back, and nothing begins a register in its place: a machine it
-//! locked, wiped or revoked stays so. A register is begun only where the
+//! holds as locked, to be wiped or revoked stays so. A register is begun only where the
 //! vault keeps no seed, in an order a run cut short finishes ([`opened`]).
 //! Whoever can write the project's directory can still replace the
 //! register and its verifier together -- a copy older than the register,
@@ -392,14 +393,14 @@ pub(crate) enum Missing {
 /// whose directory, verifier or log is not there: never read as none and
 /// never begun again (D-20261225-0413-3, the coordinator's ruling of
 /// 2026-12-27 13:35). Every push and every act of the register is refused
-/// until it is put back, so that a machine it locked, wiped or revoked
-/// stays so.
+/// until it is put back, so that a machine it holds as locked, to be
+/// wiped or revoked stays so.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "the admission register of {project} is lost: {what}, and the project's vault {kept_in} \
      keeps {seed}, so a register was begun (D-20261225-0413-3). Until it is put back, nothing is \
-     pushed to any machine and no act of the register is logged, and a machine it locked, wiped \
-     or revoked stays so. Put {at} back whole, its {verifier} and its log, from the newest copy \
+     pushed to any machine and no act of the register is logged, and a machine it holds as \
+     locked, to be wiped or revoked stays so. Put {at} back whole, its {verifier} and its log, from the newest copy \
      the project keeps -- its version control, or another copy of its directory: an older copy \
      undoes the acts logged after it, and nothing tells it apart. A push reads it by its \
      {verifier}; the next act holds it to the key the vault's {seed} makes. No command begins a \
@@ -1261,8 +1262,8 @@ pub(crate) fn held(project: &Path) -> Result<kept::Read, Error> {
 /// # Errors
 ///
 /// A register that does not read, [`Lost`] -- to every machine, as what
-/// it said of any is not known -- or one that locked, wiped or revoked the
-/// machine.
+/// it said of any is not known -- or one that holds the machine as locked,
+/// to be wiped or revoked.
 pub(crate) fn pushable(project: &Path, machine: &str, output: &Output) -> Result<(), Error> {
     let read = Project::read(project)?;
     let Some(known) = self::read(project, &read)? else {
@@ -1276,11 +1277,11 @@ pub(crate) fn pushable(project: &Path, machine: &str, output: &Output) -> Result
     };
     let ended = match held.standing {
         Standing::Locked => format!("`atomos device unlock {machine}` ends that"),
-        // A wipe ends in no unlock: the machine destroyed what it held, and
-        // is admitted again by a revocation lifted.
-        Standing::Wiped => format!(
-            "a wiped machine is never unlocked: `atomos device revoke {machine}`, and then \
-             `atomos device lift {machine}`, admit it again"
+        // A wipe order ends in no unlock: the machine is admitted again by
+        // a revocation lifted.
+        Standing::WipeOrdered => format!(
+            "a machine to be wiped is never unlocked: `atomos device revoke {machine}`, and \
+             then `atomos device lift {machine}`, admit it again"
         ),
         Standing::Revoked => format!("`atomos device lift {machine}` ends that"),
         Standing::Admitted | Standing::Suspended | Standing::Superseded | Standing::Removed => {

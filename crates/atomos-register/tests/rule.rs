@@ -991,7 +991,7 @@ fn an_act_whose_kind_its_subject_does_not_take_is_refused() {
 /// consent at once -- so that only the standing decides.
 #[test]
 fn an_identity_s_standing_moves_as_the_decision_table_says() {
-    use Standing::{Admitted, Locked, Revoked, Superseded, Wiped};
+    use Standing::{Admitted, Locked, Revoked, Superseded, WipeOrdered};
     let kinds = [
         Kind::Lock,
         Kind::Unlock,
@@ -1004,9 +1004,9 @@ fn an_identity_s_standing_moves_as_the_decision_table_says() {
         (Admitted, [Some(Locked), None, Some(Revoked), None, None]),
         (
             Locked,
-            [None, Some(Admitted), Some(Revoked), None, Some(Wiped)],
+            [None, Some(Admitted), Some(Revoked), None, Some(WipeOrdered)],
         ),
-        (Wiped, [None, None, Some(Revoked), None, None]),
+        (WipeOrdered, [None, None, Some(Revoked), None, None]),
         (Revoked, [None, None, None, Some(Admitted), None]),
         (Superseded, [None, None, None, None, None]),
     ];
@@ -1046,7 +1046,7 @@ fn reach(office: &mut Office, standing: Standing) -> Id {
     let recovery = office.recovery.clone();
     let path: &[Kind] = match standing {
         Standing::Locked => &[Kind::Lock],
-        Standing::Wiped => &[Kind::Lock, Kind::Wipe],
+        Standing::WipeOrdered => &[Kind::Lock, Kind::Wipe],
         Standing::Revoked => &[Kind::Revoke],
         _ => &[],
     };
@@ -1084,7 +1084,7 @@ fn a_standing_and_a_refusal_s_standing_say_themselves_in_words() {
     let words: Vec<String> = [
         Standing::Admitted,
         Standing::Locked,
-        Standing::Wiped,
+        Standing::WipeOrdered,
         Standing::Revoked,
         Standing::Suspended,
         Standing::Superseded,
@@ -1098,7 +1098,7 @@ fn a_standing_and_a_refusal_s_standing_say_themselves_in_words() {
         [
             "admitted",
             "locked",
-            "wiped",
+            "to be wiped",
             "revoked",
             "suspended",
             "superseded",
@@ -1375,7 +1375,7 @@ fn an_owner_who_is_an_administrator_locks_and_wipes_their_own_device_as_its_owne
     }
     assert_eq!(
         office.register.subject(&owned).map(|held| held.standing),
-        Some(Standing::Wiped)
+        Some(Standing::WipeOrdered)
     );
 }
 

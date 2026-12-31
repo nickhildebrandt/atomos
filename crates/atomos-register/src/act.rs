@@ -132,7 +132,7 @@ pub enum Kind {
     Revoke,
     /// A revoke ended.
     Lift,
-    /// A locked machine ordered to wipe itself.
+    /// A wipe of a locked machine ordered: an order the register logs.
     Wipe,
     /// An administrator's key or a plane instance suspended.
     Suspend,

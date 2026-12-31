@@ -68,8 +68,9 @@ pub enum Standing {
     Admitted,
     /// Locked: reversible by an unlock.
     Locked,
-    /// Locked, and ordered to wipe itself.
-    Wiped,
+    /// Locked, and a wipe of it ordered: an order the register logs, not a
+    /// wipe done.
+    WipeOrdered,
     /// Revoked: until lifted.
     Revoked,
     /// Suspended: an administrator's key or a plane instance, until
@@ -88,7 +89,7 @@ impl Standing {
         match self {
             Self::Admitted => "admitted",
             Self::Locked => "locked",
-            Self::Wiped => "wiped",
+            Self::WipeOrdered => "to be wiped",
             Self::Revoked => "revoked",
             Self::Suspended => "suspended",
             Self::Superseded => "superseded",
@@ -619,7 +620,7 @@ impl Register {
         let standing = match act.kind {
             Kind::Admit | Kind::Unlock | Kind::Lift | Kind::Release => Some(Standing::Admitted),
             Kind::Lock => Some(Standing::Locked),
-            Kind::Wipe => Some(Standing::Wiped),
+            Kind::Wipe => Some(Standing::WipeOrdered),
             Kind::Revoke => Some(Standing::Revoked),
             Kind::Suspend => Some(Standing::Suspended),
             Kind::Removal => Some(Standing::Removed),
@@ -1201,7 +1202,7 @@ fn table(
             Some(&[
                 Standing::Admitted,
                 Standing::Locked,
-                Standing::Wiped,
+                Standing::WipeOrdered,
                 Standing::Suspended,
             ]),
             if infrastructure { four } else { full },

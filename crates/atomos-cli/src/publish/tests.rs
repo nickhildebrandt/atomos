@@ -727,7 +727,7 @@ fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
 }
 
 #[test]
-fn nothing_is_pushed_to_a_machine_the_register_locked_wiped_or_revoked() {
+fn nothing_is_pushed_to_a_machine_the_register_locked_ordered_wiped_or_revoked() {
     use atomos_register::act::Kind;
     let project = Project::new();
     let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
@@ -736,7 +736,7 @@ fn nothing_is_pushed_to_a_machine_the_register_locked_wiped_or_revoked() {
         (&[Kind::Lock][..], "locked", "atomos device unlock gw"),
         (
             &[Kind::Lock, Kind::Wipe][..],
-            "wiped",
+            "to be wiped",
             "never unlocked: `atomos device revoke gw`, and then `atomos device lift gw`",
         ),
         (&[Kind::Revoke][..], "revoked", "atomos device lift gw"),
@@ -974,7 +974,7 @@ fn a_register_is_read_as_none_only_where_the_vault_proves_none_begun() {
 /// Verifies: D-20261225-0413-3, 0379. Technique: state-transition.
 /// Oracle: specification.
 ///
-/// A machine locked, wiped or revoked; the register taken away: every
+/// A machine locked, to be wiped or revoked; the register taken away: every
 /// push refused -- to that machine and to any other -- saying the
 /// register lost, the directory, the seed and the way back, and nothing
 /// made; put back: the machine stands as the register left it, still
@@ -992,7 +992,7 @@ fn a_register_taken_away_holds_every_push_back_and_put_back_holds_its_machine_as
         (&[Kind::Lock][..], "locked", &[Kind::Unlock][..]),
         (
             &[Kind::Lock, Kind::Wipe][..],
-            "wiped",
+            "to be wiped",
             &[Kind::Revoke, Kind::Lift][..],
         ),
         (&[Kind::Revoke][..], "revoked", &[Kind::Lift][..]),
@@ -1017,7 +1017,7 @@ fn a_register_taken_away_holds_every_push_back_and_put_back_holds_its_machine_as
                 crate::vault::beside(&project.file()).display()
             ),
             "nothing is pushed to any machine and no act of the register is logged, and a \
-             machine it locked, wiped or revoked stays so"
+             machine it holds as locked, to be wiped or revoked stays so"
                 .to_owned(),
             format!(
                 "Put {} back whole, its verifier and its log, from the newest copy the \

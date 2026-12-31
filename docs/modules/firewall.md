@@ -108,20 +108,23 @@ and to which port — because a reply carries neither as its own.
 
 **Every client has a ceiling on what it has forwarded** (Q-156, Q-196): each
 address that starts connections through this machine may have 8192 of them at
-once — a sixteenth of the connection table — and start 256 new ones a second,
-1024 at once. Past that its new connections are dropped, and nobody else's.
-Without it, one client — a download manager, a device gone wrong — fills the
-kernel's connection table, and once the table is full the kernel drops every
-new connection of everyone. The image sizes the table itself, 131072 entries
-and as many buckets, rather than leaving it to the kernel, which makes it 8192
-on a machine of 1 GiB — one client's worth — and moves it with the memory,
-where the ceilings are written into the ruleset
-([measurement 0051](../measurements/0051-the-connection-table.md)). The
-ceilings are the same for every client but where its network says another
-share for all of its clients -- a terminal server's network, a build host's,
-or less for the guests: `connections` on the network in the project file,
-`concurrent` from 1 to the table's 131072 and `new` from `1/s` to
-`65535/s`, four seconds' worth at once (roadmap M5.64, Q-156's successor).
+once — a sixteenth of the least connection table — and start 256 new ones a
+second, 1024 at once. Past that its new connections are dropped, and nobody
+else's. Without it, one client — a download manager, a device gone wrong —
+fills the kernel's connection table, and once the table is full the kernel
+drops every new connection of everyone. The image sizes the table itself rather
+than leaving it to the kernel, which makes it 8192 on a machine of 1 GiB — one
+client's worth ([measurement
+0051](../measurements/0051-the-connection-table.md)): never below 131072
+entries, and on a machine that carries other machines' connections 6 % of its
+memory at 384 bytes an entry, at most 4194304, worked out at every start
+([below](#hardening)) — so that on a larger machine a client's 8192 are a
+smaller share of it. The ceilings are the same for every client but where its
+network says another share for all of its clients -- a terminal server's
+network, a build host's, or less for the guests: `connections` on the network
+in the project file, `concurrent` from 1 to the least table's 131072 and `new`
+from `1/s` to `65535/s`, four seconds' worth at once (roadmap M5.64, Q-156's
+successor).
 Its clients are counted in sets of the network's own,
 `network.<network>.concurrent` and `network.<network>.new`, told apart by
 the interfaces they arrive on -- the network's own and the tunnel beside
@@ -170,18 +173,33 @@ there are.
 
 ## Declared ports
 
-What is opened, and from where. Nothing else is:
+What a machine answers on, and from where: every opening the ruleset can
+write, made from the one list it is written from
+(`atomos_config::openings`), whose ports the scans of every network hold a
+running machine to (`firewall:answers/<network>`). Nothing else answers
+from a network. The table is generated from that list, with each kind's
+ports where atomos fixes them and the field that writes them where the
+project chooses:
 
-| Opening | Protocol and port | From | Ceiling per client | Counted |
+| Opening | Ports | From | Ceiling per source | Counted per |
 | --- | --- | --- | --- | --- |
-| The resolver | `udp/53`, `tcp/53` | each `provider` network | 200 a second, a burst of 100, by address | every packet |
-| DHCP | `udp/67` | each `provider` network with a `dhcp` block | 60 a minute, a burst of 5, **by hardware address** | every packet |
-| The clock | `udp/123` | each `provider` network | 60 a minute, a burst of 8, by address | every packet |
-| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, a burst of 5, by address | new connections |
-| The keys of the clock | `tcp/4460` | each `provider` network, where the machine serves NTS | 30 a minute, a burst of 5, by address | new connections |
-| A WireGuard access | `udp/<port>`, 51820 unless written | the exposed network | 60 a second, a burst of 256, by address | handshakes begun |
-| A router pair's DHCP failover | `tcp/8001` | each network the pair hands addresses out on -- provided, with `dhcp` -- **from the partner's own address there alone** | 120 a minute, a burst of 30, by address | new connections |
-| The reflector of multicast DNS and SSDP | `udp/5353`, `udp/1900`; `udp/61900`, the answers to its searches | each network that takes part in a reflected pair ([reflect](reflect.md)); the search port on each one whose announcements are reflected | 100 a second, a burst of 100, by address | every packet |
+| DNS, the resolver | `udp/53` | each `provider` network | 200 a second, 100 at once | address, every packet |
+| DNS over TCP | `tcp/53` | each `provider` network | 200 a second, 100 at once | address, every new connection |
+| DHCP | `udp/67` | each `provider` network with a `dhcp` range | 60 a minute, 5 at once | hardware address, every request |
+| NTP, the clock | `udp/123` | each `provider` network | 60 a minute, 8 at once | address, every packet |
+| NTS key exchange | `tcp/4460` | each `provider` network | 30 a minute, 5 at once | address, every new connection |
+| SSH | `tcp/22` | each network in `ssh.reachable_from` | 30 a minute, 5 at once | address, every new connection |
+| Pushed versions | `tcp/7443` | each network `updates.reachable_from` names or derives, where the machine receives pushed versions | 30 a minute, 5 at once | address, every new connection |
+| Backup endpoint | `tcp/2022` | the network of its hub, or of each machine it holds backups of, **from that one address alone** | 30 a minute, 5 at once | address, every new connection |
+| DHCP failover of a router pair | `tcp/8001` | each network a router pair hands addresses out on, **from the partner's own address there alone** | 120 a minute, 30 at once | address, every new connection |
+| WireGuard access | `udp/<port>`: the access's `port`, else 51820 | each network the internet reaches into | 60 a second, 256 at once | address, every handshake begun |
+| WireGuard link between sites | `udp/<port>`: the link's `port`, else the one of 62000 to 65535 its name leads to | each network the internet reaches into | 60 a second, 256 at once | address, every handshake begun |
+| An operator's service over TCP | `tcp/<port>`: each of the service's `speaks` | each network in its entry's `services.reachable_from` | 300 a second, 50 at once | address, every new connection |
+| An operator's service over UDP | `udp/<port>`: each of the service's `speaks` | each network in its entry's `services.reachable_from` | 300 a second, 50 at once | address, every packet |
+| The reflector of multicast DNS and SSDP | `udp/5353` (the reflector's multicast DNS), `udp/1900` (the reflector's SSDP), `udp/61900` (the answers to the SSDP searches the reflector sends) | each network of a reflected pair; the search port on each one whose announcements are reflected | 100 a second, 100 at once | address, every packet |
+| Another member of the cluster over TCP | `tcp/6443` (the API server), `tcp/2379` (etcd's clients), `tcp/2380` (etcd's peers), `tcp/10250` (the kubelet) | the cluster's network, **from each other member's own address alone** | 600 a minute, 200 at once | address, every new connection |
+| The pods' tunnel from another member | `udp/51820` | the cluster's network, **from each other member's own address alone** | 600 a minute, 200 at once | address, every new connection |
+| Echo (ping) | ICMP and ICMPv6 echo requests | each `provider` network | 10 a second, 20 at once | address, every packet |
 
 Why each number is what it is, as the module records it:
 
@@ -891,7 +909,7 @@ What was decided:
 | Security | NetworkManager requires `nftables.service` and starts after it | Before, a ruleset that failed to load left the router on every network, serving and routing with no firewall; now it is on none until somebody looks. §12: the firewall is always on |
 | Security | `ip saddr 127.0.0.0/8 drop` after `iif lo accept` | CIS's anti-spoofing rule, which holds whatever a package sets `route_localnet` to |
 | Speed | Nothing to change, yet | 3.2 Gbit/s across a router took a tenth of its processors; the fast path is asked, Q-155 |
-| Security | Every client 8192 forwarded connections at once and 256 new a second; the connection table 131072, whatever the memory | One client filling the table took every new connection from everyone; the kernel's own size is one client's worth on a small machine (Q-156, Q-196) |
+| Security | Every client 8192 forwarded connections at once and 256 new a second; the connection table at least 131072, and 6 % of the memory at 384 bytes an entry, at most 4194304, where the machine carries others' connections | One client filling the table took every new connection from everyone; the kernel's own size is one client's worth on a small machine (Q-156, Q-196) |
 
 What was left, and why:
 
