@@ -1,6 +1,6 @@
 # 0405 -- The one HTTPS client drives atomos-http's client machine; ureq and ureq-proto leave
 
-**Date:** 2026-12-27 · **Status:** accepted 2026-12-27, the implementation
+**Date:** 2026-12-27 · **Status:** amended; accepted 2026-12-27, the implementation
 details of the brief 03-httpsclient, decided by the block httpsclient
 within §4, §5a and §5d under the owner's D-20261226-1648 ("one style, one
 spelling ... Old legacy is supported no longer") · **Amends:**
@@ -8,7 +8,9 @@ spelling ... Old legacy is supported no longer") · **Amends:**
 client machine, not by a framing of its own on ureq-proto's reader) and
 [0395](0395-http-1-1-s-messages-adopted-from-ureq-proto.md) (its
 consequence "the HTTPS client still asks through `ureq`" is done) ·
-**Paragraphs:** §4, §5, §5d rules 22, 38, 45 · roadmap M4.244, M0.50
+**Amended by:** the amendment of 2026-12-31 below (block connectanswer,
+the coordinator's ruling of 2026-12-30 on httprules-1 (a): a tunnel opens
+on any `2xx`, point 8) · **Paragraphs:** §4, §5, §5d rules 22, 38, 45 · roadmap M4.244, M0.50
 
 ## Context
 
@@ -30,7 +32,8 @@ timeouts, which the crate held to its policy by `clippy.toml` rules over
    client machine (`client::Idle` to `Done`), over TCP, TLS, a proxy's
    tunnel -- its `CONNECT` asked and its answer read by the same machine
    to its final head, a byte at a time, `Untunnelled::Framed` still
-   judging the answer's fields -- or a link alike. The driver is a crate
+   judging the answer's fields (**amended 2026-12-31**, below: that
+   variant is gone, and any `2xx` opens the tunnel) -- or a link alike. The driver is a crate
    of its own, `atomos-http-agent`, generic over the stream it is handed
    (`Stream`, `Connect`) and holding no TLS and no network: `atomos-https`
    adds the trust and the network on it -- the resolver, TCP, the proxies,
@@ -102,6 +105,8 @@ timeouts, which the crate held to its policy by `clippy.toml` rules over
    (`Untunnelled::Framed`, RFC 9110 section 9.3.6), where RFC 9112
    section 6.3 lets a client ignore them: the bytes after its head are
    the tunnel's or its content's, and no reading of them is safe.
+   **Amended 2026-12-31** (below, "Amendment of 2026-12-31"): any `2xx`
+   opens the tunnel, both fields ignored.
 9. **One reader of a field's parameters and challenges** (archreview-r72,
    R72-10). atomos-http's private reader of a chunk's extensions is the
    public reader of RFC 9110's parameters and challenge lists
@@ -262,3 +267,35 @@ measured by this file.
   this base); HTTP/2 (roadmap M4.255, the brief 03-http2); the token
   address's escaping onto atomos-uri's percent coder (the brief 03-uriref,
   its item 4); fewer allocations per request (roadmap M4.256).
+
+## Amendment of 2026-12-31: a tunnel opens on any `2xx` (block connectanswer)
+
+The coordinator's ruling of 2026-12-30 18:50 on httprules-1 (a) (the
+standards review norms-r22, its finding norms-r22-1): comply.
+
+Point 8 said that a `2xx` to `CONNECT` carrying `Content-Length` or
+`Transfer-Encoding` opens no tunnel, refused as `Untunnelled::Framed`, and
+read RFC 9112 section 6.3 as letting a client ignore the two fields. The
+reading was wrong: RFC 9110 section 9.3.6 and RFC 9112 section 6.3, rule
+2, both require a client to ignore them, since such an answer has no
+content. The refusal was the one place where atomos broke that rule.
+atomos-http's client machine already frames a `2xx` to `CONNECT` as empty
+whatever its fields say. So behind a proxy that writes `Content-Length: 0`
+on its `200 Connection established`, no atomos program could open an
+HTTPS connection.
+
+Point 8 now reads: **any `2xx` to `CONNECT` opens the tunnel, its
+`Content-Length` and `Transfer-Encoding` ignored** (`Proxy::opened`).
+`Untunnelled::Framed` goes. Ignoring the fields smuggles nothing:
+
+- the client speaks first in a tunnel, its TLS ClientHello;
+- the answer's head is read a byte at a time and nothing after it is
+  taken (point 1);
+- whatever a proxy sends after its head is the tunnel's, handed to TLS as
+  it came, and a handshake refuses bytes that are no server's.
+
+The tests hold the four framings -- `Content-Length: 0`, `Content-Length:
+5`, `Transfer-Encoding: chunked`, and both -- each opening a tunnel with a
+TLS exchange behind it. curl, through the same stand-in proxy, reads them
+the same way. A proxy's bytes before the client's first end the handshake
+with TLS's error, for both clients.
