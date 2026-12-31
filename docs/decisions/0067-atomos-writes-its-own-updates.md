@@ -36,7 +36,10 @@ every image's system sorted by one key, and the writer's new version asked
 to rank first);
 [0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
 (2026-12-30: a version reaches the writer by its assignment, fetched, or by
-the stick; with a plane nothing is pushed and no receiver listens)
+the stick; with a plane nothing is pushed and no receiver listens); roadmap
+M4.326 (2026-12-31: the ESP the machine runs with is the one on the disk of
+its verified slot, a second carrier of its GUID never mounted, read or
+written; attack-r42-1)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -918,6 +921,31 @@ neither, as an update would write the other. The
 writer's free slot is the other one of the disk the verified root reads,
 so an update is written beside the system that runs, on the disk it
 started from, and never onto another.
+
+> **Amended 2026-12-31** (roadmap M4.326, the block bootedesp;
+> attack-r42-1, proven in a guest): **the ESP the machine runs with is the
+> one on the disk of the slot verified at this start**, by that disk, never
+> by the GUID found on any disk. `LoaderDevicePartUUID`'s GUID is no
+> secret -- the firmware's variable is anyone's to read, and the installer
+> derives it from the host name and the disk's serial -- so a stick at a
+> port at power-on could carry it, and the kernel lists a stick (`sdb`) or
+> an SD card (`mmcblk0`) before a SATA, USB or virtual disk (`sda`,
+> `vda`): the first carrier listed had been mounted at `/efi`, its ID the
+> machine's, and `systemd-bless-boot` would have marked nothing good on the
+> disk the machine started from. A partition on another disk carrying the
+> GUID is never mounted, read or written, and `atomos-init` names it beside
+> the machine's ESP (REQ-BOOT-268), as the journal's catalogued message
+> `esp-guid-on-another-disk`, which the runtime catalogue's
+> `esp-carried-twice` judges; the claim of the machine's ID judges by the
+> started disk too (REQ-BOOT-269). "Two disks whose ESPs both carry the
+> GUID" above are two that both hold the system: a second carrier without
+> it starts nothing and stops nothing. The trial of a start that stops
+> reads an ESP only where its disk is known: the verified slot's, or --
+> none verified once the search waited out its patience, every disk there
+> -- the one carrier of the GUID; a start that stops before then, or finds
+> two carriers, reads none and is taken to have a try left, as a start
+> whose ESP does not read is, the firmware -- which knows the disk -- left
+> to count the try (the review's finding 1, the coordinator's ruling (b)).
 
 **The ESP is written through its mounted file system** (an accepted
 deviation from the design as first set), not as a raw partition the way

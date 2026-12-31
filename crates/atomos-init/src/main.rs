@@ -90,10 +90,14 @@ fn main() {
         restarts_after_a_panic();
     }
 
+    // What the search for the system's slot saw of the partitions carrying
+    // the GUID of the ESP the machine started from: what a failed start's
+    // trial reads its ESP by (decision 0067, amended 2026-12-31).
+    let mut seen = atomos_init::esp::Seen::default();
     let booted = proc
         .and_then(|()| mount_pseudo("sysfs", "/sys", "sysfs", sys::Pseudo::Inert))
         .and_then(|()| mount_pseudo("devtmpfs", "/dev", "devtmpfs", sys::Pseudo::Devices))
-        .and_then(|()| run());
+        .and_then(|()| run(&mut seen));
     if let Err(problem) = booted {
         // Everything after this point is about the person standing in front of
         // the machine, who has no journal to read and, by design, no shell.
@@ -101,7 +105,7 @@ fn main() {
         // atomos Setup's start is no try of the version, here as where it
         // runs (roadmap M8.32): a person chose it, and sees why it stopped.
         let setup = wants_setup();
-        let trial = !setup && on_trial();
+        let trial = !setup && on_trial(&seen);
         let next = boot::NextStep::after(setup, trial.then(boot::Again::of_pid_1), problem.cause);
         // The sentence last, under nothing else said.
         report(&problem, &next);
@@ -584,7 +588,15 @@ fn restarts_after_a_panic() {
 /// a file counted in that the reader refuses -- no version's entry under a
 /// count -- is counted all the same, said, and on trial where a version's
 /// system entry keeps a try ([`atomos_init::esp::trial::Trial::counted`]).
-fn on_trial() -> bool {
+/// The ESP read is the one the search for the system's slot saw the
+/// machine start from, `seen`: the one on the disk of the slot verified at
+/// this start, or -- none verified once the search spent its patience --
+/// the one partition carrying the GUID the firmware names where a single
+/// disk carries it ([`machine_id::entries`]). None where which carrier the
+/// machine started from is not known -- the start stopped before the search
+/// spent its patience, or two disks carry the GUID -- and the version is
+/// taken to have a try left, said, each carrier not read named.
+fn on_trial(seen: &atomos_init::esp::Seen<PathBuf>) -> bool {
     use atomos_init::esp::trial::Trial;
     let Ok(modules) = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY)) else {
         return false;
@@ -596,7 +608,7 @@ fn on_trial() -> bool {
     else {
         return false;
     };
-    let state = machine_id::entries(&modules).map_or(Trial::Restarted, |names| {
+    let state = machine_id::entries(&modules, seen).map_or(Trial::Restarted, |names| {
         Trial::of(Some(&counted), &names).unwrap_or_else(|error| {
             // On the console at once, before the sentence that follows it
             // (`last_words`).
@@ -727,8 +739,9 @@ fn identity() -> String {
     atomos_version::Identity::of(env!("CARGO_BIN_NAME")).to_string()
 }
 
-/// The whole of the boot.
-fn run() -> Result<(), Failure> {
+/// The whole of the boot; what the search for the system's slot saw of the
+/// carriers of the ESP's GUID put in `seen`, which a failure reads.
+fn run(seen: &mut atomos_init::esp::Seen<PathBuf>) -> Result<(), Failure> {
     // Which atomos made this init, first: what a boot's log is read for
     // when a machine does not come up (decision 0068). PID 1 takes no
     // `--version`: its arguments are the kernel's, and it never exits.
@@ -762,7 +775,7 @@ fn run() -> Result<(), Failure> {
     let tested = options.laid(found(Path::new(TEST_LAYER))).map_err(held)?;
 
     load_drivers()?;
-    let slot = mount_root(&image, options.upper_size)?;
+    let slot = mount_root(&image, options.upper_size, seen)?;
     // Before anything is written into the writable layer -- the test's
     // layer, the machine's ID, the policy -- so that the witness is surely
     // the image's own file: the device by which `/` says the verified layer
@@ -809,7 +822,7 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads both first: what the running machine is
     // told of the slot it booted from (decision 0061).
-    told_of_the_slot(&slot, run.is_ok());
+    told_of_the_slot(&slot.system, run.is_ok());
     // Before systemd, so before the first unit starts: the verified layer's
     // device, which a program maps a file of the image by (SC-20).
     if run.is_ok() {
@@ -822,7 +835,7 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
-    machine_id::keep(Path::new(LOWER), Path::new(MERGED));
+    machine_id::keep(Path::new(LOWER), Path::new(MERGED), &slot);
     // A class's device named of it, before systemd reads its name.
     machine_id::name(Path::new(MERGED));
     // And its host ID, before a pool is imported (decision 0054).
@@ -887,11 +900,16 @@ fn load_drivers() -> Result<(), Failure> {
 /// image's own command line says (decisions 0061, 0063 and 0102): the line
 /// alone decides it, and one that names no verified root starts nothing.
 ///
-/// The slot's partition the system was read from. The verified root's
-/// device is made with the identifier that names the root hash its table is
-/// loaded with ([`atomos_init::verity::Root::identifier`]): what the
-/// updater reads of what the running system was verified against.
-fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Failure> {
+/// The slot the system was read from: its disk, the one the machine started
+/// from, and its partitions. The verified root's device is made with the
+/// identifier that names the root hash its table is loaded with
+/// ([`atomos_init::verity::Root::identifier`]): what the updater reads of
+/// what the running system was verified against.
+fn mount_root(
+    cmdline: &str,
+    upper_size: boot::UpperSize,
+    seen: &mut atomos_init::esp::Seen<PathBuf>,
+) -> Result<machine_id::Slot, Failure> {
     for directory in [LOWER, UPPER, MERGED] {
         std::fs::create_dir_all(directory)
             .map_err(|error| Failure::new(format!("making {directory}"), error))?;
@@ -899,7 +917,7 @@ fn mount_root(cmdline: &str, upper_size: boot::UpperSize) -> Result<PathBuf, Fai
 
     let root = atomos_init::verity::system(cmdline)
         .map_err(|problem| Failure::new("finding the system", problem))?;
-    let (device, slot) = verified_root(&root)?;
+    let (device, slot) = verified_root(&root, seen)?;
     sys::mount_readonly(&device.to_string_lossy(), Path::new(LOWER), "squashfs")
         .map_err(|error| Failure::new("mounting the root filesystem", error))?;
 
@@ -1278,9 +1296,13 @@ fn told_its_disk(block: &Path) -> Result<String, Untold> {
 /// what it can (decision 0061): the drivers for the disk and for dm-verity
 /// loaded from the initramfs, the slot found by its verity partition's top
 /// block, which the kernel hashes to the root hash, and the table loaded
-/// with every number the line gives. The device, and the slot's partition
-/// it reads.
-fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf), Failure> {
+/// with every number the line gives. The device, and the slot it reads; what
+/// the search saw of the carriers of the ESP's GUID put in `seen`
+/// ([`machine_id::slot_holding`]).
+fn verified_root(
+    root: &atomos_init::verity::Root,
+    seen: &mut atomos_init::esp::Seen<PathBuf>,
+) -> Result<(PathBuf, machine_id::Slot), Failure> {
     let drivers = machine_id::Modules::of(Path::new(boot::MODULE_DIRECTORY))
         .map_err(|error| Failure::new("reading the drivers for the disks", error))?;
     // First the processor's own instructions for the hash, where the image
@@ -1293,9 +1315,12 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
             .load(module)
             .map_err(|error| Failure::new(format!("loading the {module} driver"), error))?;
     }
-    let (data, hash) = machine_id::slot_holding(&drivers, root)
+    let slot = machine_id::slot_holding(&drivers, root, seen)
         .map_err(|error| Failure::new("finding the system's slot", error))?;
-    let table = root.table(&data.to_string_lossy(), &hash.to_string_lossy());
+    let table = root.table(
+        &slot.system.to_string_lossy(),
+        &slot.verity.to_string_lossy(),
+    );
     let name = atomos_init::verity::NAME;
     for (kind, mut request, doing) in [
         (
@@ -1320,13 +1345,13 @@ fn verified_root(root: &atomos_init::verity::Root) -> Result<(PathBuf, PathBuf),
         Priority::Info,
         &format!(
             "atomos-init: the system is read from {} through dm-verity, root hash {}\n",
-            data.display(),
+            slot.system.display(),
             root.root_hash()
         ),
     );
     let device =
         mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))?;
-    Ok((device, data))
+    Ok((device, slot))
 }
 
 /// The device the device-mapper made under `name`, as `/dev` shows it.

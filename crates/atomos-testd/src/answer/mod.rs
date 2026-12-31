@@ -1200,13 +1200,105 @@ fn id_kept() -> Answer {
         Ok(printed) => printed,
         Err(why) => return Answer::Failed(why),
     };
-    match std::fs::read_to_string("/etc/machine-id") {
-        Ok(id) => kept_as_said(&journal, id.trim()),
+    id_kept_under(Path::new("/"), &journal)
+}
+
+/// [`id_kept`] of the machine whose files are under `root`, `journal` what
+/// `atomos-init` said at its boot: what it said of the ID against the one
+/// in `/etc/machine-id`, and then the ESP the ID is kept on judged by the
+/// disk the machine started from ([`kept_on_the_started_disk`]).
+fn id_kept_under(root: &Path, journal: &str) -> Answer {
+    match std::fs::read_to_string(root.join("etc/machine-id")) {
+        Ok(id) => match kept_as_said(journal, id.trim()) {
+            Answer::Ok(_) => kept_on_the_started_disk(root, id.trim()),
+            refused => refused,
+        },
         Err(error) => Answer::Failed(format!(
             "/etc/machine-id could not be read: {}",
             said(&error)
         )),
     }
+}
+
+/// That the machine whose files are under `root` runs with the ID `id`
+/// kept on the ESP of the disk it started from, judged by the disk and
+/// never by the word of the program judged (REQ-BOOT-269): the ESP at
+/// `/efi` is the one carrier of the boot loader's GUID on the disk the
+/// running root is read from ([`atomos_hardware::esp::started`]) -- the
+/// device mounted there its device -- and the ID's file there holds `id`.
+/// A partition on another disk carrying the GUID too is named in the
+/// answer, and fails nothing: atomos never mounts it (REQ-BOOT-268).
+fn kept_on_the_started_disk(root: &Path, id: &str) -> Answer {
+    use std::os::unix::fs::MetadataExt as _;
+    let esp = match atomos_hardware::esp::started(root) {
+        Ok(started) => started,
+        Err(why) => {
+            return Answer::Failed(format!(
+                "the ESP the machine started from is not known: {}",
+                said(&why)
+            ));
+        }
+    };
+    let efi = root.join(atomos_image_names::ESP.trim_start_matches('/'));
+    let mounted = match std::fs::metadata(&efi) {
+        Ok(status) => format!(
+            "{}:{}",
+            atomos_syscall::fs::major(status.dev()),
+            atomos_syscall::fs::minor(status.dev())
+        ),
+        Err(error) => {
+            return Answer::Failed(format!(
+                "{} could not be read: {}",
+                atomos_image_names::ESP,
+                said(&error)
+            ));
+        }
+    };
+    if mounted != esp.device {
+        return Answer::Failed(format!(
+            "{} is the device {mounted}, not {}, the ESP on {}, the disk the running root is \
+             read from ({})",
+            atomos_image_names::ESP,
+            esp.partition,
+            esp.disk,
+            esp.device
+        ));
+    }
+    let file = efi.join(atomos_image_names::ESP_MACHINE_ID);
+    match std::fs::read(&file) {
+        Ok(kept) if kept.strip_suffix(b"\n").unwrap_or(&kept) == id.as_bytes() => {}
+        Ok(_) => {
+            return Answer::Failed(format!(
+                "{} on {} holds another ID than the one the machine runs with",
+                file.display(),
+                esp.partition
+            ));
+        }
+        Err(error) => {
+            return Answer::Failed(format!(
+                "{} could not be read: {}",
+                file.display(),
+                said(&error)
+            ));
+        }
+    }
+    let beside = if esp.others.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "; {} on another disk carries its GUID too, and is not mounted",
+            esp.others.join(", ")
+        )
+    };
+    // Where it was kept, never the ID, which machine-id(5) calls
+    // confidential.
+    Answer::Ok(value(format!(
+        "the ID the machine runs with is the one kept on {}, at {}, the ESP of {}, the disk the \
+         running root is read from{beside}",
+        esp.partition,
+        atomos_image_names::ESP,
+        esp.disk
+    )))
 }
 
 /// How each of the lines `atomos-init` says of the machine ID begins -- the

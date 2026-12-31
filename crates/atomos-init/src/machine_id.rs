@@ -5,9 +5,12 @@
 //! What is decided is in [`atomos_init::esp`]; this is the doing of it, in
 //! order: ask the firmware's variable which partition the UKI came from, load
 //! the drivers that could show the disk it is on -- the image's own, by the
-//! aliases its kernel's modules declare -- find the partition by reading each
-//! disk's GPT, mount it where the running machine finds it, and read the ID
-//! there or make one.
+//! aliases its kernel's modules declare -- find the partition by reading
+//! the GPT of the disk the verified slot is on, the one the machine started
+//! from (decision 0067, amended 2026-12-31), mount it where the running
+//! machine finds it, and read the ID there or make one. A partition on
+//! another disk carrying the same GUID -- the GUID is no secret -- is said,
+//! and never mounted, read or written.
 //!
 //! **Never a reason to stop the boot.** A machine that cannot keep its ID
 //! starts with one systemd makes for the boot, which is what every machine
@@ -140,12 +143,18 @@ pub(crate) enum Error {
     /// The firmware's variable holds no partition's GUID.
     #[error("{} does not hold a partition's GUID", esp::LOADER_DEVICE_PART_UUID)]
     Unguided,
-    /// No disk showed the partition in time.
+    /// The disk of the verified slot carries no partition with the GUID
+    /// the firmware names.
     #[error(
-        "no disk holds the partition the firmware booted from within {} s",
-        PATIENCE.as_secs()
+        "{}, the disk of the slot verified at this start, holds no partition with the GUID the \
+         firmware names ({}): the machine has no ESP of its own",
+        disk.display(),
+        esp::LOADER_DEVICE_PART_UUID
     )]
-    NoPartition,
+    NotOnTheStartedDisk {
+        /// The disk, as `/dev` names it.
+        disk: PathBuf,
+    },
     /// No disk showed a slot holding the system in time.
     #[error(
         "no disk shows a slot whose verity partition's top block hashes to the root hash within \
@@ -271,11 +280,12 @@ pub(crate) struct Booted {
     partition: String,
 }
 
-/// Put the machine's ID into the new root, under `root`, and say what came of
-/// it.
-pub(crate) fn keep(lower: &Path, root: &Path) {
+/// Put the machine's ID into the new root, under `root`, from the ESP on
+/// the disk of `slot`, the slot verified at this start, and say what came
+/// of it.
+pub(crate) fn keep(lower: &Path, root: &Path, slot: &Slot) {
     use atomos_journal::Priority::{Info, Warning};
-    let (said, priority) = match kept(lower, root) {
+    let (said, priority) = match kept(lower, root, slot) {
         Ok(Kept::Read { id, booted }) => (
             format!(
                 "atomos-init: the machine ID is {id}, kept on {}, which is at {} for the machine\n",
@@ -421,16 +431,30 @@ fn named(root: &Path) -> Result<Option<String>, Error> {
 }
 
 /// The ID, read or made, written to the new root's `/etc/machine-id`; the
-/// ESP it is kept on left mounted at [`esp::RUNNING_AT`] under `root`.
-fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
+/// ESP it is kept on -- the one on the disk of `slot`, the slot verified at
+/// this start, as the search for it read the disks' tables
+/// ([`Slot::carried`]) -- left mounted at [`esp::RUNNING_AT`] under `root`.
+fn kept(lower: &Path, root: &Path, slot: &Slot) -> Result<Kept, Error> {
     let release = std::fs::read_to_string("/proc/sys/kernel/osrelease")
         .map_err(|why| Error::Release { why })?;
     let modules = Modules::of(&lower.join("usr/lib/modules").join(release.trim()))?;
 
-    let Some(wanted) = booted_from(&modules)? else {
+    if booted_from(&modules)?.is_none() {
         return Ok(Kept::NoDisk);
-    };
-    let partition = find(&modules, wanted)?;
+    }
+    let partition = slot
+        .carried
+        .own
+        .clone()
+        .ok_or_else(|| Error::NotOnTheStartedDisk {
+            disk: Path::new("/dev").join(&slot.disk),
+        })?;
+    if !slot.carried.others.is_empty() {
+        crate::say(
+            atomos_journal::Priority::Warning,
+            &carried_twice(&partition, &slot.carried.others),
+        );
+    }
     for module in esp::FAT_MODULES {
         modules.load(module)?;
     }
@@ -703,12 +727,36 @@ fn staged_in(
     }
 }
 
-/// The names in [`esp::ENTRIES`] on the ESP the machine started from, read
-/// by atomos's own FAT reader, as [`repairs`] reads them: nothing where the
-/// firmware names no disk, or the ESP does not read.
-pub(crate) fn entries(modules: &Modules) -> Option<Vec<String>> {
-    let wanted = booted_from(modules).ok().flatten()?;
-    let mut file = std::fs::File::open(find(modules, wanted).ok()?).ok()?;
+/// The names in [`esp::ENTRIES`] on the ESP the machine started from,
+/// read by atomos's own FAT reader, as [`repairs`] reads them, where the
+/// search for the slot saw which ESP that is ([`trial_esp`]): nothing where
+/// the firmware names no disk, where which carrier of its GUID the machine
+/// started from is not known, or where the ESP does not read. What it says,
+/// it says on the console at once, before the sentence that ends the boot
+/// ([`crate::last_words`]): only the trial of a failed start asks this.
+pub(crate) fn entries(modules: &Modules, seen: &esp::Seen<PathBuf>) -> Option<Vec<String>> {
+    match booted_from(modules) {
+        Ok(Some(_)) => {}
+        Ok(None) => {
+            crate::last_words(&format!(
+                "atomos-init: the firmware names no ESP the machine started from ({}), so the \
+                 versions on it are not read\n",
+                esp::LOADER_DEVICE_PART_UUID
+            ));
+            return None;
+        }
+        Err(why) => {
+            crate::last_words(&format!(
+                "atomos-init: which ESP the machine started from could not be read, so the \
+                 versions on it are not read: {}\n",
+                atomos_error::said(&why)
+            ));
+            return None;
+        }
+    }
+    let (own, said) = trial_esp(seen);
+    crate::last_words(&said);
+    let mut file = std::fs::File::open(own?).ok()?;
     let bytes = file.seek(SeekFrom::End(0)).ok()?;
     let volume = atomos_fat::edit::Editor::open(&file, 0, bytes).ok()?;
     volume.names(esp::ENTRIES).ok()
@@ -895,11 +943,15 @@ fn read_variable(efivars: &Path, name: &str) -> Result<Option<Vec<u8>>, Error> {
 /// beside is the one on the disk the machine started from (decision 0067).
 /// Two on disks whose ESPs both carry the GUID the firmware names are
 /// neither; where the firmware names no disk, the first slot that holds it
-/// on any, said ([`atomos_init::verity::holding`]).
+/// on any, said ([`atomos_init::verity::holding`]). The partitions carrying
+/// the GUID, as each look reads the disks' tables, put in `seen` -- what the
+/// trial of a start that fails reads its ESP by ([`trial_esp`]) -- and, of
+/// the slot found, in it ([`Slot::carried`]).
 pub(crate) fn slot_holding(
     modules: &Modules,
     root: &atomos_init::verity::Root,
-) -> Result<(PathBuf, PathBuf), Error> {
+    seen: &mut esp::Seen<PathBuf>,
+) -> Result<Slot, Error> {
     use atomos_init::verity::Holding;
     // A variable that does not read is one that names no disk.
     let booted = booted_from(modules).ok().flatten();
@@ -914,12 +966,16 @@ pub(crate) fn slot_holding(
         say_each(searched.admit());
         load_storage_drivers(modules, &mut loaded)?;
         let mut found = Vec::new();
+        let mut carriers = Vec::new();
         for disk in disks() {
             let Some((entries, size)) = entries_on(&disk) else {
                 continue;
             };
-            let started_from =
-                booted.is_some_and(|esp| esp::partition_number(&entries, size, esp).is_some());
+            let carrier = booted.and_then(|esp| esp::partition_number(&entries, size, esp));
+            if let Some(device) = carrier.and_then(|number| node(&disk, number)) {
+                carriers.push((disk.clone(), device));
+            }
+            let started_from = carrier.is_some();
             // A size no usize holds is none an entry has: no slot.
             let size = usize::try_from(size).unwrap_or_default();
             for (system, verity) in atomos_init::verity::slots(&entries, size) {
@@ -928,18 +984,33 @@ pub(crate) fn slot_holding(
                     continue;
                 };
                 if tops(root, &verity)? {
-                    found.push((started_from, (system, verity)));
+                    found.push((
+                        started_from,
+                        Slot {
+                            disk: disk.clone(),
+                            system,
+                            verity,
+                            carried: esp::Carried {
+                                own: None,
+                                others: Vec::new(),
+                            },
+                        },
+                    ));
                 }
             }
         }
+        *seen = esp::Seen::Looking(carriers.iter().map(|(_, device)| device.clone()).collect());
+        let verified = |mut slot: Slot| {
+            slot.carried = esp::carried(&slot.disk, carriers);
+            *seen = esp::Seen::Verified(slot.carried.clone());
+            say_each(searched.withdraw_all_but(&slot.system));
+            slot
+        };
         Ok(
             match atomos_init::verity::holding(found, booted.is_some()) {
-                Holding::Found(slot) => {
-                    say_each(searched.withdraw_all_but(&slot.0));
-                    ControlFlow::Break(slot)
-                }
+                Holding::Found(slot) => ControlFlow::Break(verified(slot)),
                 Holding::Unnamed(slot) => {
-                    say_each(searched.withdraw_all_but(&slot.0));
+                    let slot = verified(slot);
                     crate::say(
                         atomos_journal::Priority::Warning,
                         &format!(
@@ -947,7 +1018,7 @@ pub(crate) fn slot_holding(
                          from, and the system is on several: {} is started, as each holds what \
                          the root hash verifies; the machine has no ESP of its own mounted, and \
                          is not updated\n",
-                            slot.0.display()
+                            slot.system.display()
                         ),
                     );
                     ControlFlow::Break(slot)
@@ -958,11 +1029,38 @@ pub(crate) fn slot_holding(
             },
         )
     })?;
-    match found(waited, "the system's slot", |slot| &slot.0) {
+    let waited = found(waited, "the system's slot", |slot| &slot.system);
+    if waited.is_err() {
+        // The patience spent: every disk there by now has shown itself.
+        *seen = match std::mem::take(seen) {
+            esp::Seen::Looking(carriers) => esp::Seen::Spent(carriers),
+            other => other,
+        };
+    }
+    match waited {
         Ok(slot) => Ok(slot),
         Err(true) => Err(Error::NotOnTheBootedDisk),
         Err(false) => Err(Error::NoSlot),
     }
+}
+
+/// The slot holding the system, found by [`slot_holding`]: the disk it is
+/// on, the disk the machine started from, the devices of its system and
+/// verity partitions, and the partitions carrying the GUID the firmware
+/// names.
+pub(crate) struct Slot {
+    /// The disk, as the kernel names it in `/sys/block`: `sda`, `vda`.
+    pub(crate) disk: String,
+    /// The system partition's device.
+    pub(crate) system: PathBuf,
+    /// The verity partition's device.
+    pub(crate) verity: PathBuf,
+    /// The partitions carrying the GUID the firmware names, each as its
+    /// device, as the look that found the slot read the disks' tables: the
+    /// machine's ESP, the one on [`Slot::disk`], and every other, never
+    /// mounted, read or written ([`esp::carried`]). None where the firmware
+    /// names no disk.
+    pub(crate) carried: esp::Carried<PathBuf>,
 }
 
 /// Each line of the search for the system said to the journal.
@@ -1069,23 +1167,140 @@ fn node(disk: &str, number: u32) -> Option<PathBuf> {
     })
 }
 
-/// The partition with this GUID: the drivers for whatever stores data loaded
-/// and looked at again as the kernel announces what they show, until a disk
-/// with it is there, or the patience is spent.
-pub(crate) fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error> {
-    let mut kernel = Kernel::listening()?;
-    let deadline = Instant::now() + PATIENCE;
-    let mut loaded = BTreeSet::new();
-    let outcome = arrival::awaited(&mut kernel, deadline, || {
-        load_storage_drivers(modules, &mut loaded)?;
-        Ok::<_, Error>(partition_with(wanted).map_or(ControlFlow::Continue(()), ControlFlow::Break))
-    })?;
-    found(
-        outcome,
-        "the ESP the machine started from",
-        PathBuf::as_path,
+/// The ESP whose names the trial of a start that failed reads, by what the
+/// search for the slot saw of the partitions carrying the GUID the firmware
+/// names ([`esp::Seen::for_the_trial`]), and what is said of it: the ESP
+/// read, or why none is, naming each carrier left unread. None is read
+/// before the search spent its patience: a GUID found on a disk is no
+/// answer to which disk the machine started from (decision 0067, amended
+/// 2026-12-31).
+fn trial_esp(seen: &esp::Seen<PathBuf>) -> (Option<&Path>, String) {
+    use esp::Unread;
+    let named = |carriers: &[PathBuf]| {
+        carriers
+            .iter()
+            .map(|carrier| carrier.display().to_string())
+            .collect::<Vec<_>>()
+            .join(" and ")
+    };
+    let carry = |carriers: &[PathBuf]| {
+        if carriers.len() == 1 {
+            ("carries", "is")
+        } else {
+            ("carry", "are")
+        }
+    };
+    match seen.for_the_trial() {
+        Ok(own) => {
+            let said = if matches!(seen, esp::Seen::Verified(_)) {
+                format!(
+                    "atomos-init: the versions on {}, the ESP on the disk of the slot verified at \
+                     this start, are read for the trial\n",
+                    own.display()
+                )
+            } else {
+                format!(
+                    "atomos-init: no slot was verified within {} s; {} alone carries the GUID of \
+                     the ESP the machine started from, and its versions are read for the trial\n",
+                    PATIENCE.as_secs(),
+                    own.display()
+                )
+            };
+            (Some(own), said)
+        }
+        Err(Unread::Unlooked) => (
+            None,
+            "atomos-init: the start stopped before any disk was looked at for the system's slot, \
+             so which disk the machine started from is not known: no ESP is read, and the version \
+             is taken to have a try left\n"
+                .to_owned(),
+        ),
+        Err(Unread::Looking([])) => (
+            None,
+            format!(
+                "atomos-init: the search for the system's slot stopped before its {} s were spent, \
+                 so which disk the machine started from is not known: no disk showed the GUID of \
+                 its ESP yet, none is read, and the version is taken to have a try left\n",
+                PATIENCE.as_secs()
+            ),
+        ),
+        Err(Unread::Looking(carriers)) => {
+            let (carry, are) = carry(carriers);
+            (
+                None,
+                format!(
+                    "atomos-init: the search for the system's slot stopped before its {} s were \
+                     spent, so which disk the machine started from is not known: {} {carry} the \
+                     GUID of its ESP and {are} not read, the machine's own disk perhaps still to \
+                     show itself, and the version is taken to have a try left\n",
+                    PATIENCE.as_secs(),
+                    named(carriers)
+                ),
+            )
+        }
+        Err(Unread::NoneShown) => (
+            None,
+            format!(
+                "atomos-init: no disk shows a partition with the GUID the firmware names ({}) \
+                 within {} s, so the versions on the ESP are not read\n",
+                esp::LOADER_DEVICE_PART_UUID,
+                PATIENCE.as_secs()
+            ),
+        ),
+        Err(Unread::Several(carriers)) => (
+            None,
+            format!(
+                "atomos-init: {} carry the GUID of the ESP the machine started from, and no slot \
+                 was verified at this start to tell which disk it is: none is read\n",
+                named(carriers)
+            ),
+        ),
+        Err(Unread::NotOnTheStartedDisk([])) => (
+            None,
+            "atomos-init: the disk of the slot verified at this start carries no partition with \
+             the GUID the firmware names, so no ESP is read\n"
+                .to_owned(),
+        ),
+        Err(Unread::NotOnTheStartedDisk(others)) => {
+            let (carry, are) = carry(others);
+            (
+                None,
+                format!(
+                    "atomos-init: the disk of the slot verified at this start carries no partition \
+                     with the GUID the firmware names, so no ESP is read: {} {carry} it on another \
+                     disk and {are} not read\n",
+                    named(others)
+                ),
+            )
+        }
+    }
+}
+
+/// What PID 1 says, at warning, where partitions on other disks, `others`,
+/// carry the GUID of the ESP the machine started from, `own`: each named
+/// beside it, as never mounted, read or written -- a copy of the disk, or
+/// a disk made to pass for it, the GUID being no secret. The journal's
+/// catalogued message `esp-guid-on-another-disk`, its name at the head of
+/// the text, as a line of the kernel's log carries it
+/// ([`atomos_journal::message::init::INIT_ESP_GUID_ON_ANOTHER_DISK`]).
+fn carried_twice(own: &Path, others: &[PathBuf]) -> String {
+    let named: Vec<String> = others
+        .iter()
+        .map(|other| other.display().to_string())
+        .collect();
+    let (disk, carry, are) = if named.len() == 1 {
+        ("another disk", "carries", "it is")
+    } else {
+        ("other disks", "carry", "they are")
+    };
+    format!(
+        "atomos-init: [{}] {} on {disk} {carry} the GUID of the machine's ESP, {}, on the disk \
+         of the slot verified at this start, too: {are} never mounted, read or written -- a copy \
+         of the disk, or a disk made to pass for it\n",
+        atomos_journal::message::init::INIT_ESP_GUID_ON_ANOTHER_DISK.name,
+        named.join(", "),
+        own.display(),
     )
-    .map_err(|()| Error::NoPartition)
 }
 
 /// The modalias of every device on the buses a disk can be behind.
@@ -1102,14 +1317,6 @@ fn modaliases() -> Vec<String> {
         }
     }
     found
-}
-
-/// The partition with this GUID on any disk the kernel shows, as its device.
-fn partition_with(wanted: [u8; 16]) -> Option<PathBuf> {
-    disks().into_iter().find_map(|disk| {
-        let (entries, size) = entries_on(&disk)?;
-        node(&disk, esp::partition_number(&entries, size, wanted)?)
-    })
 }
 
 /// The entries of the disk's GPT, read off the disk itself, and how long
@@ -1242,18 +1449,144 @@ impl Modules {
 mod tests {
     use std::fs::File;
     use std::os::unix::fs::FileExt as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
     use atomos_fat::edit::Editor;
     use atomos_fat::medium::{Medium, Source};
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
-        repairs,
+        Error, Kernel, Modules, Priority, carried_twice, each_forgotten, esp, made, read_or_make,
+        read_variable, repairs, trial_esp,
     };
 
     /// The size of the ESP the tests make.
     const BYTES: u64 = 1 << 30;
+
+    /// Verifies: REQ-BOOT-268. Technique: example, one other carrier and
+    /// two. Oracle: the requirement, which has each device named beside the
+    /// machine's ESP in the journal.
+    #[test]
+    fn a_second_carrier_of_the_esp_s_guid_is_named_beside_the_machine_s_esp() {
+        assert_eq!(
+            carried_twice(Path::new("/dev/sda1"), &[PathBuf::from("/dev/sdb1")]),
+            "atomos-init: [esp-guid-on-another-disk] /dev/sdb1 on another disk carries the GUID \
+             of the machine's ESP, /dev/sda1, on the disk of the slot verified at this start, \
+             too: it is never mounted, read or written -- a copy of the disk, or a disk made to \
+             pass for it\n"
+        );
+        assert_eq!(
+            carried_twice(
+                Path::new("/dev/vda1"),
+                &[PathBuf::from("/dev/sdb1"), PathBuf::from("/dev/mmcblk0p1")]
+            ),
+            "atomos-init: [esp-guid-on-another-disk] /dev/sdb1, /dev/mmcblk0p1 on other disks \
+             carry the GUID of the machine's ESP, /dev/vda1, on the disk of the slot verified at \
+             this start, too: they are never mounted, read or written -- a copy of the disk, or \
+             a disk made to pass for it\n"
+        );
+    }
+
+    /// Verifies: REQ-BOOT-268. Technique: example. Oracle: the journal's
+    /// one reader of an entry's identity (`atomos_journal::identity`), given
+    /// the line as journald's reader of the kernel's log splits it -- the
+    /// program's name before the first colon, the text after it -- by which
+    /// the line is the catalogue's `esp-guid-on-another-disk` (decision
+    /// 0256 as amended 2026-12-27).
+    #[test]
+    fn the_second_carrier_s_line_is_the_catalogue_s_message_as_the_journal_reads_it() {
+        let line = carried_twice(Path::new("/dev/sda1"), &[PathBuf::from("/dev/sdb1")]);
+        let (identifier, text) = line
+            .trim_end()
+            .split_once(": ")
+            .expect("the program's name before its text");
+        let read = atomos_journal::identity::Read {
+            id: None,
+            identifier: Some(identifier),
+            text,
+        };
+        assert!(
+            atomos_journal::identity::is(
+                &read,
+                &atomos_journal::message::init::INIT_ESP_GUID_ON_ANOTHER_DISK
+            ),
+            "{line}"
+        );
+    }
+
+    /// Verifies: REQ-BOOT-268. Technique: equivalence partitioning of the
+    /// trial of a failed start: with a slot verified at this start, and
+    /// without one -- before the search for it spent its patience, after,
+    /// and before any look. Oracle: the requirement, by which a carrier is
+    /// read only where which disk the machine started from is known, and
+    /// the line said of one not read names it (decision 0067 as amended
+    /// 2026-12-31).
+    #[test]
+    fn a_failed_start_s_trial_reads_the_verified_slot_s_esp_and_names_any_it_does_not_read() {
+        let device = |name: &str| PathBuf::from(format!("/dev/{name}"));
+        // The ESP read, as its device, and what is said, of what `seen` is.
+        let asked = |seen: &esp::Seen<PathBuf>| {
+            let (own, said) = trial_esp(seen);
+            (own.map(Path::to_owned), said)
+        };
+        // A slot verified: its disk's ESP read, the stick's never.
+        let verified = esp::Seen::Verified(esp::Carried {
+            own: Some(device("nvme0n1p1")),
+            others: vec![device("sdb1")],
+        });
+        let (own, said) = asked(&verified);
+        assert_eq!(own, Some(device("nvme0n1p1")));
+        assert!(
+            said.contains("/dev/nvme0n1p1") && !said.contains("sdb1"),
+            "{said}"
+        );
+        // A slot verified on a disk carrying no ESP: the stick named, unread.
+        let elsewhere = esp::Seen::Verified(esp::Carried {
+            own: None,
+            others: vec![device("sdb1")],
+        });
+        let (own, said) = asked(&elsewhere);
+        assert_eq!(own, None);
+        assert!(
+            said.contains("/dev/sdb1") && said.contains("not read"),
+            "{said}"
+        );
+        let (own, said) = asked(&esp::Seen::Verified(esp::Carried {
+            own: None,
+            others: vec![],
+        }));
+        assert_eq!(own, None);
+        assert!(said.ends_with("so no ESP is read\n"), "{said}");
+        // No slot verified, the search stopped before its patience was
+        // spent: the lone stick it saw is named and not read.
+        let (own, said) = asked(&esp::Seen::Looking(vec![device("sdb1")]));
+        assert_eq!(own, None);
+        assert!(
+            said.contains("/dev/sdb1 carries the GUID of its ESP and is not read"),
+            "{said}"
+        );
+        let (own, said) = asked(&esp::Seen::Looking(vec![]));
+        assert_eq!(own, None);
+        assert!(said.contains("none is read"), "{said}");
+        // No slot verified, the patience spent: the one carrier read, of
+        // two none, each named.
+        let (own, said) = asked(&esp::Seen::Spent(vec![device("sda1")]));
+        assert_eq!(own, Some(device("sda1")));
+        assert!(said.contains("/dev/sda1 alone carries"), "{said}");
+        let (own, said) = asked(&esp::Seen::Spent(vec![device("nvme0n1p1"), device("sda1")]));
+        assert_eq!(own, None);
+        assert!(
+            said.contains("/dev/nvme0n1p1 and /dev/sda1 carry the GUID")
+                && said.contains("none is read"),
+            "{said}"
+        );
+        let (own, said) = asked(&esp::Seen::Spent(vec![]));
+        assert_eq!(own, None);
+        assert!(said.contains("no disk shows"), "{said}");
+        // No look at all.
+        let (own, said) = asked(&esp::Seen::Unlooked);
+        assert_eq!(own, None);
+        assert!(said.contains("before any disk was looked at"), "{said}");
+    }
 
     /// The most a test reads of a file on a volume it made itself: FAT's
     /// largest, as the test knows every file there.

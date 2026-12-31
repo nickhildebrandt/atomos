@@ -21,6 +21,11 @@
 //! - [`disk`]: what each disk of the machine's own is -- its class,
 //!   sectors, write cache, zone model, error recovery control, RAID,
 //!   controller and place -- which the plan of its pools reads (Q-507);
+//! - [`esp`]: the ESP the boot loader started the running machine from,
+//!   the one carrier of its GUID on the disk its root is read from, and
+//!   every other carrier beside it -- the one judgement the test daemon's
+//!   claim of the machine's ID and the hardware harness's rollback trial
+//!   hold a machine to (decision 0067, amended 2026-12-31);
 //! - [`serial`]: a disk's serial, read once from what the kernel shows and
 //!   spelled as udev spells it -- the one string the record, atomos
 //!   Setup, the installer and a settings file all name a disk by;
@@ -89,6 +94,7 @@ pub mod cpulist;
 pub mod disk;
 pub mod edac;
 pub mod edid;
+pub mod esp;
 pub mod fact;
 pub mod fitness;
 pub mod free;
