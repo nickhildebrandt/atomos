@@ -128,6 +128,7 @@ pub(super) fn consoles_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Res
                 reloaded: &[],
                 reload_cleared: false,
                 logs: None,
+                out_of_memory: None,
             },
         )?;
     }
