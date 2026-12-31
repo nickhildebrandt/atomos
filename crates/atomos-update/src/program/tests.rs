@@ -825,9 +825,9 @@ fn a_version_not_held_is_said_by_the_message_of_its_cause() {
 fn a_raise_held_back_by_the_clock_is_said_while_it_is_outstanding_and_only_then() {
     use crate::floor::{Clock, Outstanding};
     let today: atomos_vault::administrator::Day = "2026-12-26".parse().expect("a day");
-    let first = atomos_image::floor::Floor { count: 1 };
-    let raised = atomos_image::floor::Floor {
-        count: atomos_image::floor::count(today.number()),
+    let first = atomos_version_floor::Floor { count: 1 };
+    let raised = atomos_version_floor::Floor {
+        count: atomos_version_floor::count(today.number()),
     };
     let running = "20261226t0800z";
     let held = |floor| move || Some((floor, running.to_owned()));
