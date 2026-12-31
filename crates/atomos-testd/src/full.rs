@@ -1096,16 +1096,18 @@ mod tests {
         );
     }
 
-    /// `Stopped::WithinSeconds`' bound, as the looks' units say it
+    /// `Stopped::KilledWithinSeconds`' bound, as the looks' units say it
     /// (`TimeoutStopSec=5s`, atomos-modules' tests of the storage module).
     const STOPPED_WITHIN: u64 = 5;
 
-    /// The room watch's own limit, and systemd's stop past it -- `SIGTERM`,
-    /// `SIGKILL` once the stop's bound passed, and as long again before it
-    /// gives up -- end it before the daemon stops waiting for it, so that a
-    /// watch that hangs is said by systemd's end of it.
+    /// The room watch's own limit, and systemd's stop past it -- `SIGKILL`
+    /// at once, and each of the stop's four phases waiting its bound before
+    /// the next (stop-sigterm, stop-sigkill, final-sigterm, final-sigkill)
+    /// before it gives up on a process the kernel holds -- end it before the
+    /// daemon stops waiting for it, so that a watch that hangs is said by
+    /// systemd's end of it.
     const _: () = assert!(
-        atomos_modules::storage::LOOK_LIMIT.as_secs() + 2 * STOPPED_WITHIN
+        atomos_modules::storage::LOOK_LIMIT.as_secs() + 4 * STOPPED_WITHIN
             < crate::answer::PATIENCE.as_secs()
     );
 

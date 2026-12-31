@@ -443,7 +443,7 @@ fn a_path_is_asked_of_the_filesystem_and_can_fail() {
 /// Verifies: M0.268 (a passing claim keeps its evidence), `path-is`.
 /// Technique: equivalence partitions of what is at a path beside a file and
 /// a directory -- a symbolic link, asked of itself and not of what it points
-/// at, and a character device. Oracle: lstat(2)'s file types, said as
+/// at, a character device, and a socket. Oracle: lstat(2)'s file types, said as
 /// `path-is` names them: the raw answer of a claim that held.
 #[test]
 fn anything_at_a_path_is_said_as_the_kind_of_file_it_is() {
@@ -457,7 +457,40 @@ fn anything_at_a_path_is_said_as_the_kind_of_file_it_is() {
     );
     assert_eq!(
         about(&claim("path-is", &["/dev/null", "anything"])),
+        Answer::Ok(value("character device"))
+    );
+    // A socket is none of the kinds `path-is` asks for by name.
+    let socket = format!("{}/socket", &*folder);
+    let _listening = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
+    assert_eq!(
+        about(&claim("path-is", &[&socket, "anything"])),
         Answer::Ok(value("another kind of file"))
+    );
+}
+
+/// Verifies: M19.76 (`storage:zfs_device_kind`), `path-is`. Technique:
+/// equivalence partitions of what is at a path asked to be a character
+/// device -- a character device, a file and a directory. Oracle: lstat(2)'s
+/// file types: `/dev/null` is the kernel's character device on every
+/// Linux, a file and a directory are not one.
+#[test]
+fn a_character_device_is_asked_as_one_and_nothing_else_is() {
+    assert_eq!(
+        about(&claim("path-is", &["/dev/null", "character-device"])),
+        Answer::Ok(value("character device"))
+    );
+    let path = file("path-is-no-device", "x");
+    let Answer::Failed(why) = about(&claim("path-is", &[&path, "character-device"])) else {
+        panic!("a file is not a character device");
+    };
+    assert!(why.contains("is not a character-device"), "{why}");
+    let folder = directory("path-is-no-device-either");
+    assert!(
+        matches!(
+            about(&claim("path-is", &[&folder, "character-device"])),
+            Answer::Failed(_)
+        ),
+        "a directory is not a character device"
     );
 }
 

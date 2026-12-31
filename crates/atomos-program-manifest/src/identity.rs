@@ -91,6 +91,16 @@ pub enum Root {
     /// `/srv/home` or the device vault's directory would belong to a uid
     /// systemd hands to the next service it starts.
     Storage,
+    /// What keeps an imported pool (attack-r35-1, roadmap M19.76): its
+    /// scrub, its trim, the check of its devices' health and of its room,
+    /// and the room it reserves for what atomos keeps on it. Each acts
+    /// through `/dev/zfs`, which atomos keeps root's alone -- every account
+    /// the device opened to could use a delegation stored on a dataset,
+    /// which whoever holds the disk plants without its key -- and makes nothing:
+    /// it holds the right to administer where its act asks for it (a scrub,
+    /// a trim, a reservation) and none where it reads, opens no socket of
+    /// any family, and runs to its end.
+    PoolUpkeep,
     /// What removes the journal's files once `retention.security_evidence` has passed by
     /// the clock the time service set (decision 0295): journald's
     /// directories are root's, which systemd's own rule of `tmpfiles.d`
@@ -289,6 +299,7 @@ impl Root {
                 )
             }
             Self::Storage
+            | Self::PoolUpkeep
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
@@ -351,6 +362,7 @@ impl Root {
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
+            | Self::PoolUpkeep
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
@@ -414,6 +426,7 @@ impl Root {
                  namespace, and ends at it at once with status 1, saying how far it came",
             ),
             Self::Storage
+            | Self::PoolUpkeep
             | Self::JournalRetention
             | Self::HostKey
             | Self::Vault
@@ -458,6 +471,7 @@ impl Root {
             Self::EarlyKey
             | Self::PasswordAgent
             | Self::Storage
+            | Self::PoolUpkeep
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
@@ -523,6 +537,11 @@ impl Root {
                 "makes pools and datasets, whose root directories ZFS gives to the user that \
                  makes them: they are root's, never a user's of the moment, whose uid the next \
                  service is given"
+            }
+            Self::PoolUpkeep => {
+                "scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos \
+                 keeps root's alone: an account the device opened to could use a delegation \
+                 planted on a dataset without its key"
             }
             Self::JournalRetention => {
                 "removes the journal's files once the security evidence's period has passed, from journald's \

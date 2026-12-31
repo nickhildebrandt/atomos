@@ -219,10 +219,39 @@ pub fn derive(config: &Config) -> Vec<Warning> {
         ));
     }
     out.extend(state_in_memory(config));
+    out.extend(zfs_device_open(config));
     // Raised at a line of the project's file: of that project alone.
     out.into_iter()
         .map(|warning| warnings::of_its_project(config, warning))
         .collect()
+}
+
+/// ZFS's device open to every account (attack-r35-1, roadmap M19.76), on
+/// a machine whose backup's accounts act on its pools as themselves,
+/// through the delegations the backup grants them, which they can use
+/// through the device alone ([`ZfsDevice::OpenForTheBackup`]): an
+/// operational finding about what atomos builds, which nothing in the
+/// configuration can change but the backup itself, never acknowledged --
+/// said until those accounts act through a service of root's
+/// (00-backupzfsright), which takes the case away. Every other machine
+/// with a pool has the device root's alone.
+///
+/// [`ZfsDevice::OpenForTheBackup`]: crate::schema::storage::ZfsDevice::OpenForTheBackup
+fn zfs_device_open(config: &Config) -> Option<Warning> {
+    (config.zfs_device() == Some(crate::schema::storage::ZfsDevice::OpenForTheBackup)).then(|| {
+        Warning::new(
+            &warnings::ZFS_DEVICE_OPEN,
+            "/dev/zfs stays open to every account on this machine, as OpenZFS's own rule leaves \
+             it (0666): its backup's accounts act on its pools as themselves, through the \
+             delegations the backup grants them, which they use through that device alone. Any \
+             account may use a delegation stored on a dataset -- one planted there by whoever \
+             held the disk, who needs no key to set it -- and, granted `send`, read a dataset \
+             whose key is loaded, past every file's permissions. Every other machine with a pool has it \
+             root's alone, and this one will once the backup's accounts act through a service \
+             of root's that grants each act by a declared right (00-backupzfsright, roadmap \
+             M19.76)",
+        )
+    })
 }
 
 /// What the machine's services keep, on a machine with no pool to keep it

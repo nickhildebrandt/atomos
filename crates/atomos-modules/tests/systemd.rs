@@ -446,12 +446,24 @@ fn each_way_of_stopping_says_what_its_program_needs_and_nothing_else() {
         // A stop held off is SIGTERM's, waited for as long as systemd's
         // stop timeout of the unit allows.
         (Stopped::HeldOff, &[][..]),
+        // Killed at once, each phase of the stop bounded at five seconds
+        // where the kernel holds the process.
+        (
+            Stopped::KilledWithinSeconds,
+            &[("KillSignal", "SIGKILL"), ("TimeoutStopSec", "5s")][..],
+        ),
     ] {
         let rendered = directives(&unit_of(&Service::declared(ProgramManifest {
             stopped,
             ..plain()
         })));
-        for directive in ["KillMode", "KillSignal", "TimeoutSec", "SuccessExitStatus"] {
+        for directive in [
+            "KillMode",
+            "KillSignal",
+            "TimeoutSec",
+            "TimeoutStopSec",
+            "SuccessExitStatus",
+        ] {
             assert_eq!(
                 rendered.get(directive).map(String::as_str),
                 lines

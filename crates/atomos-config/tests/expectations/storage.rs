@@ -4,7 +4,7 @@
 //! integrity, health and encryption, their datasets mounted -- and what a
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Stopped, derive};
+use atomos_config::expectations::{Breaker, Check, Expectation, PathKind, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
 use indoc::indoc;
 
@@ -1399,4 +1399,82 @@ fn a_mode_is_claimed_as_stat_says_it() {
         .output()
         .expect("stat runs");
     assert_eq!(String::from_utf8_lossy(&said.stdout), "2755\n");
+}
+
+/// Verifies: M19.76. Technique: partition -- ZFS's device's mode, owner,
+/// group and kind, each a claim of its own of the kind the test daemon
+/// asks without a shell. Oracle: specification -- attack-r35-1's ruling
+/// (`root:root`, `0600`, the kernel's character device), `udevadm(8)`.
+///
+/// ZFS's device root's alone on a machine with a pool, asked at every start
+/// (attack-r35-1), once for the machine: its mode broken by OpenZFS's own
+/// rule alone, its owner, group and kind by the daemon's breakers of their
+/// kinds.
+#[test]
+fn zfs_s_device_is_claimed_root_s_alone_and_broken_by_openzfs_s_rule_alone() {
+    let pooled = claims(&two_pools(true));
+    for (id, check) in [
+        (
+            "storage:zfs_device",
+            Check::FileMode {
+                path: "/dev/zfs".to_owned(),
+                bits: 0o600,
+            },
+        ),
+        (
+            "storage:zfs_device_owner",
+            Check::FileOwner {
+                path: "/dev/zfs".to_owned(),
+                owner: "root".to_owned(),
+            },
+        ),
+        (
+            "storage:zfs_device_group",
+            Check::FileGroup {
+                path: "/dev/zfs".to_owned(),
+                group: "root".to_owned(),
+            },
+        ),
+        (
+            "storage:zfs_device_kind",
+            Check::PathIs {
+                path: "/dev/zfs".to_owned(),
+                kind: PathKind::CharacterDevice,
+            },
+        ),
+    ] {
+        assert_eq!(
+            pooled.iter().filter(|claim| claim.id == id).count(),
+            1,
+            "{id}"
+        );
+        let asked = claim(&pooled, id);
+        assert_eq!(asked.check, check, "{id}");
+        assert_eq!(asked.origin.field, "pools.name", "{id}");
+        if id != "storage:zfs_device" {
+            assert_eq!(asked.breaker, Breaker::OfItsKind, "{id}");
+        }
+    }
+    let device = claim(&pooled, "storage:zfs_device");
+    let Breaker::Commands { breaks, mends } = &device.breaker else {
+        panic!("broken by commands: {:?}", device.breaker);
+    };
+    let replayed =
+        "udevadm control --reload && udevadm trigger --settle --action=change /sys/class/misc/zfs";
+    assert_eq!(
+        breaks,
+        &format!(
+            "mv /etc/udev/rules.d/91-atomos-zfs.rules /run/atomos-broken-zfs.rules && {replayed}"
+        )
+    );
+    assert_eq!(
+        mends,
+        &format!(
+            "mv /run/atomos-broken-zfs.rules /etc/udev/rules.d/91-atomos-zfs.rules && {replayed}"
+        )
+    );
+    // The rule its breaker lays aside is the one the storage module lays;
+    // a machine without a pool claims nothing of ZFS
+    // (`a_machine_without_a_pool_claims_nothing_of_zfs_and_mounts_no_dataset`).
+    assert!(breaks.contains(atomos_config::schema::storage::ZFS_DEVICE_RULE));
 }

@@ -11,6 +11,7 @@
 //!   and who can answer it is named. Never a pass: a checker that treats what
 //!   it cannot see as correct produces a green line and no information.
 
+use std::os::unix::fs::FileTypeExt as _;
 use std::path::Path;
 
 use atomos_accounts::Database;
@@ -437,6 +438,8 @@ fn type_of(found: &std::fs::Metadata) -> &'static str {
         "directory"
     } else if kind.is_symlink() {
         "symbolic link"
+    } else if kind.is_char_device() {
+        "character device"
     } else {
         "another kind of file"
     }
@@ -491,6 +494,7 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
                     "anything" => true,
                     "file" => found.is_file(),
                     "directory" => found.is_dir(),
+                    "character-device" => found.file_type().is_char_device(),
                     _ => return None,
                 };
                 if is {

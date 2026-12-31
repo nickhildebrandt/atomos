@@ -910,8 +910,11 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         "After=atomos-pool-import-system.service atomos-early-key.service\n",
         "Type=oneshot\n",
         "TimeoutStartSec=1min\n",
-        // A reservation is no object anybody owns: a user of the moment.
-        "DynamicUser=yes\n",
+        // Root's, through /dev/zfs, which is root's alone (attack-r35-1),
+        // in a PID namespace of its own and with no socket.
+        "User=root\nGroup=root\n",
+        "PrivatePIDs=yes\n",
+        "RestrictAddressFamilies=none\n",
         "CapabilityBoundingSet=CAP_SYS_ADMIN\n",
         "DeviceAllow=/dev/zfs rw\n",
     ] {
@@ -964,13 +967,22 @@ fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
             start,
             "Type=oneshot\n",
             "Restart=no\n",
-            "DynamicUser=yes\n",
+            // Root's, through /dev/zfs, which is root's alone
+            // (attack-r35-1), in a PID namespace of its own and with no
+            // socket, nor a user namespace of its own, where ZFS would show
+            // it no pool.
+            "User=root\nGroup=root\n",
+            "PrivatePIDs=yes\n",
+            "RestrictAddressFamilies=none\n",
             "After=atomos-pool-import-system.service\n",
             "DeviceAllow=/dev/zfs rw\n",
             "ProtectSystem=strict\n",
         ] {
             assert!(unit.contains(line), "{line:?} in:\n{unit}");
         }
+        // In the machine's user namespace, where ZFS shows the pools: in
+        // one of its own it would show none (decision 0327's measurement).
+        assert!(!unit.contains("PrivateUsers="), "{unit}");
         assert_eq!(
             unit.contains("CapabilityBoundingSet=CAP_SYS_ADMIN\n"),
             administers,
@@ -978,14 +990,18 @@ fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
         );
     }
     // The two that look -- the room watch, which the disk disturbance starts
-    // and waits for, among them -- end by their own limit, stopped within
-    // seconds past it (Q-296).
+    // and waits for, among them -- end by their own limit, killed at once
+    // past it and given up within seconds (Q-296).
     for look in ["device-errors", "pool-room"] {
         let unit = text(
             &image,
             &format!("/etc/systemd/system/atomos-{look}-system.service"),
         );
-        for line in ["TimeoutStartSec=30s\n", "TimeoutStopSec=5s\n"] {
+        for line in [
+            "TimeoutStartSec=30s\n",
+            "KillSignal=SIGKILL\n",
+            "TimeoutStopSec=5s\n",
+        ] {
             assert!(unit.contains(line), "{line:?} in:\n{unit}");
         }
     }
@@ -1658,4 +1674,40 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_
         panic!("a key unit of root's in the machine's PID namespace is refused");
     };
     assert_eq!(unit, path);
+}
+
+/// Verifies: M19.76. Technique: scenario -- a machine with a pool built.
+/// Oracle: specification -- udev(7): rule files are read in the lexical
+/// order of their names, whatever directory holds them, `:=` makes a value
+/// final, and a static node takes the owner and mode of every line that
+/// names it, in their order, as udev starts.
+///
+/// ZFS's device root's alone (attack-r35-1): atomos's own rule of udev,
+/// read after OpenZFS's `90-zfs.rules`, which opens it to everybody, its
+/// values final, root's and `0644` as every rule; the one the claim
+/// `storage:zfs_device` breaks by laying it aside.
+#[test]
+fn zfs_s_device_is_root_s_alone_by_a_rule_read_after_openzfs_s() {
+    use atomos_config::schema::storage::ZFS_DEVICE_RULE;
+    let image = build(INSTALLED, &Recording::default());
+    let rule = text(&image, ZFS_DEVICE_RULE);
+    assert!(
+        rule.ends_with(
+            "KERNEL==\"zfs\", SUBSYSTEM==\"misc\", MODE:=\"0600\", OWNER:=\"root\", \
+             GROUP:=\"root\", OPTIONS+=\"static_node=zfs\"\n"
+        ),
+        "{rule}"
+    );
+    let entry = image.entry(ZFS_DEVICE_RULE).expect("laid");
+    assert_eq!(
+        (entry.mode, entry.owner),
+        (0o644, atomos_modulekit::rootfs::Owner::ROOT)
+    );
+    let name = ZFS_DEVICE_RULE
+        .rsplit_once('/')
+        .map_or(ZFS_DEVICE_RULE, |(_, name)| name);
+    assert!(
+        name > "90-zfs.rules",
+        "{name} is read before OpenZFS's rule"
+    );
 }

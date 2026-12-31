@@ -454,3 +454,30 @@ on the machine), and (e) a file service's names (none runs there).
   mode needs a group of their own first.
 - **What `zfs get` shows** is what atomos sets, `acltype=posixacl` shown
   as `posix`; `storage:properties` compares it so, and held.
+
+## Addendum (2026-12-31, M19.76): `/dev/zfs` root's alone, measured again
+
+The owner's question answered (attack-r35-1, the coordinator's ruling of
+2026-12-31): nobody but root reads a pool's names and sizes. The image
+lays its own rule after OpenZFS's,
+`/etc/udev/rules.d/91-atomos-zfs.rules`, `MODE:="0600"`, `OWNER:="root"`,
+`GROUP:="root"`, `OPTIONS+="static_node=zfs"`, and the five units that ran
+as a user of the moment run as root (`Root::PoolUpkeep`) instead of
+through a group -- no group of the device, no interim. The same test, its
+rule now the image's own (`pools::what_a_narrower_dev_zfs_breaks_is_measured_on_a_machine_with_a_pool`,
+on build11, tree of base `d2e9486d5de` with lane devzfsroot's change):
+
+```text
+MEASURED narrowed claim TESTD summary 357 answered, 0 failed, 17 elsewhere, 0 unbuilt, 0 unjudged
+MEASURED narrowed /dev/zfs 600 root root
+MEASURED narrowed said       1 TESTD ok storage:zfs_device [pools.name:20] ...
+```
+
+At `0600 root:root` every claim held -- the five of the room kept, the
+room watch, the scrub, the trim and the health check among them -- no
+unit failed, and the journal names `/dev/zfs` only in the new claim's
+own line. The kept machine's test (`pools::an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`)
+plants a grant of `snapshot` and `send` to everybody on each dataset and,
+at the start after, `nobody`'s open of the device and its `zfs snapshot`
+are refused, `Permission denied`, none made. A machine with a backup keeps
+OpenZFS's rule until 00-backupzfsright (warning `zfs-device-open`).

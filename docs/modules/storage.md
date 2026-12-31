@@ -118,6 +118,7 @@ never.
 | Target | What it writes |
 | --- | --- |
 | `installation`, `vm` | `/etc/modules-load.d/atomos-zfs.conf`, the module's options, `/etc/modprobe.d/atomos-zfs.conf`, the ARC's share, `/etc/atomos/zfs-arc-share`, and `atomos-zfs-arc.service`, which writes its most at every start; `atomos-pools` at `/usr/lib/atomos/atomos-pools`, written by the build; per pool `atomos-pool-create-<pool>`, `atomos-pool-import-<pool>`, `atomos-pool-key-<pool>` where it is encrypted, `atomos-pool-lost-<pool>`, which says the datasets it lost, and `atomos-scrub-<pool>`, `atomos-trim-<pool>`, `atomos-device-errors-<pool>` and `atomos-pool-room-<pool>`, each a service and its timer; a mount unit per dataset, and its place, where it lies beside `/var`, an empty directory root's (0755), so that no start makes it ([decision 0094](../decisions/0094-one-state-model.md), STD-STRUCT-27); `zed` enabled, with two drop-ins; the keyring's table `/etc/atomos/credentials.d/storage` where a pool is encrypted |
+| `installation`, `vm`, but where the backup acts on the pools | `/etc/udev/rules.d/91-atomos-zfs.rules`: `KERNEL=="zfs", SUBSYSTEM=="misc", MODE:="0600", OWNER:="root", GROUP:="root", OPTIONS+="static_node=zfs"` -- `/dev/zfs` root's alone, read after OpenZFS's rule, kept at every start of udev by the static node (attack-r35-1, roadmap M19.76) |
 | any, with `desktop` or a sound card | `/etc/atomos/session-places.conf`: for each person of `desktop.users`, each place of the home a program of the session sees -- the shell's parts' `~/.config/dconf`, read, and the compositor's `~/.local/state/atomos-compositor`, written (decision 0361), from `atomos_programs::SESSION_HOME_PLACES`, the lists their units bind them from --, and for each person the sound stack runs for, WirePlumber's state, `~/.local/state/wireplumber` (`atomos_programs::SOUND_HOME_PLACES`), written, and each directory of its base's path (`~/.config`; `~/.local`, `~/.local/state`), `d <path> :0700 :<person> :<person> -`; and per person `atomos-session-places-<person>.service`, which applies the lines below that person's home as that person, holding no right (`systemd-tmpfiles --create --prefix=/home/<person>`, `ProtectHome=tmpfs` with that home alone bound in over it, `BindPaths=/home/<person>` -- the unit module's `Exception::OwnHome`, CONTRIBUTING §15.20 --, `RequiresMountsFor=/home/<person>`), once a start, at boot, wanted by and before the session, the shell's parts and WirePlumber's unit that bind them: made where they are not there and left as they are where they are; a home that is not the person's fails the unit, saying why in the journal (`Permission denied`), and is never re-owned, and the parts start all the same, each place it does not find unbound and its defaults in its stead (D-20261226-1659). A unit for each person of `desktop.users` and of the sound stack, though the session opens for the first alone: a place made for a person no session opens for yet is one their first does not wait for. Its `RequiresMountsFor=` pulls the home's mount in at boot, so where the home is a dataset of an encrypted pool (held on this base, `unbuilt-encrypted-home`) `multi-user.target` waits for that mount, as it does for a service whose place is on it; and a shell part's restart asks the unit again, so a home that is not the person's is said again at each. The file is not in `tmpfiles.d`, so that `systemd-tmpfiles-setup.service` never applies it as root |
 | any, with `mounts` | A mount unit per mount, from `/dev/disk/by-uuid/<uuid>` or `/dev/disk/by-label/<label>`, with no `Type=` — or `btrfs` and `subvol=/<path>` for a subvolume — and nothing installed; its place, as a dataset's |
 | any, where a dataset holds a person's home | `/etc/tmpfiles.d/atomos-homes.conf`: for each person whose home lies below a pool's dataset's top, `d /home/<person> :0700 :<person> :<person> -`, from the one list `Config::homes_below`; for each person whose home is a dataset's top, `d /home/<person> 0700 <person> <person> -`, from `Config::dataset_homes` |
@@ -250,8 +251,8 @@ many**; journald takes lines again by itself once the flood ends (decision
 vault's is 64 MiB, a file of kilobytes rewritten beside itself by its one
 writer: what OpenZFS may charge one writer on a full pool (decision 0094,
 amended 2026-12-24). `atomos-pool-reserve-<pool>` sets them at every boot
-once the pool is imported — a oneshot of a minute at most, a user of the
-moment with `CAP_SYS_ADMIN` and `/dev/zfs` — so a pool made without them, or
+once the pool is imported — a oneshot of a minute at most, root
+(`Root::PoolUpkeep`) with `CAP_SYS_ADMIN` and `/dev/zfs` — so a pool made without them, or
 one they were taken from, has them again; a reservation the pool has no room
 for is said at the error level and fails the unit, and nothing waits for it.
 
@@ -1101,7 +1102,9 @@ its warning, and again once the pool is emptied, where it passes
 which would fill the pool everything on it writes to. The two that look,
 the room watch and the health check, each end by their own limit, 30
 seconds (`TimeoutStartSec=`; a oneshot has none of its own), and are
-stopped within five seconds past it (`TimeoutStopSec=5s`): what the kernel
+killed at it and given up within twenty seconds past it
+(`KillSignal=SIGKILL`, and `TimeoutStopSec=5s` for each of the stop's four
+phases): what the kernel
 holds of an imported pool read, which writing two properties is given a
 minute for -- a run measured at 80 ms on a full pool -- and, with systemd's
 stop, within the minute the disturbance waits for the watch, so that a look
@@ -1293,14 +1296,55 @@ it (`a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_wa
 runs a set-user-ID `id` there as `nobody` and writes to a device node, and
 sees neither take effect, where a dataset with both on does).
 
-**`/dev/zfs` is open to everybody** (mode 0666, OpenZFS's own udev rule,
-`KERNEL=="zfs", MODE="0666"`): the kernel decides each ioctl by who asks.
-A process without privileges reads every pool's and dataset's name, size
-and properties -- the record of what atomos made (`atomos:made`) and where
-an encrypted dataset's key is said to be among them -- and not a pool's
-history nor its events (measurement 0529). No key is a property; the
-names of a person's datasets are, which is the owner's question
-(roadmap M19.20).
+**`/dev/zfs` is root's alone** (attack-r35-1, roadmap M19.76): `0600
+root:root`, by atomos's own rule of udev,
+`/etc/udev/rules.d/91-atomos-zfs.rules`, read after OpenZFS's
+`90-zfs.rules`, which opens it to everybody (`KERNEL=="zfs",
+MODE="0666", OPTIONS+="static_node=zfs"`):
+
+```text
+KERNEL=="zfs", SUBSYSTEM=="misc", MODE:="0600", OWNER:="root", GROUP:="root", OPTIONS+="static_node=zfs"
+```
+
+Final (`MODE:=`, `OWNER:=`, `GROUP:=`), so that no rule read later opens
+it again; and the static node's (`OPTIONS+="static_node=zfs"`), so that
+udev gives the node its mode at each of its own starts, as OpenZFS's rule
+does -- without it a restart of `systemd-udevd` would leave the node
+`0666` until the device's next event. The kernel judges an act asked through the
+device by the caller's capabilities, and an act ZFS delegates --
+`snapshot`, `send`, `hold`, `rollback`, `destroy` -- by the grants stored
+on the dataset, which lie outside its encryption: whoever holds the disk
+sets one without any key. Open to everybody, as OpenZFS leaves it, a grant
+to everybody planted while the machine was off let any account -- `nobody`
+in the attack's proof -- snapshot and send every dataset whose key was
+loaded, in the clear, at the next start: every person's files and every
+system log. Root's alone, no other account asks the kernel anything of a
+pool, a delegation stored on a dataset is nobody's to use, and nobody but
+root reads a pool's or a dataset's name, size or properties -- the answer
+to M19.20's question (measurement 0529: open, a process without privileges
+read them all, and not a pool's history nor its events). Every unit of the
+module's that acts on a pool runs as root (below); the test daemon asks
+the device itself, with no shell, at every start: its mode
+(`storage:zfs_device`, broken by OpenZFS's rule alone -- atomos's laid
+aside and the device's event replayed, which leaves it `0666` -- and
+mended by the rule put back), its owner and group
+(`storage:zfs_device_owner`, `storage:zfs_device_group`) and its kind, a
+character device (`storage:zfs_device_kind`), each broken by the daemon's
+breaker of its kind.
+
+**But where the backup's accounts act on the pools** -- a machine its hub
+pulls, and the hub -- they do so as themselves, through the delegations
+the backup grants them ([backup](backup.md), M10.24), which they can use
+through the device alone: there the image lays no rule, the device stays
+as OpenZFS leaves it, every command says so
+([`zfs-device-open`](../warnings/zfs-device-open.md), never held), and the
+claim of its mode, `storage:zfs_device`, is not built, said with why
+(its owner, group and kind, OpenZFS's as atomos's, are asked as built).
+That ends when
+those accounts act through a service of root's that grants each act by a
+declared right (00-backupzfsright), which takes the case away
+(`ZfsDevice::OpenForTheBackup`) -- the coordinator's ruling of
+2026-12-31: no mode that breaks a backup, no group as an interim.
 
 **A person's files keep their names in form D.** A dataset the
 configuration declares holds people's files, and is made with
@@ -1323,8 +1367,11 @@ without that file (measurement 0529).
 **Every unit of the module's runs under the baseline**, with `/dev/zfs`
 alone of the devices but where the disks are named. **What makes a pool or
 a dataset runs as root** — the unit module's case `Root::Storage`, said in
-the unit ([systemd-unit](systemd-unit.md#hardening)) — and
-every other as a user of the moment. ZFS gives the root directory of a
+the unit ([systemd-unit](systemd-unit.md#hardening)) — **and so does what
+keeps an imported pool**, `Root::PoolUpkeep`: its reservations, scrub,
+trim, health and room, through `/dev/zfs`, which is root's alone; the one
+unit of a pool's that runs as a user of the moment, the one that says what
+it lost, opens no device. ZFS gives the root directory of a
 filesystem it makes to the uid that makes it: made by a user of the moment,
 the pool's root, `/srv/home` and the device vault's directory belonged to a
 uid systemd hands to the next service it starts, and the keyring, root with
@@ -1342,19 +1389,34 @@ each process of a root unit is the first of a PID namespace of its own
 would reach the keyring and PID 1. `atomos-pools`, which every root unit of
 a pool runs, needs no process but its own (ZFS's libraries read `/proc/self` and `/proc/sys`
 alone, the latter hidden already by `ProcSubset=pid`), and the key units'
-credential is set up by systemd before the namespace is made. The units that run as a user of
-the moment and reach ZFS say why they leave nothing behind
-(`X-AtomosLeavesNothing=`): they set properties, scrub, trim and read, and
-make nothing.
+credential is set up by systemd before the namespace is made. Those that
+keep a pool make nothing, and hold the right to administer only where
+their act asks for it -- a reservation, a scrub, a trim -- and none where
+they read; the two that read are killed at their limit and given up
+twenty seconds after at most where the kernel holds them
+(`KillSignal=SIGKILL`, `TimeoutStopSec=5s`), within the minute the disk disturbance waits for the
+room's. Their `AppArmor` profiles are laid, not enforced: traced when the
+five ran as users of the moment, and traced again as root on 2026-12-31
+(the router's guest, its profiles in complain mode, each of the five run
+by its claim), which added nothing to what they read. Until they are
+enforced, root's owner bits reach what no capability guards -- a secret of
+root's under `/etc` or `/var` -- should a flaw in what reads a pool's data,
+written by whoever held the disk, be made to read it; the import, root's
+too, has read the same data so all along. Enforcing them waits for the
+enforcement to take units named for each pool and started by a timer,
+whose profile's loader runs only when the unit starts (roadmap M19.76,
+"Left"; the review of devzfsroot, finding 1, the coordinator's ruling of
+2026-12-31 04:26).
 
 | Unit | Runs as | Holds | Devices |
 | --- | --- | --- | --- |
 | the creation | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks read and written: `atomos-pools` reads each disk's table, clears what a creation cut short left on a member, and creates the pool through ZFS's libraries, which write the labels; of the files, `/efi/EFI/ATOMOS` alone written, where the GUID is kept |
 | the import, which makes the datasets of no key | root | `CAP_SYS_ADMIN` | `/dev/zfs`, and the disks (`block-sd`, `block-virtblk`, `block-blkext`, `block-mmc`) read and written: ZFS opens a pool's disks to write as it imports it, and the kernel holds that to the device policy of the process that asks |
 | the key's, and the early key's, which make the datasets of a key | root | `CAP_SYS_ADMIN` | `/dev/zfs` |
-| the reservations | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |
-| the scrub, the trim | a user of the moment | `CAP_SYS_ADMIN` | `/dev/zfs` |
-| the health's, the room's | a user of the moment | nothing | `/dev/zfs` |
+| the reservations | root | `CAP_SYS_ADMIN` | `/dev/zfs` |
+| the scrub, the trim | root | `CAP_SYS_ADMIN` | `/dev/zfs` |
+| the health's, the room's | root | nothing | `/dev/zfs` |
+| what the pool lost | a user of the moment | nothing | none |
 
 **`zed`** runs under a drop-in of atomos's over OpenZFS's unit (Q-091):
 `AF_UNIX` and `AF_NETLINK` — the journal, and udev saying that a disk came or
@@ -1412,7 +1474,8 @@ What was decided:
 | Stability | The journal's dataset reserves a tenth of the pool at most 4 GiB and at least 64 MiB; the device vault's 64 MiB; every place at least 64 MiB, what OpenZFS may charge one writer on a full pool (Kea's leases 64 MiB for each network it hands addresses out on, rounded up), and the threat zones 128 MiB; set at every boot (Q-287) | A pool filled by other data left journald with nowhere to write and the boot's journal lost; sized as journald sizes the journal, so its whole share is there, and the keyring's many times what it holds; claimed (`storage:reserved`, `journal:boot_kept`) |
 | Security | What a service keeps that protects somebody -- leases, threat zones, the scanners' keys a person confirmed -- kept on the first pool, each place a dataset of its own at the path its service knows, `noexec`; a service whose place is not mounted does not start (decision 0094) | Lost at every start, a lease is handed to another client and a listed domain answered; a place in memory over the pool's would lose what the pool keeps; claimed (`storage:owned`, `state:outlived`) |
 | Security | `aes-256-gcm`, `keyformat=raw` | ZFS's strongest cipher, authenticated; a key of 32 bytes derived by HKDF rather than a passphrase ZFS stretches |
-| Security | Every unit under the baseline; what makes a pool or a dataset as root with `CAP_SYS_ADMIN` alone, the rest as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against; a dataset made by a user of the moment is left to whoever gets its uid next, a defect of ownership and of security at once; claimed (`storage:owned`) |
+| Security | `/dev/zfs` root's alone, `0600`, by a rule of atomos's read after OpenZFS's; on a machine with a backup left as OpenZFS lays it, said (`zfs-device-open`) until 00-backupzfsright (attack-r35-1, M19.76) | A delegation planted on a dataset without its key let every account send every dataset whose key was loaded; claimed (`storage:zfs_device`) |
+| Security | Every unit under the baseline; what makes a pool or a dataset as root with `CAP_SYS_ADMIN` alone, what keeps one as root with it where its act asks for it, the one that says what a pool lost as a user of the moment; `zed` confined, 9.4 to 2.0 ([measurement 0088](../measurements/0088-zed-confined.md)) | Root with everything root has is the exposure the baseline exists against; a dataset made by a user of the moment is left to whoever gets its uid next, a defect of ownership and of security at once; claimed (`storage:owned`) |
 | Stability | An import unit per pool, three minutes at most, an error said at `<3>` and the unit failed | A missing pool is a broken machine, said within the boot, not a boot that hangs |
 | Stability | A degraded pool imported after ten seconds, and said | Its data is there; refusing it would take a machine down for a disk the mirror exists to lose |
 | Stability | `mountpoint=legacy`, no cache file | The units, not ZFS, decide what is mounted where and when; a root in memory keeps no cache |
@@ -1436,7 +1499,8 @@ What was decided:
 | An encrypted first pool: `atomos-early-key.service` early, requiring the import and `atomos-early-unlock.service`, `LoadCredential=key:/run/atomos-early/give` alone, root, making a dataset `-u` with it where the record never had it, the runtime directory `atomos-pools/held` kept past it, only where the early unit's socket is there, failing alone where no key is given, its errors on the console, loading the journal's and the device vault's datasets alone; the journal's mount requiring it and among the local filesystems; the pool's own key unit loading the declared dataset alone. A plain first pool has none | Q-399: the early datasets opened before the rest |
 | The first pool's reservations: `atomos-pool-reserve-<pool>` early, a oneshot of a minute requiring and after the import — and the early key's unit, which makes its datasets, on an encrypted pool — `CAP_SYS_ADMIN` and `/dev/zfs`, enabled for `local-fs.target`, reserving the journal's dataset a tenth of the pool, the device vault's 64 MiB, Kea's leases' 32 MiB and the threat zones' 128 MiB; room said as no number refused | Q-287: the journal outlives a full pool |
 | The kept state (golden `office-gateway`): each place's dataset made early and mounted at its path, its root its service's, with room of its own; nothing else. `systemd --test` loads Kea's unit as one that requires and is ordered after the mount of `/var/lib/kea` (`systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it`) | Decision 0094: the place mounted before its service starts, never over nothing |
-| Each pool's four services and timers: their commands, a dynamic user, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone; their calendars, persistent and enabled; no balance | Looked after |
+| Each pool's four services and timers: their commands, root in a PID namespace of its own with no socket, after the import, `/dev/zfs`, `CAP_SYS_ADMIN` for the scrub and the trim alone, the two that look killed at their limit; their calendars, persistent and enabled; no balance | Looked after |
+| ZFS's device: the rule `91-atomos-zfs.rules`, read after OpenZFS's, `0600 root:root` final (`zfs_s_device_is_root_s_alone_by_a_rule_read_after_openzfs_s`); none on a machine its hub pulls nor on the hub (`zfs_s_device_is_left_as_openzfs_lays_it_where_the_backup_s_accounts_open_it`, tests/backup.rs) | attack-r35-1 |
 | Every unit of root's the module writes — the creations, the imports, the key's — says `PrivatePIDs=yes`, and the image's audit holds them to it; one without it is what the audit refuses | `kill(-1)` from root reaches nothing |
 | `zed`'s drop-ins: started after the module's load by OpenZFS's own command, its families, its capability, its devices, its runtime directory; enabled for `multi-user.target` | Confined, as built |
 | A virtual machine's pool is imported as an installation's is | Q-370: the machine makes both |
@@ -1567,7 +1631,14 @@ every request, so that the write goes straight to the disk),
 `storage:zed_said` (`zed` in this boot's journal),
 `storage:zed_runtime` (`/run/zfs-zed/zed.pid` names the process systemd
 says is the unit's main one, and `/run/zfs-zed/zed.state` is beside it;
-broken by another number in the file, mended by systemd's), and what OpenZFS
+broken by another number in the file, mended by systemd's),
+`storage:zfs_device` (`/dev/zfs` of mode `0600`, as the daemon reads it;
+broken by OpenZFS's rule alone -- atomos's laid aside and the device's
+event replayed, `0666` -- and mended by the rule put back; not built, said
+with why, where the backup's accounts open it until 00-backupzfsright),
+`storage:zfs_device_owner` and `storage:zfs_device_group` (root's),
+`storage:zfs_device_kind` (a character device; each broken by the daemon's
+breaker of its kind), and what OpenZFS
 ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
 Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
 moved aside), `storage:compatibility` (a pool on a file of memory made with

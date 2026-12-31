@@ -81,6 +81,14 @@
 //!   week, its devices' health checked and its room watched every day, each
 //!   by a service of atomos's own under the baseline, started by a timer --
 //!   and what ZFS meets meanwhile is said by `zed`, confined, in the journal.
+//! - **ZFS's device is root's alone** (attack-r35-1, roadmap M19.76):
+//!   `/dev/zfs` `0600 root:root`, by a rule of atomos's own read after
+//!   OpenZFS's, which opens it to everybody -- so that a delegation stored
+//!   on a dataset, which whoever holds the disk sets without its key, is
+//!   nobody's to use; every unit that acts on a pool runs as root. But on a
+//!   machine whose backup's accounts act on its pools as themselves, until
+//!   they act through a service of root's (00-backupzfsright): there it
+//!   stays as OpenZFS leaves it, said by `zfs-device-open`.
 //!
 //! **And the places of a person's home their session's programs see**
 //! (the coordinator's ruling (b) of 2026-12-23): each place the shell's parts and the
@@ -130,8 +138,8 @@ use atomos_config::schema::mounts::escaped_path;
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, Owner, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit, key_unit,
-    lost_unit, reserve_unit,
+    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE, ZFS_DEVICE_RULE_TEXT, ZfsDevice,
+    create_unit, dataset, import_unit, key_unit, lost_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
     DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_DIRECTORY,
@@ -157,6 +165,12 @@ use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("storage");
+
+/// The input that says ZFS's device is root's alone (attack-r35-1, roadmap
+/// M19.76), `root`: there on every machine with a pool whose backup's
+/// accounts do not open it as themselves ([`ZfsDevice::RootsAlone`]), and
+/// [`ZFS_DEVICE_RULE`] laid for it.
+const ZFS_DEVICE_INPUT: &str = "zfs device";
 
 /// The input a pool is under: `pool:data`, saying `encrypted` or `plain`,
 /// how many disks it has, how many of them it survives, `internal` or
@@ -400,11 +414,12 @@ const KEY_LIMIT: &str = "1min";
 /// scenario, 2026-12-26).
 /// Half the minute the disk disturbance's daemon waits for the room watch it
 /// starts (`atomos-testd`'s patience, docs/boot/testd.md, `full`): the other
-/// half holds the stop systemd makes at the limit -- `SIGTERM`, then
-/// `SIGKILL` five seconds after, then five more before it gives up on a
-/// process the kernel holds ([`Stopped::WithinSeconds`]) -- so that a look
-/// that hangs, on a pool whose I/O is suspended, ends failed and said by
-/// systemd as a timeout before the daemon stops waiting. A oneshot has no
+/// half holds the stop systemd makes at the limit -- `SIGKILL` at once, and
+/// each of its four phases waiting five seconds before the next, twenty in
+/// all, before it gives up on a process the kernel holds
+/// ([`Stopped::KilledWithinSeconds`]) -- so that a look that hangs, on a
+/// pool whose I/O is suspended, ends failed and said by systemd as a timeout
+/// before the daemon stops waiting. A oneshot has no
 /// limit of its own (`TimeoutStartSec=` is infinite for one), and a look
 /// that never ended would hold its daily timer off for good, saying nothing.
 pub const LOOK_LIMIT: Duration = Duration::from_secs(30);
@@ -445,8 +460,8 @@ impl Module for Storage {
 
     /// `atomos-pools`, anybody's to run, as `zpool` is: what it may do is
     /// its caller's -- the right to administer and `/dev/zfs` each unit
-    /// hands it -- and the units that scrub, trim and watch a pool run it as
-    /// users of the moment, which a program of root's alone would refuse.
+    /// hands it, the device being root's alone ([`ZFS_DEVICE_RULE`]) but
+    /// where the backup's accounts open it as themselves.
     fn programs(&self) -> &'static [Runs] {
         &[Runs {
             program: &atomos_programs::POOLS,
@@ -524,6 +539,18 @@ fn with_the_daemons(mut step: Step) -> Step {
     step
 }
 
+/// `step`, laying ZFS's device root's alone where nothing but root opens
+/// it ([`ZfsDevice::RootsAlone`]): the input that says so, and the rule it
+/// writes.
+fn with_the_device(step: Step, config: &Config) -> Step {
+    if config.zfs_device() == Some(ZfsDevice::RootsAlone) {
+        step.with(ZFS_DEVICE_INPUT, "root".to_owned())
+            .writes(Place::path(ZFS_DEVICE_RULE))
+    } else {
+        step
+    }
+}
+
 /// The step that sets the pools up, on a machine whose pools are made for
 /// it: each created at its first start, imported, its key loaded, its
 /// datasets made and mounted, and looked after.
@@ -560,6 +587,7 @@ fn pools(config: &Config) -> Option<Step> {
         step = step.writes(Place::path(directory.file(ZFS_SETTINGS)));
     }
     step = step.writes(Place::path(atomos_pools_model::arc::SHARE));
+    step = with_the_device(step, config);
     step = with_the_daemons(step);
     for pool in &config.pools {
         step = with_pool(step, pool, config.role(pool));
@@ -1173,6 +1201,9 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     let datasets = mounted(step)?;
     loaded(build.image, share)?;
     arc_limited(build.image, &pools)?;
+    if step.inputs.contains_key(ZFS_DEVICE_INPUT) {
+        root_s_alone(build.image)?;
+    }
 
     let mut table = String::from(
         "# Generated by atomos. Do not edit.\n\
@@ -1260,6 +1291,25 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
     }
     zed(build.image)
+}
+
+/// ZFS's device root's alone, `0600 root:root` (attack-r35-1, roadmap
+/// M19.76): atomos's own rule of `udev`, [`ZFS_DEVICE_RULE`], read after
+/// OpenZFS's, which opens it to everybody -- so that no account but root
+/// asks the kernel anything of a pool, and a delegation stored on a dataset,
+/// which whoever holds the disk sets without its key, is nobody's to use.
+/// Every unit of this module's that opens it runs as root
+/// ([`Root::Storage`], [`Root::PoolUpkeep`]); the claim
+/// `storage:zfs_device` asks it at every start.
+fn root_s_alone(image: &mut Rootfs) -> Result<(), Error> {
+    systemfile::install(
+        image,
+        &SystemFile {
+            path: ZFS_DEVICE_RULE.to_owned(),
+            contents: ZFS_DEVICE_RULE_TEXT.to_owned(),
+            because: "ZFS's device root's alone (storage, attack-r35-1)".to_owned(),
+        },
+    )
 }
 
 /// What the creation of the pool `pool` plans in its record: the device
@@ -1616,7 +1666,9 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 /// of the pool filled, they still have theirs:
 /// journald keeps writing, and the keyring keeps what it is handed. A
 /// reservation the pool has no room for is said at the error level, and
-/// the unit fails; nothing waits for it.
+/// the unit fails; nothing waits for it. As root ([`Root::PoolUpkeep`]),
+/// with the right to administer, which `zfs set` asks for, and `/dev/zfs`
+/// alone of the devices, which is root's alone ([`ZFS_DEVICE_RULE`]).
 fn reserving(
     image: &mut Rootfs,
     pool: &str,
@@ -1632,9 +1684,9 @@ fn reserving(
     .running(&start);
     program.kind = Kind::Oneshot;
     program.restart = Restart::Never;
+    program.user = User::Root(Root::PoolUpkeep);
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs];
-    program.leaves_nothing = Some("it sets the room datasets keep, and makes nothing".to_owned());
     program.limits.time = Some(RESERVE_LIMIT.to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,
@@ -1866,10 +1918,12 @@ fn full() -> i64 {
 
 /// A pool looked after: scrubbed every month and trimmed every week, its
 /// devices' health checked and its room watched every day (Q-296) -- each a
-/// service of atomos's own, `atomos-pools` and the act, as a user of the
-/// moment with `/dev/zfs` alone of the devices, started by a timer. A scrub
-/// and a trim are ZFS's to run, in the kernel, and each service waits for
-/// its end; the two that look hold nothing of root's.
+/// service of atomos's own, `atomos-pools` and the act, as root
+/// ([`Root::PoolUpkeep`]) with `/dev/zfs` alone of the devices, which is
+/// root's alone ([`ZFS_DEVICE_RULE`]; attack-r35-1), started by a timer. A
+/// scrub and a trim are ZFS's to run, in the kernel, with the right to
+/// administer, and each service waits for its end; the two that look hold
+/// no capability.
 ///
 /// - The trim names the disks ZFS can write to, `ONLINE` or `DEGRADED`, one
 ///   by one, and waits for each: OpenZFS refuses a whole trim for one disk
@@ -1894,8 +1948,10 @@ fn full() -> i64 {
 ///   filled on a running machine, 2026-12-22). From [`full`] per cent on it
 ///   is said at the warning level, the unit failing.
 ///
-/// The two that look end by [`LOOK_LIMIT`], stopped within seconds past it;
-/// a scrub and a trim take what the pool's size takes.
+/// The two that look end by [`LOOK_LIMIT`], killed at once past it and
+/// given up twenty seconds after at most where the kernel holds them
+/// ([`Stopped::KilledWithinSeconds`]); a scrub and a trim take what the
+/// pool's size takes.
 fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     let full = full().to_string();
     let [scrubbed, trimmed, checked, watched] = LOOKED_AFTER;
@@ -1942,16 +1998,15 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
         let mut program = ProgramManifest::new(&name, description.clone()).running(&start);
         if let Some(limit) = limit {
             program.limits.time = Some(format!("{}s", limit.as_secs()));
-            program.stopped = Stopped::WithinSeconds;
+            program.stopped = Stopped::KilledWithinSeconds;
         }
         program.kind = Kind::Oneshot;
         program.restart = Restart::Never;
+        program.user = User::Root(Root::PoolUpkeep);
         if administers {
             program.capabilities = vec![Capability::Administer];
         }
         program.devices = vec![Device::Zfs];
-        program.leaves_nothing =
-            Some("it scrubs, trims or reads the state of a pool, and makes nothing".to_owned());
         let mut service = Service::declared(program).in_layer(Layer::Storage);
         service.after = vec![import_unit(pool)];
         systemd::timer(

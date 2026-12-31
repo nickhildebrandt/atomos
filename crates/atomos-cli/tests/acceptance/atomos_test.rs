@@ -99,6 +99,44 @@ pub(crate) fn held_when_first_told(said: &str, claim: &str) -> usize {
     held
 }
 
+/// What each run `said` tells told of `claim` when it was first answered
+/// -- in the section said as the claims are answered, not as one is asked
+/// again after a disturbance nor as it is broken -- its line and the
+/// lines it is wrapped onto, as one, its spaces collapsed: one a machine
+/// whose report told it, whatever it told.
+pub(crate) fn told_when_first_answered(said: &str, claim: &str) -> Vec<String> {
+    let named = format!("{claim} [");
+    let mut answering = false;
+    let mut found = Vec::new();
+    let mut lines = said.lines().peekable();
+    while let Some(line) = lines.next() {
+        if line.contains("claims, each said as it is ") {
+            answering = line.contains("as it is answered");
+            continue;
+        }
+        // Its mark, then its name whole: `storage:zfs_device [` is not
+        // `storage:zfs_device_kind [`.
+        let told = line
+            .trim_start()
+            .split_once(' ')
+            .is_some_and(|(_, rest)| rest.starts_with(&named));
+        if !answering || !told {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        let mut whole = line.trim().to_owned();
+        while let Some(next) = lines.next_if(|next| {
+            let rest = next.trim_start();
+            next.len() - rest.len() > indent && !rest.is_empty()
+        }) {
+            whole.push(' ');
+            whole.push_str(next.trim());
+        }
+        found.push(whole.split_whitespace().collect::<Vec<_>>().join(" "));
+    }
+    found
+}
+
 /// Why each breaking run `said` tells says `claim` failed while it was
 /// broken: its check-marked line -- a claim that failed while broken and
 /// held once mended -- and the lines its reason is wrapped onto, as one,

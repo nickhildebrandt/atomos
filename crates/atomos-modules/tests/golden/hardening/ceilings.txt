@@ -80,11 +80,16 @@ atomos-desktop.service 1.1
     PrivateNetwork
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
-atomos-device-errors-backups.service 0.8
-atomos-device-errors-data.service 0.8
-atomos-device-errors-projects.service 0.8
-atomos-device-errors-state.service 0.8
-atomos-device-errors-system.service 0.8
+atomos-device-errors-backups.service 1.1
+    UserOrDynamicUser
+atomos-device-errors-data.service 1.1
+    UserOrDynamicUser
+atomos-device-errors-projects.service 1.1
+    UserOrDynamicUser
+atomos-device-errors-state.service 1.1
+    UserOrDynamicUser
+atomos-device-errors-system.service 1.1
+    UserOrDynamicUser
 atomos-device-vault-kept.service 0.5
     UserOrDynamicUser
     RestrictAddressFamilies_AF_UNIX
@@ -363,26 +368,36 @@ atomos-pool-lost-state.service 0.8
     RestrictAddressFamilies_AF_UNIX
 atomos-pool-lost-system.service 0.8
     RestrictAddressFamilies_AF_UNIX
-atomos-pool-reserve-backups.service 1.1
+atomos-pool-reserve-backups.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-pool-reserve-data.service 1.1
+atomos-pool-reserve-data.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-pool-reserve-projects.service 1.1
+atomos-pool-reserve-projects.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-pool-reserve-state.service 1.1
+atomos-pool-reserve-state.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-pool-reserve-system.service 1.1
+atomos-pool-reserve-system.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-pool-room-backups.service 0.8
-atomos-pool-room-data.service 0.8
-atomos-pool-room-projects.service 0.8
-atomos-pool-room-state.service 0.8
-atomos-pool-room-system.service 0.8
+atomos-pool-room-backups.service 1.1
+    UserOrDynamicUser
+atomos-pool-room-data.service 1.1
+    UserOrDynamicUser
+atomos-pool-room-projects.service 1.1
+    UserOrDynamicUser
+atomos-pool-room-state.service 1.1
+    UserOrDynamicUser
+atomos-pool-room-system.service 1.1
+    UserOrDynamicUser
 atomos-power.service 0.8
     UserOrDynamicUser
     RestrictAddressFamilies_AF_UNIX
@@ -443,19 +458,24 @@ atomos-restore-fetch-state.service 1.6
     IPAddressDeny
 atomos-restore-release-projects.service 0.8
 atomos-restore-release-state.service 0.8
-atomos-scrub-backups.service 1.1
+atomos-scrub-backups.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-scrub-data.service 1.1
+atomos-scrub-data.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-scrub-projects.service 1.1
+atomos-scrub-projects.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-scrub-state.service 1.1
+atomos-scrub-state.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-scrub-system.service 1.1
+atomos-scrub-system.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
 atomos-search-feed@.service 1.4
@@ -520,19 +540,24 @@ atomos-time.service 2.0
     RestrictAddressFamilies_AF_NETLINK
     SystemCallFilter_clock
     IPAddressDeny
-atomos-trim-backups.service 1.1
+atomos-trim-backups.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-trim-data.service 1.1
+atomos-trim-data.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-trim-projects.service 1.1
+atomos-trim-projects.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-trim-state.service 1.1
+atomos-trim-state.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
-atomos-trim-system.service 1.1
+atomos-trim-system.service 1.5
+    UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN
     AmbientCapabilities
 atomos-vault-opened.service 0.7
