@@ -285,7 +285,8 @@ atomos-objects = { workspace = true }
 # by its unit reads it (decision 0227).
 atomos-peer = { workspace = true }
 # Where the program that writes the ARC's most reads the share the storage
-# module writes: the place its model names, one name (decision 0367).
+# module writes: the place its model names, one name (decision 0367); and
+# the word the host ID's unit asks it by.
 atomos-pools-model = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit

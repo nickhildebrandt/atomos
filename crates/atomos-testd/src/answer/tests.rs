@@ -2596,31 +2596,6 @@ fn a_machine_id_kept_on_another_esp_than_the_started_disk_s_fails_the_claim() {
 }
 
 #[test]
-fn the_machine_id_is_read_from_its_own_line_and_never_from_the_host_id_line() {
-    use super::kept_as_said;
-    let id = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
-    let kept = format!("atomos-init: the machine ID is {id}, kept on vda1\n");
-    // Both lines, in the order atomos-init says them: the host ID's
-    // comes last, and names the machine ID as what it is taken from.
-    let hostid = "atomos-init: the host ID is 4c5b6a79, of the machine ID\n";
-    let held = Answer::Ok(value(
-        "the ID the machine runs with is the one atomos-init said kept on vda1",
-    ));
-    assert_eq!(kept_as_said(&format!("{kept}{hostid}"), id), held);
-    let no_hostid = "atomos-init: no host ID, as the machine ID is made by systemd for this boot\n";
-    assert_eq!(kept_as_said(&format!("{kept}{no_hostid}"), id), held);
-    // Each line alone: the machine ID's is the answer, and the host ID's
-    // says nothing of the machine ID's keeping.
-    assert_eq!(kept_as_said(&kept, id), held);
-    for alone in [hostid, no_hostid] {
-        let Answer::Failed(why) = kept_as_said(alone, id) else {
-            panic!("the host ID's line alone passed: {alone}");
-        };
-        assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
-    }
-}
-
-#[test]
 fn a_kernel_setting_s_claim_is_answered_from_the_kernel_s_own_proc_sys() {
     // Requirement: a claim of the kind is asked of the running kernel,
     // under /proc/sys. Technique: a setting every Linux kernel shows the

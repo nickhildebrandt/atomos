@@ -741,6 +741,7 @@ impl Faked {
                 esp: self.directory.path().join("efi"),
             },
             hostid: self.directory.path().join("etc/hostid"),
+            machine_id: self.directory.path().join("etc/machine-id"),
             arc_share: self.directory.path().join("etc/atomos/zfs-arc-share"),
             arc_parameter: self.directory.path().join("zfs_arc_max"),
         }
@@ -914,6 +915,7 @@ fn the_members_are_the_marked_partitions_of_the_pool_and_no_other() {
             esp: Path::new("/nonexistent/efi").to_owned(),
         },
         hostid: Path::new("/nonexistent/hostid").to_owned(),
+        machine_id: Path::new("/nonexistent/machine-id").to_owned(),
         arc_share: Path::new("/nonexistent/zfs-arc-share").to_owned(),
         arc_parameter: Path::new("/nonexistent/zfs_arc_max").to_owned(),
     };
