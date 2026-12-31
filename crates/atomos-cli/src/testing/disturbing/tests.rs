@@ -495,7 +495,7 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
         hypervised.cable(0, false),
     ] {
         let said = atomos_error::said(refused.expect_err("not asked").as_ref());
-        assert!(said.starts_with("gw's hypervisor: "), "{said}");
+        assert!(said.starts_with("gw's hypervisor at "), "{said}");
     }
     hanging_up.join().expect("hung up");
     // Its wire's time is the machine's own clock, read after the test's.
