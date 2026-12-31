@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Display, Offscreen, Rect, Size};
 use atomos_renderer::Renderer;
-use atomos_scene::{Area, Colour, Fragment, Item, Node, Scene};
+use atomos_scene::{Area, Colour, Fragment, Item, Node, Rectangle, Scene};
 
 /// A renderer on the surfaceless display.
 pub(crate) fn renderer() -> Renderer {
@@ -61,7 +61,7 @@ pub(crate) fn list(bounds: Area, children: &[(Area, Vec<Item>)]) -> Scene {
                 Fragment::new(*area, items.clone()).expect("a child's fragment"),
             )
             .expect("a child inserted");
-        references.push(Item::Node(Node(number)));
+        references.push(Item::Node(Node(number).at(0, 0)));
     }
     scene
         .insert(
@@ -69,6 +69,37 @@ pub(crate) fn list(bounds: Area, children: &[(Area, Vec<Item>)]) -> Scene {
             Fragment::new(bounds, references).expect("the root"),
         )
         .expect("the root inserted");
+    scene
+}
+
+/// A scene 20 by 8 whose root draws node 1, 10 by 8 at its origin, which
+/// draws node 2 at 6, 2: a bar 8 by 4 in `colour`, reaching 4 pixels past
+/// its parent's bounds, from 10 to 14 across.
+pub(crate) fn reaching_past(colour: Colour) -> Scene {
+    let mut scene = Scene::new(Scale::ONE, Node(0));
+    let bar = area(0, 0, 8, 4);
+    let fragments = [
+        (
+            Node(2),
+            bar,
+            vec![Item::Rectangle(Rectangle { area: bar, colour })],
+        ),
+        (
+            Node(1),
+            area(0, 0, 10, 8),
+            vec![Item::Node(Node(2).at(6, 2))],
+        ),
+        (
+            Node(0),
+            area(0, 0, 20, 8),
+            vec![Item::Node(Node(1).at(0, 0))],
+        ),
+    ];
+    for (node, bounds, items) in fragments {
+        scene
+            .insert(node, Fragment::new(bounds, items).expect("a fragment"))
+            .expect("children first");
+    }
     scene
 }
 
