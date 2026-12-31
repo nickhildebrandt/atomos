@@ -20,11 +20,16 @@ use atomos_firewall_interface::call::{Change, Element};
 use atomos_firewall_interface::reply::Refusal;
 use atomos_netlink::nftables::batch::{Batch, Ownership, Refused};
 use atomos_netlink::nftables::sets::{Field, Flags, Key, Set};
-use atomos_netlink::nftables::{NfTables, TableFamily, TableName, Tables};
+use atomos_netlink::nftables::{TableFamily, TableName, Tables};
 use atomos_netlink::{Heard, NLM_F_DUMP, Requests};
-use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
-use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_syscall::net::RecvFlags;
+use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_testkit::namespaces::Test;
+
+use kernel::{commit_on, held, port_of, socket, table, tables};
+
+#[path = "common/kernel.rs"]
+mod kernel;
 
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::administered(&[
@@ -65,6 +70,18 @@ fn main() -> ExitCode {
             body:
                 a_take_widens_its_buffers_and_is_refused_beyond_the_ceilings_without_the_privilege,
         },
+        Test {
+            name: "an_owner_taken_again_on_its_kept_socket_holds_the_table_throughout",
+            body: an_owner_taken_again_on_its_kept_socket_holds_the_table_throughout,
+        },
+        Test {
+            name: "a_table_no_one_declared_is_drift_with_its_owner_s_port",
+            body: a_table_no_one_declared_is_drift_with_its_owner_s_port,
+        },
+        Test {
+            name: "each_call_is_answered_by_the_caller_s_user_and_the_kernel_s_read_back",
+            body: each_call_is_answered_by_the_caller_s_user_and_the_kernel_s_read_back,
+        },
     ])
 }
 
@@ -73,13 +90,6 @@ const AGENT: u32 = 990;
 
 /// A user on no set's list.
 const STRANGER: u32 = 1000;
-
-fn table(name: &str) -> TableName {
-    TableName {
-        family: TableFamily::Inet,
-        name: name.to_owned(),
-    }
-}
 
 /// The declaration of `name`: the link attestation's two sets of an
 /// address and a port, the agent their writer, and a set no program
@@ -118,43 +128,6 @@ fn change(set: &str, address: &str) -> Change {
             timeout: Some(600),
         }],
         remove: Vec::new(),
-    }
-}
-
-/// A socket of `nf_tables` of the test's own, as any process with the
-/// privilege over the namespace has one.
-fn socket() -> std::os::fd::OwnedFd {
-    let socket =
-        atomos_syscall::net::netlink::socket(NETFILTER, Waiting::Returns).expect("a socket");
-    atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0)).expect("bound");
-    atomos_syscall::net::netlink::set_switch(&socket, Switch::CappedAcknowledgement, true)
-        .expect("switched");
-    socket
-}
-
-/// The tables of the namespace, read on a socket of the test's own.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
-)]
-fn tables() -> Vec<atomos_netlink::nftables::Table> {
-    let socket = socket();
-    let request = Requests::default().framed(Tables, NLM_F_DUMP);
-    atomos_syscall::net::sendto(&socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
-        .expect("sent");
-    let mut answer = request.answer();
-    let mut buffer = vec![0; 64 * 1024];
-    let mut read = Vec::new();
-    loop {
-        let (size, _) = atomos_syscall::net::recv(&socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
-        if answer
-            .read(&buffer[..size], |NfTables::Table(table)| read.push(table))
-            .expect("the tables")
-            == Heard::Dumped
-        {
-            return read;
-        }
     }
 }
 
@@ -351,32 +324,6 @@ fn an_owner_started_again_adopts_the_table_with_its_elements() {
         matches!(&refused, Failed::NotHeld(drift) if drift == &[Drift::Undeclared("admin".to_owned())]),
         "{refused:?}"
     );
-}
-
-/// `build`'s transaction committed on `socket`, on numbers of its own.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
-)]
-fn commit_on(
-    socket: &std::os::fd::OwnedFd,
-    build: impl FnOnce(&mut Batch<'_>),
-) -> Result<(), Refused> {
-    let mut requests = Requests::default();
-    let mut batch = Batch::new(&mut requests);
-    build(&mut batch);
-    let transaction = batch.ended();
-    atomos_syscall::net::sendto(socket, transaction.bytes(), &SocketAddrNetlink::new(0, 0))
-        .expect("sent");
-    let mut answer = transaction.answer();
-    let mut buffer = vec![0; 64 * 1024];
-    loop {
-        let (size, _) = atomos_syscall::net::recv(socket, &mut buffer, RecvFlags::empty())
-            .expect("queued before this receive");
-        if answer.read(&buffer[..size])? == Heard::Acknowledged {
-            return Ok(());
-        }
-    }
 }
 
 /// Verifies: REQ-FIREWALL-231. Technique: state-transition. Oracle:
@@ -658,4 +605,249 @@ fn declaration_with_admin_of(field: Field, name: &str) -> Declaration {
             .collect(),
     )
     .expect("a declaration")
+}
+
+/// Verifies: REQ-FIREWALL-155, REQ-FIREWALL-231. Technique:
+/// state-transition. Oracle: specification, decision 0450 point 1 (the
+/// socket kept across a restart closes the orphan's window).
+/// An owner's socket kept -- as systemd's store keeps it -- while the
+/// owner ends keeps the table owned by its port, which no other socket may
+/// change; the next owner taken on it -- what the first left unread on
+/// it taken away first -- holds the table with its elements and the same
+/// port, never an orphan between; a socket of another
+/// protocol is refused before the kernel is asked, and the table stays
+/// owned.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "its test asks the kernel's packet filter over netlink, the crate's own family (ci/raw-datagram-senders.tsv)"
+)]
+fn an_owner_taken_again_on_its_kept_socket_holds_the_table_throughout() {
+    let declared = declaration("kept");
+    let opened = Owner::opened().expect("a socket");
+    let kept = opened.try_clone().expect("kept");
+    let mut first = Owner::take_on(opened, declared.clone()).expect("taken");
+    let port = first.port().expect("a port");
+    assert_eq!(port, port_of(&kept));
+    assert_eq!(first.found(), None, "a table no socket owned");
+    first
+        .apply(&admitted(&change("steer", "192.0.2.3"), AGENT, &declared).expect("admitted"))
+        .expect("held");
+    drop(first);
+    let between = held("kept").expect("the table");
+    assert!(between.owned && between.persist, "{between:?}");
+    assert_eq!(between.owner, Some(port));
+    let elements = admitted(&change("steer", "192.0.2.4"), AGENT, &declared)
+        .expect("admitted")
+        .add()
+        .to_vec();
+    let refused = commit_on(&socket(), |batch| {
+        batch
+            .add(&table("kept"), "steer", &elements)
+            .expect("written");
+    })
+    .expect_err("refused to another socket while the kept one is open");
+    assert_eq!(refused.error().errno(), Some(libc::EPERM));
+    // The first owner ended between a request and its answer: what it
+    // left unread is no answer of the next one's.
+    let request = Requests::default().framed(Tables, NLM_F_DUMP);
+    atomos_syscall::net::sendto(&kept, request.bytes(), &SocketAddrNetlink::new(0, 0))
+        .expect("sent");
+    let mut again = Owner::take_on(kept, declared.clone()).expect("taken again");
+    assert_eq!(again.port().expect("a port"), port);
+    assert_eq!(
+        again.found(),
+        Some(port),
+        "owned by its own socket throughout"
+    );
+    assert_eq!(held("kept").and_then(|held| held.owner), Some(port));
+    assert_eq!(again.drift().expect("read back"), Vec::new());
+    assert_eq!(
+        again.elements("steer").expect("read"),
+        [admitted(&change("steer", "192.0.2.3"), AGENT, &declared)
+            .expect("admitted")
+            .add()[0]
+            .key
+            .clone()]
+    );
+    let (stream, _peer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+    assert!(matches!(
+        Owner::take_on(stream.into(), declared),
+        Err(Failed::Socket(errno)) if errno == atomos_syscall_process::Errno::PROTONOSUPPORT
+    ));
+    assert_eq!(held("kept").and_then(|held| held.owner), Some(port));
+}
+
+/// Verifies: REQ-FIREWALL-156. Technique: partition, a table of another
+/// family of the declared name, one owned by another socket, and the
+/// declared one. Oracle: specification, decision 0450's consequences (a
+/// table no one declared is drift once the whole namespace is listed).
+/// The owner's report says every table of the namespace no one declared,
+/// with the port of the socket that owns it, and the declared table as
+/// declared says nothing; once they are gone it says nothing again.
+fn a_table_no_one_declared_is_drift_with_its_owner_s_port() {
+    let mut owner = Owner::take(declaration("reported")).expect("taken");
+    let others = socket();
+    commit_on(&others, |batch| {
+        batch
+            .table(
+                &TableName {
+                    family: TableFamily::Ipv4,
+                    name: "reported".to_owned(),
+                },
+                Ownership::Owned,
+            )
+            .expect("written");
+    })
+    .expect("created");
+    let report = owner.report().expect("read back");
+    let stray = Drift::Table {
+        table: TableName {
+            family: TableFamily::Ipv4,
+            name: "reported".to_owned(),
+        },
+        owner: Some(port_of(&others)),
+    };
+    assert!(report.contains(&stray), "{report:?}");
+    assert!(
+        !report.iter().any(|drift| matches!(
+            drift,
+            Drift::Table { table, .. } if table.family == TableFamily::Inet && table.name == "reported"
+        )),
+        "{report:?}"
+    );
+    // The table owned by the other socket goes with it, not persistent.
+    drop(others);
+    assert!(!owner.report().expect("read back").contains(&stray));
+}
+
+/// Verifies: REQ-FIREWALL-157, REQ-FIREWALL-230, REQ-FIREWALL-231.
+/// Technique: decision-table, each caller and each answer. Oracle:
+/// specification, the interface's description and decision 0450 point 4.
+/// A writer's change is held and said with its counts; another user's is
+/// refused `PermissionDenied` before the set is looked for; a set the
+/// build did not declare is `NoSuchSet`, a text no value of the key
+/// `ValueRefused`, a change the kernel refuses `NotApplied` with its errno
+/// (a full set, `ENFILE`); a call of Varlink's own interface is answered
+/// by it; each refusal is said with the caller's uid.
+fn each_call_is_answered_by_the_caller_s_user_and_the_kernel_s_read_back() {
+    use atomos_firewall::server::answered;
+    use atomos_firewall_interface::call;
+    use atomos_journal::Priority;
+
+    let declared = declaration("served");
+    let mut owner = Owner::take(declared).expect("taken");
+    let mut asked = |change: &Change, uid| {
+        let answer = answered(&call::call(change), uid, &mut owner);
+        // Refusals of the caller's change, and only they, are the
+        // caller's refusals: none of the owner's own failures comes here.
+        assert_eq!(answer.refused, answer.reply.error.is_some(), "{answer:?}");
+        (
+            answer.reply.error.clone(),
+            answer.reply.parameters.clone(),
+            answer
+                .said
+                .map(|(priority, message, line)| (priority, message.name, line)),
+        )
+    };
+    let (error, _, said) = asked(&change("steer", "192.0.2.10"), AGENT);
+    assert_eq!(error, None);
+    assert_eq!(
+        said,
+        Some((
+            Priority::Info,
+            "firewall-change-held",
+            "set \"steer\" holds the change uid 990 asked: 1 added, 0 taken away".to_owned()
+        ))
+    );
+    let (error, _, said) = asked(&change("steer", "192.0.2.11"), STRANGER);
+    assert_eq!(
+        error.as_deref(),
+        Some("org.varlink.service.PermissionDenied")
+    );
+    assert_eq!(
+        said,
+        Some((
+            Priority::Notice,
+            "firewall-change-refused",
+            "a change asked by uid 1000 was refused: uid 1000 writes no set the build declares, \
+             or not set \"steer\""
+                .to_owned()
+        ))
+    );
+    let (error, _, _) = asked(&change("admin", "192.0.2.11"), AGENT);
+    assert_eq!(
+        error.as_deref(),
+        Some("org.varlink.service.PermissionDenied")
+    );
+    let (error, parameters, said) = asked(&change("stear", "192.0.2.11"), AGENT);
+    assert_eq!(error.as_deref(), Some("de.ts13.atomos.Firewall.NoSuchSet"));
+    assert_eq!(
+        parameters.get("set").and_then(|set| set.as_str()),
+        Some("stear")
+    );
+    assert_eq!(
+        said.map(|said| said.2),
+        Some(
+            "a change asked by uid 990 was refused: the build declares no set \"stear\"".to_owned()
+        )
+    );
+    let (error, _, said) = asked(&change("steer", "192.0.2.256"), AGENT);
+    assert_eq!(
+        error.as_deref(),
+        Some("de.ts13.atomos.Firewall.ValueRefused")
+    );
+    assert_eq!(
+        said.map(|said| said.2),
+        Some(
+            "a change asked by uid 990 was refused: value 1 of element 1 is no value of the set's \
+             key"
+            .to_owned()
+        )
+    );
+    // The set holds 4: three more fill it, and the fifth is refused whole.
+    for last in 12..15 {
+        let (error, _, _) = asked(&change("steer", &format!("192.0.2.{last}")), AGENT);
+        assert_eq!(error, None);
+    }
+    let (error, parameters, said) = asked(&change("steer", "192.0.2.15"), AGENT);
+    assert_eq!(error.as_deref(), Some("de.ts13.atomos.Firewall.NotApplied"));
+    assert_eq!(
+        parameters.get("errno").and_then(atomos_json::Value::as_i64),
+        Some(i64::from(libc::ENFILE))
+    );
+    let (priority, _, line) = said.expect("said");
+    assert_eq!(priority, Priority::Notice);
+    assert!(
+        line.starts_with("a change asked by uid 990 was refused: "),
+        "{line}"
+    );
+    varlink_s_own_calls_are_answered(&mut owner);
+}
+
+/// A call of Varlink's own interface answered by `owner`'s server, by any
+/// user, and said nowhere; a method the interface does not have refused.
+fn varlink_s_own_calls_are_answered(owner: &mut Owner) {
+    use atomos_firewall::server::answered;
+    use atomos_varlink::message::Call;
+
+    let info = answered(
+        &Call::new("org.varlink.service.GetInfo", atomos_json::Map::new()),
+        STRANGER,
+        owner,
+    );
+    assert_eq!(info.reply.error, None);
+    assert!(info.said.is_none() && !info.refused);
+    let unknown = answered(
+        &Call::new("de.ts13.atomos.Firewall.Flush", atomos_json::Map::new()),
+        AGENT,
+        owner,
+    );
+    assert_eq!(
+        unknown.reply.error.as_deref(),
+        Some("org.varlink.service.MethodNotFound")
+    );
+    assert!(
+        unknown.refused,
+        "a call of no method of its is the caller's refusal"
+    );
 }
