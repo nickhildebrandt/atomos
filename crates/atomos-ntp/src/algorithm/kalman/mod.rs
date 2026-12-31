@@ -394,18 +394,32 @@ impl KalmanClockController {
         // a second, independent operator agrees with it (decision 0207):
         // where the operators selected are fewer than two, the selection is
         // made again without such sources.
-        if self.vouched_alone(&selection) {
+        if selection
+            .as_ref()
+            .is_some_and(|selection| self.vouched_alone(&selection.sources))
+        {
             candidates.retain(|snapshot| !self.lapsed(snapshot));
             selection = select::select(self.synchronisation, &self.algorithm, &candidates);
         }
         // No agreement: none of them is used now, and the clock is left.
-        let Some(combined) = combine(&selection, &self.algorithm) else {
+        let Some((selection, mut combined)) = selection.and_then(|selection| {
+            combine(&selection.sources, &self.algorithm).map(|combined| (selection, combined))
+        }) else {
             return StateUpdate {
                 time_snapshot: Some(self.timedata),
                 used_sources: Some(Vec::new()),
                 ..StateUpdate::default()
             };
         };
+        // The time held within the span the operators agree in: an
+        // operator agrees by the intersection of its servers' intervals,
+        // but each server's own offset weighs in the combination, and a
+        // server of small uncertainty whose interval only meets the span
+        // would pull the time out of it -- past the honest operator's own
+        // interval (decision 0207, amended 2026-12-31).
+        combined.estimate = combined
+            .estimate
+            .held_within(selection.span.low, selection.span.high);
 
         let frequency_delta = combined.estimate.frequency() - self.desired_frequency;
         let frequency_uncertainty = combined.estimate.frequency_variance().sqrt();
@@ -418,8 +432,8 @@ impl KalmanClockController {
         // slew runs, an estimate one is part of would undo the slew's
         // frequency at every reading, so it leaves the frequency as it is.
         // A slew lasts eight seconds at least (`slew_minimum_duration`).
-        let steers =
-            self.desired_frequency == 0.0 || !selection.iter().any(|chosen| chosen.starting);
+        let steers = self.desired_frequency == 0.0
+            || !selection.sources.iter().any(|chosen| chosen.starting);
         let mut update = if !self.set && beyond {
             // Not set since the boot: the whole offset is stepped, however
             // small, so that the clock first reported synchronised is right
@@ -699,6 +713,63 @@ pub(super) mod tests {
         let timedata = controller.timedata();
         assert!((timedata.accumulated_steps.to_seconds() - step.to_seconds()).abs() < 1e-6);
         assert_eq!(timedata.leap_indicator, NtpLeapIndicator::NoWarning);
+    }
+
+    /// Verifies: REQ-TIME-10, REQ-TIME-34. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_lying_operator_s_second_server_never_pulls_the_time_past_the_span() {
+        // An honest operator at 0 s, give or take 7 ms; a lying one whose
+        // intersection holds that centre: one server wide at 0 s, the other
+        // 0.24 s off with a tiny uncertainty and a long round trip -- its
+        // interval reaches back to 0 s. The operators agree in [-2 us,
+        // 7 ms]; combined by uncertainty, the second server alone would
+        // set the clock 0.24 s off, 0.233 s past the honest interval.
+        let heard = |id: u32, operator: u32, centre: f64, uncertainty: f64, delay: f64| {
+            let mut inner = snapshot(SourceId(id), server(operator), centre, uncertainty);
+            inner.delay = delay;
+            KalmanSourceMessage { inner }
+        };
+        let honest = heard(1, 1, 0.0, 0.001, 0.02);
+        let wide = heard(2, 2, 0.0, 0.003_5, 0.0);
+        let pulling = heard(3, 2, 0.24, 0.000_001, 0.96);
+        let mut controller = admitting(
+            2,
+            &[
+                (1, 1, Validity::Current),
+                (2, 2, Validity::Current),
+                (3, 2, Validity::Current),
+            ],
+        );
+        let mut update = StateUpdate::default();
+        for word in [honest, wide, pulling] {
+            update = controller.source_message(word.inner.index, word, now());
+        }
+        // Held at the honest edge, 7 ms, and some 0.233 s from where the
+        // second server put it, the estimate claims no more certainty than
+        // that: the clock is stepped no further than the edge -- here not
+        // at all, the honest 0 s being well within it -- and the offset
+        // it is told it is off by is the edge's.
+        for action in &update.clock {
+            match action {
+                ClockAction::Step(step) => {
+                    assert!(step.to_seconds().abs() <= 0.007 + 1e-6, "{step:?}");
+                }
+                ClockAction::ErrorEstimates { offset, .. } => {
+                    assert!((offset.to_seconds() - 0.007).abs() < 1e-6, "{offset:?}");
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            update
+                .clock
+                .iter()
+                .any(|action| matches!(action, ClockAction::ErrorEstimates { .. })),
+            "{:?}",
+            update.clock
+        );
+        let variance = controller.timedata().root_variance_base;
+        assert!(variance >= sqr(0.232), "{variance}");
     }
 
     /// Verifies: REQ-TIME-15. Technique: fault-injection, state-transition. Oracle: specification.
