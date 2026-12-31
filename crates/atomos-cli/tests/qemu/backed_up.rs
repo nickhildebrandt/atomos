@@ -11,13 +11,17 @@
 use std::collections::BTreeSet;
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
+use atomos_backup_moment::keeping::{
+    MARKED, MOMENT, MOMENT_MARKER, ORDERED, ORDERS, READ_WHOLE, REFUSED, RESTORED, STAGING,
+};
 use atomos_config::expectations::{quoted, reading};
 use atomos_config::schema::backup::{
-    MOMENT, ORDERED, READ_WHOLE, REPLACED, RESTORED, STAGING, check_unit, fetch_unit,
+    DELEGATION_UNIT, HEADROOM, REPLACED, RESTORE_ACCOUNT, check_unit, fetch_unit, marker_directory,
     order_check_unit, order_fetch_unit, order_restart_unit, pull_unit, release_unit, restore_unit,
+    snapshot_unit,
 };
 use atomos_config::schema::journal;
-use atomos_modules::backup::programs::{CHECK_PROGRAM, RESTORE_PROGRAM, UNLOADED_FIRST};
+use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_test_world::answer::Said;
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
@@ -113,6 +117,7 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ("backup:raw_only/data", 1),
         ("backup:restorable/data", 1),
         ("backup:moment/data", 1),
+        ("backup:headroom/data", 1),
     ] {
         assert_eq!(
             held_when_first_told(&said, claim),
@@ -150,6 +155,10 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ("backup:restorable/data", &["was refused"]),
         ("backup:moment/data", &["as a snapshot of another moment"]),
         ("backup:raw_only/data", &["in the clear"]),
+        (
+            "backup:headroom/data",
+            &["is bounded by no quota that leaves the pool"],
+        ),
     ] {
         let said_why = broken_because(&said, claim);
         assert!(
@@ -181,19 +190,19 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     // pool sends.
     let at = workspace();
     let (mut site, backed_up) = Site::backed_up(&at);
-    // The pool sends its declared dataset and the journal's (the
+    // The pool sends its declared datasets and the journal's (the
     // coordinator's K7 (a), D-20261230-0806-14) -- no place of the
     // machine's own state and not the device vault, which `files` keeps on
     // the same pool -- and the hub's claim that its backups are current
     // held, judging each of them and holding nothing else: a line of each
     // dataset listed, none of a dataset kept.
     let sent = site.sent();
+    let declared = DATASETS.iter().map(|(name, _)| format!("{POOL}/{name}"));
     assert_eq!(
         sent,
-        BTreeSet::from([
-            format!("{POOL}/srv"),
-            format!("{POOL}/{}", journal::DATASET)
-        ])
+        declared
+            .chain([format!("{POOL}/{}", journal::DATASET)])
+            .collect::<BTreeSet<_>>()
     );
     let held: Vec<String> = sent
         .iter()
@@ -399,10 +408,11 @@ fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_
     assert_eq!(site.own_property(POOL, ORDERED), None);
 
     // The breaker: the former order, under the same stop right before the
-    // record -- the mark taken away already, and nothing recorded. The
-    // image's restore, run again as it is, waits for a check each time; a
-    // start would run the order's fetch and check, and restart the machine
-    // once more, which the model tests follow.
+    // record -- the mark and the records of what is in place taken away
+    // already, and nothing recorded. The image's restore, run again as it
+    // is, waits for a check each time; a start would run the order's fetch
+    // and check, and restart the machine once more, which the model tests
+    // follow.
     stopped(&site, Stop::BeforeTheRecordRecordedLast);
     assert_eq!(site.own_property(POOL, RESTORED), None);
     assert_eq!(site.own_property(POOL, ORDERED), None);
@@ -563,19 +573,29 @@ fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_chang
         site.fetched_and_checked(),
         ("success".to_owned(), "exit-code".to_owned())
     );
-    // ZFS's own words, which `zfs load-key` writes on its standard error
-    // and the journal keeps at the stream's level, until the refusal is
-    // said in the restore's at the error level (the first piece of
-    // 47-keyescrow).
-    let refused = site.said(&order_check_unit(POOL), "debug");
-    assert!(
-        refused.contains("Incorrect key provided"),
-        "the check did not refuse the backup for its key: {refused:?}"
-    );
+    // The check's own refusal of each dataset, at the error level, for the
+    // key the kernel refused (`EACCES` of `lzc_load_key()`).
+    let refused = site.refused(&order_check_unit(POOL));
+    for (name, _) in DATASETS {
+        assert!(
+            refused.contains(&format!(
+                "the pool's key does not open what was fetched of {POOL}/{name}"
+            )),
+            "the check did not refuse {POOL}/{name} for its key: {refused:?}"
+        );
+    }
     assert_eq!(site.restart_condition(), NOTHING_MARKED);
     assert_eq!(site.witness(), None, "{}", site.held());
     assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
 }
+
+/// The datasets of `files`' pool, each by its name below [`POOL`] and where
+/// it is mounted: the three a restore puts back, as its project lists them.
+const DATASETS: [(&str, &str); 3] = [
+    ("srv", "/srv"),
+    ("notes", "/var/lib/notes"),
+    ("ledger", "/var/lib/ledger"),
+];
 
 /// Ten years, in seconds: how far ahead the clock that names one snapshot
 /// stands.
@@ -730,267 +750,932 @@ fn a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newes
     );
 }
 
-/// Where the test lays the restore's check as it writes it, beside the two
-/// pipes its stop is placed by: `mounted`, which the check writes once its
-/// first snapshot is mounted, and `held`, which it then waits to read and
-/// nobody writes.
-const CUT: &str = "/run/atomos-check-cut";
+/// How a command runs as the account each dataset's service runs as here:
+/// one of no power (65534), which owns its dataset's root, as a service owns
+/// the dataset mounted at its own path (decision 0094).
+const AS_SERVICE: &str = "setpriv --reuid=65534 --regid=65534 --clear-groups --";
 
-/// The check's program as the image carries it, a wait for its stop
-/// written right after its first mount: it says so through [`CUT`]'s
-/// `mounted`, and waits on its `held` -- which nobody writes -- until it
-/// is stopped, or for a scenario's time at most, after which it fails.
-fn stopped_while_mounted(program: &str) -> String {
-    let mounted = "    mounted=$at\n";
-    let limit = Timeout::Scenario.duration().as_secs();
-    assert_eq!(program.matches(mounted).count(), 1, "{program}");
-    program.replacen(
-        mounted,
-        &format!(
-            "{mounted}    echo mounted > {CUT}/mounted\n    timeout {limit} cat {CUT}/held \
-             >/dev/null\n"
-        ),
-        1,
-    )
+/// The largest size a file may be given on Linux, `MAX_LFS_FILESIZE` of a
+/// 64-bit kernel: `i64::MAX` bytes.
+const MAX_LFS_FILESIZE: i64 = i64::MAX;
+
+/// Each dataset's root given to its service's account, as a service owns
+/// the dataset mounted at its own path.
+fn owned_by_their_services(site: &Site) {
+    for (_, path) in DATASETS {
+        site.root(&format!("chown 65534:65534 {path}"));
+    }
 }
 
-/// The check's program as the image carries it without its first step,
-/// the letting go of what a check cut short left loaded
-/// ([`UNLOADED_FIRST`]).
-fn without_the_first_unload(program: &str) -> String {
-    let first = format!("{UNLOADED_FIRST}\n");
-    assert_eq!(program.matches(&first).count(), 1, "{program}");
-    program.replacen(&first, "", 1)
-}
-
-/// The check of what a fetch left below [`POOL`]'s staging, as `files`
-/// runs it by its unit ([`check_unit`]): the image's program, or one the
-/// test lays in its place by a drop-in of the unit.
-struct Checked<'a> {
-    /// The site, `files` among it.
-    site: &'a Site,
-    /// The check's unit.
-    unit: String,
-    /// The staging, `<pool>/atomos-restore`.
-    staging: String,
-    /// The drop-in that runs the program the test lays.
-    drop_in: String,
-    /// The check's program as the image carries it.
-    own: String,
-}
-
-impl<'a> Checked<'a> {
-    /// The check of `site`, its program read from the image.
-    fn of(site: &'a Site) -> Self {
-        let unit = check_unit(POOL);
-        Self {
-            drop_in: format!("/run/systemd/system/{unit}.d/atomos-check-cut.conf"),
-            unit,
-            staging: format!("{POOL}/{STAGING}"),
-            own: site.root(&format!("cat {CHECK_PROGRAM}")),
-            site,
+/// What each dataset's service does to the moment marker's directory, at
+/// `step`: renames it, replaces the marker in it, puts a file of its own
+/// beside it, writes into the marker, and takes it away -- each refused,
+/// and the directory and its marker standing as they were.
+fn the_marker_stands(site: &Site, step: &str) {
+    let mut script = Vec::new();
+    for (_, path) in DATASETS {
+        let directory = marker_directory(path);
+        let marker = format!("{path}/{MOMENT_MARKER}");
+        for (attempt, command) in [
+            ("rename", format!("mv -T {directory} {path}/moved")),
+            ("replace", format!("ln -sfn /etc/hostname {marker}")),
+            ("beside", format!("touch {directory}/beside")),
+            ("fill", format!("sh -c 'printf x >> {marker}'")),
+            ("remove", format!("rm -rf {directory}")),
+        ] {
+            script.push(format!(
+                "said=$({AS_SERVICE} {command} 2>&1); echo \"{path} {attempt}=$? $said\"; "
+            ));
         }
-    }
-
-    /// `program` run by the check's unit in the place of the image's.
-    fn laid(&self, program: &str) {
-        let directory = self.drop_in.rsplit_once('/').map_or("", |(at, _)| at);
-        self.site.root(&format!("mkdir -p {CUT} {directory}"));
-        self.site
-            .written(&format!("{CUT}/check-a-restore"), program);
-        self.site.root(&format!(
-            "printf '[Service]\\nExecStart=\\nExecStart=/bin/sh {CUT}/check-a-restore {POOL} \
-             asked\\n' > {} && systemctl daemon-reload",
-            self.drop_in
+        script.push(format!(
+            "if [ -d {directory} ] && [ ! -L {directory} ] && [ -f {marker} ] && [ ! -L {marker} ] \
+             && [ ! -e {path}/moved ] && [ ! -e {directory}/beside ]; then echo \"{path} \
+             stands=yes\"; else echo \"{path} stands=no\"; ls -la {path} {directory}; fi; "
         ));
     }
-
-    /// The image's program run by the check's unit again.
-    fn as_the_image_carries_it(&self) {
-        self.site.root(&format!(
-            "rm -f {} && systemctl daemon-reload",
-            self.drop_in
-        ));
-    }
-
-    /// The datasets below the staging whose key is loaded: each an
-    /// encryption root's.
-    fn loaded(&self) -> Vec<String> {
-        self.site
-            .root(&format!(
-                "zfs list -H -o name,encryptionroot,keystatus -t filesystem -r {}",
-                self.staging
-            ))
-            .lines()
-            .filter_map(|line| {
-                let mut columns = line.split('\t');
-                let (name, root, status) = (columns.next()?, columns.next()?, columns.next()?);
-                (name == root && status == "available").then(|| name.to_owned())
-            })
-            .collect()
-    }
-
-    /// The image's check started by its unit and stopped once its first
-    /// snapshot is mounted: what it mounted seen in its own mount namespace
-    /// and not in the machine's, root's own unload of that key refused while
-    /// it stands, and the check ended by the stop's `SIGKILL`, the key left
-    /// loaded -- killed as systemd records it, or, where Debian's systemd
-    /// 257 took the check's program for none of its children, as systemd's
-    /// journal names the kill, the process gone
-    /// ([`UnitStop::ended`], roadmap M24.79). The dataset it had
-    /// mounted.
-    fn stopped_while_mounted(&self) -> String {
-        let (unit, staging) = (&self.unit, &self.staging);
-        let limit = Timeout::Scenario.duration().as_secs();
-        self.laid(&stopped_while_mounted(&self.own));
-        let said = self.site.root(&format!(
-            "rm -f {CUT}/mounted {CUT}/held && mkfifo {CUT}/mounted {CUT}/held && \
-             cursor=$({}) && systemctl start --no-block {unit} && \
-             {{ timeout {limit} cat {CUT}/mounted || \
-             {{ journalctl -b -q --no-pager -o cat -u {unit}; exit 1; }}; }} && \
-             pid=$(systemctl show -P MainPID {unit}) && \
-             echo \"own=$(grep -cF ' - zfs {staging}/' /proc/$pid/mountinfo)\" && \
-             echo \"machine=$(grep -cF ' - zfs {staging}/' /proc/1/mountinfo)\" && \
-             dataset=$(sed -n 's|.* - zfs \\({staging}/[^@]*\\)@.*|\\1|p' /proc/$pid/mountinfo) && \
-             echo \"dataset=$dataset\" && {{ refused=$(zfs unload-key \"$dataset\" 2>&1); \
-             echo \"unload=$? $refused\"; }} && systemctl stop {unit} && \
-             if test -e /proc/$pid; then echo gone=no; else echo gone=yes; fi && \
-             systemctl show -p KillSignal -p ExecMainCode -p ExecMainStatus {unit} && \
-             journalctl --sync && journalctl --quiet --no-pager --output=cat --unit={unit} \
-             --after-cursor=\"$cursor\"",
-            reading::cursor()
-        ));
-        self.site.kept("the check stopped while mounted", &said);
-        assert_eq!(value_of(&said, "own"), "1", "{said}");
-        assert_eq!(value_of(&said, "machine"), "0", "{said}");
-        let dataset = value_of(&said, "dataset");
-        assert!(dataset.starts_with(&format!("{staging}/")), "{said}");
-        let unload = value_of(&said, "unload");
-        assert!(
-            !unload.starts_with("0 ") && unload.contains("is busy"),
-            "root let the key of {dataset} go while the check had it mounted: {said}"
+    let said = site.root(&script.concat());
+    site.kept(&format!("the marker's directory, {step}"), &said);
+    for (_, path) in DATASETS {
+        // Renaming it and taking it away, which its owning the dataset's
+        // root would let it do, are refused by the directory's immutability
+        // (EPERM); what is done in it, by its being root's (EACCES), which
+        // the kernel asks first.
+        for (attempt, refused) in [
+            ("rename", "Operation not permitted"),
+            ("replace", "Permission denied"),
+            ("beside", "Permission denied"),
+            ("fill", "Permission denied"),
+            ("remove", "Operation not permitted"),
+        ] {
+            let ended = value_of(&said, &format!("{path} {attempt}"));
+            assert!(
+                !ended.starts_with("0 ") && ended.contains(refused),
+                "{step}: the service of {path} was not refused the {attempt} of its marker's \
+                 directory for \"{refused}\": {said}"
+            );
+        }
+        assert_eq!(
+            value_of(&said, &format!("{path} stands")),
+            "yes",
+            "{step}: {said}"
         );
-        // Stopped by SIGKILL, the unit's stop, the key it loaded left so:
-        // killed as systemd records it (CLD_KILLED, 9), or as its journal
-        // names the kill of a program it took for none of its children.
-        assert_eq!(value_of(&said, "KillSignal"), "9", "{said}");
-        let ended = UnitStop {
-            exit: Some((
-                value_of(&said, "ExecMainCode"),
-                value_of(&said, "ExecMainStatus"),
-            )),
-            gone: Some(value_of(&said, "gone") == "yes"),
-            ..UnitStop::of(unit, "sh", &said)
+    }
+}
+
+/// The newest snapshot of the witness's dataset, by its name's moment,
+/// prefix and all: `atomos-<moment>`.
+fn newest_moment(site: &Site) -> String {
+    let newest = site.root(&format!(
+        "zfs list -H -o name -t snapshot -s createtxg -d 1 {POOL}/srv | tail -n 1"
+    ));
+    newest
+        .trim()
+        .strip_prefix(&format!("{POOL}/srv@"))
+        .unwrap_or_else(|| panic!("a snapshot of {POOL}/srv: {newest}"))
+        .to_owned()
+}
+
+/// The check started by its unit, asked by a person: how it ended
+/// (`check=passed` or `check=failed`), how long it took (`took=<s>`), and
+/// its own lines.
+fn checked_now(site: &Site) -> String {
+    let unit = check_unit(POOL);
+    site.root(&format!(
+        "cursor=$({cursor}) && started=$(date +%s) && if systemctl start {unit}; then echo \
+         check=passed; else echo check=failed; fi && echo \"took=$(( $(date +%s) - started ))\" \
+         && journalctl --sync && {read}",
+        cursor = reading::cursor(),
+        read = reading::read(&format!(
+            "--quiet --output=cat _SYSTEMD_UNIT={unit} --after-cursor=\"$cursor\""
+        )),
+    ))
+}
+
+/// The line the check said of the dataset `name` read whole, if it said
+/// one -- after its message's name in brackets, as the check writes its
+/// journal to its unit's stream.
+fn read_whole<'a>(said: &'a str, name: &str) -> Option<&'a str> {
+    said.lines().find(|line| {
+        line.contains(&format!("the dataset {name} of {POOL} restores as of "))
+            && line.contains(READ_WHOLE)
+    })
+}
+
+/// The bytes of data the check said it read of the dataset `name`.
+fn bytes_read(said: &str, name: &str) -> u64 {
+    let line = read_whole(said, name).unwrap_or_else(|| panic!("{name} read whole: {said}"));
+    line.split_once(" files read whole, ")
+        .and_then(|(_, after)| after.split_once(" bytes of data"))
+        .and_then(|(bytes, _)| bytes.parse().ok())
+        .unwrap_or_else(|| panic!("the bytes read of {name}: {line}"))
+}
+
+/// Which block of a dataset [`with_a_block_altered`] alters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Altered {
+    /// A file's data: the largest `DRR_WRITE`.
+    Data,
+    /// What a file holds beside its data that does not fit its dnode -- a
+    /// long link's target, an extended attribute where `xattr=sa` -- in
+    /// a system-attribute spill block: the largest `DRR_SPILL`.
+    Spill,
+}
+
+/// A raw send stream of OpenZFS (`zfs send -w`, one dataset's, `DRR_BEGIN`
+/// to `DRR_END`) with one byte turned in the middle of the payload of its
+/// largest record of the kind `altered` -- encrypted data of a file, or a
+/// spill block -- and every checksum the stream carries written anew over
+/// what it now holds: each record's running Fletcher-4 and `DRR_END`'s of
+/// the whole, as `dump_record()` of OpenZFS's `dmu_send.c` writes them.
+/// What a hub without the key can make of a backup: a stream `zfs
+/// receive` takes as whole, whose block only a keyed read finds altered,
+/// its MAC no longer holding.
+fn with_a_block_altered(stream: &[u8], altered: Altered) -> Vec<u8> {
+    /// `sizeof (dmu_replay_record_t)`.
+    const RECORD: usize = 312;
+    /// Where a record's own checksum begins: its last 32 bytes.
+    const CHECKSUM: usize = RECORD - 32;
+    const BEGIN: u32 = 0;
+    const OBJECT: u32 = 1;
+    const WRITE: u32 = 3;
+    const END: u32 = 5;
+    const SPILL: u32 = 7;
+    const WRITE_EMBEDDED: u32 = 8;
+    let word = |bytes: &[u8], at: usize| {
+        u32::from_le_bytes(bytes[at..at + 4].try_into().expect("four bytes"))
+    };
+    let long = |bytes: &[u8], at: usize| {
+        u64::from_le_bytes(bytes[at..at + 8].try_into().expect("eight bytes"))
+    };
+    let rounded = |length: u32| u64::from(length.next_multiple_of(8));
+    // The bytes that follow a record, as `dmu_recv.c` reads them by its
+    // type (`DRR_*_PAYLOAD_SIZE` of `zfs_ioctl.h`): the begin's list by
+    // `drr_payloadlen`; an object's bonus buffer, raw or rounded to 8; a
+    // write's block, as compressed where it names a compression (raw, it
+    // always does), else as large as it is logically; a spill block alike;
+    // an embedded write's bytes rounded to 8; nothing after any other.
+    let payload_of = |kind: u32, at: usize| -> u64 {
+        match kind {
+            BEGIN => u64::from(word(stream, at + 4)),
+            OBJECT => match word(stream, at + 36) {
+                0 => rounded(word(stream, at + 28)),
+                raw => u64::from(raw),
+            },
+            WRITE if stream[at + 50] != 0 => long(stream, at + 96),
+            WRITE => long(stream, at + 32),
+            SPILL => match long(stream, at + 40) {
+                0 => long(stream, at + 16),
+                compressed => compressed,
+            },
+            WRITE_EMBEDDED => rounded(word(stream, at + 52)),
+            _ => 0,
         }
-        .ended(None);
-        assert_eq!(ended, Ended::Killed, "{said}");
-        assert_eq!(self.loaded(), [dataset], "{}", self.site.held());
-        dataset.to_owned()
+    };
+    // Each record: where it begins, its type, its payload's length.
+    let mut records = Vec::new();
+    let mut at = 0;
+    while at < stream.len() {
+        let kind = word(stream, at);
+        let payload = usize::try_from(payload_of(kind, at)).expect("a payload's length");
+        records.push((at, kind, payload));
+        at += RECORD + payload;
+        if kind == END {
+            break;
+        }
     }
-
-    /// The check started by its unit, `then` run after it, with `$cursor`
-    /// where the journal ended before it started: what `then` said.
-    fn started(&self, then: &str) -> String {
-        self.site.root(&format!(
-            "cursor=$({}) && systemctl start {} && {then}",
-            reading::cursor(),
-            self.unit
-        ))
+    assert_eq!(at, stream.len(), "the stream does not end at its DRR_END");
+    assert_eq!(records.first().map(|record| record.1), Some(BEGIN));
+    let kind = match altered {
+        Altered::Data => WRITE,
+        Altered::Spill => SPILL,
+    };
+    let (block, _, length) = records
+        .iter()
+        .copied()
+        .filter(|record| record.1 == kind)
+        .max_by_key(|record| record.2)
+        .unwrap_or_else(|| panic!("no record of {altered:?} in the stream"));
+    let mut out = stream.to_vec();
+    out[block + RECORD + length / 2] ^= 0xff;
+    // Fletcher-4 over native 32-bit words, as
+    // `fletcher_4_incremental_native()`.
+    let mut sum = [0u64; 4];
+    let add = |sum: &mut [u64; 4], bytes: &[u8]| {
+        let (words, _) = bytes.as_chunks::<4>();
+        for chunk in words {
+            let word = u64::from(u32::from_le_bytes(*chunk));
+            sum[0] = sum[0].wrapping_add(word);
+            sum[1] = sum[1].wrapping_add(sum[0]);
+            sum[2] = sum[2].wrapping_add(sum[1]);
+            sum[3] = sum[3].wrapping_add(sum[2]);
+        }
+    };
+    let written = |sum: &[u64; 4]| {
+        sum.iter()
+            .flat_map(|part| part.to_le_bytes())
+            .collect::<Vec<_>>()
+    };
+    for (at, kind, payload) in records {
+        if kind == END {
+            // `drr_end.drr_checksum`: the whole stream before this record.
+            out[at + 8..at + 40].copy_from_slice(&written(&sum));
+        }
+        add(&mut sum, &out[at..at + CHECKSUM]);
+        if kind != BEGIN {
+            out[at + CHECKSUM..at + RECORD].copy_from_slice(&written(&sum));
+        }
+        add(&mut sum, &out[at + CHECKSUM..at + RECORD]);
+        add(&mut sum, &out[at + RECORD..at + RECORD + payload]);
     }
-
-    /// The check started by its unit and failing, `then` run after it, with
-    /// `$cursor` where the journal ended before it started: what `then`
-    /// said.
-    fn refused(&self, then: &str) -> String {
-        self.site.root(&format!(
-            "cursor=$({}) && if systemctl start {unit}; then echo '{unit} passed'; exit 1; fi \
-             && {then}",
-            reading::cursor(),
-            unit = self.unit
-        ))
-    }
-
-    /// A command that holds where the check's own lines after `$cursor`
-    /// hold `line`, read again for [`reading::LATE`] seconds at most.
-    fn says(&self, line: &str) -> String {
-        reading::says(&self.after(), &[&quoted(line)], reading::LATE)
-    }
-
-    /// A command that prints the check's own lines after `$cursor`.
-    fn read(&self) -> String {
-        reading::read(&self.after())
-    }
-
-    /// The check's own lines after `$cursor`, as `journalctl` asks them.
-    fn after(&self) -> String {
-        format!(
-            "--quiet --output=cat _SYSTEMD_UNIT={} --after-cursor=\"$cursor\"",
-            self.unit
-        )
-    }
+    out
 }
 
 #[test]
-fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next() {
-    // Requirement: a check of what a restore fetched never stays stopped by
-    // one cut short (docs/modules/backup.md, "A key loaded while a check
-    // reads"): its unit's stop is SIGKILL (its program is the first
-    // process of a PID namespace of its own; whether systemd records the
-    // kill or, Debian's 257 taking the program for none of its children,
-    // only names it, roadmap M24.79), which runs no trap, so the
-    // key of what it read stays loaded; the next check lets go of every key
-    // loaded below the staging before it loads one, and what it mounted
-    // ended with its mount namespace. Technique: fault injection on real
-    // ZFS, under the check's own unit -- its confinement, its mount
-    // namespace and its key: the image's own check program, laid by a
-    // drop-in of the unit, a wait written right after its first mount,
-    // stopped there by `systemctl stop`, the stop landing at the same place
-    // every run. The breaker: the image's program without its first step,
-    // run after the same stop. Oracle: OpenZFS itself, which refuses to let
-    // a key go while a mount of its dataset stands ("is busy") and to load
-    // a key loaded already ("Key already loaded").
+fn a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones() {
+    // Requirement: the restore's check (docs/modules/backup.md, decision
+    // 0058 as amended 2026-12-29): a keyed read of every allocated block,
+    // holes passed over (SEEK_DATA, SEEK_HOLE), each dataset judged alone,
+    // and a moment marker no account of a service's can rename, replace or
+    // fill; attack-r5's proof turned round. Technique: fault injection on
+    // real ZFS, by the account of no power each dataset's service runs as,
+    // owning its dataset's root: a file of 1 PiB and one of
+    // `MAX_LFS_FILESIZE`, both sparse; its dataset filled to its quota; its
+    // marker's directory renamed, replaced, written into and taken away at
+    // each step -- as the machine started, snapshotted, fetched, checked.
+    // The breaker: a stream with one block altered and its checksums
+    // written anew, which `zfs receive` takes, the check refusing it; and
+    // the same of a spill block, a link's target (review finding 2).
+    // Oracle: the kernel's refusals (`EPERM` for an immutable directory,
+    // `EACCES` for a file of another account's), and the check's own
+    // lines: the two whole datasets read whole within two minutes, the
+    // bytes of data read far fewer than the files' sizes, the full one
+    // refused alone for its marker, the altered one refused as not whole.
     let at = workspace();
-    let (site, _) = Site::backed_up(&at);
-    // What the hub holds of the pool, fetched below the staging by the
-    // fetch's own unit.
-    site.root(&format!("systemctl start {}", fetch_unit(POOL)));
-    let check = Checked::of(&site);
+    let (mut site, _) = Site::backed_up(&at);
+    owned_by_their_services(&site);
+    the_marker_stands(&site, "as the machine started");
 
-    // The next check, the image's own, lets go of the key first -- which
-    // OpenZFS does, as nothing mounts the dataset any more -- reads every
-    // dataset whole, and leaves no key loaded.
-    let dataset = check.stopped_while_mounted();
-    check.as_the_image_carries_it();
-    let said = check.started(&format!(
-        "{} && {} && {}",
-        check.says(&format!(
-            "the key of {dataset}, loaded before this check began, is let go of"
+    // The service of `srv` gives two files their sizes and writes nothing
+    // into them, a file of 1 MiB of its own data -- the block the breaker
+    // alters -- and a link whose target of 2999 bytes fits no dnode and
+    // lies in a spill block, which the second breaker alters; the service
+    // of `ledger` fills its dataset, held to a quota a little above what it
+    // uses, until ZFS refuses it more.
+    let (ledger, ledger_path) = (format!("{POOL}/{}", DATASETS[2].0), DATASETS[2].1);
+    let planted = site.root(&format!(
+        "mkdir -p /srv/service && chown 65534:65534 /srv/service && \
+         {AS_SERVICE} truncate -s 1P /srv/service/peta && \
+         {AS_SERVICE} truncate -s {MAX_LFS_FILESIZE} /srv/service/largest && \
+         {AS_SERVICE} sh -c 'head -c 1048576 /dev/urandom > /srv/service/data' && \
+         {AS_SERVICE} ln -s \"$(head -c 2970 /dev/zero | tr '\\0' x | fold -w 99 | tr '\\n' /)\" \
+         /srv/service/link && echo \"target=$(readlink /srv/service/link | tr -d '\\n' | wc -c)\" && \
+         used=$(zfs get -H -p -o value used {ledger}) && \
+         zfs set quota=$(( used + 8 * 1048576 )) {ledger} && \
+         {{ {AS_SERVICE} dd if=/dev/urandom of={ledger_path}/fill bs=65536 2>/dev/null; \
+         {AS_SERVICE} dd if=/dev/urandom of={ledger_path}/more bs=512 2>/dev/null; \
+         {AS_SERVICE} dd if=/dev/urandom of={ledger_path}/last bs=1 2>/dev/null; true; }} && \
+         sync && echo \"sizes=$(stat -c %s /srv/service/peta /srv/service/largest | tr '\\n' ' ')\" \
+         && echo \"srv-used=$(zfs get -H -p -o value used {POOL}/srv)\""
+    ));
+    site.kept("planted", &planted);
+    assert_eq!(
+        value_of(&planted, "sizes").trim(),
+        format!("1125899906842624 {MAX_LFS_FILESIZE}"),
+        "{planted}"
+    );
+    // Thirty names of 99 bytes and the 29 slashes between them.
+    assert_eq!(value_of(&planted, "target"), "2999", "{planted}");
+
+    // The pool snapshotted: every dataset at one moment, the full one's
+    // marker refused alone -- said, and the snapshot unit failed for it.
+    let snapshot = snapshot_unit(POOL);
+    let said = site.root(&format!(
+        "cursor=$({cursor}) && if systemctl start {snapshot}; then echo snapshot=passed; else \
+         echo snapshot=failed; fi && journalctl --sync && {read}",
+        cursor = reading::cursor(),
+        read = reading::read(&format!(
+            "--quiet --output=cat _SYSTEMD_UNIT={snapshot} --after-cursor=\"$cursor\""
         )),
-        check.says(READ_WHOLE),
-        check.read()
     ));
-    site.kept("the check after the stop", &said);
-    assert_eq!(check.loaded(), Vec::<String>::new(), "{}", site.held());
+    site.kept("snapshotted with ledger full", &said);
+    assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
+    assert!(
+        said.contains(&format!("the moment marker of {ledger} cannot be written")),
+        "{said}"
+    );
+    for (name, _) in &DATASETS[..2] {
+        assert!(
+            !said.contains(&format!("the moment marker of {POOL}/{name} cannot")),
+            "{said}"
+        );
+    }
+    let moment = newest_moment(&site);
+    the_marker_stands(&site, "snapshotted");
 
-    // The breaker: the same stop, then the image's program without its
-    // first step, which fails at its load, as OpenZFS loads no key twice.
-    let dataset = check.stopped_while_mounted();
-    check.laid(&without_the_first_unload(&check.own));
-    let said = check.refused(&format!(
-        "{} && {}",
-        check.says(&format!("Key already loaded for '{dataset}'")),
-        check.read()
+    // Pulled by the hub, fetched back below the staging by the fetch's
+    // own unit.
+    site.pulled();
+    let fetched = site.root(&format!(
+        "systemctl start {} && zfs get -H -o value -s local {MOMENT} {POOL}/{STAGING}",
+        fetch_unit(POOL)
     ));
-    site.kept("the check without its first step", &said);
-    assert!(!said.contains(READ_WHOLE), "{said}");
+    assert_eq!(fetched.trim(), moment, "{}", site.held());
+    the_marker_stands(&site, "fetched");
 
-    // Mended: the image's own check again, which leaves no key loaded;
-    // then what the fetch left taken away by its release.
-    check.as_the_image_carries_it();
-    check.started(&check.says(READ_WHOLE));
-    assert_eq!(check.loaded(), Vec::<String>::new(), "{}", site.held());
-    site.root(&format!(
-        "systemctl start {} && rm -rf {CUT}",
+    // The check: `srv` and `notes` read whole, `srv`'s holes passed over
+    // -- fewer bytes of data read than the pool holds, against files of
+    // 1 PiB and `MAX_LFS_FILESIZE` -- within two minutes, where attack-r5
+    // held the check reading at 150 s; `ledger` refused alone for its
+    // marker, which names the moment before or nothing.
+    let said = checked_now(&site);
+    site.kept("checked", &said);
+    assert_eq!(value_of(&said, "check"), "failed", "{said}");
+    let took: u64 = value_of(&said, "took").parse().expect("seconds");
+    assert!(took < 120, "the check took {took} s: {said}");
+    assert!(read_whole(&said, "notes").is_some(), "{said}");
+    let read = bytes_read(&said, "srv");
+    assert!(
+        (1_048_576..1_073_741_824).contains(&read),
+        "the check read {read} bytes of srv, whose data is 1 MiB and more: {said}"
+    );
+    assert!(read_whole(&said, "ledger").is_none(), "{said}");
+    let refused = said
+        .lines()
+        .filter(|line| line.contains(&ledger))
+        .collect::<Vec<_>>();
+    assert!(
+        refused
+            .iter()
+            .any(|line| line.contains("as a snapshot of another moment")
+                || line.contains("without the moment marker")),
+        "{ledger} was not refused for its marker: {said}"
+    );
+    the_marker_stands(&site, "checked");
+
+    // The breakers: a block of `srv`'s file data altered in what the hub
+    // sends back, and then its link's spill block.
+    a_block_altered_in_the_stream_is_refused(&site, &moment, Altered::Data);
+    a_block_altered_in_the_stream_is_refused(&site, &moment, Altered::Spill);
+    site.root(&format!("systemctl start {}", release_unit(POOL)));
+}
+
+/// The breaker of the keyed read: what the hub holds of `srv` as of
+/// `moment` sent back with one block of the kind `altered` changed and
+/// every checksum of the stream written anew ([`with_a_block_altered`]) --
+/// received as whole by ZFS, refused by the check's keyed read: of a
+/// spill block only since the check reads a link's target and a file's
+/// extended attributes (restorecheckshape's review, finding 2).
+fn a_block_altered_in_the_stream_is_refused(site: &Site, moment: &str, altered: Altered) {
+    let sent = site.root(&format!(
+        "systemctl start {} && zfs send -w {POOL}/srv@{moment} | base64 -w 0",
         release_unit(POOL)
     ));
+    let stream = atomos_cryptography::base64::decode(sent.trim()).expect("the stream, in base64");
+    let changed = with_a_block_altered(&stream, altered);
+    site.written(
+        "/run/altered-stream",
+        &atomos_cryptography::base64::encode(&changed),
+    );
+    let received = site.root(&format!(
+        "base64 -d /run/altered-stream | zfs receive -u {POOL}/{STAGING}/srv && echo \
+         received=yes && zfs set {MOMENT}={moment} {POOL}/{STAGING} && rm /run/altered-stream"
+    ));
+    assert_eq!(value_of(&received, "received"), "yes", "{received}");
+    let said = checked_now(site);
+    site.kept(&format!("checked, a block altered: {altered:?}"), &said);
+    assert_eq!(value_of(&said, "check"), "failed", "{said}");
+    assert!(read_whole(&said, "srv").is_none(), "{said}");
+    assert!(
+        said.lines()
+            .any(|line| line.contains(&format!("{POOL}/srv as of "))
+                && line.contains("is not whole")),
+        "the altered block of {POOL}/srv ({altered:?}) was not refused by the check: {said}"
+    );
+}
+
+/// What a hub may send a fetch beyond a filesystem, made by root on `files`
+/// as a hub makes it, both named as of `moment`: in `/run/streams/volume` a
+/// volume sent in the clear holding a partition table of one partition, its
+/// `volmode=full` carried in the stream as a property (`zfs send -p`), and in
+/// `/run/streams/tree` a dataset in the clear and its child, sent
+/// recursively, the child to be mounted where nothing of the machine's is.
+fn streams_made(moment: &str) -> String {
+    format!(
+        "mkdir -p /run/streams && \
+         {{ zfs create -s -V 16M -o volmode=full -o encryption=off {POOL}/made-volume || \
+         zfs create -s -V 16M -o volmode=full {POOL}/made-volume; }} && udevadm settle && \
+         {{ head -c 446 /dev/zero; printf \
+         '\\000\\000\\000\\000\\203\\000\\000\\000\\000\\010\\000\\000\\000\\020\\000\\000'; \
+         head -c 48 /dev/zero; printf '\\125\\252'; }} > /run/streams/table && \
+         dd if=/run/streams/table of=/dev/zvol/{POOL}/made-volume bs=512 count=1 conv=fsync \
+         2>/dev/null && zfs snapshot {POOL}/made-volume@{moment} && \
+         zfs send -p {POOL}/made-volume@{moment} > /run/streams/volume && udevadm settle && \
+         tries=0 && until zfs destroy -r {POOL}/made-volume; do tries=$((tries + 1)); \
+         [ \"$tries\" -lt 20 ] || exit 1; sleep 0.5; done && \
+         {{ zfs create -o encryption=off -o mountpoint=none {POOL}/made-tree || \
+         zfs create -o mountpoint=none {POOL}/made-tree; }} && \
+         zfs create -o mountpoint=/var/lib/made-child {POOL}/made-tree/child && \
+         zfs snapshot -r {POOL}/made-tree@{moment} && \
+         zfs send -R {POOL}/made-tree@{moment} > /run/streams/tree && \
+         zfs destroy -r {POOL}/made-tree && chmod 0644 /run/streams/volume /run/streams/tree && \
+         udevadm settle && echo made=yes"
+    )
+}
+
+/// The volume received below the staging as `srv` and the tree as `notes`,
+/// by the restore's account with its own powers there, as a fetch receives
+/// what the hub sends: how each receive ended, and what the kernel made of
+/// it -- the volume's `volmode` and its source, the device nodes of the
+/// staging, the tree's datasets and what of them is mounted.
+fn received_by_the_restore() -> String {
+    let staging = format!("{POOL}/{STAGING}");
+    let as_restore =
+        format!("setpriv --reuid={RESTORE_ACCOUNT} --regid={RESTORE_ACCOUNT} --clear-groups --");
+    // The kernel's block events watched from before the first receive to
+    // after udev settled: a device that came and went is counted too.
+    format!(
+        "udevadm monitor --kernel --subsystem-match=block > /run/streams/seen 2>&1 & \
+         watching=$!; sleep 1; \
+         {as_restore} zfs receive -u {staging}/srv < /run/streams/volume; echo \"volume=$?\"; \
+         {as_restore} zfs receive -u {staging}/notes < /run/streams/tree; echo \"tree=$?\"; \
+         udevadm settle; sleep 1; kill $watching; wait $watching 2>/dev/null; \
+         echo \"seen=$(grep -c ' add .*/zd' /run/streams/seen || true)\"; \
+         echo \"kind=$(zfs get -H -o value type {staging}/srv)\"; \
+         echo \"volmode=$(zfs get -H -o value,source volmode {staging}/srv | tr '\\t' ' ')\"; \
+         echo \"devices=$(ls /dev/zvol/{staging} 2>/dev/null | wc -l)\"; \
+         echo \"blocks=$(ls /sys/block | grep -c '^zd' || true)\"; \
+         echo \"tree-datasets=$(zfs list -H -o name -r {staging}/notes 2>/dev/null | wc -l)\"; \
+         echo \"mounted=$(findmnt -n -o SOURCE | grep -c '^{staging}/' || true)\""
+    )
+}
+
+#[test]
+fn a_volume_or_a_descendant_received_below_the_staging_reaches_no_device_and_the_next_fetch_is_whole()
+ {
+    // Requirement: the coordinator's addendum to restorecheckshape
+    // (2026-12-29 16:17): `volmode=none` on the restore's staging, a
+    // dataset received held to being sealed, a filesystem and without
+    // descendants, and what is refused removed whole -- a volume, a
+    // descendant too. Technique: fault injection on real ZFS: the streams
+    // a hub may send, made by root as a hub makes them -- a volume in the
+    // clear with a partition table, carrying `volmode=full` as a property,
+    // a dataset in the clear with a child --
+    // received below the staging by the restore's account with its own
+    // powers there, as its fetch receives. The breaker: the staging's
+    // `volmode` left out, inherited from the pool. Oracle: the kernel's
+    // block devices and udev's nodes (none for a volume of `volmode=none`,
+    // `zvol_create_minors()`), ZFS's list, and the check's lines -- the
+    // volume refused for its kind, the tree for its encryption -- and the
+    // next fetch, which takes away everything below the staging and
+    // fetches what the hub holds, read whole.
+    let at = workspace();
+    let (site, backed_up) = Site::backed_up(&at);
+    let staging = format!("{POOL}/{STAGING}");
+    let moment = format!("{SNAPSHOT_PREFIX}{backed_up}");
+    assert_eq!(
+        site.root(&format!("zfs get -H -o value,source volmode {staging}"))
+            .trim(),
+        "none\tlocal"
+    );
+    let made = site.root(&streams_made(&moment));
+    assert_eq!(value_of(&made, "made"), "yes", "{made}");
+    let blocks_before = site.root("ls /sys/block | grep -c '^zd' || true");
+
+    // Received by the restore's account, below a staging the release
+    // emptied of what the backup's own fetch left there: the volume a
+    // volume of no device, the tree's child never mounted.
+    let said = site.root(&format!(
+        "systemctl start {} && {}",
+        release_unit(POOL),
+        received_by_the_restore()
+    ));
+    site.kept("a volume and a tree received", &said);
+    // Each receive may end 1 for a property of the stream's the account
+    // holds no power to set -- the volume's `volmode=full`, the child's
+    // `mountpoint` -- which the kernel refuses; what was received is what
+    // counts here, and the volume's `volmode` is the staging's.
+    assert_eq!(value_of(&said, "kind"), "volume", "{said}");
+    assert_eq!(
+        value_of(&said, "volmode"),
+        format!("none inherited from {staging}"),
+        "{said}"
+    );
+    assert_eq!(value_of(&said, "seen"), "0", "{said}");
+    assert_eq!(value_of(&said, "devices"), "0", "{said}");
+    assert_eq!(value_of(&said, "blocks"), blocks_before.trim(), "{said}");
+    assert_ne!(value_of(&said, "tree-datasets"), "0", "{said}");
+    assert_eq!(value_of(&said, "mounted"), "0", "{said}");
+
+    // The check, asked of what was received as of the backup's moment:
+    // the volume refused for its kind, the tree for its encryption.
+    site.root(&format!("zfs set {MOMENT}={moment} {staging}"));
+    let checked = checked_now(&site);
+    site.kept("checked, a volume and a tree", &checked);
+    assert_eq!(value_of(&checked, "check"), "failed", "{checked}");
+    assert!(
+        checked.contains(&format!("{staging}/srv is a volume")),
+        "{checked}"
+    );
+    assert!(
+        checked.contains(&format!(
+            "{staging}/notes is not encrypted under a key of its own"
+        )),
+        "{checked}"
+    );
+
+    // The next fetch: everything below the staging taken away, volume and
+    // descendant too, and what the hub holds fetched -- read whole.
+    let fetched = site.root(&format!(
+        "systemctl start {} && zfs list -H -o name,type -t all -r {staging}",
+        fetch_unit(POOL)
+    ));
+    site.kept("fetched again", &fetched);
+    assert!(
+        fetched.lines().all(|line| {
+            let (name, kind) = line.split_once('\t').unwrap_or((line, ""));
+            kind != "volume" && !name.starts_with(&format!("{staging}/notes/"))
+        }),
+        "{fetched}"
+    );
+    let checked = checked_now(&site);
+    site.kept("checked after the next fetch", &checked);
+    assert_eq!(value_of(&checked, "check"), "passed", "{checked}");
+    for (name, _) in DATASETS {
+        assert!(read_whole(&checked, name).is_some(), "{name}: {checked}");
+    }
+
+    // The breaker: the staging's `volmode` left out, as the pool's own --
+    // the same volume is a block device with its partition, which udev
+    // names below /dev/zvol.
+    let said = site.root(&format!(
+        "systemctl start {} && zfs inherit volmode {staging} && {}",
+        release_unit(POOL),
+        received_by_the_restore()
+    ));
+    site.kept("a volume received, volmode left out", &said);
+    assert_eq!(value_of(&said, "kind"), "volume", "{said}");
+    assert_ne!(value_of(&said, "seen"), "0", "{said}");
+    assert_ne!(value_of(&said, "devices"), "0", "{said}");
+    // Mended: the staging's own `volmode` again, and what was received
+    // taken away.
+    let mended = site.root(&format!(
+        "zfs set volmode=none {staging} && udevadm settle && systemctl start {} && udevadm settle && \
+         rm -rf /run/streams && echo \"devices=$(ls /dev/zvol/{staging} 2>/dev/null | wc -l)\"",
+        release_unit(POOL)
+    ));
+    assert_eq!(value_of(&mended, "devices"), "0", "{mended}");
+}
+
+/// Where the check's unit is held to a share of a processor so small that
+/// reading 1 GiB takes it minutes, by a drop-in of its own.
+fn slowed_drop_in(unit: &str) -> String {
+    format!("/run/systemd/system/{unit}.d/atomos-slowed.conf")
+}
+
+/// The datasets below the staging whose key is loaded: each an encryption
+/// root's.
+fn loaded(site: &Site) -> Vec<String> {
+    site.root(&format!(
+        "zfs list -H -o name,encryptionroot,keystatus -t filesystem -r {POOL}/{STAGING}"
+    ))
+    .lines()
+    .filter_map(|line| {
+        let mut columns = line.split('\t');
+        let (name, root, status) = (columns.next()?, columns.next()?, columns.next()?);
+        (name == root && status == "available").then(|| name.to_owned())
+    })
+    .collect()
+}
+
+#[test]
+fn a_slow_dataset_is_read_beside_the_others_says_how_far_it_is_and_a_check_stopped_reading_it_leaves_no_key_that_stops_the_next()
+ {
+    // Requirement: the restore's check (docs/modules/backup.md, decision
+    // 0058 as amended 2026-12-29): each dataset judged alone, a slow one
+    // read beside the others, which are read whole meanwhile -- and, for an
+    // order, marked without waiting for it, which follows at a later start
+    // (the coordinator's ruling 3 of 2026-12-30); a check that waits says
+    // which dataset it reads and how far it is, every minute, under no time
+    // limit; and one
+    // stopped while it reads -- its unit's stop is SIGKILL, which runs
+    // nothing of the program's -- never stops the next, which lets go of
+    // every key left loaded below the staging before it loads one.
+    // Technique: fault injection on real ZFS under the check's own unit: a
+    // dataset holding 1 GiB that compresses to little, read by a check held
+    // to a thousandth of a processor (cgroup `cpu.max`), stopped by
+    // `systemctl stop` once it has said how far it is. Oracle: the check's
+    // own lines -- the other two datasets read whole while the slow one is
+    // read --, systemd's (no start timeout, the stop's SIGKILL), and
+    // OpenZFS's, which refuses to let a key go while a mount of its dataset
+    // stands ("is busy") and to load one loaded already ("Key already
+    // loaded"): what a check that did not let go first would meet.
+    let at = workspace();
+    let (mut site, _) = Site::backed_up(&at);
+    let unit = check_unit(POOL);
+    let staging = format!("{POOL}/{STAGING}");
+    let written = site.root(&format!(
+        "zfs set compression=lz4 {POOL}/srv && yes atomos | head -c 1073741824 > /srv/large && \
+         sync && echo \"used=$(zfs get -H -p -o value used {POOL}/srv)\""
+    ));
+    site.kept("1 GiB that compresses", &written);
+    site.snapshotted();
+    site.pulled();
+    site.root(&format!("systemctl start {}", fetch_unit(POOL)));
+    assert_eq!(
+        site.root(&format!("systemctl show -P TimeoutStartUSec {unit}"))
+            .trim(),
+        "infinity"
+    );
+
+    // The check, slowed, stopped once it says how far it is with `srv`.
+    let drop_in = slowed_drop_in(&unit);
+    let directory = drop_in.rsplit_once('/').map_or("", |(at, _)| at);
+    site.root(&format!(
+        "mkdir -p {directory} && printf '[Service]\\nCPUQuota=1%%\\n' > {drop_in} && \
+         systemctl daemon-reload"
+    ));
+    let limit = Timeout::Scenario.duration().as_secs();
+    let after = format!("--quiet --output=cat _SYSTEMD_UNIT={unit} --after-cursor=\"$cursor\"");
+    let said = site.root(&format!(
+        "cursor=$({cursor}) && systemctl start --no-block {unit} && \
+         cgroup=$(systemctl show -P ControlGroup {unit}) && \
+         until [ -n \"$cgroup\" ]; do sleep 0.1; cgroup=$(systemctl show -P ControlGroup {unit}); \
+         done && echo '1000 1000000' > /sys/fs/cgroup$cgroup/cpu.max && \
+         echo \"cpu.max=$(cat /sys/fs/cgroup$cgroup/cpu.max)\" && \
+         {waited} && echo \"active=$(systemctl show -P ActiveState {unit})\" && \
+         pid=$(systemctl show -P MainPID {unit}) && \
+         echo \"own=$(grep -cF ' - zfs {staging}/srv@' /proc/$pid/mountinfo)\" && \
+         echo \"machine=$(grep -cF ' - zfs {staging}/' /proc/1/mountinfo)\" && \
+         {{ refused=$(zfs unload-key {staging}/srv 2>&1); echo \"unload=$? $refused\"; }} && \
+         systemctl stop {unit} && \
+         if test -e /proc/$pid; then echo gone=no; else echo gone=yes; fi && \
+         systemctl show -p KillSignal -p ExecMainCode -p ExecMainStatus {unit} && \
+         journalctl --sync && {read}",
+        cursor = reading::cursor(),
+        waited = reading::says(
+            &after,
+            &[
+                &quoted(&format!("the dataset srv of {POOL}: ")),
+                &quoted("bytes read of about")
+            ],
+            u32::try_from(limit).unwrap_or(u32::MAX),
+        ),
+        read = reading::read(&after),
+    ));
+    site.kept("the check stopped while it read", &said);
+    assert_eq!(value_of(&said, "cpu.max"), "1000 1000000", "{said}");
+    assert_eq!(value_of(&said, "active"), "activating", "{said}");
+    // The two others read whole while `srv` is still read.
+    for (name, _) in &DATASETS[1..] {
+        assert!(read_whole(&said, name).is_some(), "{name}: {said}");
+    }
+    assert!(read_whole(&said, "srv").is_none(), "{said}");
+    assert_eq!(value_of(&said, "own"), "1", "{said}");
+    assert_eq!(value_of(&said, "machine"), "0", "{said}");
+    let unload = value_of(&said, "unload");
+    assert!(
+        !unload.starts_with("0 ") && unload.contains("is busy"),
+        "root let the key of {staging}/srv go while the check had it mounted: {said}"
+    );
+    assert_eq!(value_of(&said, "KillSignal"), "9", "{said}");
+    let ended = UnitStop {
+        exit: Some((
+            value_of(&said, "ExecMainCode"),
+            value_of(&said, "ExecMainStatus"),
+        )),
+        gone: Some(value_of(&said, "gone") == "yes"),
+        ..UnitStop::of(&unit, "atomos-backup", &said)
+    }
+    .ended(None);
+    assert_eq!(ended, Ended::Killed, "{said}");
+    let srv = format!("{staging}/srv");
+    assert_eq!(loaded(&site), std::slice::from_ref(&srv), "{}", site.held());
+    // What a check that did not let go first would meet: OpenZFS loads no
+    // key twice.
+    let again = site.root(&format!("zfs load-key {srv} </dev/null 2>&1; true"));
+    assert!(again.contains("Key already loaded"), "{again}");
+
+    // The next check, unslowed, lets go of the key first, reads every
+    // dataset whole and leaves no key loaded.
+    site.root(&format!("rm -f {drop_in} && systemctl daemon-reload"));
+    let said = checked_now(&site);
+    site.kept("the check after the stop", &said);
+    assert_eq!(value_of(&said, "check"), "passed", "{said}");
+    assert!(
+        said.contains(&format!(
+            "the key of {srv}, loaded before this check began, is let go of"
+        )),
+        "{said}"
+    );
+    for (name, _) in DATASETS {
+        assert!(read_whole(&said, name).is_some(), "{name}: {said}");
+    }
+    assert_eq!(loaded(&site), Vec::<String>::new(), "{}", site.held());
+    an_order_s_check_leaves_the_slow_dataset_for_a_later_start(&site);
+    site.root(&format!("systemctl start {}", release_unit(POOL)));
+}
+
+/// The coordinator's ruling 3 of 2026-12-30 (review finding 3): the
+/// order's check waits for no slow read. Run by the check's own unit, given
+/// the order's command and its directory of marks by a drop-in -- the image
+/// of a machine that carries no order has no unit of the order's -- and
+/// slowed as above, it reads `notes` and `ledger` whole, stops `srv`'s read
+/// once a minute passes in which no read ends, marks the two for the order
+/// alone and leaves `srv` for a later start, the order pending for it; it
+/// refuses none. Then the order and its marks are taken away again, and the
+/// accounts' powers granted anew.
+fn an_order_s_check_leaves_the_slow_dataset_for_a_later_start(site: &Site) {
+    let unit = check_unit(POOL);
+    let drop_in = slowed_drop_in(&unit);
+    let directory = drop_in.rsplit_once('/').map_or("", |(at, _)| at);
+    let order = "20261230T060000Z";
+    site.root(&format!(
+        "mkdir -p {ORDERS} {directory} && printf 'restore {order} newest\\n' > {ORDERS}/{POOL} && \
+         printf '[Service]\\nExecStart=\\nExecStart={program} check {POOL} ordered\\n\
+         RuntimeDirectory={marks}\\nRuntimeDirectoryPreserve=yes\\nCPUQuota=1%%\\n' > {drop_in} && \
+         systemctl daemon-reload",
+        program = atomos_programs::BACKUP.path,
+        marks = MARKED.trim_start_matches("/run/"),
+    ));
+    let limit = Timeout::Scenario.duration().as_secs();
+    let after = format!("--quiet --output=cat _SYSTEMD_UNIT={unit} --after-cursor=\"$cursor\"");
+    let said = site.root(&format!(
+        "cursor=$({cursor}) && systemctl start --no-block {unit} && \
+         cgroup=$(systemctl show -P ControlGroup {unit}) && \
+         until [ -n \"$cgroup\" ]; do sleep 0.1; cgroup=$(systemctl show -P ControlGroup {unit}); \
+         done && echo '1000 1000000' > /sys/fs/cgroup$cgroup/cpu.max && \
+         waited=0 && until [ \"$(systemctl show -P ActiveState {unit})\" != activating ] || \
+         [ \"$waited\" -ge {limit} ]; do sleep 1; waited=$((waited + 1)); done && \
+         echo \"result=$(systemctl show -P Result {unit})\" && \
+         echo \"marked=$(test -e {MARKED}/{POOL} && echo yes || echo no)\" && \
+         echo \"mark=$(zfs get -H -o value -s local {ORDERED} {POOL})\" && \
+         echo \"refused=$(zfs get -H -o value -s local {REFUSED} {POOL})\" && \
+         journalctl --sync && {read}",
+        cursor = reading::cursor(),
+        read = reading::read(&after),
+    ));
+    site.kept("the order's check, srv slowed", &said);
+    assert_eq!(value_of(&said, "result"), "success", "{said}");
+    assert!(
+        said.contains("srv follow at a later start, the order pending for them"),
+        "{said}"
+    );
+    for (name, _) in &DATASETS[1..] {
+        assert!(read_whole(&said, name).is_some(), "{name}: {said}");
+    }
+    assert!(read_whole(&said, "srv").is_none(), "{said}");
+    let mark = value_of(&said, "mark");
+    assert!(
+        mark.starts_with(&format!("{order} "))
+            && DATASETS[1..]
+                .iter()
+                .all(|(name, _)| mark.contains(&format!(" {name}=")))
+            && !mark.contains(" srv="),
+        "{said}"
+    );
+    assert_eq!(value_of(&said, "refused"), order, "{said}");
+    assert_eq!(value_of(&said, "marked"), "yes", "{said}");
+    site.root(&format!(
+        "rm -f {drop_in} {ORDERS}/{POOL} {MARKED}/{POOL} && systemctl daemon-reload && \
+         zfs inherit {ORDERED} {POOL} && zfs inherit {REFUSED} {POOL} && \
+         systemctl restart {DELEGATION_UNIT}"
+    ));
+}
+
+#[test]
+fn a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot()
+ {
+    // Requirement: decision 0058 as amended 2026-12-30 (restorecheckshape's
+    // review, finding 1, the coordinator's ruling (i)): each dataset backed
+    // up bounded by a quota that leaves the pool `HEADROOM` free, set as the
+    // machine starts, so that a service that fills its own dataset never
+    // fills the pool -- every dataset snapshotted and the other datasets'
+    // markers written -- and what two services filling together hold back,
+    // as 0058 says it. Technique: fault injection on real ZFS, by the
+    // account of no power each service runs as, owning its dataset's root:
+    // `notes`' service fills its dataset until ZFS refuses it more, then
+    // `ledger`'s what the pool has left. Oracle: ZFS's refusals (`Disk quota
+    // exceeded`, then `No space left on device`), the quotas and the pool's
+    // free room as `zfs get` reads them, and the snapshot unit's lines and
+    // the snapshots it took.
+    let at = workspace();
+    let (site, _) = Site::backed_up(&at);
+    owned_by_their_services(&site);
+
+    // The quotas the delegation set as the machine started: each above what
+    // its dataset holds, and none past the pool's size but the headroom.
+    let quotas = site.root(&format!(
+        "echo \"size=$(( $(zfs get -H -p -o value used {POOL}) + $(zfs get -H -p -o value \
+         available {POOL}) ))\"; for d in srv notes ledger; do echo \"$d=$(zfs get -H -p -o \
+         value quota,used {POOL}/$d | tr '\\n' ' ')$(zfs get -H -o source quota {POOL}/$d)\"; \
+         done"
+    ));
+    site.kept("quotas", &quotas);
+    let pool_size: u64 = value_of(&quotas, "size").parse().expect("bytes");
+    for (name, _) in DATASETS {
+        let said = value_of(&quotas, name);
+        let fields: Vec<&str> = said.split_whitespace().collect();
+        assert_eq!(fields.len(), 3, "{quotas}");
+        let quota: u64 = fields[0].parse().expect("bytes");
+        let used: u64 = fields[1].parse().expect("bytes");
+        assert_eq!(fields[2], "local", "{quotas}");
+        assert!(used < quota && quota <= pool_size - HEADROOM, "{quotas}");
+    }
+
+    // `notes`' service fills its dataset: refused at its quota, the pool
+    // keeping its headroom but what the others -- the journal's dataset
+    // among them -- wrote since the start.
+    let filled = site.root(&filled_by_its_service(DATASETS[1].1));
+    site.kept("notes filled", &filled);
+    assert_eq!(
+        value_of(&filled, "refused"),
+        "Disk quota exceeded",
+        "{filled}"
+    );
+    let free: u64 = value_of(&filled, "free").parse().expect("bytes");
+    assert!(free >= HEADROOM / 2, "{filled}");
+
+    // The pool snapshotted: every dataset at one new moment, `notes`'
+    // marker refused alone -- said, and the snapshot unit failed for it.
+    let before = newest_moment(&site);
+    let said = snapshotted_now(&site);
+    site.kept("snapshotted with notes full", &said);
+    assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
+    assert!(
+        said.contains(&format!(
+            "the moment marker of {POOL}/notes cannot be written"
+        )),
+        "{said}"
+    );
+    for name in ["srv", "ledger"] {
+        assert!(
+            !said.contains(&format!("the moment marker of {POOL}/{name} cannot")),
+            "{said}"
+        );
+    }
+    let moments = value_of(&said, "moments");
+    assert!(
+        moments.split_whitespace().count() == 3
+            && moments.split_whitespace().all(|moment| moment != before)
+            && moments
+                .split_whitespace()
+                .all(|moment| Some(moment) == moments.split_whitespace().next()),
+        "{said}"
+    );
+    let taken = newest_moment(&site);
+
+    // Two services filling together: `ledger`'s fills what the pool has
+    // left, refused below its own quota. ZFS then takes no snapshot of any
+    // dataset (`out of space`) and no marker is written: said at the
+    // error level, the unit failed, the newest backup the one before.
+    let filled = site.root(&filled_by_its_service(DATASETS[2].1));
+    site.kept("ledger filled", &filled);
+    assert_eq!(
+        value_of(&filled, "refused"),
+        "No space left on device",
+        "{filled}"
+    );
+    let said = snapshotted_now(&site);
+    site.kept("snapshotted with the pool full", &said);
+    assert_eq!(value_of(&said, "snapshot"), "failed", "{said}");
+    assert!(said.contains("out of space"), "{said}");
+    for (name, _) in DATASETS {
+        assert!(
+            said.contains(&format!(
+                "the moment marker of {POOL}/{name} cannot be written"
+            )),
+            "{said}"
+        );
+    }
+    assert_eq!(newest_moment(&site), taken, "{said}");
+}
+
+/// What filling the dataset mounted at `path` by its service's account
+/// says: why ZFS first refused it more (`refused=`), and the pool's free
+/// room then (`free=`).
+fn filled_by_its_service(path: &str) -> String {
+    format!(
+        "echo \"refused=$({AS_SERVICE} dd if=/dev/urandom of={path}/fill bs=1M 2>&1 | sed -n \
+         's/.*: \\(Disk quota exceeded\\|No space left on device\\)$/\\1/p' | head -n 1)\"; \
+         {AS_SERVICE} dd if=/dev/urandom of={path}/more bs=4k 2>/dev/null; \
+         {AS_SERVICE} dd if=/dev/urandom of={path}/last bs=1 count=200000 2>/dev/null; \
+         zpool sync {POOL}; echo \"free=$(zfs get -H -p -o value available {POOL})\""
+    )
+}
+
+/// The pool snapshotted by its unit now, asked by a person: how it ended
+/// (`snapshot=passed` or `snapshot=failed`), the newest snapshot's moment of
+/// each dataset (`moments=`), and the unit's own lines.
+fn snapshotted_now(site: &Site) -> String {
+    let unit = snapshot_unit(POOL);
+    site.root(&format!(
+        "sleep 1; cursor=$({cursor}) && if systemctl start {unit}; then echo snapshot=passed; else \
+         echo snapshot=failed; fi; echo \"moments=$(for d in srv notes ledger; do zfs list -H -o \
+         name -t snapshot -s createtxg -d 1 {POOL}/$d | tail -n 1 | sed 's/^[^@]*@//'; done | tr \
+         '\\n' ' ')\"; journalctl --sync && {read}",
+        cursor = reading::cursor(),
+        read = reading::read(&format!(
+            "--quiet --output=cat _SYSTEMD_UNIT={unit} --after-cursor=\"$cursor\""
+        )),
+    ))
 }

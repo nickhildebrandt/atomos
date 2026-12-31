@@ -4,15 +4,19 @@
 //! `/usr/lib/atomos`: POSIX shell, each run by one unit as one account, with
 //! the powers of ZFS's that account was given and nothing else. Their
 //! placeholders, `@NAME@`, are filled by [`program`] from the schema's names.
+//! The check of what a restore fetched and the moment markers' directories
+//! are atomos-backup's, in Rust (crates/atomos-backup), the form
+//! 02-backupport ports these into.
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
-use atomos_backup_moment::keeping::{DATASETS, LOCAL_KEEP_DAYS, SETTINGS};
+use atomos_backup_moment::keeping::{
+    DATASETS, LOCAL_KEEP_DAYS, MOMENT, MOMENT_MARKER, NAMESPACE, ORDERED, ORDERS, PLACED, REFUSED,
+    RESTORED, SETTINGS, SIGNED, STAGING,
+};
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, BOOKMARK_DAYS, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, MARKED_MOMENT,
-    MARKER_DIRECTORY, MOMENT, MOMENT_MARKER, NAME_UNJUDGED, NAMESPACE, NOTHING_TO_FETCH, ORDERED,
-    ORDERS, PORT, PULLED, READ_WHOLE, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
-    RESTORED, RESTORES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, STAGING, TAKEN_AT,
-    THIN_ACCOUNT, THINS,
+    BOOKMARK_DAYS, CONFIRMED, DATASETS_SENT, ENDPOINT_ACCOUNT, HEADROOM, NAME_UNJUDGED,
+    NOTHING_TO_FETCH, PORT, PULLED, RECEIVED, RECEIVED_AT, RECEIVES, REPLACED, RESTORE_ACCOUNT,
+    RESTORES, SENDS, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED, TAKEN_AT, THIN_ACCOUNT, THINS,
 };
 use atomos_cryptography::policy::SSH;
 use atomos_time::program::{JUMPED, TRUSTED, UNTRUSTED};
@@ -29,9 +33,6 @@ pub const SOURCES: &str = "/etc/atomos/backup/sources";
 /// The host keys of the endpoints this machine reaches, each under its
 /// address and port, as the SSH client checks them.
 pub const KNOWN_HOSTS: &str = "/etc/atomos/backup/known_hosts";
-
-/// What makes the directories of a pool's moment markers, given the pool.
-pub const MARK_PROGRAM: &str = "/usr/lib/atomos/mark-a-pool";
 
 /// What takes, bookmarks, signs and thins a pool's snapshots, given the
 /// pool.
@@ -51,9 +52,6 @@ pub const THIN_PROGRAM: &str = "/usr/lib/atomos/thin-the-backups";
 /// pool and `newest` or `ordered`.
 pub const FETCH_PROGRAM: &str = "/usr/lib/atomos/fetch-a-restore";
 
-/// What checks what was fetched, given the pool and `asked` or `ordered`.
-pub const CHECK_PROGRAM: &str = "/usr/lib/atomos/check-a-restore";
-
 /// What carries out a pool's restore order as the machine starts, given the
 /// pool.
 pub const RESTORE_PROGRAM: &str = "/usr/lib/atomos/restore-a-pool";
@@ -65,28 +63,23 @@ pub const RELEASE_PROGRAM: &str = "/usr/lib/atomos/release-a-restore";
 pub const DELEGATION_PROGRAM: &str = "/usr/lib/atomos/delegate-the-backup";
 
 /// Every program, where the image carries it and what it is.
-pub const PROGRAMS: [(&str, &str); 10] = [
-    (MARK_PROGRAM, MARKERS),
+pub const PROGRAMS: [(&str, &str); 8] = [
     (SNAPSHOT_PROGRAM, SNAPSHOT),
     (ENDPOINT_PROGRAM, ENDPOINT),
     (PULL_PROGRAM, PULL),
     (THIN_PROGRAM, THIN),
     (FETCH_PROGRAM, FETCH),
-    (CHECK_PROGRAM, CHECK),
     (RESTORE_PROGRAM, RESTORE),
     (RELEASE_PROGRAM, RELEASE),
     (DELEGATION_PROGRAM, DELEGATION),
 ];
 
-/// Where the order check leaves word that it marked what it checked for
-/// the order, below its runtime directory: what the restart waits for.
-pub const MARKED: &str = "/run/atomos-restore";
-
 /// The credential the endpoint is given its host key under.
 pub const HOST: &str = "host";
 
 /// The credential a unit that logs in elsewhere is given its key under, a
-/// check its pool's key, and the snapshots the key they sign with.
+/// check its pool's key (atomos-backup's own name of it), and the
+/// snapshots the key they sign with.
 pub const KEY: &str = "key";
 
 /// What every program of the backup's reaches an endpoint with: OpenSSH's
@@ -130,13 +123,47 @@ const SEALED: &str = r#"sealed() {
         [ -z "$(zfs get -H -o property -s received all "$1" | grep -vxE 'encryption|encryptionroot|keyformat|keylocation|pbkdf2iters|pbkdf2salt' || true)" ]
 }"#;
 
-/// What the check marked of a pool's restore order, given the pool:
-/// `<order> <moment> <guid>...`, the GUID of each dataset it read whole, in
-/// the order its list names them -- kept on the pool's own dataset, where
-/// only root sets a property, never below [`STAGING`], where the account
-/// that fetched may.
+/// What every receiver holds a received dataset to, given the dataset:
+/// a filesystem -- never a volume, whose blocks the kernel and udev would
+/// read as a disk's (attack-r5-2), though `volmode=none` above it keeps
+/// them from a device --, with no descendant, every snapshot named as a
+/// backup's is -- a stream names them, and a name with a space would be
+/// split by a reader of the list (attack-r28-2) --, and sealed
+/// ([`SEALED`]).
+const WHOLE: &str = r#"whole() {
+    [ "$(zfs get -H -o value type "$1")" = filesystem ] &&
+        [ "$(zfs list -H -o name -r -t filesystem,volume "$1" | grep -c .)" = 1 ] &&
+        [ -z "$(zfs list -H -o name -t snapshot -d 1 "$1" | sed 's/^[^@]*@//' | grep -vxE '@PREFIX@[0-9]{8}T[0-9]{6}Z' || true)" ] &&
+        sealed "$1"
+}"#;
+
+/// What the check (atomos-backup) marked of a pool's restore order, given
+/// the pool: `<order> <moment> <name>=<guid>...`, each dataset it found
+/// whole with the GUID it read, in the order its list names them -- kept
+/// on the pool's own dataset, where only root sets a property, never below
+/// [`STAGING`], where the account that fetched may. A dataset it refused is
+/// not named.
 const MARK: &str = r#"mark() {
     zfs get -H -o value -s local @ORDERED@ "$1" 2>/dev/null || true
+}"#;
+
+/// What a pool's restore order put in place so far, given the pool and
+/// the order: `<moment> <name>...` from the pool's record ([`PLACED`]),
+/// nothing where the record is another order's or there is none.
+const PLACED_DATASETS: &str = r#"placed() {
+    set -- "$2" $(zfs get -H -o value -s local @PLACED@ "$1" 2>/dev/null || true)
+    [ "$#" -ge 3 ] && [ "$1" = "$2" ] || return 0
+    shift 2
+    echo "$*"
+}"#;
+
+/// Whether the pool's check refused a dataset for a restore order, given
+/// the pool, the order and the dataset: what its record of refusals
+/// ([`REFUSED`]) says.
+const REFUSED_DATASETS: &str = r#"refused_for() {
+    record=$(zfs get -H -o value -s local @REFUSED@ "$1" 2>/dev/null || true)
+    case $record in "$2 | $3: "*|"$2 | "*" | $3: "*) return 0 ;; esac
+    return 1
 }"#;
 
 /// The datasets of a pool a restore puts back, from its list: those of the
@@ -165,38 +192,17 @@ const PENDING: &str = r#"pending() {
     [ "$done" = "$order" ] || echo "$kind $order ${moment:-}"
 }"#;
 
-/// What makes the directory of each [`MOMENT_MARKER`] of a pool, given the
-/// pool, run as the snapshots' account right before each of its snapshots:
-/// made anew -- its own, so that it writes the marker there -- wherever
-/// anything else stands in its place: a directory a service's own start
-/// gave its account, as systemd gives a state directory whose root is not
-/// its account's everything below it; or a link, which is removed and never
-/// followed.
-const MARKERS: &str = r#"#!/bin/sh
-# Written by atomos: makes the directory of each moment marker of a pool the
-# snapshots' account's own (Q-454).
-# Changes here are replaced on the next build; change the configuration instead.
-set -euf
-pool=$1
-while read -r name path key; do
-    case $name in '#'*|'') continue ;; esac
-    [ "$key" = pool ] || continue
-    directory="$path/@MARKER_DIRECTORY@"
-    kept=$(stat -c '%F %U %a' "$directory" 2>/dev/null || true)
-    [ "$kept" != "directory @SNAPSHOT_ACCOUNT@ 755" ] || continue
-    rm -rf -- "$directory"
-    mkdir -m 0755 "$directory"
-    echo "$directory is made for the moment marker of $pool/$name"
-done < "@DATASETS@/$pool"
-"#;
-
 /// What takes a pool's snapshots (Q-454), given the pool: nothing where the
 /// moment's name is a bookmark's already -- a clock that stood back -- as
 /// such a snapshot could be neither bookmarked nor signed, said as an
 /// error; else each dataset of the pool's key given its [`MOMENT_MARKER`]
-/// first; every dataset its list names snapshotted by one `zfs snapshot`,
-/// at one moment, under a name of the moment; each bookmarked, and signed
-/// with the machine's own key
+/// first by `atomos-backup moment`, through the directory its mark made
+/// immutable -- one whose marker cannot be written, a dataset full or a
+/// directory not the backup's, said and snapshotted all the same, so that a
+/// restore refuses it alone, and the run fails once it is done; every
+/// dataset its list names snapshotted by one `zfs snapshot`, at one moment,
+/// under a name of the moment; each bookmarked, and signed with the
+/// machine's own key
 /// (SSHSIG, [`NAMESPACE`]) over its machine, its name and its GUID, the
 /// signature kept in [`SIGNED`]; and then, by the time the time service
 /// trusts alone (`atomos-time trusted`, decision 0207) -- none where none is
@@ -243,13 +249,16 @@ done
 # Each dataset a restore puts back marked with the moment first, inside its
 # encrypted data, where ZFS's MACs cover the marker with the rest: a hub
 # that sends a snapshot back under a later one's name or GUID cannot make it
-# name that moment.
-while read -r dataset path key; do
-    case $dataset in '#'*|'') continue ;; esac
-    [ "$key" = pool ] || continue
-    printf '%s\n' "@NAMESPACE@ $machine $pool/$dataset@$name" > "$path/@MOMENT_MARKER@" ||
-        { echo "<3>the moment marker of $pool/$dataset cannot be written in $path: nothing is snapshotted"; exit 1; }
-done < "$list"
+# name that moment. atomos-backup writes each marker in place, through the
+# directory nobody renames, held to being the backup's and never through a
+# link; one it cannot write -- its dataset full, its directory not the
+# backup's -- it says, and that dataset alone is held back.
+unmarked=
+@BACKUP@ moment "$pool" "$name" || unmarked=yes
+ended() {
+    [ -z "$unmarked" ] || { echo "<3>a snapshot of $pool @$name carries no moment marker, as said: a restore refuses that dataset alone"; exit 1; }
+    exit 0
+}
 # Every dataset at one moment: ZFS takes the snapshots one command names
 # atomically, each service's data as it stood together with every other's.
 zfs snapshot "$@"
@@ -270,7 +279,7 @@ case $trusted in
     0) ;;
     @UNTRUSTED@|@JUMPED@)
         echo "<4>the datasets of $pool are named @$name by a clock the time service does not trust: the name says no moment they were taken at, and they carry no @TAKEN_AT@ until a trusted run dates them"
-        exit 0 ;;
+        ended ;;
     *) echo "<3>@TIME@ @TRUSTED@ ended $trusted: nothing is dated or destroyed"; exit 1 ;;
 esac
 for one; do zfs set "@TAKEN_AT@=$now" "$one"; done
@@ -302,6 +311,7 @@ while read -r dataset _ _; do
     past snapshot @LOCAL_KEEP@ "$pool/$dataset" @
     past bookmark @BOOKMARK_KEEP@ "$pool/$dataset" '#'
 done < "$list"
+ended
 "#;
 
 /// The endpoint's one program (Q-454), the account's shell: run by `sshd`
@@ -329,6 +339,7 @@ refused() { echo "refused: $*" >&2; exit 2; }
 scope=$2
 request=${SSH_ORIGINAL_COMMAND:-}
 . @SETTINGS@
+@SEALED@
 # The datasets the scope reaches, as the machine names them, and where they
 # are on this one: a machine's own, a snapshot a level below each; what a
 # hub received of one, in its generations below each.
@@ -384,6 +395,9 @@ case ${1:-} in
             [ -z "$from" ] || refused "a backup is sent back whole"
             here=$(zfs list -H -o name -t snapshot -s createtxg -r "$root$dataset" | grep -F "@$snapshot" | tail -n 1 || true)
             [ "${here#*@}" = "$snapshot" ] || refused "no backup of $dataset is $snapshot"
+            # Nothing sent back from what the hub refused as it received
+            # it, and its thinning takes away.
+            sealed "${here%@*}" || refused "the backup of $dataset as of $snapshot is not sealed"
         else
             here="$dataset@$snapshot"
         fi
@@ -422,19 +436,24 @@ esac
 /// goes on from -- in the order it took them, the order of its bookmarks
 /// (`createtxg`), each snapshot placed by the bookmark of its GUID -- a step
 /// each from the one before, from its bookmark where the machine thinned the
-/// snapshot, into that generation: the one the hub received last, never the
-/// one of the latest name. One whose name the generation holds already, of
-/// an earlier snapshot -- a clock that stood back named it -- is not
-/// received, said as an error, and the next goes on from the one before it:
-/// the chain never stops at it. The newest whole into a generation of its
-/// own -- named for it, and for its GUID besides where an earlier one has
-/// its name -- where the hub holds none, or where the machine holds neither
-/// the snapshot nor the bookmark the newest generation goes on from: a pool
-/// made anew, a restore. Each received without `-F`, held to the GUID it
-/// was listed with and to being no clone, given the time the hub received
-/// it -- the time its time service trusts (`atomos-time trusted`), none
-/// where none is trusted -- and the signature it was listed with, its name
-/// judged against that time where it is trusted and the clock did not jump
+/// snapshot, into that generation: the whole one ([`WHOLE`]) the hub
+/// received last, never the one of the latest name, and never one it
+/// refused. One whose name the generation holds already, of an earlier
+/// snapshot -- a clock that stood back named it -- is not received, said as
+/// an error, and the next goes on from the one before it: the chain never
+/// stops at it. The newest whole into a generation of its own -- named for
+/// it, and for its GUID besides where an earlier one has its name -- where
+/// the hub holds none, or where the machine holds neither the snapshot nor
+/// the bookmark the newest generation goes on from: a pool made anew, a
+/// restore. A generation is one received whole ([`WHOLE`]); what the
+/// machine sent as no backup is -- a volume, a dataset in the clear, one
+/// with descendants -- is refused, naming the machine, never pulled onto,
+/// and taken away by the hub's thinning, the receiving account holding no
+/// `destroy`. Each received without `-F`, held to it, to the GUID it was
+/// listed with and to being no clone, given the time the hub received it --
+/// the time its time service trusts (`atomos-time trusted`), none where none
+/// is trusted -- and the signature it was listed with, its name judged
+/// against that time where it is trusted and the clock did not jump
 /// ([`JUDGED`]), else marked to be judged ([`NAME_UNJUDGED`]) by the first
 /// pull of the machine's that trusts one; and the newest held -- every
 /// other hold of the pull's let go, so that keeping thins an earlier
@@ -448,6 +467,8 @@ machine=$1
 . "@SOURCES@/$machine"
 @REACHED@
 @GRAMMAR@
+@SEALED@
+@WHOLE@
 @JUDGED@
 below="$holding/@RECEIVED@/$machine"
 listed=$(reach "$address" list)
@@ -476,8 +497,10 @@ for dataset in $sent; do
     marks=$(printf '%s\n' "$listed" | sed -n "s|^$dataset#\([^ ]*\) \([0-9]*\)$|\1 \2|p")
     # The newest generation, the one the hub received last, and the
     # snapshot it goes on from, the last received into it: by the order
-    # the hub received them in, never by a name.
-    generation=$(zfs list -H -o name -t filesystem -s createtxg -d 1 "$parent" | grep -vxF "$parent" | tail -n 1)
+    # the hub received them in, never by a name -- and among the whole ones
+    # alone: one the pull refused is never the one the chain goes on from.
+    generation=$(zfs list -H -o name -t filesystem -s createtxg -d 1 "$parent" | grep -vxF "$parent" |
+        while read -r one; do whole "$one" && echo "$one" || true; done | tail -n 1)
     have=
     if [ -n "$generation" ]; then
         newest=$(zfs list -H -p -o name,guid -t snapshot -s createtxg -d 1 "$generation" | tail -n 1)
@@ -487,6 +510,8 @@ for dataset in $sent; do
         snapshot=$1 guid=$2 signed=$3
         reach "$address" "send $dataset $snapshot $have" | zfs receive -u "$generation"
         here="$generation@$snapshot"
+        whole "$generation" ||
+            { echo "<3>$machine sent $generation as no backup is -- a volume, a dataset in the clear or under another key, or one with descendants: refused, and thinned away"; exit 1; }
         [ "$(zfs get -H -p -o value guid "$here")" = "$guid" ] ||
             { echo "<3>$here is not the snapshot $machine listed"; exit 1; }
         [ "$(zfs get -H -o value origin "$generation")" = - ] ||
@@ -511,7 +536,7 @@ for dataset in $sent; do
         echo "the dataset $dataset of $machine @PULLED@ $snapshot"
         [ "$trusted" != 0 ] || judged "$snapshot" "$machine took $dataset@$snapshot" "$now" "this hub"
     }
-    whole() {
+    afresh() {
         set -- $(printf '%s\n' "$snapshots" | tail -n 1)
         generation="$parent/$1" have=
         # A name an earlier generation has -- a clock that stood back named
@@ -524,10 +549,10 @@ for dataset in $sent; do
         step "$@"
     }
     if [ -z "$have" ]; then
-        whole
+        afresh
     elif ! printf '%s\n%s\n' "$snapshots" "$marks" | grep -q "^[^ ]* $have\( \|$\)"; then
         echo "<4>$machine holds neither the snapshot nor the bookmark the backups of $dataset go on from: a new generation begins, whole"
-        whole
+        afresh
     else
         # What the machine took after the snapshot the generation goes on
         # from, in its order: the base's place among its bookmarks, and of
@@ -576,55 +601,188 @@ done
 /// the snapshots the hub received longer ago than it keeps -- by the time
 /// its time service trusts alone, [`RECEIVED_AT`], never the machine's, and
 /// nothing where none is trusted or the clock jumped ahead in this boot --
-/// destroyed: never the newest of the newest generation -- the one the hub
-/// received last (`createtxg`), never the one of the latest name -- which a
-/// hold keeps besides and the next pull continues from; an earlier
+/// destroyed: never the newest of the newest generation -- the sealed one
+/// the hub received last (`createtxg`), never the one of the latest name --
+/// which a hold keeps besides and the next pull continues from; an earlier
 /// generation thinned whole, and destroyed once it holds nothing. A
 /// snapshot received while no time was trusted is dated now, and kept from
-/// now.
+/// now. What a machine sent as no backup is, the pull refused, and the
+/// receiving account cannot destroy, is taken away first, whatever its type
+/// and whatever the time: every descendant below a generation, and a volume
+/// or a dataset in the clear in a generation's place -- never a
+/// generation's history for a property a later stream could change, which
+/// is said and kept -- and a generation or a snapshot under a name no pull
+/// gives, which a machine's stream chose, taken away by its full name and
+/// said at the error's priority. Each machine's part is thinned in a
+/// statement of its own, every list read line by line and nothing
+/// destroyed but by a full name below that part (attack-r28-2: a name with
+/// a space ended every later machine's thinning, and a descendant named
+/// `x <pool>` could have the hub destroy its whole pool). A part that
+/// cannot be thinned whole -- a destroy refused, a hold, a clone, a name a
+/// stream chose -- holds back nothing but itself: it is said at the error's
+/// priority naming the machine, every other machine is thinned all the
+/// same, and the run ends 1 once done (attack-r22-3: one captured machine
+/// stopped every other's thinning, their shares filling).
 const THIN: &str = r#"#!/bin/sh
 # Written by atomos: thins what this hub received, by its keeping (Q-454).
 # Changes here are replaced on the next build; change the configuration instead.
 set -euf
 . @SETTINGS@
+@SEALED@
+received="$holding/@RECEIVED@"
+# A part that could not be thinned whole holds back nothing but itself:
+# said at the error's priority with the machine it is of, every other
+# thinned all the same, and the run ends 1 once it is done (attack-r22-3).
+failed=
 trusted=0
 now=$(@TIME@ @TRUSTED@) || trusted=$?
-case $trusted in
-    0) ;;
-    @UNTRUSTED@|@JUMPED@) exit 0 ;;
-    *) echo "<3>@TIME@ @TRUSTED@ ended $trusted: nothing is dated or destroyed"; exit 1 ;;
-esac
-for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/@RECEIVED@"); do
-    case ${parent#"$holding/@RECEIVED@/"} in */*/*) ;; *) continue ;; esac
-    # In the order the hub received them in, never by a name: the current
-    # generation is the one received last.
-    generations=$(zfs list -H -o name -t filesystem -s createtxg -d 1 "$parent" | grep -vxF "$parent" || true)
-    current=$(printf '%s\n' "$generations" | tail -n 1)
-    for generation in $generations; do
-        newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation" | tail -n 1)
-        for snapshot in $(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation"); do
-            [ "$generation" != "$current" ] || [ "$snapshot" != "$newest" ] || continue
-            received=$(zfs get -H -p -o value -s local @RECEIVED_AT@ "$snapshot")
-            case $received in
-                ''|*[!0-9]*)
-                    zfs set "@RECEIVED_AT@=$now" "$snapshot"
-                    echo "$snapshot had no received time: dated now, kept from now"
-                    continue ;;
-            esac
-            [ $((now - received)) -gt $((keep * 86400)) ] || continue
-            if said=$(zfs destroy "$snapshot" 2>&1); then
-                echo "$snapshot is past keeping, and destroyed"
-            else
-                echo "<4>$snapshot is past keeping and stays: $said"
+# A name a pull gives below a machine's part: the backup's prefix, then
+# letters, digits and `-` alone. Every other a machine's stream chose.
+named() {
+    case $1 in @PREFIX@*) ;; *) return 1 ;; esac
+    case $1 in *[!A-Za-z0-9-]*) return 1 ;; esac
+}
+# Nothing destroyed but by its full name, read whole, below the part of
+# the machine being thinned: never a word of a name, never another's.
+destroy() {
+    case $2 in "$part/"?*) ;; *) echo "$2 lies outside the part of $machine, and is not destroyed"; return 1 ;; esac
+    if [ "$1" = -r ]; then zfs destroy -r "$2"; else zfs destroy "$2"; fi
+}
+# What a pull refused, whatever the time: every descendant below a
+# generation, and a volume or a dataset in the clear in a generation's
+# place, taken away -- never a generation's history for a property a later
+# stream could change, which is said, never pulled onto, and aged out by
+# the time with the rest. One that cannot be taken away now is said, and
+# the next is.
+gone() {
+    if said=$(destroy -r "$1" 2>&1); then
+        echo "<4>$1, $2, is taken away"
+    else
+        echo "<3>$1 of the machine $machine, $2, stays until the next thinning: $said"
+        bad=yes
+    fi
+}
+# One machine's part, by the machine's name: each list read line by line.
+thin_part() {
+    machine=$1 part="$received/$1" bad=
+    parents=$(zfs list -H -o name -t filesystem -d 2 "$part")
+    while IFS= read -r parent; do
+        [ -n "$parent" ] && [ "$parent" != "$part" ] || continue
+        case ${parent#"$part/"} in */*) ;; *) continue ;; esac
+        children=$(zfs list -H -o name -t filesystem,volume -d 1 "$parent")
+        while IFS= read -r refused; do
+            [ -n "$refused" ] && [ "$refused" != "$parent" ] || continue
+            below=$(zfs list -H -o name -t filesystem,volume -d 1 "$refused")
+            while IFS= read -r one; do
+                [ -n "$one" ] && [ "$one" != "$refused" ] || continue
+                gone "$one" "which a pull received below a generation and refused"
+            done <<EOF
+$below
+EOF
+            if ! named "${refused#"$parent/"}"; then
+                gone "$refused" "under a name no pull gives a generation"
+                bad=yes
+                continue
             fi
-        done
-        if [ "$generation" != "$current" ] && [ -z "$(zfs list -H -o name -t snapshot -d 1 "$generation")" ]; then
-            zfs destroy "$generation"
-            echo "$generation, an earlier generation, holds nothing more, and is destroyed"
-        fi
-    done
-done
-echo "what $holding holds is thinned to $keep days"
+            if [ "$(zfs get -H -o value type "$refused")" != filesystem ] ||
+                [ "$(zfs get -H -o value encryption "$refused")" = off ]; then
+                gone "$refused" "which a pull received and refused as no backup"
+                continue
+            elif ! sealed "$refused"; then
+                echo "<4>$refused is not sealed: never pulled onto, aged out with the rest, and the pull goes on in a generation of its own"
+            fi
+            snapshots=$(zfs list -H -o name -t snapshot -d 1 "$refused")
+            while IFS= read -r one; do
+                [ -n "$one" ] || continue
+                ! named "${one#*@}" || continue
+                if said=$(destroy "" "$one" 2>&1); then
+                    echo "<3>$one of the machine $machine, under a name no backup has, is taken away"
+                else
+                    echo "<3>$one of the machine $machine, under a name no backup has, stays until the next thinning: $said"
+                fi
+                bad=yes
+            done <<EOF
+$snapshots
+EOF
+        done <<EOF
+$children
+EOF
+        [ "$trusted" = 0 ] || continue
+        # In the order the hub received them in, never by a name: the
+        # current generation is the sealed one received last. One not sealed
+        # is never it.
+        generations=$(zfs list -H -o name -t filesystem -s createtxg -d 1 "$parent")
+        current=
+        while IFS= read -r one; do
+            [ -n "$one" ] && [ "$one" != "$parent" ] || continue
+            ! sealed "$one" || current=$one
+        done <<EOF
+$generations
+EOF
+        while IFS= read -r generation; do
+            [ -n "$generation" ] && [ "$generation" != "$parent" ] || continue
+            snapshots=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation")
+            newest=$(printf '%s\n' "$snapshots" | tail -n 1)
+            while IFS= read -r snapshot; do
+                [ -n "$snapshot" ] || continue
+                [ "$generation" != "$current" ] || [ "$snapshot" != "$newest" ] || continue
+                received_at=$(zfs get -H -p -o value -s local @RECEIVED_AT@ "$snapshot" 2>/dev/null || true)
+                case $received_at in
+                    ''|*[!0-9]*)
+                        zfs set "@RECEIVED_AT@=$now" "$snapshot"
+                        echo "$snapshot had no received time: dated now, kept from now"
+                        continue ;;
+                esac
+                [ $((now - received_at)) -gt $((keep * 86400)) ] || continue
+                if said=$(destroy "" "$snapshot" 2>&1); then
+                    echo "$snapshot is past keeping, and destroyed"
+                else
+                    echo "<3>$snapshot of the machine $machine is past keeping and stays: $said"
+                    bad=yes
+                fi
+            done <<EOF
+$snapshots
+EOF
+            if [ "$generation" != "$current" ] && [ -z "$(zfs list -H -o name -t snapshot -d 1 "$generation")" ]; then
+                if said=$(destroy "" "$generation" 2>&1); then
+                    echo "$generation, an earlier generation, holds nothing more, and is destroyed"
+                else
+                    echo "<3>$generation, an earlier generation of the machine $machine, holds nothing more and stays: $said"
+                    bad=yes
+                fi
+            fi
+        done <<EOF
+$generations
+EOF
+    done <<EOF
+$parents
+EOF
+    [ -z "$bad" ]
+}
+# Each machine's part a statement of its own, `-e` in force within it: a
+# fault of one -- a name its stream chose, a destroy refused -- ends that
+# part alone, said with the machine's name; a `( ... ) || ...` would turn
+# `-e` off within it, so the status is read after.
+machines=$(zfs list -H -o name -t filesystem -d 1 "$received")
+while IFS= read -r one; do
+    [ -n "$one" ] && [ "$one" != "$received" ] || continue
+    set +e
+    ( set -e; thin_part "${one#"$received/"}" )
+    ended=$?
+    set -e
+    [ "$ended" = 0 ] || {
+        echo "<3>the part of the machine ${one#"$received/"} is not thinned whole: what holds it back is said above; every other machine's is thinned"
+        failed=yes
+    }
+done <<EOF
+$machines
+EOF
+case $trusted in
+    0) echo "what $holding holds is thinned to $keep days" ;;
+    @UNTRUSTED@|@JUMPED@) ;;
+    *) echo "<3>@TIME@ @TRUSTED@ ended $trusted: nothing is dated or destroyed"; failed=yes ;;
+esac
+[ -z "$failed" ] || { echo "<3>what the thinning could not destroy is said above, by machine; every other was thinned"; exit 1; }
 "#;
 
 /// What fetches a pool's backups back from the hub (Q-454), given the pool
@@ -633,19 +791,23 @@ echo "what $holding holds is thinned to $keep days"
 /// carries none -- or a moment: what an earlier fetch left taken away; then
 /// of the moments the hub holds a backup of each of the pool's datasets at,
 /// the one asked, the same for every dataset, each received whole below the
-/// pool's [`STAGING`] and held to the GUID it was listed with, and the
-/// moment and each signature kept beside it for the check. `newest` is the
-/// machine's own newest that the hub holds, by the chain and never by a
-/// name ([`CHAINED`]): the newest moment its bookmarks hold that the hub
-/// lists of every dataset with the bookmark's GUID, each later one the
-/// machine took said at the warning level -- a hub that is late, or
-/// withholds them; where no bookmark of the machine's confirms one -- a
-/// pool made anew -- the last the hub lists, in the order it received them
-/// in, said unconfirmed at the warning level. A moment asked by name is
-/// taken as named. Whichever moment it is, where its name lies after the
+/// pool's [`STAGING`] -- whose `volmode=none` keeps a volume from a device
+/// -- and held to being received whole ([`WHOLE`]) and to the GUID it was
+/// listed with, and the moment and each signature kept beside it for the
+/// check. `newest` is the machine's own newest that the hub holds, by the
+/// chain and never by a name ([`CHAINED`]): the newest moment its bookmarks
+/// hold that the hub lists of every dataset with the bookmark's GUID, each
+/// later one the machine took said at the warning level -- a hub that is
+/// late, or withholds them; where no bookmark of the machine's confirms one
+/// -- a pool made anew -- the last the hub lists, in the order it received
+/// them in, said unconfirmed at the warning level. A moment asked by name
+/// is taken as named. Whichever moment it is, where its name lies after the
 /// time the machine's time service trusts, said at the warning level
-/// ([`JUDGED`]). Where the hub holds no moment of every dataset yet, it
-/// ends [`NOTHING_TO_FETCH`].
+/// ([`JUDGED`]). Each dataset is fetched alone: one whose receive fails, or
+/// that is not what it is held to, is said naming the hub, destroyed whole
+/// -- a volume, a descendant too -- and the next fetched; the check then
+/// refuses that one alone. Where the hub holds no moment of every dataset
+/// yet, it ends [`NOTHING_TO_FETCH`]; where it fetched none, 1.
 const FETCH: &str = r##"#!/bin/sh
 # Written by atomos: fetches a pool's backups of one moment back from the
 # hub, beside the pool (Q-454).
@@ -659,6 +821,10 @@ pool=$1 asked=$2
 @PENDING@
 @MARK@
 @RESTORED_DATASETS@
+@SEALED@
+@WHOLE@
+@PLACED_DATASETS@
+already=
 if [ "$asked" = ordered ]; then
     pended=$(pending "$pool")
     set -- $pended
@@ -667,12 +833,27 @@ if [ "$asked" = ordered ]; then
     marked=$(mark "$pool")
     [ "${marked%% *}" != "$order" ] ||
         { echo "the backups of $pool are fetched and checked for the restore $order already"; exit 0; }
+    # In place in part at an earlier start: the datasets left, as of the
+    # moment the others are, so that the pool is restored to one moment.
+    done=$(placed "$pool" "$order")
+    if [ -n "$done" ]; then
+        set -- $done
+        asked=${1#@PREFIX@}
+        shift
+        already=" $* "
+    fi
 fi
 @RELEASE_PROGRAM@ "$pool"
 listed=$(reach "$hub" list)
 grammar "the hub" "$listed"
-names=$(restored "$pool" | tr '\n' ' ')
+names=$(for name in $(restored "$pool"); do
+    case $already in *" $name "*) ;; *) echo "$name" ;; esac
+done | tr '\n' ' ')
 first=${names%% *}
+if [ -z "$first" ] && [ -n "$already" ]; then
+    echo "every dataset of $pool is in place for the restore $order: its record follows as the machine starts"
+    exit 0
+fi
 [ -n "$first" ] || { echo "<3>the pool $pool lists no dataset a restore puts back"; exit 1; }
 # One moment for the whole pool: one at which the hub holds every dataset,
 # in the order it lists them, the order it received them in -- a name it
@@ -718,6 +899,14 @@ else
         exit 1
     }
 fi
+refused() {
+    echo "<3>$1"
+    if zfs list -H -o name "$fetched" >/dev/null 2>&1; then
+        zfs destroy -r "$fetched"
+        echo "$fetched is taken away whole"
+    fi
+}
+got=0
 for name in $names; do
     if [ -n "$confirmed" ]; then
         guid=$(printf '%s\n' "$mine" | sed -n "s|^$pool/$name#$moment	\([0-9]*\)$|\1|p")
@@ -728,11 +917,28 @@ for name in $names; do
     set -- $line
     guid=$2 signed=$3
     fetched="$pool/@STAGING@/$name"
-    reach "$hub" "send $pool/$name $moment" | zfs receive -u "$fetched"
-    [ "$(zfs get -H -p -o value guid "$fetched@$moment")" = "$guid" ] ||
-        { echo "<3>$fetched@$moment is not the snapshot the hub listed"; exit 1; }
+    # Kept as fetched at an earlier start, for the order it waits for.
+    if [ "$(zfs get -H -p -o value guid "$fetched@$moment" 2>/dev/null || true)" = "$guid" ]; then
+        echo "$fetched stays as it was fetched as of ${moment#@PREFIX@}"
+        got=$((got + 1))
+        continue
+    fi
+    if ! reach "$hub" "send $pool/$name $moment" | zfs receive -u "$fetched"; then
+        refused "the hub sent $pool/$name as of ${moment#@PREFIX@} as nothing that could be received"
+        continue
+    fi
+    if ! whole "$fetched"; then
+        refused "the hub sent $pool/$name as of ${moment#@PREFIX@} as no backup is -- a volume, a dataset in the clear or under another key, or one with descendants"
+        continue
+    fi
+    if [ "$(zfs get -H -p -o value guid "$fetched@$moment")" != "$guid" ]; then
+        refused "$fetched@$moment is not the snapshot the hub listed"
+        continue
+    fi
     [ "$signed" = - ] || zfs set "@SIGNED@=$signed" "$fetched@$moment"
+    got=$((got + 1))
 done
+[ "$got" -gt 0 ] || { echo "<3>nothing of $pool was fetched from the hub as of ${moment#@PREFIX@}"; exit 1; }
 zfs set "@MOMENT@=$moment" "$pool/@STAGING@"
 echo "the datasets of $pool are fetched from the hub as of ${moment#@PREFIX@}"
 trusted=0
@@ -740,163 +946,35 @@ now=$(@TIME@ @TRUSTED@) || trusted=$?
 [ "$trusted" != 0 ] || judged "$moment" "the backups of $pool are fetched as of ${moment#@PREFIX@}" "$now" "this machine"
 "##;
 
-/// What the check ([`CHECK_PROGRAM`]) does first, before it loads any key:
-/// of each dataset below the pool's [`STAGING`] that is its own encryption
-/// root and whose key is available -- one a check cut short left loaded --
-/// the key let go of, and said.
-pub const UNLOADED_FIRST: &str = r#"zfs list -H -o name,encryptionroot,keystatus -t filesystem -r "$staged" |
-while IFS='	' read -r left root status; do
-    [ "$left" = "$root" ] && [ "$status" = available ] || continue
-    zfs unload-key "$left"
-    echo "the key of $left, loaded before this check began, is let go of"
-done"#;
-
-/// What checks what [`FETCH`] fetched (Q-454), given the pool and `asked`,
-/// or `ordered` -- where the image carries a restore order not carried out
-/// yet, what was fetched for it, and nothing where it carries none. Each
-/// dataset held to being sealed (`SEALED`); to being a snapshot this
-/// machine took -- its GUID one a bookmark of the live dataset has, how far
-/// behind the newest said, or, where the dataset keeps no bookmark of the
-/// backup's, a pool made anew, its signature by the machine's own key; and
-/// read whole: the pool's key loaded into it, its snapshot mounted
-/// read-only in the unit's own mount namespace, its [`MOMENT_MARKER`] held
-/// to naming the moment asked, and every file read, which
-/// verifies the MAC of every block, the key let go again however the
-/// program ends. A stop ends it by `SIGKILL` -- its unit's, as the first
-/// process of a PID namespace of its own -- which ends the mount with the
-/// namespace and leaves the key loaded: every check lets go first of each
-/// key loaded below [`STAGING`] -- an encryption root's whose key is
-/// available ([`UNLOADED_FIRST`]) -- so that a key stays loaded at most
-/// until the next check reads, or the machine stops. Nothing else reads
-/// what was fetched: the pool's key, which alone opens it, is the check's,
-/// and the account that fetches holds no `load-key` ([`RESTORES`]) and is
-/// refused every call that mounts.
-/// For the order, the fetching account's powers over [`STAGING`] taken
-/// back, what it checked marked on the pool's own dataset ([`MARK`]), and
-/// word left in [`MARKED`] for the restart.
-const CHECK: &str = r#"#!/bin/sh
-# Written by atomos: checks the backups fetched back from the hub, each a
-# snapshot this machine took, read whole with the pool's key (Q-454).
-# Changes here are replaced on the next build; change the configuration instead.
-set -euf
-pool=$1 asked=$2
-. @SETTINGS@
-@SEALED@
-@PENDING@
-@MARK@
-@RESTORED_DATASETS@
-if [ "$asked" = ordered ]; then
-    pended=$(pending "$pool")
-    set -- $pended
-    [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to check for"; exit 0; }
-    order=$2
-    marked=$(mark "$pool")
-    [ "${marked%% *}" != "$order" ] ||
-        { echo "the backups of $pool are checked for the restore $order already"; exit 0; }
-fi
-staged="$pool/@STAGING@"
-moment=$(zfs get -H -o value -s local @MOMENT@ "$staged" 2>/dev/null || true)
-case $moment in @PREFIX@*) ;; *) echo "<3>nothing of $pool was fetched"; exit 1 ;; esac
-# A key a check cut short left loaded, let go of before this one loads
-# any: its unit is stopped by SIGKILL, which runs no trap, and ZFS loads
-# no key twice. What it had mounted went with its unit's mount namespace,
-# which ends with its last process.
-@UNLOADED_FIRST@
-loaded= mounted=
-let_go() {
-    [ -z "$mounted" ] || umount "$mounted"
-    [ -z "$loaded" ] || zfs unload-key "$loaded"
-    mounted= loaded=
-}
-trap let_go EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
-read_whole=
-for name in $(restored "$pool"); do
-    fetched="$staged/$name" live="$pool/$name"
-    snapshot="$fetched@$moment"
-    zfs list -H -o name "$snapshot" >/dev/null 2>&1 || { echo "<3>nothing of $live was fetched as of ${moment#@PREFIX@}"; exit 1; }
-    sealed "$fetched" || { echo "<3>$fetched is not encrypted under a key of its own: no backup of this machine's"; exit 1; }
-    guid=$(zfs get -H -p -o value guid "$snapshot")
-    marks=$( { zfs list -H -p -o name,guid -t bookmark -s createtxg -d 1 "$live" 2>/dev/null || true; } | grep -F '#@PREFIX@' || true)
-    position=
-    [ -z "$marks" ] || position=$(printf '%s\n' "$marks" | grep -n "	$guid$" | cut -d: -f1 | head -n 1)
-    if [ -n "$position" ]; then
-        behind=$(( $(printf '%s\n' "$marks" | grep -c .) - position ))
-        known="a bookmark of $live has its GUID, $behind snapshots behind the newest"
-    else
-        # No bookmark of the live dataset's has the GUID: a pool made anew,
-        # which may have taken snapshots of its own since, or one that lost
-        # its bookmarks. Its own signature, over its name, the moment and
-        # the GUID, is what makes it this machine's then.
-        if [ -n "$marks" ]; then
-            unknown="no bookmark of $live has its GUID"
-        else
-            unknown="$live keeps no bookmark"
-        fi
-        signed=$(zfs get -H -o value -s local @SIGNED@ "$snapshot" 2>/dev/null || true)
-        case $signed in ''|-|*[!A-Za-z0-9+/=]*) echo "<3>the hub sent $live as of ${moment#@PREFIX@} as a snapshot this machine never took: $unknown, and the hub sent its backup unsigned"; exit 1 ;; esac
-        signature=$(mktemp)
-        { echo '-----BEGIN SSH SIGNATURE-----'; printf '%s\n' "$signed" | fold -w 70; echo '-----END SSH SIGNATURE-----'; } > "$signature"
-        printf '%s\n' "@NAMESPACE@ $machine $live@$moment $guid" |
-            ssh-keygen -q -Y verify -f @ALLOWED_SIGNERS@ -I "$machine" -n @NAMESPACE@ -s "$signature" >/dev/null ||
-            { echo "<3>the hub sent $live as of ${moment#@PREFIX@} as a snapshot this machine never took: $unknown, and it is under no signature of this machine's"; exit 1; }
-        known="$unknown, and this machine's signature holds its GUID"
-    fi
-    zfs load-key -L "file://$CREDENTIALS_DIRECTORY/@KEY@" "$fetched"
-    loaded=$fetched
-    at=$(mktemp -d)
-    mount -t zfs -o ro "$snapshot" "$at"
-    mounted=$at
-    # The moment it is: the marker the snapshot took with the data, under
-    # the MACs a hub cannot forge -- never the name or the GUID the hub
-    # sent it under. Read as a file of the snapshot's own, never through a
-    # link out of it, and said only as far as it is a marker.
-    marker="$at/@MOMENT_MARKER@" marked=
-    [ -L "${marker%/*}" ] || [ -L "$marker" ] || [ ! -f "$marker" ] ||
-        marked=$(head -c 512 "$marker" | head -n 1)
-    case $marked in
-        "@NAMESPACE@ $machine $live@$moment") ;;
-        "@NAMESPACE@ "*) echo "<3>the hub sent $live as of ${moment#@PREFIX@} as a snapshot of another moment: its moment marker names ${marked#@NAMESPACE@ }"; exit 1 ;;
-        *) echo "<3>the hub sent $live as of ${moment#@PREFIX@} without the moment marker every snapshot of it carries"; exit 1 ;;
-    esac
-    files=$(find "$at" -xdev -type f | grep -c . || true)
-    find "$at" -xdev -type f -exec cat -- {} + >/dev/null
-    let_go
-    read_whole="$read_whole $guid"
-    echo "the dataset $name of $pool restores as of ${moment#@PREFIX@}, @MARKED_MOMENT@: $files @READ_WHOLE@, every block's MAC held; $known"
-done
-if [ "$asked" = ordered ]; then
-    # What was read whole, beyond the reach of the account that fetched it:
-    # its powers over what it fetched taken back until the next start, and
-    # each GUID marked where only root marks.
-    zfs unallow -r -u @RESTORE_ACCOUNT@ "$staged"
-    zfs set "@ORDERED@=$order $moment$read_whole" "$pool"
-    : > "@MARKED@/$pool"
-    echo "the backups of $pool as of ${moment#@PREFIX@} are fetched and checked for the restore $order: the machine starts again to put them in place"
-fi
-"#;
-
 /// What carries out a pool's restore order as the machine starts (Q-300,
 /// Q-454), given the pool, before anything of the pool's key is loaded or
 /// mounted: nothing where the image carries no order, or the pool carried it
-/// out; for a restore whose backups were fetched and checked for it, each
-/// live dataset's own properties given to the one fetched, the live one
-/// moved below [`REPLACED`] -- never mounted -- and the fetched one renamed
-/// into its place, refused while an earlier restore's replaced datasets are
-/// kept unconfirmed; for a confirmation, what that restore replaced
-/// destroyed. Taken up again where a start cut short left it: each step is
-/// one ZFS command, and the order is recorded carried out ([`RESTORED`])
-/// before the check's mark and the fetch's moment are taken away, so that a
-/// stop at any step leaves either an order not yet recorded, whose next
-/// start takes it up where it was and records it, or one recorded, which
-/// [`PENDING`] reads alone. A mark left beside the record is read only
-/// behind [`PENDING`], once a later order is pending, whose order it does
-/// not name, and the next check marks anew. A moment left beside it is
-/// read only by a check a person starts ([`CHECK`] given `asked`, which
-/// reads no [`PENDING`]), which finds nothing below the staging as of it
-/// and fails saying so; the release at the next start takes it away.
+/// out; for a restore whose backups were fetched and checked for it, of
+/// each dataset the check found whole -- those its mark names -- the live
+/// dataset's own properties given to the one fetched, the live one moved
+/// below [`REPLACED`] -- never mounted -- and the fetched one, received
+/// whole with no descendant, renamed into its place and recorded put in
+/// place ([`PLACED`], with the moment), refused while an earlier restore's
+/// replaced datasets are kept unconfirmed; for a confirmation, what that
+/// restore replaced destroyed. A dataset the check refused, or whose slow
+/// read it stopped, is not put in place: it is said with the check's reason
+/// ([`REFUSED`]), and the order stays pending for it -- fetched and checked
+/// again as of the same moment at the next start, and put in place at the
+/// start after -- while the services of the datasets in place start now.
+/// Taken up again where a start cut short left it: each step is one ZFS
+/// command; a dataset renamed into its place and not yet recorded is
+/// known by its snapshot's GUID and recorded then; and the order is
+/// recorded carried out ([`RESTORED`]) once every dataset is in place,
+/// before the check's mark, the fetch's moment and the records are taken
+/// away, so that a stop at any step leaves either an order not yet
+/// recorded, whose next start takes it up where it was and records it, or
+/// one recorded, which [`PENDING`] reads alone. A mark left beside the
+/// record is read only behind [`PENDING`], once a later order is pending,
+/// whose order it does not name, and the next check marks anew. A moment
+/// left beside it is read only by a check a person starts (atomos-backup's,
+/// given `asked`, which reads no order), which finds nothing below the
+/// staging as of it and fails saying so; the release at the next start
+/// takes it away.
 const RESTORE: &str = r#"#!/bin/sh
 # Written by atomos: carries out a pool's restore order before its datasets
 # are mounted (Q-300, Q-454).
@@ -904,9 +982,11 @@ const RESTORE: &str = r#"#!/bin/sh
 set -euf
 pool=$1
 @SEALED@
+@WHOLE@
 @PENDING@
 @MARK@
 @RESTORED_DATASETS@
+@PLACED_DATASETS@
 pended=$(pending "$pool")
 set -- $pended
 [ "$#" -gt 0 ] || exit 0
@@ -921,65 +1001,126 @@ if [ "$kind" = confirm ]; then
     exit 0
 fi
 staged="$pool/@STAGING@"
+# Why the check refused a dataset for this order, where it did.
+refusal() {
+    record=$(zfs get -H -o value -s local @REFUSED@ "$pool" 2>/dev/null || true)
+    case $record in
+        "$order | $1: "*|"$order | "*" | $1: "*) rest=${record#*"| $1: "}; echo "${rest%% | *}" ;;
+        *) echo "it was not fetched, or its read was stopped before it ended" ;;
+    esac
+}
+done=$(placed "$pool" "$order")
+in_place=" ${done#* } "
+# The datasets the order still waits for, of those put in place so far.
+left_of() {
+    left=
+    for name in $(restored "$pool"); do
+        case $1 in *" $name "*) ;; *) left="$left $name" ;; esac
+    done
+    echo "$left"
+}
 set -- $(mark "$pool")
-[ "${1:-}" = "$order" ] ||
-    { echo "<5>the restore $order of $pool waits: its backups are not fetched and checked for it yet"; exit 0; }
-moment=$2
-shift 2
-if zfs list -H -o name "$replaced" >/dev/null 2>&1; then
-    earlier=$(zfs get -H -o value -s local @ORDERED@ "$replaced" 2>/dev/null || true)
-    if [ "$earlier" != "$order" ] && [ -n "$(zfs list -H -o name -t filesystem -d 1 "$replaced" | tail -n +2)" ]; then
-        echo "<3>$replaced still keeps what the restore $earlier replaced: confirm it first (atomos restore --confirm), and the restore $order follows"
-        exit 1
+if [ "${1:-}" = "$order" ]; then
+    moment=$2
+    shift 2
+    [ -z "$done" ] || [ "${done%% *}" = "$moment" ] ||
+        { echo "<3>the restore $order of $pool put datasets in place as of ${done%% *}, and its check marked others as of $moment: nothing more is put in place"; exit 1; }
+    # The GUID the check read of each dataset it found whole: `<name>=<guid>`.
+    checked=" $* "
+    checked_of() {
+        case $checked in
+            *" $1="*) rest=${checked#*" $1="}; echo "${rest%% *}" ;;
+        esac
+    }
+    if zfs list -H -o name "$replaced" >/dev/null 2>&1; then
+        earlier=$(zfs get -H -o value -s local @ORDERED@ "$replaced" 2>/dev/null || true)
+        if [ "$earlier" != "$order" ] && [ -n "$(zfs list -H -o name -t filesystem -d 1 "$replaced" | tail -n +2)" ]; then
+            echo "<3>$replaced still keeps what the restore $earlier replaced: confirm it first (atomos restore --confirm), and the restore $order follows"
+            exit 1
+        fi
+    else
+        zfs create -u -o canmount=off -o mountpoint=none "$replaced"
+    fi
+    zfs set "@ORDERED@=$order" "$replaced"
+    for name in $(restored "$pool"); do
+        case $in_place in *" $name "*) continue ;; esac
+        guid=$(checked_of "$name")
+        [ -n "$guid" ] || continue
+        if zfs list -H -o name "$staged/$name" >/dev/null 2>&1; then
+            whole "$staged/$name" || { echo "<3>$staged/$name is not encrypted under a key of its own, a filesystem with no descendant: nothing is put in place"; exit 1; }
+            # What the check read whole, and nothing since: the snapshot of
+            # its GUID, and no later one received onto it.
+            newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$staged/$name" | tail -n 1)
+            [ "$newest" = "$staged/$name@$moment" ] && [ "$(zfs get -H -p -o value guid "$newest")" = "$guid" ] ||
+                { echo "<3>$staged/$name is not what the check read whole for the restore $order: nothing is put in place"; exit 1; }
+        elif [ "$(zfs get -H -p -o value guid "$pool/$name@$moment" 2>/dev/null || true)" != "$guid" ]; then
+            echo "<3>nothing of $pool/$name was fetched for the restore $order"
+            exit 1
+        fi
+    done
+    placed_now=${done:-$moment}
+    for name in $(restored "$pool"); do
+        live="$pool/$name"
+        case $in_place in *" $name "*) continue ;; esac
+        guid=$(checked_of "$name")
+        if [ -z "$guid" ]; then
+            echo "<4>$live stays as it is, and the restore $order waits for it: $(refusal "$name")"
+            continue
+        fi
+        if zfs list -H -o name "$staged/$name" >/dev/null 2>&1; then
+            if zfs list -H -o name "$live" >/dev/null 2>&1; then
+                zfs get -H -p -o property,value -s local all "$live" |
+                while IFS='	' read -r property value; do
+                    case $property in encryption*|keyformat|keylocation|keystatus|pbkdf2*|atomos:*) continue ;; esac
+                    zfs set "$property=$value" "$staged/$name"
+                done
+                zfs rename "$live" "$replaced/$name"
+            fi
+            # Never mounted, where a stop came between its rename and this too.
+            if zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
+                zfs set canmount=off "$replaced/$name"
+            fi
+            zfs rename "$staged/$name" "$live"
+            echo "the dataset $name of $pool is its backup as of ${moment#@PREFIX@} now"
+        fi
+        # Recorded once in place: a stop before this leaves it known by the
+        # GUID of its snapshot, and recorded at the next start.
+        placed_now="$placed_now $name"
+        zfs set "@PLACED@=$order $placed_now" "$pool"
+    done
+    left=$(left_of " ${placed_now#* } ")
+    if [ -n "$left" ]; then
+        # The mark is spent: what is left is fetched and checked again.
+        zfs inherit @ORDERED@ "$pool"
+        echo "<4>the restore $order of $pool is in place but for$left, which a later start puts in place; what it replaced is kept in $replaced until it is confirmed"
+        exit 0
     fi
 else
-    zfs create -u -o canmount=off -o mountpoint=none "$replaced"
-fi
-zfs set "@ORDERED@=$order" "$replaced"
-for name in $(restored "$pool"); do
-    checked=${1:-}
-    [ "$#" -eq 0 ] || shift
-    if zfs list -H -o name "$staged/$name" >/dev/null 2>&1; then
-        sealed "$staged/$name" || { echo "<3>$staged/$name is not encrypted under a key of its own: nothing is put in place"; exit 1; }
-        # What the check read whole, and nothing since: the snapshot of its
-        # GUID, and no later one received onto it.
-        newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$staged/$name" | tail -n 1)
-        [ "$newest" = "$staged/$name@$moment" ] && [ "$(zfs get -H -p -o value guid "$newest")" = "$checked" ] ||
-            { echo "<3>$staged/$name is not what the check read whole for the restore $order: nothing is put in place"; exit 1; }
-    elif ! zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
-        echo "<3>nothing of $pool/$name was fetched for the restore $order"
-        exit 1
-    fi
-done
-for name in $(restored "$pool"); do
-    live="$pool/$name"
-    zfs list -H -o name "$staged/$name" >/dev/null 2>&1 || continue
-    if zfs list -H -o name "$live" >/dev/null 2>&1; then
-        zfs get -H -p -o property,value -s local all "$live" |
-        while IFS='	' read -r property value; do
-            case $property in encryption*|keyformat|keylocation|keystatus|pbkdf2*|atomos:*) continue ;; esac
-            zfs set "$property=$value" "$staged/$name"
+    left=$(left_of "$in_place")
+    # Every dataset in place, its record cut short by a stop: recorded
+    # now. Otherwise the order waits, each dataset left said with why.
+    if [ -z "$done" ] || [ -n "$left" ]; then
+        echo "<5>the restore $order of $pool waits: its backups are not fetched and checked for it yet"
+        for name in $left; do
+            [ -z "$done" ] || echo "<4>$pool/$name waits for the restore $order: $(refusal "$name")"
         done
-        zfs rename "$live" "$replaced/$name"
+        exit 0
     fi
-    # Never mounted, where a stop came between its rename and this too.
-    if zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
-        zfs set canmount=off "$replaced/$name"
-    fi
-    zfs rename "$staged/$name" "$live"
-    echo "the dataset $name of $pool is its backup as of ${moment#@PREFIX@} now"
-done
+fi
 # Recorded carried out first: a stop after it leaves the order done, one
 # before it the order taken up again at the next start, and recorded then.
 zfs set "@RESTORED@=$order" "$pool"
 zfs inherit @ORDERED@ "$pool"
 zfs inherit @MOMENT@ "$staged"
+zfs inherit @PLACED@ "$pool"
+zfs inherit @REFUSED@ "$pool"
 echo "the restore $order of $pool is in place; what it replaced is kept in $replaced until it is confirmed"
 "#;
 
 /// What takes away what a fetch left below a pool's [`STAGING`], given the
-/// pool: everything, but what was fetched and checked for a restore order
-/// the image carries and the pool has not carried out.
+/// pool: everything, of every type -- a volume a hub sent too --, but what
+/// was fetched and checked for a restore order the image carries and the
+/// pool has not carried out.
 const RELEASE: &str = r#"#!/bin/sh
 # Written by atomos: takes away what a fetch of a pool's backups left
 # (Q-454).
@@ -988,6 +1129,8 @@ set -euf
 pool=$1
 @PENDING@
 @MARK@
+@PLACED_DATASETS@
+@REFUSED_DATASETS@
 staged="$pool/@STAGING@"
 pended=$(pending "$pool")
 set -- $pended
@@ -996,27 +1139,50 @@ if [ "${1:-}" = restore ] && [ "${marked%% *}" = "$2" ]; then
     echo "what was fetched for the restore $2 of $pool stays until it is put in place"
     exit 0
 fi
-for fetched in $(zfs list -H -o name -t filesystem -d 1 "$staged" | tail -n +2); do
+# A restore order in place in part: what was fetched for a dataset it
+# waits for, as of the moment the others are in place, stays for the next
+# check -- a filesystem its check did not refuse; the rest is fetched anew.
+order= kept=
+if [ "${1:-}" = restore ]; then
+    order=$2
+    done=$(placed "$pool" "$order")
+    if [ -n "$done" ] && [ "$(zfs get -H -o value -s local @MOMENT@ "$staged" 2>/dev/null || true)" = "${done%% *}" ]; then
+        kept=yes
+    fi
+fi
+for fetched in $(zfs list -H -o name -t filesystem,volume -d 1 "$staged" | tail -n +2); do
+    name=${fetched##*/}
+    if [ -n "$kept" ] && [ "$(zfs get -H -o value type "$fetched")" = filesystem ] &&
+        ! refused_for "$pool" "$order" "$name"; then
+        echo "$fetched stays: the restore $order of $pool waits for it"
+        continue
+    fi
     zfs destroy -r "$fetched"
     echo "$fetched is taken away"
 done
-zfs inherit @MOMENT@ "$staged"
+[ -n "$kept" ] || zfs inherit @MOMENT@ "$staged"
 "#;
 
 /// What grants the backup's accounts their powers over ZFS as the machine
 /// starts (Q-454): what any of them held taken back first, so that a power
 /// the image no longer grants is gone; a hold a send left -- a send cut
 /// short by a crash -- let go; then the datasets the backup needs made where
-/// they are not -- never mounted -- and each account given its powers where
-/// it needs them and nowhere else. On a hub, each machine's part bounded by
-/// a quota, its share of nine tenths of the room the pool's datasets have
-/// beside its headroom -- reckoned and set by `atomos-pools shared`
-/// through ZFS's library, the one reckoning of it
-/// (`atomos_zfs_model::state::Room::shared`) -- so that one machine that
-/// sends without end fills its own share and nobody else's. Its arguments
-/// are what the build wrote: `machine <pool>...` for a machine backed up,
-/// `hub <pool>` for a hub, whose machines are the files below
-/// [`SOURCES`].
+/// they are not -- never mounted, and with `volmode=none`, set again at
+/// every start, which what is received below inherits and no account the
+/// backup delegates to may change, so that a volume a stream makes is
+/// never a device the kernel and udev read (attack-r5-2) -- and each
+/// account given its powers where it needs them and nowhere else. On a
+/// machine, each dataset backed up bounded by a quota that leaves the pool
+/// [`HEADROOM`] free when its service fills it, so that the snapshot and
+/// the other datasets' markers are still written (the review's finding
+/// 1). On a hub, each machine's part bounded by a quota, its share of nine
+/// tenths of the room the pool's datasets have beside its headroom --
+/// reckoned and set by `atomos-pools shared` through ZFS's library, the
+/// one reckoning of it (`atomos_zfs_model::state::Room::shared`) -- so
+/// that one machine that sends without end fills its own share and nobody
+/// else's. Its arguments are what the build wrote: `machine <pool>...` for
+/// a machine backed up, `hub <pool>` for a hub, whose machines are the
+/// files below [`SOURCES`].
 const DELEGATION: &str = r#"#!/bin/sh
 # Written by atomos: grants the backup's accounts their powers over ZFS, and
 # nothing more (Q-454).
@@ -1046,14 +1212,28 @@ case $role in
         for pool; do
             taken_back "$pool"
             sends_let_go "$pool"
-            made "$pool/@STAGING@" -o canmount=off -o mountpoint=none
+            made "$pool/@STAGING@" -o canmount=off -o mountpoint=none -o volmode=none
+            # Made before it had one, or changed since: set at every start.
+            zfs set volmode=none "$pool/@STAGING@"
+            # Each dataset backed up bounded by a quota: what it holds and
+            # what the pool has free but the headroom, so that a service
+            # that fills its dataset leaves the pool room for the snapshot
+            # and the other datasets' markers. Set at every start: it
+            # follows the pool's size, a disk added to it too.
+            available=$(zfs get -H -p -o value available "$pool")
+            room=$(( available > @HEADROOM@ ? available - @HEADROOM@ : 0 ))
+            [ "$room" -gt 0 ] || echo "<4>$pool has $available bytes free, less than the headroom of @HEADROOM@ bytes its backup keeps: each dataset backed up is bounded by what it holds"
             while read -r name _ _; do
                 case $name in '#'*|'') continue ;; esac
                 # Local and descendent: ZFS holds a snapshot's powers to
                 # those its dataset grants its descendents.
                 zfs allow -u @ENDPOINT_ACCOUNT@ @SENDS@ "$pool/$name"
                 zfs allow -u @SNAPSHOT_ACCOUNT@ @SNAPSHOTS@ "$pool/$name"
+                quota=$(( $(zfs get -H -p -o value used "$pool/$name") + room ))
+                said=$(zfs set "quota=$quota" "$pool/$name" 2>&1) ||
+                    echo "<4>$pool/$name is bounded by no new quota: $said"
             done < "@DATASETS@/$pool"
+            echo "each dataset of $pool backed up is bounded by a quota $room bytes above what it holds"
             zfs allow -u @RESTORE_ACCOUNT@ @RESTORES@ "$pool/@STAGING@"
             echo "the backup's accounts hold their powers over $pool"
         done ;;
@@ -1064,7 +1244,8 @@ case $role in
         set -f
         for file in $sources; do (. "$file"; zfs unallow -r -u "$account" "$pool"); done
         taken_back "$pool"
-        made "$pool/@RECEIVED@" -o canmount=off -o mountpoint=none -o readonly=on
+        made "$pool/@RECEIVED@" -o canmount=off -o mountpoint=none -o readonly=on -o volmode=none
+        zfs set volmode=none "$pool/@RECEIVED@"
         sends_let_go "$pool/@RECEIVED@"
         received=
         for file in $sources; do
@@ -1101,24 +1282,28 @@ pub fn program(text: &str) -> String {
         .replace("@CHAINED@", CHAINED)
         .replace("@AHEAD@", &NAMED_AHEAD_AT_MOST.to_string())
         .replace("@LISTED@", LISTED)
+        .replace("@WHOLE@", WHOLE)
         .replace("@SEALED@", SEALED)
         .replace("@PENDING@", PENDING)
         .replace("@MARK@", MARK)
         .replace("@RESTORED_DATASETS@", RESTORED_DATASETS)
-        .replace("@UNLOADED_FIRST@", UNLOADED_FIRST)
         .replace("@DATASETS_SENT@", DATASETS_SENT)
+        .replace("@PLACED_DATASETS@", PLACED_DATASETS)
+        .replace("@REFUSED_DATASETS@", REFUSED_DATASETS)
+        .replace("@PLACED@", PLACED)
+        .replace("@REFUSED@", REFUSED)
         .replace("@DATASETS@", DATASETS)
+        .replace("@HEADROOM@", &HEADROOM.to_string())
         .replace("@SETTINGS@", SETTINGS)
         .replace("@SOURCES@", SOURCES)
         .replace("@ORDERS@", ORDERS)
-        .replace("@ALLOWED_SIGNERS@", ALLOWED_SIGNERS)
         .replace("@KNOWN_HOSTS@", KNOWN_HOSTS)
-        .replace("@MARKED@", MARKED)
         .replace("@RELEASE_PROGRAM@", RELEASE_PROGRAM)
         .replace("@RECEIVED_AT@", RECEIVED_AT)
         .replace("@TAKEN_AT@", TAKEN_AT)
         .replace("@NAME_UNJUDGED@", NAME_UNJUDGED)
         .replace("@TIME@", atomos_programs::TIME.path)
+        .replace("@BACKUP@", atomos_programs::BACKUP.path)
         .replace("@TRUSTED@", TRUSTED)
         .replace("@JUMPED@", &JUMPED.to_string())
         .replace("@UNTRUSTED@", &UNTRUSTED.to_string())
@@ -1128,15 +1313,12 @@ pub fn program(text: &str) -> String {
         .replace("@REPLACED@", REPLACED)
         .replace("@SIGNED@", SIGNED)
         .replace("@MOMENT_MARKER@", MOMENT_MARKER)
-        .replace("@MARKER_DIRECTORY@", MARKER_DIRECTORY)
-        .replace("@MARKED_MOMENT@", MARKED_MOMENT)
         .replace("@MOMENT@", MOMENT)
         .replace("@NOTHING_TO_FETCH@", &NOTHING_TO_FETCH.to_string())
         .replace("@ORDERED@", ORDERED)
         .replace("@RESTORED@", RESTORED)
         .replace("@CONFIRMED@", CONFIRMED)
         .replace("@NAMESPACE@", NAMESPACE)
-        .replace("@READ_WHOLE@", READ_WHOLE)
         .replace("@PREFIX@", SNAPSHOT_PREFIX)
         .replace("@SNAPSHOTTED@", SNAPSHOTTED)
         .replace("@PULLED@", PULLED)

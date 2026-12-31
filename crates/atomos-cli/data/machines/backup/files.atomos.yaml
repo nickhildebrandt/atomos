@@ -16,9 +16,15 @@ pools:
     capacity: 1GiB
     disks: 1
     encrypted: true
+    # Three datasets, so that a restore's check judging one alone is seen
+    # beside two others.
     datasets:
       - name: srv
         path: /srv
+      - name: notes
+        path: /var/lib/notes
+      - name: ledger
+        path: /var/lib/ledger
 
 vault:
   unlock: hypervisor

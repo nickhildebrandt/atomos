@@ -232,6 +232,10 @@ mod resolving;
 // its starts (Q-300, M10.43).
 #[path = "qemu/backed_up.rs"]
 mod backed_up;
+// The hub's half on a real hub: a volume it receives is no device, and its
+// thinning takes away what a pull refused (Q-454), by tests of its own.
+#[path = "qemu/backed_up_hub.rs"]
+mod backed_up_hub;
 // The backup destroys nothing by a clock it cannot trust: a jump inside a
 // boot, a clock ten years ahead, a start with no time source (M10.54).
 #[path = "qemu/thinned_by_trusted_time.rs"]

@@ -203,6 +203,45 @@ fn a_pulled_machine_admits_its_hub_s_key_alone_from_its_address_to_its_own_datas
     );
 }
 
+/// Verifies: Q-454 and decision 0362 -- the configuration's default backup
+/// and what the backup keeps agree by type, never by a figure said twice
+/// (coretech-r102 D-3; the coordinator, 2026-12-30 23:48): the settings and
+/// the pool's list the default lays, at the paths `keeping` names, read by
+/// the keeping's one reader as a dataset taken, every one the list names,
+/// and none it does not. The days each snapshot stays are
+/// `keeping::LOCAL_KEEP_DAYS` alone; the configuration holds no figure of
+/// its own to compare. Technique: partition (a dataset declared, the
+/// journal's, one not listed). Oracle: `atomos_backup_moment::keeping::of`,
+/// the reader Files says a dataset's versions by.
+#[test]
+fn the_keeping_reads_what_a_default_backup_lays_as_each_listed_dataset_taken() {
+    use std::path::Path;
+
+    use atomos_backup_moment::keeping::{self, Keeping};
+
+    let (_, files) = site(&files("passphrase", ""), "");
+    let image = imaged(&files);
+    let laid = tempfile::tempdir().expect("a directory");
+    let list = format!("{}/data", keeping::DATASETS);
+    for path in [keeping::SETTINGS, list.as_str()] {
+        let below = Path::new(path)
+            .strip_prefix(keeping::DIRECTORY)
+            .expect("below the backup's directory");
+        let at = laid.path().join(below);
+        std::fs::create_dir_all(at.parent().expect("a directory above")).expect("made");
+        std::fs::write(&at, text(&image, path)).expect("written");
+    }
+    for dataset in ["data/srv", "data/atomos-journal"] {
+        let kept = keeping::of(dataset, laid.path());
+        assert!(
+            matches!(kept, Ok(Keeping::Taken { .. })),
+            "{dataset}: {kept:?}"
+        );
+    }
+    let kept = keeping::of("data/elsewhere", laid.path());
+    assert!(matches!(kept, Ok(Keeping::Untaken)), "{kept:?}");
+}
+
 /// Verifies: REQ-SEC-17. Technique: partition. Oracle: specification.
 #[test]
 fn the_endpoint_is_an_ssh_server_of_keys_alone_run_as_its_account_whose_shell_sends() {
@@ -279,24 +318,24 @@ fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability()
             "LoadCredential=key:",
             // Where it writes the moment marker, and nowhere else.
             "RequiresMountsFor=/srv\n",
-            "ReadWritePaths=/srv/.atomos-backup\n",
+            "ReadWritePaths=-/srv/.atomos-backup\n",
         ],
         &["CAP_SYS_ADMIN", "CAP_DAC_OVERRIDE", "User=root"],
     );
-    // What makes the marker's directory its own first: as its account,
-    // past the permissions of the dataset's root alone, with no network and
-    // nothing of ZFS's.
+    // What makes the marker's directory first, once, immutable: as its
+    // account, past the permissions of the dataset's root, and marking it
+    // immutable, with no network and nothing of ZFS's.
     written_with(
         &text(
             &image,
             "/etc/systemd/system/atomos-backup-mark-data.service",
         ),
         &[
-            "ExecStart=/usr/lib/atomos/mark-a-pool data\n",
+            "ExecStart=/usr/lib/atomos/atomos-backup mark data\n",
             "User=atomos-snapshot\n",
             "PrivateNetwork=yes\n",
-            "CapabilityBoundingSet=CAP_DAC_OVERRIDE\n",
-            "AmbientCapabilities=CAP_DAC_OVERRIDE\n",
+            "CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_LINUX_IMMUTABLE\n",
+            "AmbientCapabilities=CAP_DAC_OVERRIDE CAP_LINUX_IMMUTABLE\n",
             "RequiresMountsFor=/srv\n",
             "ReadWritePaths=/srv\n",
         ],
@@ -358,7 +397,7 @@ fn a_pool_is_checked_by_units_nothing_starts_but_a_person_and_its_check_reaches_
             "/etc/systemd/system/atomos-restore-check-data.service",
         ),
         &[
-            "ExecStart=/usr/lib/atomos/check-a-restore data asked\n",
+            "ExecStart=/usr/lib/atomos/atomos-backup check data asked\n",
             "User=root\n",
             "CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_READ_SEARCH\n",
             "PrivateNetwork=yes\n",
@@ -427,7 +466,7 @@ fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_
             "/etc/systemd/system/atomos-restore-order-check-data.service",
         ),
         &[
-            "ExecStart=/usr/lib/atomos/check-a-restore data ordered\n",
+            "ExecStart=/usr/lib/atomos/atomos-backup check data ordered\n",
             "User=root\n",
             "RemainAfterExit=yes\n",
             "RuntimeDirectory=atomos-restore\n",
@@ -608,7 +647,6 @@ fn the_backup_s_programs_are_written_whole() {
             "pull-a-backup",
             "thin-the-backups",
             "fetch-a-restore",
-            "check-a-restore",
             "restore-a-pool",
             "release-a-restore",
             "delegate-the-backup",

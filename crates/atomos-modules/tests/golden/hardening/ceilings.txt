@@ -51,9 +51,11 @@ atomos-backup-endpoint.service 1.6
     IPAddressDeny
 atomos-backup-mark-projects.service 1.0
     CapabilityBoundingSet_CAP_DAC_FOWNER_IPC_OWNER
+    CapabilityBoundingSet_CAP_LINUX_IMMUTABLE
     AmbientCapabilities
 atomos-backup-mark-state.service 1.0
     CapabilityBoundingSet_CAP_DAC_FOWNER_IPC_OWNER
+    CapabilityBoundingSet_CAP_LINUX_IMMUTABLE
     AmbientCapabilities
 atomos-backup-pull-files.service 1.6
     PrivateNetwork

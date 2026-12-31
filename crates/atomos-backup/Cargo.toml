@@ -1,0 +1,56 @@
+[package]
+name = "atomos-backup"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The backup's programs in Rust (Q-454), over ZFS's own libraries (`atomos-zfs`) and never `zfs`: the check of what a restore fetched back from the hub -- each dataset judged alone, sealed, a filesystem, a snapshot this machine took and of the moment its marker names, and every block that holds data read with the pool's key, which checks each block's MAC, holes never read (SEEK_DATA, SEEK_HOLE), how far each read is said as it goes -- the directory of each dataset's moment marker, made once, immutable, beyond the reach of the account whose dataset holds it, and the marker written through it, never through a link"
+
+[package.metadata.atomos]
+domain = "machine"
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A moment of the backup's, the prefix of every snapshot's name, and the
+# backup's names both sides read: its datasets' list, its settings, its
+# user properties, the moment marker and the words its claims find -- never
+# the configuration, which a program on the machine does not link.
+atomos-backup-moment = { workspace = true }
+atomos-error = { workspace = true }
+atomos-journal = { workspace = true }
+# The pool's key, read from the credential the keyring hands the check into
+# memory that is wiped as it goes (decision 0031), and handed to ZFS from
+# there.
+atomos-secret = { workspace = true }
+# The snapshot mounted, its files opened beside their directories and never
+# through a link, read where they hold data alone (SEEK_DATA, SEEK_HOLE),
+# and the marker's directory made immutable.
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
+# The signature a snapshot of a pool made anew is known by: OpenSSH's
+# SSHSIG, read and checked by the vault's one reader of it, until
+# 02-backupport signs by decision 0353's composite.
+atomos-vault = { workspace = true }
+# What the program says to `--version`, as every atomos program says it
+# (decision 0068).
+atomos-version = { workspace = true }
+# ZFS through its own libraries, the one crate that links them (decision
+# 0054, §3).
+atomos-zfs = { workspace = true }
+atomos-zfs-model = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+atomos-testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
