@@ -1,0 +1,70 @@
+[package]
+name = "atomos-preferences"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A person's preferences kept by the program itself, no service (decision 0398): the person's file read without the lock, written whole under the lock on the program's directory, watched by the event loop's one watch, what cannot be read set aside or kept and said, a picture kept as an object named by its SHA-256"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+# A full file system under the person's file, in a tmpfs of the test's own
+# mounted in a namespace its `main` enters before any thread is started,
+# which a libtest harness could not.
+[[test]]
+harness = false
+name = "full_disk"
+
+[dependencies]
+# A picture chosen is kept as an object named by its SHA-256, the one digest
+# of atomos's own code (§4).
+atomos-cryptography = { workspace = true }
+# The person's configuration directory, read by the one reader of the XDG
+# Base Directory Specification.
+atomos-directories = { workspace = true }
+# A write's failure said in the journal with every cause under it (§5d
+# rule 39).
+atomos-error = { workspace = true }
+# The watch on the person's file, a source of the program's event loop (the
+# one watch, 00-filewatch).
+atomos-event-loop = { workspace = true }
+# What is left out of use, set aside or not written, said in the journal by
+# its message.
+atomos-journal = { workspace = true }
+# The definitions, the values, both files' forms and the resolution.
+atomos-preferences-model = { workspace = true }
+# The file written whole (§5d rule 52), the lock on its directory (§5d
+# rule 42), and a file opened through no link.
+atomos-syscall-process = { workspace = true }
+# A file set aside is named by the moment it was.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A message's English summary in the fixture's declarations.
+atomos-gettext = { workspace = true }
+# A user and a mount namespace of the test's own, in which a small tmpfs is
+# filled (the full disk's case).
+atomos-syscall = { workspace = true }
+# A crash before each step of a write's replacement (§5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
+# The runner of the full disk's test, whose `main` enters its namespaces
+# first.
+atomos-test-harness = { workspace = true }
+# The configuration every property test runs by, and the bound of a wait
+# (§5d rules 35 and 51).
+atomos-testkit = { workspace = true }
+# Random changes by two writers, each a property's case (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

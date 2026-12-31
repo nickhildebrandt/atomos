@@ -344,6 +344,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-program-manifest | yes | yes | yes | no -- it reads nothing: a description is Rust the build holds, compiled into lines systemd's own reader and the verifier read |
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
+| atomos-preferences-model | yes | no -- a library of pure functions without a file or a process, every module held by its unit tests and its root's doc test | yes | yes |
+| atomos-preferences | yes | yes | yes | no -- it reads what `atomos-preferences-model` reads, whose readers `read_preferences_file` and `read_image_settings_file` fuzz; its own part is the file on the disk, held by fault injection |
 | atomos-kms | yes | yes | yes | yes |
 | atomos-protobuf | yes | no -- a leaf of functions with no input or output: its unit tests read and write every wire type, error and bound within the crate, and the KMS plugin and the OTLP agent test it through their messages | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |

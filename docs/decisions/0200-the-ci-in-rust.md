@@ -95,7 +95,9 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-intake` | the intake rule of the one upstream watch (roadmap M24.9), one pure function, by which the watch, the snapshot and the toolchain's pin judge an upstream's release; and the one reader of Google's listing of Chromium's releases (roadmap M4.257, amendment of 2026-12-28) | `atomos-json`, `jiff`, `serde`, `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
-| `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table | `atomos-namespace` |
+| `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; each program's settings declared beside it (amendment of 2026-12-30) | `atomos-namespace`, `atomos-preferences-model`; `thiserror` |
+| `atomos-preferences-model` | every setting of an atomos program declared once with its deciding level, a person's values, both settings files' forms and the one resolution of a value and its source, with no input or output (amendment of 2026-12-30; roadmap M22.617) | `atomos-cbor`, `atomos-gettext`; `hex`, `thiserror` |
+| `atomos-cbor` | CBOR read and written once ([decision 0322](0322-cbor-read-and-written-once.md)), which both settings files are written in (amendment of 2026-12-30) | `thiserror` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; and whether a text holds a private key, the one judgement of it (roadmap M0.604) | `memchr`, `regex` |
 | `atomos-statistics` | the statistics every measurement atomos judges is said in, by which the judge of times, the bench and the hardware's records judge | `thiserror` |
 | `atomos-synthetic` | the synthetic heavy user project (decision 0279 section 4), a pure function of its scale, which the bench plans | `atomos-checksum` |
@@ -203,6 +205,16 @@ amended 2026-12-27), takes its place in the rows of `atomos-ci`,
 leaf more, depending on nothing of this project but `thiserror`. Like
 `atomos-dns`, crates of the product depend on it, so the driver builds
 whenever `atomos-hexadecimal` itself does.
+
+*Amended 2026-12-30 (M22.617, block prefsdefinitions):* the table of
+programs declares each program's settings beside it, typed by
+`atomos-preferences-model` (D-20261228-0305-9: every option declared once,
+beside its program), so the driver links two leaves more:
+`atomos-preferences-model`, the settings' definitions, values, files and
+resolution, pure, with no input or output, and `atomos-cbor`, the one CBOR
+codec it writes both files in, a leaf on `thiserror`. Neither depends on
+anything of the product's programs; the file on the disk, its lock and its
+watch are `atomos-preferences'`, which the driver does not link.
 
 **The driver links nothing of the product**, so that a change of the
 product leaves it compiled: after any edit of the engine, stage 1 starts

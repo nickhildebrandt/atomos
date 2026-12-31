@@ -69,6 +69,7 @@ pub mod operations;
 pub mod polkit_agent;
 pub mod pools;
 pub mod portal;
+pub mod preferences;
 pub mod printd;
 pub mod realtime;
 pub mod reflect;
@@ -326,6 +327,10 @@ pub static PROGRAMS: &[Program] = &[
         name: "atomos-portal",
         messages: portal::MESSAGES,
         said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-preferences",
+        messages: preferences::MESSAGES,
     },
     Program {
         name: "atomos-printd",
