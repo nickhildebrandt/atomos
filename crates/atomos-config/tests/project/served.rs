@@ -59,7 +59,7 @@ const PLAIN: &str = "networks:\n  - network: lan\n    role: consumer\n";
 /// [`GW`] where `served` leaves out `lan`'s time: its vault holds the
 /// clock's certificate (NTS, Q-263), and a router that serves no time keeps
 /// no vault for nothing.
-fn router_text(served: &str) -> String {
+fn gateway_text(served: &str) -> String {
     if served.contains("ntp") {
         GW.replace("vault:\n  unlock: passphrase\n", "")
     } else {
@@ -72,7 +72,7 @@ fn router_text(served: &str) -> String {
 fn lan_served_machines(served: &str, files: &str) -> Result<Vec<Config>, Error> {
     atomos_config::recommended::by_name(
         &lan_served_project(served, &["gw", "files"]),
-        &[("gw", &router_text(served)), ("files", files)],
+        &[("gw", &gateway_text(served)), ("files", files)],
     )
 }
 
@@ -234,7 +234,7 @@ fn a_port_atomos_leaves_closed_is_the_person_s_where_their_service_answers() {
         format!(
             "{}services:\n  - name: own\n    command: [/usr/sbin/own]\n    speaks: \
              [{spoken}]\n    reachable_from: [lan]\n",
-            router_text(without)
+            gateway_text(without)
         )
     };
     for (run, without, spoken, claimed_there, not_there) in [
@@ -344,7 +344,7 @@ fn an_allowance_for_a_network_whose_dns_is_left_out_is_refused_saying_so() {
         );
     let refused = super::refused(atomos_config::recommended::by_name(
         &source,
-        &[("gw", &router_text("ntp")), ("files", PLAIN)],
+        &[("gw", &gateway_text("ntp")), ("files", PLAIN)],
     ));
     assert_eq!(refused.field, "allowances.networks");
     assert!(
@@ -409,7 +409,7 @@ fn what_is_left_out_is_neither_opened_nor_told() {
 /// and says why: `without` leaves the DNS out.
 #[test]
 fn a_router_that_serves_no_names_asks_what_its_networks_hand_it() {
-    let router = router_text("ntp").replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
+    let router = gateway_text("ntp").replace("dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n", "");
     let machines = atomos_config::recommended::by_name(
         &lan_served_project(&format!("{RUN}    without: [dns, ntp]\n"), &["gw", "files"]),
         &[("gw", &router), ("files", PLAIN)],
