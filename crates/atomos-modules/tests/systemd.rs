@@ -337,6 +337,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
                 files: Some(65_536),
                 unswapped: true,
                 io_counted: false,
+                locked: Some("16777216".to_owned()),
             },
             credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
             ..plain()
@@ -375,6 +376,28 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
         assert!(!once.contains_key("RuntimeMaxSec"), "{kind:?}");
     }
     assert_eq!(rendered["LimitNOFILE"], "65536");
+    // A bound of locked memory, and no filter beside it: the calls that
+    // lock are @system-service's own in systemd 257 (`systemd-analyze
+    // syscall-filter @system-service` lists @memlock; decision 0400).
+    assert_eq!(rendered["LimitMEMLOCK"], "16777216");
+    assert!(
+        !unit_of(&service).contains("@memlock"),
+        "{}",
+        unit_of(&service)
+    );
+    let unlocked = unit_of(&Service {
+        program: Service::declared(ProgramManifest {
+            limits: Limits {
+                locked: None,
+                ..service.program.limits.clone()
+            },
+            ..(*service.program).clone()
+        })
+        .program,
+        ..service.clone()
+    });
+    assert!(!unlocked.contains("LimitMEMLOCK="), "{unlocked}");
+    assert!(!unlocked.contains("@memlock"), "{unlocked}");
     assert_eq!(rendered["MemorySwapMax"], "0");
     assert_eq!(rendered["MemoryZSwapMax"], "0");
     // What it is ordered after, and -- given a secret of the vault -- the
@@ -1447,6 +1470,7 @@ fn every_shape() -> Vec<Service> {
                     files: Some(65_536),
                     unswapped: true,
                     io_counted: false,
+                    locked: None,
                 },
                 capabilities: vec![
                     Capability::BindPrivilegedPort,
@@ -1498,7 +1522,18 @@ fn every_shape() -> Vec<Service> {
             ..program("given").reaching(Network::Internet)
         }),
     ];
-    for (n, kind) in [
+    shapes.extend(kind_shapes());
+    shapes.extend(restart_shapes());
+    shapes.extend(excepted_shapes());
+    shapes.extend(root_shapes());
+    shapes.extend(conditioned_shapes());
+    shapes.extend(the_vault_s_gate());
+    shapes
+}
+
+/// A unit of each kind systemd waits for no word of.
+fn kind_shapes() -> Vec<Service> {
+    [
         Kind::Simple,
         Kind::Exec,
         Kind::Batch,
@@ -1508,18 +1543,14 @@ fn every_shape() -> Vec<Service> {
     ]
     .into_iter()
     .enumerate()
-    {
-        shapes.push(Service::declared(ProgramManifest {
+    .map(|(n, kind)| {
+        Service::declared(ProgramManifest {
             kind,
-            ..program(&format!("kind{n}"))
-        }));
-    }
-    shapes.extend(restart_shapes());
-    shapes.extend(excepted_shapes());
-    shapes.extend(root_shapes());
-    shapes.extend(conditioned_shapes());
-    shapes.extend(the_vault_s_gate());
-    shapes
+            ..ProgramManifest::new(format!("kind{n}"), "One shape")
+                .running(&["/usr/bin/true", "-x"])
+        })
+    })
+    .collect()
 }
 
 /// The vault's gate, which a shape given a secret of the keyring requires

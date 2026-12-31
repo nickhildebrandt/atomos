@@ -161,8 +161,12 @@ pub enum Kind<'a> {
     /// with the other processes that map it (`MAP_SHARED`), readable, and
     /// writable where `writable` says so: the memory a PipeWire daemon and
     /// its clients exchange buffers and the graph's activation through
-    /// (roadmap M22.81). Never handed out as a slice: another process may
-    /// write it at any moment, so it is reached only through the areas
+    /// (roadmap M22.81); and, read-only, the page cache's own pages of a
+    /// file, which every reader of it finds: atomos-resident locks them
+    /// ([`Mapping::lock`]) and reaches none of their bytes, so that the way
+    /// to sleep and back reads none of its files from the disk (decision
+    /// 0400). Never handed out as a slice: another process may write it at
+    /// any moment, so it is reached only through the areas
     /// [`Mapping::split`] makes of it, each in one access size.
     Shared {
         /// The file, borrowed for the call.
@@ -241,6 +245,11 @@ impl Unchanging<'_> {
         self.length
     }
 }
+
+/// The smallest page Linux has, on any machine: a mapping spans at most
+/// one page for each of these, whatever the machine's page is -- the room
+/// [`Mapping::resident`] is given to answer in.
+pub const SMALLEST_PAGE: usize = 4096;
 
 /// Where atomos-init records the device by which `/` says the files of the
 /// verified layer (decision 0061, amended 2026-12-27): [`layer_record`]'s
@@ -933,6 +942,95 @@ mod tests {
                 .then(|| fields.next().map(str::to_owned))
                 .flatten()
         })
+    }
+
+    /// Verifies: SC-19, SC-3. Technique: boundary -- a buffer of a byte for
+    /// each of the smallest pages, and one byte short. Oracle: observation
+    /// (`/proc/self/maps`, `mincore(2)`) -- a file mapped shared and
+    /// read-only is locked whole, every page of it then in memory, asked
+    /// into a buffer checked to hold the answer, and unmapped once, by its
+    /// value's end; its bytes are reached by nothing.
+    #[test]
+    fn a_file_mapped_shared_is_locked_asked_and_unmapped_with_its_value() {
+        let (directory, file) = file(3 * 4096 + 1);
+        let mapping = map(
+            3 * 4096 + 1,
+            Kind::Shared {
+                file: file.as_fd(),
+                offset: 0,
+                writable: false,
+            },
+        )
+        .expect("mapped");
+        drop(file);
+        assert_eq!(mapping.mapped(), 3 * 4096 + 1);
+        mapping.lock().expect("locked");
+        // Locked, every page is in memory; a buffer of a byte for each of
+        // the smallest pages holds what the kernel says, and more is taken.
+        let mut pages = vec![0; 5];
+        mapping.resident(&mut pages).expect("asked");
+        let pages_of_the_machine =
+            (3 * 4096 + 1_usize).div_ceil(crate::memory::page_size().expect("the page's size"));
+        assert!(
+            pages[..pages_of_the_machine]
+                .iter()
+                .all(|page| page & 1 == 1),
+            "{pages:?}"
+        );
+        // One byte short is refused before the kernel is asked.
+        assert_eq!(mapping.resident(&mut [0; 3]), Err(Errno::INVAL));
+        let path = directory.path().join("mapped");
+        let path = path.to_str().expect("a path of UTF-8");
+        let mapped = || maps().iter().any(|line| line.ends_with(path));
+        assert!(mapped(), "not mapped:\n{}", maps().join("\n"));
+        drop(mapping);
+        assert!(!mapped(), "still mapped:\n{}", maps().join("\n"));
+    }
+
+    /// Verifies: SC-19, SC-3. Technique: partition -- the pages of a file
+    /// nothing brought in, and the one page of them a write touched.
+    /// Oracle: observation by effect (`mincore(2)` on a file mapped shared
+    /// sees the file's own pages in memory, whoever brought them in) -- a
+    /// file sized with nothing written has no page in memory, and a byte
+    /// written into its second page brings that page in, and no other;
+    /// asking brings none in.
+    #[test]
+    fn resident_counts_the_one_page_a_write_touched() {
+        use std::os::unix::fs::FileExt as _;
+        let page = crate::memory::page_size().expect("the page's size");
+        // On shared memory's file system, whose pages are the page cache's
+        // whatever file systems the machine has: a write there lays its
+        // page in memory, which a file system of its own cache -- OpenZFS's
+        // -- may not.
+        let directory = tempfile::tempdir_in("/dev/shm").expect("a directory of the test's own");
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .open(directory.path().join("touched"))
+            .expect("made");
+        file.set_len(u64::try_from(3 * page).expect("a size"))
+            .expect("sized");
+        let mapping = map(
+            3 * page,
+            Kind::Shared {
+                file: file.as_fd(),
+                offset: 0,
+                writable: false,
+            },
+        )
+        .expect("mapped");
+        let mut pages = vec![0; (3 * page).div_ceil(super::SMALLEST_PAGE)];
+        let in_memory = |pages: &mut Vec<u8>| {
+            mapping.resident(pages).expect("asked");
+            pages[..3].iter().map(|page| page & 1).collect::<Vec<_>>()
+        };
+        assert_eq!(in_memory(&mut pages), [0, 0, 0]);
+        file.write_all_at(&[7], u64::try_from(page + 1).expect("an offset"))
+            .expect("touched");
+        assert_eq!(in_memory(&mut pages), [0, 1, 0]);
+        // Asked again, the answer is the same: asking brought nothing in.
+        assert_eq!(in_memory(&mut pages), [0, 1, 0]);
     }
 
     /// Verifies: SC-19. Technique: partition -- a reservation, and a

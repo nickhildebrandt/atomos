@@ -57,14 +57,16 @@
 //! and the memory each unit holds -- which the bench's image scenarios
 //! compare ([`measured`]). And, run by the desktop session's QEMU test as
 //! root, it traces a rest of the desktop's through the kernel, its wakeups
-//! and its frames, as `trace-rest` ([`rest_trace`]). A breaker that sets a
-//! zone in a network's view of the resolver, gives it a name's address, and
-//! takes it away again, runs it as `view-local-zone`, `view-local-data` and
-//! `view-local-zone-remove`, and the claim that nothing leaves in the clear
-//! has the resolver forget the servers it found out of reach and list its
-//! authority zones as `flush-infra` and `list-auth-zones` -- each over
-//! Unbound's control socket by atomos's own client ([`resolver`], decision
-//! 0313).
+//! and its frames, as `trace-rest` ([`rest_trace`]); and, for a test of the
+//! way to sleep, it says which of the system's files are in memory and which
+//! grew since a snapshot, as `resident-pages` ([`resident_pages`]). A breaker
+//! that sets a zone in a network's view of the resolver, gives it a name's
+//! address, and takes it away again, runs it as `view-local-zone`,
+//! `view-local-data` and `view-local-zone-remove`, and the claim that nothing
+//! leaves in the clear has the resolver forget the servers it found out of
+//! reach and list its authority zones as `flush-infra` and `list-auth-zones`
+//! -- each over Unbound's control socket by atomos's own client
+//! ([`resolver`], decision 0313).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -129,6 +131,7 @@ mod radios;
 mod read_cost;
 mod refusals;
 mod reloaded;
+mod resident_pages;
 mod resolver;
 mod rest_trace;
 mod restricted;

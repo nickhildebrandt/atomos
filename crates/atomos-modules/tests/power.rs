@@ -218,15 +218,18 @@ fn a_desktop_s_session_starts_after_the_power_service() {
 
 /// Requirement: what every image carries of atomos's own programs
 /// (`atomos_programs::every_image`) is what the modules run on a machine of
-/// no declaration, but the init the engine lays into every initramfs.
+/// no declaration, but the init the engine lays into every initramfs and
+/// but the service that holds the way to sleep, which such a machine -- an
+/// installation that may sleep -- runs beside them.
 /// Technique: equivalence of the program table's base and the registry's
 /// programs for the bare configuration. Oracle: the modules' own
 /// declarations of the programs they run (`Module::runs`).
 #[test]
 fn the_programs_every_image_carries_are_what_the_modules_run_on_every_machine() {
     let registry = atomos_modules::registry().expect("it registers");
+    let undeclared = common::alone("");
     let mut run: Vec<&str> = registry
-        .runs(&common::alone(""))
+        .runs(&undeclared)
         .iter()
         .map(|runs| runs.program.name)
         .collect();
@@ -236,6 +239,11 @@ fn the_programs_every_image_carries_are_what_the_modules_run_on_every_machine() 
         .filter(|program| **program != &atomos_programs::INIT)
         .map(|program| program.name)
         .collect();
+    // And the service that holds the way to sleep, which a machine of
+    // hardware that may sleep runs beside them, as the bare configuration
+    // is one (decision 0400).
+    assert!(undeclared.holds_the_way_to_sleep());
+    base.push(atomos_programs::RESIDENT.name);
     base.sort_unstable();
     assert_eq!(run, base);
 }

@@ -19,9 +19,9 @@ use crate::{
     alone, answer, asked, attacks, breaking, claim, confinement, credentials, devices, dhcp, dns,
     draft_writes, early, endurance, evidence, fill, fixtures, full, horizon, ingress, io_uring,
     journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
-    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resolver,
-    rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd, taken, threads,
-    tls, tracked, transcript, units, unsynchronised, usurped, way, woken, written,
+    page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resident_pages,
+    resolver, rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd,
+    taken, threads, tls, tracked, transcript, units, unsynchronised, usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -646,6 +646,9 @@ fn asked_of_the_machine(
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         ["read-cost"] => read_cost::read_cost(&read_cost::Asked::of(invocation)?),
+        // Which of the system's files are in memory, and which grew since a
+        // snapshot: what the way to sleep read (decision 0400).
+        ["resident-pages"] => resident_pages::resident_pages(&one::<PathBuf>(invocation, 0)?),
         // The kernel's clock marked unsynchronised where it stands, never
         // stepped: what `updates:clock_wait_unprivileged` makes the
         // updater's raise wait by.

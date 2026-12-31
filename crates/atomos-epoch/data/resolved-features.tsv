@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b7a1a497ae3f5c66
+inputs	cd378e7486ddcfce
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -290,6 +290,8 @@ workspace	atomos-renderer 0.1.0	-
 workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
 workspace	atomos-resample 0.1.0	-
+workspace	atomos-resident 0.1.0	-
+workspace	atomos-resident-interface 0.1.0	-
 workspace	atomos-revision 0.1.0	-
 workspace	atomos-revocation 0.1.0	-
 workspace	atomos-roadmap 0.1.0	-
@@ -1004,6 +1006,8 @@ workspace-tests	atomos-renderer 0.1.0	-
 workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
 workspace-tests	atomos-resample 0.1.0	-
+workspace-tests	atomos-resident 0.1.0	-
+workspace-tests	atomos-resident-interface 0.1.0	-
 workspace-tests	atomos-revision 0.1.0	-
 workspace-tests	atomos-revocation 0.1.0	-
 workspace-tests	atomos-roadmap 0.1.0	-
@@ -1644,6 +1648,8 @@ release	atomos-register 0.1.0	-
 release	atomos-removal 0.1.0	-
 release	atomos-replication 0.1.0	-
 release	atomos-resample 0.1.0	-
+release	atomos-resident 0.1.0	-
+release	atomos-resident-interface 0.1.0	-
 release	atomos-revision 0.1.0	-
 release	atomos-revocation 0.1.0	-
 release	atomos-roadmap 0.1.0	-
@@ -2128,6 +2134,7 @@ atomos-cli	atomos-reflect 0.1.0	-
 atomos-cli	atomos-register 0.1.0	-
 atomos-cli	atomos-removal 0.1.0	-
 atomos-cli	atomos-replication 0.1.0	-
+atomos-cli	atomos-resident-interface 0.1.0	-
 atomos-cli	atomos-revision 0.1.0	-
 atomos-cli	atomos-revocation 0.1.0	-
 atomos-cli	atomos-ruleset 0.1.0	-
@@ -2422,6 +2429,7 @@ atomos-manual-build	atomos-register 0.1.0	-
 atomos-manual-build	atomos-removal 0.1.0	-
 atomos-manual-build	atomos-replication 0.1.0	-
 atomos-manual-build	atomos-resample 0.1.0	-
+atomos-manual-build	atomos-resident-interface 0.1.0	-
 atomos-manual-build	atomos-revision 0.1.0	-
 atomos-manual-build	atomos-revocation 0.1.0	-
 atomos-manual-build	atomos-roadmap 0.1.0	-
