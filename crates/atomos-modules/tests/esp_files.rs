@@ -32,9 +32,14 @@ fn each_file_the_record_keeps_is_labelled_with_the_path_its_owner_gives_it() {
         // The writer's spelling: the pools' model reads it in another case,
         // which FAT finds alike.
         (File::Members, atomos_image::disk::MEMBERS_FILE.to_owned()),
+        // The pools' model names its record within atomos's own directory.
         (
             File::Pools,
-            on_the_esp(atomos_pools_model::record::FILE).to_owned(),
+            format!(
+                "{}/{}",
+                atomos_image_names::ESP_DIRECTORY,
+                atomos_pools_model::record::FILE
+            ),
         ),
         (
             File::Settings,
