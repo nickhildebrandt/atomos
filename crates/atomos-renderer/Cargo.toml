@@ -31,7 +31,7 @@ atomos-display-scale = { workspace = true }
 # and the configuration every property test runs by (§5d rule 51).
 atomos-testkit = { workspace = true }
 # A golden picture's pixels written as hexadecimal (decision 0053).
-hex = { workspace = true }
+atomos-hexadecimal = { workspace = true }
 # Scenes drawn whole and by damage over their previous frame, over
 # generated scenes (§7).
 proptest = { workspace = true }
