@@ -128,34 +128,37 @@ pub enum Unadmitted {
         /// What they share.
         shared: usize,
     },
-    /// The bus had no descriptor left for its process's own (`EMFILE`,
-    /// `ENFILE`), which it judges the connection by: refused alone, never
-    /// the bus.
-    #[error("the bus has no descriptor left for the process of its user {user}")]
-    ProcessDescriptor {
+    /// Who is at its other end could not be read from its socket, or the
+    /// bus had no descriptor left for its process's own, which it judges
+    /// the connection by ([`atomos_peer::Credentials`]): refused alone,
+    /// never the bus.
+    #[error(transparent)]
+    Untold(atomos_peer::Untold),
+    /// The kernel would not let the bus watch its socket (`epoll_ctl(2)`:
+    /// `ENOSPC`, as many watches as the bus's user may make, or `ENOMEM`):
+    /// refused alone, never the bus.
+    #[error("the bus could not watch the connection of its user {user}")]
+    Unwatched {
         /// The user.
         user: u32,
         /// What the kernel answered.
         #[source]
         errno: atomos_syscall_process::Errno,
     },
-    /// Who is at its other end could not be read from its socket
-    /// (`SO_PEERCRED`), or its groups (`SO_PEERGROUPS`).
-    #[error("who is at its other end could not be read")]
-    Credentials(#[source] atomos_syscall_process::Errno),
 }
 
 impl Unadmitted {
     /// The user whose connection was refused; none where who is at its
-    /// other end could not be read ([`Self::Credentials`]).
+    /// other end could not be read ([`atomos_peer::Untold::Kernel`]).
     #[must_use]
     pub const fn user(&self) -> Option<u32> {
         match *self {
             Self::Connections { user, .. }
             | Self::Share { user, .. }
             | Self::Descriptors { user, .. }
-            | Self::ProcessDescriptor { user, .. } => Some(user),
-            Self::Credentials(_) => None,
+            | Self::Unwatched { user, .. }
+            | Self::Untold(atomos_peer::Untold::Unheld { uid: user, .. }) => Some(user),
+            Self::Untold(atomos_peer::Untold::Kernel(_)) => None,
         }
     }
 
@@ -167,8 +170,9 @@ impl Unadmitted {
             Self::Connections { .. } => "as many connections as one user may",
             Self::Share { .. } => "its user's share of the bus's descriptors",
             Self::Descriptors { .. } => "the descriptors its users share",
-            Self::ProcessDescriptor { .. } => "the descriptors the bus has left",
-            Self::Credentials(_) => "who is at its other end, unread",
+            Self::Untold(atomos_peer::Untold::Unheld { .. }) => "the descriptors the bus has left",
+            Self::Untold(atomos_peer::Untold::Kernel(_)) => "who is at its other end, unread",
+            Self::Unwatched { .. } => "the watches the kernel lets the bus make",
         }
     }
 }
