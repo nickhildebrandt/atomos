@@ -110,7 +110,7 @@ fn limited(families: &mut Vec<Family>, limits: &Limits) {
     families.push(gauge(
         metric_name!("Brake", "Limit"),
         "The most of a class's acts one actor, or the project, makes in the window before the \
-         next is blocked.",
+         next is past it: blocked, or exceeded where its actor holds `full`.",
         classes_and_windows().flat_map(|(class, window)| {
             Scope::ALL.into_iter().map(move |scope| {
                 (
