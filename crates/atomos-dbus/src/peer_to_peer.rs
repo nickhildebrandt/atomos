@@ -45,17 +45,18 @@ impl PeerConnection {
     ///
     /// # Errors
     ///
-    /// [`Error::Socket`] where the kernel cannot say who connected or the
-    /// socket cannot be made not to block, [`Error::Authentication`] where
-    /// the client broke the conversation or failed too often,
+    /// [`Error::Unnamed`] where the kernel cannot say who connected,
+    /// [`Error::Socket`] where the socket cannot be made not to block,
+    /// [`Error::Authentication`] where the client broke the conversation
+    /// or failed too often,
     /// [`Error::TimedOut`] where it did not finish in time, and
     /// [`Error::Closed`] where it hung up.
     pub fn accept(socket: OwnedFd, guid: Guid, within: Duration) -> Result<Self, Error> {
         let deadline = Deadline::after(within);
-        let peer = atomos_syscall::net::sockopt::socket_peercred(&socket).map_err(Error::Socket)?;
+        let peer = atomos_peer::User::of(&socket).map_err(Error::Unnamed)?;
         atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK).map_err(Error::Socket)?;
         let mut wire = Wire::of(socket);
-        let mut server = Server::new(guid, peer.uid.as_raw(), true);
+        let mut server = Server::new(guid, peer.uid(), true);
         loop {
             let received = server
                 .receive(&wire.take_incoming())
@@ -113,6 +114,12 @@ impl PeerConnection {
         wire.write(GREETING, &[], deadline)?;
         wire.authenticate(deadline)?;
         Ok(Self { wire })
+    }
+
+    /// Its wire: what the dispatcher drives (`crate::dispatch`).
+    #[cfg(feature = "event-loop")]
+    pub(crate) const fn wire(&mut self) -> &mut Wire {
+        &mut self.wire
     }
 
     /// Whether descriptors may be passed: both ends agreed.
@@ -389,7 +396,7 @@ pub(crate) mod tests {
         let mut client =
             PeerConnection::open(&format!("unix:path={}", path.display()), WITHIN).expect("opened");
         let call = Message::method_call("/", "Ping")
-            .and_then(|call| call.with_interface(crate::specified::PEER))
+            .and_then(|call| call.with_interface(PEER))
             .expect("a call");
         assert_eq!(
             client.call(&call, WITHIN).expect("answered").kind(),

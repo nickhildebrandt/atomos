@@ -22,6 +22,7 @@ use atomos_search_feed::Error;
 use atomos_search_feed_interface::client::requested;
 use atomos_search_feed_interface::refusal::Refusal;
 use atomos_search_feed_interface::{DESCRIPTION, GRANT, INTERFACE, LIMIT, PATIENCE};
+use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection;
 use atomos_varlink::message::Call;
@@ -37,7 +38,7 @@ fn called(
     descriptors: Vec<std::os::fd::OwnedFd>,
     upgrade: bool,
 ) -> (Option<String>, Value) {
-    let mut client = Client::connect(path, LIMIT).expect("connected");
+    let mut client = Client::connect(path, LIMIT, Timeout::Answer.duration()).expect("connected");
     let parameters = match parameters {
         Value::Object(parameters) => parameters,
         _ => Map::new(),
@@ -52,7 +53,7 @@ fn called(
 fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
     let place = tempfile::tempdir().expect("a place");
     let (path, served) = service(place.path(), Ok(Vec::new()));
-    let mut client = Client::connect(&path, LIMIT).expect("connected");
+    let mut client = Client::connect(&path, LIMIT, Timeout::Answer.duration()).expect("connected");
     let mut asked = |method: &str, parameters: Value| {
         let Value::Object(parameters) = parameters else {
             panic!("an object");

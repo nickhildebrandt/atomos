@@ -37,8 +37,11 @@
 //! descriptor's index past those sent), and the message is the sender's
 //! fault, not the connection's.
 //!
-//! A message of a kind the spec does not name is refused, not passed over:
-//! nothing atomos speaks to sends one.
+//! A message of a kind the spec does not name is refused by
+//! [`Message::read`], which the broker reads by; a client reads its stream
+//! by [`Message::read_any`], which passes such a message over, its header
+//! held to the protocol, as the specification has a reader ignore it -- but
+//! the kind 0, which is no kind, and is refused by both.
 
 use std::cell::OnceCell;
 use std::num::NonZeroU32;
@@ -296,6 +299,23 @@ enum Body {
         unix_fds: u32,
         decoded: OnceCell<Result<Vec<Value>, marshalling::Error>>,
         checked: OnceCell<Result<Vec<Located>, marshalling::Error>>,
+    },
+}
+
+/// What a client reads off its stream: a message, or one of a kind no
+/// version of the specification names, which it passes over
+/// ([`Message::read_any`]).
+#[derive(Debug)]
+pub enum Read {
+    /// A message of a kind the specification names, held apart from the
+    /// enum, which it would make ten times the size of the other.
+    Message(Box<Message>),
+    /// One of a kind it does not name, to be passed over.
+    Unknown {
+        /// Its kind's code: never 0, and none of [`Kind`]'s.
+        code: u8,
+        /// The descriptors its header declares, to be closed.
+        unix_fds: u32,
     },
 }
 
@@ -866,6 +886,25 @@ impl Message {
     ///
     /// [`Error`] for the first rule it breaks.
     pub fn read(bytes: &[u8]) -> Result<Self, Error> {
+        match Self::read_any(bytes)? {
+            Read::Message(message) => Ok(*message),
+            Read::Unknown { code, .. } => Err(Error::UnknownKind { code }),
+        }
+    }
+
+    /// What `bytes` are, as a client reads its stream: a message, held to
+    /// the protocol as [`Message::read`] holds it, or one of a kind no
+    /// version of the specification names, which the specification has a
+    /// reader pass over ("Message Format": a message of an unknown type
+    /// "must be ignored") -- its header held to the protocol all the same,
+    /// so that the stream is read past it whole and its descriptors are
+    /// closed. The kind 0 is no kind: it is refused, as every reader
+    /// refuses it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Message::read`], [`Error::UnknownKind`] for the kind 0 alone.
+    pub fn read_any(bytes: &[u8]) -> Result<Read, Error> {
         let declared = Self::length(bytes)?.ok_or(Error::Truncated)?;
         if declared != bytes.len() {
             return Err(if declared > bytes.len() {
@@ -879,11 +918,18 @@ impl Message {
         }
         // The order was checked by the length.
         let endianness = Endianness::of(bytes[0]).unwrap_or(Endianness::NATIVE);
-        let kind = Kind::of(bytes[1]).ok_or(Error::UnknownKind { code: bytes[1] })?;
+        let code = bytes[1];
+        if code == 0 {
+            return Err(Error::UnknownKind { code });
+        }
+        let kind = Kind::of(code);
         if bytes[3] != VERSION {
             return Err(Error::Version { version: bytes[3] });
         }
-        let mut message = Self::empty(kind);
+        // A kind no version names is read as a method call's header, every
+        // field to its grammar, and not checked for the fields a kind
+        // needs: none is named for it.
+        let mut message = Self::empty(kind.unwrap_or(Kind::MethodCall));
         message.endianness = endianness;
         message.flags = Flags::from_bits_truncate(bytes[2]);
         // Past the four bytes read above and the body's length, which the
@@ -902,8 +948,14 @@ impl Message {
             .map_err(Error::Header)?;
         reader.align(8).map_err(Error::Header)?;
         let mut seen = [false; 10];
-        for (code, value) in &fields {
-            message.field(*code, value, &mut seen)?;
+        for (field, value) in &fields {
+            message.field(*field, value, &mut seen)?;
+        }
+        if kind.is_none() {
+            return Ok(Read::Unknown {
+                code,
+                unix_fds: message.unix_fds,
+            });
         }
         message.check()?;
         message.body = Body::Read {
@@ -913,7 +965,7 @@ impl Message {
             decoded: OnceCell::new(),
             checked: OnceCell::new(),
         };
-        Ok(message)
+        Ok(Read::Message(Box::new(message)))
     }
 
     /// The header field of `code` and `value` taken into the message.
@@ -1689,6 +1741,42 @@ mod tests {
         assert!(matches!(
             Message::length(&long_body),
             Err(Error::TooLong { length }) if length > 1 << 27
+        ));
+    }
+
+    /// Verifies: REQ-BUS-160. Technique: partition -- a kind named, one no
+    /// version names, the kind 0. Oracle: specification -- the D-Bus
+    /// Specification 0.43, "Message Format": a message of an unknown type
+    /// must be ignored; 0 is an invalid type.
+    #[test]
+    fn a_kind_no_version_names_is_read_to_be_passed_over_and_the_kind_0_is_refused() {
+        let mut fields = call_fields();
+        fields.push((9, Value::Uint32(2)));
+        let mut unknown = raw(5, 1, fields, &[]);
+        assert!(matches!(
+            Message::read_any(&unknown),
+            Ok(super::Read::Unknown {
+                code: 5,
+                unix_fds: 2
+            })
+        ));
+        // The broker's reader refuses it still.
+        assert_eq!(read(&unknown), Err(Error::UnknownKind { code: 5 }));
+        // Its header is held to the protocol all the same.
+        let mut twice = call_fields();
+        twice.push((3, "Get".into()));
+        assert!(matches!(
+            Message::read_any(&raw(5, 1, twice, &[])),
+            Err(Error::Field { .. })
+        ));
+        unknown[1] = 0;
+        assert!(matches!(
+            Message::read_any(&unknown),
+            Err(Error::UnknownKind { code: 0 })
+        ));
+        assert!(matches!(
+            Message::read_any(&raw(1, 1, call_fields(), &[])),
+            Ok(super::Read::Message(message)) if message.kind() == Kind::MethodCall
         ));
     }
 

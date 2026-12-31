@@ -15,6 +15,8 @@
 mod common;
 
 use std::cell::RefCell;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 use std::process::Stdio;
 use std::rc::Rc;
@@ -133,6 +135,31 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
         .expect("the test again");
     assert!(status.success());
     assert_eq!(stand_in.calls()[0], "GetSession 31");
+}
+
+#[test]
+fn a_system_bus_named_by_no_text_is_refused() {
+    if std::env::var_os(CHILD).is_some() {
+        let refused = Logind::connect(None).expect_err("no text");
+        assert!(matches!(refused, Error::Unnamed(_)), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the system bus is not named: DBUS_SYSTEM_BUS_ADDRESS holds no UTF-8 text: invalid \
+             utf-8 sequence of 1 bytes from index 22"
+        );
+        return;
+    }
+    let status = atomos_testkit::run::command(std::env::current_exe().expect("the test binary"))
+        .args(["--exact", "a_system_bus_named_by_no_text_is_refused"])
+        .env(CHILD, "1")
+        .env(
+            "DBUS_SYSTEM_BUS_ADDRESS",
+            OsStr::from_bytes(b"unix:path=/nonexistent\xff"),
+        )
+        .stdout(Stdio::null())
+        .status()
+        .expect("the test again");
+    assert!(status.success());
 }
 
 #[test]

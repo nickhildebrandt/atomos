@@ -649,7 +649,8 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
     });
     let mut clients: Vec<Client> = (0..serving::MOST_PER_USER)
         .map(|_| {
-            let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
+            let mut client =
+                Client::connect(&path, 1024 * 1024, Timeout::Answer.duration()).expect("connected");
             let answer = ask(&mut client, "ListScanners", &json!({}), false);
             assert_eq!(answer.reply.error, None);
             client
@@ -675,7 +676,8 @@ fn one_user_s_apps_hold_a_bounded_number_of_connections() {
     clients.pop();
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     let mut again = loop {
-        let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
+        let mut client =
+            Client::connect(&path, 1024 * 1024, Timeout::Answer.duration()).expect("connected");
         let call = Call::new(
             "de.ts13.atomos.Scanner.ListScanners",
             atomos_json::Map::new(),
@@ -1046,7 +1048,8 @@ fn the_service_ends_once_nobody_asked_for_its_idle_time() {
         serving::serve(&listener, &service, std::time::Duration::from_millis(300))
     });
     // A connection keeps it while it is open.
-    let mut client = Client::connect(&path, 1024 * 1024).expect("connected");
+    let mut client =
+        Client::connect(&path, 1024 * 1024, Timeout::Answer.duration()).expect("connected");
     let answer = ask(&mut client, "ListScanners", &json!({}), false);
     assert_eq!(answer.reply.error, None);
     drop(client);

@@ -47,8 +47,10 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 /// Verifies: R23.15. Technique: fault-injection. Oracle: observation.
 #[test]
 fn the_program_without_its_session_bus_says_so_and_ends() {
+    // Nor a runtime directory, where the session bus is found otherwise.
     let out = Run::new(PROGRAM)
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
+        .env_remove("XDG_RUNTIME_DIR")
         .output()
         .expect("the program runs");
     assert_eq!(out.status.code(), Some(1), "{out:?}");

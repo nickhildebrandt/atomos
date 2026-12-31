@@ -28,6 +28,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
 use atomos_journal::message::Message;
@@ -47,9 +48,6 @@ use atomos_syscall_process::process::Signal;
 
 /// What the program is asked, where it is asked anything else.
 const USAGE: &str = "usage: atomos-search serve (the person's service manager runs it)";
-
-/// The variable the session's bus is found by.
-const SESSION_BUS: &str = "DBUS_SESSION_BUS_ADDRESS";
 
 /// Where the index is kept, beneath the home (decision 0205, point 7).
 const KEPT: &str = ".cache/atomos/search/names";
@@ -98,12 +96,10 @@ enum Error {
     /// The environment names no home.
     #[error("the service knows no home")]
     NoHome(#[source] atomos_directories::Error),
-    /// The environment names no session bus.
-    #[error(
-        "neither {SESSION_BUS} nor XDG_RUNTIME_DIR is set, and the service knows no session bus \
-         without them"
-    )]
-    NoBus,
+    /// The environment names no session bus, or its variable holds what
+    /// is no text.
+    #[error(transparent)]
+    Unnamed(#[from] address::Unnamed),
     /// The home could not be opened.
     #[error("the home {} could not be opened", path.display())]
     Home {
@@ -139,15 +135,7 @@ fn served() -> Result<(), Error> {
     let home_path = directories.home().map_err(Error::NoHome)?.to_path_buf();
     // The person's bus at its place in their runtime directory where the
     // environment names none, as a client of the session's finds it.
-    let address = std::env::var(SESSION_BUS)
-        .ok()
-        .or_else(|| {
-            directories
-                .runtime()
-                .ok()
-                .map(|runtime| format!("unix:path={}", runtime.join("bus").display()))
-        })
-        .ok_or(Error::NoBus)?;
+    let address = address::of_the_process(Bus::Session)?;
     // Taken before any thread is made, so that every thread has them
     // blocked and the signal descriptor alone hears them.
     let ending = SignalSet::empty()

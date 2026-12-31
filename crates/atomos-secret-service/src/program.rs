@@ -52,7 +52,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::random;
-use atomos_dbus::address::Address;
+use atomos_dbus::address::{self, Bus};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::{self, Connection, Credentials, REPLY_TIMEOUT};
 use atomos_dbus::matching::{self, MatchRule};
@@ -231,27 +231,35 @@ pub enum Unidentified {
 
 /// Why the program could not find its places.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the session names no {0}: the provider runs in a person's session")]
-pub struct Unplaced(&'static str);
+pub enum Unplaced {
+    /// The session names no directory of these.
+    #[error("the session names no {0}: the provider runs in a person's session")]
+    Directory(&'static str),
+    /// The session bus's variable holds what is no text.
+    #[error(transparent)]
+    Bus(#[from] address::Unnamed),
+}
 
 impl Places {
     /// The places of the session whose environment `variable` reads: the
-    /// XDG base directories', as the person's service manager sets them.
+    /// XDG base directories', as the person's service manager sets them,
+    /// and the session bus where atomos-dbus finds it
+    /// ([`atomos_dbus::address::of`]).
     ///
     /// # Errors
     ///
     /// [`Unplaced`] where the session names no runtime directory, or no
-    /// home where it names no data directory.
-    pub fn of_the_session(variable: &dyn Fn(&str) -> Option<String>) -> Result<Self, Unplaced> {
-        let directories = Directories::of(|name| variable(name.word()).map(OsString::from));
+    /// home where it names no data directory, or its bus's variable holds
+    /// what is no text.
+    pub fn of_the_session(variable: &dyn Fn(&str) -> Option<OsString>) -> Result<Self, Unplaced> {
+        let directories = Directories::of(|name| variable(name.word()));
         let runtime = directories
             .runtime()
-            .map_err(|_| Unplaced("runtime directory (XDG_RUNTIME_DIR)"))?;
+            .map_err(|_| Unplaced::Directory("runtime directory (XDG_RUNTIME_DIR)"))?;
         let data = directories
             .base(Base::Data)
-            .map_err(|_| Unplaced("home (HOME)"))?;
-        let bus = variable("DBUS_SESSION_BUS_ADDRESS")
-            .unwrap_or_else(|| Address::of_socket(&runtime.join("bus")).to_string());
+            .map_err(|_| Unplaced::Directory("home (HOME)"))?;
+        let bus = address::of(Bus::Session, variable)?;
         Ok(Self {
             data: data.join(DIRECTORY),
             runtime: runtime.join(DIRECTORY),

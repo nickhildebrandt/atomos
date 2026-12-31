@@ -266,6 +266,8 @@ pub(crate) struct Said {
     pub(crate) shapeless: Vec<&'static str>,
     /// Whether `Inhibit` is answered without its descriptor.
     pub(crate) no_descriptor: bool,
+    /// The member whose answer logind holds until the test lets it go.
+    pub(crate) held: Option<Hold>,
 }
 
 impl Said {
@@ -278,7 +280,64 @@ impl Said {
             can: "yes",
             shapeless: Vec::new(),
             no_descriptor: false,
+            held: None,
         }
+    }
+}
+
+/// A member of logind's whose answer is held: logind tells the test of each
+/// call of it as it comes, then answers it once the test lets it go -- tells
+/// or drops the [`Holding`]'s release --, within [`Timeout::Start`], longer
+/// than any wait of a test's. Meanwhile the service waits on the system bus
+/// and reads nothing of the session bus.
+#[derive(Clone)]
+pub(crate) struct Hold {
+    /// The member held.
+    member: &'static str,
+    /// Told as each call of it comes.
+    asked: mpsc::Sender<()>,
+    /// What lets its answer go.
+    released: Arc<Mutex<mpsc::Receiver<()>>>,
+}
+
+/// The test's end of a [`Hold`].
+pub(crate) struct Holding {
+    /// Told as each call of the member comes.
+    pub(crate) asked: mpsc::Receiver<()>,
+    /// Told, or dropped, to let an answer go.
+    pub(crate) release: mpsc::Sender<()>,
+}
+
+impl Hold {
+    /// `member` held, and the test's end of it.
+    pub(crate) fn of(member: &'static str) -> (Self, Holding) {
+        let (asked, told) = mpsc::channel();
+        let (release, released) = mpsc::channel();
+        (
+            Self {
+                member,
+                asked,
+                released: Arc::new(Mutex::new(released)),
+            },
+            Holding {
+                asked: told,
+                release,
+            },
+        )
+    }
+
+    /// The answer to a call of `member` held, where it is the member held,
+    /// until the test lets it go.
+    fn waited(&self, member: &str) {
+        if member != self.member {
+            return;
+        }
+        let _ = self.asked.send(());
+        let _ = self
+            .released
+            .lock()
+            .expect("the release")
+            .recv_timeout(Timeout::Start.duration());
     }
 }
 
@@ -349,6 +408,9 @@ pub(crate) fn logind(bus: &Bus, changed: &Changed, said: &Said, inhibitors: Inhi
         Box::new(move |call| {
             let member = call.member().map_or_default(ToString::to_string);
             let body = call.body().map_or_default(<[Value]>::to_vec);
+            if let Some(hold) = &said.held {
+                hold.waited(&member);
+            }
             match member.as_str() {
                 refused if said.refused.contains(&refused) => {
                     Reply::Refused(specified::ACCESS_DENIED)
@@ -444,11 +506,27 @@ impl Session {
     /// The same, the person asked about the session's end for at most
     /// `asked_at_most`.
     pub(crate) fn laid(said: &Said, watchdog: Option<Duration>, asked_at_most: Duration) -> Self {
+        Self::made(said, watchdog, asked_at_most, Configuration::session())
+    }
+
+    /// A session whose logind answers as `said` says and whose session bus
+    /// is `session_bus`, the service started and serving.
+    pub(crate) fn on(said: &Said, session_bus: Configuration) -> Self {
+        Self::made(said, None, ASKED_AT_MOST, session_bus)
+    }
+
+    /// The session [`Session::laid`] says, its session bus `session_bus`.
+    fn made(
+        said: &Said,
+        watchdog: Option<Duration>,
+        asked_at_most: Duration,
+        session_bus: Configuration,
+    ) -> Self {
         let system = Bus::configured(
             "session-manager-system",
             Configuration::system().owning("org.freedesktop.login1"),
         );
-        let session = Bus::configured("session-manager-session", Configuration::session());
+        let session = Bus::configured("session-manager-session", session_bus);
         let changed = Changed::new();
         let inhibitors = Inhibitors::default();
         let logind = logind(&system, &changed, said, Arc::clone(&inhibitors));

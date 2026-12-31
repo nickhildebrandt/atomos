@@ -1352,6 +1352,7 @@ dependencies = [
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-namespace",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -3135,6 +3136,7 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "atomos-namespace",
+ "atomos-syscall",
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
@@ -5974,9 +5976,12 @@ name = "atomos-varlink"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-event-loop",
  "atomos-json",
  "atomos-namespace",
+ "atomos-peer",
  "atomos-secret",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",

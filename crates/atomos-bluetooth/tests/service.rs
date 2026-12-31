@@ -151,7 +151,7 @@ impl Hosted {
 
     /// A client of the service.
     fn client(&self) -> Client {
-        Client::connect(&self.path, LIMIT).expect("a client")
+        Client::connect(&self.path, LIMIT, Timeout::Answer.duration()).expect("a client")
     }
 
     /// One round as the settings daemon makes it: waited in `poll(2)` on

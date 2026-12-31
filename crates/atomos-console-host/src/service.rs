@@ -285,11 +285,8 @@ fn answer(
             .interface()
             .is_none_or(|name| *name == interface::INTERFACE);
     let member = call.member().map_or_default(ToString::to_string);
-    let peer = call
-        .interface()
-        .is_some_and(|name| *name == specified::PEER);
+    // Peer's Ping never comes here: the connection answers it.
     let answered = match member.as_str() {
-        interface::PING if peer => Ok((Vec::new(), Vec::new())),
         interface::OPEN if ours => open(
             connection, settings, systemd, call, deferred, shells, journal,
         ),

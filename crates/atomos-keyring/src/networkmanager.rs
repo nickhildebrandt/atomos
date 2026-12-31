@@ -750,6 +750,8 @@ pub fn answer(
                 ),
             );
         })?;
+    // No peer is told who the machine is (decision 0150).
+    connection.keep_machine_identity();
     // NetworkManager's word of each activation's state, before the first
     // session can be let dial.
     let states = MatchRule::new()

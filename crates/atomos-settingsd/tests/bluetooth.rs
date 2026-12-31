@@ -61,8 +61,12 @@ fn served() -> Machine {
 /// `method` of the interface asked with `parameters` on a connection of
 /// its own, and its answer.
 fn asked(machine: &Machine, method: &str, parameters: Value) -> Reply {
-    let mut client = Client::connect(&machine.directory.path().join(BLUETOOTH), LIMIT)
-        .expect("a client of the service");
+    let mut client = Client::connect(
+        &machine.directory.path().join(BLUETOOTH),
+        LIMIT,
+        Timeout::Answer.duration(),
+    )
+    .expect("a client of the service");
     let Value::Object(parameters) = parameters else {
         panic!("parameters are an object");
     };

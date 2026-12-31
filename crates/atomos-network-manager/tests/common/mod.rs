@@ -1651,7 +1651,7 @@ impl Around {
 
     /// A client of the socket.
     pub(crate) fn client(&self) -> Client {
-        Client::connect(&self.socket, 1 << 20).expect("a client")
+        Client::connect(&self.socket, 1 << 20, Timeout::Answer.duration()).expect("a client")
     }
 }
 

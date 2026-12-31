@@ -233,6 +233,9 @@ atomos-port-access = { path = "../crates/atomos-port-access" }
 # is the input, a bus's client greeted on a socket pair through `harness`
 # (`receive_dbus_stream`).
 atomos-dbus = { path = "../crates/atomos-dbus", features = ["harness"] }
+# The typed name of the interface `read_dbus_message` serves a call it
+# reads by, built from the one namespace (decision 0319).
+atomos-namespace = { path = "../crates/atomos-namespace" }
 # systemd's manager's answers and signals as its one client reads them
 # (`read_systemd_answers`).
 atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
