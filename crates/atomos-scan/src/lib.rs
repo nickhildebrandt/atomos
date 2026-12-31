@@ -12,9 +12,11 @@
 //!   takes them again, each held to its digest.
 //! - [`matching`] finds what affects the image's source packages and what
 //!   each finding means, the packages atomos built held to their upstream
-//!   by [`upstream`], the crates in [`semver`]'s order, and a CVSS vector
-//!   scored by [`cvss`]; [`finding`] is what a scan finds, one model for
-//!   every kind; [`report`] is what it says.
+//!   by [`upstream`], the crates and Go's modules in [`semver`]'s order --
+//!   [`golang`] reading the modules a Go program links, a fork held to its
+//!   upstream by the table of [`forks`] alone -- and a CVSS vector scored
+//!   by [`cvss`]; [`finding`] is what a scan finds, one model for every
+//!   kind; [`report`] is what it says.
 //! - [`scanning`] is a scan from the bills to the report, in the steps
 //!   `atomos scan` shows; [`verdict`] is what it holds of them, and what
 //!   it says beside.
@@ -38,6 +40,8 @@ pub mod cvss;
 pub mod feeds;
 pub mod fetch;
 pub mod finding;
+pub mod forks;
+pub mod golang;
 pub mod level;
 pub mod matching;
 pub mod principles;

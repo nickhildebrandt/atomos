@@ -779,12 +779,12 @@ fn go_s_record_links_one_version_of_each_module() {
     for (text, line, says) in [
         ("a: go1.26\n\tdep\tm\n", 2, "path, mod, dep"),
         (
-            "a: go1.26\n\tpath\tp\n\t=>\ta\tv1\n",
+            "a: go1.26\n\tpath\tp\n\t=>\ta\tv1\t\n",
             3,
             "after no module it replaces",
         ),
         (
-            "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\n\t\n\t=>\tb\tv2\n",
+            "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\t\n\t\n\t=>\tb\tv2\t\n",
             5,
             "after no module it replaces",
         ),
@@ -794,7 +794,7 @@ fn go_s_record_links_one_version_of_each_module() {
             "two programs link otherwise",
         ),
         (
-            "a: go1.26\n\tdep\tm\tv1\n\t=>\tn\tv1\n\t\nb: go1.26\n\tdep\tm\tv1\n\t=>\to\tv1\n",
+            "a: go1.26\n\tdep\tm\tv1\n\t=>\tn\tv1\t\n\t\nb: go1.26\n\tdep\tm\tv1\n\t=>\to\tv1\t\n",
             7,
             "two programs link otherwise",
         ),
@@ -822,6 +822,7 @@ fn go_s_record_is_refused_at_the_line_that_is_not_its_format_s() {
         (Format::Go, "\tpath\ta\n", 1, "before its program"),
         (Format::Go, "a: go1.26\n\tpath\n", 2, "path, mod, dep"),
         (Format::Go, "a: go1.26\n\tbuilt\ta=b\n", 2, "path, mod, dep"),
+        (Format::Go, "a: go1.26\n\tgo\tgo1.26\n", 2, "path, mod, dep"),
         (
             Format::Go,
             "a: go1.26\n\tpath\ta\n\t\n",
@@ -830,13 +831,13 @@ fn go_s_record_is_refused_at_the_line_that_is_not_its_format_s() {
         ),
         (
             Format::Go,
-            "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\n\t\tb\n",
+            "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\t\n\t\tb\n",
             4,
             "path, mod, dep",
         ),
         (
             Format::Go,
-            "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\nb: go1.26\n\t\n",
+            "a: go1.26\n\tdep\tm\tv0\n\t=>\ta\tv1\t\nb: go1.26\n\t\n",
             5,
             "path, mod, dep",
         ),
