@@ -35,6 +35,10 @@
 //! of serving no error number brings about: a reconciler that reads no
 //! more of what the engine answers, and one that ends its reading of the
 //! connection, not its writing.
+//!
+//! And the memory the engine maps: confined, none it can run -- new memory
+//! mapped to be run ends it at the call --, while under every layer of its
+//! confinement but its filter the kernel lets it.
 
 use std::io::Read as _;
 use std::net::{Ipv4Addr, Ipv6Addr};
@@ -45,6 +49,7 @@ use std::process::{Child, ExitCode, Stdio};
 use std::time::Instant;
 
 use atomos_confinement::layers::{self, Confinement};
+use atomos_confinement::runnable::Asked;
 use atomos_dhcp::message::{HardwareAddress, Kind, Message as Message4};
 use atomos_dhcp::option as dhcp_option;
 use atomos_intrusion_detection::capture::confinement::{allow_list, limits};
@@ -101,7 +106,9 @@ const UNJOURNALED: &str = "ATOMOS_INTRUSION_DETECTION_UNJOURNALED";
 
 /// Set where the program is an attempt to send on its capture socket:
 /// `confined` or `unconfined`, a space, and the call it sends by,
-/// `sendto` or `sendmsg`.
+/// `sendto` or `sendmsg`; or an attempt to map memory: `confined` or
+/// `unfiltered`, a space, and the mapping by its word, `written` or
+/// `executable` (`atomos_confinement::runnable::Asked`).
 const ATTEMPT: &str = "ATOMOS_INTRUSION_DETECTION_ATTEMPT";
 
 /// Set where the engine is run with another memory bound than
@@ -160,6 +167,11 @@ fn main() -> ExitCode {
             name: "a_confined_engine_ends_at_a_send_on_its_capture_socket_and_an_unconfined_one_sends",
             body:
                 a_confined_engine_ends_at_a_send_on_its_capture_socket_and_an_unconfined_one_sends,
+        },
+        Test {
+            name: "a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does",
+            body:
+                a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does,
         },
         Test {
             name: "a_call_whose_sockets_are_not_its_networks_is_refused",
@@ -336,6 +348,9 @@ fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
         0,
     )
     .expect("placed");
+    if let Some(asked) = Asked::named(call) {
+        return mapping_attempt(confinement, asked);
+    }
     let index = name_to_index(&socket, "b0").expect("a card");
     let frame = frame(1, 0);
     if confinement == "confined" {
@@ -354,6 +369,26 @@ fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
         _ => net::sendmsg(&socket, &frame, &[], net::SendFlags::NOSIGNAL),
     };
     ExitCode::from(u8::from(sent != Ok(frame.len())))
+}
+
+/// The attempt of a mapping, `asked`, by the engine holding its one socket
+/// placed: the engine confined where `confinement` says so, or under every
+/// layer of its confinement but its filter where it says `unfiltered`, and
+/// then the mapping (`atomos_confinement::runnable`) -- the engine holds
+/// no file it could map, so an `executable` one is new memory. Its status
+/// nought where the kernel made it.
+fn mapping_attempt(confinement: &str, asked: Asked) -> ExitCode {
+    if confinement == "confined" {
+        layers::confine(&Confinement {
+            limits: limits(MEMORY),
+            system_calls: &allow_list().expect("the list"),
+            beneath: &[],
+        });
+    } else if confinement == "unfiltered" {
+        layers::all_but_the_filter(&limits(MEMORY), &[]).expect("every layer but the filter");
+    }
+    let made = asked.made(None);
+    ExitCode::from(u8::from(made.is_err()))
 }
 
 /// What a test keeps of an engine beside its connection and its process:
@@ -702,6 +737,42 @@ fn a_confined_engine_ends_at_a_send_on_its_capture_socket_and_an_unconfined_one_
                 "{attempt}: {status:?}"
             );
         }
+    }
+}
+
+/// Verifies: REQ-PERM-293. Technique: fault-injection. Oracle: mmap(2),
+/// seccomp(2) -- the filter's `SIGSYS`.
+///
+/// The breaker of the engine's memory: confined as the engine confines itself,
+/// holding its capture socket, an engine taken over by a frame it reads maps no
+/// new memory it can run -- new memory mapped to be read and written is mapped,
+/// its allocator's way, as its work maps, while new memory mapped to be run
+/// ends it by `SIGSYS`. The engine holds no file it could map -- its connection
+/// and its capture sockets alone --, so what it would run is new memory. The
+/// control: every layer of its confinement but its filter, where the kernel
+/// lets it. Memory made runnable after it was mapped is refused by the filter
+/// too, but asked of no kernel until the owner grants `mprotect(2)` its place
+/// (mpr-1).
+fn a_confined_engine_maps_no_memory_it_can_run_and_without_its_filter_the_kernel_does() {
+    wired("s0", "s1");
+    let exited = (Some(0), None);
+    let ended_by_its_filter = (None, Some(SIGSYS));
+    for (confinement, mapping, ended) in [
+        ("confined", "written", exited),
+        ("confined", "executable", ended_by_its_filter),
+        ("unfiltered", "executable", exited),
+    ] {
+        let attempt = format!("{confinement} {mapping}");
+        let (_directory, mut connection, mut child) = engine_started(Some(&attempt));
+        let call = capture_call(&[network("household")]);
+        connection.send(&call.json(), vec![capture_socket("s1")]);
+        assert!(connection.flush().expect("sent"));
+        let status = child.wait().expect("the attempt ended");
+        assert_eq!(
+            (status.code(), status.signal()),
+            ended,
+            "{attempt}: {status:?}"
+        );
     }
 }
 

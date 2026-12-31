@@ -468,7 +468,8 @@ fn every_unit_of_the_sound_stack_cites_its_research_by_its_template_s_row() {
 /// Verifies: REQ-ARG-17. Technique: partition -- each layer, asked alone
 /// and under the walls of a program whose helpers confine themselves.
 /// Oracle: specification (the words the claims write; atomos-testd's own
-/// tests read the golden by its tree).
+/// tests read the golden by its tree; the ends the seccomp question makes
+/// of its child, `atomos-testd`'s `SECCOMP_QUESTIONS`, declared).
 #[test]
 fn each_confinement_a_claim_asks_is_started_as_held_for_the_daemon_s_tree() {
     use crate::expectations::reading::tests::{daemon_words, daemon_words_in, held_by_the_daemon};
@@ -480,7 +481,27 @@ fn each_confinement_a_claim_asks_is_started_as_held_for_the_daemon_s_tree() {
         .chain(&confined)
         .zip(["landlock", "seccomp"].into_iter().cycle())
     {
-        let Check::CommandSucceeds { argv } = &expectation.check else {
+        let mut check = &expectation.check;
+        let mut declared = Vec::new();
+        while let Check::Provoking { provoked, claim } = check {
+            declared.push(provoked.fields().map(str::to_owned));
+            check = &**claim;
+        }
+        let ended: &[&str] = if layer == "seccomp" {
+            &["mmap", "gettid"]
+        } else {
+            &[]
+        };
+        assert_eq!(
+            declared,
+            ended
+                .iter()
+                .map(|&call| ["seccomp", "kill_process", call].map(str::to_owned))
+                .collect::<Vec<_>>(),
+            "{}: the ends its question provokes, declared",
+            expectation.id
+        );
+        let Check::CommandSucceeds { argv } = check else {
             panic!("{}: a command's check", expectation.id);
         };
         let read = if argv[0] == "sh" {

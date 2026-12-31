@@ -28,7 +28,12 @@ and SC-12's one answer of a value, a recipe's machine); [0350](0350-where-a-func
 [below](#amended-2026-12-29-the-parents-side-of-a-helper-decision-0350));
 amended 2026-12-30
 in its paragraph on the hosts' tests (tracescope: Yama's scope 1 where a
-desktop session is configured, Q-577); amended 2026-12-31
+desktop session is configured, Q-577); amended 2026-12-30
+[below](#amended-2026-12-30-no-confined-program-maps-new-memory-it-can-run)
+(every filter holds the calls that give memory a protection to words that
+make nothing runnable, REQ-PERM-293; the image's two claims lay the
+helpers' own layers and ask what they refuse; the asked kind of the one
+mapping); amended 2026-12-31
 [below](#amended-2026-12-31-the-thumbnailer-speaks-through-a-crate-of-its-own)
 (Files's thumbnailer links nothing of Files's model)
 
@@ -695,6 +700,162 @@ written once, in `atomos-confinement`:
   which its filter ends it -- as "the layers a helper lays" have it. A
   helper never ends by itself otherwise.
 
+
+## Amended 2026-12-30: no confined program maps new memory it can run
+
+Block helpersnoexec (attack-r1-6; the claims' part, archreview-r140
+R140-11 (b)); REQ-PERM-293, REQ-PERM-186 and REQ-PERM-126 as amended.
+
+**Why.** Seven programs of atomos's that read what they must not trust
+confine themselves with a list that holds `mmap` -- the archive reader,
+the D-Bus broker, the calculator's answers, Files' thumbnailer, the
+picture loader (`mprotect` too), the Network Manager's link engine and the
+intrusion detection's capture engine -- and their filters read no argument
+of it. A program taken over by a crafted file could map memory it can run:
+new memory written and then made runnable by `mprotect`, written and run
+at once, or -- with no writable mapping at all -- the crafted file it holds
+mapped with `PROT_READ | PROT_EXEC`. A write-xor-execute flag of the
+kernel (`PR_SET_MDWE`, systemd's `MemoryDenyWriteExecute=`) refuses the
+first two, not the third: it refuses a mapping writable and runnable at
+once and a protection that gains execution, never a file mapped runnable
+as it is. So the rule is no execution at all, and it is the filter's.
+
+**What changes.** Every filter made of a list holds the calls that give
+memory a protection (`system_calls::PROTECTING`) -- `mmap`, `mprotect` and
+`pkey_mprotect` by their third argument, the protection; `shmat` by its
+third, its flags -- to the words that make nothing runnable, read whole as
+64 bits: `PROT_NONE` and `PROT_READ | PROT_WRITE` (`PROTECTIONS`), and for
+`shmat` no flag or `SHM_RDONLY` alone. Any other word -- `PROT_EXEC` in
+any combination, a bit no protection has, anything in the high half --
+ends the process as an unlisted call does. The rule is laid by the filter
+in `clone`'s form: wherever a list holds such a call, read, made in code,
+traced or made again; a program may not restrict one itself
+(`Restricted::Protecting`, as `Restricted::Clone`), and none may be said
+unrestricted, since none is a call of `COMMANDED`. The list's file still
+names a call and its reason alone. The `PROT_*` and `SHM_*` words are
+`atomos-syscall`'s (`memory`), never numbers in this crate.
+
+**Measured, not guessed.** The set is what the programs give. The tracer
+(`trace`) notes each call with its six arguments now, and
+`Trace::protections` says the protections a helper gave memory once
+confined. The run a list is traced from (`AllowList::traced_run`) leaves
+the four calls unheld, so that its trace sees every protection rather
+than a helper killed at one; and `Trace::after_confinement` refuses a
+trace that shows one the helper's own filter would refuse
+(`trace::Error::Runnable`), so that every program's test of its list --
+"the list is the trace of its work" -- measures again, on every run,
+that its programs give nothing else. Traced on 2026-12-30 on a build VM
+(Linux 6.12.122, glibc 2.41), in a build with debug assertions and as it
+ships alike: the archive reader, the broker, the thumbnailer and the
+crate's probe map `PROT_READ | PROT_WRITE` alone; the picture loader maps
+and protects `PROT_NONE` and `PROT_READ | PROT_WRITE` (its threads' stacks
+and guards, its allocator's arenas); the calculator's answers and the link
+engine map nothing in their reference work.
+`PROT_READ` alone was never given -- no program maps a file once confined --
+so it is not allowed. The capture engine has no trace; its confined
+tests (`tests/capture.rs`) ran under the rule on 2026-12-30 on a build VM,
+in a build with debug assertions and as it ships (`--release`) alike,
+every one passed: the engine, confined, gave memory no protection its
+filter ends it at, in its work as in its breakers.
+
+**How the rest is judged.** `mmap`'s flags (`MAP_*`) are not restricted:
+none of them makes a page runnable -- `VM_EXEC` comes of `PROT_EXEC`
+alone, or of the personality's `READ_IMPLIES_EXEC`, which `personality`'s
+place in `REFUSED` keeps a helper from setting and which Linux has not set
+for a 64-bit program since 5.8 -- and `MAP_FIXED` over a mapping only
+replaces it with one no more runnable. `mremap` has no protection: a
+mapping it moves or grows keeps its own, and the only runnable mappings a
+confined program holds are its own code and the vDSO, laid before it
+confined itself, never bytes it wrote. `brk`'s heap is never runnable, and
+`remap_file_pages` takes no protection but nought and keeps the mapping's.
+A restricted call is no longer decided once by the kernel's cache of
+actions: each `mmap` runs the filter's few instructions, as `fcntl` and
+`sendmsg` of the engines already do.
+
+**What it does not reach.** The Network Manager's
+`engine-start-system-calls` is no filter of this crate's: it is the oracle
+for the engine's unit's `SystemCallFilter=`, which reads no argument, and
+the program it covers is still loading its libraries, which the dynamic
+loader maps runnable. Its unit's `MemoryDenyWriteExecute=` is that wall's.
+The two layers stand together: a `PR_SET_MDWE` layer of this crate's
+(05-ownlayers) refuses for every process what it refuses, this rule what
+only an argument filter can. So each program's breaker asks the mapping
+only this rule refuses -- its file, or for a program that holds none new
+memory, mapped `PROT_READ | PROT_EXEC` and never written
+(`runnable::Asked`) -- beside new memory mapped to be read and written,
+which runs. Its control lays the program's layers but its filter, in one
+of two forms: the broker, the link engine and the capture engine lay
+`layers::all_but_the_filter`, which `confine` itself lays before the
+filter; the picture loader, the archive reader, the thumbnailer and the
+calculator's answers lay their probes' words `limits,privileges,access`,
+the same three layers by name. In both, the kernel makes every mapping
+asked; once 05-ownlayers lays `PR_SET_MDWE`, the `executable` row, read
+and run and never written, stays made, which is why it is this rule's
+alone.
+
+**`mprotect` filtered, not yet tried.** The refusal of `mprotect` and
+`pkey_mprotect` -- memory made runnable after it was mapped -- is in every
+filter with `mmap`'s, and today's evidence of it is the filter's own unit
+tests, which run the compiled program against the BPF interpreter for
+each call and word (`system_calls`'
+`the_filter_lets_memory_be_given_only_a_protection_that_makes_nothing_runnable`
+and the property `every_list_s_filter_lets_no_protection_make_memory_runnable`).
+No breaker and no claim asks a kernel for it: no code of atomos's calls
+`mprotect(2)`, whose place (`libc::mprotect`, `ci/owners.tsv` row 86, the
+one mapping's ruling of 2026-12-27) is the owner's to grant, asked as
+mpr-1. Until it is granted, the breakers and the claim make no memory
+runnable after it was mapped (the coordinator's ruling of 2026-12-31 on
+this block's lay).
+
+Nor does the rule reach the code a program already holds: `mremap` may
+move or grow the program's own code, which stays as runnable as it was --
+none of it bytes the program wrote. Writing into runnable pages through
+`/proc/self/mem`, which the kernel lets past their protection, is
+Landlock's to refuse: the domain grants no path, `/proc` among them.
+
+**On the image** (the section above, amended). The claims ask now what the
+layers refuse, not only that they install: `atomos-testd confinement`
+starts itself again as a child by the one start of a helper
+(`parent::Started::start`, the amendment of 2026-12-29); the child sets
+`no_new_privs`, lays the library's own layers in a helper's order and
+makes one call they must refuse. `hardening:confinement/landlock` lays
+`layers::restrict_access` -- the domain of ABI 6 that grants nothing --
+and a directory that opens in a child with no layer is refused `EACCES`
+under it, so that the refusal is the domain's and not the unit's;
+`hardening:confinement/seccomp` lays that domain and then
+`layers::restrict_system_calls` with the subcommand's own list
+(`data/confinement-system-calls`, read as every helper's is, `mmap` on
+it), and a call off the list and its program mapped to be run each end
+the child by `SIGSYS`, read from its wait status, while new memory mapped to be read and written runs. The
+wait status is the proof, the kernel's own answer: the audit record the
+kernel writes of a `SIGSYS` is not read, since the claim's unit, without
+a capability, cannot read the journal's audit lines, and a host-side read
+would prove no more (the coordinator, 2026-12-30). The record is no
+proof, but it is a refusal, and `hardening:nothing_refused` counts every
+refusal the kernel records: so the claim declares the two ends it
+provokes -- the filter's `kill_process` at `gettid` and at `mmap`, each a
+`provoking` around the claim -- and the daemon excuses exactly them
+while it is asked. Landlock's claim declares none: the image's kernel,
+Debian's 6.12, records no refusal of Landlock's. Each claim asks its own layer's refusal: the
+Landlock child lays no filter, since its list holds no `openat`, and a
+`SIGSYS` is the filter's alone. The subcommand's list is written by hand,
+every entry in the margin with its reason -- the one list of this crate's
+not made from a trace, since its child makes a few calls and ends, and a
+trace of it would be the list itself; `mmap` is on it so that the
+refusal of runnable memory is the protection's, not the call's.
+A kernel whose Landlock lacks a right the domain names, or that reads the
+filter for another architecture, fails the claim.
+The hand-built filter that allowed every call is gone. The breaker on the
+build hosts is the same child with no layer laid, whose every call runs.
+
+**The asked kind.** The breakers and the claim map through the one
+mapping of atomos, `atomos_syscall_process::mapping::map`, by a kind of
+its own (`Kind::Asked`, under SC-19): private, where the kernel chooses,
+of a file or of new memory, readable and either writable or runnable,
+never both, owned by one `Mapping` that reaches none of it and unmapped
+once by its `Drop`. It adds no call of its own -- no second `mmap`, no
+`mprotect` -- and no row of `ci/owners.tsv` or `clippy.toml` (the
+coordinator's ruling of 2026-12-31 on this block's lay).
 
 ## Amended 2026-12-31: the thumbnailer speaks through a crate of its own
 

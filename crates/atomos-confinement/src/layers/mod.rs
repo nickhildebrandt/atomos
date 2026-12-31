@@ -541,12 +541,24 @@ pub fn confine(confinement: &Confinement<'_>) {
 
 /// Every layer laid, in its order: the first that could not be, said.
 fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
+    all_but_the_filter(&confinement.limits, confinement.beneath)?;
+    restrict_system_calls(confinement.system_calls)
+}
+
+/// Every layer of a confinement limited by `limits` and granted `beneath`
+/// but its filter, laid in their order -- as [`confine`] lays them before
+/// its list: the first that could not be, said. A breaker's control of its filter (REQ-PERM-293):
+/// what the kernel lets a process so confined do where no list holds it.
+///
+/// # Errors
+///
+/// The first layer that could not be laid.
+pub fn all_but_the_filter(limits: &Limits, beneath: &[Beneath<'_>]) -> Result<(), Error> {
     single_threaded()?;
-    limit_resources(&confinement.limits)?;
+    limit_resources(limits)?;
     drop_capabilities()?;
     forbid_privileges()?;
-    restrict_access(confinement.beneath)?;
-    restrict_system_calls(confinement.system_calls)
+    restrict_access(beneath)
 }
 
 /// Says to the journal, at priority error, why a confined helper's work
