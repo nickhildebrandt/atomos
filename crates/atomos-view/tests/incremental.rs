@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_view::{Element, Node, Runtime, ViewContext, scope};
+use atomos_view::{Element, Node, Runtime, StateContext};
 use proptest::prelude::{Strategy, any, prop, prop_oneof, proptest};
 
 use common::kinds::{Button, Column, Emphasis, Label, Text};
@@ -32,32 +32,31 @@ struct Board {
 
 /// The board: its title, its rows each in a scope of its own, keyed, and a
 /// few unkeyed labels whose number follows the rows'.
-fn board(view: &mut ViewContext<'_, Board>) -> Node<Board> {
+fn board(view: &mut StateContext<'_, Board>) -> Node {
     let title = view.select(|board: &Board| board.title.clone());
     let wide = view.select(|board: &Board| board.wide);
     let rows = view.select(|board: &Board| board.rows.clone());
     let notes = rows.len() % 3;
-    let column = view
-        .node(Column)
-        .child(view.node(Label).set(Text, title).set(Emphasis, wide))
+    let column = Node::new(Column)
+        .child(Node::new(Label).set(Text, title).set(Emphasis, wide))
         .keyed(
             rows.into_iter()
-                .map(|row| (row.key, scope((row, wide), board_row))),
+                .map(|row| (row.key, view.scope((row, wide), board_row))),
         );
     (0..notes).fold(column, |column, note| {
-        column.child(view.node(Label).set(Text, format!("note {note}")))
+        column.child(Node::new(Label).set(Text, format!("note {note}")))
     })
 }
 
 /// A row: a button or a label, or a scope of its own around a label.
-fn board_row(view: &mut ViewContext<'_, Board, (Row, bool)>) -> Element<Board> {
+fn board_row(view: &mut StateContext<'_, Board, (Row, bool)>) -> Element {
     let (row, wide) = view.props();
     if row.nested {
-        scope(row.text.clone(), nested)
+        view.scope(row.text.clone(), nested)
     } else if row.button {
-        view.node(Button).set(Text, row.text.clone()).into()
+        Node::new(Button).set(Text, row.text.clone()).into()
     } else {
-        view.node(Label)
+        Node::new(Label)
             .set(Text, row.text.clone())
             .set(Emphasis, *wide)
             .into()
@@ -66,13 +65,13 @@ fn board_row(view: &mut ViewContext<'_, Board, (Row, bool)>) -> Element<Board> {
 
 /// A nested row: its text, emphasised while the board is wide, which it
 /// selects itself.
-fn nested(view: &mut ViewContext<'_, Board, String>) -> Node<Board> {
+fn nested(view: &mut StateContext<'_, Board, String>) -> Node {
     let text = view.props();
     let wide = view.select(|board: &Board| board.wide);
     if wide {
-        view.node(Button).set(Text, text.clone())
+        Node::new(Button).set(Text, text.clone())
     } else {
-        view.node(Label).set(Text, text.clone())
+        Node::new(Label).set(Text, text.clone())
     }
 }
 
@@ -143,7 +142,7 @@ fn from_nothing(board: &Board) -> (Option<Picture>, usize) {
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(scope((), self::board))
+            .mount((), self::board)
             .expect("nothing is refused")
             .changes,
     );
@@ -160,7 +159,7 @@ proptest! {
     ) {
         let mut runtime = Runtime::new(|_| Board { title: "board".to_owned(), wide: false, rows: Vec::new(), next: 0 });
         let mut mirror = Mirror::default();
-        mirror.apply(&runtime.mount(scope((), board)).expect("nothing is refused").changes);
+        mirror.apply(&runtime.mount((), board).expect("nothing is refused").changes);
         for turn in turns {
             for edit in &turn {
                 runtime.handle(|board| edit.apply(board)).expect("nothing is refused");

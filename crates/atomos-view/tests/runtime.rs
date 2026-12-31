@@ -7,7 +7,7 @@
 mod common;
 
 use atomos_view::{
-    Change, Checking, Element, Error, Key, Model, Node, Runtime, ViewContext, scope,
+    Change, Checking, Element, Error, Handler, Key, Model, Node, Runtime, StateContext,
 };
 
 use common::kinds::{Activate, Button, Column, Label, Text, Typed};
@@ -33,36 +33,38 @@ impl Window {
 
 /// The window's view: its title, and a button that counts and keeps what is
 /// typed into it.
-fn window(view: &mut ViewContext<'_, Window>) -> Node<Window> {
+fn window(view: &mut StateContext<'_, Window>) -> Node {
     let title = view.select(|window: &Window| window.title.clone());
     let presses = view.select(|window: &Window| window.presses);
-    view.node(Column)
-        .child(view.node(Label).set(Text, title))
+    Node::new(Column)
+        .child(Node::new(Label).set(Text, title))
         .child(
-            view.node(Button)
+            Node::new(Button)
                 .set(Text, format!("{presses}"))
-                .on(Activate, |window, ()| window.presses += 1)
-                .on(Typed, |window, text: &String| {
-                    let typed = window.typed.clone();
-                    window.write(&typed).push(text.clone());
-                }),
+                .on(Activate, view.handler(|window, ()| window.presses += 1))
+                .on(
+                    Typed,
+                    view.handler(|window, text: &String| {
+                        let typed = window.typed.clone();
+                        window.write(&typed).push(text.clone());
+                    }),
+                ),
         )
 }
 
 /// A view of a plain label, in place of another.
-fn plain<S: 'static>(view: &mut ViewContext<'_, S>) -> Node<S> {
-    view.node(Label)
+fn plain<S: 'static>(_: &mut StateContext<'_, S>) -> Node {
+    Node::new(Label)
 }
 
 /// A label saying its props.
-fn saying(view: &mut ViewContext<'_, (), String>) -> Node<()> {
-    view.node(Label).set(Text, view.props().clone())
+fn saying(view: &mut StateContext<'_, (), String>) -> Node {
+    Node::new(Label).set(Text, view.props().clone())
 }
 
 /// A column whose two children share a key.
-fn twins(view: &mut ViewContext<'_, ()>) -> Node<()> {
-    view.node(Column)
-        .keyed([(1_u64, view.node(Label)), (1_u64, view.node(Label))])
+fn twins(_: &mut StateContext<'_, ()>) -> Node {
+    Node::new(Column).keyed([(1_u64, Node::new(Label)), (1_u64, Node::new(Label))])
 }
 
 /// A runtime of `title` with its window shown, and the tree it shows.
@@ -71,7 +73,7 @@ fn window_shown(title: &str) -> (Runtime<Window>, Mirror) {
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(scope((), window))
+            .mount((), window)
             .expect("the window is shown")
             .changes,
     );
@@ -134,8 +136,9 @@ fn two_runtimes_in_one_thread_keep_their_states_and_their_scopes_apart() {
 #[test]
 fn the_runtime_its_elements_and_its_model_handles_cannot_be_sent_to_another_thread() {
     <Runtime<()> as Unsent<_>>::unsent();
-    <Element<()> as Unsent<_>>::unsent();
-    <Node<()> as Unsent<_>>::unsent();
+    <Element as Unsent<_>>::unsent();
+    <Node as Unsent<_>>::unsent();
+    <Handler<()> as Unsent<_>>::unsent();
     <Model<u8> as Unsent<_>>::unsent();
     // The marker's own impl: a type that is sent takes the second.
     <u8 as Unsent<Sent>>::unsent();
@@ -182,7 +185,7 @@ fn a_node_removed_or_without_the_handler_runs_nothing() {
             .dispatch(&label, Activate, &())
             .expect("nothing is refused")
     );
-    let replaced = runtime.mount(scope((), plain)).expect("nothing is refused");
+    let replaced = runtime.mount((), plain).expect("nothing is refused");
     assert!(matches!(
         replaced.changes.as_slice(),
         [
@@ -207,16 +210,18 @@ fn a_handler_runs_the_newest_closure_its_view_gave() {
         step: u32,
         total: u32,
     }
-    fn stepper(view: &mut ViewContext<'_, Stepper>) -> Node<Stepper> {
+    fn stepper(view: &mut StateContext<'_, Stepper>) -> Node {
         let step = view.select(|stepper: &Stepper| stepper.step);
-        view.node(Button)
-            .on(Activate, move |stepper, ()| stepper.total += step)
+        Node::new(Button).on(
+            Activate,
+            view.handler(move |stepper, ()| stepper.total += step),
+        )
     }
     let mut runtime = Runtime::new(|_| Stepper { step: 1, total: 0 });
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(scope((), stepper))
+            .mount((), stepper)
             .expect("nothing is refused")
             .changes,
     );
@@ -242,7 +247,7 @@ fn a_handler_runs_the_newest_closure_its_view_gave() {
 fn a_runtime_that_refused_gives_the_same_refusal_to_every_later_call() {
     let mut runtime = Runtime::new(|_| ()).checking(Checking::Once);
     let refusal = runtime
-        .mount(scope((), twins))
+        .mount((), twins)
         .expect_err("two children share a key");
     assert!(
         matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("::twins") && *key == Key::from(1_u64)),
@@ -250,7 +255,7 @@ fn a_runtime_that_refused_gives_the_same_refusal_to_every_later_call() {
     );
     assert_eq!(runtime.flush(), Err(refusal.clone()));
     assert_eq!(runtime.handle(|_| ()), Err(refusal.clone()));
-    assert_eq!(runtime.mount(scope((), plain)), Err(refusal.clone()));
+    assert_eq!(runtime.mount((), plain), Err(refusal.clone()));
     assert_eq!(runtime.dispatch(&first_node(), Activate, &()), Err(refusal));
     assert!(format!("{runtime:?}").contains("::twins\", key: Number(1) })"));
 }
@@ -258,7 +263,7 @@ fn a_runtime_that_refused_gives_the_same_refusal_to_every_later_call() {
 /// The first node a runtime names.
 fn first_node() -> atomos_view::NodeId {
     let mut runtime = Runtime::new(|_| ());
-    let flushed = runtime.mount(scope((), plain)).expect("nothing is refused");
+    let flushed = runtime.mount((), plain).expect("nothing is refused");
     let Some(Change::Root { node }) = flushed.changes.last() else {
         panic!("the root is shown last");
     };
@@ -272,12 +277,12 @@ fn a_new_root_of_the_same_view_is_compared_with_the_shown_one() {
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
-            .mount(scope("one".to_owned(), saying))
+            .mount("one".to_owned(), saying)
             .expect("nothing is refused")
             .changes,
     );
     let flushed = runtime
-        .mount(scope("two".to_owned(), saying))
+        .mount("two".to_owned(), saying)
         .expect("nothing is refused");
     assert!(matches!(flushed.changes.as_slice(), [Change::Set { .. }]));
     mirror.apply(&flushed.changes);
