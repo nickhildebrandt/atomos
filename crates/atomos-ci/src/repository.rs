@@ -788,6 +788,9 @@ pub enum Malformed {
     /// A line of `log --format=%H %ct` that is not a commit and its time.
     #[error("a line that is not a commit and its time in seconds since the epoch: {0:?}")]
     Stamp(String),
+    /// A field of a raw difference that is not a header with its paths.
+    #[error("a raw difference's entry that is not a header and its paths: {0:?}")]
+    Raw(String),
 }
 
 /// The lines of each file under `crates/` that the working tree at `root`
@@ -1215,6 +1218,115 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
         rest = &body[size + 1..];
     }
     Ok(objects)
+}
+
+/// What Git's raw difference says of one path (`git diff-tree -z`, `git
+/// diff --raw -z`): the mode and the object on its new side, how it
+/// changed, its path, and the path a rename or a copy took it from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RawChange {
+    /// The mode on the new side, `000000` where the path was taken out.
+    pub mode: String,
+    /// The object on the new side, as long as Git wrote it.
+    pub object: String,
+    /// How it changed, Git's letter: `A` added, `C` copied, `D` taken out,
+    /// `M` modified, `R` renamed, `T` of another type, `U` unmerged, `X`
+    /// unknown.
+    pub status: char,
+    /// The path a rename or a copy took it from.
+    pub from: Option<String>,
+    /// The path on the new side.
+    pub path: String,
+}
+
+/// The letters by which Git's raw difference says how a path changed.
+const STATUSES: &str = "ACDMRTUX";
+
+/// The paths Git's raw difference `said` names, each field ended by a NUL
+/// (`-z`), in order: a header `:<mode> <mode> <object> <object> <status>`
+/// -- the status a letter of `STATUSES`, a score of digits after it --,
+/// then the path, or for a rename or a copy the path it was taken from and
+/// its own.
+///
+/// # Errors
+///
+/// A header out of that form, a path missing or empty, or an answer not
+/// ended by a NUL.
+pub fn raw(said: &[u8]) -> Result<Vec<RawChange>, Malformed> {
+    let mut changes = Vec::new();
+    if said.is_empty() {
+        return Ok(changes);
+    }
+    let lossy = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+    let ended = said
+        .strip_suffix(b"\0")
+        .ok_or_else(|| Malformed::Raw(lossy(said)))?;
+    let mut fields = ended.split(|byte| *byte == 0);
+    while let Some(header) = fields.next() {
+        let header = lossy(header);
+        let malformed = || Malformed::Raw(header.clone());
+        let parts: Vec<&str> = header
+            .strip_prefix(':')
+            .ok_or_else(malformed)?
+            .split(' ')
+            .collect();
+        let [old_mode, mode, old_object, object, status] = parts.as_slice() else {
+            return Err(malformed());
+        };
+        let mut letters = status.chars();
+        let letter = letters
+            .next()
+            .filter(|letter| STATUSES.contains(*letter))
+            .ok_or_else(malformed)?;
+        let empty = [old_mode, mode, old_object, object]
+            .iter()
+            .any(|field| field.is_empty());
+        if empty || !letters.all(|digit| digit.is_ascii_digit()) {
+            return Err(malformed());
+        }
+        let mut path = || {
+            fields
+                .next()
+                .filter(|path| !path.is_empty())
+                .map(lossy)
+                .ok_or_else(malformed)
+        };
+        let from = match letter {
+            'R' | 'C' => Some(path()?),
+            _ => None,
+        };
+        changes.push(RawChange {
+            mode: (*mode).to_owned(),
+            object: (*object).to_owned(),
+            status: letter,
+            from,
+            path: path()?,
+        });
+    }
+    Ok(changes)
+}
+
+/// The paths Git's raw difference names when asked `arguments` in `root`
+/// ([`raw`]).
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of the form.
+pub(crate) fn difference(root: &Path, arguments: &[&str]) -> Result<Vec<RawChange>, Error> {
+    raw_read(&asked(root, arguments, None)?, arguments)
+}
+
+/// The paths of `said`, Git's raw difference when asked `arguments`
+/// ([`raw`]).
+///
+/// # Errors
+///
+/// An answer out of the form, said with what was asked.
+fn raw_read(said: &[u8], arguments: &[&str]) -> Result<Vec<RawChange>, Error> {
+    raw(said).map_err(|source| Error::Malformed {
+        asked: format!("git {}", arguments.join(" ")),
+        source,
+    })
 }
 
 /// The paths whose entries the index holds otherwise than the commit
@@ -2042,6 +2154,65 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-26. Technique: equivalence partitioning over Git's
+    /// raw difference -- a path changed in place, one added, a rename with
+    /// its score, no change at all -- and over its faults: no header's
+    /// colon, a field too few, a letter Git does not write, a score that is
+    /// no number, an empty mode or object on either side, a rename without
+    /// its second path, an empty path, an answer not ended by a NUL.
+    /// Oracle: specification (git-diff(1), "Raw output format").
+    #[test]
+    fn a_raw_difference_is_read_path_by_path_a_rename_with_where_it_came_from() {
+        let changed = |mode: &str, object: &str, status: char, from: Option<&str>, path: &str| {
+            super::RawChange {
+                mode: mode.to_owned(),
+                object: object.to_owned(),
+                status,
+                from: from.map(str::to_owned),
+                path: path.to_owned(),
+            }
+        };
+        let said = b":100644 100644 aaaa bbbb M\0a.rs\0:000000 100644 0000 cccc A\0b c.rs\0\
+                     :100644 100644 dddd eeee R087\0old/x.pem\0new/x.pem\0";
+        assert_eq!(
+            super::raw(said),
+            Ok(vec![
+                changed("100644", "bbbb", 'M', None, "a.rs"),
+                changed("100644", "cccc", 'A', None, "b c.rs"),
+                changed("100644", "eeee", 'R', Some("old/x.pem"), "new/x.pem"),
+            ])
+        );
+        assert_eq!(super::raw(b""), Ok(Vec::new()));
+        for wrong in [
+            &b"100644 100644 aaaa bbbb M\0a.rs\0"[..],
+            b":100644 aaaa bbbb M\0a.rs\0",
+            b":100644 100644 aaaa bbbb Q\0a.rs\0",
+            b":100644 100644 aaaa bbbb R9x\0a\0b\0",
+            b":100644 100644 aaaa  M\0a.rs\0",
+            b":100644 100644  bbbb M\0a.rs\0",
+            b": 100644 aaaa bbbb M\0a.rs\0",
+            b":100644 100644 aaaa bbbb R100\0old.rs\0",
+            b":100644 100644 aaaa bbbb M\0\0",
+            b":100644 100644 aaaa bbbb M\0a.rs",
+        ] {
+            assert!(
+                matches!(super::raw(wrong), Err(Malformed::Raw(_))),
+                "{:?}",
+                String::from_utf8_lossy(wrong)
+            );
+        }
+        let refused =
+            super::raw_read(b"garbage\0", &["diff-tree", "-z", "HEAD"]).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            "Git's answer to git diff-tree -z HEAD is not in its form"
+        );
+        assert_eq!(
+            Malformed::Raw("x".to_owned()).to_string(),
+            "a raw difference's entry that is not a header and its paths: \"x\""
+        );
+    }
+
     #[test]
     fn a_listing_or_a_batch_out_of_its_form_is_refused_with_what_was_asked() {
         let listed = super::listing(
@@ -2665,6 +2836,40 @@ mod tests {
             let _ = batch(&bytes);
             let _ = staged(&bytes);
             let _ = super::hunks(&bytes);
+            let _ = super::raw(&bytes);
+        }
+
+        /// Verifies: REQ-CI-26. Technique: property -- a raw difference
+        /// written as Git writes it is read back as written, entry by
+        /// entry. Oracle: round trip.
+        #[test]
+        fn a_raw_difference_written_as_git_writes_it_is_read_back(
+            entries in proptest::collection::vec(
+                (
+                    "[0-7]{6}",
+                    "[0-9a-f]{4,40}",
+                    proptest::sample::select(super::STATUSES.chars().collect::<Vec<char>>()),
+                    "[^\0]{1,12}",
+                    "[^\0]{1,12}",
+                ),
+                0..6,
+            )
+        ) {
+            let mut said = Vec::new();
+            let mut expected = Vec::new();
+            for (mode, object, status, from, path) in entries {
+                let from = matches!(status, 'R' | 'C').then_some(from);
+                let score = if from.is_some() { "075" } else { "" };
+                said.extend_from_slice(
+                    format!(":100644 {mode} 0000 {object} {status}{score}\0").as_bytes(),
+                );
+                for name in from.iter().chain([&path]) {
+                    said.extend_from_slice(name.as_bytes());
+                    said.push(0);
+                }
+                expected.push(super::RawChange { mode, object, status, from, path });
+            }
+            prop_assert_eq!(super::raw(&said), Ok(expected));
         }
     }
 }
