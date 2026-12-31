@@ -524,15 +524,28 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
     // ([`BUS_DIRECTORY_RULE`]).
     service.after.push(TMPFILES.to_owned());
     service.wants.push(TMPFILES.to_owned());
-    if device_vault {
-        let mount = format!(
-            "{}.mount",
-            atomos_config::schema::mounts::escaped_path(DEVICE_VAULT_MOUNT)
-        );
-        service.after.push(mount.clone());
-        service.wants.push(mount);
-    }
+    // The device vault's mount neither waited for nor wanted: the keyring
+    // answers the vault the image carries from its start, NetworkManager's
+    // secrets among it, and places the device vault once the start's two
+    // units ask, each after that mount's job ([`placed_on_its_mount`]; the
+    // coordinator's K3 of 2026-12-30).
     service
+}
+
+/// The device vault's mount, which [`record`] and [`kept`] want and are
+/// ordered after: the keyring places the device vault at the first question
+/// of either, once the mount's job has ended -- the pool's dataset mounted,
+/// or its import failed, whose end alone `After=` waits for -- never at its
+/// own start (the coordinator's K3 of 2026-12-30). Wanted, never required:
+/// a mount that fails is the keyring's to refuse as not open, said by the
+/// gate (D-20261230-0055).
+fn placed_on_its_mount(service: &mut Service) {
+    let mount = format!(
+        "{}.mount",
+        atomos_config::schema::mounts::escaped_path(DEVICE_VAULT_MOUNT)
+    );
+    service.after.push(mount.clone());
+    service.wants.push(mount);
 }
 
 /// atomos-keyring, as the build knows it (decision 0323): the program
@@ -682,6 +695,7 @@ fn record(pool: &str) -> Service {
         "the device vault's entry in its pool's record is told the keyring once a start",
     );
     gated(&mut service);
+    placed_on_its_mount(&mut service);
     service
 }
 
@@ -720,6 +734,7 @@ fn kept() -> Service {
         "what takes from the device vault is held back at every start until it is kept",
     );
     gated(&mut service);
+    placed_on_its_mount(&mut service);
     service.wants.push(RECORD_UNIT.to_owned());
     service.after.push(RECORD_UNIT.to_owned());
     service
@@ -1305,16 +1320,17 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-128 -- where the machine keeps a device vault the
-    /// keyring is told where it is and waits for its mount, which it wants
-    /// and never requires: a pool that is not there is said by the keyring,
-    /// not a machine that stops. Technique: equivalence partitioning over
-    /// the ways a vault opens, with the device vault kept. Oracle:
-    /// systemd.unit(5) -- `Wants=` and `After=` start and order without
-    /// failing with the unit, `Requires=` would -- and systemd.exec(5),
-    /// whose `-` prefix makes a path that is not there no failure.
+    /// Requirement: Q-128 with the coordinator's K3 of 2026-12-30 -- where
+    /// the machine keeps a device vault the keyring is told where it is and
+    /// neither waits for its mount nor wants it: the start's two units that
+    /// place it do ([`placed_on_its_mount`]), so that the vault it answers,
+    /// NetworkManager's secrets among it, waits for no device vault's mount.
+    /// Technique: equivalence partitioning over the ways a vault opens,
+    /// with the device vault kept. Oracle: systemd.unit(5) -- `Wants=` and
+    /// `After=` as each line says them -- and systemd.exec(5), whose `-`
+    /// prefix makes a path that is not there no failure.
     #[test]
-    fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_for_it() {
+    fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_for_no_mount() {
         for way in AT_BOOT {
             let image = installed(way, true, None);
             let unit = unit(&image, "atomos-keyring.service");
@@ -1328,17 +1344,16 @@ mod tests {
             ] {
                 assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
             }
-            // The mount wanted, beside systemd's tmpfiles -- and the keymap's
-            // loader where it asks.
+            // systemd's tmpfiles wanted -- and the keymap's loader where it
+            // asks --, never the device vault's mount.
             let wanted = if way == Unlock::Passphrase {
-                "Wants=systemd-tmpfiles-setup.service \
-                 var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
+                "Wants=systemd-tmpfiles-setup.service keyboard-setup.service"
             } else {
-                "Wants=systemd-tmpfiles-setup.service var-lib-atomos\\x2dkeyring-vault.mount"
+                "Wants=systemd-tmpfiles-setup.service"
             };
             assert_eq!(set(&unit, "Wants"), [wanted], "{unit}");
             assert!(set(&unit, "Requires").is_empty(), "{unit}");
-            // After the bus and the mount -- and, for the TPM, after every
+            // After the bus and nothing of a pool -- and, for the TPM, after every
             // unit of systemd's that measures into a PCR before
             // sysinit.target and after nothing of the bus's, which comes
             // after sysinit.target: one directive, every unit.
@@ -1346,16 +1361,11 @@ mod tests {
                 Unlock::Tpm => {
                     "After=tpm2.target systemd-tpm2-setup-early.service \
                      systemd-tpm2-setup.service systemd-pcrmachine.service \
-                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service \
-                     var-lib-atomos\\x2dkeyring-vault.mount"
+                     systemd-pcrfs-root.service systemd-tmpfiles-setup.service"
                 }
-                Unlock::Hypervisor => {
-                    "After=dbus.service systemd-tmpfiles-setup.service \
-                     var-lib-atomos\\x2dkeyring-vault.mount"
-                }
+                Unlock::Hypervisor => "After=dbus.service systemd-tmpfiles-setup.service",
                 Unlock::Passphrase => {
-                    "After=dbus.service systemd-tmpfiles-setup.service \
-                     var-lib-atomos\\x2dkeyring-vault.mount keyboard-setup.service"
+                    "After=dbus.service systemd-tmpfiles-setup.service keyboard-setup.service"
                 }
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
@@ -1534,7 +1544,10 @@ mod tests {
     /// coordinator's rulings of 2026-12-29: one program reads and writes the
     /// record, no fact of it is laid in `/run`, the gate stays as narrow as
     /// vaultkept made it, and the record's unit is shown the keyring's one
-    /// socket alone.
+    /// socket alone; and the coordinator's K3 of 2026-12-30 -- both after
+    /// the job of the device vault's mount, which they want and never
+    /// require, for the keyring places the device vault at the first
+    /// question of either.
     #[test]
     fn a_device_vault_s_record_is_told_by_one_unit_and_kept_by_another() {
         let give = atomos_config::schema::vault::GIVE;
@@ -1602,13 +1615,13 @@ mod tests {
                 );
                 runs_enforced(written, profile);
             }
-            // The record's unit tells first, after the keyring; the gate
-            // after it, which it wants -- and finds the device vault not
-            // known where it never told.
+            // The record's unit tells first, after the keyring and the
+            // device vault's mount; the gate after it, which it wants.
+            let mount = "var-lib-atomos\\x2dkeyring-vault.mount";
             assert_eq!(
                 set(&record, "After"),
                 [
-                    format!("After=atomos-keyring.service {OPENED_UNIT}"),
+                    format!("After=atomos-keyring.service {OPENED_UNIT} {mount}"),
                     "After=atomos-apparmor-profiles.service".to_owned(),
                 ],
                 "{record}"
@@ -1616,19 +1629,22 @@ mod tests {
             assert_eq!(
                 set(&kept, "After"),
                 [
-                    format!("After=atomos-keyring.service {OPENED_UNIT} {RECORD_UNIT}"),
+                    format!("After=atomos-keyring.service {OPENED_UNIT} {mount} {RECORD_UNIT}"),
                     "After=atomos-apparmor-profiles.service".to_owned(),
                 ],
                 "{kept}"
             );
-            assert_eq!(
-                set(&kept, "Wants"),
-                [
-                    format!("Wants=atomos-keyring.service {RECORD_UNIT}"),
-                    "Wants=atomos-apparmor-profiles.service".to_owned(),
-                ],
-                "{kept}"
-            );
+            let gated = format!(" {RECORD_UNIT}");
+            for (written, also) in [(&record, ""), (&kept, gated.as_str())] {
+                assert_eq!(
+                    set(written, "Wants"),
+                    [
+                        format!("Wants=atomos-keyring.service {mount}{also}"),
+                        "Wants=atomos-apparmor-profiles.service".to_owned(),
+                    ],
+                    "{written}"
+                );
+            }
             // What the units that need the device vault are conditioned on,
             // its marks' directory, is in the keyring's runtime directory,
             // which systemd removes as the keyring ends: no stale one lets

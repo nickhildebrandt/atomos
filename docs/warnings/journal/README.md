@@ -506,6 +506,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-device-vault-in-memory`](#keyring-device-vault-in-memory) | `atomos-keyring` | The device vault is kept in memory, as the machine has no pool |
 | [`keyring-device-vault-made`](#keyring-device-vault-made) | `atomos-keyring` | The device vault was made, empty, as its pool's record planned it |
 | [`keyring-device-vault-lost`](#keyring-device-vault-lost) | `atomos-keyring` | The device vault is lost, and no new one is made |
+| [`keyring-device-vault-unopened`](#keyring-device-vault-unopened) | `atomos-keyring` | The device vault is on its pool and did not open |
 | [`keyring-device-vault-not-open`](#keyring-device-vault-not-open) | `atomos-keyring` | The device vault is not open, as its pool is not open |
 | [`keyring-device-vault-not-made`](#keyring-device-vault-not-made) | `atomos-keyring` | The device vault could not be made at this start |
 | [`keyring-device-vault-not-known`](#keyring-device-vault-not-known) | `atomos-keyring` | The device vault is not known at this start, as its pool's record was not told |
@@ -7107,6 +7108,18 @@ The keyring keeps what the machine makes itself -- its SSH host key, its router 
 ### What to do
 
 No backup puts it back: a device vault is never sent to the site's backup hub, and atomos restore never restores one. Installing the machine anew makes a new one. Until then the machine serves no SSH, and its administrators reach it at its console.
+
+## keyring-device-vault-unopened
+
+**The device vault is on its pool and did not open.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ebe2117c9d6e49269c058a1a4c615561`
+
+### What it says
+
+The keyring opened the device vault once its pool's mount had ended, and its file, which the entry names, did not open: it was made by another vault, changed since it was written, unreadable, or holds a name the vault the image carries holds too. Nothing is made in its place, and nothing of it is lost: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+
+### What to do
+
+Read the cause the entry names. A name in both halves is taken out of the vault the configuration is built with; a file that cannot be read is read again once its disk is mended. Then start the machine again.
 
 ## keyring-device-vault-not-open
 

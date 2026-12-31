@@ -984,12 +984,9 @@ crates/atomos-keyring/src/main.rs	delete ! in answer	2	266:20 279:20	2026-12-12	
 crates/atomos-keyring/src/main.rs	replace != with == in hand_over	1	152:37	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace == with != in hold	1	362:36	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace == with != in main	1	111:20	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace == with != in on_a_pool	1	329:78	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with false in hold	1	362:23	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in hold	1	362:23	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/main.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in tables	1	341:23	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace on_a_pool -> bool with false	1	329:5	2026-12-12	9c4aa5c2
-crates/atomos-keyring/src/main.rs	replace on_a_pool -> bool with true	1	329:5	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/networkmanager.rs	delete match arm Some("SaveSecrets" | "DeleteSecrets") in Agent::answer	1	115:13	2026-12-12	9c4aa5c2
 crates/atomos-keyring/src/watch.rs	replace || with && in intermediate	2	228:9 229:9	2026-12-12	9c4aa5c2
 crates/atomos-modulekit/src/build.rs	replace <impl std::fmt::Debug for Build<'_>>::fmt -> std::fmt::Result with Ok(Default::default())	1	40:9	2026-12-12	9c4aa5c2
