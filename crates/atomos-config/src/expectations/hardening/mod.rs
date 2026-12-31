@@ -125,6 +125,20 @@ const KERNEL_COMMAND_LINE: &[&str] = &[
     // reach; `on` translates it as every other device (`intel_iommu_setup`
     // sets `dmar_map_intgpu`, Linux 6.12). Read by Intel's driver alone.
     "intel_iommu=on",
+    // Memory encrypted on an AMD processor with Secure Memory Encryption
+    // (roadmap M4.202): a reset into a thief's program, or a module taken
+    // out, then reads ciphertext. The kernel's EFI stub reads the word
+    // (`efi_parse_options`) and hands it on in the boot parameters
+    // (`XLF_MEM_ENCRYPTION`), and `sme_enable` switches SME on where the
+    // processor has it and the firmware allows it -- on no other processor,
+    // and in no virtual machine, does it change anything (Linux 7.3.10,
+    // `arch/x86/boot/startup/sme.c`:540-556). The kernel proper has no
+    // parameter of the name, so it hands the word to the first program's
+    // environment, as every unknown word with a value. With SME on, AMD's
+    // IOMMU gives no device the one-to-one domain (an integrated Radeon
+    // among them), and amdgpu refuses Raven's graphics, a finding of the
+    // hardware's (`graphics-refused-by-memory-encryption`).
+    "mem_encrypt=on",
     // And before the IOMMU is on: the kernel's EFI stub clears the bus
     // master bit of every PCI bridge as it leaves the firmware's boot
     // services, which take down whatever protection the firmware gave, so

@@ -12,17 +12,21 @@ use atomos_testkit::qemu::workspace;
 use crate::acceptance::booted::{claim_held, reported, tail};
 use crate::acceptance::pooled::started_on_its_pool;
 
-/// Requirement: D-20261224-0220 (no false alarm, by construction) and the
-/// review of 2026-12-25 -- the processor's flaws a guest's kernel says are
-/// its host's, so a virtual machine's judgement names it a virtual one and
-/// raises nothing of them. Technique: scenario -- the pooled machine booted
-/// under QEMU with KVM, its hardware reader's claim asked by its daemon,
-/// which reads the machine as the reader does and judges it by the rules
-/// as the image that runs and takes the processors' microcode, the
-/// strictest reading. Oracle: the rule table's `processor-vulnerable` and
-/// the guest's signs of a hypervisor -- the processor's bit KVM sets, the
-/// firmware's name QEMU writes; the claim's breaker, a reader blind to
-/// them, is the daemon's unit test
+/// Verifies: D-20261224-0220, M4.202. Technique: scenario. Oracle: specification.
+///
+/// No false alarm, by construction (the review of 2026-12-25): the
+/// processor's flaws a guest's kernel says are its host's, and so is
+/// whether its memory is encrypted, so a virtual machine's judgement names
+/// it a virtual one and raises nothing of them. Inputs: the pooled machine
+/// booted under QEMU with KVM, its hardware reader's claim asked by its
+/// daemon, which reads the machine as the reader does and judges it by the
+/// rules as the image that runs and takes the processors' microcode, the
+/// strictest reading. Decided by: the rule table's `processor-vulnerable`
+/// and `memory-readable-after-reset` -- a KVM guest has no SME, and its
+/// memory is the host's to encrypt -- and the guest's signs of a
+/// hypervisor -- the processor's bit KVM sets, the firmware's name QEMU
+/// writes; the claim's breaker, a reader blind to them, is the daemon's
+/// unit test
 /// (`a_virtual_machine_is_named_so_and_holds_no_finding_only_its_host_can_have`).
 #[test]
 fn a_virtual_machine_judges_itself_one_and_holds_no_finding_only_its_host_can_have() {
@@ -43,6 +47,10 @@ fn a_virtual_machine_judges_itself_one_and_holds_no_finding_only_its_host_can_ha
             && answered.contains(
                 "the processor's flaws, for processor-vulnerable: a virtual machine: its host \
                  has it"
+            )
+            && answered.contains(
+                "whether the processor encrypts memory, for memory-readable-after-reset: a \
+                 virtual machine: its host has it"
             ),
         "the guest was not judged a virtual machine with no finding: {answered}"
     );

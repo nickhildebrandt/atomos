@@ -897,6 +897,22 @@ entries! {
     /// its host's.
     PROCESSOR_VULNERABLE = "processor-vulnerable", Hardware, Held(High), Hardware, None,
         "The processor has a flaw the kernel leaves unmitigated";
+    /// The memory of a machine of its own is not encrypted where its
+    /// processor can encrypt it -- Intel's TME the firmware left off, AMD's
+    /// SME the firmware does not allow (roadmap M4.202; the rule
+    /// `atomos_hardware::fitness::MEMORY_READABLE_AFTER_RESET`): a reset
+    /// into a thief's program, or a module taken out, reads every key the
+    /// machine holds. A processor that cannot is the plain fact, no finding
+    /// (the coordinator's ruling of 2026-12-30 on attack-r34 (2)).
+    MEMORY_READABLE_AFTER_RESET = "memory-readable-after-reset", Hardware, Held(Medium), Hardware, None,
+        "The memory is not encrypted where the processor can encrypt it";
+    /// A graphics card whose driver refuses it while the kernel
+    /// encrypts memory with AMD's SME, which every image's command line asks
+    /// for: AMD's Raven family, whose screen stays on the firmware's picture
+    /// without its driver (roadmap M4.202; the rule
+    /// `atomos_hardware::fitness::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION`).
+    GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION = "graphics-refused-by-memory-encryption", Hardware, Held(Medium), Hardware, None,
+        "The graphics' driver refuses the GPU while memory is encrypted";
     /// A fact of the machine's hardware an image or a rule needed was
     /// there and could not be read, or said what its writer never writes
     /// (decision 0308's `unread`: detected and warned of, never repaired;
