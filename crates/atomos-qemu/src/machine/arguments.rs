@@ -390,24 +390,36 @@ impl Disk {
     /// are thrown away read-only beneath the file they go to, as QEMU
     /// refuses `rw` beneath one.
     fn told(&self, index: usize, place: Place) -> Result<Vec<String>, Error> {
+        // The format's node; logged, beneath the log's filter, its keys
+        // one level further down.
+        let under = match self.written {
+            Written::Logged => "file.",
+            Written::Kept | Written::Discarded => "",
+        };
         let (format, file) = match self.format {
-            Format::Qcow2 => ("qcow2", file(&self.file)?),
-            Format::Raw => ("raw", file(&self.file)?),
+            Format::Qcow2 => ("qcow2", file_under(under, &self.file)?),
+            Format::Raw => ("raw", file_under(under, &self.file)?),
             Format::Directory => (
                 "raw",
                 format!(
-                    "file.driver=vvfat,file.dir={}{}",
+                    "{under}file.driver=vvfat,{under}file.dir={}{}",
                     quoted(&self.file)?,
                     match self.written {
-                        Written::Kept => ",file.rw=on",
-                        Written::Discarded => "",
+                        Written::Kept | Written::Logged => format!(",{under}file.rw=on"),
+                        Written::Discarded => String::new(),
                     }
                 ),
             ),
         };
-        let discarded = match self.written {
-            Written::Discarded => ",snapshot=on",
-            Written::Kept => "",
+        let node = match self.written {
+            Written::Discarded => format!("format={format},snapshot=on,{file}"),
+            Written::Kept => format!("format={format},{file}"),
+            Written::Logged => format!(
+                "driver=blklogwrites,file.driver={format},{file},log.driver=file,\
+                 log.filename={},log-sector-size={},log-super-update-interval=1",
+                quoted(&crate::writes::log_of(&self.file))?,
+                self.block,
+            ),
         };
         let mut controller = Vec::new();
         let mut device = match place {
@@ -432,6 +444,14 @@ impl Disk {
                 format!("virtio-blk-pci,drive=disk{index},bus=port{index}")
             }
         };
+        if let (Written::Logged, Place::Virtio(_)) = (self.written, place) {
+            // Each of the machine's writes its own: virtio-blk merges
+            // writes up to as many pieces of memory as the file takes in
+            // one, and the log's filter adds its entry's to that -- one past
+            // the kernel's bound, which fails the merged writes all
+            // (measured on QEMU 10.0.13, 2026-12-30).
+            device.push_str(",request-merging=off");
+        }
         if let Bus::Scsi { wwn: Some(wwn) } = self.bus {
             let _ = write!(device, ",wwn={wwn:#018x}");
         }
@@ -451,7 +471,7 @@ impl Disk {
         }
         let mut told = vec![
             "-drive".to_owned(),
-            format!("if=none,id=disk{index},format={format}{discarded},{file}"),
+            format!("if=none,id=disk{index},{node}"),
         ];
         told.extend(controller);
         told.extend(["-device".to_owned(), device]);
@@ -596,7 +616,19 @@ impl Credential {
 /// A file a disk or a flash is, as the block layer's structured options
 /// name it: the protocol said, so that nothing of the path is read for one.
 fn file(path: &Path) -> Result<String, Error> {
-    Ok(format!("file.driver=file,file.filename={}", quoted(path)?))
+    file_under("", path)
+}
+
+/// [`file`] as the child of the node whose keys begin with `under`.
+///
+/// # Errors
+///
+/// It is no UTF-8.
+fn file_under(under: &str, path: &Path) -> Result<String, Error> {
+    Ok(format!(
+        "{under}file.driver=file,{under}file.filename={}",
+        quoted(path)?
+    ))
 }
 
 /// A path as QEMU takes it in an option's value: a comma in it written

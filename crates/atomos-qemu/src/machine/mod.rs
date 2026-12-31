@@ -797,6 +797,14 @@ pub enum Written {
     /// Written to a file of QEMU's that it throws away: the file is never
     /// written.
     Discarded,
+    /// Written to the file, as [`Written::Kept`], and every write, flush
+    /// and discard the machine makes logged in its order beside it, in
+    /// [`crate::writes::log_of`] the file: QEMU's `blklogwrites` above the
+    /// file's format, so that the log holds the disk's own offsets, what a
+    /// test cuts the disk at write by write ([`crate::writes`]). A virtio
+    /// disk's writes are each logged as the machine made it, none merged
+    /// with another.
+    Logged,
 }
 
 /// The serial number a disk answers with: 1 to [`SERIAL_NUMBER_LENGTH`]

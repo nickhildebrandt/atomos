@@ -428,6 +428,55 @@ fn a_harness_s_line_is_the_second_serial_line_after_the_machine_s_own() {
     assert_eq!(told(&bare()).matches("-serial ").count(), 1);
 }
 
+/// Verifies: REQ-TEST-897. Technique: equivalence partitioning -- a
+/// logged disk of each format and sector size. Oracle: specification --
+/// QEMU 10.0's `blklogwrites` above the format's node, its log beside the
+/// file in the disk's sectors and its superblock written after every
+/// entry, a virtio disk's writes each its own; a comma in either path
+/// doubled.
+#[test]
+fn a_logged_disk_is_told_with_its_log_beside_it_above_its_format() {
+    let machine = Machine {
+        disks: vec![
+            Disk {
+                format: Format::Qcow2,
+                written: Written::Logged,
+                ..disk("/run/m,1/disk.qcow2", Bus::Virtio)
+            },
+            Disk {
+                written: Written::Logged,
+                block: 4096,
+                ..disk("/run/m/member.raw", Bus::Virtio)
+            },
+            Disk {
+                format: Format::Directory,
+                written: Written::Logged,
+                ..disk("/run/m/esp", Bus::Sata)
+            },
+        ],
+        ..bare()
+    };
+    let told = told(&machine);
+    for expected in [
+        "-drive if=none,id=disk0,driver=blklogwrites,file.driver=qcow2,\
+         file.file.driver=file,file.file.filename=/run/m,,1/disk.qcow2,log.driver=file,\
+         log.filename=/run/m,,1/disk.qcow2.writes,log-sector-size=512,\
+         log-super-update-interval=1 -device virtio-blk-pci,drive=disk0,addr=0x02,\
+         request-merging=off",
+        "-drive if=none,id=disk1,driver=blklogwrites,file.driver=raw,\
+         file.file.driver=file,file.file.filename=/run/m/member.raw,log.driver=file,\
+         log.filename=/run/m/member.raw.writes,log-sector-size=4096,\
+         log-super-update-interval=1 -device virtio-blk-pci,drive=disk1,addr=0x03,\
+         request-merging=off,logical_block_size=4096,physical_block_size=4096",
+        "-drive if=none,id=disk2,driver=blklogwrites,file.driver=raw,\
+         file.file.driver=vvfat,file.file.dir=/run/m/esp,file.file.rw=on,log.driver=file,\
+         log.filename=/run/m/esp.writes,log-sector-size=512,log-super-update-interval=1 \
+         -device ide-hd,drive=disk2,bus=ide.0",
+    ] {
+        assert!(told.contains(expected), "{expected}\nin\n{told}");
+    }
+}
+
 #[test]
 fn two_serial_lines_more_are_joined_by_one_socket_its_listening_end_told_first() {
     let looped = Machine {

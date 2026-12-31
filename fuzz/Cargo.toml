@@ -518,6 +518,8 @@ atomos-portal = { path = "../crates/atomos-portal" }
 # pcap's format, each frame walked (`read_capture`).
 atomos-packet = { path = "../crates/atomos-packet" }
 atomos-pppoe = { path = "../crates/atomos-pppoe" }
+# The log QEMU writes of a disk's writes, which a test lays a disk back
+# up to any of them by (`read_disk_writes`, roadmap M0.547).
 atomos-qemu = { path = "../crates/atomos-qemu" }
 # The time service's steering messages (`read_steer_message`), a
 # resolver's answer to its query with checking disabled
@@ -1867,6 +1869,10 @@ path = "targets/read_answer_line.rs"
 [[bin]]
 name = "read_transcript"
 path = "targets/read_transcript.rs"
+
+[[bin]]
+name = "read_disk_writes"
+path = "targets/read_disk_writes.rs"
 
 [[bin]]
 name = "read_coverage_answer"

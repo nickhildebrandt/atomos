@@ -8,7 +8,8 @@
 //! started in, which its sockets are named in, the [`verdict`] its kernel
 //! says of Secure Boot, held to what its variables say, and the
 //! [`reservation`] of the memory machines are given, held while they run
-//! where their run admits machines by what they are given.
+//! where their run admits machines by what they are given, and the
+//! [`writes`] it logs of a disk, laid back up to any of them.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -34,6 +35,7 @@ pub mod tpm;
 pub mod tpm_commands;
 pub mod variables;
 pub mod verdict;
+pub mod writes;
 
 /// The firmware built for Secure Boot, read-only: Debian's `ovmf` with no
 /// shell, keeping its variables where only its system management mode
