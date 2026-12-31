@@ -26,6 +26,10 @@ const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
 /// buffer it may have: 7 for the kernel's default of 6 MiB, 9 for 16 MiB --
 /// `net.core.rmem_max`, the other bound, is no network namespace's, and a
 /// user namespace may not write it, so `net.ipv4.tcp_rmem`'s is widened.
+/// The flood's own clients speak from addresses of their own, 5.1.255.80
+/// to 5.1.255.90 (the daemon's `FLOOD_CLIENTS` on), held on the prober's
+/// wire for the floods as the prober holds them, which the machine answers
+/// by its way out through the prober.
 /// A SYN proxy needs conntrack to leave a connection it saw no SYN of alone
 /// (`nf_conntrack_tcp_loose` 0), and is asked first without; and its answer
 /// is asked once more with the firewall's write taken out, its breaker.
@@ -64,6 +68,7 @@ ask() { printf '%s\t' "$1"; shift; "$@"; }
 told() { o busybox arping -f -c 3 -w 5 -I wire -s 10.20.0.9 10.20.0.5 >/dev/null; }
 honest() { ask "$1" "$testd" watch-segments 198.18.0.1 "$2" -- "$testd" send-syn 198.18.0.1 "$2" 198.18.0.10 443; }
 threshold() { m nft add rule inet guard raw iifname uplink tcp dport 443 "tcp flags & (fin|syn|rst|ack) == syn" "$@" notrack; }
+held() { host=80; while [ $host -le 90 ]; do ip address "$1" 5.1.255.$host/32 dev wire; host=$((host + 1)); done; }
 
 m nft -f - <<'RULES'
 table inet guard {
@@ -92,12 +97,14 @@ threshold
 honest thresholdless 2002
 m nft flush chain inet guard raw
 threshold limit rate over 68/second
+held replace
 ask loose "$testd" flood-syns 198.18.0.1 198.18.0.10 443
 m sh -c 'echo 0 > /proc/sys/net/netfilter/nf_conntrack_tcp_loose'
 ask flooded "$testd" flood-syns 198.18.0.1 198.18.0.10 443
 m nft flush chain inet guard early_output
 m nft add rule inet guard early_output tcp sport 443 "tcp flags & (fin|syn|rst|ack) == syn|ack" tcp window 0 notrack
 ask unwritten "$testd" flood-syns 198.18.0.1 198.18.0.10 443
+held del
 
 told
 ask spoofed o "$testd" watch-segments 10.20.0.9 2003 -- nsenter --net=$uplink "$testd" send-syn 10.20.0.9 2003 198.18.0.10 443
@@ -177,9 +184,10 @@ fn a_forged_handshake_is_answered_as_the_machine_s_guards_say() {
     );
     // Through five seconds of forged SYNs, the SYN proxy answers above the
     // threshold, with its scale and the window of one byte, and every
-    // connection is made; a client that speaks first, whose handshake's last
-    // ACK is lost, is handed on by its first byte within the second its
-    // retransmission timer would wait -- but where
+    // connection, each from an address of its own and writing its first
+    // byte, is made and handed on; a client that speaks first, whose
+    // handshake's last ACK is lost, is handed on by its first byte within
+    // the second its retransmission timer would wait -- but where
     // conntrack takes up a connection it saw no SYN of, which it does
     // unless told not to: then the client's ACK never reaches the proxy,
     // and the listener resets it. Not every one: once the SYNs below the
