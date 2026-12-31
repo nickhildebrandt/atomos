@@ -536,6 +536,18 @@ impl Scheduler {
             .map(|(host, lane)| (host.clone(), lane.controller.bound()))
             .collect()
     }
+
+    /// Whether every transfer of its builds has ended within `within`:
+    /// none in flight -- a range's, a small file's -- and so none writing a
+    /// partial file any more. A file whose last range arrived may still be
+    /// joined from its ranges meanwhile; a file nobody wants any more never
+    /// is. Told by each transfer's end, as a build's own wait for its file
+    /// is told, never looked at again after a pause: for whoever needs what
+    /// a dropped fetcher's transfers left to stand still.
+    #[must_use]
+    pub fn transfers_ended_within(&self, within: Duration) -> bool {
+        self.inner.transfers_ended(self.inner.lock(), within)
+    }
 }
 
 /// One build's way to the invocation's scheduler. Dropped, it withdraws
@@ -1007,6 +1019,16 @@ struct Task {
 impl Inner {
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Scheduler::transfers_ended_within`], from `state` held: a transfer
+    /// can end only once the wait has let it go.
+    fn transfers_ended(&self, state: MutexGuard<'_, State>, within: Duration) -> bool {
+        let (state, _) = self
+            .changed
+            .wait_timeout_while(state, within, |state| state.in_flight > 0)
+            .unwrap_or_else(PoisonError::into_inner);
+        state.in_flight == 0
     }
 
     fn totals(&self) -> Totals {

@@ -40,7 +40,7 @@ use atomos_journal::message::notifications::{
     NOTIFICATIONS_RECORD_WRITTEN_AGAIN, NOTIFICATIONS_SERVING, NOTIFICATIONS_STOPPING,
 };
 use atomos_namespace::ReverseDomainName;
-use atomos_notifications::pacing::{INTERVAL, TURN};
+use atomos_notifications::pacing::TURN;
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
@@ -317,22 +317,22 @@ fn recorded(path: &Path) -> usize {
     std::fs::read_to_string(path).map_or(0, |kept| kept.matches("\nn\t").count())
 }
 
-/// Waits until the record at `path` holds `count` notifications: how long
-/// that took.
+/// Waits until the record at `path` holds `count` notifications, within
+/// [`PATIENCE`]: its directory made by the daemon's first write, and the
+/// record read again each time the one watch of the file system tells a
+/// change in its directory, a write renaming it into place among them.
 fn on_disk(path: &Path, count: usize) {
-    let started = Instant::now();
-    while recorded(path) != count {
-        assert!(
-            started.elapsed() < PATIENCE,
-            "the record holds {} notification(s), not {count}",
-            recorded(path)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's record read every 10 ms until it holds the count; the event would be the record's file replaced, a watch of its directory (inotify) or the daemon's word that it wrote"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let directory = path.parent().expect("the record's directory");
+    assert!(
+        atomos_testkit::watched::made(directory, PATIENCE),
+        "the record's directory {} was never made",
+        directory.display()
+    );
+    assert!(
+        atomos_testkit::watched::until(directory, PATIENCE, || { recorded(path) == count }),
+        "the record holds {} notification(s), not {count}",
+        recorded(path)
+    );
 }
 
 /// A `Notify` of `summary`, as the mail application sends it.
@@ -688,12 +688,14 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
 }
 
 fn a_record_it_cannot_write_is_said_and_it_serves_on() {
-    // Its directory is a file: neither read nor written.
+    // Its place is a directory: neither read nor written, each try's new
+    // record refused its rename over it.
     let state = tempfile::tempdir().expect("a state directory");
-    std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
+    let directory = state.path().join("atomos");
+    let record = directory.join("notifications");
+    std::fs::create_dir_all(&record).expect("a directory in its place");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
-    let record = state.path().join("atomos/notifications");
     let said = said_as(&line, Priority::Warning, &NOTIFICATIONS_RECORD_NOT_READ);
     assert!(said.contains(&record.display().to_string()), "{line}");
     let _serving = daemon.line();
@@ -707,14 +709,17 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     let said = said_as(&refused, Priority::Error, &NOTIFICATIONS_RECORD_NOT_WRITTEN);
     assert!(said.contains(&record.display().to_string()), "{refused}");
     assert_eq!(summaries(&mut shell).len(), 20);
-    // A second try or more, each failing unsaid.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): two of the daemon's write intervals let pass, so that a try or more fails unsaid; the event would be each try, which the daemon by design says once only"
-    )]
-    std::thread::sleep(2 * INTERVAL);
+    // A second try or more, each failing unsaid. Each try opens the
+    // record's directory to sync it: the kernel's `IN_OPEN` of the
+    // directory itself (the test kit's `watched::Openings`), watched only
+    // after the first try said its failure, so that the first opening told
+    // is a later try's.
+    assert!(
+        atomos_testkit::watched::Openings::of(&directory).reached(1, PATIENCE),
+        "the daemon never tried to write the record again"
+    );
     // The disk is given back: the next try writes what waited.
-    std::fs::remove_file(state.path().join("atomos")).expect("the file removed");
+    std::fs::remove_dir(&record).expect("the directory removed");
     let again = daemon.line();
     let said = said_as(&again, Priority::Info, &NOTIFICATIONS_RECORD_WRITTEN_AGAIN);
     assert!(said.contains(&record.display().to_string()), "{again}");

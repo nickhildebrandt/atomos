@@ -42,7 +42,7 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::{
-    LIVENESS, drained_on, next_frame, ran_for, until_undrained_on, waited,
+    LIVENESS, completed, drained_on, next_frame, ran_for, until_undrained_on, waited,
 };
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_LAPS_NOT_EXPORTED;
@@ -253,7 +253,7 @@ fn file_holding(directory: &tempfile::TempDir, name: &str, text: &str) -> gio::F
 /// `boot`, once they are read.
 fn keep_in_files(window: &Window, file: &gio::File, boot: &gio::File) {
     let face = window.stopwatch();
-    face.keep_in(file.clone(), boot.clone());
+    let _reading = face.keep_in(file.clone(), boot.clone());
     until_undrained("the stopwatches read", || face.is_kept());
 }
 
@@ -948,28 +948,28 @@ fn no_boot() {
     let directory = scratch("stopwatch-no-boot");
     let file = gio::File::for_path(directory.path().join("stopwatches"));
     let face = window.stopwatch();
-    face.keep_in(
-        file.clone(),
-        gio::File::for_path(directory.path().join("missing")),
-    );
-    face.keep_in(file, file_holding(&directory, "boot_id", "not a boot\n"));
     // A directory where the file is: there, and not readable.
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
-    face.keep_in(
-        gio::File::for_path(&unread),
-        file_holding(&directory, "good_boot_id", BOOT),
-    );
-    let mut waited = std::time::Duration::ZERO;
-    while waited < TENTH * 5 {
-        bus_drained();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the three reads of the boot's identity and the file to fail; the event would be the face's word that its reading ended, which it does not give"
-        )]
-        std::thread::sleep(TENTH);
-        waited += TENTH;
-    }
+    let readings = [
+        face.keep_in(
+            file.clone(),
+            gio::File::for_path(directory.path().join("missing")),
+        ),
+        face.keep_in(file, file_holding(&directory, "boot_id", "not a boot\n")),
+        face.keep_in(
+            gio::File::for_path(&unread),
+            file_holding(&directory, "good_boot_id", BOOT),
+        ),
+    ];
+    // Each reading's end, its last step dispatched on the main context.
+    completed("the three readings ended", async move {
+        for reading in readings {
+            reading
+                .await
+                .unwrap_or_else(|error| panic!("a reading: {}", said(&error)));
+        }
+    });
     assert!(!face.is_kept());
     let item = first(&window);
     item.primary();
@@ -1135,7 +1135,7 @@ fn stopwatches_alone() {
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let unattached: StopwatchFace = glib::Object::new();
-    unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
+    let _reading = unattached.keep_in(file, file_holding(&directory, "boot_id", BOOT));
     until_undrained("the stopwatches read", || unattached.is_kept());
     bus_drained();
     assert_eq!(unattached.stopwatches(), Vec::<StopwatchItem>::new());
@@ -1155,7 +1155,7 @@ fn changed_before_read() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
-    face.keep_in(
+    let _reading = face.keep_in(
         gio::File::for_path(&path),
         file_holding(&directory, "boot_id", BOOT),
     );
@@ -1202,7 +1202,7 @@ fn changed_before_full() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let face = window.stopwatch();
     let fresh = first(&window);
-    face.keep_in(
+    let _reading = face.keep_in(
         gio::File::for_path(&path),
         file_holding(&directory, "boot_id", BOOT),
     );
@@ -1371,7 +1371,7 @@ fn given_up() {
     first(&window).primary();
     let unread = directory.path().join("unread");
     std::fs::create_dir(&unread).unwrap_or_else(|error| panic!("{}", said(&error)));
-    face.keep_in(gio::File::for_path(&unread), boot);
+    let _reading = face.keep_in(gio::File::for_path(&unread), boot);
     until_undrained("the stopwatches no longer kept", || !face.is_kept());
     settles_twice();
     assert!(!path.exists(), "nothing written once they are not kept");

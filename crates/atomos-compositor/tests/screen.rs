@@ -1782,7 +1782,7 @@ fn until_presented(world: &mut World<Flipping>) {
             "the frame flipped never presented"
         );
         // Until the time the session names: that blank.
-        world.rest();
+        world.rest(started + Timeout::Answer.duration());
     }
 }
 

@@ -25,7 +25,6 @@ use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::time::{Duration, Instant};
 
@@ -445,11 +444,13 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
     /// How many fetches are made at once.
     const FETCHES: usize = 32;
     /// How often the process is stopped while every fetch waits in its
-    /// read, and for each request the publisher answers after: paced by the
-    /// work, so that the time it is stopped grows with the fetches made
-    /// rather than with how much of the machine the storm is given (stage 3
-    /// at 0637d332 stopped it 10723 times on four loaded cores, unpaced,
-    /// and ran out of time at fetch 18).
+    /// read, and for each fetch that ends after: paced by the work, so that
+    /// the time it is stopped grows with the fetches made rather than with
+    /// how much of the machine the storm is given (stage 3 at 0637d332
+    /// stopped it 10723 times on four loaded cores, unpaced, and ran out of
+    /// time at fetch 18). Each fetch's end is told by its own thread, which
+    /// the storm waits on: the stops after the last meet no read, those
+    /// after each other the fetches that still wait for the publisher.
     const STOPS: usize = 8;
     let _alone = alone();
     let published = Published::start();
@@ -475,23 +476,28 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
         .and_then(|port| port.parse::<u16>().ok())
         .expect("the publisher's port");
     let holding = TcpStream::connect(("127.0.0.1", port)).expect("the publisher is reached");
-    let fetching = AtomicBool::new(true);
-    let stops = AtomicUsize::new(0);
-    let answers = std::thread::scope(|scope| {
+    let (answers, made) = std::thread::scope(|scope| {
         let (said, waiting) = mpsc::channel();
+        // Each fetch tells of its end, made or failed, as its thread's
+        // last word: the storm's pace.
+        let (ended, ends) = mpsc::channel();
         let fetches: Vec<_> = (0..FETCHES)
             .map(|page| {
-                let (https, url, said) = (
+                let (https, url, said, ended) = (
                     https.clone(),
                     published.url(&format!("/{page}")),
                     said.clone(),
+                    ended.clone(),
                 );
                 scope.spawn(move || {
                     said.send(Thread::current()).expect("the test listens");
-                    fetched(&https, &url).map_err(|why| format!("{url}: {why}"))
+                    let fetched = fetched(&https, &url).map_err(|why| format!("{url}: {why}"));
+                    ended.send(()).expect("the storm listens");
+                    fetched
                 })
             })
             .collect();
+        drop(ended);
         let threads: Vec<Thread> = waiting.iter().take(FETCHES).collect();
         // Every fetch stopped in its read, STOPS times: none can leave it
         // while the publisher is held.
@@ -509,40 +515,27 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
             thread.awaited();
             assert!(thread.task.exists(), "{thread:?} ended while held");
         }
-        // And stopped again for each request answered once it is let go,
-        // to the last: whether every fetch has ended is read before the
-        // requests heard, so that the quota read after it is the whole.
-        let storm = scope.spawn(|| {
+        // And stopped again for each fetch that ends once it is let go,
+        // while the others wait for the publisher, to the last: the storm
+        // ends when every fetch has told of its end.
+        let storm = scope.spawn(move || {
             let mut stopper = Stopper::start();
-            loop {
-                let ended = !fetching.load(Ordering::SeqCst);
-                if stops.load(Ordering::SeqCst) < STOPS * published.heard().len() {
+            let mut made = 0;
+            for () in ends {
+                for _ in 0..STOPS {
                     stopper.stop_and_continue();
-                    stops.fetch_add(1, Ordering::SeqCst);
-                } else if ended {
-                    break;
-                } else {
-                    #[expect(
-                        clippy::disallowed_methods,
-                        reason = "debt (ci/pauses.tsv): the publisher's next request, its \
-                                  list asked again every millisecond; the event it should wait on \
-                                  instead: the publisher's word of each request it hears, a \
-                                  channel the test kit's Published does not yet offer"
-                    )]
-                    std::thread::sleep(Duration::from_millis(1));
+                    made += 1;
                 }
             }
+            made
         });
         drop(holding);
         let answers: Vec<_> = fetches
             .into_iter()
             .map(|fetch| fetch.join().expect("a fetch's thread ends"))
             .collect();
-        fetching.store(false, Ordering::SeqCst);
-        storm.join().expect("the stops");
-        answers
+        (answers, storm.join().expect("the stops"))
     });
-    let made = stops.load(Ordering::SeqCst);
     for (page, fetched) in answers.into_iter().enumerate() {
         assert_eq!(
             fetched,
@@ -551,5 +544,5 @@ fn many_fetches_at_once_are_all_made_while_the_process_is_stopped_over_and_over(
         );
     }
     assert_eq!(published.heard().len(), FETCHES);
-    assert_eq!(made, STOPS * FETCHES, "paced by the requests answered");
+    assert_eq!(made, STOPS * FETCHES, "paced by the fetches' ends");
 }

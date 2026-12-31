@@ -43,6 +43,9 @@ bitflags! {
         /// one is woken for each readiness rather than all -- given only
         /// as the file is added, never by a change.
         const EXCLUSIVE = libc::EPOLLEXCLUSIVE as u32;
+        /// `EPOLLET`: watched edge-triggered -- a readiness told once each
+        /// time it comes, not for as long as it lasts (epoll(7)).
+        const EDGE_TRIGGERED = libc::EPOLLET.cast_unsigned();
 
         // What the kernel answers keeps every bit it set.
         const _ = !0;
@@ -447,6 +450,7 @@ mod tests {
         assert_eq!(EventFlags::OUT.bits(), kernel::EPOLLOUT);
         assert_eq!(EventFlags::ERROR.bits(), kernel::EPOLLERR);
         assert_eq!(EventFlags::HUP.bits(), kernel::EPOLLHUP);
+        assert_eq!(EventFlags::EDGE_TRIGGERED.bits(), kernel::EPOLLET);
         assert_eq!(libc::EPOLL_CLOEXEC.cast_unsigned(), kernel::EPOLL_CLOEXEC);
         assert_eq!(libc::EPOLL_CTL_ADD.cast_unsigned(), kernel::EPOLL_CTL_ADD);
         assert_eq!(libc::EPOLL_CTL_MOD.cast_unsigned(), kernel::EPOLL_CTL_MOD);

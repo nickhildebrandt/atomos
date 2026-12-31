@@ -475,7 +475,7 @@ fn the_overview_s_component_is_configured_once_the_content_is_revealed_or_as_it_
             let made = unconfigured(world);
             for _ in 0..4 {
                 world.pump();
-                world.rest();
+                world.rest(std::time::Instant::now());
             }
             made
         });

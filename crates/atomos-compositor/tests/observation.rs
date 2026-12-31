@@ -165,7 +165,7 @@ fn answered_until_idle(world: &mut World, window: &Window) {
             return;
         }
         assert!(Instant::now() < deadline, "the session never came to rest");
-        world.rest();
+        world.rest(deadline);
     }
 }
 

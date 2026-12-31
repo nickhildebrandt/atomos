@@ -1790,6 +1790,7 @@ mod tests {
             ])
             .start(&file, None)
             .expect("started");
+        let program = started.pid();
         let mut slot = Slot {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
@@ -1814,20 +1815,16 @@ mod tests {
             places: None,
             steps: None,
         };
-        let bound = Instant::now() + Timeout::Build.duration();
-        let done = loop {
-            if let Some(done) =
-                ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver).expect("looked")
-            {
-                break done;
-            }
-            assert!(Instant::now() < bound, "it never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the job's end looked for every 10 ms; the event it should wait on instead: its program's end, its pidfd readable, polled with the bound left"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        // Its program's end, on its pidfd -- unreaped until the job's end
+        // is looked at, which reaps it.
+        assert_eq!(
+            atomos_testkit::processes::ended_within(program, Timeout::Build.duration()),
+            Ok(true),
+            "its program never ended within Timeout::Build"
+        );
+        let done = ended(&Work::Rules(Set::Lint), &mut slot, false, &jobserver)
+            .expect("looked")
+            .expect("the job ended with its program");
         assert_eq!(done.outcome, Outcome::Passed);
         let spent = done.processor.expect("accounted");
         let (_, took) = done.ran.expect("it ran");

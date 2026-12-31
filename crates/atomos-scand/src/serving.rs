@@ -10,7 +10,8 @@
 //! - **A connection** is answered on a thread of its own, its calls in the
 //!   order they came, synchronously -- no runtime of tasks (R22.60). At
 //!   most [`MOST_CONNECTIONS`] are answered at once; one past them is
-//!   closed as it is accepted, and said.
+//!   closed as it is accepted, and said. Each one's end is said once its
+//!   place is free again: why it failed, or that the app closed it.
 //! - **The end**: with no connection, the service waits [`IDLE`] for the
 //!   next and then ends, its socket kept by systemd for the one after
 //!   (SC-17). While nobody asks, it waits on nothing else: no timer and no
@@ -362,12 +363,16 @@ pub fn serve<D: Discovery + 'static>(
         // A thread the machine cannot make is a panic, and the service's
         // end: systemd starts it again at the next connection.
         std::thread::spawn(move || {
-            let _leaving = leaving;
-            if let Err(error) = converse(&answering, stream, user) {
-                answering.say(
+            let conversed = converse(&answering, stream, user);
+            // Its place given back before its end is said: whoever learns
+            // of the end from the journal finds the room it left.
+            drop(leaving);
+            match conversed {
+                Ok(()) => answering.say(Priority::Info, "a connection ended: the app closed it"),
+                Err(error) => answering.say(
                     Priority::Info,
                     format_args!("a connection ended: {}", said(&error)),
-                );
+                ),
             }
         });
     }

@@ -127,6 +127,24 @@ impl<D: Discovery + 'static> Served<D> {
         self.journal.said()
     }
 
+    /// How much the service said so far: a mark for [`Served::said_past`].
+    pub(crate) fn said_so_far(&self) -> usize {
+        self.journal.said.lock().expect("the journal").len()
+    }
+
+    /// Whether the service says more than the `mark` of
+    /// [`Served::said_so_far`] within `within`: at once where it did, and
+    /// otherwise as it says something.
+    pub(crate) fn said_past(&self, mark: usize, within: std::time::Duration) -> bool {
+        let said = self.journal.said.lock().expect("the journal");
+        let (said, _) = self
+            .journal
+            .grew
+            .wait_timeout_while(said, within, |said| said.len() <= mark)
+            .expect("the journal");
+        said.len() > mark
+    }
+
     /// Whether the service says `text` within `within`: looked for each
     /// time it says something, never after a pause.
     pub(crate) fn says(&self, text: &str, within: Timeout) -> bool {

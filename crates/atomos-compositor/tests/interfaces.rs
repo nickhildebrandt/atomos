@@ -1549,10 +1549,12 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
 
 /// The answer to a call of the client in a unit the manager, stalled, says
 /// is `unit` only after `stalled` of the real clock; and the lines it said.
-/// The compositor turns all the while, each turn reading the session's
-/// clock as the test moves it -- the call's moment plus the stall gone by,
-/// never past `stalled` -- so that a loaded machine's late turn stretches
-/// no judgment past its bound.
+/// The compositor serves each time its sockets bring something during
+/// the stall, each turn reading the session's clock as the test moves it
+/// -- the call's moment plus the stall gone by, never past `stalled` --
+/// and once more at the stall's end on the session's clock, before the
+/// manager answers: no judgment is given while the manager is silent,
+/// past its bound too, and a loaded machine's late turn stretches none.
 fn judged_by_a_stalled_manager(
     unit: Unit,
     stalled: Duration,
@@ -1563,8 +1565,11 @@ fn judged_by_a_stalled_manager(
     place.manager().answering = false;
     let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
     let question = place.manager_asked(at_us);
+    // The stall is the case's subject: the session serves what its sockets
+    // bring until it ends, waiting on them with the stall's time left.
     let stall = Instant::now();
-    while stall.elapsed() < stalled {
+    let stall_ends = stall + stalled;
+    while Instant::now() < stall_ends {
         let gone_us = i64::try_from(stall.elapsed().as_micros()).expect("microseconds");
         place
             .interfaces
@@ -1574,12 +1579,21 @@ fn judged_by_a_stalled_manager(
             answered(&mut place.client, serial).is_none(),
             "answered while the manager was stalled"
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session served every 5 ms through the manager's stall; the event it should wait on instead: the session's sockets readable, polled with the stall's remaining time"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
+        readable(
+            &[place.interfaces.as_fd(), place.client.as_fd()],
+            stall_ends.saturating_duration_since(Instant::now()),
+        );
     }
+    // The whole stall on the session's clock, past the judgment's bound,
+    // and still no answer while the manager is silent.
+    place
+        .interfaces
+        .serve(&mut place.world.session, at_us + stalled_us)
+        .expect("served");
+    assert!(
+        answered(&mut place.client, serial).is_none(),
+        "answered at the stall's end, before the manager said anything"
+    );
     let told = place.manager().told(&question);
     let _told = place
         .manager()

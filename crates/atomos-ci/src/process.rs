@@ -1406,6 +1406,7 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit};
     use atomos_syscall_process::process::{Pid, Signal, kill_process_group};
+    use atomos_testkit::processes::{Followed, descendants, ended_within};
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -1775,7 +1776,8 @@ mod tests {
 
     /// `script` started by `/bin/sh` with its output in a log of the
     /// test's own, once it said `ready`: the program, and the log's
-    /// directory, removed when it is dropped.
+    /// directory, removed when it is dropped. The log is read as it grows,
+    /// each growth once, as the one watch of the file system tells a write.
     fn ready(script: &str) -> (Started, tempfile::TempDir) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("log");
@@ -1784,31 +1786,48 @@ mod tests {
             .args(["-c", script])
             .start(&log, None)
             .expect("started");
-        let bound = Instant::now() + Timeout::Start.duration();
-        while !String::from_utf8_lossy(&grown(&path, 0).expect("read").0).contains("ready") {
-            assert!(Instant::now() < bound, "it never said it was ready");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the program's `ready` in its log, the log read every 10 ms; the event it should wait on instead: the log's growth, inotify's IN_MODIFY on it, each growth read once"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        let mut said = Vec::new();
+        let mut offset = 0;
+        let told =
+            atomos_testkit::watched::until(directory.path(), Timeout::Start.duration(), || {
+                let (grown, end) = grown(&path, offset).expect("read");
+                offset = end;
+                said.extend(grown);
+                String::from_utf8_lossy(&said).contains("ready")
+            });
+        assert!(
+            told,
+            "it never said it was ready within Timeout::Start; it said {:?}",
+            String::from_utf8_lossy(&said)
+        );
         (started, directory)
     }
 
-    /// `started` looked at until it ended, held to a deadline gone by:
-    /// how long that took at the most is a category's.
+    /// Whether `started` ended within `within`, unreaped: its pidfd
+    /// readable (`atomos_testkit::processes::ended_within`).
+    fn ended_in(started: &Started, within: Duration) -> bool {
+        ended_within(started.pid(), within).expect("its end waited for")
+    }
+
+    /// `started` held to a deadline gone by until it ended, its end waited
+    /// for on its pidfd: until the hold has more to do -- a [`GRACE`] after
+    /// its group was asked to end, when it ends it -- only its end changes
+    /// anything. How long that took at the most is a category's.
     fn held_to_its_end(started: &mut Started, within: Timeout) {
         let bound = Instant::now() + within.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "it never ended");
+        loop {
             started.hold_to(Duration::ZERO).expect("held");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the program's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
+            let due = started
+                .overran
+                .map(|asked| asked + GRACE)
+                .filter(|due| *due > Instant::now())
+                .map_or(bound, |due| due.min(bound));
+            if ended_in(started, due.saturating_duration_since(Instant::now())) {
+                break;
+            }
+            assert!(Instant::now() < bound, "it never ended within {within:?}");
         }
+        assert!(started.ended().expect("looked"));
     }
 
     /// Whether a process of `group` is left, zombies included: `kill(2)`
@@ -1879,15 +1898,11 @@ mod tests {
     #[test]
     fn a_program_that_ended_in_time_is_not_held_past_its_deadline() {
         let (mut started, _directory) = ready("echo ready; exit 5");
-        let bound = Instant::now() + Timeout::Answer.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "it never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the program's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        assert!(
+            ended_in(&started, Timeout::Answer.duration()),
+            "it never ended within Timeout::Answer"
+        );
+        assert!(started.ended().expect("looked"));
         // The deadline it met to the nanosecond, gone by before this look;
         // and one before its end, which it ran past.
         let ended_at = started.time_of_end.expect("its end's time");
@@ -2051,35 +2066,43 @@ mod tests {
     // as one". Technique: state transition (the leader ends at SIGTERM, a
     // child deaf to it is left in its group). Oracle: the job's group,
     // which only its own processes answer, holds the child once the leader
-    // ended, and nothing once the wait for it ended.
+    // ended; once the wait for it ended, each member's pidfd, opened while
+    // the group was held, says it ended.
     #[test]
     fn a_child_that_outlives_its_leader_past_its_deadline_is_ended_with_its_group() {
         let (mut started, _directory) = ready("(trap '' TERM; echo ready; exec sleep 600) & wait");
         let group = started.group.expect("a group of its own");
+        // Each member besides the leader taken while the group is held: the
+        // deaf child, which said it was ready and starts nothing, its
+        // leader's one descendant -- followed by its pidfd once its leader's
+        // end gives it to another parent, which reaps it.
+        let members: Vec<Followed> = descendants(started.pid())
+            .into_iter()
+            .map(|member| Followed::of(member).expect("a member followed"))
+            .collect();
+        assert_eq!(members.len(), 1, "the deaf child alone");
         started.hold_to(Duration::ZERO).expect("held");
         assert!(started.overran(Duration::ZERO));
-        let bound = Instant::now() + Timeout::Answer.duration();
-        while !started.ended().expect("looked") {
-            assert!(Instant::now() < bound, "the leader never ended");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the leader's end, looked at every 10 ms; the event it should wait on instead: its pidfd readable, polled within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        assert!(
+            ended_in(&started, Timeout::Answer.duration()),
+            "the leader never ended within Timeout::Answer"
+        );
+        assert!(started.ended().expect("looked"));
         assert!(left_in(group), "the deaf child outlived its leader");
         assert_eq!(
             started.wait(Duration::ZERO, None).expect("waited"),
             Waited::Overran
         );
+        // Each member's end on the pidfd opened while it lived, whatever
+        // reaped it and took its ID since.
         let bound = Instant::now() + Timeout::Answer.duration();
-        while left_in(group) {
-            assert!(Instant::now() < bound, "the deaf child lived on");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the end of every process of the group, the group signalled with 0 every 10 ms; the event it should wait on instead: a pidfd for each member, opened while the group is held, each readable within the bound"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
+        for member in &members {
+            assert!(
+                member
+                    .ended_within(bound.saturating_duration_since(Instant::now()))
+                    .expect("its end waited for"),
+                "the deaf child lived on past Timeout::Answer"
+            );
         }
     }
 
@@ -2420,26 +2443,42 @@ mod tests {
         use std::sync::Arc;
         use std::sync::atomic::{AtomicBool, Ordering};
 
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let running = directory.path().join("running");
+        atomos_testkit::told::pipe(&running);
         let stop = Arc::new(AtomicBool::new(false));
         let raised = Arc::clone(&stop);
         let started = std::time::Instant::now();
-        let raising = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the stop raised 200 ms after the start, the program assumed running by then; the event would be the program's word that it runs, a named pipe it writes to before it sleeps"
-            )]
-            std::thread::sleep(Duration::from_millis(200));
-            raised.store(true, Ordering::SeqCst);
+        // The stop raised once the program said it runs, its child
+        // started beside it.
+        let raising = std::thread::spawn({
+            let running = running.clone();
+            move || {
+                let said =
+                    atomos_testkit::told::told("its word that it runs", &running, Timeout::Start);
+                raised.store(true, Ordering::SeqCst);
+                said
+            }
         });
+        let script = "sleep 600 & echo running > \"$1\"; sleep 600";
         let error = Program::new("/bin/sh")
-            .args(["-c", "sleep 600 & sleep 600"])
+            .args(["-c", script, "sh"])
+            .arg(&running)
             .until(Arc::clone(&stop))
             .output(Timeout::Start.duration())
             .expect_err("stopped");
-        raising.join().expect("raised");
+        assert_eq!(
+            raising
+                .join()
+                .expect("the program said it runs, and the stop was raised"),
+            "running\n"
+        );
         assert_eq!(
             error.to_string(),
-            "/bin/sh -c sleep 600 & sleep 600 was ended, as the job that started it was asked to end"
+            format!(
+                "/bin/sh -c {script} sh {} was ended, as the job that started it was asked to end",
+                running.display()
+            )
         );
         assert!(started.elapsed() < Timeout::Start.duration());
         // A flag that is never set changes nothing.

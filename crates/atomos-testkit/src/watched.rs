@@ -84,11 +84,13 @@ pub fn made(path: &Path, within: Duration) -> bool {
 /// watched (`inotify(7)`'s `IN_OPEN`, whoever opens it): what a test waits
 /// on where another thread or process is to reach the file -- a lock it asks
 /// for, held by the test -- before the test goes on, never a pause after
-/// which it is assumed to have. The kernel tells two openings in a row as
-/// one where the first was not read yet (`inotify(7)`, "if successive output
-/// inotify events produced on the inotify file descriptor are identical
-/// ..., then they are coalesced"): a test counts each opening before it lets
-/// the next one happen.
+/// which it is assumed to have. Its closings are watched too, and not
+/// counted: the kernel tells two events in a row as one where the first was
+/// not read yet (`inotify(7)`, "if successive output inotify events
+/// produced on the inotify file descriptor are identical ..., then they are
+/// coalesced"), so two openings with a closing between are told as two, as
+/// a lock tried and let go and tried again opens it; two openings with none
+/// between, the first not read yet, are still told as one.
 #[derive(Debug)]
 pub struct Openings {
     /// The descriptor the kernel tells the openings through.
@@ -112,7 +114,12 @@ impl Openings {
             reason = "one file's openings (IN_OPEN) by an inotify instance of its own, granted until 03-watchkinds' access watch takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
         )]
         let watch = inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
-        inotify::add_watch(&watch, path, WatchFlags::OPEN).expect("the file watched");
+        inotify::add_watch(
+            &watch,
+            path,
+            WatchFlags::OPEN | WatchFlags::CLOSE_WRITE | WatchFlags::CLOSE_NOWRITE,
+        )
+        .expect("the file watched");
         Self { watch, told: 0 }
     }
 
@@ -160,13 +167,31 @@ impl Openings {
     }
 }
 
+/// Whether a file is at `path` within `within`, its directories made first
+/// where they are not there yet: each name missing on the way, from the
+/// one nearest the root, waited for as [`made`] waits -- a directory not
+/// made yet can be watched for nothing.
+///
+/// # Panics
+///
+/// As [`made`].
+#[must_use]
+pub fn made_with_parents(path: &Path, within: Duration) -> bool {
+    let deadline = Instant::now() + within;
+    let missing: Vec<&Path> = path.ancestors().take_while(|at| !at.exists()).collect();
+    missing
+        .into_iter()
+        .rev()
+        .all(|at| made(at, deadline.saturating_duration_since(Instant::now())))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Openings, made, until};
+    use super::{Openings, made, made_with_parents, until};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -311,5 +336,33 @@ mod tests {
             .expect("opened by another thread");
         drop(std::fs::File::open(&file).expect("opened again"));
         assert!(openings.reached(2, Timeout::Answer.duration()));
+    }
+
+    /// Verifies: STD-TEST-12. Technique: state-transition. Oracle:
+    /// specification. `inotify(7)`: a file whose directories another thread
+    /// makes one after another is found made -- which of the maker's steps
+    /// come before the wait's first look and which while it waits is the
+    /// scheduler's, and either way the answer is the same; one already there
+    /// is found at once; one beneath a directory nothing makes is not, at
+    /// its bound.
+    #[test]
+    fn a_file_is_found_made_with_the_directories_made_on_its_way() {
+        let directory =
+            crate::shallow::directory("parents").expect("a directory of the test's own");
+        let at = directory.path().to_owned();
+        let file = at.join("one").join("two").join("written");
+        let target = file.clone();
+        let maker = std::thread::spawn(move || {
+            let parent = target.parent().expect("a parent");
+            std::fs::create_dir_all(parent)?;
+            std::fs::write(&target, "x")
+        });
+        assert!(made_with_parents(&file, Timeout::Answer.duration()));
+        maker.join().expect("ended").expect("made");
+        assert!(made_with_parents(&file, Duration::ZERO), "there: at once");
+        assert!(!made_with_parents(
+            &at.join("never").join("written"),
+            Duration::ZERO
+        ));
     }
 }

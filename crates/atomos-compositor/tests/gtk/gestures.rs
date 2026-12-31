@@ -5,7 +5,6 @@
 //! scrolled window's kinetic scroll.
 
 use std::os::unix::net::UnixListener;
-use std::sync::mpsc;
 
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
@@ -20,8 +19,8 @@ use gtk::prelude::{
 
 use super::common::keyboard::us;
 use super::{
-    CLIENT, PATIENCE, after_painting, client_started, ended, lines_of, listening, small_session,
-    turned_until,
+    CLIENT, Heard, PATIENCE, after_painting, client_started, ended, lines_of, listening,
+    small_session, turned_until,
 };
 
 /// The client of the gestures' test: a tall drawing in a scrolled window,
@@ -103,7 +102,7 @@ fn offsets_said(lines: &[String]) -> Vec<i64> {
 fn flung(
     session: &mut Session<Headless>,
     listener: &UnixListener,
-    heard: &mpsc::Receiver<String>,
+    heard: &Heard,
     lines: &mut Vec<String>,
 ) -> bool {
     let start = now_us().expect("the clock");
@@ -155,7 +154,7 @@ fn flung(
 fn flung_and_held(
     session: &mut Session<Headless>,
     listener: &UnixListener,
-    heard: &mpsc::Receiver<String>,
+    heard: &Heard,
     lines: &mut Vec<String>,
 ) -> (bool, bool, usize) {
     // The list moves on, frame by frame, once the fingers left.

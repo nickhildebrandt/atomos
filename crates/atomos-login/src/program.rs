@@ -21,7 +21,6 @@ use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
-use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -40,6 +39,7 @@ use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
 
 use crate::command_line::{ATTEMPTS, COMMAND_LINE, SERVE, SOCKET, VERIFY};
+use crate::places::Places;
 use crate::server::{self, Daemon};
 use crate::session::Systemd as Sessions;
 use crate::{caller, store_key, verify};
@@ -214,8 +214,8 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
                 &mut atomos_journal::Process,
             )
         }),
-        served: AtomicUsize::new(0),
-        running: Arc::default(),
+        served: Places::new(),
+        running: Arc::new(Places::new()),
         journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
     let name = socket.display().to_string();

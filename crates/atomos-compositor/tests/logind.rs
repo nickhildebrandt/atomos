@@ -25,7 +25,8 @@ use std::time::{Duration, Instant};
 use atomos_compositor::input::reader::Keeper as _;
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
 use atomos_dbus::connection::Connection;
-use atomos_dbus::message::Message;
+use atomos_dbus::matching::MatchRule;
+use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
@@ -895,23 +896,28 @@ fn an_inhibitor_of_sleep_is_a_descriptor_held_until_it_is_closed() {
         Some("Inhibit sleep atomos Desktop The screen is locked before the machine sleeps delay")
     );
     assert_eq!(stand_in.inhibitors(), (1, 1));
+    // The stand-in's word of a let-go inhibitor, as logind's: the
+    // manager's `PropertiesChanged` of what the inhibitors hold back, said
+    // as the far end it keeps reads end of file.
+    let mut listening = Connection::open(bus.address(), ANSWER).expect("a connection");
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .path(MANAGER)
+        .and_then(|rule| rule.member("PropertiesChanged"))
+        .expect("a rule");
+    listening.add_match(&rule, ANSWER).expect("the rule added");
     drop(inhibitor);
     // Closed once every copy is: the compositor's, and those the bus and
     // the test's logind let go of on threads and in processes of their
     // own, a moment after the answer came.
-    let started = Instant::now();
-    while stand_in.inhibitors() != (1, 0) {
-        assert!(
-            started.elapsed() < ANSWER,
-            "still held: {:?}",
-            stand_in.inhibitors()
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the inhibitor's release, the fake's list looked at every 5 ms; the event it should wait on instead: the fake's word as it sees the descriptor's hangup, a channel received within the bound"
-        )]
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let until = Instant::now() + ANSWER;
+    let let_go = std::iter::from_fn(|| {
+        listening
+            .receive(until.saturating_duration_since(Instant::now()))
+            .expect("received")
+    })
+    .any(|message| message.kind() == Kind::Signal && stand_in.inhibitors() == (1, 0));
+    assert!(let_go, "still held: {:?}", stand_in.inhibitors());
     drop(logind);
     drop(stand_in);
     let refusing = LogindStandIn::start(
