@@ -49,8 +49,11 @@ fn database() -> Database {
             glob("*.tar.gz", "application/x-compressed-tar", 50, false),
             glob("*.c", "text/x-csrc", 50, false),
             glob("*.C", "text/x-c++src", 50, true),
-            glob("*.ts", "video/mp2t", 50, false),
+            // Of one weight, defined in this order: the first, the
+            // linguist's, is the name's type where the content decides
+            // nothing.
             glob("*.ts", "text/vnd.trolltech.linguist", 50, false),
+            glob("*.ts", "video/mp2t", 50, false),
             glob("*.doc", "application/msword", 50, false),
             glob("*.doc", "text/x-doc", 30, false),
             glob("*.[1-9]", "text/troff", 10, false),
@@ -481,23 +484,34 @@ fn globs() -> impl Strategy<Value = Vec<Glob>> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Verifies: a glob's weight order is total -- the order the database
-    /// keeps its globs in, a suffix's of one type merged at its heaviest,
-    /// and so a name's type, do not depend on the order the globs were
-    /// defined in. Technique: generated globs and names, the globs in any
-    /// other order. Oracle: the same database from the other order, its
-    /// globs in order.
+    /// Verifies: the order the database keeps its globs in -- by pattern,
+    /// and of one pattern as they were defined, a suffix's of one type
+    /// merged at its heaviest where it first came -- is the one rule a tie
+    /// is broken by: ordered twice it is the same, and of one pattern the
+    /// types stand as their globs first came. Technique: generated globs.
+    /// Oracle: the definitions' own order.
     #[test]
-    fn a_name_s_type_does_not_depend_on_the_globs_order(
-        (globs, shuffled) in globs().prop_flat_map(|globs| (Just(globs.clone()), Just(globs).prop_shuffle())),
-        name in "[a-cA-C.]{0,5}",
-    ) {
-        let one = Database { globs, ..Database::default() }.ordered();
-        let other = Database { globs: shuffled, ..Database::default() }.ordered();
-        prop_assert_eq!(one.globs(), other.globs());
-        prop_assert!(one.globs().windows(2).all(|pair| pair[0] <= pair[1]));
-        prop_assert_eq!(one.guess(Some(&name), None), other.guess(Some(&name), None));
-        prop_assert_eq!(one.named_types(&name), other.named_types(&name));
+    fn of_one_pattern_the_globs_stay_as_they_were_defined(globs in globs()) {
+        let ordered = Database { globs: globs.clone(), ..Database::default() }.ordered();
+        let again = Database { globs: ordered.globs().to_vec(), ..Database::default() }.ordered();
+        prop_assert_eq!(ordered.globs(), again.globs());
+        prop_assert!(ordered.globs().windows(2).all(|pair| pair[0].pattern <= pair[1].pattern));
+        for pattern in ordered.globs().iter().map(|glob| glob.pattern.as_str()) {
+            let kept: Vec<&str> = ordered
+                .globs()
+                .iter()
+                .filter(|glob| glob.pattern == pattern)
+                .map(|glob| glob.mime_type.as_str())
+                .collect();
+            let suffix = crate::database::Kind::of(pattern) == crate::database::Kind::Suffix;
+            let mut defined: Vec<&str> = Vec::new();
+            for glob in globs.iter().filter(|glob| glob.pattern == pattern) {
+                if !suffix || !defined.contains(&glob.mime_type.as_str()) {
+                    defined.push(&glob.mime_type);
+                }
+            }
+            prop_assert_eq!(kept, defined);
+        }
     }
 
     /// Verifies: magic never reads beyond its bound -- the rule that
@@ -540,5 +554,31 @@ proptest! {
     #[test]
     fn a_pattern_without_wildcards_matches_only_itself(pattern in "[a-z\u{e4}.]{0,6}", name in "[a-z\u{e4}.]{0,6}") {
         prop_assert_eq!(fnmatch(&chars(&pattern), &chars(&name)), pattern == name);
+    }
+}
+
+/// Verifies: a tie of two types' suffix globs of one weight goes to the
+/// type defined first, whichever its name, as GIO answers over
+/// update-mime-database's cache (finding norms-r27-1: `x.pm` is
+/// `application/x-perl` where its glob came first, not
+/// `application/x-pagemaker`). Technique: decision table, both
+/// orders. Oracle: the measurement of 2026-12-31 (80 pairs of types, each
+/// defined both ways round, the first defined named every time).
+#[test]
+fn a_tie_goes_to_the_type_defined_first() {
+    for (first, second) in [
+        ("application/x-perl", "application/x-pagemaker"),
+        ("application/x-pagemaker", "application/x-perl"),
+    ] {
+        let database = Database {
+            globs: vec![
+                glob("*.pm", first, 50, false),
+                glob("*.pm", second, 50, false),
+            ],
+            ..Database::default()
+        }
+        .ordered();
+        assert_eq!(database.guess(Some("x.pm"), None), first);
+        assert_eq!(database.named_types("x.pm"), [first, second]);
     }
 }
