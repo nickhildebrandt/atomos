@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The tables against the definition: for any bytes, read eight at a step
 //! or one, whole or in parts, the CRC is the bitwise long division's.
