@@ -2,8 +2,8 @@
 
 //! The machine's firmware, as an installation finds it before it writes its
 //! boot entries (decision 0102): whether UEFI started the machine and its
-//! variables are at hand ([`Firmware`]), the variables themselves
-//! ([`boot_entry::Efivars`]) and the path each entry names its disk by
+//! variables are at hand ([`Firmware`]), the boot entries among them
+//! ([`boot_entry::BootEntries`]) and the path each entry names its disk by
 //! ([`device_path`]).
 
 pub mod boot_entry;
@@ -11,14 +11,16 @@ pub mod device_path;
 
 use std::path::{Path, PathBuf};
 
+use atomos_uefi_variables::Variables;
+
 /// The type efivarfs is mounted as, in the mount table.
 const EFIVARFS: &str = "efivarfs";
 
 /// The machine's firmware, by where efivarfs would have its variables.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub enum Firmware {
-    /// Started by UEFI, its variables through efivarfs at the place.
-    Variables(PathBuf),
+    /// Started by UEFI, its variables through efivarfs.
+    Variables(Variables),
     /// Started by UEFI -- the kernel made the place -- and efivarfs not
     /// mounted there.
     Unmounted(PathBuf),
@@ -30,14 +32,14 @@ pub enum Firmware {
 }
 
 impl Firmware {
-    /// The machine's firmware, where its variables would be at `at` --
-    /// `atomos_init::esp::EFIVARS` -- as the mount table at `mounts` --
-    /// `atomos_mounts::MOUNTINFO` -- says them: a table that does not read
-    /// is said ([`Firmware::Unread`]), never taken for an empty one.
+    /// The machine's firmware, where its `variables` would be --
+    /// [`atomos_uefi_variables::EFIVARS`] -- as the mount table at `mounts`
+    /// -- `atomos_mounts::MOUNTINFO` -- says them: a table that does not
+    /// read is said ([`Firmware::Unread`]), never taken for an empty one.
     #[must_use]
-    pub fn read(at: &Path, mounts: &Path) -> Self {
+    pub fn read(variables: &Variables, mounts: &Path) -> Self {
         match atomos_mounts::table_at(mounts) {
-            Ok(table) => Self::found(at, &table),
+            Ok(table) => Self::found(variables, &table),
             Err(error) => Self::Unread(atomos_error::said(&error)),
         }
     }
@@ -52,14 +54,15 @@ impl Firmware {
         )
     }
 
-    /// The machine's firmware, where its variables would be at `at` and
-    /// `mounts` is its mount table.
-    fn found(at: &Path, mounts: &[atomos_mounts::Mount]) -> Self {
+    /// The machine's firmware, where its `variables` would be and `mounts`
+    /// is its mount table.
+    fn found(variables: &Variables, mounts: &[atomos_mounts::Mount]) -> Self {
+        let at = variables.place();
         if mounts
             .iter()
             .any(|mount| mount.point == at && mount.kind == EFIVARFS)
         {
-            Self::Variables(at.to_path_buf())
+            Self::Variables(variables.clone())
         } else if at.is_dir() {
             Self::Unmounted(at.to_path_buf())
         } else {
@@ -70,6 +73,8 @@ impl Firmware {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uefi_variables::Variables;
+
     use super::Firmware;
 
     #[test]
@@ -80,9 +85,13 @@ mod tests {
         // filesystem, efivarfs mounted. Oracle: the mount table's type.
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("efivars");
-        assert_eq!(Firmware::found(&at, &[]), Firmware::Absent);
+        let variables = Variables::at(&at);
+        assert!(matches!(Firmware::found(&variables, &[]), Firmware::Absent));
         std::fs::create_dir(&at).expect("made");
-        assert_eq!(Firmware::found(&at, &[]), Firmware::Unmounted(at.clone()));
+        assert!(matches!(
+            Firmware::found(&variables, &[]),
+            Firmware::Unmounted(unmounted) if unmounted == at
+        ));
         let mount = |kind: &str| atomos_mounts::Mount {
             id: 1,
             device: "efivarfs".to_owned(),
@@ -93,15 +102,17 @@ mod tests {
             source: "efivarfs".into(),
             file_system_options: vec!["rw".to_owned()],
         };
-        assert_eq!(
-            Firmware::found(&at, &[mount("tmpfs")]),
-            Firmware::Unmounted(at.clone()),
+        assert!(
+            matches!(
+                Firmware::found(&variables, &[mount("tmpfs")]),
+                Firmware::Unmounted(unmounted) if unmounted == at
+            ),
             "another filesystem there"
         );
-        assert_eq!(
-            Firmware::found(&at, &[mount("efivarfs")]),
-            Firmware::Variables(at.clone())
-        );
+        assert!(matches!(
+            Firmware::found(&variables, &[mount("efivarfs")]),
+            Firmware::Variables(found) if found.place() == at
+        ));
     }
 
     #[test]
@@ -123,10 +134,17 @@ mod tests {
             ),
         )
         .expect("written");
-        assert_eq!(Firmware::read(&at, &table), Firmware::Variables(at.clone()));
+        let variables = Variables::at(&at);
+        assert!(matches!(
+            Firmware::read(&variables, &table),
+            Firmware::Variables(found) if found.place() == at
+        ));
         let missing = directory.path().join("missing");
         let why = atomos_error::said(&atomos_mounts::table_at(&missing).expect_err("no table"));
-        assert_eq!(Firmware::read(&at, &missing), Firmware::Unread(why.clone()));
+        assert!(matches!(
+            Firmware::read(&variables, &missing),
+            Firmware::Unread(unread) if unread == why
+        ));
         assert_eq!(
             Firmware::unread(&why),
             format!(

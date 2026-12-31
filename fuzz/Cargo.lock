@@ -645,6 +645,7 @@ dependencies = [
  "atomos-time-interface",
  "atomos-tpm-model",
  "atomos-tsv",
+ "atomos-uefi-variables",
  "atomos-uri",
  "atomos-vault",
  "atomos-yaml",
@@ -1586,6 +1587,7 @@ dependencies = [
  "atomos-tpm",
  "atomos-trusted-list",
  "atomos-tsv",
+ "atomos-uefi-variables",
  "atomos-unbound-control",
  "atomos-unit-file",
  "atomos-update",
@@ -1681,6 +1683,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-quantity-notation",
  "atomos-syscall-process",
+ "atomos-uefi-variables",
  "serde",
  "thiserror",
 ]
@@ -1720,6 +1723,7 @@ dependencies = [
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uefi-variables",
  "atomos-version",
  "memchr",
  "serde",
@@ -1852,6 +1856,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-systemd-client",
  "atomos-terminal-text",
+ "atomos-uefi-variables",
  "atomos-version",
  "thiserror",
 ]
@@ -1885,6 +1890,7 @@ dependencies = [
  "atomos-settings",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-uefi-variables",
  "thiserror",
 ]
 
@@ -4079,6 +4085,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-uefi-variables"
+version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "bitflags",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-unbound-control"
 version = "0.1.0"
 dependencies = [
@@ -4126,6 +4142,7 @@ dependencies = [
  "atomos-time-record",
  "atomos-tpm",
  "atomos-tpm-model",
+ "atomos-uefi-variables",
  "atomos-update-interface",
  "atomos-vault",
  "atomos-version",

@@ -233,6 +233,10 @@ fn written_by(
 }
 
 /// Whether `directory` is immutable: what the program asks of the kernel.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the backup marker reads and sets the immutable flag of a marker's directory alone (ci/owners.tsv)"
+)]
 fn is_immutable(directory: &OwnedFd) -> Result<bool, Errno> {
     fs::ioctl_getflags(directory).map(|flags| flags.contains(InodeFlags::IMMUTABLE))
 }
@@ -306,6 +310,10 @@ type SetEffective = fn(CapabilitySet) -> Result<(), Errno>;
 /// [`immutable`] by `read`, which reads the thread's capabilities, and
 /// `set`, which makes its effective set: the seam a test refuses a
 /// lowering through.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the backup marker reads and sets the immutable flag of a marker's directory alone (ci/owners.tsv)"
+)]
 fn immutable_by(
     directory: &OwnedFd,
     flags: InodeFlags,
@@ -456,6 +464,10 @@ fn aside() -> String {
 /// directory of its own in the place between the look and the open would
 /// otherwise have it made immutable as the backup's, which nobody could
 /// move aside after.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the backup marker reads and sets the immutable flag of a marker's directory alone (ci/owners.tsv)"
+)]
 fn finished(
     root: &OwnedFd,
     owner: u32,
@@ -942,6 +954,10 @@ mod tests {
     /// `CAP_LINUX_IMMUTABLE`, as every test runs. Oracle: `ioctl_iflags(2)`,
     /// `EPERM` without the capability.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test takes away the immutable flag where it ran with the capability (ci/owners.tsv)"
+    )]
     fn the_flag_is_asked_of_the_kernel_which_refuses_it_without_the_capability() {
         let root = tempfile::tempdir().expect("a directory");
         let directory = atomos_syscall::fs::openat(

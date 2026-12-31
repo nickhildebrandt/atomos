@@ -248,6 +248,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-text | yes | yes | no -- proptest would bring regex-syntax's tables of Unicode 16 into the text stack, which C-UNICODE-2 refuses (decision 0397): its tests compare every code point of the whole code space and every case of Unicode's conformance files, and hold the segmentation's properties over every text of two characters of a character of each value of Line_Break, Grapheme_Cluster_Break, Word_Break and Sentence_Break and of each script the dictionaries read, and of up to three of a smaller pool of the classes that meet most in the rules, and over any input in the fuzz target `segment_text` | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
+| atomos-uefi-variables | yes | no -- its five calls are held by its unit tests on its stand-in, which holds a write to the kernel's rules of efivarfs, and on a directory of the test's own; and through its callers' integration tests -- the installer's boot entries, Setup's one-shot entry, the updater's -- and the QEMU tests, which write the boot entries through a real efivarfs | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-firewall | yes | yes | yes | yes |
 | atomos-firewall-interface | yes | yes | yes | yes |
