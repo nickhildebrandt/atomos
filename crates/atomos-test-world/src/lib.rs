@@ -505,6 +505,19 @@ pub const JOURNAL_HANDED: &str = "atomos-test-journal.socket";
 /// took. Laid in the test's layer alone.
 pub const JOURNAL_COPIED: &str = "atomos-test-journal@";
 
+/// The directory of [`JOURNAL_COPIED`]'s instances, under `/run`, which a
+/// boot begins empty: an instance keeps there ([`JOURNAL_HANDED_UP_TO`])
+/// the last entry of the boot it handed over as its connection ends, so
+/// that the next -- journald started again in the boot, or its connection
+/// refused while the last instance still ran -- hands over from there and
+/// not from the boot's first entry again. Kept as an instance stops; laid
+/// in the test's layer alone.
+pub const JOURNAL_COPIERS_RUN: &str = "atomos-test-journal";
+
+/// The file in [`JOURNAL_COPIERS_RUN`] that holds the last entry of the
+/// boot handed over, as journald forwards an entry.
+pub const JOURNAL_HANDED_UP_TO: &str = "/run/atomos-test-journal/handed";
+
 /// The drop-in by which the test daemon takes the journal off the console
 /// for the attack round, read after [`JOURNAL_ON_THE_CONSOLE`] and before
 /// a breaker's (`zz-atomos-broken.conf`), in `/run`, which a start empties:

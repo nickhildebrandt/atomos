@@ -626,6 +626,9 @@ fn asked_of_the_machine(
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         ["journal-cursor"] => journal::cursor_verb(),
+        // The journal handed to the harness from the boot's first entry
+        // (`handed`), by the test image's copier.
+        ["hand-journal"] => crate::handed::hand_verb(&mut std::io::stdout().lock()),
         ["journal-says"] => journal::says_verb(&journal::SaysAsked::of(invocation)?),
         ["read-journal"] => journal::read_verb(&invocation.operand::<String>(0)?),
         // Whether the kernel lays a helper's layers for a process without

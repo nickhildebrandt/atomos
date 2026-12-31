@@ -674,9 +674,23 @@ fn journal_socket() -> String {
     )
 }
 
+/// The one line of §12's baseline the journal's hand-over does without, as
+/// the hand-over by `journalctl` did before it (the coordinator,
+/// 2026-12-27, taking this line back of coretech-r15 Q4): `ProcSubset=pid`
+/// hides `/proc/sys/kernel/random/boot_id`, which `journalctl` reads for its
+/// own boot's id (`sd_id128_get_boot`) even where the entries are matched by
+/// their boot's, and it ends at once, "Failed to get boot ID" -- the boot's
+/// head then never handed over (QA, 2026-12-27, on ec4642173521).
+/// `ProtectProc=invisible` stays: it sees no other process.
+const LIFTED: &str = "ProcSubset";
+
 /// [`JOURNAL_COPIER`]'s text: an instance for journald's connection, which
-/// is its standard input, copies it onto the port, its standard output,
-/// which the service manager opens for it -- byte for byte, by `cat`.
+/// is its standard input, hands it onto the port, its standard output,
+/// which the service manager opens for it -- the test daemon's
+/// `hand-journal`, which writes the boot's entries journald forwarded to no
+/// one, read from its journal, before the first it forwards, and then each
+/// as it comes (row 8d6b2bf092; docs/boot/testd.md, "Its journal, as it is
+/// written").
 /// Without systemd's default dependencies, in the test's slice
 /// ([`TEST_SLICE`]), which a shipped image never carries: a stop of the
 /// machine leaves it to the stop's end, as it leaves journald; and as root,
@@ -690,7 +704,7 @@ fn journal_socket() -> String {
 /// capabilities or a network, in a PID namespace of its own (§12b) --
 /// stopped, should anything stop it, by `SIGKILL`, the one signal that
 /// reaches it there --, under
-/// §12's baseline whole
+/// §12's baseline but for [`LIFTED`]
 /// ([`atomos_program_manifest::BASELINE`], the coordinator's ruling of
 /// 2026-12-27, coretech-r15 Q4), its `/tmp` a file system of its own that
 /// no mount is waited for to give (`PrivateTmp=disconnected`, the
@@ -698,13 +712,13 @@ fn journal_socket() -> String {
 fn journal_copier() -> String {
     use std::fmt::Write as _;
 
-    let baseline = atomos_program_manifest::BASELINE.iter().fold(
-        String::new(),
-        |mut baseline, (directive, value)| {
+    let baseline = atomos_program_manifest::BASELINE
+        .iter()
+        .filter(|(directive, _)| *directive != LIFTED)
+        .fold(String::new(), |mut baseline, (directive, value)| {
             let _ = writeln!(baseline, "{directive}={value}");
             baseline
-        },
-    );
+        });
     format!(
         "[Unit]\n\
          Description=Hand the journal to the test's harness as journald takes it\n\
@@ -725,14 +739,21 @@ fn journal_copier() -> String {
          PrivateNetwork=yes\n\
          RestrictAddressFamilies=AF_UNIX\n\
          OOMScoreAdjust=-1000\n\
+         # Where an instance keeps the last entry of the boot it handed\n\
+         # over, from which the next connection's hands over: kept as it\n\
+         # stops, emptied by the next boot.\n\
+         RuntimeDirectory={run}\n\
+         RuntimeDirectoryMode=0700\n\
+         RuntimeDirectoryPreserve=yes\n\
          StandardInput=socket\n\
          StandardOutput=file:{JOURNAL_DEVICE}\n\
          # To the kernel's log, never the console: it lives through the\n\
          # stop, and a unit that holds the console keeps systemd's job\n\
          # lines off it to the end (fe40f2065f2; natpools on 7b51f0c9407).\n\
          StandardError=kmsg\n\
-         ExecStart=@/usr/bin/cat @atomos-test-journal\n",
-        lives = without_default_dependencies(HAND_OVER_LIVES)
+         ExecStart=@{DAEMON} @atomos-test-journal hand-journal\n",
+        lives = without_default_dependencies(HAND_OVER_LIVES),
+        run = atomos_test_world::JOURNAL_COPIERS_RUN,
     )
 }
 
@@ -1290,19 +1311,21 @@ mod tests {
 
     use super::{
         JOURNAL_COPIER, JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, JOURNAL_SOCKET_UNIT,
-        KEYRING_HELD_BACK, TEST_SLICE, TESTD_UNIT, TESTD_UNIT_NAME, entries, journal_copier,
-        journal_on_the_harness_line, provisioning_stand_in, setup_stand_in, vault_opened_late,
+        KEYRING_HELD_BACK, LIFTED, TEST_SLICE, TESTD_UNIT, TESTD_UNIT_NAME, entries,
+        journal_copier, journal_on_the_harness_line, provisioning_stand_in, setup_stand_in,
+        vault_opened_late,
     };
     use crate::fitting::{Fitting, Observer, TestFitting};
 
-    /// Requirement: the unit that copies the journal onto the harness's port
-    /// carries §12's baseline whole, each directive once, and is granted the
-    /// one device it writes to (the coordinator's ruling of 2026-12-27,
+    /// Requirement: the unit that hands the journal onto the harness's port
+    /// carries §12's baseline, each directive once, but for the one line
+    /// `journalctl` cannot run under ([`LIFTED`]), and is granted the one
+    /// device it writes to (the coordinator's ruling of 2026-12-27,
     /// coretech-r15 Q4). Technique: one case a directive of the baseline.
     /// Oracle: `atomos_program_manifest::BASELINE`, the baseline every unit
     /// atomos writes carries.
     #[test]
-    fn the_journal_s_hand_over_carries_the_baseline_and_one_device() {
+    fn the_journal_s_hand_over_carries_the_baseline_but_one_line_and_one_device() {
         let unit = journal_copier();
         let said = |name: &str| -> Vec<&str> {
             unit.lines()
@@ -1313,7 +1336,11 @@ mod tests {
                 .collect()
         };
         for (directive, value) in atomos_program_manifest::BASELINE {
-            assert_eq!(said(directive), [format!("{directive}={value}")], "{unit}");
+            if *directive == LIFTED {
+                assert!(said(directive).is_empty(), "{unit}");
+            } else {
+                assert_eq!(said(directive), [format!("{directive}={value}")], "{unit}");
+            }
         }
         assert_eq!(
             said("DeviceAllow"),
