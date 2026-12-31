@@ -93,6 +93,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
+# a feature for the tests alone, which no program is built with
+# (C-CRYPTO-3's `testing-only`).
+atomos-cryptography = { features = ["tpm-emulator"], workspace = true }
 # What the program is linked against (decision 0039), and the categories
 # a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }

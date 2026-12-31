@@ -457,7 +457,10 @@ pub enum Transmission {
     /// A character device: `/dev/tpmrm0`, the kernel's resource manager.
     Device(String),
     /// `swtpm` serving on `host`, its commands at `port` and its control
-    /// channel at the next.
+    /// channel at the next: a test's own TPM, behind the tests' feature
+    /// `tpm-emulator` (C-CRYPTO-3's `testing-only`), so that no shipped
+    /// program holds a way to a TPM on a network port.
+    #[cfg(feature = "tpm-emulator")]
     Swtpm {
         /// Its host.
         host: String,
@@ -473,6 +476,7 @@ impl Transmission {
     pub fn configuration(&self) -> String {
         match self {
             Self::Device(path) => format!("device:{path}"),
+            #[cfg(feature = "tpm-emulator")]
             Self::Swtpm { host, port } => format!("swtpm:host={host},port={port}"),
         }
     }
@@ -517,6 +521,7 @@ mod tests {
             Transmission::Device("/dev/tpmrm0".to_owned()).configuration(),
             "device:/dev/tpmrm0"
         );
+        #[cfg(feature = "tpm-emulator")]
         assert_eq!(
             Transmission::Swtpm {
                 host: "127.0.0.1".to_owned(),

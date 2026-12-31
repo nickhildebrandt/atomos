@@ -1728,8 +1728,11 @@ holds, each with its breakers:
   Such a feature hands out what the crate exists to keep. The same fence, one mechanism, holds a seam a crate opens for
   its tests alone, which its manifest names `testing-only = [...]` --
   `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
-  (§5d rule 52): every build root leaves it off but the workspace with its
-  tests' dependencies, where the tests that inject through it are built.
+  (§5d rule 52), and the tests' own TPM on the loopback, `atomos-tss2`'s
+  and `atomos-cryptography`'s `tpm-emulator`, so that a shipped program
+  reaches the machine's TPM through the kernel's device alone: every
+  build root leaves it off but the workspace with its tests' dependencies,
+  where the tests that ask them are built.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,

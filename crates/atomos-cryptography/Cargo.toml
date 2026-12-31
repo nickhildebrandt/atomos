@@ -14,6 +14,10 @@ domain = "foundation"
 # for them: no build of the workspace turns one on, which the `deps`
 # stage's rule C-CRYPTO-3 holds over what cargo resolves.
 fuzzing-only = ["harness"]
+# The features only the workspace's tests may turn on: the tests' own TPM
+# on the loopback, so that a shipped program reaches the machine's TPM
+# through the kernel's device alone (roadmap M4.302).
+testing-only = ["tpm-emulator"]
 
 [package.metadata.atomos.origin]
 kind = "own"
@@ -102,6 +106,11 @@ harness = []
 network = []
 # The TPM (module `tpm`): asked by atomos-tpm and atomos-device-signer.
 tpm = ["dep:atomos-tss2"]
+# The tests' own TPM, `swtpm` on the loopback (`tpm::Device::Emulator`):
+# turned on by the dev-dependencies of the crates whose tests ask one, and
+# by no build of a program, so that a shipped program holds no way to a TPM
+# on a network port.
+tpm-emulator = ["tpm", "atomos-tss2/tpm-emulator"]
 
 [lints]
 workspace = true
