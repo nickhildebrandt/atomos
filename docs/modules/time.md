@@ -96,6 +96,78 @@ run says how the running boot's clock was set. Where the clock is
 not set, the retention holds the journal and warns, never removing by the
 stamps.
 
+### Servers found without their names
+
+A router asks its time servers' names of its own resolver, Unbound, which
+asks the world's resolvers over DNS over TLS alone and judges their
+certificate by the router's clock ([unbound](unbound.md)). Where that clock
+lies before the upstream certificate began or after it ended -- an old
+image, started at its date; a long power-off across the upstream's
+rotation -- no name resolves, the clock is never set, and every client of
+the router inherits it. Asking with checking disabled (below) does not
+help there: Unbound cannot ask at all.
+
+So the build writes, beside each server's name in `/etc/atomos/time.yaml`,
+its addresses, as a resolver ships root hints beside it (Debian's
+`dns-root-data`): for the six atomos recommends, those of
+`atomos_time_interface::hints`, a table of tab-separated rows
+(`crates/atomos-time-interface/data/hints.tsv`) the CI's scheduled job
+`clock-hints` resolves again every day and compares, and a person's
+`cargo xtask schedule run clock-hints --write` writes with the day it
+resolved each server, its diff read before it is committed -- never
+resolved while an image is built, which stays reproducible; for a
+project's own server, those it writes beside the name:
+
+```yaml
+# atomos.project.yaml
+name: office
+time:
+  servers:
+    - name: clock.example.net
+      addresses: [192.0.2.10, '2001:db8::10']
+    - name: clock.example.org
+      addresses: [192.0.2.11]
+machines:
+  - name: gw01
+    instances: one
+```
+
+The project's come first, then those atomos ships for the same name, each
+once. The time service asks the name first; where it gives no address
+within the lookup's bound, or none of its addresses agrees keys, it makes
+the key exchange at the addresses beside it that the name did not give, in
+the order they stand: the project's as it writes them, then the shipped
+ones, each server's IPv4 addresses before its IPv6 ones.
+
+**Why this is safe.** Every one of them is asked **by the name**: the name
+TLS asks for (server name indication) and the name the certificate must
+carry, judged exactly as for an address DNS gave, by the same rules of the
+clock that is not set yet (decision 0207). An address is only where to
+knock: one that answers with another name's certificate agrees nothing,
+and a stale one answers nothing -- the name stays the first way, and a
+table the job wrote again, read and committed, mends it in the next image. The quorum is counted the same way, per
+operator, whatever address a server was reached at, so one address cannot
+outvote anything. It is no fall back to DNS in the clear (Q-268): no name
+is asked in the clear, the clock's servers are reached without asking one.
+
+**What it says.** The status record's line of such a server carries, as its
+reason, `asked ptbtime1.ptb.de by its hint 192.53.103.108: the name did not
+resolve` (or `no address the name gave agreed keys`) -- the record
+`atomos-time status` reads now, and the status command's time item will
+show once it is built (roadmap M17.49) -- and the journal's entry of the
+agreed keys says the address and why the name did not serve.
+
+A key exchange whose answer names another host for the time (RFC 8915's
+server negotiation) has that host asked as ever: an address as it stands,
+a name of DNS. Where such a name gives no address, that hint has failed,
+and the next address beside the server's name is tried. Of the six
+servers atomos recommends, asked once each on 2026-12-31 from a build VM:
+PTB's and TimeNL's answers name no other host, and Netnod's name another
+of Netnod's addresses -- `sth1.nts.netnod.se` 194.58.207.79,
+`sth2.nts.netnod.se` 194.58.207.80, each at port 4123 -- an address,
+which needs no DNS; so the shipped table holds the servers' own names
+alone, and a hint reaches each of the six's time where no name resolves.
+
 chrony kept every machine's clock until decision 0207: from 2026-12-20
 the time service kept that of every machine that served no time, and from
 2026-12-22 (roadmap M5.155) every machine's, chrony gone from every image
@@ -311,7 +383,9 @@ image's date.
 # atomos.project.yaml
 name: office
 time:
-  servers: [clock1.example.net, clock2.example.net]
+  servers:
+    - name: clock1.example.net
+    - name: clock2.example.net
 machines:
   - name: gw01
     instances: one
@@ -335,7 +409,8 @@ operator, the server's registrable domain (decision 0207): two operators
 must agree before the clock is set, so an operator whose servers all lie
 is outvoted by the other two, and one unreachable leaves two that still
 set it. Netnod's NTS handshake hands over another of its addresses for the
-time itself, which NTS allows.
+time itself, which NTS allows (as asked on 2026-12-31: above, *Addresses
+beside the names*).
 
 One lying operator moves the clock at most across two honest operators'
 intervals: wherever the time is set it lies within an honest operator's
@@ -370,7 +445,8 @@ then the minimum rises.
 
 | Field | What it says |
 | --- | --- |
-| `servers` | The time servers every machine of the project keeps time from, those six or others: names or IPv4 addresses, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
+| `servers` | The time servers every machine of the project keeps time from, those six or others, each an entry: its `name`, a name or an IPv4 address, each once, at least one. A network with a clock of its own, or one that does not reach the internet, names it here. Each is asked over NTS; one named by its address needs a certificate that names the address |
+| `servers[].addresses` | Where a server named by a name is asked when its name gives no address, or none that agrees keys: addresses a host may have, reached without a zone, each once ([below](#servers-found-without-their-names)). A locator, never a proof: its key exchange still proves the name. Beside the six atomos recommends, atomos ships their addresses itself; a server named by its address takes none |
 
 Where the machine serves time is not a field, and is decided by the
 configuration:
@@ -684,6 +760,7 @@ back.
 | `time:hypervisor_clock` | L3 | On a virtual machine: where `systemd-detect-virt` says KVM, the record lists the hypervisor's clock answering -- agreeing, outvoted or unsynchronised; anywhere else it holds. Broken by a drop-in that closes the devices to the synchronising process |
 | `time:router/<network>` | L1 | `/etc/atomos/time.yaml` names the router's clock by its name there, `nearby: true` |
 | `time:router_reached/<network>` | L3 | The record lists the router's clock answering -- agreeing, outvoted or unsynchronised, not unreached. Broken by its addresses refused to the synchronising process (`IPAddressDeny=`, at run time) |
+| `time:located/<server>` | L1 | `/etc/atomos/time.yaml` holds, beside a server's name, the first address the project writes beside it in `time.servers`, as Rust writes an address |
 | `hardening:confined/<unit>` | L3 | Each of the units under its ceiling on the running machine, `systemd-analyze security --threshold=<ceiling>` |
 | `hardening:running/<unit>` | L3 | The synchronising process and the waiter active; the steerer's running is `time:steerer_alone`'s, as a stop would end it for the boot |
 
@@ -748,6 +825,7 @@ run by the prober in the world's namespace:
 | `atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one` (the office gateway) | atomos-build3 | passed: `time:nts_served/` on each network failed while broken and held once mended |
 | `a_desk_keeps_its_clock_through_the_router_it_goes_out_by` | atomos-build5 | passed |
 | `a_virtual_machine_opens_its_vault_from_its_hypervisor` | atomos-build12 | passed |
+| `clocked::hints::a_router_whose_names_do_not_resolve_sets_its_clock_at_the_hints_shipped_beside_them`, `clocked::hints::a_router_whose_names_do_not_resolve_and_whose_servers_have_no_hint_keeps_its_clock_unset` (the breaker), `clocked::hints::a_router_whose_names_do_not_resolve_sets_its_clock_at_the_addresses_its_project_writes` -- a router started at its image's date, before its DNS-over-TLS upstream's certificate begins | atomos-build15, 2026-12-31 | passed: the clock set by the shipped addresses and by the project's, the console naming each address and that the name did not resolve, `time:located/<server>` holding; left unset without them, the names not resolving |
 | the saved time's four tests of `clocked.rs`, on the bench machine `saved` with the world's time ahead of the host's by as much as each case needs (`offset`, [the world's clock](../boot/testd.md#the-worlds-clock)) | atomos-build12 | an hour back: raised once to the saved time, then stepped +3629 s; a week rolled back: raised to it and no further, then stepped +604828 s; a day ahead: raised to it, then stepped back -86385 s -- PID 1 each time advanced the clock only to `/usr/lib/clock-epoch`; 91 days back: raised (+172924 s) and stepped once (+7862427 s), but journald's 90-day retention then removed this boot's entries stamped before the step and the boot before, so the test, which reads the boot's whole journal, is ignored until the journal retention settles it ([decision 0207](../decisions/0207-the-time-service.md), *What it does not cover*) |
 
 How the world serves the clock in a test: a machine `atomos test` stands
@@ -777,7 +855,14 @@ brought up nowhere (see [`networks`](networks.md#pitfalls)), and a machine
 with no network up reaches no server. Where its networks are bound, the
 time service asks its servers through them -- on a machine that provides a
 network, by names its own Unbound resolves, with checking disabled
-(decision 0207).
+(decision 0207), and where those cannot resolve, at the addresses beside
+them ([above](#servers-found-without-their-names)).
+
+**A server of the project's own behind a name the world resolves needs its
+addresses written.** Where the router's resolver cannot ask the world --
+its clock outside the upstream's certificate -- only the six servers
+atomos recommends are found without their names; write `addresses` beside
+a server of your own for the same.
 
 **A network that comes late is asked without a wait.** The time service
 waits for no network as the machine starts: a socket whose DHCP server never answers,
@@ -890,7 +975,8 @@ networks:
   - name: lab
     internet: outbound
 time:
-  servers: [clock.lab.example]
+  servers:
+    - name: clock.lab.example
 machines:
   - name: bench
     instances: one

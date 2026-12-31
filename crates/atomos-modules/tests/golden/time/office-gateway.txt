@@ -200,11 +200,29 @@ issue	atomos-time-serve.service	nts.pem	nts.key	ca_issuing_gw01	gw01.lan.office.
 # (decision 0207). Rebuilt with every image; changes here are lost.
 servers:
   - name: ptbtime1.ptb.de
+    addresses:
+      - '192.53.103.108'
+      - '2001:638:610:be01::108'
   - name: ptbtime4.ptb.de
+    addresses:
+      - '194.94.95.123'
+      - '2001:638:610:cecf::7b'
   - name: sth1.nts.netnod.se
+    addresses:
+      - '194.58.207.69'
+      - '2a01:3f7:2:44::a'
   - name: sth2.nts.netnod.se
+    addresses:
+      - '194.58.207.74'
+      - '2a01:3f7:2:44::e'
   - name: ntppool3.time.nl
+    addresses:
+      - '145.102.0.156'
+      - '2001:67c:e6c:1700::12'
   - name: ntppool4.time.nl
+    addresses:
+      - '145.102.0.154'
+      - '2001:67c:e6c:1700::13'
 epoch: 1754697600
 == /etc/group  file, 0644, 0:0
 root:x:0:

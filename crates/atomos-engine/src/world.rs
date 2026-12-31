@@ -29,9 +29,6 @@ use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-/// Where the world stands the time servers every machine keeps time from by
-/// default: where they stand in the real one.
-use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
@@ -82,8 +79,10 @@ const TTL: u32 = 3600;
 const ALGORITHM: u8 = 15;
 
 /// How long before the run a signature is valid from, for a clock a little
-/// behind, and how long after it: longer than any test runs.
-const BEFORE: Duration = Duration::from_hours(1);
+/// behind, and how long after it: longer than any test runs. The world's
+/// certificate begins as long before the run, which a test whose machine's
+/// clock must lie before it reads.
+pub const BEFORE: Duration = Duration::from_hours(1);
 const AFTER: Duration = Duration::from_hours(30 * 24);
 
 /// The world's zone, signed, three ways.
@@ -267,10 +266,13 @@ fn placed(clocks: &[String], names: &[(String, Option<Ipv4Addr>)]) -> Vec<(Strin
         {
             continue;
         }
-        let known = CLOCKS
-            .iter()
+        // Where the world stands the time servers atomos recommends: where
+        // they stand in the real one, at the addresses shipped beside
+        // their names.
+        let known = atomos_config::expectations::world::clocks()
+            .into_iter()
             .find(|(known, _)| *known == name)
-            .map(|(_, address)| Ipv4Addr::from(*address));
+            .map(|(_, address)| address);
         let address = known.or(given).unwrap_or_else(|| {
             next += 1;
             Ipv4Addr::from(next - 1)

@@ -720,6 +720,10 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // So does the check of the absolute budgets' record (`cargo
         // xtask schedule run budgets-judged` on the release VM).
         "crates/atomos-ci/src/budgets",
+        // And the check of the addresses shipped beside the time
+        // servers' names (`cargo xtask schedule run clock-hints` on the
+        // router's VM), with the table it holds them to.
+        "crates/atomos-ci/src/clock_hints",
         // What the machine keeps beside the biggest guest a tier boots,
         // the admission's one reckoning, which the host's tools read
         // the memory row by (measurement 0501): the driver's, shared.
