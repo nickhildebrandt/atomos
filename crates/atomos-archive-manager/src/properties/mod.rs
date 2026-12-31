@@ -90,7 +90,7 @@ impl Properties {
                         &ARCHIVE_MANAGER_NOT_OPENED,
                         format_args!(
                             "the archive's folder could not be opened: {}",
-                            atomos_error::said(error)
+                            atomos_desktop_kit::journal::said(error)
                         ),
                     );
                 });

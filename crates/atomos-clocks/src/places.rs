@@ -30,7 +30,7 @@ fn read(table: Result<&'static Table, TableError>) -> Option<&'static Table> {
                 &CLOCKS_PLACES_NOT_READ,
                 format_args!(
                     "the table of places could not be read: {}",
-                    atomos_error::said(error)
+                    atomos_desktop_kit::journal::said(error)
                 ),
             );
         })

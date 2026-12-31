@@ -108,15 +108,52 @@ pub async fn replaced_privately(path: PathBuf, contents: Vec<u8>) -> Result<(), 
     joined(replaced)
 }
 
-/// `error` as the GIO error the program's documents carry: said whole, as
-/// GIO's failure without a kind of its own.
+/// `error` as the GIO error the program's documents carry: said whole, by
+/// GIO's code for what failed -- the system's error number as GIO reads
+/// one (`g_io_error_from_errno`), else the error's kind -- so that the
+/// journal, which says a GIO error by its code alone, keeps what failed: a
+/// full disk `G_IO_ERROR_NO_SPACE`, never GIO's failure without a kind.
 #[must_use]
 #[expect(
     clippy::needless_pass_by_value,
     reason = "taken as map_err hands it over, so that a caller names the function alone"
 )]
 pub fn gio_error(error: std::io::Error) -> glib::Error {
-    glib::Error::new(gio::IOErrorEnum::Failed, &atomos_error::said(&error))
+    let code = error
+        .raw_os_error()
+        .map_or_else(|| code_of(error.kind()), gio::io_error_from_errno);
+    glib::Error::new(code, &atomos_error::said(&error))
+}
+
+/// GIO's code for an error of `kind` that carries no number of the
+/// system's: the one GIO gives the number the kind stands for
+/// (`g_io_error_from_errno`; a name too long, `std`'s `InvalidFilename`,
+/// `G_IO_ERROR_FILENAME_TOO_LONG`), or the kind's own where it stands for
+/// none, else GIO's failure without a kind.
+fn code_of(kind: std::io::ErrorKind) -> gio::IOErrorEnum {
+    use std::io::ErrorKind;
+
+    use gio::IOErrorEnum;
+
+    match kind {
+        ErrorKind::NotFound => IOErrorEnum::NotFound,
+        ErrorKind::PermissionDenied => IOErrorEnum::PermissionDenied,
+        ErrorKind::AlreadyExists => IOErrorEnum::Exists,
+        ErrorKind::StorageFull => IOErrorEnum::NoSpace,
+        ErrorKind::ReadOnlyFilesystem => IOErrorEnum::ReadOnly,
+        ErrorKind::IsADirectory => IOErrorEnum::IsDirectory,
+        ErrorKind::NotADirectory => IOErrorEnum::NotDirectory,
+        ErrorKind::DirectoryNotEmpty => IOErrorEnum::NotEmpty,
+        ErrorKind::InvalidFilename => IOErrorEnum::FilenameTooLong,
+        ErrorKind::InvalidInput => IOErrorEnum::InvalidArgument,
+        ErrorKind::InvalidData => IOErrorEnum::InvalidData,
+        ErrorKind::TimedOut => IOErrorEnum::TimedOut,
+        ErrorKind::WouldBlock => IOErrorEnum::WouldBlock,
+        ErrorKind::ResourceBusy => IOErrorEnum::Busy,
+        ErrorKind::Unsupported => IOErrorEnum::NotSupported,
+        ErrorKind::BrokenPipe => IOErrorEnum::BrokenPipe,
+        _ => IOErrorEnum::Failed,
+    }
 }
 
 #[cfg(test)]
@@ -124,6 +161,84 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
     use super::{gio_error, joined, replaced_privately};
+
+    /// Verifies: REQ-SEC-250 with REQ-FILE-1. Technique: decision table --
+    /// each kind of `std`'s that GIO has a code for, by the system's number
+    /// the kind stands for, and the kinds that stand for none. Oracle:
+    /// GIO's own reading of the number (`g_io_error_from_errno`), and the
+    /// header's names for the rest (`gioenums.h`).
+    #[test]
+    fn an_error_of_a_kind_alone_keeps_the_code_gio_gives_its_number() {
+        use atomos_syscall_process::Errno;
+        use gio::IOErrorEnum;
+
+        for errno in [
+            Errno::NOENT,
+            Errno::ACCESS,
+            Errno::PERM,
+            Errno::EXIST,
+            Errno::NOSPC,
+            Errno::ISDIR,
+            Errno::NOTDIR,
+            Errno::NOTEMPTY,
+            Errno::NAMETOOLONG,
+            Errno::INVAL,
+            Errno::TIMEDOUT,
+            Errno::AGAIN,
+            Errno::BUSY,
+            Errno::PIPE,
+            Errno::OPNOTSUPP,
+        ] {
+            let kind = std::io::Error::from(errno).kind();
+            assert_eq!(
+                gio_error(std::io::Error::from(kind)).kind::<IOErrorEnum>(),
+                Some(gio::io_error_from_errno(errno.raw_os_error())),
+                "{errno:?}, {kind:?}"
+            );
+        }
+        for (kind, code) in [
+            (
+                std::io::ErrorKind::ReadOnlyFilesystem,
+                IOErrorEnum::ReadOnly,
+            ),
+            (std::io::ErrorKind::InvalidData, IOErrorEnum::InvalidData),
+            (std::io::ErrorKind::Other, IOErrorEnum::Failed),
+        ] {
+            assert_eq!(
+                gio_error(std::io::Error::from(kind)).kind::<IOErrorEnum>(),
+                Some(code),
+                "{kind:?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SEC-250 with REQ-FILE-1. Technique: equivalence
+    /// partitioning -- an error of the system's by its number, one of a
+    /// kind alone, and one of neither. Oracle: GIO's codes
+    /// (`g_io_error_from_errno`, `gioenums.h`): a full disk keeps
+    /// `G_IO_ERROR_NO_SPACE`, which the journal says, its text withheld.
+    #[test]
+    fn a_full_disk_keeps_gio_s_code_for_no_space() {
+        let full = gio_error(std::io::Error::from(atomos_syscall_process::Errno::NOSPC));
+        assert_eq!(
+            full.kind::<gio::IOErrorEnum>(),
+            Some(gio::IOErrorEnum::NoSpace)
+        );
+        assert_eq!(
+            atomos_desktop_kit::journal::said(&full),
+            "G_IO_ERROR_NO_SPACE (its text withheld)"
+        );
+        let kind_alone = gio_error(std::io::Error::from(std::io::ErrorKind::StorageFull));
+        assert_eq!(
+            kind_alone.kind::<gio::IOErrorEnum>(),
+            Some(gio::IOErrorEnum::NoSpace)
+        );
+        let neither = gio_error(std::io::Error::other("the worker panicked"));
+        assert_eq!(
+            neither.kind::<gio::IOErrorEnum>(),
+            Some(gio::IOErrorEnum::Failed)
+        );
+    }
 
     /// The work's outcome is handed on as it is; a panic is said as an
     /// error of its own.
@@ -148,7 +263,7 @@ mod tests {
     /// Technique: equivalence partitioning -- a file made, replaced, and a
     /// directory in its place. Oracle: specification -- whole and its
     /// owner's alone; a directory is not written over, and the refusal is
-    /// said as GIO's failure in the system's words.
+    /// said in the system's words, by GIO's code for the system's number.
     #[test]
     fn a_file_of_the_program_is_replaced_whole_and_private() {
         let directory = tempfile::TempDir::new()
@@ -175,8 +290,18 @@ mod tests {
             .expect_err("a directory is not written over");
         assert!(in_the_way.join("inside").is_dir());
         let message = atomos_error::said(&refused);
+        let number = refused
+            .raw_os_error()
+            .unwrap_or_else(|| panic!("the system's refusal, by number: {message}"));
         let said = gio_error(refused);
-        assert!(said.matches(gio::IOErrorEnum::Failed));
+        assert_eq!(
+            said.kind::<gio::IOErrorEnum>(),
+            Some(gio::io_error_from_errno(number))
+        );
+        assert_ne!(
+            said.kind::<gio::IOErrorEnum>(),
+            Some(gio::IOErrorEnum::Failed)
+        );
         assert_eq!(said.message(), message);
     }
 }

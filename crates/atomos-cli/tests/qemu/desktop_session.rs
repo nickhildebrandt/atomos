@@ -44,7 +44,9 @@
 //! out of a password field (decision 0303, item 7).
 //! And the Archive Manager extracting beneath a folder of the person's
 //! under its own unit, which leaves `RestrictSUIDSGID=` out for the
-//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512).
+//! `openat2(2)` it extracts with (decision 0114, roadmap M0.512). And a
+//! document's name, a search's words and a path below the home in no entry
+//! of the journal however a document is handled (roadmap M22.681).
 
 use std::path::Path;
 use std::time::Duration;
@@ -666,6 +668,31 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
         &desktop.key,
     );
     nothing_failed_to_start(&plain(&desktop.machine.said()));
+}
+
+/// Verifies: REQ-SEC-250. Technique: scenario. Oracle: observation.
+#[test]
+fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_handled() {
+    // Roadmap M22.681, D-20261225-0413: no document's name, no search's
+    // words and no path below the home in a log, at any level. Technique:
+    // scenario, a marked letter handed to the Text Editor by `Open`, and
+    // the mark searched for through the central search; the breaker an app
+    // started by its path with the document; the apps at GLib's debug
+    // level. Oracle: every entry of each store of the journal the machine
+    // keeps, and every process's command line, read as root.
+    use acceptance::documents::a_document_s_name_is_in_no_entry_however_it_is_handled;
+
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    until_logged_in(&machine, port, &key);
+    a_document_s_name_is_in_no_entry_however_it_is_handled(
+        &machine,
+        port,
+        &key,
+        &at.join("keys/ssh-root"),
+    );
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.

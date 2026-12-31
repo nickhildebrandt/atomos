@@ -56,7 +56,9 @@ impl Handed {
     }
 
     /// The settings' directory at `settings`, judged for `user`: where it
-    /// is not theirs, said to `journal` in one entry, at a warning.
+    /// is not theirs, said to `journal` in one entry, at a warning -- by
+    /// its role, never by its path, which may be below the person's home
+    /// (CONTRIBUTING §12d).
     #[must_use]
     pub fn of(settings: &Path, user: Uid, journal: &mut dyn Journal) -> Self {
         let hers = handed(settings, FileType::Directory, user)
@@ -65,10 +67,9 @@ impl Handed {
                     Priority::Warning,
                     &SHELL_SETTINGS_NOT_OWN,
                     format_args!(
-                        "the settings handed at {} are not the person's own, and the part runs \
-                         on their defaults: {}",
-                        settings.display(),
-                        atomos_error::said(unfit)
+                        "the settings handed as the person's dconf directory are not the \
+                         person's own, and the part runs on their defaults: {}",
+                        atomos_desktop_kit::journal::said(unfit)
                     ),
                 );
             })

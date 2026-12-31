@@ -15,9 +15,6 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
-# A provider that cannot start, said with every cause under it (§5d rule
-# 39).
-atomos-error = { workspace = true }
 # GStreamer's start, read where a provider starts (measurement 0345,
 # roadmap M22.386).
 atomos-gstreamer = { workspace = true }
@@ -30,6 +27,9 @@ gstreamer = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# What a test says of a failure, with every cause under it (§5d rule
+# 39).
+atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

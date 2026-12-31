@@ -39,6 +39,7 @@ pub(crate) mod desktop_wakeups;
 pub(crate) mod device_vault_lost;
 pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
+pub(crate) mod documents;
 pub(crate) mod entries;
 pub(crate) mod extraction;
 pub(crate) mod faces;

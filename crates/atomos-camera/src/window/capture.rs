@@ -267,7 +267,7 @@ impl Window {
                 atomos_journal::say(
                     Priority::Warning,
                     &CAMERA_SHUTTER_SOUND_NOT_PLAYED,
-                    atomos_error::said(&error),
+                    atomos_desktop_kit::journal::said(&error),
                 );
             }
         }
@@ -297,7 +297,7 @@ impl Window {
         let path = match self.reserved(kind, extension) {
             Ok(path) => path,
             Err(error) => {
-                self.capture_failed(message, &atomos_error::said(&error));
+                self.capture_failed(message, &error);
                 return false;
             }
         };
@@ -309,7 +309,7 @@ impl Window {
             }
             Err(error) => {
                 places::released(&path);
-                self.capture_failed(message, &atomos_error::said(&error));
+                self.capture_failed(message, &error);
                 false
             }
         }
@@ -363,7 +363,7 @@ impl Window {
         let imp = self.imp();
         let Some(&chosen) = encoders.first() else {
             let error = pipeline::Error::NoEncoder;
-            self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
+            self.capture_failed(messages::VIDEO_FAILED, &error);
             return false;
         };
         imp.untried.replace(encoders);
@@ -417,26 +417,27 @@ impl Window {
 
     /// A video its encoder failed before anything reached its file:
     /// recorded again by the next encoder where one is left and the window
-    /// is not closing, said in the journal with why the one before failed;
-    /// else failed, said to the person.
+    /// is not closing, said in the journal with why the one before failed
+    /// -- GStreamer's error by its code's name, as its text names the
+    /// capture's file (CONTRIBUTING §12d) --; else failed, said to the
+    /// person.
     fn unstarted(&self, error: &glib::Error) {
         let imp = self.imp();
         let mut untried = imp.untried.take();
-        let said = atomos_error::said(error);
         let failed = (!untried.is_empty()).then(|| untried.remove(0));
         let pipeline = self.pipeline().filter(|_| !imp.closing.get());
         if let (Some(failed), Some(next), Some(pipeline)) = (failed, untried.first(), pipeline) {
             atomos_journal::say(
                 Priority::Warning,
                 &CAMERA_VIDEO_ENCODER_FAILED,
-                failed.failed(&said, next),
+                failed.failed(&atomos_desktop_kit::journal::said(error), next),
             );
             if !self.started_by(&pipeline, untried) {
                 self.happen(Event::Written);
             }
             return;
         }
-        self.capture_failed(messages::VIDEO_FAILED, &said);
+        self.capture_failed(messages::VIDEO_FAILED, error);
         self.happen(Event::Written);
     }
 
@@ -466,12 +467,23 @@ impl Window {
             .map_err(Unreserved::Places)
     }
 
-    /// A capture that failed: said to the journal and to the person.
-    pub(super) fn capture_failed(&self, message: atomos_gettext::Message, why: &str) {
+    /// A capture that failed for `error`: said to the journal, by the
+    /// message's identifier and the error with every cause under it -- an
+    /// error of GStreamer's by its code's name, as its text names the
+    /// capture's file (CONTRIBUTING §12d) -- and to the person.
+    pub(super) fn capture_failed(
+        &self,
+        message: atomos_gettext::Message,
+        error: &(dyn std::error::Error + 'static),
+    ) {
         atomos_journal::say(
             Priority::Error,
             &CAMERA_CAPTURE_FAILED,
-            format_args!("{}: {why}", message.identifier),
+            format_args!(
+                "{}: {}",
+                message.identifier,
+                atomos_desktop_kit::journal::said(error)
+            ),
         );
         self.toast(&translated(message));
     }
@@ -492,7 +504,7 @@ impl Window {
             }
             Happened::Unphotographed(path, error) => {
                 places::discarded(&path);
-                self.capture_failed(messages::PICTURE_FAILED, &atomos_error::said(&error));
+                self.capture_failed(messages::PICTURE_FAILED, &error);
                 self.happen(Event::Written);
             }
             Happened::Unstarted(path, error) => {
@@ -501,22 +513,13 @@ impl Window {
             }
             Happened::Unrecorded(path, error) => {
                 places::released(&path);
-                self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
+                self.capture_failed(messages::VIDEO_FAILED, &error);
                 self.happen(Event::Written);
             }
             Happened::Code(read) => self.code_read(&read),
             Happened::Undecoded(error) if self.decoded_again(&error) => return,
-            Happened::Failed(error) | Happened::Undecoded(error) => {
-                atomos_journal::say(
-                    Priority::Error,
-                    &CAMERA_FAILED,
-                    format_args!("the camera's stream failed: {}", atomos_error::said(&error)),
-                );
-                self.imp().failed_page.set_description(None);
-                self.imp().failed.replace(self.current());
-                self.stop_camera();
-                self.happen(Event::Failure);
-            }
+            Happened::Failed(error) => self.stream_failed(&error),
+            Happened::Undecoded(error) => self.stream_failed(&error),
         }
         if self.imp().closing.get()
             && self
@@ -525,6 +528,23 @@ impl Window {
         {
             self.close();
         }
+    }
+
+    /// The camera's stream failed for `error`: said to the journal, and
+    /// the window shows the camera as failed.
+    fn stream_failed(&self, error: &(dyn std::error::Error + 'static)) {
+        atomos_journal::say(
+            Priority::Error,
+            &CAMERA_FAILED,
+            format_args!(
+                "the camera's stream failed: {}",
+                atomos_desktop_kit::journal::said(error)
+            ),
+        );
+        self.imp().failed_page.set_description(None);
+        self.imp().failed.replace(self.current());
+        self.stop_camera();
+        self.happen(Event::Failure);
     }
 
     /// `capture` is written: the gallery's from now on, shown by the
@@ -605,7 +625,7 @@ impl Window {
                         &CAMERA_NOT_HANDED_ON,
                         format_args!(
                             "the last capture could not be opened: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                     window.toast(&translated(messages::GALLERY_FAILED));

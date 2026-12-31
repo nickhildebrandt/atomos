@@ -306,7 +306,7 @@ impl StopwatchFace {
                     &CLOCKS_STOPWATCHES_NOT_KEPT,
                     format_args!(
                         "the boot's identity could not be read, so the stopwatches are not kept: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 return;
@@ -332,7 +332,7 @@ impl StopwatchFace {
                     &CLOCKS_STOPWATCH_LEFT_OUT,
                     format_args!(
                         "the stopwatches kept are left out: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 ),
             },
@@ -346,7 +346,7 @@ impl StopwatchFace {
                     &CLOCKS_STOPWATCHES_NOT_KEPT,
                     format_args!(
                         "the stopwatches kept could not be read, so none are kept: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 return;
@@ -382,7 +382,10 @@ impl StopwatchFace {
                     atomos_journal::say(
                         Priority::Warning,
                         &CLOCKS_STOPWATCH_LEFT_OUT,
-                        format_args!("a stopwatch is left out: {}", atomos_error::said(&error)),
+                        format_args!(
+                            "a stopwatch is left out: {}",
+                            atomos_desktop_kit::journal::said(&error)
+                        ),
                     );
                 }
             }
@@ -497,7 +500,7 @@ impl StopwatchFace {
                         &CLOCKS_STOPWATCHES_NOT_WRITTEN,
                         format_args!(
                             "the stopwatches could not be written: {}",
-                            atomos_error::said(&error)
+                            atomos_desktop_kit::journal::said(&error)
                         ),
                     );
                 }
@@ -558,7 +561,7 @@ impl StopwatchFace {
                 &CLOCKS_STOPWATCHES_NOT_WRITTEN,
                 format_args!(
                     "the stopwatches could not be written: {}",
-                    atomos_error::said(&error)
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
         }
@@ -580,13 +583,8 @@ const FLUSH_WAIT: Duration = Duration::from_secs(2);
 /// the new survive a power cut once this returns ([`replace`]). On a
 /// worker thread as the stopwatches change, on the main thread as the
 /// application ends.
-fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), glib::Error> {
-    let Some(path) = file.path() else {
-        return Err(glib::Error::new(
-            gio::IOErrorEnum::NotSupported,
-            "the stopwatches' file has no path",
-        ));
-    };
+fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), Unstored> {
+    let path = file.path().ok_or(Unstored::Pathless)?;
     path.parent()
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| {
@@ -597,27 +595,38 @@ fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), glib::Error> {
                 |mut written| written.write_all(bytes),
             )
         })
-        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &atomos_error::said(&error)))
+        .map_err(Unstored::Unwritten)
+}
+
+/// Why the stopwatches were not written: in atomos's own words, which the
+/// journal says whole -- never made an error of GLib's, whose text the
+/// journal withholds (CONTRIBUTING §12d).
+#[derive(Debug, thiserror::Error)]
+enum Unstored {
+    /// The file is none of the file system's.
+    #[error("the stopwatches' file has no path")]
+    Pathless,
+    /// Its directory could not be made, or the file not replaced.
+    #[error("the stopwatches' file could not be replaced")]
+    Unwritten(#[source] std::io::Error),
+    /// The worker thread that wrote it panicked.
+    #[error("the writer of the stopwatches panicked")]
+    Panicked,
 }
 
 /// What the worker thread that wrote the stopwatches returned; its panic
 /// an error, which the journal says as it says a failed write (R12.2).
 fn joined(
-    stored: Result<Result<(), glib::Error>, Box<dyn std::any::Any + Send>>,
-) -> Result<(), glib::Error> {
-    stored.unwrap_or_else(|_| {
-        Err(glib::Error::new(
-            gio::IOErrorEnum::Failed,
-            "the writer of the stopwatches panicked",
-        ))
-    })
+    stored: Result<Result<(), Unstored>, Box<dyn std::any::Any + Send>>,
+) -> Result<(), Unstored> {
+    stored.unwrap_or(Err(Unstored::Panicked))
 }
 
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::{joined, stored};
+    use super::{Unstored, joined, stored};
 
     /// Verifies: REQ-FILE-1, REQ-FILE-3 for the stopwatches' file.
     /// Technique: equivalence partitioning -- the file made, replaced, its
@@ -648,31 +657,25 @@ mod tests {
             &glib::Bytes::from(&b"x"[..]),
         );
         assert!(
-            blocked.as_ref().is_err_and(
-                |error| error.matches(gio::IOErrorEnum::Failed) && !error.message().is_empty()
-            ),
+            matches!(blocked, Err(Unstored::Unwritten(_))),
             "{blocked:?}"
         );
         let pathless = stored(
             &gio::File::for_uri("resource:///stopwatches"),
             &glib::Bytes::from(&b"x"[..]),
         );
-        assert!(
-            pathless
-                .as_ref()
-                .is_err_and(|error| error.matches(gio::IOErrorEnum::NotSupported)),
-            "{pathless:?}"
-        );
+        assert!(matches!(pathless, Err(Unstored::Pathless)), "{pathless:?}");
     }
 
     #[test]
     fn a_writer_that_panicked_is_a_failed_write() {
-        let panicked: std::thread::Result<Result<(), glib::Error>> = Err(Box::new("a panic"));
+        let panicked: std::thread::Result<Result<(), Unstored>> = Err(Box::new("a panic"));
         let failed = joined(panicked).err();
-        assert!(failed.as_ref().is_some_and(|error| {
-            error.matches(gio::IOErrorEnum::Failed)
-                && error.message() == "the writer of the stopwatches panicked"
-        }));
+        assert!(matches!(failed, Some(Unstored::Panicked)), "{failed:?}");
+        assert_eq!(
+            Unstored::Panicked.to_string(),
+            "the writer of the stopwatches panicked"
+        );
         assert!(joined(Ok(Ok(()))).is_ok());
     }
 }

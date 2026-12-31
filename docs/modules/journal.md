@@ -79,6 +79,21 @@ counts as persons'. Its breaker tells journald to keep one file for
 everybody (`SplitMode=none`) and restarts it; the person then reads nothing
 of their own.
 
+What none of them reads there is a person's content: no program of
+atomos's says a document's name, a path below a person's home, a window's
+or a document's title, the words a person searched, the clipboard's text or
+a contact's data, at any priority -- an entry says that an app trashed a
+file, never which, and an error of GLib's by its code's name, its text
+withheld, since it names the file -- in one place,
+`atomos_journal::foreign::said`, which every program that links GLib says
+its errors in the journal through, the desktop kit's `journal::said` and
+`atomos_gstreamer::said` reading each error's domain and code for it; and
+what a library says through GLib's logging by its domain, level and place,
+its text withheld at every level
+([CONTRIBUTING §12d](../../CONTRIBUTING.md#12d-everything-logs-to-the-journal),
+REQ-SEC-250). The names a resolver is asked are personal detail, as
+[decision 0089](../decisions/0089-dns-threat-feeds.md) decides.
+
 ## Not sealed: not tamper-evident
 
 **journald seals nothing** (`Seal=no`, said in `atomos.conf`), and a

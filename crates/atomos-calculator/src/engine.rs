@@ -488,7 +488,7 @@ impl Editor {
                     &CALCULATOR_RANDOMNESS_NOT_DRAWN,
                     format_args!(
                         "a solve's random numbers could not be drawn: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 self.set_failure(Text::of(messages::CALCULATION_FAILED));
@@ -524,7 +524,10 @@ impl Editor {
                 atomos_journal::say(
                     Priority::Error,
                     &APP_WORK_PANICKED,
-                    format_args!("a solve failed: {}", atomos_error::said(&error)),
+                    format_args!(
+                        "a solve failed: {}",
+                        atomos_desktop_kit::journal::said(&error)
+                    ),
                 );
                 self.clear();
                 self.set_failure(Text::of(messages::CALCULATION_FAILED));
@@ -624,7 +627,7 @@ impl Editor {
                     &APP_WORK_PANICKED,
                     format_args!(
                         "a financial calculation failed: {}",
-                        atomos_error::said(&error)
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 self.set_failure(Text::of(messages::CALCULATION_FAILED));

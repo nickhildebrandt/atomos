@@ -112,7 +112,10 @@ impl TimerFace {
                         atomos_journal::say(
                             Priority::Warning,
                             &CLOCKS_ALARM_RECORD_LEFT_OUT,
-                            format_args!("a timer is left out: {}", atomos_error::said(error)),
+                            format_args!(
+                                "a timer is left out: {}",
+                                atomos_desktop_kit::journal::said(error)
+                            ),
                         );
                     })
                     .ok()

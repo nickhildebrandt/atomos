@@ -53,6 +53,41 @@ fn it_serves_closes_on_anybody_else_and_ends_on_sigterm() {
 }
 
 /// The program started with `failures`, connected to and ended.
+/// Holds the lines the program says as it starts, from `said`: where
+/// `failures` are no file, none; else that the attempts' file did not
+/// read, by its role; then that it serves.
+fn said_as_it_starts(said: &mpsc::Receiver<String>, failures: Failures) {
+    if failures != Failures::Missing {
+        let first = said
+            .recv_timeout(Timeout::Start.duration())
+            .expect("a line");
+        let (level, message) = if failures == Failures::Broken {
+            (4, &LOGIN_ATTEMPTS_UNREAD)
+        } else {
+            (3, &LOGIN_ATTEMPTS_UNREAD_UNWRITTEN)
+        };
+        let text = text_of(&first, level, message);
+        assert!(
+            text.starts_with(
+                "the failed attempts' file could not be read: every account waits an hour"
+            ),
+            "{first}"
+        );
+    }
+    let serving = said
+        .recv_timeout(Timeout::Start.duration())
+        .expect("a line");
+    let text = text_of(&serving, 6, &LOGIN_SERVING);
+    assert_eq!(
+        text,
+        format!(
+            "serving {} on the login socket",
+            atomos_login::protocol::INTERFACE
+        ),
+        "{serving}"
+    );
+}
+
 #[expect(
     clippy::disallowed_methods,
     reason = "the test's connection to the program, read by the standard library's read_to_end, which makes an interrupted read again; a program that never closes it fails the test at the timeout (CONTRIBUTING.md §5d rule 38)"
@@ -89,27 +124,7 @@ fn served(failures: Failures) {
             let _ = lines.send(line.expect("a line"));
         }
     });
-    if failures != Failures::Missing {
-        let first = said
-            .recv_timeout(Timeout::Start.duration())
-            .expect("a line");
-        let (level, message) = if failures == Failures::Broken {
-            (4, &LOGIN_ATTEMPTS_UNREAD)
-        } else {
-            (3, &LOGIN_ATTEMPTS_UNREAD_UNWRITTEN)
-        };
-        let text = text_of(&first, level, message);
-        assert!(text.contains(&kept.display().to_string()), "{first}");
-    }
-    let serving = said
-        .recv_timeout(Timeout::Start.duration())
-        .expect("a line");
-    let text = text_of(&serving, 6, &LOGIN_SERVING);
-    assert!(
-        text.contains(atomos_login::protocol::INTERFACE)
-            && text.ends_with(&socket.display().to_string()),
-        "{serving}"
-    );
+    said_as_it_starts(&said, failures);
     // Ready once serving, and not before.
     let mut ready = [0; 64];
     let count = Uninterrupted::new(&notified, Timeout::Start.duration())

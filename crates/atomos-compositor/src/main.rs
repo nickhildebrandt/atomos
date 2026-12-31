@@ -325,12 +325,13 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         found.drawing.said(),
     );
     if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
+        // Named by what it is: a line of the session's journal names no
+        // path (CONTRIBUTING §12d, C-JOURNAL-2).
         say(
             Priority::Error,
             &COMPOSITOR_DRAWING_NOT_WRITTEN,
             format_args!(
-                "{} could not be written: {}",
-                path.display(),
+                "the drawing's environment could not be written: {}",
                 atomos_error::said(&error)
             ),
         );
@@ -690,9 +691,8 @@ fn keep_layouts<S: session::Screen + 'static>(session: &mut Session<S>, director
             Priority::Error,
             &COMPOSITOR_STATE_NOT_HERS,
             format_args!(
-                "the state handed at {} is not the person's own directory ({}), so no window's \
+                "the state directory handed is not the person's own ({}), so no window's \
                  place is kept",
-                directory.display(),
                 atomos_error::said(&unfit)
             ),
         ),

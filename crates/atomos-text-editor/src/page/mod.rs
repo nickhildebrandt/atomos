@@ -768,9 +768,8 @@ impl Page {
                     atomos_journal::Priority::Warning,
                     &TEXT_EDITOR_DOCUMENT_NOT_SAVED,
                     format_args!(
-                        "{} could not be saved: {}",
-                        self.document().title(),
-                        atomos_error::said(&error)
+                        "a document could not be saved: {}",
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
                 let dialog = adw::AlertDialog::new(
@@ -843,9 +842,8 @@ impl Page {
                 atomos_journal::Priority::Warning,
                 &TEXT_EDITOR_DOCUMENT_NOT_PRINTED,
                 format_args!(
-                    "printing {}: {}",
-                    self.document().title(),
-                    atomos_error::said(&error)
+                    "a document could not be printed: {}",
+                    atomos_desktop_kit::journal::said(&error)
                 ),
             );
             let dialog =

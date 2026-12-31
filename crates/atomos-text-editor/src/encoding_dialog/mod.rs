@@ -109,9 +109,8 @@ impl EncodingDialog {
                     atomos_journal::Priority::Warning,
                     &TEXT_EDITOR_DOCUMENT_NOT_READ,
                     format_args!(
-                        "{} could not be read again as {charset}: {}",
-                        document.title(),
-                        atomos_error::said(&error)
+                        "a document could not be read again as {charset}: {}",
+                        atomos_desktop_kit::journal::said(&error)
                     ),
                 );
             }

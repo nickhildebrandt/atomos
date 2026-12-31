@@ -42,7 +42,7 @@ pub fn say(banner: &adw::Banner, error: &reader::Error, journal: &mut dyn Journa
             &SYSTEM_MONITOR_PROCESS_UNREAD,
             format_args!(
                 "a process's files could not be read: {}",
-                atomos_error::said(error)
+                atomos_desktop_kit::journal::said(error)
             ),
         );
     }

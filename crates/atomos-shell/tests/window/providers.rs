@@ -1346,10 +1346,11 @@ fn each_component_reaches_the_providers_its_own_way() {
     assert_eq!(journal.said(), ["shell-bus-not-reached"]);
     let unreached = &journal.of(&SHELL_BUS_NOT_REACHED)[0];
     assert_eq!(unreached.priority, Priority::Warning);
-    assert!(
-        unreached.text.contains("session bus") && unreached.text.contains("no bus"),
-        "{}",
-        unreached.text
+    // GLib's text withheld, its code said (REQ-SEC-250).
+    assert_eq!(
+        unreached.text,
+        "the session bus could not be reached for the providers: G_IO_ERROR_NOT_CONNECTED \
+         (its text withheld)"
     );
     // The program's own components reach the bus by themselves.
     let started = application::start(

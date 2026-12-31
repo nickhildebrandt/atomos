@@ -28,9 +28,11 @@
 //! process number. The Secret portal's back end answers only a process in
 //! the front end's unit ([`crate::portal`]).
 //!
-//! **What it says.** Every secret handed out or kept, by its label and to
-//! which program by its unit -- never the secret -- so that the journal
-//! tells the person which program read what.
+//! **What it says.** Every secret handed out or kept, by its item's number
+//! in its collection and to which program by its unit -- never the secret,
+//! and never its label, which an app writes for the person and is their
+//! content (CONTRIBUTING §12d) -- so that the journal tells the person
+//! which program read what.
 //!
 //! **Nothing read is left unanswered.** The loop waits on the bus, the
 //! socket and its peers only once no connection holds a message read
@@ -132,11 +134,13 @@ pub enum Error {
     /// The process could not be made undumpable.
     #[error("the provider could not be made undumpable")]
     Undumpable(#[source] std::io::Error),
-    /// A directory of the provider's could not be made the person's.
-    #[error("{} could not be made", path.display())]
+    /// A directory of the provider's could not be made the person's. Named
+    /// by its role, never by its path: the data directory is below the
+    /// person's home, which the journal does not hold (CONTRIBUTING §12d).
+    #[error("the provider's {role} directory could not be made")]
     Directory {
-        /// The directory.
-        path: PathBuf,
+        /// Which: `data` or `runtime`.
+        role: &'static str,
         /// Why.
         #[source]
         source: std::io::Error,
@@ -145,7 +149,7 @@ pub enum Error {
     #[error("the store's key could not be had")]
     Key(#[from] unlock::Error),
     /// The store could not be opened.
-    #[error("the store could not be opened")]
+    #[error("the secrets' store could not be opened")]
     Store(#[from] store::Error),
     /// The session bus could not be reached.
     #[error("the session bus {address} could not be reached")]
@@ -365,7 +369,7 @@ fn serving(
     atomos_syscall::process::set_dumpable(false)
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
-    made(&places.data)?;
+    made(&places.data, "data")?;
     let key = unlock::kept(&places.data)?;
     let store = Store::open(&places.data, &key, now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
@@ -420,10 +424,9 @@ fn serving(
         &SECRET_SERVICE_SERVING,
         format!(
             "serves the person's {} secrets in {} collections, as {NAME} on the session bus and \
-             on {}",
+             on its socket, {DIRECTORY}/{SOCKET} in the person's runtime directory",
             store.items(),
             store.collections.len(),
-            places.runtime.join(SOCKET).display()
         ),
     );
     provider.run(listener, &places.runtime.join(SOCKET), supervisor, journal)
@@ -432,7 +435,7 @@ fn serving(
 /// The provider's socket, listened on in `runtime`, made the person's
 /// alone: a socket left by an earlier start taken away first.
 fn listening(runtime: &Path) -> Result<UnixListener, Error> {
-    made(runtime)?;
+    made(runtime, "runtime")?;
     let socket = runtime.join(SOCKET);
     match std::fs::remove_file(&socket) {
         Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
@@ -449,12 +452,9 @@ fn listening(runtime: &Path) -> Result<UnixListener, Error> {
     })
 }
 
-/// `directory` made the person's alone.
-fn made(directory: &Path) -> Result<(), Error> {
-    store::directory(directory).map_err(|source| Error::Directory {
-        path: directory.to_owned(),
-        source,
-    })
+/// `directory`, the provider's `role` directory, made the person's alone.
+fn made(directory: &Path, role: &'static str) -> Result<(), Error> {
+    store::directory(directory).map_err(|source| Error::Directory { role, source })
 }
 
 impl Provider {

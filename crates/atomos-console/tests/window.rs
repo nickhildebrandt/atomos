@@ -816,8 +816,8 @@ fn command_ends() {
     closed();
 }
 
-/// A shell the service could not start leaves its tab with the reason,
-/// which the journal says as a warning.
+/// A shell the service could not start leaves its tab with the reason;
+/// the journal says the failure as a warning, by the error's D-Bus name.
 fn refused() {
     let application = registered();
     Host::get().state().refusal = Some("no shell today".to_owned());
@@ -838,7 +838,13 @@ fn refused() {
     );
     let failure = journal::awaited(Sought::Message(&CONSOLE_SHELL_NOT_STARTED));
     assert_eq!(failure.priority, Priority::Warning);
-    assert!(failure.text.contains("no shell today"), "{}", failure.text);
+    // The service's own words go to the person alone: the journal names
+    // its error by its D-Bus name (CONTRIBUTING §12d, REQ-SEC-250).
+    assert_eq!(
+        failure.text,
+        "the host's service did not answer: org.freedesktop.DBus.Error.Failed (its text \
+         withheld)"
+    );
     assert!(!tab.closes_on_exit());
     assert_eq!(window.tab_view().n_pages(), 1);
     // The inspection of a tab that never started asks nothing.
