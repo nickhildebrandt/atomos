@@ -25,8 +25,11 @@ use super::vm::root_logs_in;
 const DEVICE_VAULT_KEPT: &str = "vault:device_vault_kept";
 
 /// The claims a start whose device vault is refused fails, handed to its
-/// daemon so that it does not wait for them: the device vault not kept,
-/// and the SSH server and its host key's agent held with it.
+/// daemon on either tree so that it does not wait for them: the device
+/// vault not kept, which the test asserts failed ([`DEVICE_VAULT_KEPT`]),
+/// and the SSH claims, which it does not assert -- the trees differ there
+/// by design, a refusal holding the SSH server and a device vault made
+/// anew serving it.
 const FAILING_WHERE_REFUSED: [&str; 2] = [DEVICE_VAULT_KEPT, "ssh:"];
 
 /// What systemd's console says once the keyring, which opens the device
@@ -62,7 +65,9 @@ fn times_made(console: &str, file: &str) -> usize {
 /// held to every claim: a refusal holds the SSH server, which a device
 /// vault made anew does not. The breaker, the old making -- a new device
 /// vault, empty, at every start that finds no file, the tree before
-/// 6e6968e05e6 -- says it made at that start, and the claim holds.
+/// roadmap M19.69's refusal -- says it made at that start, and the claim
+/// holds: the escape ESC-53 of docs/escapes.md, whose instance this test
+/// is.
 ///
 /// # Panics
 ///
