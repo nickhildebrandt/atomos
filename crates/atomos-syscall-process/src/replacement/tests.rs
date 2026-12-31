@@ -2,9 +2,9 @@
 
 //! atomos's own.
 //!
-//! The replacement's tests: a file's content replaced whole, a name moved
-//! the one way, a batch synced after, and what is said where the disk
-//! refuses.
+//! The replacement's tests: a file's content replaced whole and a name
+//! moved, at every step a crash may cut, on each file system's way, and the
+//! seams its callers' tests reach it by.
 
 use std::cell::RefCell;
 use std::ffi::{OsStr, OsString};
@@ -19,9 +19,10 @@ use proptest::prelude::{any, prop, proptest};
 use super::{
     Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, MOVING_PREFIX,
     MSDOS_SUPER_MAGIC, Name, Observer, Owner, Permissions, Replacement, STAGING_PREFIX, Staging,
-    Step, Uncommitted, Unflushed, Unowned, directory_of, exchanged, exchanged_with, moved,
-    moved_across, moved_across_with, moved_durably, moved_durably_with, moved_with, replace,
-    staged_in, without_unnamed_files,
+    Step, Uncommitted, Unflushed, Unowned, directory_of, directory_synced, directory_synced_with,
+    exchanged, exchanged_with, moved, moved_across, moved_across_with, moved_durably,
+    moved_durably_with, moved_with, moving_name, one_name, replace, staged_in,
+    without_unnamed_files,
 };
 use crate::Errno;
 use crate::file::renameat2;
@@ -486,6 +487,47 @@ fn the_file_is_synced_before_it_is_named_and_the_directory_after() {
     }
 }
 
+/// Verifies: REQ-FILE-1, REQ-FILE-2. Technique: fault injection -- a
+/// file on FAT whose write-back after its name fails. Oracle:
+/// specification -- the name given is said as in place and unsynced
+/// ([`Unflushed`]), never as a replacement that failed.
+#[test]
+fn on_fat_a_named_file_whose_write_back_fails_is_in_place_unflushed() {
+    let failing = Kernel {
+        file_system: |_| Ok(MSDOS_SUPER_MAGIC),
+        synced: |file| {
+            if file.metadata()?.is_dir() {
+                Ok(())
+            } else {
+                Err(io::Error::from_raw_os_error(libc::EIO))
+            }
+        },
+        ..KERNEL
+    };
+    let directory = scratch();
+    let opened = File::open(directory.path()).expect("opened");
+    let mut batch = Batch::asking(failing);
+    let replacement = batch
+        .replacement_in(
+            opened.as_fd(),
+            OsStr::new("named"),
+            (Attributes::masked(0o644), Existing::Refused),
+            STAGING_PREFIX,
+        )
+        .expect("staged");
+    replacement.file().write_all(b"new").expect("written");
+    let synced = batch.synced().expect("synced");
+    let Err(Uncommitted::Failed(error)) = replacement.commit_in(&synced, OsStr::new("named"))
+    else {
+        panic!("named, and its write-back failed");
+    };
+    assert!(Unflushed::is(&error));
+    assert_eq!(
+        fs::read(directory.path().join("named")).expect("in place"),
+        b"new"
+    );
+}
+
 /// Verifies: REQ-FILE-2. Technique: state transition -- the syncs of
 /// a replacement on FAT, as `statfs(2)` names it, by itself and of a
 /// batch. Oracle: specification -- the file synced again after its name
@@ -663,6 +705,186 @@ fn a_name_of_its_own_begins_with_the_prefix_its_caller_sweeps_by() {
         }),
         "{left:?}"
     );
+}
+
+/// Verifies: REQ-FILE-2. Technique: equivalence partitioning -- a
+/// directory named by its path, by its open descriptor, and a name that
+/// holds a file. Oracle: specification -- `fsync(2)` of the directory
+/// itself, opened for reading, once a call; a file is no directory.
+#[test]
+fn a_directory_is_synced_by_its_path_or_its_descriptor_and_a_file_is_refused() {
+    let directory = scratch();
+    let held = File::open(directory.path()).expect("opened");
+    TOLD.with(|told| told.borrow_mut().clear());
+    directory_synced_with(RECORDING, Name::path(directory.path())).expect("synced by its path");
+    directory_synced_with(RECORDING, Name::directory(held.as_fd()))
+        .expect("synced by its descriptor");
+    assert_eq!(
+        TOLD.with(|told| told.borrow().clone()),
+        ["the directory synced", "the directory synced"]
+    );
+    fs::write(directory.path().join("file"), b"").expect("written");
+    let refused = directory_synced(Name::in_directory(held.as_fd(), "file"))
+        .expect_err("a file is no directory");
+    assert_eq!(refused.kind(), io::ErrorKind::NotADirectory);
+    let absent =
+        directory_synced(Name::path(&directory.path().join("absent"))).expect_err("nothing there");
+    assert_eq!(absent.kind(), io::ErrorKind::NotFound);
+    directory_synced(Name::path(directory.path())).expect("synced as the kernel answers");
+}
+
+/// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: fault injection -- a
+/// batch whose `syncfs(2)` fails once, through the thread's failing
+/// syncs, asked again once the kernel would answer none; a replacement
+/// by itself whose file's sync fails once, then one that succeeds.
+/// Oracle: specification (assurance-r6-1; syncfs(2): an error is said
+/// once) -- the batch's failure is final, no proof is made, and its
+/// replacements dropped leave every target as it was and nothing of
+/// their own.
+#[test]
+fn a_failed_sync_is_final_for_its_batch_and_its_replacement() {
+    let directory = scratch();
+    fs::write(directory.path().join("kept"), b"old").expect("written");
+    let held = File::open(directory.path()).expect("opened");
+    let mut batch = Batch::new();
+    let staged = batch
+        .replacement_in(
+            held.as_fd(),
+            OsStr::new("kept"),
+            (Attributes::mode(0o600), Existing::Replaced),
+            STAGING_PREFIX,
+        )
+        .expect("staged");
+    staged.file().write_all(b"new").expect("written");
+    let failing = super::injected::syncs_failing(0, 1);
+    let first = batch.synced().expect_err("the write-back failed");
+    assert_eq!(first.raw_os_error(), Some(libc::EIO));
+    let again = batch.synced().expect_err("final");
+    assert_eq!(again.raw_os_error(), Some(libc::EIO));
+    drop(failing);
+    // Its syncs succeeding again, the batch's failure stands.
+    let still = batch.synced().map(|_| ()).expect_err("still final");
+    assert_eq!(still.raw_os_error(), Some(libc::EIO));
+    drop(staged);
+    assert_eq!(
+        fs::read(directory.path().join("kept")).expect("read"),
+        b"old"
+    );
+    assert_eq!(names(directory.path()), ["kept"]);
+    // By itself: its file's sync failed, the old kept and nothing left;
+    // the next write, its syncs passing, replaces it whole.
+    let failing = super::injected::syncs_failing(0, 1);
+    let target = directory.path().join("kept");
+    let failed = replace(
+        &target,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(b"lost"),
+    )
+    .expect_err("its sync failed");
+    assert_eq!(failed.raw_os_error(), Some(libc::EIO));
+    assert_eq!(fs::read(&target).expect("read"), b"old");
+    assert_eq!(names(directory.path()), ["kept"]);
+    // One passed, the next failing: the directory's, after the name.
+    drop(failing);
+    let failing = super::injected::syncs_failing(1, 1);
+    let unflushed = replace(
+        &target,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(b"named"),
+    )
+    .expect_err("its directory's sync failed");
+    assert!(Unflushed::is(&unflushed), "{unflushed:?}");
+    drop(failing);
+    replace(
+        &target,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(b"whole"),
+    )
+    .expect("replaced");
+    assert_eq!(fs::read(&target).expect("read"), b"whole");
+}
+
+/// Verifies: REQ-FILE-1. Technique: fault injection -- a crash asked
+/// of the second commit that comes to a step. Oracle: specification --
+/// the first passes it whole, the second stops before it, the third
+/// runs whole, the crash asked once.
+#[test]
+fn a_crash_is_asked_of_a_later_commit_that_comes_to_its_step() {
+    let directory = scratch();
+    let crash = super::injected::crash_after(Step::Place, 1);
+    let written = |name: &str| {
+        replace(
+            &directory.path().join(name),
+            Attributes::mode(0o600),
+            Existing::Replaced,
+            nothing,
+        )
+    };
+    written("first").expect("passed");
+    assert!(written("second").is_err());
+    written("third").expect("the crash asked once");
+    drop(crash);
+    // The second, linked under a name of its own before it stopped, is
+    // there under that name alone.
+    let (staged, named): (Vec<OsString>, Vec<OsString>) = names(directory.path())
+        .into_iter()
+        .partition(|name| name.to_string_lossy().starts_with(STAGING_PREFIX));
+    assert_eq!(named, ["first", "third"]);
+    assert_eq!(staged.len(), 1, "{staged:?}");
+}
+
+/// Verifies: REQ-FILE-2. Technique: equivalence partitioning -- the
+/// syncs of a replacement by itself, of a batch of two and of a
+/// directory, counted on this thread, and none counted where nothing
+/// counts. Oracle: specification -- a replacement syncs its file and
+/// its directory; a batch one `syncfs(2)` for its file system.
+#[test]
+fn the_syncs_of_a_thread_s_writes_are_counted_where_a_test_counts_them() {
+    let directory = scratch();
+    replace(
+        &directory.path().join("uncounted"),
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        nothing,
+    )
+    .expect("replaced");
+    let counted = super::injected::syncs_counted();
+    assert_eq!(counted.syncs(), 0);
+    replace(
+        &directory.path().join("alone"),
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        nothing,
+    )
+    .expect("replaced");
+    assert_eq!(counted.taken(), 2);
+    let held = File::open(directory.path()).expect("opened");
+    let mut batch = Batch::new();
+    let staged: Vec<Replacement> = ["one", "two"]
+        .into_iter()
+        .map(|name| {
+            batch
+                .replacement_in(
+                    held.as_fd(),
+                    OsStr::new(name),
+                    (Attributes::mode(0o600), Existing::Refused),
+                    STAGING_PREFIX,
+                )
+                .expect("staged")
+        })
+        .collect();
+    let synced = batch.synced().expect("synced");
+    for (replacement, name) in staged.into_iter().zip(["one", "two"]) {
+        replacement
+            .commit_in(&synced, OsStr::new(name))
+            .map_err(|_| "uncommitted")
+            .expect("committed");
+    }
+    directory_synced(Name::directory(held.as_fd())).expect("synced");
+    assert_eq!(counted.syncs(), 2);
 }
 
 /// Verifies: REQ-FILE-3. Technique: boundary value -- modes the umask
@@ -1333,8 +1555,8 @@ fn a_name_taken_hands_the_replacement_back_whole() {
         )
         .expect("staged");
         let error = handed_back(replacement.commit_as(OsStr::new("absent/x")))
-            .expect_err("a name in no directory is refused");
-        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            .expect_err("a path, no one name, is refused");
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput);
         assert_eq!(names(directory.path()), ["report (copy).txt", "report.txt"]);
     }
     assert_eq!(
@@ -1727,7 +1949,7 @@ fn a_move_across_directories_links_renames_within_and_leaves_no_moving_name() {
     assert_eq!(names(&tree), ["file", "link"]);
     // A moving name an earlier move left is taken away first.
     fs::write(staged.join("file"), b"newer").expect("made");
-    fs::write(tree.join(format!("{MOVING_PREFIX}file")), b"left").expect("left");
+    fs::write(tree.join(moving_name(OsStr::new("file"))), b"left").expect("left");
     moved_across(&staged.join("file"), &tree.join("file")).expect("moved");
     assert_eq!(fs::read(tree.join("file")).expect("read"), b"newer");
     assert_eq!(names(&tree), ["file", "link"]);
@@ -1749,16 +1971,96 @@ fn a_move_across_directories_links_renames_within_and_leaves_no_moving_name() {
     // A moving name that is a directory cannot be taken away: refused,
     // both as they were.
     fs::write(staged.join("file"), b"last").expect("made");
-    fs::create_dir(tree.join(format!("{MOVING_PREFIX}file"))).expect("in the way");
+    fs::create_dir(tree.join(moving_name(OsStr::new("file")))).expect("in the way");
     let error = moved_across(&staged.join("file"), &tree.join("file")).expect_err("refused");
     assert_eq!(error.raw_os_error(), Some(libc::EISDIR));
     assert_eq!(fs::read(staged.join("file")).expect("read"), b"last");
     assert_eq!(fs::read(tree.join("file")).expect("read"), b"newest");
     // Nothing at `from`: refused, `to` as it was.
-    fs::remove_dir(tree.join(format!("{MOVING_PREFIX}file"))).expect("taken away");
+    fs::remove_dir(tree.join(moving_name(OsStr::new("file")))).expect("taken away");
     let error = moved_across(&staged.join("gone"), &tree.join("file")).expect_err("refused");
     assert_eq!(error.kind(), io::ErrorKind::NotFound);
     assert_eq!(names(&tree), ["file", "link"]);
+}
+
+/// Verifies: REQ-FILE-4. Technique: boundary value analysis -- a target
+/// name of 1, 247, 248 and 255 bytes, the last the most a name may have
+/// (`NAME_MAX`). Oracle: specification (archreview-r143 R143-8) -- each is
+/// moved, as its moving name has one length whatever the target's, and
+/// the same target's moving name is the same at each move.
+#[test]
+fn a_move_across_directories_takes_a_target_name_of_any_length() {
+    let place = scratch();
+    let (staged, tree) = (place.path().join("staged"), place.path().join("tree"));
+    fs::create_dir(&staged).expect("made");
+    fs::create_dir(&tree).expect("made");
+    for length in [1, 247, 248, 255] {
+        let name = "n".repeat(length);
+        fs::write(staged.join(&name), name.as_bytes()).expect("made");
+        moved_across(&staged.join(&name), &tree.join(&name)).expect("moved");
+        assert_eq!(fs::read(tree.join(&name)).expect("read"), name.as_bytes());
+        let moving = moving_name(OsStr::new(&name));
+        assert_eq!(moving.len(), MOVING_PREFIX.len() + 16, "{length}");
+        assert_eq!(moving, moving_name(OsStr::new(&name)));
+    }
+    assert_ne!(moving_name(OsStr::new("a")), moving_name(OsStr::new("b")));
+    assert_eq!(names(&tree).len(), 4);
+}
+
+/// Verifies: REQ-FILE-1. Technique: equivalence partitioning -- one name,
+/// none, `.`, `..`, a name with a `/` beneath and one above, given to a
+/// replacement in a directory, to `commit_as` and to `commit_in`. Oracle:
+/// specification (archreview-r143 R143-8) -- each but the one name is
+/// refused as invalid input, nothing named outside the directory or
+/// beneath it, and no staged file left.
+#[test]
+fn a_replacement_in_a_directory_takes_one_name_and_refuses_a_path() {
+    let place = scratch();
+    let inner = place.path().join("inner");
+    fs::create_dir(&inner).expect("made");
+    fs::create_dir(inner.join("below")).expect("made");
+    let directory = File::open(&inner).expect("opened");
+    let given = (Attributes::mode(0o600), Existing::Replaced);
+    let refused = ["", ".", "..", "below/file", "../file", "/file"];
+    for name in refused {
+        assert_eq!(
+            one_name(OsStr::new(name)).expect_err(name).kind(),
+            io::ErrorKind::InvalidInput
+        );
+        let made = Replacement::in_directory(directory.as_fd(), OsStr::new(name), given, ".kept-");
+        assert_eq!(
+            made.expect_err(name).kind(),
+            io::ErrorKind::InvalidInput,
+            "{name}"
+        );
+        let replacement =
+            Replacement::in_directory(directory.as_fd(), OsStr::new("file"), given, ".kept-")
+                .expect("one name");
+        let Err(Uncommitted::Failed(error)) = replacement.commit_as(OsStr::new(name)) else {
+            panic!("{name}: committed as a path");
+        };
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name}");
+        let mut batch = Batch::new();
+        let batched = batch
+            .replacement_in(directory.as_fd(), OsStr::new("file"), given, ".kept-")
+            .expect("one name");
+        let synced = batch.synced().expect("synced");
+        let Err(Uncommitted::Failed(error)) = batched.commit_in(&synced, OsStr::new(name)) else {
+            panic!("{name}: committed in its batch as a path");
+        };
+        assert_eq!(error.kind(), io::ErrorKind::InvalidInput, "{name}");
+    }
+    assert_eq!(names(&inner), ["below"]);
+    assert_eq!(names(&inner.join("below")), Vec::<OsString>::new());
+    assert_eq!(names(place.path()), ["inner"]);
+    let replacement =
+        Replacement::in_directory(directory.as_fd(), OsStr::new("file"), given, ".kept-")
+            .expect("one name");
+    replacement
+        .commit_as(OsStr::new("file"))
+        .map_err(|_| ())
+        .expect("named");
+    assert_eq!(names(&inner), ["below", "file"]);
 }
 
 proptest! {

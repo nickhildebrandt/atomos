@@ -540,19 +540,30 @@ fn where_no_log_is_nothing_is_read_and_a_reopening_begins_none() {
 
     let (anna, recovery) = (key(), key());
     drop(begun(&root, &anna, &recovery));
-    // A store its writer cannot take: said where it is.
+    // A store its writer cannot write: its opening writes nothing in it
+    // (the one replacement stages beside each key, not in a directory of
+    // its own), so the first append is refused, and the register is as it
+    // was.
     let mode = |bits| std::os::unix::fs::PermissionsExt::from_mode(bits);
     std::fs::set_permissions(&root, mode(0o555)).expect("read-only");
-    let refused = Kept::reopen(&root, signer(1), PROJECT).expect_err("not writable");
-    std::fs::set_permissions(&root, mode(0o755)).expect("writable");
-    assert!(matches!(refused, Error::Store { .. }), "{refused:?}");
-    let mut reopened = Kept::reopen(&root, signer(1), PROJECT).expect("reopened");
-    assert_eq!(reopened.read().checkpoint.size, 4);
-    let laptop = reopened
+    let mut unwritable = Kept::reopen(&root, signer(1), PROJECT).expect("reopened, to read");
+    let laptop = unwritable
         .register()
         .named("laptop-1", &[Subject::Device])
         .map(|(id, _)| *id)
         .expect("admitted");
+    let refused = unwritable
+        .offer(
+            signed(bare(Kind::Lock, Subject::Device, laptop), &[&anna]),
+            NOW,
+            &Limits::default(),
+        )
+        .expect_err("not writable");
+    drop(unwritable);
+    std::fs::set_permissions(&root, mode(0o755)).expect("writable");
+    assert!(matches!(refused, Error::Log(_)), "{refused:?}");
+    let mut reopened = Kept::reopen(&root, signer(1), PROJECT).expect("reopened");
+    assert_eq!(reopened.read().checkpoint.size, 4);
     reopened
         .offer(
             signed(bare(Kind::Lock, Subject::Device, laptop), &[&anna]),

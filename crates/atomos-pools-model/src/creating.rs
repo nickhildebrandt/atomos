@@ -104,7 +104,7 @@ pub fn creation(
     waited: (Instant, Waiting<'_>),
     noticed: &mut Noticed,
 ) -> Result<Creation, Unanswered> {
-    if let Some(guid) = record::recorded(&machine.record, &pool.name)? {
+    if let Some(guid) = record::recorded(&record::place(&machine.esp)?, &pool.name)? {
         return takeable(machine, (&pool.name, pool.external), guid)
             .map(|devices| Creation::Recorded(guid, devices));
     }
@@ -133,7 +133,7 @@ pub fn creation(
 /// [`Unanswered::Unrecorded`]: the GUIDs kept could not be read, another is
 /// kept for the pool already, or this one could not be written.
 pub fn kept(machine: &Machine, pool: &str, guid: u64) -> Result<(), Unanswered> {
-    record::record(&machine.record, pool, guid).map_err(Unanswered::from)
+    Ok(record::record(&record::place(&machine.esp)?, pool, guid)?)
 }
 
 /// The block shift a pool laid out as `tree` on `machine` is created with

@@ -17,7 +17,7 @@
 //!
 //! **One writer at a time**, under the ESP's lock ([`crate::esp::Esp::locked`]):
 //! the writer's pass ([`crate::braked`]) and the keeper's round
-//! ([`kept`]). A reader -- a person, monitoring, the anchor's unit -- opens
+//! ([`kept()`]). A reader -- a person, monitoring, the anchor's unit -- opens
 //! the log to read beside them, holding it to the verifier key alone.
 //!
 //! **The key proves the log's own, not who wrote it.** The seed lies on the
@@ -46,7 +46,10 @@ use atomos_ledger::log::{self, Log, Reader};
 use atomos_ledger::store::{Directory, HEAD};
 use atomos_ledger::tile::WIDTH;
 use atomos_secret::Zeroize as _;
-use atomos_syscall_process::replacement::{Attributes, Existing, Name, Replacement, moved_durably};
+use atomos_syscall_process::kept;
+use atomos_syscall_process::replacement::{
+    Attributes, Existing, Name, directory_of, directory_synced, moved_durably,
+};
 
 /// Where the log is, below the ESP: a directory as C2SP's tlog-tiles lays
 /// a log out.
@@ -82,10 +85,6 @@ pub const VERIFIER: &str = "EFI/ATOMOS/brake.vkey";
 /// The log's origin, its checkpoints' first line, and its key's name: the
 /// one the TPM's checkpoint key signs under.
 pub const ORIGIN: &str = atomos_tpm::checkpoint::ORIGIN;
-
-/// How the names a key's file is written under begin, beside it, where
-/// the file system has no unnamed file -- FAT has none.
-const STAGING: &str = ".brake-key-";
 
 /// The log as its writer holds it.
 type Written = Log<Directory, Composite>;
@@ -364,7 +363,6 @@ fn stored(source: std::io::Error, path: &Path) -> Error {
 /// key made first where neither it nor a log is there yet.
 fn opened(esp: &Path, path: &Path) -> Result<Result<(Ledger, Written), Unread>, Error> {
     let seed = esp.join(SEED);
-    unstaged(esp)?;
     let held = std::fs::metadata(path.join(HEAD)).is_ok();
     let key = match std::fs::read(&seed) {
         Ok(bytes) => keyed(bytes),
@@ -411,47 +409,34 @@ fn made(esp: &Path) -> Result<atomos_secret::Key, Error> {
     Ok(key)
 }
 
-/// What a cut left of a key's file being written beside it, the seed's
-/// among them, taken away: the writer alone writes them, under the ESP's
-/// lock, so that none is being written now.
-fn unstaged(esp: &Path) -> Result<(), Error> {
-    let directory = esp.join(SEED);
-    let directory = directory.parent().unwrap_or(esp);
-    let listed = match std::fs::read_dir(directory) {
-        Ok(listed) => listed,
-        Err(source) if source.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-        Err(source) => return Err(io("listing", directory)(source)),
-    };
-    for entry in listed {
-        let entry = entry.map_err(io("listing", directory))?;
-        if entry.file_name().to_string_lossy().starts_with(STAGING) {
-            std::fs::remove_file(entry.path()).map_err(io("taking away", &entry.path()))?;
-        }
-    }
-    Ok(())
-}
-
-/// `bytes` kept whole at `path`, beside the one there, synced and renamed
-/// over it.
+/// `bytes` kept whole at `path` on the ESP, through its directory's kept
+/// place's handle, by its one write, the one replacement (CONTRIBUTING.md
+/// §5d rule 52): beside the one there, under
+/// [`atomos_init::esp::STAGING_PREFIX`] -- a FAT volume has no unnamed file
+/// -- synced and named over it. A name of that prefix a cut left is never
+/// taken away through the kernel's driver, which would give back the
+/// clusters a rename cut short left on both names (decision 0067): PID 1
+/// forgets those in atomos's own directory before the volume is mounted.
 fn replaced(path: &Path, bytes: &[u8], mode: u32) -> Result<(), Error> {
     use std::io::Write as _;
-    let directory = path.parent().unwrap_or(path);
+    let directory = directory_of(path);
     std::fs::create_dir_all(directory).map_err(io("making the directory of", path))?;
-    let replacement =
-        Replacement::beside_with_prefix(path, Attributes::mode(mode), Existing::Replaced, STAGING)
-            .map_err(io("keeping", path))?;
-    replacement
-        .file()
-        .write_all(bytes)
-        .and_then(|()| replacement.commit())
+    kept::Directory::handed(directory)
+        .and_then(|kept| {
+            kept.replace(
+                path.file_name().unwrap_or_default(),
+                (Attributes::mode(mode), Existing::Replaced),
+                atomos_init::esp::STAGING_PREFIX,
+                |content| content.write_all(bytes),
+            )
+        })
         .map_err(io("keeping", path))
 }
 
-/// `directory` synced, so that what was renamed in it stays.
+/// `directory` synced by the one directory sync (CONTRIBUTING.md §5d rule
+/// 52), so that what was renamed in it stays.
 fn synced(directory: &Path) -> Result<(), Error> {
-    std::fs::File::open(directory)
-        .and_then(|file| file.sync_all())
-        .map_err(io("syncing", directory))
+    directory_synced(Name::path(directory)).map_err(io("syncing", directory))
 }
 
 impl Held {
@@ -675,11 +660,12 @@ mod tests {
         for file in [SEED, VERIFIER] {
             assert!(esp.join(file).is_file(), "{file}");
         }
-        // A seed's copy a cut left beside it: taken away by the next
-        // writer.
+        // A seed's copy a cut left beside it: never taken away through the
+        // kernel's driver -- PID 1 forgets it before the volume is mounted
+        // (decision 0067) -- and in no writer's way.
         let left = esp
             .join("EFI/ATOMOS")
-            .join(format!("{}left", super::STAGING));
+            .join(format!("{}left", atomos_init::esp::STAGING_PREFIX));
         std::fs::write(&left, [7; 32]).expect("left");
         assert_eq!(
             std::fs::read(esp.join(SEED)).expect("a seed").len(),
@@ -699,7 +685,7 @@ mod tests {
             vec![published("20261202t0000z", 2, Outcome::Executed)],
         );
         assert_eq!(read(esp).expect("read").expect("it reads").length(), 2);
-        assert!(!left.exists());
+        assert_eq!(std::fs::read(&left).expect("left"), [7; 32]);
     }
 
     /// Verifies: REQ-UPDATE-101, REQ-UPDATE-102. Technique: fault injection.
@@ -917,16 +903,14 @@ mod tests {
             written(directory.path(), at(0)),
             Err(Error::Io { .. })
         ));
-        // A file where the ESP's directory of atomos is: its listing fails.
+        // A file where the ESP's directory of atomos is: the store's
+        // failure, said.
         let directory = tempfile::tempdir().expect("a directory");
         std::fs::create_dir_all(directory.path().join("EFI")).expect("made");
         std::fs::write(directory.path().join("EFI/ATOMOS"), b"a file").expect("a file");
         assert!(matches!(
             written(directory.path(), at(0)),
-            Err(Error::Io {
-                what: "listing",
-                ..
-            })
+            Err(Error::Io { .. })
         ));
     }
 

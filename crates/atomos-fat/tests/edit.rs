@@ -541,6 +541,25 @@ fn a_volume_that_is_no_fat32_or_whose_numbers_disagree_is_refused_before_it_is_w
         .names("EFI/BOOT")
         .expect("read");
     assert!(names.iter().any(|name| name == "BOOTX64.EFI"), "{names:?}");
+    // Its directories, a level at a time, and none of a directory's own.
+    let opened = Shared::open(&file, AT, BYTES).expect("FAT32");
+    assert!(
+        opened
+            .directories("")
+            .expect("read")
+            .iter()
+            .any(|name| name == "EFI"),
+        "{:?}",
+        opened.directories("")
+    );
+    assert_eq!(
+        opened.directories("EFI/BOOT").expect("read"),
+        Vec::<String>::new()
+    );
+    assert!(matches!(
+        opened.directories("EFI/BOOT/BOOTX64.EFI"),
+        Err(Error::NotADirectory { .. })
+    ));
     // A FAT16 volume, whose root is a region of its own: no ESP the editor
     // writes in place.
     let fat16 = fat::write(

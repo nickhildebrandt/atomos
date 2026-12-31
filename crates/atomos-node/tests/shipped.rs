@@ -94,7 +94,8 @@ impl Project {
                 id: "0123456789abcdef0123456789abcdef".to_owned(),
             },
             journal,
-            state.join(CURSOR),
+            atomos_syscall_process::kept::Directory::state(Some(state.as_os_str()))
+                .expect("the state directory"),
             &mut Vec::new(),
         )
     }

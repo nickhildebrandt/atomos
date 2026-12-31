@@ -35,6 +35,9 @@ atomos-error = { workspace = true }
 # The known answers of C2SP's and RFC 9162's vectors, as their documents
 # write them (decision 0053).
 atomos-hexadecimal = { workspace = true }
+# The crashes of a power cut, injected at each step of the writers' one
+# replacement (CONTRIBUTING.md §5d rule 52).
+atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

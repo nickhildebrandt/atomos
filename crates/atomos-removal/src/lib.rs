@@ -127,12 +127,10 @@ pub fn taken_away(at: &Path) -> Result<(), Error> {
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
         .unwrap_or(Path::new("."));
-    std::fs::File::open(parent)
-        .and_then(|directory| directory.sync_all())
-        .map_err(|source| Error::Synced {
-            path: parent.to_owned(),
-            source,
-        })?;
+    replacement::directory_synced(Name::path(parent)).map_err(|source| Error::Synced {
+        path: parent.to_owned(),
+        source,
+    })?;
     absent(&gone)
 }
 
