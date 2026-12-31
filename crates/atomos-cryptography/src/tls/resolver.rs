@@ -57,15 +57,28 @@ impl ResolverServer {
     /// A server showing `certificate` -- PEM, its own first and the chain
     /// above it after, as `dns.pem` holds it -- under `key`, PEM.
     ///
+    /// It serves the visitor's profile of the profiles by peer
+    /// ([`Peer::Visitor`], D-20261227-1555-8), never the one between the
+    /// project's machines alone ([`Peer::Own`]): a router's networks have
+    /// other devices than the project's machines -- a person's phone on a
+    /// guest network -- and each is served as a visitor is
+    /// (D-20261231-0725-3). [`Peer::Own`] is for a network the plan says
+    /// only the project's machines join, and no plan says so today.
+    ///
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL reads no certificate or key, or the
     /// key is not the certificate's.
     pub fn presenting(certificate: &[u8], key: &[u8]) -> Result<Self, Error> {
+        Self::presenting_to(certificate, key, Peer::Visitor(None))
+    }
+
+    /// [`ResolverServer::presenting`], speaking the profile of `peer`.
+    fn presenting_to(certificate: &[u8], key: &[u8], peer: Peer) -> Result<Self, Error> {
         let made = (|| {
             let own = X509::from_pem(certificate)?;
             let key = PKey::private_key_from_pem(key)?;
-            let mut acceptor = server::acceptor(&own, &key, Peer::Visitor(None))?;
+            let mut acceptor = server::acceptor(&own, &key, peer)?;
             for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
                 acceptor.add_extra_chain_cert(above)?;
             }
@@ -205,10 +218,11 @@ mod tests {
 
     use super::{AGREED, DOT_PROTOCOL, ResolverClient, ResolverServer, agreed};
     use crate::key::{Kind, PrivateKey};
+    use crate::policy::Peer;
     use crate::tls::nts::tests::{DAY, certified, issued};
     use crate::tls::server::tests::accepted;
-    use crate::tls::tests::connected;
-    use crate::tls::{Dates, Error, Validity, Window, nts, server};
+    use crate::tls::tests::{again, connected, directory};
+    use crate::tls::{Dates, Error, Validity, Window, nts, server, system};
 
     /// A certificate for `gw.test` its own P-384 key signs, and the key,
     /// both PEM.
@@ -258,8 +272,28 @@ mod tests {
     /// why the client was refused -- and the server's word on it.
     fn asked(configure: impl FnOnce(&mut SslConnectorBuilder)) -> (Met, Served) {
         let (certificate, key) = credentials();
-        let (port, server) =
-            serving(ResolverServer::presenting(&certificate, &key).expect("a server"));
+        asked_of(
+            ResolverServer::presenting(&certificate, &key).expect("a server"),
+            configure,
+        )
+    }
+
+    /// [`asked`], of a server of [`credentials`] speaking the profile of
+    /// `peer`.
+    fn asked_as(peer: Peer, configure: impl FnOnce(&mut SslConnectorBuilder)) -> (Met, Served) {
+        let (certificate, key) = credentials();
+        asked_of(
+            ResolverServer::presenting_to(&certificate, &key, peer).expect("a server"),
+            configure,
+        )
+    }
+
+    /// [`asked`], of `server`.
+    fn asked_of(
+        server: ResolverServer,
+        configure: impl FnOnce(&mut SslConnectorBuilder),
+    ) -> (Met, Served) {
+        let (port, server) = serving(server);
         let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
         builder.set_verify(SslVerifyMode::NONE);
         configure(&mut builder);
@@ -329,6 +363,86 @@ mod tests {
         });
         assert!(client.is_err(), "{client:?}");
         assert!(server.is_err(), "{server:?}");
+    }
+
+    /// Set in a test run again under the machine's `openssl.cnf`.
+    const MACHINE: &str = "ATOMOS_CRYPTOGRAPHY_TEST_RESOLVER_MACHINE";
+
+    /// The groups a device that is not one of the project's machines
+    /// offers -- a person's phone on a guest network, as phones and
+    /// browsers list them: the middle level's hybrid, its share sent, then
+    /// classical groups; never the highest level, which atomos's machines
+    /// alone ask for.
+    const A_DEVICE_S_GROUPS: &str = "X25519MLKEM768:X25519:secp256r1:secp384r1";
+
+    /// Whether this is the run under the machine's `openssl.cnf`
+    /// ([`system::configuration`]); where it is not, this module's test
+    /// `name` is run again under it, and this says no.
+    fn under_the_machine_s_file(name: &str) -> bool {
+        if std::env::var_os(MACHINE).is_some() {
+            return true;
+        }
+        let temporary = directory("resolver-machine");
+        let file = temporary.path().join("openssl.cnf");
+        std::fs::write(&file, system::configuration()).expect("written");
+        again(
+            &format!("tls::resolver::tests::{name}"),
+            &[(MACHINE, "1".as_ref()), ("OPENSSL_CONF", file.as_os_str())],
+            &[],
+        );
+        false
+    }
+
+    /// Verifies: REQ-NET-528, REQ-CRYPTO-132. Technique: partition. Oracle: specification.
+    ///
+    /// Under the machine's `openssl.cnf`, the resolver serves a device that
+    /// is not one of the project's machines -- the middle level's hybrid
+    /// and classical groups offered, never the highest level -- in
+    /// X25519MLKEM768 over TLS 1.3, `dot` agreed: the visitor's profile
+    /// (D-20261231-0725-3). A program that says nothing of its own, and so
+    /// offers the machine's groups, agrees the same, the share it sent
+    /// taken.
+    #[test]
+    fn a_device_off_the_project_agrees_the_middle_hybrid() {
+        if !under_the_machine_s_file("a_device_off_the_project_agrees_the_middle_hybrid") {
+            return;
+        }
+        let hybrid: Met = Ok(("X25519MLKEM768".to_owned(), "TLSv1.3".to_owned()));
+        let (client, server) = asked(|builder| {
+            builder.set_groups_list(A_DEVICE_S_GROUPS).expect("groups");
+            builder.set_alpn_protos(AGREED).expect("ALPN");
+        });
+        assert_eq!(client, hybrid);
+        assert_eq!(server, Ok(Some(DOT_PROTOCOL.to_vec())));
+        let (client, server) = asked(|_| {});
+        assert_eq!(client, hybrid);
+        assert_eq!(server, Ok(None));
+    }
+
+    /// Verifies: REQ-NET-528, REQ-CRYPTO-132. Technique: partition. Oracle: specification.
+    ///
+    /// The breaker of the test above: the same server made with the
+    /// profile between the project's machines alone ([`Peer::Own`]) refuses
+    /// that device, which offers none of its groups, under the machine's
+    /// `openssl.cnf` -- while a program that says nothing of its own there,
+    /// which lists the highest level, is asked again for it and served.
+    #[test]
+    fn a_server_for_machines_alone_refuses_a_device() {
+        if !under_the_machine_s_file("a_server_for_machines_alone_refuses_a_device") {
+            return;
+        }
+        let (client, server) = asked_as(Peer::Own, |builder| {
+            builder.set_groups_list(A_DEVICE_S_GROUPS).expect("groups");
+            builder.set_alpn_protos(AGREED).expect("ALPN");
+        });
+        assert!(client.is_err(), "{client:?}");
+        assert!(server.is_err(), "{server:?}");
+        let (client, server) = asked_as(Peer::Own, |_| {});
+        assert_eq!(
+            client,
+            Ok(("SecP384r1MLKEM1024".to_owned(), "TLSv1.3".to_owned()))
+        );
+        assert_eq!(server, Ok(None));
     }
 
     #[test]
