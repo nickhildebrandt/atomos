@@ -1,0 +1,1142 @@
+# The runs' output, whole, as the scripts printed it
+
+Each run's output between vm-run's start and its end line; the scripts'
+text, which vm-run echoes before and after, stands in `method.md`.
+Typographic quotes of a compiler's warning are written as ASCII quotes.
+
+## build.sh
+
+On atomos-build12.
+
+```text
+vm: load per core at the start: 1.49 of 64 cores
+== 2026-12-30T23:03:10Z atomos-build12 load: 148.20 109.60 91.48
+OK openssl 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+OK systemd 0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851
+OK mesa 36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025
+OK util-linux fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec
+OK gperf 588546b945bba4b70b6a3a616e80b4ab466e3f33024a352fc2198112cdbb3ae2
+./getline.cc: In function 'int getstr(char**, size_t*, FILE*, char, size_t)':
+./getline.cc:58:20: warning: ISO C++17 does not allow 'register' storage class specifier [-Wregister]
+   58 |       register int c = getc (stream);
+      |                    ^
+configure: WARNING: disable all programs and man pages by default
+configure: WARNING: hwclock disabled; not building hwclock_cmos
+libtool: warning: relinking 'libmount.la'
+== arm base 23:04:39 load: 241.59 146.99 106.19
+BUILT openssl base
+BUILT systemd base
+BUILT mesa base
+== arm fp 23:06:35 load: 135.70 143.76 110.27
+BUILT openssl fp
+BUILT systemd fp
+BUILT mesa fp
+== arm relr 23:08:02 load: 85.45 124.61 106.40
+BUILT openssl relr
+BUILT systemd relr
+BUILT mesa relr
+== built 23:09:37
+base	2863712	arms/base/openssl/bin/openssl
+base	17708808	arms/base/openssl/lib/libcrypto.so.3
+base	4434656	arms/base/openssl/lib/libssl.so.3
+base	18104192	arms/base/systemd-build/src/shared/libsystemd-shared-263.so
+base	21664	arms/base/systemd-build/systemd-hwdb
+base	24883136	arms/base/mesa-build/src/compiler/glsl/glsl_compiler
+fp	2853432	arms/fp/openssl/bin/openssl
+fp	17756128	arms/fp/openssl/lib/libcrypto.so.3
+fp	4435776	arms/fp/openssl/lib/libssl.so.3
+fp	18022712	arms/fp/systemd-build/src/shared/libsystemd-shared-263.so
+fp	21688	arms/fp/systemd-build/systemd-hwdb
+fp	24904072	arms/fp/mesa-build/src/compiler/glsl/glsl_compiler
+relr	2729648	arms/relr/openssl/bin/openssl
+relr	17123184	arms/relr/openssl/lib/libcrypto.so.3
+relr	4377480	arms/relr/openssl/lib/libssl.so.3
+relr	17757232	arms/relr/systemd-build/src/shared/libsystemd-shared-263.so
+relr	21160	arms/relr/systemd-build/systemd-hwdb
+relr	24721136	arms/relr/mesa-build/src/compiler/glsl/glsl_compiler
+BUILT bench
+== end 23:11:11
+vm: load per core at the end: 1.68
+```
+
+## measure.sh
+
+On atomos-build12.
+
+```text
+vm: load per core at the start: 1.25 of 64 cores
+== 2026-12-30T23:14:16Z atomos-build12 nproc 64 load: 111.13 104.16 102.87
+model name	: AMD EPYC 9V45 96-Core Processor
+== facts: the linkers' own hash style
+lld default: (GNU_HASH) (HASH) 
+bfd default: (GNU_HASH) 
+== facts: Debian GCC's and Clang's own defaults (the breakers' ground)
+gcc: 0
+clang-19: 0
+gcc implicit declaration: error
+clang-19 implicit declaration: error
+gcc incompatible pointers: error
+clang-19 incompatible pointers: warning
+gcc int conversion: error
+clang-19 int conversion: error
+== facts: llvm-objcopy's separation as debug.rs asks it
+keep: ok
+strip: ok
+stripped sections: .comment .dynsym .gnu_debuglink 
+debug file sections: .debug_info .debug_line .symtab 
+debug compressed: 9
+debug file FUNC symbols: 2872
+stripped NEEDED: 2
+stripped exports: 603
+== sizes (file bytes after llvm-objcopy --strip-all; and .rela.dyn/.relr.dyn)
+size	base	openssl/bin/openssl	1097208	rela=0	relr=0
+size	base	openssl/lib/libcrypto.so.3	6120720	rela=0	relr=0
+size	base	openssl/lib/libssl.so.3	1056984	rela=0	relr=0
+size	base	systemd-build/src/shared/libsystemd-shared-263.so	5971176	rela=0	relr=0
+size	base	systemd-build/systemd-hwdb	9160	rela=0	relr=0
+size	base	systemd-build/udevadm	670784	rela=0	relr=0
+size	base	systemd-build/journalctl	101704	rela=0	relr=0
+size	base	systemd-build/systemd-analyze	241224	rela=0	relr=0
+size	base	mesa-build/src/compiler/glsl/glsl_compiler	10166400	rela=0	relr=0
+size	fp	openssl/bin/openssl	1091928	rela=0	relr=0
+size	fp	openssl/lib/libcrypto.so.3	6202736	rela=0	relr=0
+size	fp	openssl/lib/libssl.so.3	1066712	rela=0	relr=0
+size	fp	systemd-build/src/shared/libsystemd-shared-263.so	5914248	rela=0	relr=0
+size	fp	systemd-build/systemd-hwdb	9192	rela=0	relr=0
+size	fp	systemd-build/udevadm	667904	rela=0	relr=0
+size	fp	systemd-build/journalctl	101160	rela=0	relr=0
+size	fp	systemd-build/systemd-analyze	240168	rela=0	relr=0
+size	fp	mesa-build/src/compiler/glsl/glsl_compiler	10169632	rela=0	relr=0
+size	relr	openssl/bin/openssl	963136	rela=0	relr=1200
+size	relr	openssl/lib/libcrypto.so.3	5535104	rela=0	relr=0
+size	relr	openssl/lib/libssl.so.3	999808	rela=0	relr=0
+size	relr	systemd-build/src/shared/libsystemd-shared-263.so	5624208	rela=0	relr=0
+size	relr	systemd-build/systemd-hwdb	8656	rela=0	relr=40
+size	relr	systemd-build/udevadm	623496	rela=0	relr=600
+size	relr	systemd-build/journalctl	95888	rela=0	relr=104
+size	relr	systemd-build/systemd-analyze	217664	rela=0	relr=304
+size	relr	mesa-build/src/compiler/glsl/glsl_compiler	10004400	rela=0	relr=4136
+== the symbol rule: strip-debug against strip-all, and the debug file by compression (base)
+symtab	openssl/bin/openssl	strip-debug=1213184	strip-all=1097376	debug-none=1776072	debug-zlib=898096	debug-zstd=896144
+symtab	openssl/lib/libcrypto.so.3	strip-debug=6853256	strip-all=6120888	debug-none=11583424	debug-zlib=5393424	debug-zstd=5171480
+symtab	openssl/lib/libssl.so.3	strip-debug=1199680	strip-all=1057152	debug-none=3383056	debug-zlib=1642976	debug-zstd=1518144
+symtab	systemd-build/src/shared/libsystemd-shared-263.so	strip-debug=6433680	strip-all=5971336	debug-none=12121696	debug-zlib=5918064	debug-zstd=5674080
+symtab	systemd-build/systemd-hwdb	strip-debug=12040	strip-all=9328	debug-none=21032	debug-zlib=17472	debug-zstd=17536
+symtab	systemd-build/udevadm	strip-debug=733936	strip-all=670952	debug-none=1526296	debug-zlib=726624	debug-zstd=730880
+symtab	systemd-build/journalctl	strip-debug=125360	strip-all=101872	debug-none=237008	debug-zlib=131352	debug-zstd=130520
+symtab	systemd-build/systemd-analyze	strip-debug=270448	strip-all=241392	debug-none=629744	debug-zlib=312920	debug-zstd=311904
+symtab	mesa-build/src/compiler/glsl/glsl_compiler	strip-debug=10409168	strip-all=10166568	debug-none=14720808	debug-zlib=6209136	debug-zstd=5530600
+zlib all: 2.325747815 s
+zstd all: .978540150 s
+== inputs
+5920
+9.5M	in/hwdb
+6
+== each scenario once, timed (base)
+openssl: 0.00 s 0.00 user, exit 1
+systemd: 0.66 s 0.42 user, exit 0
+mesa: 0.33 s 0.09 user, exit 0
+== instructions retired (cachegrind, no cache simulation; smaller inputs)
+instructions	openssl	base	
+instructions	openssl	fp	
+instructions	openssl	relr	
+instructions	systemd	base	2441670507
+instructions	systemd	fp	2538709784
+instructions	systemd	relr	2441796880
+instructions	mesa	base	82908641
+instructions	mesa	fp	86532639
+instructions	mesa	relr	82956809
+== call chains by frame pointers (perf, cpu-clock:u)
+PERF-FAIL openssl base: Error: Access to performance monitoring and observability operations is limited. Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open 
+PERF-FAIL openssl fp: Error: Access to performance monitoring and observability operations is limited. Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open 
+PERF-FAIL systemd base: Error: Access to performance monitoring and observability operations is limited. Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open 
+PERF-FAIL systemd fp: Error: Access to performance monitoring and observability operations is limited. Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open 
+PERF-FAIL mesa base: Error: Access to performance monitoring and observability operations is limited. Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open 
+PERF-FAIL mesa fp: Error: Access to performance monitoring and observability operations is limited. Consider adjusting /proc/sys/kernel/perf_event_paranoid setting to open 
+== the bench (05-benchcommand's bench command, efbc9b84f26): A/A, then A/B
+bench openssl-aa exit 1 load: 167.79 119.44 108.06
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+bench openssl-fp exit 1 load: 167.79 119.44 108.06
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+bench openssl-relr exit 1 load: 167.79 119.44 108.06
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+bench systemd-aa exit 0 load: 166.89 121.59 108.95
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  systemd-aa	first	wall	s	0.529	0.524	0.9899	0.9345	1.0434	0.9917	0.01	undecided	said
+  systemd-aa	first	cpu	s	0.485	0.481	0.9992	0.9665	1.0443	0.9917	0.01	undecided	held
+bench systemd-fp exit 0 load: 148.77 119.85 108.58
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  systemd-fp	first	wall	s	0.493	0.498	1.0048	0.8214	1.1227	0.9917	0.01	undecided	said
+  systemd-fp	first	cpu	s	0.477	0.483	1.0126	0.8707	1.0698	0.9917	0.01	undecided	held
+bench systemd-relr exit 0 load: 133.09 117.44 107.92
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  systemd-relr	first	wall	s	0.415	0.486	1.0597	0.8820	1.4155	0.9917	0.01	undecided	said
+  systemd-relr	first	cpu	s	0.405	0.479	1.0659	0.8908	1.4147	0.9917	0.01	undecided	held
+bench mesa-aa exit 0 load: 132.28 117.53 108.00
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  mesa-aa	first	wall	s	0.158	0.174	1.1097	0.7113	1.5549	0.9917	0.01	undecided	said
+  mesa-aa	first	cpu	s	0.103	0.112	1.0922	0.9580	1.2807	0.9917	0.01	undecided	held
+bench mesa-fp exit 0 load: 129.05 117.11 107.91
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  mesa-fp	first	wall	s	0.145	0.145	1.0302	0.7740	1.3656	0.9917	0.01	undecided	said
+  mesa-fp	first	cpu	s	0.093	0.101	1.0585	0.8619	1.3828	0.9917	0.01	undecided	held
+bench mesa-relr exit 0 load: 121.52 115.74 107.52
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  mesa-relr	first	wall	s	0.140	0.127	0.9217	0.6149	1.3881	0.9917	0.01	undecided	said
+  mesa-relr	first	cpu	s	0.103	0.098	1.0046	0.7842	1.2817	0.9917	0.01	undecided	held
+== end 23:15:53 load: 121.52 115.74 107.52
+OUT 15147 bytes
+vm: load per core at the end: 1.90
+```
+
+## measure2.sh
+
+On atomos-build12.
+
+```text
+vm: load per core at the start: 2.95 of 64 cores
+== 2026-12-30T23:21:56Z atomos-build12 load: 175.29 147.79 122.67
+NoNewPrivs:	0
+Seccomp:	0
+Seccomp_filters:	0
+6.12.122+deb13-amd64
+== OpenSSL's scenario: a PKCS #7 bundle of every CA certificate x40, printed as text
+-rw-rw-r-- 1 lane45 lane45  855507 Dec 30 23:21 in/bundle-small.p7
+-rw-rw-r-- 1 lane45 lane45 8554059 Dec 30 23:21 in/bundle.p7
+openssl: 1.08 s 1.00 user, exit 0
+instructions	openssl	base	
+instructions	openssl	fp	
+instructions	openssl	relr	
+bench openssl-aa exit 0 load: 164.29 148.67 123.82
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  openssl-aa	first	wall	s	1.047	1.052	0.9453	0.6415	1.1971	0.9917	0.01	undecided	said
+  openssl-aa	first	cpu	s	1.043	1.047	0.9614	0.6384	1.1798	0.9917	0.01	undecided	held
+bench openssl-fp exit 0 load: 136.79 143.23 122.66
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  openssl-fp	first	wall	s	1.023	1.091	1.0426	0.8243	1.3045	0.9917	0.01	undecided	said
+  openssl-fp	first	cpu	s	1.008	1.077	1.0228	0.8410	1.2649	0.9917	0.01	undecided	held
+bench openssl-relr exit 0 load: 235.12 168.23 132.08
+  scenario	pass	measure	unit	before_median	candidate_median	factor	low	high	confidence	least	verdict	gate
+  openssl-relr	first	wall	s	1.198	1.396	1.1522	0.7531	1.6353	0.9917	0.01	undecided	said
+  openssl-relr	first	cpu	s	1.102	1.126	1.0174	0.9822	1.0427	0.9917	0.01	undecided	held
+== call chains by frame pointers: perf, user space alone
+perf ok: -e cpu-clock:u --call-graph fp --user-callchains
+perf refused: -e cpu-clock:u --call-graph fp: Error: Access to performance monitoring and observability operations is limited. 
+== two of atomos's services, release, in the three arms
+BUILT rust base
+size	base	atomos-printd	2122592	relr-section=0
+size	base	atomos-scand	2376040	relr-section=0
+BUILT rust fp
+size	fp	atomos-printd	2105024	relr-section=0
+size	fp	atomos-scand	2354888	relr-section=0
+BUILT rust relr
+size	relr	atomos-printd	2061160	relr-section=1
+size	relr	atomos-scand	2304784	relr-section=1
+ 0x0000000000000001 (NEEDED)             Shared library: [libssl.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libcrypto.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libssl.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libcrypto.so.3]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000024 (RELR)               0x3568
+fp arm push rbp: 1734
+base arm push rbp: 922
+printd base --help exit 2
+printd fp --help exit 2
+printd relr --help exit 2
+== two builds of one recipe: OpenSSL built twice in one place, SOURCE_DATE_EPOCH as a plan sets it
+BUILT twice
+same	bin/openssl	identical	separated: debug identical, stripped identical
+same	lib/libcrypto.so.3	identical	separated: debug identical, stripped identical
+same	lib/libssl.so.3	identical	separated: debug identical, stripped identical
+same	lib/ossl-modules/legacy.so	identical	separated: debug identical, stripped identical
+== end 23:27:17
+vm: load per core at the end: 1.68
+```
+
+## measure4.sh
+
+On atomos-build8.
+
+```text
+vm: load per core at the start: 0.01 of 64 cores
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s
+test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+test result: ok. 1 passed; 0 failed; 7 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 108 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+tests exit 0
+== 2026-12-30T23:37:07Z atomos-build8 load: 197.97 75.73 27.93
+OK openssl 809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
+OK systemd 0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851
+OK mesa 36d5dd6f96244ceb3ab27e93cd20da63c8c57800151d032955d4d7adc81df025
+OK util-linux fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec
+OK gperf 588546b945bba4b70b6a3a616e80b4ab466e3f33024a352fc2198112cdbb3ae2
+./getline.cc: In function 'int getstr(char**, size_t*, FILE*, char, size_t)':
+./getline.cc:58:20: warning: ISO C++17 does not allow 'register' storage class specifier [-Wregister]
+   58 |       register int c = getc (stream);
+      |                    ^
+configure: WARNING: disable all programs and man pages by default
+configure: WARNING: hwclock disabled; not building hwclock_cmos
+libtool: warning: relinking 'libmount.la'
+== arm base 23:38:18 load: 218.82 111.18 43.96
+BUILT openssl base
+BUILT systemd base
+BUILT mesa base
+== arm fp 23:40:55 load: 182.61 161.71 74.80
+BUILT openssl fp
+BUILT systemd fp
+BUILT mesa fp
+== arm relr 23:42:41 load: 182.09 162.71 84.13
+BUILT openssl relr
+BUILT systemd relr
+BUILT mesa relr
+== built 23:44:41
+base	2863712	arms/base/openssl/bin/openssl
+base	17708808	arms/base/openssl/lib/libcrypto.so.3
+base	4434656	arms/base/openssl/lib/libssl.so.3
+base	18104192	arms/base/systemd-build/src/shared/libsystemd-shared-263.so
+base	21664	arms/base/systemd-build/systemd-hwdb
+base	24883136	arms/base/mesa-build/src/compiler/glsl/glsl_compiler
+fp	2853432	arms/fp/openssl/bin/openssl
+fp	17756128	arms/fp/openssl/lib/libcrypto.so.3
+fp	4435776	arms/fp/openssl/lib/libssl.so.3
+fp	18022712	arms/fp/systemd-build/src/shared/libsystemd-shared-263.so
+fp	21688	arms/fp/systemd-build/systemd-hwdb
+fp	24904072	arms/fp/mesa-build/src/compiler/glsl/glsl_compiler
+relr	2729648	arms/relr/openssl/bin/openssl
+relr	17123184	arms/relr/openssl/lib/libcrypto.so.3
+relr	4377480	arms/relr/openssl/lib/libssl.so.3
+relr	17757232	arms/relr/systemd-build/src/shared/libsystemd-shared-263.so
+relr	21160	arms/relr/systemd-build/systemd-hwdb
+relr	24721136	arms/relr/mesa-build/src/compiler/glsl/glsl_compiler
+== built
+== 2026-12-30T23:44:42Z atomos-build8 load: 118.36 152.14 90.64
+instructions	openssl	base	1031304468
+instructions	openssl	fp	1082540942
+instructions	openssl	relr	1031279417
+chains	openssl	base	samples=2614	reach-main=0	0.0%	mean-depth=1.1
+chains	systemd	base	samples=1120	reach-main=0	0.0%	mean-depth=2.1
+chains	mesa	base	samples=215	reach-main=0	0.0%	mean-depth=4.4
+chains	openssl	fp	samples=2543	reach-main=2151	84.6%	mean-depth=12.6
+-- openssl fp: the frames where chains end without main, by module (top 8)
+    114 ([unknown]) [unknown]
+     70 (/usr/lib/x86_64-linux-gnu/libc.so.6) malloc_consolidate
+     43 (/usr/lib/x86_64-linux-gnu/libc.so.6) _IO_file_xsputn@@GLIBC_2.2.5
+     31 (/usr/lib/x86_64-linux-gnu/libc.so.6) malloc
+     29 (/usr/lib/x86_64-linux-gnu/libc.so.6) _IO_fwrite
+     27 (/usr/lib/x86_64-linux-gnu/libc.so.6) __memmove_avx512_unaligned_erms
+     25 (/usr/lib/x86_64-linux-gnu/libc.so.6) _int_malloc
+     22 (/usr/lib/x86_64-linux-gnu/libc.so.6) unlink_chunk.isra.0
+chains	systemd	fp	samples=1088	reach-main=826	75.9%	mean-depth=5.7
+-- systemd fp: the frames where chains end without main, by module (top 8)
+    130 ([unknown]) [unknown]
+     58 (/usr/lib/x86_64-linux-gnu/libc.so.6) malloc_consolidate
+     21 (/usr/lib/x86_64-linux-gnu/libc.so.6) _int_malloc
+     12 (/usr/lib/x86_64-linux-gnu/libc.so.6) unlink_chunk.isra.0
+     10 (/usr/lib/x86_64-linux-gnu/libc.so.6) malloc
+      7 (/usr/lib/x86_64-linux-gnu/libc.so.6) _int_free_chunk
+      6 (/usr/lib/x86_64-linux-gnu/libc.so.6) _IO_fwrite
+      5 (/usr/lib/x86_64-linux-gnu/libc.so.6) __memmove_avx512_unaligned_erms
+chains	mesa	fp	samples=169	reach-main=146	86.4%	mean-depth=8.3
+-- mesa fp: the frames where chains end without main, by module (top 8)
+     17 (/usr/lib/x86_64-linux-gnu/libc.so.6) _int_malloc
+      5 ([unknown]) [unknown]
+      1 (/usr/lib/x86_64-linux-gnu/libc.so.6) malloc_consolidate
+== end 23:44:52
+vm: load per core at the end: 1.61
+```
+
+## facts.sh
+
+On atomos-build12.
+
+```text
+== 2026-12-31T00:07:11Z atomos-build12 load: 38.64 106.98 155.42
+== gcc 14.2.0: the specs' link lines
+62:%{!fsanitize=*:--as-needed}
+62:%{!r:--build-id}
+62:%{shared: -Bsymbolic}
+62:--hash-style=gnu
+== rustc: the link line of a program
+rustc 1.101.0 (4fe83d837 2026-12-22)
+2:PATH="/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin:/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin/self-contained:/home/lane45/.cargo/bin:/home/<user>/.cargo/bin:/usr/local/bin:/usr/bin:/bin:/usr/games"
+9:"-Wl,--as-needed"
+11:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd-dc79d3ab749be42b.rlib"
+12:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libpanic_unwind-27a772f8b111703b.rlib"
+13:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libobject-33c76e263209461d.rlib"
+14:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libmemchr-6872b184bbb11f81.rlib"
+15:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libaddr2line-e08da119e908888a.rlib"
+16:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libgimli-fc95888194f4b793.rlib"
+17:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcfg_if-7039508bc7326a39.rlib"
+18:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_demangle-99035b25fceaea80.rlib"
+19:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libstd_detect-9e0cf7f112348f21.rlib"
+20:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libhashbrown-5adedbf5c8960751.rlib"
+21:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_std_workspace_alloc-8a81e29341255e8a.rlib"
+22:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libminiz_oxide-79415a61c7777843.rlib"
+23:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libadler2-9cc25a0e39011e07.rlib"
+24:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libunwind-dbb2d857091926c9.rlib"
+25:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/liblibc-9eb709a362984090.rlib"
+26:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/librustc_std_workspace_core-64cc4803edb5e9b6.rlib"
+27:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/liballoc-e774e05d6190b772.rlib"
+28:"/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-954075b96e0129bf.rlib"
+== the compilers' own defaults: a buffer function, no hardening flag
+gcc	cet-note=0	stack-protector=0	fortify=0
+clang-19	cet-note=0	stack-protector=0	fortify=0
+== the compilers' errors by default
+gcc	implicit	refused
+gcc	pointer	refused
+gcc	integer	refused
+clang-19	implicit	refused
+clang-19	pointer	compiles
+clang-19	integer	refused
+== glibc 21db70be: where it chooses its own hash table and relocations
+configure.ac:1320:LIBC_LINKER_FEATURE([-z pack-relative-relocs],
+configure.ac:1321:		    [-Wl,-z,pack-relative-relocs],
+configure.ac:1322:		    [libc_cv_dt_relr=yes], [libc_cv_dt_relr=no])
+configure.ac:1323:LIBC_CONFIG_VAR([have-dt-relr], [$libc_cv_dt_relr])
+Makeconfig:383:# Linker options to enable and disable DT_RELR.
+Makeconfig:384:ifeq ($(have-dt-relr),yes)
+Makeconfig:385:dt-relr-ldflag = -Wl,-z,pack-relative-relocs
+Makeconfig:386:no-dt-relr-ldflag = -Wl,-z,nopack-relative-relocs
+Makeconfig:388:dt-relr-ldflag =
+Makeconfig:389:no-dt-relr-ldflag =
+Makeconfig:400:static-pie-dt-relr-ldflag = $(dt-relr-ldflag)
+Makeconfig:435:	     $(if $($(@F)-no-dt-relr),$(no-dt-relr-ldflag),$(dt-relr-ldflag)) \
+Makeconfig:438:	     $(relro-LDFLAGS) $(hashstyle-LDFLAGS) \
+Makeconfig:469:	      $(if $($(@F)-no-dt-relr),$(no-dt-relr-ldflag),$(static-pie-dt-relr-ldflag)) \
+Makeconfig:507:	      $(relro-LDFLAGS) $(hashstyle-LDFLAGS) \
+Makeconfig:548:	      $(relro-LDFLAGS) $(hashstyle-LDFLAGS) \
+Makerules:563:	  $(if $($(@F)-no-dt-relr),$(no-dt-relr-ldflag),$(dt-relr-ldflag)) \
+Makerules:579:	  $(if $($(@F)-no-dt-relr),$(no-dt-relr-ldflag),$(dt-relr-ldflag)) \
+elf/Makefile:652:ifeq ($(have-dt-relr),yes)
+elf/Makefile:659:modules-names-dt-relr = \
+elf/Makefile:665:  # modules-names-dt-relr
+elf/Makefile:666:modules-names += $(modules-names-dt-relr)
+elf/Makefile:668:modules-names-nobuild += $(modules-names-dt-relr)
+elf/Makefile:681:LDFLAGS-tst-relr += -Wl,-z,pack-relative-relocs
+elf/Makefile:682:LDFLAGS-tst-relr-pie += -Wl,-z,pack-relative-relocs
+elf/Makefile:1669:		  $(dt-relr-ldflag) \
+elf/Makefile:2023:		  $(dt-relr-ldflag) \
+elf/Makefile:2959:	$(LINK.o) -shared -o $@ $(LDFLAGS.so) $(dt-relr-ldflag) $<
+elf/Makefile:3295:		$(dt-relr-ldflag) \
+elf/Makefile:3371:		| grep GLIBC_ABI_DT_RELR > $@; \
+elf/Makefile:3377:		| grep GLIBC_ABI_DT_RELR > $@; \
+elf/Makefile:3380:# The test checks if a DT_RELR shared library without DT_NEEDED works as
+elf/Makefile:3384:	$(LINK.o) -nostdlib -nostartfiles -Wl,-z,pack-relative-relocs \
+elf/Makefile:3390:# The test checks if a DT_RELR shared library without DT_VERNEED works as
+elf/Makefile:3394:	$(LINK.o) -nostdlib -nostartfiles -Wl,-z,pack-relative-relocs \
+elf/Makefile:3402:	$(LINK.o) -nostdlib -nostartfiles -Wl,-z,pack-relative-relocs \
+elf/Makefile:3408:# The test checks if a DT_RELR shared library without libc.so on DT_NEEDED
+elf/Makefile:3412:	$(LINK.o) -nostdlib -nostartfiles -Wl,-z,pack-relative-relocs \
+elf/Makefile:3421:	$(LINK.o) -nostdlib -nostartfiles -Wl,-z,pack-relative-relocs \
+elf/Makefile:3624:LDFLAGS-tst-hash-collision1-mod.so = -Wl,--hash-style=both
+elf/Makefile:3626:LDFLAGS-tst-hash-collision1-mod-gnu.so = -Wl,--hash-style=gnu
+elf/Makefile:3628:LDFLAGS-tst-hash-collision1-mod-sysv.so = -Wl,--hash-style=sysv
+elf/Makefile:3630:LDFLAGS-tst-hash-collision2-mod1.so = -Wl,--hash-style=both
+elf/Makefile:3631:LDFLAGS-tst-hash-collision2-mod2.so = -Wl,--hash-style=both
+elf/Makefile:3634:LDFLAGS-tst-hash-collision2-mod1-gnu.so = -Wl,--hash-style=gnu
+elf/Makefile:3635:LDFLAGS-tst-hash-collision2-mod2-gnu.so = -Wl,--hash-style=gnu
+elf/Makefile:3638:LDFLAGS-tst-hash-collision2-mod1-sysv.so = -Wl,--hash-style=sysv
+elf/Makefile:3639:LDFLAGS-tst-hash-collision2-mod2-sysv.so = -Wl,--hash-style=sysv
+== the official LLVM 23.1.8: llvm-objcopy and zstd
+sha256 d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b (pinned d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b)
+/*stdin*\ : Use --long=30 or --memory=1024MB 
+tar: Child returned status 1
+tar: Error is not recoverable: exiting now
+ls: cannot access '/srv/work/blocks/atomos-linkdefaults/target/ldm/llvm-23/bin': No such file or directory
+llvm-config --has-zstd: bash: line 61: /srv/work/blocks/atomos-linkdefaults/target/ldm/llvm-23/bin/llvm-config: No such file or directory
+bash: line 63: /srv/work/blocks/atomos-linkdefaults/target/ldm/llvm-23/bin/llvm-objcopy: No such file or directory
+keep exit 127
+bash: line 64: /srv/work/blocks/atomos-linkdefaults/target/ldm/llvm-23/bin/llvm-readelf: No such file or directory
+readelf: Error: 'g.debug': No such file
+bash: line 66: /srv/work/blocks/atomos-linkdefaults/target/ldm/llvm-23/bin/llvm-objcopy: No such file or directory
+strip exit 127
+== end 00:07:46
+vm: load per core at the end: 0.42
+```
+
+## facts2.sh
+
+On atomos-build13. LLVM 23.1.8's `llvm-config` has no `--has-zstd`: it
+printed its usage, cut here to its first lines; `llvm-objcopy`'s run below
+answers the question.
+
+```text
+== 2026-12-31T00:13:41Z atomos-build13 load: 56.90 79.99 106.04
+== the machine: 64 processors; 251 GiB of memory; /dev/md127      3.5T
+== rustc: the link line of a program, but its libraries' paths
+rustc 1.101.0 (4fe83d837 2026-12-22)
+"cc"
+"-m64"
+"m.m.9f749ea0ed38338a-cgu.0.rcgu.o"
+"m.17f47qwgang02yiwjo69e6ct0.rcgu.o"
+"-Wl,--as-needed"
+"-Wl,-Bstatic"
+"-Wl,-Bdynamic"
+"-lgcc_s"
+"-lutil"
+"-lrt"
+"-lpthread"
+"-lm"
+"-ldl"
+"-lc"
+"-L"
+"-B/home/<user>/.rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/bin/gcc-ld"
+"-fuse-ld=lld"
+"-Wl,--eh-frame-hdr"
+"-Wl,-z,noexecstack"
+"-L"
+"-o"
+"m"
+"-Wl,--gc-sections"
+"-pie"
+"-Wl,-z,relro,-z,now"
+"-Wl,-O1"
+"-nodefaultlibs"
+== glibc 21db70be: hashstyle-LDFLAGS defined
+./Makeconfig:438:	     $(relro-LDFLAGS) $(hashstyle-LDFLAGS) \
+./Makeconfig:507:	      $(relro-LDFLAGS) $(hashstyle-LDFLAGS) \
+./Makeconfig:548:	      $(relro-LDFLAGS) $(hashstyle-LDFLAGS) \
+Makeconfig:380:LDFLAGS.so += $(relro-LDFLAGS)
+Makeconfig:381:LDFLAGS-rtld += $(relro-LDFLAGS)
+Makeconfig:416:LDFLAGS-lib.so += -Wl,-z,now
+Makeconfig:437:	     $(sysdep-LDFLAGS) $(LDFLAGS) $(LDFLAGS-$(@F)) \
+Makeconfig:470:	      $(sysdep-LDFLAGS) $(LDFLAGS) $(LDFLAGS-$(@F))  \
+Makeconfig:506:	      $(sysdep-LDFLAGS) $(LDFLAGS) $(LDFLAGS-$(@F)) \
+Makeconfig:547:	      $(sysdep-LDFLAGS) $(LDFLAGS) $(LDFLAGS-$(@F)) \
+Makeconfig:650:LDFLAGS-rpath-ORIGIN = -Wl,-rpath,'$$ORIGIN'
+Makeconfig:651:LDFLAGS-soname-fname = -Wl,-soname,$(@F)
+Makeconfig:652:LDFLAGS-rdynamic = -rdynamic
+Makeconfig:653:LDFLAGS-Bsymbolic = -Bsymbolic
+Makerules:619:LDFLAGS-c.so = -nostdlib -nostartfiles
+Makerules:623:LDFLAGS-c.so += -e __libc_main
+== the official LLVM 23.1.8: llvm-objcopy and zstd
+sha256 d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b (pinned d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b)
+total 22624
+-rwxr-xr-x 1 lane45 lane45   768416 Dec 15 11:13 llvm-config
+-rwxr-xr-x 1 lane45 lane45  9288872 Dec 15 11:09 llvm-objcopy
+lrwxrwxrwx 1 lane45 lane45       12 Dec 15 12:02 llvm-readelf -> llvm-readobj
+-rwxr-xr-x 1 lane45 lane45 13104656 Dec 15 11:03 llvm-readobj
+llvm-config --has-zstd: usage: llvm-config <OPTION>... [<COMPONENT>...]
+llvm-config --has-zstd: Get various configuration information needed to compile programs which use
+llvm-config --has-zstd: LLVM.  Typically called from 'configure' scripts.  Examples:
+llvm-config --has-zstd: Options:
+llvm-config --has-zstd: Typical components:
+llvm-objcopy, compatible with GNU objcopy
+LLVM (http://llvm.org/):
+keep exit 0
+  [ 5] .debug_info       PROGBITS        0000000000000000 000040 0000c1 00   C  0   0  8
+  [ 6] .rela.debug_info  RELA            0000000000000000 000568 0001c8 18   I 19   5  8
+  [11] .debug_line       PROGBITS        0000000000000000 000260 00008a 00   C  0   0  8
+  [ 5] .debug_info
+       PROGBITS         0000000000000000  0000000000000040  0
+       00000000000000c1 0000000000000000  0                 8
+       [0000000000000800]: COMPRESSED
+strip exit 0
+2
+== end 00:14:23
+```
+
+## recipes run 2 (every recipe)
+
+On atomos-build12.
+
+```text
+== work /srv/work/slots/lane45/linkdefaults-ldr:  703G free
+== 2026-12-31T03:04:42Z atomos-build12 load: 185.00 182.44 133.31
+source LLVM-23.1.8-Linux-X64.tar.zst sha256 d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b held
+source 21db70be62061aceded28ef1aa62606fde934463.tar.gz sha256 e65a7dd8fb6a95f6f11000cb69420bc49a81e8d8337d5ace4bdd4bc0cf76a337 content-pinned, bytes unheld
+
+gzip: stdin: not in gzip format
+tar: Child returned status 1
+tar: Error is not recoverable: exiting now
+RESULT glibc: FAILED to lay: Command '['tar', '-xf', '/srv/work/slots/lane45/linkdefaults-ldr/dl/21db70be62061aceded28ef1aa62606fde934463.tar.gz', '-C', '/srv/work/slots/lane45/linkdefaults-ldr/b/glibc/source', '--strip-components=1']' returned non-zero exit status 2.
+source expat-2.11.0.tar.xz sha256 61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa held
+RESULT expat: BUILT
+  expat| format-security diagnostics: 0
+  expat| ELF files 1, by DT_RELR: {'relr': 1}
+source gmp-6.3.0.tar.xz sha256 a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 held
+RESULT gmp: BUILT
+  gmp| format-security diagnostics: 0
+  gmp| ELF files 1, by DT_RELR: {'relr': 1}
+source jemalloc-5.4.0.tar.bz2 sha256 200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d held
+RESULT jemalloc: BUILT
+  jemalloc| format-security diagnostics: 0
+  jemalloc| ELF files 1, by DT_RELR: {'relr': 1}
+source kbd-2.10.0.tar.xz sha256 6e5ca4f8d76ee9e3a8db700b667f13e12aac9933828a64e1aaad93d26be9b479 held
+RESULT kbd: BUILT
+  kbd| format-security diagnostics: 0
+  kbd| ELF files 21, by DT_RELR: {'relr': 21}
+source kvazaar-2.3.2.tar.xz sha256 35e506a6d2be9ae343f17787eb80fa214492b276e9c88b6e93749050ae380070 held
+RESULT kvazaar: BUILT
+  kvazaar| format-security diagnostics: 0
+  kvazaar| ELF files 2, by DT_RELR: {'relr': 2}
+source kvazaar-2.3.2.tar.xz sha256 35e506a6d2be9ae343f17787eb80fa214492b276e9c88b6e93749050ae380070 held
+RESULT kvazaar-main10: BUILT
+  kvazaar-main10| format-security diagnostics: 0
+  kvazaar-main10| ELF files 1, by DT_RELR: {'relr': 1}
+source lame-4.1.tar.gz sha256 9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11 held
+RESULT lame: BUILT
+  lame| format-security diagnostics: 0
+  lame| ELF files 1, by DT_RELR: {'relr': 1}
+source v1.0.tar.gz sha256 c6d1d1bff16023846300bf73b6b06339a1c0753a9c0557500bc3d71e7764f865 held
+RESULT libcap-ng: BUILT
+  libcap-ng| format-security diagnostics: 0
+  libcap-ng| ELF files 5, by DT_RELR: {'relr': 5}
+source libffi-3.8.3.tar.gz sha256 ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2 held
+RESULT libffi: BUILT
+  libffi| format-security diagnostics: 0
+  libffi| ELF files 1, by DT_RELR: {'relr': 1}
+source libgcrypt-1.12.5.tar.bz2 sha256 e44f3071bd66b6b06b7982af42bef28001984f7ea240f9fa74b575202686cbdd held
+source libgpg-error-1.62.tar.bz2 sha256 d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7 content-pinned, bytes unheld
+RESULT libgcrypt: FAILED at: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-doc --enable-aesni-support --enable-shaext-support --enab (exit 1)
+  libgcrypt| format-security diagnostics: 0
+  libgcrypt| environment {"CARGO_BUILD_JOBS": "64", "CC": "clang", "CFLAGS": "-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+  libgcrypt| configure: error: libgpg-error is needed.
+  libgcrypt| ... last lines:
+  libgcrypt| checking whether jitter entropy support is requested... yes
+  libgcrypt| checking whether padlock support is requested... yes
+  libgcrypt| checking whether AESNI support is requested... yes
+  libgcrypt| checking whether SHAEXT support is requested... yes
+  libgcrypt| checking whether PCLMUL support is requested... yes
+  libgcrypt| checking whether SSE4.1 support is requested... yes
+  libgcrypt| checking whether DRNG support is requested... yes
+  libgcrypt| checking whether AVX support is requested... yes
+  libgcrypt| checking whether AVX2 support is requested... yes
+  libgcrypt| checking whether AVX512 support is requested... yes
+  libgcrypt| checking whether GFNI support is requested... yes
+  libgcrypt| checking whether NEON support is requested... yes
+  libgcrypt| checking whether ARMv8 Crypto Extension support is requested... yes
+  libgcrypt| checking whether SVE support is requested... yes
+  libgcrypt| checking whether SVE2 support is requested... yes
+  libgcrypt| checking whether PPC crypto support is requested... yes
+  libgcrypt| checking whether a -O flag munging is requested... yes
+  libgcrypt| checking whether a instrumentation (-fprofile, -fsanitize) munging is requested... yes
+  libgcrypt| checking whether to enable AMD64 as(1) feature detection... yes
+  libgcrypt| checking for gpg-error-config... no
+  libgcrypt| checking for gpgrt-config... /srv/work/slots/lane45/linkdefaults-ldr/tools/bin/gpgrt-config
+  libgcrypt| Please have valid PKG_CONFIG_PATH if PKG_CONFIG_LIBDIR is empty
+  libgcrypt| checking for GPG Error - version >= 1.56... no
+  libgcrypt| configure: error: libgpg-error is needed.
+  libgcrypt|                 See https://gnupg.org/ftp/gcrypt/gpgrt/ .
+source libogg-1.3.6.tar.xz sha256 5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061 held
+RESULT libogg: BUILT
+  libogg| format-security diagnostics: 0
+  libogg| ELF files 1, by DT_RELR: {'relr': 1}
+source libseccomp-2.6.2.tar.gz sha256 6b845d352c6d7887d8d134c43d86850d40f5dcee11ad1675c18197ae4d869d42 held
+source gperf-3.1.tar.gz sha256 588546b945bba4b70b6a3a616e80b4ab466e3f33024a352fc2198112cdbb3ae2 content-pinned, bytes unheld
+./getline.cc: In function 'int getstr(char**, size_t*, FILE*, char, size_t)':
+./getline.cc:58:20: warning: ISO C++17 does not allow 'register' storage class specifier [-Wregister]
+   58 |       register int c = getc (stream);
+      |                    ^
+RESULT libseccomp: BUILT
+  libseccomp| format-security diagnostics: 0
+  libseccomp| ELF files 2, by DT_RELR: {'relr': 2}
+source libtirpc-1.3.8.tar.bz2 sha256 8839959bfcc7a0f4c609d8e4f53f1c67ae33de23775ec35beb39ff15adf11920 held
+RESULT libtirpc: BUILT
+  libtirpc| format-security diagnostics: 0
+  libtirpc| ELF files 1, by DT_RELR: {'relr': 1}
+source libxcrypt-4.5.2.tar.xz sha256 71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071 held
+RESULT libxcrypt: BUILT
+  libxcrypt| format-security diagnostics: 0
+  libxcrypt| ELF files 1, by DT_RELR: {'relr': 1}
+source mpfr-4.2.2.tar.xz sha256 b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01 held
+RESULT mpfr: BUILT
+  mpfr| format-security diagnostics: 0
+  mpfr| ELF files 1, by DT_RELR: {'relr': 1}
+source ncurses-6.6.tar.gz sha256 355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 held
+RESULT ncurses: BUILT
+  ncurses| format-security diagnostics: 0
+  ncurses| ELF files 12, by DT_RELR: {'relr': 12}
+source xz-5.8.5.tar.xz sha256 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 held
+RESULT xz: BUILT
+  xz| format-security diagnostics: 0
+  xz| ELF files 1, by DT_RELR: {'relr': 1}
+source curl-8.24.0.tar.xz sha256 fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 held
+RESULT curl: BUILT
+  curl| format-security diagnostics: 0
+  curl| ELF files 2, by DT_RELR: {'relr': 2}
+source libtheora-1.2.0.tar.xz sha256 ebdf77a8f5c0a8f7a9e42323844fa09502b34eb1d1fece7b5f54da41fe2122ec held
+RESULT libtheora: BUILT
+  libtheora| format-security diagnostics: 0
+  libtheora| ELF files 3, by DT_RELR: {'relr': 3}
+source libvorbis-1.3.7.tar.xz sha256 b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b held
+RESULT libvorbis: BUILT
+  libvorbis| format-security diagnostics: 0
+  libvorbis| ELF files 3, by DT_RELR: {'relr': 3}
+source util-linux-2.42.4.tar.xz sha256 fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec held
+RESULT util-linux: FAILED at: make (exit 2)
+  util-linux| format-security diagnostics: 0
+  util-linux| environment {"CARGO_BUILD_JOBS": "64", "CC": "clang", "CFLAGS": "-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections
+  util-linux| checking whether compiler handles -Wformat-security... yes
+  util-linux|         cflags:                    -march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -Wformat -Werror=format-security -ffunction-sections -fdata-sections -I/srv/work/slots/lane45/link
+  util-linux|  -fno-common -Wall -Wextra -Waddress-of-packed-member -Wembedded-directive -Wextra-semi -Wformat-security -Wimplicit-function-declaration -Wmissing-declarations -Wmissing-prototypes -Wnested-externs -Wno-missing-field-initializers -Wold-style-definition -Wpointer-arith -Wredundant-decls -Wsign-compa
+  util-linux| sys-utils/irqtop.c:94:19: error: static declaration of 'vw_printw' follows non-static declaration
+  util-linux| ... last lines:
+  util-linux|   CC       sys-utils/lscpu-lscpu-cputype.o
+  util-linux|   CC       sys-utils/lscpu-lscpu-topology.o
+  util-linux|   CC       sys-utils/lscpu-lscpu-virt.o
+  util-linux|   CC       sys-utils/lscpu-lscpu-arm.o
+  util-linux|   CC       sys-utils/lscpu-lscpu-dmi.o
+  util-linux|   CC       sys-utils/lscpu-lscpu-riscv.o
+  util-linux|   CC       sys-utils/fallocate.o
+  util-linux|   CC       sys-utils/unshare-unshare.o
+  util-linux|   CC       lib/unshare-caputils.o
+  util-linux|   CC       lib/unshare-exec_shell.o
+  util-linux|   CC       sys-utils/nsenter.o
+  util-linux| sys-utils/irqtop.c:94:19: error: static declaration of 'vw_printw' follows non-static declaration
+  util-linux|    94 | static inline int vw_printw(WINDOW *win, const char *fmt, va_list args)
+  util-linux|       |                   ^
+  util-linux| /usr/include/ncursesw/ncurses.h:835:28: note: previous declaration is here
+  util-linux|   835 | extern NCURSES_EXPORT(int) vw_printw (WINDOW *, const char *, va_list)  /* implemented */
+  util-linux|       |                            ^
+  util-linux| 1 error generated.
+  util-linux| make[2]: *** [Makefile:13977: sys-utils/irqtop-irqtop.o] Error 1
+  util-linux| make[2]: *** Waiting for unfinished jobs....
+  util-linux| 1 warning generated.
+  util-linux| make[2]: Leaving directory '/srv/work/slots/lane45/linkdefaults-ldr/b/util-linux/source'
+  util-linux| make[1]: *** [Makefile:17632: all-recursive] Error 1
+  util-linux| make[1]: Leaving directory '/srv/work/slots/lane45/linkdefaults-ldr/b/util-linux/source'
+  util-linux| make: *** [Makefile:7729: all] Error 2
+source zstd-1.6.0.tar.gz sha256 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 held
+RESULT zstd: BUILT
+  zstd| format-security diagnostics: 0
+  zstd| ELF files 1, by DT_RELR: {'relr': 1}
+source v0.6.10.tar.gz sha256 a8a304c285d037b1cf224cdacb9aff1838a03a8cf8c3915d6c592043c0793a37 held
+source libc-0.2.172.crate sha256 d750af042f7ef4f724306de029d18836c26c1765a54a6a3f094cbd23a7267ffa held
+RESULT zlib-rs: BUILT
+  zlib-rs| format-security diagnostics: 0
+  zlib-rs| ELF files 1, by DT_RELR: {'relr': 1}
+source elfutils-0.197.tar.bz2 sha256 1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904 held
+RESULT elfutils: BUILT
+  elfutils| format-security diagnostics: 0
+  elfutils| ELF files 20, by DT_RELR: {'relr': 20}
+END failed=3 of 25
+== end 03:13:37
+vm: load per core at the end: 2.38
+```
+
+## recipes run 3 (glibc, libgcrypt, util-linux's breaker)
+
+On atomos-build12.
+
+```text
+== work /srv/work/slots/lane45/linkdefaults-ldr:  497G free
+== 2026-12-31T03:15:17Z atomos-build12 load: 255.18 187.42 152.05
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 1)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 2)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 3)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 4)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 5)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 6)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 7)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 8)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 9)
+21db70be62061aceded28ef1aa62606fde934463.tar.gz: no gzip, fetched again in 60 s (attempt 10)
+RESULT glibc: FAILED to lay: [Errno 2] No such file or directory: '/srv/work/slots/lane45/linkdefaults-ldr/dl/21db70be62061aceded28ef1aa62606fde934463.tar.gz'
+source libgcrypt-1.12.5.tar.bz2 sha256 e44f3071bd66b6b06b7982af42bef28001984f7ea240f9fa74b575202686cbdd held
+RESULT libgcrypt: BUILT
+  libgcrypt| format-security diagnostics: 0
+  libgcrypt| ELF files 4, by DT_RELR: {'relr': 4}
+source util-linux-2.42.4.tar.xz sha256 fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec held
+RESULT util-linux:breaker: FAILED at: make (exit 2)
+  util-linux:breaker| format-security diagnostics: 0
+  util-linux:breaker| checking whether compiler handles -Wformat-security... yes
+  util-linux:breaker|  -fno-common -Wall -Wextra -Waddress-of-packed-member -Wembedded-directive -Wextra-semi -Wformat-security -Wimplicit-function-declaration -Wmissing-declarations -Wmissing-prototypes -Wnested-externs -Wno-missing-field-initializers -Wold-style-definition -Wpointer-arith -Wredundant-decls -Wsign-compa
+  util-linux:breaker| sys-utils/irqtop.c:94:19: error: static declaration of 'vw_printw' follows non-static declaration
+  util-linux:breaker| ... last lines:
+  util-linux:breaker|   CC       sys-utils/setsid.o
+  util-linux:breaker|   CC       sys-utils/setarch.o
+  util-linux:breaker|   CC       sys-utils/eject-eject.o
+  util-linux:breaker|   CC       lib/eject-monotonic.o
+  util-linux:breaker|   CC       sys-utils/lsns-lsns.o
+  util-linux:breaker|   CC       sys-utils/prlimit-prlimit.o
+  util-linux:breaker| sys-utils/irqtop.c:94:19: error: static declaration of 'vw_printw' follows non-static declaration
+  util-linux:breaker|    94 | static inline int vw_printw(WINDOW *win, const char *fmt, va_list args)
+  util-linux:breaker|       |                   ^
+  util-linux:breaker| /usr/include/ncursesw/ncurses.h:835:28: note: previous declaration is here
+  util-linux:breaker|   835 | extern NCURSES_EXPORT(int) vw_printw (WINDOW *, const char *, va_list)  /* implemented */
+  util-linux:breaker|       |                            ^
+  util-linux:breaker| 1 error generated.
+  util-linux:breaker|   CC       sys-utils/lscpu-lscpu.o
+  util-linux:breaker| login-utils/last.c:165:15: warning: variable 'lastdate' set but not used [-Wunused-but-set-global]
+  util-linux:breaker|   165 | static time_t lastdate;         /* Last date we've seen */
+  util-linux:breaker|       |               ^
+  util-linux:breaker| make[2]: *** [Makefile:13977: sys-utils/irqtop-irqtop.o] Error 1
+  util-linux:breaker| make[2]: *** Waiting for unfinished jobs....
+  util-linux:breaker|   CC       sys-utils/lscpu-lscpu-cputype.o
+  util-linux:breaker| 1 warning generated.
+  util-linux:breaker| make[2]: Leaving directory '/srv/work/slots/lane45/linkdefaults-ldr/b/util-linux/source'
+  util-linux:breaker| make[1]: *** [Makefile:17632: all-recursive] Error 1
+  util-linux:breaker| make[1]: Leaving directory '/srv/work/slots/lane45/linkdefaults-ldr/b/util-linux/source'
+  util-linux:breaker| make: *** [Makefile:7729: all] Error 2
+END failed=2 of 3
+== end 03:26:43
+vm: load per core at the end: 2.88
+```
+
+## recipes run 4 (glibc by git)
+
+On atomos-build10.
+
+```text
+== work /srv/work/slots/lane45/linkdefaults-ldr:  676G free
+== 2026-12-31T03:31:02Z atomos-build10 load: 168.85 132.36 130.70
+source LLVM-23.1.8-Linux-X64.tar.zst sha256 d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b held
+source glibc 21db70be62061aceded28ef1aa62606fde934463 by git, tree b79cb11720f8c66a368753ba93b2aad9aa34b475 held
+source linux-7.3.10.tar.xz sha256 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1 held
+RESULT glibc: BUILT
+  glibc| format-security diagnostics: 0
+  glibc| ELF files 300, by DT_RELR: {'-': 9, 'relr': 290, 'dyn': 1}
+END failed=0 of 1
+== end 03:34:57
+vm: load per core at the end: 4.22
+```
+
+## recipes run 6 (cut 5's recipes, on 2e09ef8e6bc)
+
+On atomos-build11. Between the harness's calls the inputs' libtool archives
+were removed by name, as the recipes leave them out (`left_out`,
+D-20261223-0556-4). The failure's lines are cut to the first three
+undefined references and make's end.
+
+```text
+HEAD 2e09ef8e6bc63b2a7528a98c7614ee6a9f83ce3b; host atomos-build11; work /srv/work/slots/lane165/linkdefaults-ldr:  1.6T free
+harness: 370 lines from method.md, sha256 71feafc0851c842f
+source gmp-6.3.0.tar.xz sha256 a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 held
+RESULT gmp: BUILT
+  gmp| format-security diagnostics: 0
+  gmp| ELF files 1, by DT_RELR: {'relr': 1}
+source mpfr-4.2.2.tar.xz sha256 b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01 held
+RESULT mpfr: BUILT
+  mpfr| format-security diagnostics: 0
+  mpfr| ELF files 1, by DT_RELR: {'relr': 1}
+source gsl-2.9.tar.gz sha256 9af74cd9f2dde82f36eb9bab12b6c56e408f2f635f56e0b117cb29ba6dd1b31e held
+RESULT gsl: BUILT
+  gsl| format-security diagnostics: 0
+  gsl| ELF files 4, by DT_RELR: {'relr': 4}
+source libsepol-3.12.2.tar.gz sha256 42c93c36dec41acd72061b4fe39671076e4388378af2ec50017065e9fefdfbce held
+RESULT libsepol: BUILT
+  libsepol| format-security diagnostics: 0
+  libsepol| ELF files 6, by DT_RELR: {'relr': 6}
+source pcre2-10.50.tar.bz2 sha256 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d held
+RESULT pcre2: BUILT
+  pcre2| format-security diagnostics: 0
+  pcre2| ELF files 2, by DT_RELR: {'relr': 2}
+END failed=0 of 5
+harness (gmp mpfr gsl libsepol pcre2) exit 0
+left out: b/gmp/destination/usr/lib/libgmp.la
+left out: b/mpfr/destination/usr/lib/libmpfr.la
+left out: b/gsl/destination/usr/lib/libgsl.la
+left out: b/gsl/destination/usr/lib/libgslcblas.la
+source mpfi-1.5.4.tar.xz sha256 819e98bc7dad7cf7e67c9ddb592f44545c300de143fe30bc29ca1b422b55306a held
+RESULT mpfi: BUILT
+  mpfi| format-security diagnostics: 0
+  mpfi| ELF files 1, by DT_RELR: {'relr': 1}
+source libselinux-3.12.2.tar.gz sha256 1c04b757daeca0d8fdd0977a2c42c8405a42ce05ee37dc2fb38697966dcb65d3 held
+RESULT libselinux: FAILED at: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version (exit 2)
+  libselinux| format-security diagnostics: 0
+  libselinux| /usr/bin/ld: ../src/libselinux.so: undefined reference to `pcre2_match_8@PCRE2_10.47'
+  libselinux| /usr/bin/ld: ../src/libselinux.so: undefined reference to `pcre2_set_match_limit_8@PCRE2_10.47'
+  libselinux| /usr/bin/ld: ../src/libselinux.so: undefined reference to `pcre2_set_compile_extra_options_8@PCRE2_10.47'
+  libselinux| make: *** [Makefile:58: all] Error 1
+END failed=1 of 2
+harness (mpfi libselinux) exit 0
+left out: b/mpfi/destination/usr/lib/libmpfi.la
+source giac_2.1.0-7.tar.gz sha256 a392ec533115de8773489f10297b3e6c8b30bc96ab4603846ae099660e491620 held
+RESULT giac: BUILT
+  giac| format-security diagnostics: 0
+  giac| ELF files 7, by DT_RELR: {'relr': 6, '-': 1}
+END failed=0 of 1
+harness (giac) exit 0
+```
+
+## recipes run 7 (libselinux's breaker)
+
+On atomos-build13: libselinux with this block's three settings taken out
+(`libselinux:breaker`), and where the VM's GNU ld finds a library's needs.
+
+```text
+HEAD 2e09ef8e6bc63b2a7528a98c7614ee6a9f83ce3b; host atomos-build13; work /srv/work/slots/lane165/linkdefaults-ldr:  636G free
+source LLVM-23.1.8-Linux-X64.tar.zst sha256 d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b held
+source libsepol-3.12.2.tar.gz sha256 42c93c36dec41acd72061b4fe39671076e4388378af2ec50017065e9fefdfbce held
+RESULT libsepol: BUILT
+  libsepol| format-security diagnostics: 0
+  libsepol| ELF files 6, by DT_RELR: {'relr': 6}
+source pcre2-10.50.tar.bz2 sha256 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d held
+RESULT pcre2: BUILT
+  pcre2| format-security diagnostics: 0
+  pcre2| ELF files 2, by DT_RELR: {'relr': 2}
+END failed=0 of 2
+harness (libsepol pcre2) exit 0
+== the VM's own pcre2, where GNU ld looks for a library's needs:
+/usr/lib/x86_64-linux-gnu/libpcre2-8.so.0: version nodes 
+the recipe's pcre2: PCRE2_10.49 PCRE2_10.50 
+source libselinux-3.12.2.tar.gz sha256 1c04b757daeca0d8fdd0977a2c42c8405a42ce05ee37dc2fb38697966dcb65d3 held
+RESULT libselinux:breaker: FAILED at: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version (exit 2)
+  libselinux:breaker| format-security diagnostics: 0
+END failed=1 of 1
+harness (libselinux:breaker) exit 0
+  libselinux:breaker| /usr/bin/ld: ../src/libselinux.so: undefined reference to `pcre2_match_8@PCRE2_10.47'
+  libselinux:breaker| /usr/bin/ld: ../src/libselinux.so: undefined reference to `pcre2_set_match_limit_8@PCRE2_10.47'
+  libselinux:breaker| /usr/bin/ld: ../src/libselinux.so: undefined reference to `pcre2_set_compile_extra_options_8@PCRE2_10.47'
+  libselinux:breaker| make: *** [Makefile:58: all] Error 1
+```
+
+## recipes run 8 (the brief's recipes and cut 5's, on 2e09ef8e6bc, with the owner's config)
+
+On atomos-build2, the harness as `method.md` held it then (sha256
+9bdfc28b4af7e3c3): a plan's `remove, as` step done, and each path its
+recipe leaves out removed after its build, so the ELF files counted are
+those the recipe lays and no file was removed by hand. util-linux's
+failure is cut to its first error and make's end.
+
+```text
+HEAD 2e09ef8e6bc63b2a7528a98c7614ee6a9f83ce3b; host atomos-build2; work /srv/work/slots/lane165/linkdefaults-ldr:  663G free
+harness: 398 lines from method.md, sha256 9bdfc28b4af7e3c3
+source LLVM-23.1.8-Linux-X64.tar.zst sha256 d14d3b1a4aa77813d489e79ea27c9dd8f9d560f6be416ece307dffaf8e3a4c0b held
+source glibc 21db70be62061aceded28ef1aa62606fde934463 by git, tree b79cb11720f8c66a368753ba93b2aad9aa34b475 held
+source linux-7.3.10.tar.xz sha256 42d0e97a7573f377b98f372b69a71c4e7551c9694937917134f076d4961030a1 held
+RESULT glibc: BUILT
+  glibc| format-security diagnostics: 0
+  glibc| ELF files 300, by DT_RELR: {'-': 9, 'relr': 290, 'dyn': 1}
+source gmp-6.3.0.tar.xz sha256 a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898 held
+RESULT gmp: BUILT
+  gmp| format-security diagnostics: 0
+  gmp| ELF files 1, by DT_RELR: {'relr': 1}
+source mpfr-4.2.2.tar.xz sha256 b67ba0383ef7e8a8563734e2e889ef5ec3c3b898a01d00fa0a6869ad81c6ce01 held
+RESULT mpfr: BUILT
+  mpfr| format-security diagnostics: 0
+  mpfr| ELF files 1, by DT_RELR: {'relr': 1}
+source mpfi-1.5.4.tar.xz sha256 819e98bc7dad7cf7e67c9ddb592f44545c300de143fe30bc29ca1b422b55306a held
+RESULT mpfi: BUILT
+  mpfi| format-security diagnostics: 0
+  mpfi| ELF files 1, by DT_RELR: {'relr': 1}
+source gsl-2.9.tar.gz sha256 9af74cd9f2dde82f36eb9bab12b6c56e408f2f635f56e0b117cb29ba6dd1b31e held
+RESULT gsl: BUILT
+  gsl| format-security diagnostics: 0
+  gsl| ELF files 2, by DT_RELR: {'relr': 2}
+source giac_2.1.0-7.tar.gz sha256 a392ec533115de8773489f10297b3e6c8b30bc96ab4603846ae099660e491620 held
+RESULT giac: BUILT
+  giac| format-security diagnostics: 0
+  giac| ELF files 2, by DT_RELR: {'relr': 1, '-': 1}
+source expat-2.11.0.tar.xz sha256 61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa held
+RESULT expat: BUILT
+  expat| format-security diagnostics: 0
+  expat| ELF files 1, by DT_RELR: {'relr': 1}
+source jemalloc-5.4.0.tar.bz2 sha256 200776fac271093e7c2f21edd6d62657ecd2be578d9328633f2a86bfa6ef4f1d held
+RESULT jemalloc: BUILT
+  jemalloc| format-security diagnostics: 0
+  jemalloc| ELF files 1, by DT_RELR: {'relr': 1}
+source ncurses-6.6.tar.gz sha256 355b4cbbed880b0381a04c46617b7656e362585d52e9cf84a67e2009b749ff11 held
+RESULT ncurses: BUILT
+  ncurses| format-security diagnostics: 0
+  ncurses| ELF files 12, by DT_RELR: {'relr': 12}
+source v1.0.tar.gz sha256 c6d1d1bff16023846300bf73b6b06339a1c0753a9c0557500bc3d71e7764f865 held
+RESULT libcap-ng: BUILT
+  libcap-ng| format-security diagnostics: 0
+  libcap-ng| ELF files 5, by DT_RELR: {'relr': 5}
+source util-linux-2.42.4.tar.xz sha256 fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec held
+RESULT util-linux: FAILED at: make (exit 2)
+  util-linux| format-security diagnostics: 0
+  util-linux| sys-utils/irqtop.c:94:19: error: static declaration of 'vw_printw' follows non-static declaration
+  util-linux| make: *** [Makefile:7729: all] Error 2
+source kbd-2.10.0.tar.xz sha256 6e5ca4f8d76ee9e3a8db700b667f13e12aac9933828a64e1aaad93d26be9b479 held
+RESULT kbd: BUILT
+  kbd| format-security diagnostics: 0
+  kbd| ELF files 2, by DT_RELR: {'relr': 2}
+source kvazaar-2.3.2.tar.xz sha256 35e506a6d2be9ae343f17787eb80fa214492b276e9c88b6e93749050ae380070 held
+RESULT kvazaar: BUILT
+  kvazaar| format-security diagnostics: 0
+  kvazaar| ELF files 2, by DT_RELR: {'relr': 2}
+source kvazaar-2.3.2.tar.xz sha256 35e506a6d2be9ae343f17787eb80fa214492b276e9c88b6e93749050ae380070 held
+RESULT kvazaar-main10: BUILT
+  kvazaar-main10| format-security diagnostics: 0
+  kvazaar-main10| ELF files 1, by DT_RELR: {'relr': 1}
+source lame-4.1.tar.gz sha256 9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11 held
+RESULT lame: BUILT
+  lame| format-security diagnostics: 0
+  lame| ELF files 1, by DT_RELR: {'relr': 1}
+source libffi-3.8.3.tar.gz sha256 ec4eced49619165c5a18a66b00a0a501250e74eb1b0e7b6547c8beabf95a98e2 held
+RESULT libffi: BUILT
+  libffi| format-security diagnostics: 0
+  libffi| ELF files 1, by DT_RELR: {'relr': 1}
+source libgcrypt-1.12.5.tar.bz2 sha256 e44f3071bd66b6b06b7982af42bef28001984f7ea240f9fa74b575202686cbdd held
+source libgpg-error-1.62.tar.bz2 sha256 d83366a8b18ed79fcd8225bf5711bf7091edde40728b6a490b8ad0a7c012efd7 content-pinned, bytes unheld
+RESULT libgcrypt: BUILT
+  libgcrypt| format-security diagnostics: 0
+  libgcrypt| ELF files 4, by DT_RELR: {'relr': 4}
+source libogg-1.3.6.tar.xz sha256 5c8253428e181840cd20d41f3ca16557a9cc04bad4a3d04cce84808677fa1061 held
+RESULT libogg: BUILT
+  libogg| format-security diagnostics: 0
+  libogg| ELF files 1, by DT_RELR: {'relr': 1}
+source libtheora-1.2.0.tar.xz sha256 ebdf77a8f5c0a8f7a9e42323844fa09502b34eb1d1fece7b5f54da41fe2122ec held
+RESULT libtheora: BUILT
+  libtheora| format-security diagnostics: 0
+  libtheora| ELF files 3, by DT_RELR: {'relr': 3}
+source libvorbis-1.3.7.tar.xz sha256 b33cc4934322bcbf6efcbacf49e3ca01aadbea4114ec9589d1b1e9d20f72954b held
+RESULT libvorbis: BUILT
+  libvorbis| format-security diagnostics: 0
+  libvorbis| ELF files 3, by DT_RELR: {'relr': 3}
+source libseccomp-2.6.2.tar.gz sha256 6b845d352c6d7887d8d134c43d86850d40f5dcee11ad1675c18197ae4d869d42 held
+source gperf-3.1.tar.gz sha256 588546b945bba4b70b6a3a616e80b4ab466e3f33024a352fc2198112cdbb3ae2 content-pinned, bytes unheld
+RESULT libseccomp: BUILT
+  libseccomp| format-security diagnostics: 0
+  libseccomp| ELF files 2, by DT_RELR: {'relr': 2}
+source libtirpc-1.3.8.tar.bz2 sha256 8839959bfcc7a0f4c609d8e4f53f1c67ae33de23775ec35beb39ff15adf11920 held
+RESULT libtirpc: BUILT
+  libtirpc| format-security diagnostics: 0
+  libtirpc| ELF files 1, by DT_RELR: {'relr': 1}
+source libxcrypt-4.5.2.tar.xz sha256 71513a31c01a428bccd5367a32fd95f115d6dac50fb5b60c779d5c7942aec071 held
+RESULT libxcrypt: BUILT
+  libxcrypt| format-security diagnostics: 0
+  libxcrypt| ELF files 1, by DT_RELR: {'relr': 1}
+source xz-5.8.5.tar.xz sha256 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2 held
+RESULT xz: BUILT
+  xz| format-security diagnostics: 0
+  xz| ELF files 1, by DT_RELR: {'relr': 1}
+source zstd-1.6.0.tar.gz sha256 2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 held
+RESULT zstd: BUILT
+  zstd| format-security diagnostics: 0
+  zstd| ELF files 1, by DT_RELR: {'relr': 1}
+source v0.6.10.tar.gz sha256 a8a304c285d037b1cf224cdacb9aff1838a03a8cf8c3915d6c592043c0793a37 held
+source libc-0.2.172.crate sha256 d750af042f7ef4f724306de029d18836c26c1765a54a6a3f094cbd23a7267ffa held
+RESULT zlib-rs: BUILT
+  zlib-rs| format-security diagnostics: 0
+  zlib-rs| ELF files 1, by DT_RELR: {'relr': 1}
+source elfutils-0.197.tar.bz2 sha256 1fdf525f22dcf796d99a99ba3ea00a1f7b1ae5421bc62e8443a708920b99b904 held
+RESULT elfutils: BUILT
+  elfutils| format-security diagnostics: 0
+  elfutils| ELF files 20, by DT_RELR: {'relr': 20}
+source curl-8.24.0.tar.xz sha256 fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174 held
+RESULT curl: BUILT
+  curl| format-security diagnostics: 0
+  curl| ELF files 2, by DT_RELR: {'relr': 2}
+END failed=1 of 28
+harness exit 0
+source util-linux-2.42.4.tar.xz sha256 fbd62a100ab7bb8746ba0661255c3c48185b1e9021507c624da01fbc696330ec held
+RESULT util-linux:breaker: FAILED at: make (exit 2)
+  util-linux:breaker| format-security diagnostics: 0
+  util-linux:breaker| sys-utils/irqtop.c:94:19: error: static declaration of 'vw_printw' follows non-static declaration
+  util-linux:breaker| make: *** [Makefile:7729: all] Error 2
+END failed=1 of 1
+harness (breaker) exit 0
+RUN8-END
+```
+
+## speed run 9 (the profile against the base, on 2e09ef8e6bc)
+
+On atomos-build18, `speed9.sh` in `method.md`: zstd and xz by their plans,
+with the profile and as breakers (the profile before this block), and
+atomos-printd meant with the hash style and without. Debian's `zstd`
+program carries its library linked in (`ldd` names no libzstd), so its
+counts measure neither arm and are not used. Both of atomos-printd's arms
+carried the hash style: the base arm's
+`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS` is joined to
+`.cargo/config.toml`'s rustflags, not taken in their place. Its lines are
+superseded by run 10; their 56 instructions between the arms come from
+the programs' paths, of different lengths, not from a flag.
+
+```text
+HEAD 2e09ef8e6bc63b2a7528a98c7614ee6a9f83ce3b; host atomos-build18; work /srv/work/slots/lane165/linkdefaults-ldr:  784G free; valgrind valgrind-3.24.0
+harness: 400 lines from method.md, sha256 b360386acddce760
+RESULT zstd: BUILT
+  zstd| format-security diagnostics: 0
+  zstd| ELF files 1, by DT_RELR: {'relr': 1}
+RESULT xz: BUILT
+  xz| format-security diagnostics: 0
+  xz| ELF files 1, by DT_RELR: {'relr': 1}
+END failed=0 of 2
+RESULT zstd:breaker: BUILT
+  zstd:breaker| format-security diagnostics: 0
+  zstd:breaker| ELF files 0, by DT_RELR: {}
+RESULT xz:breaker: BUILT
+  xz:breaker| format-security diagnostics: 0
+  xz:breaker| ELF files 0, by DT_RELR: {}
+END failed=0 of 2
+new zstd libzstd.so.1.6.0: 3025128 bytes; dynamic: (GNU_HASH) (RELR) (RELRSZ) ; .text 673980
+base zstd libzstd.so.1.6.0: 3025056 bytes; dynamic: (GNU_HASH) ; .text 673980
+zstd: .text differs
+new xz liblzma.so.5.8.5: 763032 bytes; dynamic: (GNU_HASH) (RELR) (RELRSZ) ; .text 133444
+base xz liblzma.so.5.8.5: 767056 bytes; dynamic: (GNU_HASH) ; .text 133444
+xz: .text differs
+new zstd loads: 
+new xz loads: 	liblzma.so.5 => /srv/work/slots/lane165/linkdefaults-ldr/arms/new/xz/usr/lib/liblzma.so.5 (0x00007fbd7571f000)
+base zstd loads: 
+base xz loads: 	liblzma.so.5 => /srv/work/slots/lane165/linkdefaults-ldr/arms/base/xz/usr/lib/liblzma.so.5 (0x00007f86f9695000)
+instructions round 1 new: zstd -3 339244402; xz -6 14290976665
+instructions round 1 base: zstd -3 339245264; xz -6 14290975280
+instructions round 1 base: zstd -3 339246893; xz -6 14290975280
+instructions round 1 new: zstd -3 339246202; xz -6 14290976665
+instructions round 2 new: zstd -3 339246186; xz -6 14290976665
+instructions round 2 base: zstd -3 339244782; xz -6 14290975280
+instructions round 2 base: zstd -3 339248286; xz -6 14290975280
+instructions round 2 new: zstd -3 339248220; xz -6 14290976665
+== atomos's Rust: atomos-printd, release, with the hash style and without
+new build exit 0
+new atomos-printd: 2147840 bytes; (GNU_HASH) ; .text 1709648
+base build exit 0
+base atomos-printd: 2147840 bytes; (GNU_HASH) ; .text 1709648
+atomos-printd: .text the same bytes in both arms
+instructions new: atomos-printd --version 4263712
+instructions base: atomos-printd --version 4263656
+instructions base: atomos-printd --version 4263656
+instructions new: atomos-printd --version 4263712
+SPEED9-END
+```
+
+## run 10 (atomos-printd's base arm by RUSTFLAGS alone; the C crates' tests)
+
+On atomos-build7, `run10.sh` in `method.md`. Run 9's Rust base arm set
+`CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS`, which cargo joins to
+the configuration's rustflags rather than replacing them, so it kept the
+hash style; `RUSTFLAGS` is taken alone. The lines of rustc's and the
+link's flags count the hash style in each arm.
+
+```text
+HEAD 2e09ef8e6bc63b2a7528a98c7614ee6a9f83ce3b; host atomos-build7; cc cc (Debian 14.2.0-19) 14.2.0
+== Debian's GCC specs on the hash style: --hash-style=gnu 
+== the Rust arms: new (the config) and base (RUSTFLAGS alone, which cargo takes in place of the config's)
+new build exit 0
+new rustc's flags for the program: hash-style 1, target-cpu 1, compress 1
+new link line: hash-style 1; "-Wl,--strip-all" "-Wl,--compress-debug-sections=zlib" "-Wl,--hash-style=gnu" 
+new atomos-printd: 2147840 bytes; (GNU_HASH) ; .text 1709648
+bas build exit 0
+bas rustc's flags for the program: hash-style 0, target-cpu 1, compress 1
+bas link line: hash-style 0; "-Wl,--strip-all" "-Wl,--compress-debug-sections=zlib" 
+bas atomos-printd: 2147840 bytes; (GNU_HASH) ; .text 1709648
+atomos-printd: .text the same bytes in both arms
+atomos-printd: the whole file the same bytes
+instructions new: atomos-printd --version 4264095
+instructions bas: atomos-printd --version 4264095
+instructions bas: atomos-printd --version 4264095
+instructions new: atomos-printd --version 4264095
+== the C crates' own tests, base arm with RUSTFLAGS alone and the base's CFLAGS
+new bzip2-sys exit 0: 0 passed, 0 failed 
+new liblzma-sys exit 0: 13 passed, 0 failed 
+new libz-sys exit 0: 0 passed, 0 failed 
+new zstd-sys exit 0: 0 passed, 0 failed 
+new psm exit 0: 5 passed, 0 failed 
+new stacker exit 0: 6 passed, 0 failed 
+new wayland-backend exit 101:  passed,  failed error: package `wayland-backend` cannot be tested because it requires dev-dependencies and is not a member of the workspace
+bas bzip2-sys exit 0: 0 passed, 0 failed 
+bas liblzma-sys exit 0: 13 passed, 0 failed 
+bas libz-sys exit 0: 0 passed, 0 failed 
+bas zstd-sys exit 0: 0 passed, 0 failed 
+bas psm exit 0: 5 passed, 0 failed 
+bas stacker exit 0: 6 passed, 0 failed 
+bas wayland-backend exit 101:  passed,  failed error: package `wayland-backend` cannot be tested because it requires dev-dependencies and is not a member of the workspace
+CHECK16-END
+```

@@ -251,7 +251,11 @@ package's table under either, `[profile.dev]` beside its `debug` -- says
 said in one place; or where `.cargo/config.toml`, read by its one
 reader (`atomos-cargo`'s `configuration`), gives rustc no `-C
 link-arg=-Wl,--compress-debug-sections=zlib`; that reader passes on that
-one argument of the linker's and refuses every other. A test of the rule's
+argument of the linker's and one more, the symbols' hash table in GNU's
+form (`-C link-arg=-Wl,--hash-style=gnu`, which the host's C compiler
+driver chose before), and refuses every other; of the C flags it passes
+on the build profile's compile half, as `atomos-recipe`'s `PROFILE`
+writes it. A test of the rule's
 crate panics in a process of its own and holds its backtrace to name the
 file and line of the function that panicked.
 

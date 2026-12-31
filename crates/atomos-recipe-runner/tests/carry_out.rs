@@ -1479,10 +1479,29 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
     );
 }
 
+/// An ELF32 relocatable object's file header, as GRUB installs its
+/// modules: `e_ident` with the byte order `order` (1 little-endian, 2
+/// big-endian), then `e_type` and `e_machine` as their bytes stand in that
+/// order -- `ET_REL` with `EM_386` (3) for i386, `EM_PPC` (20) for
+/// PowerPC.
+fn elf32_relocatable(order: u8, kind: [u8; 2], machine: [u8; 2]) -> Vec<u8> {
+    let mut header = b"\x7fELF\x01".to_vec();
+    header.extend([order, 1, 0]);
+    header.resize(16, 0);
+    header.extend(kind);
+    header.extend(machine);
+    header.resize(52, 0);
+    header
+}
+
 /// Requirement: the debug information of every ELF file and static
 /// library the build installed is separated by the official LLVM's
 /// `llvm-objcopy` through the sandbox's door -- kept below the debug
-/// place at the file's path with `.debug` added, then stripped, an ELF
+/// place at the file's path with `.debug` added, its sections compressed
+/// with zstd, then stripped -- a program or a library of its symbol table
+/// but `.comment`, the C library's loader and the C library, a relocatable
+/// object of either class and byte order (GRUB's ELF32 modules, loaded by
+/// their symbols) and an archive of their debug sections alone -- an ELF
 /// file given a link to it and an archive none -- by its first bytes
 /// whatever its name, at the destination's top or below it; a file
 /// separated already, a link, and any other
@@ -1509,6 +1528,20 @@ fn the_debug_information_of_every_object_is_separated() {
     );
     lay("/destination/usr/lib/libz.a", b"!<arch>\nlibz.o/");
     lay("/destination/usr/lib/libz.so.1", b"\x7fELF");
+    let mut start_file = atomos_testkit::elf::Builder::new();
+    start_file.file_type(1);
+    lay("/destination/usr/lib/crt1.o", &start_file.bytes());
+    lay(
+        "/destination/usr/lib/grub/i386-pc/normal.mod",
+        &elf32_relocatable(1, [1, 0], [3, 0]),
+    );
+    lay(
+        "/destination/usr/lib/grub/powerpc-ieee1275/normal.mod",
+        &elf32_relocatable(2, [0, 1], [0, 20]),
+    );
+    for kept in atomos_recipe_runner::debug::SYMBOLS_KEPT {
+        lay(&format!("/destination/{kept}"), b"\x7fELF\x02");
+    }
     lay("/destination/usr/bin/script", b"#!/bin/sh\n");
     lay("/destination/usr/share/doc/a", b"x");
     lay("/destination/usr/bin/old", b"\x7fELF\x02");
@@ -1518,24 +1551,43 @@ fn the_debug_information_of_every_object_is_separated() {
     let (asked, ended) = carried(built.path(), &order(None, &steps), succeeded);
     ended.expect("separated");
     let objcopy = format!("{LLVM}/bin/llvm-objcopy");
-    let separating = |relative: &str, link: bool| {
+    let separating = |relative: &str, symbols: bool, link: bool| {
         let file = format!("{DESTINATION}/{relative}");
         let kept = format!("{DEBUG}/{relative}.debug");
-        let mut stripped = vec![objcopy.clone(), "--strip-debug".to_owned()];
+        let mut stripped = vec![objcopy.clone()];
+        if symbols {
+            stripped.push("--strip-debug".to_owned());
+        } else {
+            stripped.extend([
+                "--strip-all".to_owned(),
+                "--keep-section=.comment".to_owned(),
+            ]);
+        }
         if link {
             stripped.push(format!("--add-gnu-debuglink={kept}"));
         }
         stripped.push(file.clone());
         vec![
-            vec![objcopy.clone(), "--only-keep-debug".to_owned(), file, kept],
+            vec![
+                objcopy.clone(),
+                "--only-keep-debug".to_owned(),
+                "--compress-debug-sections=zstd".to_owned(),
+                file,
+                kept,
+            ],
             stripped,
         ]
     };
     let expected: Vec<Vec<String>> = [
-        separating("tool", true),
-        separating("usr/bin/tool", true),
-        separating("usr/lib/libz.a", false),
-        separating("usr/lib/libz.so.1", true),
+        separating("tool", false, true),
+        separating("usr/bin/tool", false, true),
+        separating("usr/lib/crt1.o", true, true),
+        separating("usr/lib/grub/i386-pc/normal.mod", true, true),
+        separating("usr/lib/grub/powerpc-ieee1275/normal.mod", true, true),
+        separating("usr/lib/ld-linux-x86-64.so.2", true, true),
+        separating("usr/lib/libc.so.6", true, true),
+        separating("usr/lib/libz.a", true, false),
+        separating("usr/lib/libz.so.1", false, true),
     ]
     .concat();
     assert_eq!(
