@@ -4,14 +4,14 @@
 //! command shows: the bills read ([`Scanned::read`]) -- each as atomos's
 //! where the record of the build that wrote it names its digest, and else
 //! as a third party's -- with what the suppliers of their copies declare
-//! and state joined ([`Scanned::supplied`]), the feeds taken of
-//! the source packages and the crates they hold ([`packages`], [`crates`],
-//! [`crate::fetch::Keeper::feeds`]), what affects each image matched
-//! ([`matched`]), NVD's assessments of what was found taken
-//! ([`wanted`], [`crate::fetch::Keeper::assessments`]), Google's releases
-//! of Chromium taken where an image holds a browser ([`holds_a_browser`],
-//! [`crate::fetch::Keeper::releases`]), and the report made of all of it
-//! ([`reported`]).
+//! and state joined ([`Scanned::supplied`]), the feeds taken of the source
+//! packages, the crates and the modules of Go's they hold ([`packages`],
+//! [`crates`], [`modules`], [`crate::fetch::Keeper::feeds`]), what affects
+//! each image matched ([`matched`]), NVD's assessments of what was found
+//! taken ([`wanted`], [`crate::fetch::Keeper::assessments`]), Google's
+//! releases of Chromium taken where an image holds a browser
+//! ([`holds_a_browser`], [`crate::fetch::Keeper::releases`]), and the
+//! report made of all of it ([`reported`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -176,6 +176,17 @@ pub fn crates(scanned: &[Scanned]) -> BTreeSet<String> {
         .collect()
 }
 
+/// Every module of Go's `scanned` hold, by its path as OSV's records name
+/// it -- a fork's upstream's: what is read of OSV's archive of `Go`.
+#[must_use]
+pub fn modules(scanned: &[Scanned]) -> BTreeSet<String> {
+    scanned
+        .iter()
+        .flat_map(|one| &one.subjects.modules)
+        .map(|held| held.path.clone())
+        .collect()
+}
+
 /// Whether any of `scanned` holds a browser ([`browser::held`]): what Google's
 /// listing of releases is taken for. A scan of images that hold none names
 /// no listing, and a scan made again from its report takes none.
@@ -188,8 +199,8 @@ pub fn holds_a_browser(scanned: &[Scanned]) -> bool {
 
 /// What affects each of `scanned`, by the tracker's and OSV's records of
 /// `feeds`: the findings of each, in its order -- its Debian packages'
-/// vulnerabilities, then its crates', and its crates' advisories of
-/// maintenance.
+/// vulnerabilities, then its crates', then its modules of Go's, and its
+/// crates' advisories of maintenance.
 #[must_use]
 pub fn matched(scanned: &[Scanned], feeds: &Feeds) -> Vec<Findings> {
     scanned
@@ -206,6 +217,7 @@ pub fn matched(scanned: &[Scanned], feeds: &Feeds) -> Vec<Findings> {
             };
             let crates = matching::crates(&one.subjects.crates, &feeds.crates);
             vulnerabilities.extend(crates.vulnerabilities);
+            vulnerabilities.extend(matching::modules(&one.subjects.modules, &feeds.modules));
             Findings {
                 vulnerabilities,
                 maintenance: crates.maintenance,
@@ -291,6 +303,7 @@ pub fn reported(
                 assessed: Assessed {
                     source_packages: one.subjects.subjects.len(),
                     crates: one.subjects.crates.len(),
+                    go_modules: one.subjects.modules.len(),
                 },
                 counts: Counts::of(&vulnerabilities),
                 vulnerabilities,

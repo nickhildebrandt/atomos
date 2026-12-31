@@ -19,7 +19,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::declare::{Declarations, Input};
-use atomos_modulekit::download::{Downloads, Pin, Wanted};
+use atomos_modulekit::download::{Downloads, Laid, Pin, Wanted};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::module::{Error as ModuleError, Legacy, Module, ModuleId};
@@ -200,12 +200,20 @@ impl Legacy for Programs {
             .reads_nothing()
             .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096));
         if self.face {
-            step = step.downloading(Wanted {
-                name: "test-face",
-                template: "https://example.org/Test.ttf",
-                most: 64,
-                sha256: None,
-            });
+            step = step.laying(
+                Wanted {
+                    name: "test-face",
+                    template: "https://example.org/Test.ttf",
+                    most: 64,
+                    sha256: None,
+                    version: None,
+                    purl: None,
+                    carried: None,
+                    module: None,
+                },
+                FACE_PATH,
+                0o644,
+            );
         }
         Ok(vec![if self.order {
             step.writes(Place::path(ORDER))
@@ -262,7 +270,7 @@ impl Sandbox for Serving {
 }
 
 impl Downloads for Serving {
-    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+    fn downloaded(&self, name: &str, _: Laid) -> Result<Vec<u8>, Refusal> {
         assert_eq!(name, "test-face");
         Ok(self.served.to_vec())
     }
@@ -532,12 +540,20 @@ fn a_declared_action_that_carries_a_legacy_step_s_work_is_refused_before_its_fir
         refused("installs packages")
     );
     assert_eq!(
-        given(|step| step.downloading(Wanted {
-            name: "other-face",
-            template: "https://example.org/Other.ttf",
-            most: 64,
-            sha256: None,
-        })),
+        given(|step| step.laying(
+            Wanted {
+                name: "other-face",
+                template: "https://example.org/Other.ttf",
+                most: 64,
+                sha256: None,
+                version: None,
+                purl: None,
+                carried: None,
+                module: None,
+            },
+            "/usr/share/fonts/test/Other.ttf",
+            0o644,
+        )),
         refused("downloads a file of its own")
     );
     assert_eq!(
