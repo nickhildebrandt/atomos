@@ -651,6 +651,18 @@ pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
             "{READ} logind's {logind_method} to ada in {slice}: {}",
             logind.trim()
         );
+        // What the authority decided of the two questions logind asked it,
+        // and why, read before they are compared.
+        println!(
+            "{READ} the authority's last words: {}",
+            as_root(
+                port,
+                root,
+                "journalctl -b -q --no-pager -o cat -u atomos-authority.service 2>&1 \
+                 | tail -n 6; true"
+            )
+            .trim()
+        );
         assert_eq!(
             answer_line(&answer),
             passed_on(&logind),
