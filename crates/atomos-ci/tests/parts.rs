@@ -114,7 +114,8 @@ fn part_ran(
         atomos_ci::inputs::Inputs::default(),
     );
     let times = Times::read(
-        "# kind: data\n# columns:\ttarget\ttest\tseconds\nt/q\ta\t9\nt/q\tb\t7\nt/q\tc\t5\n",
+        "# kind: data\n# columns:\ttarget\ttest\tseconds\trelease\n\
+         t/q\ta\t9\t-\nt/q\tb\t7\t-\nt/q\tc\t5\t-\n",
     )
     .expect("times");
     let listed = ["a", "b", "c"].map(str::to_owned);

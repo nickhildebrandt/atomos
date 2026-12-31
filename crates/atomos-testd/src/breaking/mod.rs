@@ -22,7 +22,7 @@
 //! fails over and over, and judge the next claim on a unit systemd will not
 //! start.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -1098,31 +1098,41 @@ fn asked_until(
     }
 }
 
+/// Why a claim the run leaves unbroken is not broken (REQ-TEST-783).
+const LEFT_UNBROKEN: &str = "answered, and not broken in this run: --unbroken";
+
 /// The breaking run over `claims`, each beside whether it held, by the
 /// breakers `breakers` declares: a line each into `transcript`, with how
 /// long breaking, asking, mending and asking it again took, and a summary,
 /// `manager`
 /// asking systemd's manager -- each
 /// operator's test asked with the files it places placed just before each
-/// ask and removed after it (roadmap M3.151). True when no claim held while
-/// broken and every breaker mended what it broke.
+/// ask and removed after it (roadmap M3.151); each claim `unbroken` names,
+/// an id a line, answered already and not broken, said without a breaker
+/// (REQ-TEST-783). True when no claim held while broken and every breaker
+/// mended what it broke.
 pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
-    breakers: &str,
+    (breakers, unbroken): (&str, &str),
     machine: systemd::Machine<'_>,
     transcript: &crate::transcript::Transcript,
 ) -> bool {
     let declared = declared(breakers);
+    let unbroken: BTreeSet<&str> = unbroken.lines().map(str::trim).collect();
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
         let (came, timed) = timed(|| {
-            broken(
-                (claim, declared.get(&claim.id)),
-                PATIENCE,
-                (machine, crate::quorum::kept),
-                &crate::fixtures::asked,
-            )
+            if unbroken.contains(claim.id.as_str()) {
+                Broken::None(LEFT_UNBROKEN.to_owned())
+            } else {
+                broken(
+                    (claim, declared.get(&claim.id)),
+                    PATIENCE,
+                    (machine, crate::quorum::kept),
+                    &crate::fixtures::asked,
+                )
+            }
         });
         match &came {
             Broken::Failed(_) => failed += 1,

@@ -1337,6 +1337,14 @@ clock; the reason before them is empty where there is nothing to say. `atomos te
 keeps it with what the first round asked and the breaking verdict as the
 entry's evidence (roadmap M0.268).
 
+A claim the run leaves unbroken is answered and not broken (REQ-TEST-783):
+`atomos test` hands the machine of a boot that breaks the ids `--unbroken`
+names, a line each, as the system credential `atomos.unbroken`, and the
+daemon says each `none`, "answered, and not broken in this run: --unbroken",
+without running its breaker or asking it again -- for a run that leaves to
+another the proof that the claim can fail (roadmap M0.693: the protection
+matrix breaks each claim on one topology only).
+
 `failed` is as it should be: the claim failed while it was broken and held
 again once mended, and it says why the claim failed while broken -- what it
 found instead, as its answer said it. `held` is a claim that proves nothing;

@@ -50,9 +50,11 @@
 //!   each in a network of its own, as the shell script's test steps run
 //!   them ([`crate::programs`]);
 //! - `cargo xtask deadlines <history> <tier> <floor> <unmeasured>
-//!   <counted>` -- the CI's one deadline rule ([`crate::deadline`]) for
-//!   each name on standard input, as the shell script's test steps and
-//!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
+//!   <counted> [--recorded <times> <crate>/<target>]` -- the CI's one
+//!   deadline rule ([`crate::deadline`]) for each name on standard input,
+//!   as the shell script's test steps and acceptance tests ask it, a test
+//!   never run here in the release tier by the tree's record of it;
+//!   `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
 //! - `cargo xtask stage-one <history>...` -- stage 1's processor time
 //!   over the whole runs of the commit tier the machines' stage histories
