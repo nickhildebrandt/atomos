@@ -97,6 +97,36 @@
 //! nothing else, and the check step refuses an RSA, ECDSA or DSA key first,
 //! at its line, saying how to make a key that signs in.
 //!
+//! **A connection that has not logged in costs its address, and the room for
+//! such connections is bounded** (`MaxStartups 10:30:60`, `LoginGraceTime
+//! 20`, the per-source penalties, `LogLevel VERBOSE`). An address whose
+//! failed authentications leave more than fifteen seconds of penalty
+//! outstanding is refused, whatever key it offers, until the penalty has run
+//! out, and every refused and admitted key is in the journal with its
+//! fingerprint, its address and its port. What the penalties do not see is a
+//! neighbour with many addresses, each holding one silent connection at a
+//! time: an address is penalised ten seconds for the grace time its
+//! connection used, less than the minimum, and they have run out before its
+//! next connection's grace time ends. Measured against Debian's `sshd` on
+//! these settings by the oracle
+//! `a_neighbour_s_silent_connections_from_many_addresses_make_sshd_refuse_an_administrator`,
+//! which holds what each rate below is said to do: three such connections a
+//! second -- sixty a grace time, the arithmetic's rate -- leave the
+//! neighbour short of the sixty (31 to 41 at once), its early drop refusing
+//! about half of the neighbour's own as well, and make `sshd` refuse 16 to
+//! 22 of an administrator's 30 new connections; ten a second hold at least
+//! nine tenths of them (56 to 60) and thirty all sixty, refusing 21 to 27 of
+//! the 30; with `MaxStartups` unchecked none is refused, while the neighbour
+//! holds 69 or 70 at once. `sshd` says such a refusal only now and then --
+//! ten lines for ninety. No setting here is changed for it: a larger
+//! `MaxStartups` gives the neighbour more processes, a shorter grace time
+//! takes from an administrator who touches a security key, and neither was
+//! measured to hold an administrator's way in. That is held outside `sshd`:
+//! the firewall counts new SSH connections by sender, 30 a minute and a
+//! burst of 5 an address ([`crate::firewall`]), so that three a second take
+//! six addresses and thirty sixty; and an administrator's way in over the
+//! project's WireGuard network is no neighbour's to fill.
+//!
 //! ## Where the settings go
 //!
 //! `/etc/ssh/sshd_config`, written whole (§12a: a configuration file a
