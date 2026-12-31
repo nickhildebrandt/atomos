@@ -327,6 +327,13 @@ const GREETER_STARTS: Starts = Starts::AtMost {
     seconds: 60,
 };
 
+/// The person's service manager's environment (`environment.d(5)`), for as
+/// long as a part of the session -- its apps, its bus, the Console's tabs --
+/// runs under that manager: the session's environment, rendered from the one
+/// list every unit of the session takes ([`session_environment`]), so that
+/// an app a person starts from the Console finds its settings.
+pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
+
 /// The name of the person's session's target, which binds
 /// `graphical-session.target` -- and so starts the session's
 /// infrastructure, never an app -- and which the compositor starts once it
@@ -1044,6 +1051,13 @@ fn files(programs: &[&'static atomos_programs::Program]) -> Vec<SystemFile> {
             because: "the desktop's session, opened at boot for its person (desktop.users)"
                 .to_owned(),
         },
+        SystemFile {
+            path: ENVIRONMENT.to_owned(),
+            contents: environment(),
+            because: "what the apps of the person's own service manager find the \
+                      compositor and their settings by (desktop)"
+                .to_owned(),
+        },
     ];
     files.extend(apps);
     files
@@ -1683,6 +1697,16 @@ pub fn session_environment() -> SessionEnvironment {
         schemas: SCHEMAS.to_owned(),
         decoder_ranks: crate::media::decoder_ranks(),
     }
+}
+
+/// What [`ENVIRONMENT`] holds: each variable of [`session_environment`] on
+/// a line of its own, in its order.
+fn environment() -> String {
+    session_environment()
+        .variables()
+        .into_iter()
+        .map(|(variable, value)| format!("{}={value}\n", variable.word()))
+        .collect()
 }
 
 /// The apps of `programs`, in the table's order: each a unit the bus starts

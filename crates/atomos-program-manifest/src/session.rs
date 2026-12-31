@@ -399,8 +399,9 @@ impl PersonsOwn {
 /// ([`crate::ProgramManifest::environment`]) and, until the apps leave it,
 /// a unit of the person's own manager; the compositor's unit, the session
 /// itself, which makes the display, is told none of it -- so that the session
-/// says each variable once and in one place, and no file the person's
-/// manager alone reads (`environment.d(5)`) says it beside them. Where the
+/// says each variable once and in one place; the one file the person's
+/// manager alone reads (`environment.d(5)`), laid while a part of the
+/// session still runs under that manager, is rendered from it too. Where the
 /// program runs and what of the person's it sees is told by
 /// [`PersonsOwn::environment`]; this is what the session is.
 #[derive(Debug, Clone, PartialEq, Eq)]
