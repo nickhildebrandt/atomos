@@ -689,7 +689,7 @@ pub(crate) mod tests {
     pub(crate) fn processor() -> Processor {
         Processor {
             capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
-            hypervisor: false,
+            ..Processor::default()
         }
     }
 
@@ -1330,7 +1330,8 @@ pub(crate) mod tests {
         let at = uki.with_extension("manifest.json");
         let mut record: atomos_json::Value =
             atomos_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
-        record["hardware_configuration"] = atomos_json::json!({ "microcode": true });
+        record["hardware_configuration"] =
+            atomos_json::json!({ "microcode": true, "desktop": false });
         std::fs::write(&at, record.to_string()).expect("written");
         let needs = super::needs(&uki).expect("read");
         assert_eq!(
@@ -1338,7 +1339,13 @@ pub(crate) mod tests {
             [Dimension::Processors].into()
         );
         assert_eq!(needs.acknowledged.rules, ["processor-vulnerable"].into());
-        assert_eq!(needs.image.configuration, Configuration { microcode: true });
+        assert_eq!(
+            needs.image.configuration,
+            Configuration {
+                microcode: true,
+                desktop: false
+            }
+        );
         // The machine the tests run on runs no build of this record.
         assert_eq!(needs.image.running, Running::Another);
         // One processor, of the one recommended: the acknowledgement of a
@@ -1382,7 +1389,8 @@ pub(crate) mod tests {
         let at = uki.with_extension("manifest.json");
         let mut record: atomos_json::Value =
             atomos_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
-        record["hardware_configuration"] = atomos_json::json!({ "microcode": true });
+        record["hardware_configuration"] =
+            atomos_json::json!({ "microcode": true, "desktop": false });
         std::fs::write(&at, record.to_string()).expect("written");
         let name = record["configuration"].as_str().expect("named").to_owned();
         let version = record["version"].as_str().expect("versioned").to_owned();

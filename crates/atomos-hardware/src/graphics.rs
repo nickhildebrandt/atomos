@@ -29,6 +29,19 @@
 //! NVIDIA's vendor also names functions that are no graphics card -- the
 //! `NVSwitch` of its servers, a bridge (class `0x0680`), its cards' audio,
 //! USB and USB-C functions: the class alone makes a function a card here.
+//! The functions are read through the one reader of them, the parts' too
+//! (`crate::pci`).
+//!
+//! **AMD's Raven family under SME** (M4.202). amdgpu refuses Raven's
+//! graphics while the kernel encrypts memory with SME: "Due to hardware
+//! bugs, S/G Display on raven requires a 1:1 IOMMU mapping, however, SME
+//! requires an indirect IOMMU mapping because the encryption bit is beyond
+//! the DMA mask of the chip" (Linux 7.3.10,
+//! `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`:2419-2428, "SME is not
+//! compatible with RAVEN"). Its cards are those amdgpu's table marks
+//! `CHIP_RAVEN` (`amdgpu_drv.c`:2094-2095), [`RAVEN`] ([`Card::raven`]);
+//! the screen then stays on the firmware's picture (`simpledrm`), without
+//! its driver.
 //!
 //! [decision 0407]: ../../../docs/decisions/0407-no-nvidia-graphics-in-atomos-1-0.md
 
@@ -37,7 +50,8 @@ use std::path::Path;
 
 use serde::Serialize;
 
-use crate::inventory::{Unread, entries, named};
+use crate::inventory::{Unread, named};
+use crate::pci::Function;
 
 /// Where the kernel lists the PCI functions, under the root.
 pub const FUNCTIONS: &str = "sys/bus/pci/devices";
@@ -58,6 +72,11 @@ pub const AMD: u16 = 0x1002;
 
 /// NVIDIA's PCI vendor.
 pub const NVIDIA: u16 = 0x10de;
+
+/// The devices amdgpu's table marks `CHIP_RAVEN` -- Raven, Picasso,
+/// Raven 2 and Dali among them (Linux 7.3.10,
+/// `drivers/gpu/drm/amd/amdgpu/amdgpu_drv.c`:2094-2095), of [`AMD`].
+pub const RAVEN: [u16; 2] = [0x15dd, 0x15d8];
 
 /// Who made a graphics card, as atomos 1.0 tells them apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -108,6 +127,13 @@ impl Card {
     #[must_use]
     pub fn maker(&self) -> Maker {
         Maker::of(self.vendor)
+    }
+
+    /// Whether it is of AMD's Raven family, which amdgpu refuses while the
+    /// kernel encrypts memory with SME.
+    #[must_use]
+    pub fn raven(&self) -> bool {
+        self.vendor == AMD && RAVEN.contains(&self.device)
     }
 
     /// Its line's words after `graphics `, the one way they are written:
@@ -259,48 +285,47 @@ fn model(root: &Path, function: &std::ffi::OsStr) -> Option<String> {
 /// [`Unread`], naming the file, where a function's `class`, `vendor` or
 /// `device` cannot be read, or says what the kernel does not write.
 pub fn cards(root: &Path) -> Result<Vec<Card>, Unread> {
-    let functions = root.join(FUNCTIONS);
     let mut cards = Vec::new();
-    for function in entries(&functions, true)? {
-        let at = functions.join(&function);
-        match card(root, &at, &function) {
+    for function in crate::pci::listed(root)? {
+        match card(root, &function) {
             Ok(card) => cards.extend(card),
             // A function taken away while it was read -- a dock unplugged
             // -- is the machine's no longer: its directory gone, it is
             // passed over.
-            Err(_) if !at.exists() => {}
+            Err(_) if !function.at.exists() => {}
             Err(unread) => return Err(unread),
         }
     }
     Ok(cards)
 }
 
-/// The PCI function `function`, at `at` under the machine `root`, as a
-/// graphics card: none where its class is no display controller's.
+/// The PCI function `function` of the machine `root` as a graphics card:
+/// none where its class is no display controller's.
 ///
 /// # Errors
 ///
 /// [`Unread`], naming the file, where its `class`, `vendor` or `device`
-/// cannot be read, or says what the kernel does not write.
-fn card(root: &Path, at: &Path, function: &std::ffi::OsStr) -> Result<Option<Card>, Unread> {
-    let class_at = at.join("class");
-    let class = crate::inventory::text(&class_at)?;
-    let class = crate::sysfs::pci_class(&class)
-        .ok_or_else(|| crate::inventory::malformed(&class_at, &class))?;
+/// cannot be read, is not there, or says what the kernel does not write.
+fn card(root: &Path, function: &Function) -> Result<Option<Card>, Unread> {
+    let class = there(function, "class", function.class())?;
     if class >> 16 != DISPLAY {
         return Ok(None);
     }
-    let [vendor, device] = ["vendor", "device"].map(|file| {
-        let at = at.join(file);
-        let said = crate::inventory::text(&at)?;
-        crate::sysfs::pci_word(&said).ok_or_else(|| crate::inventory::malformed(&at, &said))
-    });
     Ok(Some(Card {
-        address: crate::inventory::escaped(function),
-        vendor: vendor?,
-        device: device?,
-        model: model(root, function),
+        address: crate::inventory::escaped(&function.address),
+        vendor: there(function, "vendor", function.vendor())?,
+        device: there(function, "device", function.device())?,
+        model: model(root, &function.address),
     }))
+}
+
+/// What `read` read in the file `file` of `function`; where the file is
+/// not there, the file unread by its name.
+fn there<T>(function: &Function, file: &str, read: Result<Option<T>, Unread>) -> Result<T, Unread> {
+    read?.ok_or_else(|| Unread::File {
+        path: function.at.join(file),
+        source: std::io::ErrorKind::NotFound.into(),
+    })
 }
 
 #[cfg(test)]
@@ -412,6 +437,30 @@ mod tests {
             card("0000:01:00.0", 0x10de, 0x2520),
             card("0000:00:02.0", 0x8086, 0xa7a0)
         ]));
+    }
+
+    /// Verifies: M4.202. Technique: partition. Oracle: specification.
+    ///
+    /// AMD's Raven family, which amdgpu refuses under SME, is told by
+    /// amdgpu's table alone. Inputs: each device of the table, AMD's next
+    /// to it, and the table's devices under another vendor. Decided by:
+    /// `CHIP_RAVEN` in `amdgpu_drv.c`:2094-2095 of Linux 7.3.10.
+    #[test]
+    fn amd_s_raven_family_is_told_by_amdgpu_s_table() {
+        for (vendor, device, raven) in [
+            (0x1002, 0x15dd, true),
+            (0x1002, 0x15d8, true),
+            (0x1002, 0x15d7, false),
+            (0x1002, 0x15bf, false),
+            (0x8086, 0x15dd, false),
+            (0x1022, 0x15d8, false),
+        ] {
+            assert_eq!(
+                card("0000:05:00.0", vendor, device).raven(),
+                raven,
+                "{vendor:04x}:{device:04x}"
+            );
+        }
     }
 
     /// Verifies: REQ-PLANE-30. Technique: partition. Oracle: specification.

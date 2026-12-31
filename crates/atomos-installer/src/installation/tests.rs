@@ -79,7 +79,7 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
 fn processor() -> Processor {
     Processor {
         capabilities: [Capability::MicroarchitectureLevel, Capability::Aes].into(),
-        hypervisor: false,
+        ..Processor::default()
     }
 }
 
