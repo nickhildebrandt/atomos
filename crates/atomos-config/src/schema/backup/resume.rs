@@ -2,10 +2,10 @@
 
 //! OpenZFS's resume token, read (decision 0127; replication-review
 //! §3.11 catch 7): a copy at another site whose receive was cut short hands
-//! the holder the token its receive keeps, `resume <token>`, and the holder
+//! the home the token its receive keeps, `resume <token>`, and the home
 //! reads it here before it sends anything by it -- what it resumes is then
 //! judged by [`atomos_replication::resumption`] against the scope the key
-//! forces and what the holder lists.
+//! forces and what the home lists.
 
 use std::fmt;
 
@@ -493,7 +493,7 @@ pub(super) mod tests {
     }
 
     /// The fields of a raw incremental send of the volume `forgejo` on the
-    /// holder, cut short, as OpenZFS 2.x writes them: every field the
+    /// home, cut short, as OpenZFS 2.x writes them: every field the
     /// reader takes.
     pub(crate) fn cut_send() -> Vec<(&'static str, Field<'static>)> {
         vec![
@@ -879,7 +879,7 @@ pub(super) mod tests {
     /// stream's token. Oracle: the roadmap's
     /// claim (M10.40, "a plaintext token") and replication-review §3.11
     /// catch 7 -- a token read whole, of the scope's volume and what the
-    /// holder lists, is honoured for a copy at another site alone, and the
+    /// home lists, is honoured for a copy at another site alone, and the
     /// same token of a stream that was not raw is refused.
     #[test]
     fn a_plaintext_token_is_refused_and_a_raw_one_resumed_only_at_another_site() {

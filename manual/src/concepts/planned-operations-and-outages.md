@@ -13,10 +13,10 @@ planned operations are ordered, their honest limit, what a service that
 runs once does through them, what happens when a site loses its majority,
 and why a cluster is made smaller only by moving to a new one.
 
-What is built is the rule by which a drain hands a replicated volume over,
-part of the decision core that
-[Leases, self-fencing and generations](leases-and-self-fencing.md)
-describes, and proved by its model check. The ordering, the orchestration
+What is built is the planned move's decisions, by which a drain moves a
+volume atomos copies, which
+[Copies and the planned move](copies-and-the-planned-move.md)
+describes, proved by their model check. The ordering, the orchestration
 that runs a drain and the move to a new cluster are decided and planned.
 
 ## Planned operations show no error
@@ -49,17 +49,19 @@ measured. These drills are planned.
 A service with one instance cannot be in two places at once, so it pauses
 while it moves. atomos keeps the pause as short as it can.
 
-- **A volume atomos replicates** moves by a handover that loses nothing.
-  The workload stops; its machine snapshots what was written since the
-  last copy; the target machine pulls that final snapshot; and once the
-  target reports it as its newest, the Lease is handed over in one
-  compare-and-swap, raising the generation by one, with no wait for it to
-  run out. The target promotes its copy and starts the workload.
+- **A volume atomos copies** moves by a planned move that loses nothing.
+  The workload stops; its home seals the volume, snapshotting what was
+  written since the last copy; the target machine pulls that final
+  snapshot; and once the target reports it as its newest, the source
+  releases the volume and only then the target takes it, raising the
+  generation by one. The target starts the workload.
 - **The pause** is the workload's stop, one incremental send of at most
-  one interval's changes over the site's network, the promotion and the
+  one interval's changes over the site's network, the take and the
   workload's start.
-- **Bounded.** A handover that does not finish in its time is abandoned:
-  the workload starts again where it was, and the drain reports it.
+- **Bounded.** A move that does not reach its release in its time goes
+  back: the workload starts again where it was, and the drain reports it.
+  After the release it goes back only on the target's answer that it has
+  not taken the volume, and waits, stopped, where the target is silent.
 - **The volume stays.** After the maintenance the volume stays on its new
   machine: moving it back would pause the workload a second time for
   nothing.
@@ -78,10 +80,9 @@ A site's Kubernetes keeps its state in etcd, whose majority must agree to
 every write. With three machines, one may be lost; with two lost, the one
 that remains is in the minority, and the site's control stops:
 
-- **Every class-C workload stops.** No Lease can be renewed or taken, so
-  every holder fences itself before its belief ends, and no copy can take
-  over. The surviving machine could serve the volume, and still does not:
-  it cannot know that the other two are not serving it.
+- **Class-C workloads run on where they are.** A volume atomos copies is
+  served by its home, which needs no majority to go on serving it, and
+  nothing moves it after an unplanned failure, a lost majority included.
 - **The databases stop writing.** A quorum-synchronous commit needs a
   replica that answers, and a primary on the survivor reaches neither the
   API nor another instance, so CloudNativePG's isolation check shuts it
@@ -91,17 +92,17 @@ that remains is in the minority, and the site's control stops:
   stop, but nothing is started, moved or replaced.
 
 This is the price of deciding by a majority without a witness, and the
-same price that keeps two machines from writing one volume when they lose
-each other. It cannot be engineered away; it is paid only when the
+same price that keeps two machines from writing one database when they
+lose each other. It cannot be engineered away; it is paid only when the
 majority is lost, never when one machine is. The site comes back when a
 majority of its machines does.
 
 The sites themselves are held to the same rule. A site cut off from the
-majority of the sites stops its movable services when its standing runs
-out, even while its local users could still reach them: otherwise the
-services would run at two sites. With two sites, a broken link between
-them stops nothing and switches nothing: each site goes on, and only an
-administrator's command moves a service.
+majority of the sites writes nothing that touches other sites: its shared
+data is readable there in its last state only, while what the site alone
+owns and hosts runs and writes on, with a warning. With two sites, a
+broken link between them moves nothing by itself: only one
+administrator's declaration of the lost site does.
 
 ## Smaller only by moving
 
@@ -138,9 +139,10 @@ compared, no write lost.
 - **"No error" is for services of two or more.** A service that runs once
   pauses, and its users see the pause, however short.
 - **A lost machine is not a planned operation.** A lost machine costs what
-  [Replication and failover](replication-and-failover.md) tabulates:
-  connections that fail until Kubernetes notices, and for a volume
-  atomos replicates, the data written since the last copy.
+  [Copies and the planned move](copies-and-the-planned-move.md) tabulates:
+  connections that fail until Kubernetes notices, and a workload with a
+  volume atomos copies waits for its machine or for an administrator's
+  declaration.
 - **A site's majority lost stops more than the lost machines.** A
   three-machine site that loses two stops its data services on the third.
   A project whose site must survive two lost machines needs five.
@@ -150,7 +152,6 @@ compared, no write lost.
 ## Related
 
 - [High availability in the app](high-availability-in-the-app.md)
-- [Replication and failover](replication-and-failover.md)
-- [Leases, self-fencing and generations](leases-and-self-fencing.md)
+- [Copies and the planned move](copies-and-the-planned-move.md)
 - [Updates and boot assessment](updates-and-boot-assessment.md)
 - [Quorum, consensus and split brain](../foundations/availability/quorum-and-consensus.md)

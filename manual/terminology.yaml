@@ -710,10 +710,10 @@
 - term: quiescing
   definition: Bringing a replicated volume to rest after its workload stopped, its datasets set read-only and a snapshot taken of whatever was written since the newest.
   also: [quiesce]
-  explained: concepts/leases-and-self-fencing.md
+  explained: concepts/copies-and-the-planned-move.md
 
 - term: fencing token
-  definition: A number that rises with every new holder of a right and that storage holds each write to, so that a former holder can write nothing that counts.
+  definition: A number that rises with every new holder of a right and that storage holds each write to, so that a former holder can write nothing that counts; atomos's is a volume's generation, which counts its homes.
   also: [generation, epoch, term]
   explained: foundations/availability/quorum-and-consensus.md
 
@@ -796,16 +796,20 @@
 - term: Kubernetes Lease
   definition: The object of Kubernetes' coordination API that names one holder of a right and the time it last renewed it, written by compare-and-swap.
   exact: true
-  explained: concepts/leases-and-self-fencing.md
+  explained: foundations/availability/containers-and-kubernetes.md
 
-- term: holder
-  definition: The machine whose workload uses a volume that atomos replicates, the one its Kubernetes Lease names and the only one that may write it.
-  explained: concepts/leases-and-self-fencing.md
+- term: home
+  definition: The one machine a replicated volume's record names, whose datasets alone are writable and say so, where alone the volume is mounted and its workload started, and from which alone its copies and the backup's hub pull.
+  explained: concepts/copies-and-the-planned-move.md
+
+- term: planned move
+  definition: Moving the volumes of one workload from their home to another machine without loss, in eight steps each recorded before the next, the old home released before the new one takes them.
+  explained: concepts/copies-and-the-planned-move.md
 
 - term: self-fencing
-  definition: A holder's stop of its own workload before its belief that it holds may have run out, so that no successor can overlap it.
+  definition: A holder's stop of its own work before its right to it may have run out, so that no successor can overlap it.
   also: [self-fence]
-  explained: concepts/leases-and-self-fencing.md
+  explained: foundations/availability/quorum-and-consensus.md
 
 - term: data class
   definition: One of the six kinds of data a project keeps, which decides the one way the data is copied between machines.
@@ -816,12 +820,12 @@
   explained: concepts/data-classes.md
 
 - term: single-active
-  definition: Said of a workload that must never run twice at once, and that therefore runs only while it holds a Kubernetes Lease.
+  definition: Said of a workload that must never run twice at once, and that keeps itself to one instance by its own leader election on a Kubernetes Lease, which atomos does not guard for it.
   explained: concepts/high-availability-in-the-app.md
 
 - term: standby site
   definition: The site that takes another site's movable services over when that site is lost, and keeps their copies until then.
-  explained: concepts/replication-and-failover.md
+  explained: concepts/copies-and-the-planned-move.md
 
 - term: drain
   definition: The planned emptying of a machine before it stops, its workloads moved elsewhere one at a time under their disruption budgets.

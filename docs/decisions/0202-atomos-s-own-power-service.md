@@ -38,6 +38,18 @@ the former name read nowhere (decision 0082).
 
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the order "laptops and mobile devices first, then desktops, then servers" became "machines with a battery first", "no power caps on servers" "no power caps on any machine", and the paragraph **Servers.** "Every machine alike". The service no longer acts because a battery is fitted -- a fitted battery stood for "not a server" -- but where a profile is kept, a program holds one, or the machine runs on its battery now; on mains with neither, every machine keeps its kernel's and firmware's settings. Q-631's intent stands: thorough on battery, the defaults otherwise.
 
+**Note 2026-12-30** (moveremoval; the owner's D-20261226-1658: "A planned
+shutdown moves by itself: a server shut down normally (also by a short
+press of its button) first hands its workloads with local data to the
+other servers and then goes off; a restart moves nothing"): an order that
+cannot wait -- the power-off of an empty battery here, a UPS's forced
+shutdown (M12.52) -- goes past that hand-over. A UPS's order moves nothing
+inside a site: what was not moved stays on the machine, and after the
+machine's return or loss it is treated as after any unplanned stop --
+nothing on ordinary storage starts elsewhere by itself (D-20261227-2253;
+[decision 0127](0127-volumes-replicated-by-atomos.md), amended
+2026-12-30).
+
 ## Context
 
 The owner decided on 2026-12-20 (Q-631, P-5 to P-8) that power management is thorough where it matters -- machines with a battery first -- and driven by what the hardware has, never by a machine's role:

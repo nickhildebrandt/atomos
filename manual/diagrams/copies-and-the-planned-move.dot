@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Copies and the planned move (manual/src/concepts/copies-and-the-planned-move.md,
+// decision 0127 as amended 2026-12-30): a class-C volume's home, named by
+// the volume's record, the copies that pull from it in its site and at
+// another site, and the hubs that back it up. Not built yet: every step is
+// planned.
+
+digraph "Where a volume's copies are, and what each pulls from its home" {
+    node [class="planned"];
+    edge [class="planned"];
+
+    subgraph cluster_site {
+        label="The volume's site (planned)";
+        class="atomos";
+        home [label="The home\nserves the volume, snapshots it", class="accent planned"];
+        record [label="The volume's record\nits home and its generation", class="store planned"];
+        copy [label="A copy in the site\npulls every five minutes"];
+        hub [label="The site's hub\nthe backup, once a day", class="store planned"];
+    }
+
+    subgraph cluster_other {
+        label="Another site (planned)";
+        labelloc=t;
+        class="atomos";
+        other [label="The other site's copy\npulls every fifteen minutes,\nno key while it is a copy"];
+        other_hub [label="The other site's hub\nthe backup, once a day", class="store planned"];
+    }
+
+    copy -> record [label="reads which is home"];
+    copy -> home [label="pulls raw sends"];
+    other -> home [label="pulls raw sends"];
+    hub -> home [label="pulls the backup"];
+    other_hub -> home [label="pulls the backup"];
+}

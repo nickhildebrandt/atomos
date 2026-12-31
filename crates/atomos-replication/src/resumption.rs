@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a holder resumes a send a copy's receive was cut short in: the
+//! Whether a home resumes a send a copy's receive was cut short in: the
 //! scope of a resume token (replication-review §3.11, catch 7).
 //!
 //! A first whole send of a large volume to another site takes a day over
@@ -16,7 +16,7 @@
 //!   (roadmap M10.24 as changed 2026-12-20);
 //! - **only of the scope's volume**: the dataset the token names is the
 //!   one the volume is on here, and nothing else on the machine;
-//! - **only of what the holder lists**: the snapshot the token resumes is
+//! - **only of what the home lists**: the snapshot the token resumes is
 //!   one it lists, by name and GUID, and the base it goes on from, where it
 //!   names one, is a snapshot or a bookmark it lists;
 //! - **only raw**: the token says the stream was raw. The endpoint's
@@ -46,22 +46,22 @@ pub struct Resumption<'a> {
     pub raw: bool,
 }
 
-/// What the holder serves of the scope's volume: the dataset it is on here,
+/// What the home serves of the scope's volume: the dataset it is on here,
 /// and what it lists of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Served<'a> {
     /// The dataset the volume is on, on this machine.
     pub dataset: &'a str,
-    /// Its snapshots the holder lists, each by name and GUID.
+    /// Its snapshots the home lists, each by name and GUID.
     pub snapshots: &'a [(&'a str, u64)],
-    /// The GUIDs of its bookmarks the holder lists.
+    /// The GUIDs of its bookmarks the home lists.
     pub bookmarks: &'a [u64],
 }
 
 /// Why a token is not honoured.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unresumed {
-    /// The copy is in the holder's own site -- or the client no copy at
+    /// The copy is in the home's own site -- or the client no copy at
     /// all, as the hub, whose scope admits no resumption before this is
     /// asked.
     #[error("a send is resumed only for a copy at another site: send it again from its base")]
@@ -77,22 +77,22 @@ pub enum Unresumed {
         /// The volume's dataset here.
         served: String,
     },
-    /// The snapshot the token resumes is not one the holder lists.
-    #[error("the token resumes {snapshot} with GUID {guid}, which the holder does not list")]
+    /// The snapshot the token resumes is not one the home lists.
+    #[error("the token resumes {snapshot} with GUID {guid}, which the home does not list")]
     Target {
         /// The snapshot's name the token says.
         snapshot: String,
         /// Its GUID the token says.
         guid: u64,
     },
-    /// The base the token goes on from is not one the holder lists.
+    /// The base the token goes on from is not one the home lists.
     #[error(
-        "the token goes on from GUID {0}, which the holder lists neither as a snapshot nor as a bookmark"
+        "the token goes on from GUID {0}, which the home lists neither as a snapshot nor as a bookmark"
     )]
     Base(u64),
 }
 
-/// Whether the holder resumes the send `token` names for a copy in `scope`,
+/// Whether the home resumes the send `token` names for a copy in `scope`,
 /// serving `served`.
 ///
 /// # Errors
@@ -137,10 +137,10 @@ mod tests {
     use super::{Resumption, Served, Unresumed, resumable};
     use crate::interval::Scope;
 
-    /// The volume's dataset on the holder, as the tests serve it.
+    /// The volume's dataset on the home, as the tests serve it.
     const DATASET: &str = "data/atomos-volumes/forgejo";
 
-    /// What the holder serves: two snapshots and a bookmark of a third.
+    /// What the home serves: two snapshots and a bookmark of a third.
     const SERVED: Served<'static> = Served {
         dataset: DATASET,
         snapshots: &[
@@ -172,7 +172,7 @@ mod tests {
     /// (the volume's dataset, another) x (a listed target, an unlisted one)
     /// x (raw, plain), all 16. Oracle: specification, replication-review
     /// §3.11 catch 7 -- only a raw token of the scope's volume, of what the
-    /// holder lists, on the path to another site, is honoured.
+    /// home lists, on the path to another site, is honoured.
     #[test]
     fn a_token_is_honoured_only_within_its_scope_on_the_path_to_another_site() {
         for scope in [Scope::OtherSite, Scope::Site] {
@@ -298,7 +298,7 @@ mod tests {
         );
         assert_eq!(
             Unresumed::Base(39).to_string(),
-            "the token goes on from GUID 39, which the holder lists neither as a snapshot nor as a bookmark"
+            "the token goes on from GUID 39, which the home lists neither as a snapshot nor as a bookmark"
         );
         assert_eq!(
             Unresumed::Dataset {
@@ -314,7 +314,7 @@ mod tests {
                 guid: 42
             }
             .to_string(),
-            "the token resumes atomos-20261222T183000Z with GUID 42, which the holder does not list"
+            "the token resumes atomos-20261222T183000Z with GUID 42, which the home does not list"
         );
     }
 }

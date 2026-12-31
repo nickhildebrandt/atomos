@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Copies and the planned move (manual/src/concepts/copies-and-the-planned-move.md,
+// decision 0127 rule 8 as amended 2026-12-30; atomos_replication::moves):
+// the eight steps of a planned move, each written into the volume's record
+// before the next begins, and where a failed step goes. The decisions are
+// built; the programs that carry them out are planned.
+
+digraph "The eight steps of a planned move, and where a failed step goes" {
+    node [class="planned"];
+    edge [class="planned"];
+
+    checked [label="1. Checked\nboth answer, the target has room"];
+    seeded [label="2. Seeded\nthe target pulls while the workload runs"];
+    stopped [label="3. Stopped\nthe placement taken away, the workload stopped"];
+    sealed [label="4. Sealed\nthe final snapshot taken, read-only"];
+    pulled [label="5. Pulled\nthe target holds the final snapshot", class="check planned"];
+    released [label="6. Released\nthe source is no longer the home"];
+    taken [label="7. Taken\nthe target is the home, one generation on,\nits first snapshot taken"];
+    placed [label="8. Placed\nthe workload starts on the target", class="good planned"];
+    back [label="Back\nthe workload starts where it was", class="refused planned"];
+    waits [label="Waits\nstopped, naming the target", class="refused planned"];
+
+    checked -> seeded -> stopped -> sealed -> pulled -> released -> taken -> placed;
+    pulled -> back [label="a step up to here fails"];
+    released -> back [label="the target renounced"];
+    released -> waits [label="the target is silent"];
+}

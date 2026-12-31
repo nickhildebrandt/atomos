@@ -2,8 +2,9 @@
 //
 // Planned operations and outages
 // (manual/src/concepts/planned-operations-and-outages.md, decision 0127
-// rule 8): how a drain hands a volume atomos replicates to another machine
-// without loss. Not built yet: every step is planned.
+// rule 8 as amended 2026-12-30): how a drain moves a volume atomos copies
+// to another machine without loss. The decisions are built; the programs
+// that carry them out are planned.
 
 digraph "How a drain moves a replicated volume to another machine without loss" {
     node [class="planned"];
@@ -13,8 +14,8 @@ digraph "How a drain moves a replicated volume to another machine without loss" 
     final [label="The final snapshot\nwhat was written since the last copy"];
     pull [label="The target pulls it\none incremental raw send"];
     newest [label="The target's newest?\nwithin the drain's bound", class="check planned"];
-    handover [label="The Lease handed over\none compare-and-swap, the generation raised"];
-    start [label="The target promotes its copy\nand starts the workload", class="good planned"];
+    handover [label="Released, then taken\nthe source first, the generation raised"];
+    start [label="The target starts\nthe workload", class="good planned"];
     abandon [label="Abandoned\nthe workload starts again where it was", class="refused planned"];
 
     stop -> final -> pull -> newest;

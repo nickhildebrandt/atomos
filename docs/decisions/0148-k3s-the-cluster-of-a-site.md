@@ -30,6 +30,20 @@ fallback's reason, not its success, amended 2026-12-28 by the block
 proposed: the coordinator's ruling of 2026-12-26 on block schemaregistry3
 ([below](#the-configuration): `advertised_on`, a choice)
 
+> **Note 2026-12-30** (moveremoval; the owner's D-20261226-1658 and
+> D-20261226-1644): **a member's power-off.** "A planned shutdown moves by
+> itself: a server shut down normally (also by a short press of its button)
+> first hands its workloads with local data to the other servers and then
+> goes off; a restart moves nothing" (D-20261226-1658) -- by the planned
+> move of [decision 0127](0127-volumes-replicated-by-atomos.md), amended
+> 2026-12-30, which stays inside its own cluster but for the join of two
+> single-server clusters (D-20261230-1850). Nothing else changes for the
+> member's etcd voter: the cluster's members are those
+> `sites.cluster.machines` names, so a power-off changes the membership no
+> more than a restart does, and while the member is off the others hold
+> the quorum where the cluster has three or more. Nothing moves after a
+> member's unplanned loss (D-20261226-1644).
+
 > **Amended 2026-12-25** (workloadcore, roadmap M5.87 part 2): **the
 > workloads' objects are laid beside the policy.** The image of every
 > member ships one more file, `/etc/rancher/k3s/workloads.yaml`, the

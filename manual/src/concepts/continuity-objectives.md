@@ -130,6 +130,6 @@ never that it is none.
 
 - [Continuity objectives](../foundations/availability/continuity-objectives.md),
   the four terms and where they come from
-- [Replication and failover](replication-and-failover.md), what each kind
+- [Copies and the planned move](copies-and-the-planned-move.md), what each kind
   of data achieves
 - [Backups](backups.md), the copy a recovery point rests on
