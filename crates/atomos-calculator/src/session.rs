@@ -32,6 +32,14 @@
 //! first of `windows.unreadable.2` to `windows.unreadable.99` not taken,
 //! and the window says so; where even that fails, the session is never
 //! written, so that nothing the person may still recover is written over.
+//!
+//! Nor is the file written before it is read (the model's
+//! [`worksheet::Known`]): a quit before the first window, which a program
+//! the desktop starts for an action alone may be asked, writes nothing, as
+//! there is no window to keep, and a new window asked before the first
+//! opens the session's windows first (`app.new-window`). A quit after the
+//! last window's closing writes what that closing kept, not a session of
+//! no window, so that a closing's write that failed is tried again.
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -40,7 +48,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_calculator_model::workspace::worksheet::{self, KeptWindow, MOST_TABS};
+use atomos_calculator_model::workspace::worksheet::{self, KeptWindow, Known, MOST_TABS};
 use atomos_journal::Priority;
 use atomos_journal::message::calculator::{
     CALCULATOR_SESSION_NOT_READ, CALCULATOR_SESSION_NOT_SET_ASIDE, CALCULATOR_SESSION_NOT_WRITTEN,
@@ -141,8 +149,9 @@ struct State {
     /// The number of the state in the file, and the lock the writes take
     /// turns at.
     last: Arc<Mutex<u64>>,
-    /// The newest state taken in this run.
-    latest: RefCell<Option<Vec<KeptWindow>>>,
+    /// What the session knows of its windows: nothing before its file is
+    /// read, then the newest state taken in this run.
+    known: RefCell<Known>,
     /// Whether the session is never written: its file could not be read.
     refused: Cell<bool>,
     /// Whether every window is being closed, as the application quits, so
@@ -164,21 +173,42 @@ impl Session {
     /// close.
     #[must_use]
     pub fn detached() -> Self {
-        Self(Rc::new(State::default()))
+        Self(Rc::new(State {
+            known: RefCell::new(Known::Taken(Vec::new())),
+            ..State::default()
+        }))
+    }
+
+    /// Whether the session knows its windows: its file was read, or it is
+    /// kept nowhere.
+    #[must_use]
+    pub fn is_read(&self) -> bool {
+        self.0.known.borrow().windows().is_some()
     }
 
     /// Reads what the last session left: the newest state taken, where
-    /// the session was written in this run, else its file's. A file that
-    /// cannot be read is set aside, and where it cannot be, the session is
-    /// never written.
+    /// the session was read in this run, else its file's, which the
+    /// session knows from then on. A file that cannot be read is set
+    /// aside, and where it cannot be, the session is never written.
     #[must_use]
     pub fn restore(&self) -> Restored {
+        if let Some(windows) = self.0.known.borrow().windows() {
+            return Restored::Windows(windows.to_vec());
+        }
+        let restored = self.read();
+        let windows = match &restored {
+            Restored::Windows(windows) => windows.clone(),
+            Restored::SetAside(_) | Restored::Refused => Vec::new(),
+        };
+        self.0.known.replace(Known::Taken(windows));
+        restored
+    }
+
+    /// Reads the session's file, and sets it aside where it cannot.
+    fn read(&self) -> Restored {
         let Some(file) = &self.0.file else {
             return Restored::Windows(Vec::new());
         };
-        if let Some(latest) = self.0.latest.borrow().clone() {
-            return Restored::Windows(latest);
-        }
         match worksheet::read_windows(file) {
             Ok(windows) => Restored::Windows(windows),
             Err(error) => {
@@ -296,13 +326,22 @@ impl Session {
     }
 
     /// Writes every window, on the main thread, as the application quits:
-    /// each then closes without leaving the session.
+    /// each then closes without leaving the session. Where the last
+    /// window's closing took the session already, and no window opened
+    /// since, the quit writes what that closing took, not a session of no
+    /// window, which would lose it: so a closing's write that failed is
+    /// tried again.
     pub fn quitting(&self) {
-        if let Some((file, generation, windows)) = self.taken(None) {
+        let closed = self
+            .0
+            .quitting
+            .replace(true)
+            .then(|| self.0.known.borrow().windows().map(<[KeptWindow]>::to_vec))
+            .flatten();
+        if let Some((file, generation, windows)) = self.taken(closed) {
             let written = written_in_turn(&file, &windows, generation, &self.0.last);
             self.said(failure(Ok(written)));
         }
-        self.0.quitting.set(true);
     }
 
     /// The session's open windows: a window destroyed without closing is
@@ -318,7 +357,8 @@ impl Session {
     }
 
     /// Takes the state to write, `windows` where they were taken already,
-    /// and numbers it: none where the session is not written.
+    /// and numbers it: none where the session is not written, or its file
+    /// is not read yet ([`Known::take`]).
     fn taken(&self, windows: Option<Vec<KeptWindow>>) -> Option<(PathBuf, u64, Vec<KeptWindow>)> {
         let file = self.0.file.clone().filter(|_| !self.0.refused.get())?;
         if let Some(pending) = self.0.pending.take() {
@@ -326,9 +366,9 @@ impl Session {
         }
         let windows =
             windows.unwrap_or_else(|| self.windows().iter().filter_map(Window::kept).collect());
+        let windows = self.0.known.borrow_mut().take(windows)?;
         let generation = self.0.generation.get() + 1;
         self.0.generation.set(generation);
-        self.0.latest.replace(Some(windows.clone()));
         Some((file, generation, windows))
     }
 
