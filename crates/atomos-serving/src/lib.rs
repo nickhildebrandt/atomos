@@ -32,7 +32,9 @@
 //!   once it drained below; what it reads and writes is its protocol's;
 //! - [`Service`]: the loop itself, which a stop signal ends through the
 //!   loop's one `Signals` source, and which tells the service manager it
-//!   is ready, alive and stopping.
+//!   is ready, alive and stopping;
+//! - [`handed`]: the listening socket systemd hands a service, taken only
+//!   where it is a Unix stream socket that listens.
 //!
 //! Who may ask what stays each service's to judge -- by
 //! [`atomos_peer::Caller`] and its rules, at the connection or at each
@@ -88,6 +90,7 @@ mod backoff;
 mod caps;
 mod census;
 mod conversation;
+mod handed;
 mod service;
 mod serving;
 
@@ -95,5 +98,6 @@ pub use backoff::{Backoff, spread};
 pub use caps::Caps;
 pub use census::{Census, Full, Keyed, Place, Prefix, Source};
 pub use conversation::{Conversation, HighWater, Queued, Turn};
+pub use handed::{Handed, handed};
 pub use service::{Ended, Error, Service};
 pub use serving::{Connection, Served, Serving};

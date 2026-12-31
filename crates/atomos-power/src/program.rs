@@ -205,7 +205,7 @@ enum Taking {
     Taken(#[source] io::Error),
     /// What it was handed is not the socket.
     #[error("systemd's socket {SOCKET} was not handed as the standard input")]
-    Refused(#[source] crate::server::Handed),
+    Refused(#[source] atomos_serving::Handed),
 }
 
 /// Why the service cannot go on.
@@ -1000,7 +1000,7 @@ pub fn serve(
     };
     let handed = socket
         .map_err(Taking::Taken)
-        .and_then(|socket| server::handed(socket).map_err(Taking::Refused));
+        .and_then(|socket| atomos_serving::handed(socket).map_err(Taking::Refused));
     let listener = match handed {
         Ok(listener) => listener,
         Err(error) => {

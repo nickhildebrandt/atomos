@@ -1,0 +1,22 @@
+{
+  "table": {
+    "family": "inet",
+    "name": "atomos"
+  },
+  "sets": [
+    {
+      "name": "steer",
+      "key": [
+        "ipv4_addr"
+      ],
+      "flags": [
+        "dynamic"
+      ],
+      "timeout": null,
+      "size": 8,
+      "writers": [
+        "root"
+      ]
+    }
+  ]
+}
