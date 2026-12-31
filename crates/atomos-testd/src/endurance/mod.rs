@@ -51,6 +51,7 @@ use atomos_test_world::answer::PREFIX;
 use atomos_test_world::endurance::{EVERY, Endured, Resource, Sample, Subject, Summary};
 
 use crate::asked;
+use crate::transcript::Transcript;
 
 /// Every resource's samples, by what it is and whose.
 pub(crate) type Series = BTreeMap<(Resource, Subject), Vec<Sample>>;
@@ -173,14 +174,16 @@ fn begun(
 }
 
 /// What the daemon serves its line by: `sample` and `endured` answered
-/// here, by the one sampling they share, each line said on its output, the
-/// machine's own places sampled; every other command handed to `answer`.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-pub(crate) fn serving(answer: impl FnMut(asked::Command)) -> impl FnMut(asked::Command) {
-    served(Places::machine, |line| println!("{line}"), answer)
+/// here, by the one sampling they share, each line said on the daemon's
+/// line through its `transcript` ([`Transcript::say`]), as every other
+/// answer is -- its standard output is the journal's where the line is a
+/// port of its own, which the harness never reads -- the machine's own
+/// places sampled; every other command handed to `answer`.
+pub(crate) fn serving(
+    transcript: &Transcript,
+    answer: impl FnMut(asked::Command),
+) -> impl FnMut(asked::Command) {
+    served(Places::machine, |line| transcript.say(line), answer)
 }
 
 /// [`serving`]: `places` sampled, each line said by `say`.
