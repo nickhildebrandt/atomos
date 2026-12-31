@@ -1951,14 +1951,15 @@ mod tests {
     /// should have found.
     fn ledger(ids: &[&str]) -> String {
         let mut text = format!(
-            "## The entries\n\n| ID | Found | Symptom | Root cause | Type | Trigger | Impact | \
-             Class | Found by | Should find | Escape class | Would have caught it | Added |\n|{}\n",
-            " --- |".repeat(13)
+            "## The entries\n\n| {} |\n|{}\n",
+            atomos_conformance::escapes::ENTRIES.join(" | "),
+            " --- |".repeat(atomos_conformance::escapes::ENTRIES.len())
         );
         text.extend(ids.iter().map(|id| {
             format!(
                 "| {id} | a | b | c | timing, incorrect | workload | reliability | race | \
-                 chance-red | unit | flaky | d | added: flakes by M0.1 |\n"
+                 chance-red | unit | major: REQ-CI-1 | seen in 0123456789ab; mended by M0.1 | \
+                 flaky | d | added: flakes by M0.1; red: `t` on 0123456789ab |\n"
             )
         }));
         text
