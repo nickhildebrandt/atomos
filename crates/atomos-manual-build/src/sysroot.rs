@@ -643,10 +643,12 @@ fn flattened(made: standalone::Made<Result<Kept, Error>>) -> Result<standalone::
     })
 }
 
-/// The keys and tag objects the base line's recipes are verified by.
+/// The keys and tag objects the base line's recipes are verified by, and
+/// the files of differences to a release's second holder.
 const CARRIED: Carried = Carried {
     keys: atomos_base_line::key,
     tags: atomos_base_line::tag,
+    holders: atomos_base_line::holder,
 };
 
 /// What a recipe's build is handed of its releases, as [`line::part`] asks
