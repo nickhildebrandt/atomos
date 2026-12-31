@@ -12,7 +12,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use atomos_cache::usage::{Reference, Usage};
-use atomos_cache::{Error, Store};
+use atomos_cache::{Answer, Error, Store};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// A key the store accepts: hexadecimal, and long enough to split.
@@ -74,6 +74,10 @@ fn what_was_put_under_a_key_comes_back_under_it() {
 
     store.put(KEY, b"a layer").expect("it is written");
     assert_eq!(store.get(KEY).expect("readable"), Some(b"a layer".to_vec()));
+    assert_eq!(
+        store.answered(KEY).expect("readable"),
+        Answer::Whole(b"a layer".to_vec())
+    );
     assert!(holds(&store, KEY));
 }
 
@@ -201,6 +205,11 @@ fn a_write_that_fails_halfway_leaves_nothing_in_staging() {
 fn a_key_that_was_never_stored_is_a_miss() {
     let workspace = Workspace::new("absent");
     assert_eq!(workspace.store().get(KEY).expect("readable"), None);
+    assert_eq!(
+        workspace.store().answered(KEY).expect("readable"),
+        Answer::Absent,
+        "a miss of no entry"
+    );
     assert!(!holds(&workspace.store(), KEY));
 }
 
@@ -213,6 +222,11 @@ fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
     let file = entries(workspace.path()).pop().expect("the entry");
     fs::write(&file, b"something else entirely").expect("overwrite it");
     assert_eq!(store.get(KEY).expect("readable"), None);
+    assert_eq!(
+        store.answered(KEY).expect("readable"),
+        Answer::Unreadable,
+        "a miss of an entry there that does not read"
+    );
 
     // And one that is ours in every way but the first word: the length it
     // gives is right, so only the magic can say it is not an entry.
@@ -247,6 +261,7 @@ fn an_entry_that_stops_early_is_a_miss() {
     fs::write(&file, &whole[..whole.len() - 5]).expect("cut it short");
 
     assert_eq!(store.get(KEY).expect("readable"), None);
+    assert_eq!(store.answered(KEY).expect("readable"), Answer::Unreadable);
 }
 
 #[test]

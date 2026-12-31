@@ -244,11 +244,12 @@ mod tests {
                 module: "packages",
                 summary: "Install packages: vim".to_owned(),
                 key: "5f1d".to_owned(),
-                outcome: Outcome::Ran(Miss::Absent),
+                outcome: Outcome::Ran(Miss::FirstBuild),
                 cost: Some(atomos_engine::accounting::Cost {
                     processor_microseconds: None,
                     memory_peak_bytes: Some(4096),
                 }),
+                recipes: Vec::new(),
             }],
             durations: vec![manifest::Timing {
                 step: "Install packages: vim".to_owned(),

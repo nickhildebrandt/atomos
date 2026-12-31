@@ -15,6 +15,12 @@
 //!   a package it depends on, asked of `readelf`.
 //! - **Reproducibility**: a second build, in a store of its own, makes the
 //!   same modules, byte for byte.
+//! - **The results kept**: a build signed with another key, in the first
+//!   store, runs the step again and is served every recipe it asks for, as
+//!   its record says (REQ-ENGINE-13).
+//!
+//! The three builds stand on one state of the archive, the first build's,
+//! taken by the lock list it leaves.
 //!
 //! Behind the `network` feature: it fetches a base image, Debian's packages
 //! and OpenZFS's release. Each build takes minutes the first time. Like the
@@ -30,6 +36,7 @@ use atomos_archive_decoder::{Bounds, PRESET_MEMORY, decode};
 use atomos_archive_methods::Xz;
 use atomos_debian::status;
 use atomos_engine::build::{self, Assembled};
+use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::secure_boot::Signer;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::{Content, Rootfs};
@@ -81,8 +88,10 @@ fn db_key() -> (String, String) {
 }
 
 /// `POOLED`, built with `signer` in a store and a sandbox under `at`, the
-/// downloads shared under `downloads`.
-fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
+/// downloads shared under `downloads`, of the lock list `lock`: the
+/// archive's state it names, or the archive as it is now where it names
+/// none, the list the build leaves in [`Assembled::lock`].
+fn built(at: &Path, downloads: &Path, signer: &Signer, lock: Lock) -> Assembled {
     let config = atomos_config::recommended::alone("pooled.atomos.yaml", "pooled", POOLED)
         .expect("it parses");
     let registry = atomos_modules::registry().expect("the standard library");
@@ -100,11 +109,16 @@ fn built(at: &Path, downloads: &Path, signer: &Signer) -> Assembled {
         SENTINEL,
     )
     .expect("a sandbox");
-    build::assemble(
+    let locking = Locking {
+        lock,
+        image: "pooled".to_owned(),
+        mode: Mode::Kept,
+    };
+    build::assemble_locked(
         (&config, &registry, &Sources::new(".")),
         (&sandbox, signer),
         &cache,
-        &atomos_engine::material::Given::new(),
+        (&atomos_engine::material::Given::new(), Some(locking)),
         &atomos_engine::progress::Silent,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -218,9 +232,34 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     let first = root.path().join("first");
     std::fs::create_dir_all(&first).expect("a place");
     let started = std::time::Instant::now();
-    let assembled = built(&first, &downloads, &signer);
-    let cold = started.elapsed();
-    println!("cold, a store of its own: {cold:.1?}");
+    let assembled = built(
+        &first,
+        &downloads,
+        &signer,
+        Lock::of(Vec::new(), Vec::new()),
+    );
+    println!("cold, a store of its own: {:.1?}", started.elapsed());
+    // The archive's state the first build stood on, which the two after it
+    // stand on too: a recipe's key holds its environment's packages, and the
+    // archive moves on in the minutes between two builds (a run of
+    // 2026-12-30 stood on two states, its record said).
+    let lock = assembled
+        .lock
+        .clone()
+        .expect("the lock list the build leaves");
+    // The record names the environment each half was built in, beside the
+    // results: laid, the store holding none -- a result the store keeps as
+    // it keeps theirs (REQ-ENGINE-13).
+    let environments: Vec<atomos_engine::facility::Found> = (assembled.steps().iter())
+        .flat_map(|step| &step.recipes)
+        .filter(|asked| asked.what.starts_with("the Debian environment"))
+        .map(|asked| asked.found)
+        .collect();
+    assert_eq!(
+        environments,
+        [atomos_engine::facility::Found::Built(atomos_engine::store::Unserved::Absent); 2],
+        "the userland's and the modules' environments"
+    );
     let (kernel, modules) = modules(&assembled);
     assert_eq!(
         modules
@@ -238,7 +277,7 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     let second = root.path().join("second");
     std::fs::create_dir_all(&second).expect("a place");
     let started = std::time::Instant::now();
-    let again = built(&second, &downloads, &signer);
+    let again = built(&second, &downloads, &signer, lock.clone());
     println!("cold again, another store: {:.1?}", started.elapsed());
     let (_, modules_again) = self::modules(&again);
     for ((name, once), (_, twice)) in modules.iter().zip(&modules_again) {
@@ -255,19 +294,16 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
     );
 
     // Another db key, in the first store: the step runs again, since what it
-    // installs is signed by another key, and compiles nothing -- the result
-    // is kept per kernel, whoever signs it. Without the compile, which is
-    // most of a cold build, it takes less than half as long.
+    // installs is signed by another key, and compiles nothing -- each result
+    // is kept per kernel, whoever signs it, and served from the store: what
+    // the build's record says of every recipe the step asked for, never a
+    // time on a shared machine's clock (measuring-order item 2).
     let (key, other) = db_key();
     let another = Signer::new(&key, &other).expect("a key and its certificate");
     let started = std::time::Instant::now();
-    let resigned = built(&first, &downloads, &another);
-    let kept = started.elapsed();
-    println!("the result kept, signed anew: {kept:.1?}");
-    assert!(
-        kept < cold / 2,
-        "the kept result was built again: {kept:.1?}"
-    );
+    let resigned = built(&first, &downloads, &another, lock);
+    println!("the result kept, signed anew: {:.1?}", started.elapsed());
+    every_recipe_served(&assembled, &resigned);
     for ((name, once), (_, again)) in modules.iter().zip(&self::modules(&resigned).1) {
         let ((body, pkcs7), (body_again, pkcs7_again)) = (split(once), split(again));
         assert!(
@@ -286,6 +322,40 @@ fn openzfs_is_built_for_the_image_s_kernel_signed_and_installed_the_same_twice()
         recorded(&resigned),
         sha256,
         "the same SHA-256 for other bytes"
+    );
+}
+
+/// Every recipe the steps of `again` that ran asked for served from the
+/// store, as its record says it ([`Assembled::steps`]) -- and some asked
+/// for, by a step that ran: each one built named with why the store did not
+/// serve it, beside the archive's state `before` and `again` stood on, which
+/// a recipe's key holds by its environment's packages.
+fn every_recipe_served(before: &Assembled, again: &Assembled) {
+    let steps = again.steps();
+    let asked: Vec<&atomos_engine::facility::Asked> =
+        steps.iter().flat_map(|step| &step.recipes).collect();
+    assert!(
+        !asked.is_empty(),
+        "no step that ran asked for a recipe: {:?}",
+        steps
+            .iter()
+            .map(|step| (&step.summary, &step.outcome))
+            .collect::<Vec<_>>()
+    );
+    let built: Vec<String> = asked
+        .iter()
+        .filter(|asked| asked.found != atomos_engine::facility::Found::Served)
+        .map(|asked| format!("{}: {}", asked.what, asked.found))
+        .collect();
+    let state = |assembled: &Assembled| {
+        atomos_engine::manifest::Archive::of(&assembled.upstream).and_then(|archive| archive.state)
+    };
+    assert!(
+        built.is_empty(),
+        "a kept result was built again: {}; the archive's state {:?}, then {:?}",
+        built.join("; "),
+        state(before),
+        state(again)
     );
 }
 

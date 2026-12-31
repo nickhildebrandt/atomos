@@ -161,6 +161,11 @@ mod clocked;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
+// A machine built in a store of its own, again, with the file it copies
+// changed and `--fresh`: why each step ran, as the build says it and as its
+// record keeps it (Q-312, REQ-ENGINE-12).
+#[path = "qemu/reasoned.rs"]
+mod reasoned;
 // Every example built once from a checkout, a test each (M15.116); and built
 // again from its cache, where it was built and from a fresh checkout: no step
 // runs (M15.90).

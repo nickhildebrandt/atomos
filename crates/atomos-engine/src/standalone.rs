@@ -179,7 +179,7 @@ impl Facility for Alone<'_> {
             status.write(&path, bytes, 0o644).ok().map(|()| status)
         });
         *self.held.lock().unwrap_or_else(PoisonError::into_inner) = status;
-        Ok((laid.root, laid.made))
+        Ok((laid.root, laid.found.made()))
     }
 
     fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
@@ -202,8 +202,8 @@ impl Facility for Alone<'_> {
             crate::facility::keep(self.cache, recipe.1, &result);
             return Ok((result, atomos_modulekit::facility::Made::Built));
         }
-        let (result, made, ()) = crate::facility::recipe(self.cache, recipe, build, |_| Ok(()))?;
-        Ok((result, made))
+        let (result, found, ()) = crate::facility::recipe(self.cache, recipe, build, |_| Ok(()))?;
+        Ok((result, found.made()))
     }
 
     fn sign_module(&self, _: &[u8]) -> Result<Vec<u8>, Refusal> {

@@ -147,7 +147,7 @@ fn said(display: &str, prebuilt: &Prebuilt) -> Summary {
         let mut table = summary.table(["Recipe", "Where it came from", "Key"]);
         for asked in &prebuilt.asked {
             let key = atomos_hexadecimal::encode(asked.digest);
-            let made = match asked.made {
+            let made = match asked.found.made() {
                 Made::Kept => "in the cache",
                 Made::Built => "built, and kept in the cache",
             };
@@ -169,9 +169,9 @@ fn said(display: &str, prebuilt: &Prebuilt) -> Summary {
 #[cfg(test)]
 mod tests {
     use atomos_engine::build::Prebuilt;
-    use atomos_engine::facility::Asked;
+    use atomos_engine::facility::{Asked, Found};
+    use atomos_engine::store::Unserved;
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::Made;
     use atomos_modulekit::module::{Error as ModuleError, Legacy, Module, ModuleId};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::Refusal;
@@ -396,16 +396,19 @@ mod tests {
 
     #[test]
     fn a_recipe_is_said_in_the_cache_or_built_with_its_key_and_a_kept_step_by_its_summary() {
-        let asked = |what: &str, made| Asked {
+        let asked = |what: &str, found| Asked {
             what: what.to_owned(),
             digest: [0xab; 32],
-            made,
+            found,
         };
         let prebuilt = Prebuilt {
             steps: 7,
             asked: vec![
-                asked("OpenZFS 2.4.5 for 6.12.57+deb13-amd64", Made::Built),
-                asked("the XDP ingress program", Made::Kept),
+                asked(
+                    "OpenZFS 2.4.5 for 6.12.57+deb13-amd64",
+                    Found::Built(Unserved::Absent),
+                ),
+                asked("the XDP ingress program", Found::Served),
             ],
             kept: vec![(ModuleId::new("zfs"), "Build OpenZFS".to_owned())],
         };
