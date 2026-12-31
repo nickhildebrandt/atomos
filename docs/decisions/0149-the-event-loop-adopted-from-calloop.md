@@ -21,7 +21,10 @@ deadlines, and now read on one clock;
 [measurement 0524](../measurements/0524-the-one-store-of-deadlines.md));
 block reactorbar, 2026-12-31 (a wait's end handed as a moment, and an
 entry's deadline moved in one step;
-[measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md))
+[measurement 0568](../measurements/0568-the-reactor-s-cost-a-request-against-bare-epoll.md);
+block servingusers5, 2026-12-31 (a hang-up told apart, and a wait that
+took in all it takes said so;
+[measurement 0572](../measurements/0572-a-wake-of-the-bus-on-poll-and-on-the-event-loop.md))
 
 ## Context
 
@@ -583,3 +586,31 @@ a claim of its own before 1.0, roadmap M4.328.)
   and an insertion made two: its key is renewed, and it is ordered after
   every entry inserted before, as the two would have ordered it. The
   reactor moves a connection's deadline so at each phase it begins.
+
+## Amendment of 2026-12-31 (block servingusers5; roadmap M22.108): a hang-up told apart, and a full wait said
+
+The bus's broker moved onto the loop (decision 0228's amendment "One wait
+on the event loop"). Its order -- a connection's end handled before what
+others sent after it -- needs two things the loop did not say:
+
+- **`Readiness::hung_up`**, a public field: the wait found `EPOLLHUP` or
+  `EPOLLERR` on the descriptor -- its peer closed, both ways shut, or an
+  error pending. Such a descriptor is told readable and writable as
+  before; the field tells its end apart from bytes to read, without a
+  second look at the socket. A held source's part the wait also readied
+  is told once, the field joined with the rest. Every literal
+  `Readiness { .. }` names it.
+- **`EventLoop::filled`**: whether the last dispatch's wait took in as
+  many ready descriptors as one wait takes (32). More may have been
+  ready; a level-triggered descriptor left over is told again at the
+  next wait, and the kernel tells those left over before those it told.
+  A holder that handles what one moment made ready as one -- the bus,
+  whose hang-ups go first -- dispatches again without a wait while it
+  holds, until a look tells it nothing new (`tests/dispatch.rs`
+  `a_wait_that_took_in_all_it_takes_says_so_and_the_next_tells_the_rest`;
+  the bus's `a_hang_up_beyond_what_one_wait_takes_in_is_closed_in_its_round`).
+
+The size of a wait is unchanged: a compositor has a handful of sources,
+and the look again costs only a holder that has more than 32 ready at
+once.
+
