@@ -15,7 +15,6 @@ use atomos_aosh_common::{ScopeGuard, exit_without_destructors};
 use atomos_aosh_sys::reader::{
     set_terminal_attributes, set_terminal_foreground, terminal_attributes,
 };
-use atomos_aosh_util::perror;
 use libc::{_POSIX_VDISABLE, STDIN_FILENO, VMIN, VQUIT, VSUSP, VTIME};
 use nix::{
     errno::Errno,
@@ -42,7 +41,7 @@ use crate::{
     signal::{signal_reset_handlers, signal_set_handlers, signal_set_handlers_once},
     termsize::signal_safe_termsize_invalidate_tty,
     threads::assert_is_main_thread,
-    wutil::perror_nix,
+    wutil::{perror_io, perror_nix},
 };
 
 /// Turns output post-processing and newline translation back on in `modes`.
@@ -285,7 +284,7 @@ pub(super) fn acquire_tty_or_exit(shell_pgid: NullablePid) {
                 warning,
                 L!("No TTY for interactive shell (tcgetpgrp failed)")
             );
-            perror("setpgid");
+            perror_io("setpgid", &std::io::Error::last_os_error());
             exit_without_destructors(1);
         }
         if owner == Ok(shell_pgid) {

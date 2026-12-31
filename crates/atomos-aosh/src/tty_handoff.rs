@@ -14,7 +14,6 @@ use std::sync::{
 
 use atomos_aosh_common::write_loop;
 use atomos_aosh_feature_flags::{FeatureFlag, feature_test};
-use atomos_aosh_util::perror;
 use nix::errno::Errno;
 use nix::sys::termios::tcgetattr;
 use nix::sys::wait::{WaitPidFlag, waitpid};
@@ -35,7 +34,7 @@ use crate::terminal::TerminalCommand::{
     KittyKeyboardProgressiveEnhancementsEnable, ModifyOtherKeysDisable, ModifyOtherKeysEnable,
 };
 use crate::threads::assert_is_main_thread;
-use crate::wutil::{perror_nix, wcstoi};
+use crate::wutil::{perror_io, perror_nix, wcstoi};
 
 /// Whether kitty keyboard protocol support is present in the TTY.
 static KITTY_KEYBOARD_SUPPORTED: OnceLock<bool> = OnceLock::new();
@@ -627,7 +626,7 @@ impl TtyHandoff {
                     group.command(),
                     pgid
                 );
-                perror("tcsetpgrp");
+                perror_io("tcsetpgrp", &std::io::Error::last_os_error());
                 return false;
             }
 
