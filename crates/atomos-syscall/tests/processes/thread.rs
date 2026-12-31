@@ -223,6 +223,10 @@ fn capabilities_are_taken_out_and_never_put_back() -> Result<(), Failed> {
     ran("capabilities_taken", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the call's own tests, each in a child of its own: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn capabilities_taken() -> Result<(), String> {
     let taken = CapabilitySet::SYS_ADMIN | CapabilitySet::BPF;
     in_namespaces()?;
@@ -293,6 +297,10 @@ fn a_capability_not_permitted_is_refused_effective_and_nothing_changes() -> Resu
     ran("effective_not_permitted", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the call's own tests, each in a child of its own: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn effective_not_permitted() -> Result<(), String> {
     in_namespaces()?;
     let held = capabilities_held()?;
@@ -324,6 +332,10 @@ fn an_effective_set_already_as_asked_is_left_without_a_capset() -> Result<(), Fa
     ran("effective_unchanged", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the call's own tests, each in a child of its own: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn effective_unchanged() -> Result<(), String> {
     in_namespaces()?;
     let every = capabilities_held()?;
@@ -418,6 +430,10 @@ fn capabilities_given_up_without_setpcap_leave_the_bounding_set() -> Result<(), 
     ran("given_up_without_setpcap", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the call's own tests, each in a child of its own: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn given_up_without_setpcap() -> Result<(), String> {
     in_namespaces()?;
     let held = capabilities_held()?;
@@ -453,6 +469,10 @@ fn capabilities_given_up_by_a_thread_that_holds_none_make_no_capset() -> Result<
     ran("given_up_holding_none", Start::bare())?.passed()
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the call's own tests, each in a child of its own: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn given_up_holding_none() -> Result<(), String> {
     let none = CapabilitySet::empty();
     set_capabilities(CapabilitySets {
