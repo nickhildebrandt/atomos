@@ -44,7 +44,10 @@ ledger's decision as amended that day, roadmap M9.109) · **Research:** the coor
 record) · **Amended by:**
 [0449](0449-the-update-path-machines-fetch-and-the-device-judges.md)
 (2026-12-30: item 7: the stream carries a second, unlogged record kind,
-the assignment, never a register entry)
+the assignment, never a register entry);
+[0456](0456-who-may-do-what-on-a-device-as-one-model.md) (2026-12-31: item
+1's grants carry the catalogue's rights on their scopes, an `administer`
+grant naming an infrastructure machine refused)
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
@@ -115,6 +118,25 @@ the assignment, never a register entry)
 >   administrator's command line as witness, no second person), and item
 >   15 and item 1's last sentences on a project without a plane as they
 >   stand.
+
+> **Amended 2026-12-31** by [decision
+> 0456](0456-who-may-do-what-on-a-device-as-one-model.md) (D-20261229-2236,
+> D-20261229-2358-5, D-20261230-0023). **Item 1's grants** carry the
+> catalogue's rights as 0456's section 1 has them -- `administer` among
+> them, built by 01-administerright -- each on the project or on named
+> sites, images or machines (`administer` only on what is named), and each
+> with its `until`; a grant names a person's key, and a group of Identity
+> is the act's label, never a holder of a right. **The register refuses a
+> grant of `administer`** whose `machines` scope names a machine admitted
+> with the role `infrastructure`, or a plane instance, as `validate` does
+> (D-20261230-1104-5); a `sites` or `images` scope stands, and the
+> infrastructure machines in it are left out of the root it gives, judged
+> by the role at each reader. What 0456 settles beside this is written
+> elsewhere, never twice: item 3's lost report and erasure by 47-lostdevice
+> (D-20261229-2306-8); how a machine judges an administrator, with no grant
+> and no list read there, in item 15's dated line of D-20261230-0023 by
+> 02-registeranswer (or by 03-adminlistsgone or 44-sshadmincert, whichever
+> lands first).
 
 ## Context
 
