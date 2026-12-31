@@ -161,6 +161,10 @@ pub enum Unverified {
         /// The DNS names its certificate holds.
         names: Names,
     },
+    /// The signer's certificate's DNS names are not read: one holds a NUL
+    /// or a byte past 0x7F, which no `dNSName` does (RFC 5280, 4.2.1.6).
+    #[error("the signer's certificate's DNS names cannot be read")]
+    NameUnreadable(#[source] Refused),
     /// The signer's key is not ECDSA's on P-384.
     #[error("the signer's key is no ECDSA key on P-384, which every content signature is made by")]
     Key,
@@ -242,7 +246,7 @@ pub fn verify(
             }
         }
     }
-    let names = leaf.dns_names();
+    let names = leaf.dns_names().map_err(Unverified::NameUnreadable)?;
     if !names.iter().any(|name| name.eq_ignore_ascii_case(signer)) {
         return Err(Unverified::Signer {
             signer: signer.to_owned(),
@@ -758,26 +762,25 @@ mod tests {
 
     /// A certificate of `subject` for `key`, issued by `issuer` under
     /// `issuer_key` from [`FROM`] until [`UNTIL`] -- an authority's of path
-    /// length 0, or a signer's under [`ONECRL`] -- that holds an extended
-    /// key usage of code signing `copies` times, made by OpenSSL's builder,
-    /// as the `openssl` command's configuration holds one extension of a
-    /// kind at most.
+    /// length 0 where `signer` is `None`, or a signer's under the DNS name
+    /// `signer`, its bytes as written -- that holds an extended key usage
+    /// of code signing `copies` times, made by OpenSSL's builder, as the
+    /// `openssl` command's configuration holds one extension of a kind at
+    /// most.
     fn built(
         subject: &str,
         key: &PrivateKey,
         issuer: &Certificate,
         issuer_key: &PrivateKey,
-        authority: bool,
+        signer: Option<&[u8]>,
         copies: usize,
     ) -> Certificate {
-        use atomos_openssl::asn1::{Asn1Integer, Asn1Time};
+        use atomos_openssl::asn1::{Asn1Integer, Asn1Object, Asn1OctetString, Asn1Time};
         use atomos_openssl::bn::BigNum;
         use atomos_openssl::hash::MessageDigest;
         use atomos_openssl::nid::Nid;
-        use atomos_openssl::x509::extension::{
-            BasicConstraints, ExtendedKeyUsage, KeyUsage, SubjectAlternativeName,
-        };
-        use atomos_openssl::x509::{X509, X509NameBuilder};
+        use atomos_openssl::x509::extension::{BasicConstraints, ExtendedKeyUsage, KeyUsage};
+        use atomos_openssl::x509::{X509, X509Extension, X509NameBuilder};
 
         let mut name = X509NameBuilder::new().expect("a name");
         name.append_entry_by_nid(Nid::COMMONNAME, subject)
@@ -785,7 +788,7 @@ mod tests {
         let name = name.build().expect("the name");
         let mut builder = X509::builder().expect("a builder");
         builder.set_version(2).expect("version 3");
-        let serial = BigNum::from_u32(if authority { 2 } else { 3 }).expect("a number");
+        let serial = BigNum::from_u32(if signer.is_none() { 2 } else { 3 }).expect("a number");
         builder
             .set_serial_number(&Asn1Integer::from_bn(&serial).expect("a serial"))
             .expect("the serial");
@@ -806,19 +809,22 @@ mod tests {
         constraints.critical();
         let mut usage = KeyUsage::new();
         usage.critical();
-        if authority {
-            constraints.ca().pathlen(0);
-            usage.key_cert_sign();
-        } else {
+        if let Some(signer) = signer {
             usage.digital_signature();
+            let names = crate::der::sequence(&[&crate::der::tagged(0x82, signer)]);
             builder
                 .append_extension(
-                    SubjectAlternativeName::new()
-                        .dns(ONECRL)
-                        .build()
-                        .expect("the name"),
+                    X509Extension::new_from_der(
+                        &Asn1Object::from_str("2.5.29.17").expect("an identifier"),
+                        false,
+                        &Asn1OctetString::new_from_bytes(&names).expect("a value"),
+                    )
+                    .expect("the name"),
                 )
                 .expect("added");
+        } else {
+            constraints.ca().pathlen(0);
+            usage.key_cert_sign();
         }
         builder
             .append_extension(constraints.build().expect("the constraints"))
@@ -846,10 +852,15 @@ mod tests {
 
     /// A chain of the test's own under a root of its own, made by
     /// [`built`]: an intermediate that holds an extended key usage of code
-    /// signing `middle` times, and below it the signer of the key `signer`,
-    /// whose certificate holds it `leaf` times: the chain in PEM, and the
-    /// root.
-    fn built_chain(middle: usize, leaf: usize, signer: &PrivateKey) -> (Vec<u8>, Root) {
+    /// signing `middle` times, and below it the signer of the key `signer`
+    /// under the DNS name `name`, whose certificate holds it `leaf` times:
+    /// the chain in PEM, and the root.
+    fn built_chain(
+        middle: usize,
+        leaf: usize,
+        signer: &PrivateKey,
+        name: &[u8],
+    ) -> (Vec<u8>, Root) {
         let root_key =
             PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
         let root = issue(
@@ -865,10 +876,17 @@ mod tests {
             &middle_key,
             &root,
             &root_key,
-            true,
+            None,
             middle,
         );
-        let signing = built("a signer", signer, &intermediate, &middle_key, false, leaf);
+        let signing = built(
+            "a signer",
+            signer,
+            &intermediate,
+            &middle_key,
+            Some(name),
+            leaf,
+        );
         (
             [
                 signing.pem().expect("PEM"),
@@ -956,7 +974,7 @@ mod tests {
         // before: OpenSSL takes a certificate that holds an extension twice
         // as part of no path. The chain of once each verifies.
         for (middle, leaf, taken) in [(1, 1, true), (1, 2, false), (2, 1, false)] {
-            let (chain, root) = built_chain(middle, leaf, &signer);
+            let (chain, root) = built_chain(middle, leaf, &signer, ONECRL.as_bytes());
             let verified = verify(message, &signature, &chain, ONECRL, &root, at);
             if taken {
                 assert!(verified.is_ok(), "{verified:?}");
@@ -1101,5 +1119,41 @@ mod tests {
             .expect("the signer's");
         let judged = signer.verifies(Algorithm::Ecdsa(Sha2::Sha384), message, &[1; 64]);
         assert!(matches!(judged, Err(Unverifiable::Curve)), "{judged:?}");
+    }
+
+    /// Verifies: REQ-CRYPTO-291, REQ-SIGN-222. Technique: fault injection
+    /// of a signer's DNS name holding a NUL, and one holding a byte past
+    /// 0x7F, in a chain that holds otherwise. Oracle: specification (RFC
+    /// 5280, 4.2.1.6: a `dNSName` is an `IA5String`) -- the signature is
+    /// refused as its signer's names cannot be read, though the name is
+    /// the signer's up to the NUL.
+    #[test]
+    fn a_signer_whose_dns_name_no_ia5_string_holds_is_refused_by_it() {
+        let signer =
+            PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384)).expect("a key");
+        let message = b"a changeset";
+        let signature = signed(&signer, message);
+        for name in [
+            [ONECRL.as_bytes(), b"\0.example.test"].concat(),
+            [ONECRL.as_bytes(), b"\xc3"].concat(),
+        ] {
+            let (chain, root) = built_chain(1, 1, &signer, &name);
+            let refused = verify(message, &signature, &chain, ONECRL, &root, FROM + 86_400)
+                .expect_err("refused");
+            assert!(
+                matches!(refused, Unverified::NameUnreadable(_)),
+                "{refused:?}"
+            );
+            let said = atomos_error::said(&refused);
+            assert!(
+                said.starts_with("the signer's certificate's DNS names cannot be read: ")
+                    && said.contains(
+                        "a DNS name holding a NUL or a byte past 0x7F, which no IA5String holds"
+                    ),
+                "{said}"
+            );
+        }
+        let (chain, root) = built_chain(1, 1, &signer, ONECRL.as_bytes());
+        assert!(verify(message, &signature, &chain, ONECRL, &root, FROM + 86_400).is_ok());
     }
 }
