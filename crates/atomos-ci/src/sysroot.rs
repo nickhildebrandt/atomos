@@ -24,7 +24,8 @@
 //! ([`laid`]).
 //!
 //! A run holds both to their deadlines, says them the same way, and keeps
-//! what they took apart from its jobs' ([`held`]).
+//! what they took apart from its jobs' ([`held`]); `cargo xtask binding`
+//! holds them so too before it writes a binding of the sysroot's.
 
 use std::path::Path;
 use std::time::{Duration, Instant};

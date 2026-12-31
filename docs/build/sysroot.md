@@ -88,7 +88,11 @@ themselves:
   what they spent of the processor and the clock as a line of its own in
   its events (`"event":"sysroot"`) and a note of its times, never a
   job's and never counted against stage 1's bound. A sysroot that cannot
-  be laid, or a program past its deadline, starts no job.
+  be laid, or a program past its deadline, starts no job. A sysroot the
+  job still finds not its pins fails it, naming the run's laying at fault.
+- **`cargo xtask binding`** holds it the same way, within the same
+  deadlines, before it writes a binding of the sysroot's, and writes
+  nothing over one it could not lay.
 - **`cargo xtask release build`**: a rebuild lays its checkout's own
   sysroot first, in the same surroundings, before it compiles. It never
   inherits the caller's `ATOMOS_SYSROOT`, so the commit's own pins decide.

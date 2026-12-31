@@ -24,8 +24,11 @@
 //! ([`crate::sysroot`]), where the job will generate a binding of its
 //! ([`reads_the_sysroot`]): the job asks the sysroot and never lays it, so
 //! that a laying's build is no job's time and never makes its stage slow
-//! enough to be run again (decision 0358); the task lays it where it is
-//! not its pins, as `cargo xtask setup` does. Until a library is a
+//! enough to be run again (decision 0358), and a sysroot it finds not its
+//! pins fails it, the run's laying named at fault. The task holds the
+//! sysroot as the run does ([`crate::sysroot::held`]) before it asks it,
+//! laid where it is not its pins, and writes nothing over one it could not
+//! lay: the module keeps no laying of its own. Until a library is a
 //! component of the sysroot, its headers are a Debian package's of the
 //! build host, its version asked of dpkg, and the file links the library
 //! by its link attributes (decision 0039 as amended by decision 0300: the
@@ -61,6 +64,22 @@ use crate::process::{Program, Said};
 use crate::repository;
 use crate::run::Outcome;
 use crate::sysroot::{CHECKED_WITHIN, LAYING_DEADLINE, NOT_ITS_PINS};
+
+/// What the job says of a sysroot it finds not its pins: whose laying that
+/// is, as the job lays none.
+const LAID_BY_THE_RUN: &str = "the run checks and lays it before its first job wherever a \
+                               binding of it is generated again, and the job never lays it, so \
+                               the run's laying is at fault";
+
+/// What the task says of a sysroot it finds not its pins once it held it
+/// to them ([`task`]).
+const LAID_BY_THE_TASK: &str = "the task checked it, and laid it where it was not its pins, \
+                                before it asked, so its laying is at fault";
+
+/// What the task says where it could not lay the sysroot, and so writes
+/// nothing over it.
+const UNLAID: &str = "the sysroot is not laid, so no binding is written: its check or its laying \
+                      said why, above";
 
 /// A library's binding, and what is its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -348,7 +367,7 @@ pub type Installed<'a> = dyn Fn(&Binding) -> Result<Headers, Uninstalled> + 'a;
 /// none for the repository's own.
 #[must_use]
 pub fn run(root: &Path, scratch: &Path, log: File, named: Option<&str>) -> Outcome {
-    let sysroot = asked_by_the_job(crate::sysroot::answering(root));
+    let sysroot = asked_laid(crate::sysroot::answering(root), LAID_BY_THE_RUN);
     let (lines, outcome) = on_the_machine(&sysroot, |installed, generate| {
         every(root, BINDINGS, named, scratch, installed, generate)
     });
@@ -384,26 +403,19 @@ fn reads_a_sysroot_of(root: &Path, bindings: &[Binding], named: Option<&str>) ->
         })
 }
 
-/// What the sysroot is asked for a component's headers: the job's question
-/// alone ([`asked_by_the_job`]), or the task's, which lays the sysroot
-/// first where it is not its pins ([`asked_by_the_task`]).
+/// What the sysroot is asked for a component's headers ([`asked_laid`]).
 type Component<'a> = dyn Fn(&str) -> Result<Headers, Uninstalled> + 'a;
 
-/// The sysroot as the job asks it, `answering` its
-/// `atomos-sysroot-check components`: that alone, never a laying -- its
-/// run laid the sysroot before its first job ([`reads_the_sysroot`]).
-fn asked_by_the_job(answering: Program) -> impl Fn(&str) -> Result<Headers, Uninstalled> {
-    move |component| answered(&answering, component)
-}
-
-/// The sysroot as the task asks it, outside any run, `answering` as the
-/// job's and `laying` its `cargo xtask sysroot lay`: laid first where it is
-/// not its pins.
-fn asked_by_the_task(
+/// The sysroot as the job and the task ask it once it was held to its pins
+/// -- by the job's run before its first job ([`reads_the_sysroot`]), by the
+/// task before it asks ([`task`]) --, `answering` its
+/// `atomos-sysroot-check components`: that alone, never a laying, a
+/// sysroot not its pins said with `laid`, whose laying is at fault.
+fn asked_laid(
     answering: Program,
-    laying: Program,
+    laid: &'static str,
 ) -> impl Fn(&str) -> Result<Headers, Uninstalled> {
-    move |component| laid_by(&answering, &laying, component)
+    move |component| answered(&answering, component, laid)
 }
 
 /// What `then` makes of the machine's own sources and generator -- dpkg,
@@ -512,42 +524,23 @@ fn version(ended_well: bool, output: &[u8], errors: &[u8]) -> Result<String, Uni
 
 /// The headers of the sysroot's `component` as `answering` --
 /// `atomos-sysroot-check components`, which holds the sysroot to every pin
-/// first -- answers them, the sysroot laid: all the job asks, whose run
-/// laid the sysroot before its first job ([`reads_the_sysroot`]), so that
-/// the job lays nothing and a sysroot not its pins is its failure; and what
-/// the task asks again once it laid the sysroot ([`laid_by`]).
+/// first -- answers them, asked once and laying nothing: the sysroot was
+/// held to its pins before, and `laid` says by whom, which an answer ending
+/// with [`NOT_ITS_PINS`] names as at fault.
 ///
 /// # Errors
 ///
 /// [`Uninstalled`], with what the program said, where it could not be run
-/// or ended otherwise than well, or the answer names no such component.
-fn answered(answering: &Program, component: &str) -> Result<Headers, Uninstalled> {
-    headers(&asked(answering, CHECKED_WITHIN)?, component)
-}
-
-/// The headers of the sysroot's `component` as [`answered`] asks them;
-/// where `answering` ends with [`NOT_ITS_PINS`], once `laying` laid the
-/// sysroot, as before anything compiles against it ([`crate::sysroot`]):
-/// the task's question, which a person asks outside any run. Any other
-/// failure, cargo's build of the program among them, is no sysroot to lay.
-///
-/// # Errors
-///
-/// [`Uninstalled`], with what the program that failed said, where one
-/// could not be run or ended otherwise than well, or the answer names no
-/// such component.
-fn laid_by(answering: &Program, laying: &Program, component: &str) -> Result<Headers, Uninstalled> {
+/// or ended otherwise than well -- the sysroot not its pins said with
+/// `laid` --, or the answer names no such component.
+fn answered(answering: &Program, component: &str, laid: &str) -> Result<Headers, Uninstalled> {
     let said = asked(answering, CHECKED_WITHIN)?;
-    if said.exit != NOT_ITS_PINS {
-        return headers(&said, component);
-    }
-    let laid = asked(laying, LAYING_DEADLINE)?;
-    if !laid.exit.success() {
+    if said.exit == NOT_ITS_PINS {
         return Err(Uninstalled {
-            said: format!("the laying of the sysroot: {}", refusal(&laid)),
+            said: format!("the sysroot is not its pins ({}): {laid}", refusal(&said)),
         });
     }
-    answered(answering, component)
+    headers(&said, component)
 }
 
 /// The headers of `component` in what `atomos-sysroot-check components`
@@ -1079,7 +1072,9 @@ fn said(output: &Output, lines: &[Result<String, Unwritten>]) -> ExitCode {
 }
 
 /// `cargo xtask binding [<crate>...]`: the bindings of the crates named,
-/// or every binding, written again in the repository the command runs in.
+/// or every binding, written again in the repository the command runs in
+/// -- the sysroot, where one of them is a component's, held to its pins
+/// first as a run holds it ([`crate::sysroot::held`]).
 pub fn task(arguments: &[String], output: &Output) -> ExitCode {
     let bindings = match chosen(arguments) {
         Ok(bindings) => bindings,
@@ -1096,13 +1091,44 @@ pub fn task(arguments: &[String], output: &Output) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let sysroot = asked_by_the_task(
-        crate::sysroot::answering(&root),
-        crate::sysroot::laying(&root),
-    );
+    let of_the_sysroot = bindings
+        .iter()
+        .any(|binding| matches!(binding.source, Source::Sysroot { .. }));
+    if of_the_sysroot && !held_for_the_task(&root, output) {
+        return ExitCode::FAILURE;
+    }
+    let sysroot = asked_laid(crate::sysroot::answering(&root), LAID_BY_THE_TASK);
     on_the_machine(&sysroot, |installed, generate| {
         said(output, &written(&root, &bindings, installed, generate))
     })
+}
+
+/// Whether the sysroot of the workspace at `root` is its pins, where the
+/// workspace has one, once the task held it as a run holds it before its
+/// first job ([`crate::sysroot::held`]): checked, and laid where it is not
+/// its pins, each within its deadline, what they say relayed on `output`
+/// -- a sysroot laid said by the laying alone (REQ-CI-6192); why not said
+/// there too.
+fn held_for_the_task(root: &Path, output: &Output) -> bool {
+    if !crate::sysroot::declared(root) {
+        return true;
+    }
+    match crate::sysroot::held(
+        &crate::sysroot::checking(root),
+        &crate::sysroot::laying(root),
+        (CHECKED_WITHIN, LAYING_DEADLINE),
+        &|said| output.relayed(said),
+    ) {
+        Ok(held) if held.pins => true,
+        Ok(_) => {
+            output.error(UNLAID);
+            false
+        }
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            false
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1112,10 +1138,10 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        ANSWERERS, BINDING, BINDINGS, Binding, Component, Enumerators, GENERATOR, Headers, INPUTS,
-        Macros, Source, Uninstalled, Unwritten, asked_by_the_job, asked_by_the_task, chosen,
-        component_of, every, generator, handles, installed_by, laid_by, named_in, on_the_machine,
-        parted, reads_a_sysroot_of, run, said, version, written,
+        ANSWERERS, BINDING, BINDINGS, Binding, Enumerators, GENERATOR, Headers, INPUTS,
+        LAID_BY_THE_RUN, LAID_BY_THE_TASK, Macros, Source, Uninstalled, Unwritten, answered,
+        asked_laid, chosen, component_of, every, generator, handles, installed_by, named_in,
+        on_the_machine, parted, reads_a_sysroot_of, run, said, version, written,
     };
     use crate::process::Program;
     use crate::run::Outcome;
@@ -1656,31 +1682,23 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let out = directory.path().join("ffi.rs");
         let nowhere = directory.path().join("no-such-workspace");
-        let (job, task) = (
-            asked_by_the_job(crate::sysroot::answering(&nowhere)),
-            asked_by_the_task(
-                crate::sysroot::answering(&nowhere),
-                crate::sysroot::laying(&nowhere),
-            ),
+        let sysroot = asked_laid(crate::sysroot::answering(&nowhere), LAID_BY_THE_RUN);
+        let (installed, laid, generated) = on_the_machine(&sysroot, |installed, generate| {
+            (
+                installed(&X),
+                installed(&Z),
+                generate(directory.path(), &X, &package(INSTALLED), &out)
+                    .map_err(|error| atomos_error::said(&error)),
+            )
+        });
+        assert!(installed.is_err(), "{installed:?}");
+        assert!(
+            laid.as_ref()
+                .is_err_and(|why| why.said.contains("could not be started")),
+            "{laid:?}"
         );
-        for component in [&job as &Component<'_>, &task] {
-            let (installed, laid, generated) = on_the_machine(component, |installed, generate| {
-                (
-                    installed(&X),
-                    installed(&Z),
-                    generate(directory.path(), &X, &package(INSTALLED), &out)
-                        .map_err(|error| atomos_error::said(&error)),
-                )
-            });
-            assert!(installed.is_err(), "{installed:?}");
-            assert!(
-                laid.as_ref()
-                    .is_err_and(|why| why.said.contains("could not be started")),
-                "{laid:?}"
-            );
-            assert!(generated.is_err(), "{generated:?}");
-            assert!(!out.exists(), "nothing passed off as generated");
-        }
+        assert!(generated.is_err(), "{generated:?}");
+        assert!(!out.exists(), "nothing passed off as generated");
     }
 
     /// The task's lines as it says them.
@@ -2139,38 +2157,53 @@ mod tests {
 
     /// Verifies: REQ-CI-30, REQ-CI-640, REQ-CI-6186. Technique:
     /// state-transition (a sysroot not its pins, then laid), the job's and
-    /// the task's ways of asking it over the same programs stood in for.
-    /// Oracle: specification -- the job asks the sysroot and lays nothing, a
-    /// sysroot not its pins its failure saying what the check said, the
-    /// run's laying before it the only one; the task lays it where it is not
-    /// its pins, and asks again.
+    /// the task's ways of asking it over the same program stood in for.
+    /// Oracle: specification -- each asks the sysroot once and lays nothing;
+    /// a sysroot not its pins fails it, saying what the check said and whose
+    /// laying is at fault: the run's for the job, the task's own for the
+    /// task; once laid, the answer is the sysroot's.
     #[test]
-    fn the_job_asks_the_sysroot_and_the_task_lays_it_first() {
+    fn the_job_and_the_task_ask_the_sysroot_and_name_whose_laying_is_at_fault() {
         let stand_ins = StandIns::new();
-        let job = asked_by_the_job(stand_ins.answering());
+        let refusal = "error: openzfs: usr/include/z/z.h differs";
+        for laid in [LAID_BY_THE_RUN, LAID_BY_THE_TASK] {
+            let asked = asked_laid(stand_ins.answering(), laid);
+            assert_eq!(
+                asked("z"),
+                Err(Uninstalled {
+                    said: format!("the sysroot is not its pins ({refusal}): {laid}")
+                }),
+                "not its pins"
+            );
+        }
+        assert_eq!(stand_ins.asked(), 2, "asked once each, and nothing laid");
+        assert!(
+            LAID_BY_THE_RUN.ends_with("the run's laying is at fault")
+                && LAID_BY_THE_TASK.ends_with("its laying is at fault"),
+            "each names whose laying"
+        );
+        // Laid, as the run or the task lays it before: the sysroot's answer.
+        stand_ins.lay();
+        let job = asked_laid(stand_ins.answering(), LAID_BY_THE_RUN);
         assert_eq!(
-            job("z"),
+            job("z").map(|headers| (headers.version, headers.pin)),
+            Ok(("1".to_owned(), Some("0aaa".to_owned())))
+        );
+        assert_eq!(stand_ins.asked(), 3, "asked once more");
+        assert_eq!(
+            job("y"),
             Err(Uninstalled {
-                said: "error: openzfs: usr/include/z/z.h differs".to_owned()
-            }),
-            "not its pins"
+                said: "its answer names no component y: a binding of the sysroot's names one of \
+                       the components `atomos_sysroot::COMPONENTS` pins"
+                    .to_owned()
+            })
         );
-        assert_eq!(stand_ins.marks(), None, "the job laid nothing");
-        let task = asked_by_the_task(stand_ins.answering(), stand_ins.laying());
-        assert_eq!(
-            task("z").map(|headers| headers.pin),
-            Ok(Some("0aaa".to_owned())),
-            "laid by the task, then asked again"
-        );
-        assert_eq!(stand_ins.marks().as_deref(), Some("laid\n"), "laid once");
-        // Laid, the job's answer is the sysroot's.
-        assert_eq!(job("z").map(|headers| headers.version), Ok("1".to_owned()));
-        assert_eq!(stand_ins.marks().as_deref(), Some("laid\n"), "not again");
     }
 
-    /// The programs `atomos-sysroot-check components` and `cargo xtask
-    /// sysroot lay` stood in for, in a directory of the test's own: the laying
-    /// leaves a mark, which the answering looks for.
+    /// The program `atomos-sysroot-check components` stood in for, in a
+    /// directory of the test's own: a refusal, the sysroot not its pins,
+    /// until the mark a laying leaves is there ([`Self::lay`]); then the
+    /// sysroot and the component z. It notes each time it is asked.
     struct StandIns {
         directory: tempfile::TempDir,
     }
@@ -2182,148 +2215,84 @@ mod tests {
             }
         }
 
+        /// A path in the stand-ins' directory.
+        fn path(&self, name: &str) -> PathBuf {
+            self.directory.path().join(name)
+        }
+
         /// A shell script `text` at `name`, as a program.
         fn program(&self, name: &str, text: &str) -> Program {
-            let path = self.directory.path().join(name);
+            let path = self.path(name);
             atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{text}"), 0o755);
             Program::new(path)
         }
 
-        /// The answering: a refusal, the sysroot not its pins, until the
-        /// laying left its mark; then the sysroot and the component z.
+        /// The answering.
         fn answering(&self) -> Program {
-            let mark = self.directory.path().join("laid");
             self.program(
                 "answering",
                 &format!(
-                    "test -e {} || {{ echo 'note: checking' >&2; echo 'error: openzfs: \
+                    "echo asked >> '{}'\n\
+                     test -e '{}' || {{ echo 'note: checking' >&2; echo 'error: openzfs: \
                      usr/include/z/z.h differs' >&2; exit 1; }}\n\
                      printf 'sysroot /s\\ncomponent z 1 0aaa\\n'\n",
-                    mark.display()
+                    self.path("asked").display(),
+                    self.path("laid").display()
                 ),
             )
         }
 
-        /// The laying, which leaves its mark.
-        fn laying(&self) -> Program {
-            let mark = self.directory.path().join("laid");
-            self.program("laying", &format!("echo laid >> {}\n", mark.display()))
+        /// The sysroot laid, as the run or the task lays it before asking.
+        fn lay(&self) {
+            std::fs::write(self.path("laid"), "").expect("laid");
         }
 
-        /// The marks the laying left, a line each run.
-        fn marks(&self) -> Option<String> {
-            std::fs::read_to_string(self.directory.path().join("laid")).ok()
+        /// How often the answering was asked.
+        fn asked(&self) -> usize {
+            std::fs::read_to_string(self.path("asked")).map_or(0, |text| text.lines().count())
         }
-    }
-
-    /// Verifies: REQ-CI-30, REQ-CI-640. Technique: state-transition (a
-    /// sysroot not its pins, then laid) and fault injection (a laying that
-    /// fails or says nothing), the programs stood in for. Oracle:
-    /// specification -- the answer read where the sysroot is its pins, the
-    /// sysroot laid first and asked again where it is not, and what the
-    /// laying said last on its standard error, or its status where it said
-    /// nothing there.
-    #[test]
-    fn a_sysroot_not_its_pins_is_laid_and_asked_again() {
-        let stand_ins = StandIns::new();
-        let (answering, laying) = (stand_ins.answering(), stand_ins.laying());
-        let failing = stand_ins.program(
-            "failing",
-            "echo 'note: laying z' >&2\necho 'error: z: no result kept' >&2\nexit 1\n",
-        );
-        let silent = stand_ins.program("silent", "exit 3\n");
-        assert_eq!(
-            laid_by(&answering, &failing, "z"),
-            Err(Uninstalled {
-                said: "the laying of the sysroot: error: z: no result kept".to_owned()
-            }),
-            "not its pins, and the laying fails"
-        );
-        assert_eq!(
-            laid_by(&answering, &silent, "z"),
-            Err(Uninstalled {
-                said: "the laying of the sysroot: it ended with status 3 and said nothing"
-                    .to_owned()
-            })
-        );
-        assert_eq!(
-            laid_by(&answering, &laying, "z").map(|headers| headers.pin),
-            Ok(Some("0aaa".to_owned())),
-            "not its pins, then laid"
-        );
-        assert_eq!(stand_ins.marks().as_deref(), Some("laid\n"), "laid once");
-        assert_eq!(
-            laid_by(&answering, &failing, "z").map(|headers| headers.version),
-            Ok("1".to_owned()),
-            "its pins: nothing laid"
-        );
-        assert_eq!(
-            stand_ins.marks().as_deref(),
-            Some("laid\n"),
-            "not laid again"
-        );
-        assert_eq!(
-            laid_by(&answering, &failing, "y"),
-            Err(Uninstalled {
-                said: "its answer names no component y: a binding of the sysroot's names one of \
-                       the components `atomos_sysroot::COMPONENTS` pins"
-                    .to_owned()
-            })
-        );
     }
 
     /// Verifies: REQ-CI-30, REQ-CI-640. Technique: fault injection, the
-    /// programs stood in for: an answering that refuses even once laid,
-    /// fails otherwise than by the sysroot, names a relative sysroot or
-    /// cannot be started, and a laying that cannot be started. Oracle:
-    /// specification -- the sysroot laid only where it is not its pins,
-    /// and what the program that failed said last on its standard error,
-    /// its status where it said nothing there, or why it could not be run.
+    /// program stood in for: an answering that fails otherwise than by the
+    /// sysroot, says nothing, names a relative sysroot or cannot be
+    /// started. Oracle: specification -- what it said last on its standard
+    /// error, its status where it said nothing there, or why it could not
+    /// be run; no laying's fault named where the sysroot was not refused.
     #[test]
-    fn a_failure_of_the_sysroot_s_programs_is_said_and_lays_nothing_else() {
+    fn a_failure_of_the_sysroot_s_answer_is_said_as_it_failed() {
         let stand_ins = StandIns::new();
-        let laying = stand_ins.laying();
-        let refusing = stand_ins.program(
-            "refusing",
-            "echo 'note: checking' >&2\n\
-             echo 'error: openzfs: usr/include/z/z.h differs' >&2\nexit 1\n",
+        let failing = stand_ins.program(
+            "failing",
+            "echo 'note: checking' >&2\necho 'error: no such package' >&2\nexit 101\n",
         );
         assert_eq!(
-            laid_by(&refusing, &laying, "z"),
+            answered(&failing, "z", LAID_BY_THE_RUN),
             Err(Uninstalled {
-                said: "error: openzfs: usr/include/z/z.h differs".to_owned()
-            }),
-            "laid, and still not its pins"
+                said: "error: no such package".to_owned()
+            })
         );
-        assert_eq!(stand_ins.marks().as_deref(), Some("laid\n"), "laid once");
         let silent = stand_ins.program("silent", "exit 3\n");
         assert_eq!(
-            laid_by(&silent, &laying, "z"),
+            answered(&silent, "z", LAID_BY_THE_RUN),
             Err(Uninstalled {
                 said: "it ended with status 3 and said nothing".to_owned()
             })
         );
-        assert_eq!(
-            stand_ins.marks().as_deref(),
-            Some("laid\n"),
-            "a failure but the sysroot not its pins lays nothing"
-        );
         let relative =
             stand_ins.program("relative", "printf 'sysroot s\\ncomponent z 1 0aaa\\n'\n");
         assert!(
-            laid_by(&relative, &laying, "z").is_err_and(|why| why
+            answered(&relative, "z", LAID_BY_THE_RUN).is_err_and(|why| why
                 .said
                 .starts_with("its answer names no sysroot by an absolute")),
             "a sysroot named relative to where the program ran"
         );
-        let absent = Program::new(stand_ins.directory.path().join("no-such-program"));
-        for (answering, laying) in [(&absent, &laying), (&refusing, &absent)] {
-            let said = laid_by(answering, laying, "z");
-            assert!(
-                said.as_ref()
-                    .is_err_and(|why| why.said.contains("could not be started")),
-                "{said:?}"
-            );
-        }
+        let absent = Program::new(stand_ins.path("no-such-program"));
+        let said = answered(&absent, "z", LAID_BY_THE_RUN);
+        assert!(
+            said.as_ref()
+                .is_err_and(|why| why.said.contains("could not be started")),
+            "{said:?}"
+        );
     }
 }
