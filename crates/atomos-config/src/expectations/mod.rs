@@ -79,6 +79,7 @@ pub mod world;
 use atomos_test_world::answer::{Outcome, Takes};
 
 use self::unit_files::{AddedUnit, CopiedUnit, DropIn, Section};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
@@ -1914,8 +1915,10 @@ pub fn operators_test(name: &str) -> String {
 /// One checkable claim.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Expectation {
-    /// Stable identifier, `<area>:<facet>`, used in reports and to skip one.
-    pub id: String,
+    /// Stable identifier, `<area>:<facet>`, used in reports and to skip one,
+    /// made by the constructor that says where it names an account
+    /// ([`subjects::Id`]).
+    pub id: subjects::Id,
     /// How much passing it proves.
     pub level: Level,
     /// The declaration it came from.
@@ -2540,7 +2543,7 @@ fn not_shipped(
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
             outcome: Outcome::Otherwise,
         },
-        id: format!("{module}:not_shipped/{unit}"),
+        id: Id::of(format!("{module}:not_shipped/{unit}")),
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
@@ -2580,7 +2583,7 @@ fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expe
             Stopped::units([format!("{service}.path")], Outcome::Otherwise)
                 .then(format!(": > {place}")),
         ),
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -2752,7 +2755,7 @@ fn system_or_site<T>(
 fn machine_id(config: &Config) -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: "boot:machine_id_kept".to_owned(),
+        id: Id::of("boot:machine_id_kept"),
         // What the machine's own init did, read back from the running machine.
         level: Level::Three,
         origin: Origin::placed("target", &config.target),
@@ -2860,7 +2863,7 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
                 mends: GREETED_AGAIN.to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "identity:greeting".to_owned(),
+            id: Id::of("identity:greeting"),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::Greets {
@@ -2880,7 +2883,7 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
                 mends: GREETED_AGAIN.to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "identity:greeting_version".to_owned(),
+            id: Id::of("identity:greeting_version"),
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
@@ -2911,7 +2914,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: "identity:image_id".to_owned(),
+            id: Id::of("identity:image_id"),
             // The file the module wrote, read back: the image's own name,
             // which only this file says.
             level: Level::One,
@@ -2925,7 +2928,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         // the image's own file, through its link.
         Expectation {
             breaker: unnamed(),
-            id: "identity:named".to_owned(),
+            id: Id::of("identity:named"),
             level: Level::Two,
             origin: name.clone(),
             check: Check::CommandOutputContains {
@@ -2941,7 +2944,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         // every tool that shows it asks: `PRETTY_NAME`, as hostnamed read it.
         Expectation {
             breaker: unnamed(),
-            id: "identity:hostnamectl".to_owned(),
+            id: Id::of("identity:hostnamectl"),
             level: Level::Three,
             origin: name.clone(),
             check: Check::CommandOutputContains {
@@ -2956,7 +2959,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
     if let Some(description) = &config.description {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
-            id: "identity:pretty_hostname".to_owned(),
+            id: Id::of("identity:pretty_hostname"),
             level: Level::One,
             origin: Origin::placed("description", description),
             check: Check::FileContains {
@@ -2970,7 +2973,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
     }
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "identity:os_release".to_owned(),
+        id: Id::of("identity:os_release"),
         // The link, read back from the running machine.
         level: Level::One,
         origin: Origin::placed("name", &config.name),

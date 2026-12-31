@@ -20,6 +20,7 @@ use super::{
     Breaker, Check, DropIn, Expectation, Level, Origin, Outcome, Section, fresh_run, quoted,
     reading,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::backup::{
     Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT, HEADROOM, Holding,
@@ -120,7 +121,7 @@ fn endpoint(backup: &Backup) -> Expectation {
                 &format!("systemctl restart {ENDPOINT_UNIT}"),
             )),
         ),
-        id: "backup:endpoint".to_owned(),
+        id: Id::of("backup:endpoint"),
         level: Level::Three,
         origin,
         check: script(format!(
@@ -146,7 +147,7 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
     let timer = snapshot_unit(pool).replace(".service", ".timer");
     Expectation {
         breaker: super::stopped(timer.clone(), Outcome::Otherwise),
-        id: format!("backup:scheduled/{pool}"),
+        id: Id::of(format!("backup:scheduled/{pool}")),
         level: Level::Three,
         origin: Origin::in_the_project("backup.every", Some(backup.every_at)),
         check: script(format!(
@@ -169,7 +170,7 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
     Expectation {
         // Snapshots that cannot be taken, as a confinement too tight would.
         breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
-        id: format!("backup:snapshotted/{pool}"),
+        id: Id::of(format!("backup:snapshotted/{pool}")),
         level: Level::Three,
         origin: sent(backup),
         // A run of its own, begun after any the timer began, and its lines
@@ -238,7 +239,7 @@ fn raw_only(backup: &Backup, pool: &str) -> Expectation {
                 ),
             )),
         ),
-        id: format!("backup:raw_only/{pool}"),
+        id: Id::of(format!("backup:raw_only/{pool}")),
         level: Level::Three,
         origin: sent(backup),
         // Each step that fails says which, and what ZFS holds there. A
@@ -291,7 +292,7 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
             mends: format!("rm -f {TAMPERED}/ssh && {}", drop_in.taken()),
             outcome: Outcome::Otherwise,
         },
-        id: format!("backup:restorable/{pool}"),
+        id: Id::of(format!("backup:restorable/{pool}")),
         level: Level::Three,
         origin: sent(backup),
         check: fetched_and_checked(pool, READ_WHOLE),
@@ -417,7 +418,7 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
             mends: format!("rm -f {REPLAYED}/replay && {}", drop_in.taken()),
             outcome: Outcome::Otherwise,
         },
-        id: format!("backup:moment/{pool}"),
+        id: Id::of(format!("backup:moment/{pool}")),
         level: Level::Three,
         origin: sent(backup),
         check: fetched_and_checked(pool, MARKED_MOMENT),
@@ -436,7 +437,7 @@ fn headroom(backup: &Backup, pool: &str) -> Expectation {
             mends: format!("systemctl restart {DELEGATION_UNIT}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("backup:headroom/{pool}"),
+        id: Id::of(format!("backup:headroom/{pool}")),
         level: Level::Three,
         origin: sent(backup),
         check: script(format!(
@@ -523,7 +524,7 @@ fn append_only(holding: &Holding, source: &Source) -> Expectation {
                 ),
             )),
         ),
-        id: format!("backup:append_only/{}", source.name),
+        id: Id::of(format!("backup:append_only/{}", source.name)),
         level: Level::Three,
         origin: held(holding),
         check: script(format!(
@@ -550,7 +551,7 @@ fn bounded(holding: &Holding, source: &Source) -> Expectation {
             mends: format!("systemctl restart {DELEGATION_UNIT}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("backup:bounded/{}", source.name),
+        id: Id::of(format!("backup:bounded/{}", source.name)),
         level: Level::Three,
         origin: held(holding),
         check: script(format!(
@@ -604,7 +605,7 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
             Section::Service,
             "ExecStart=\nExecStart=/bin/true",
         ),
-        id: format!("backup:thinned/{}", holding.pool),
+        id: Id::of(format!("backup:thinned/{}", holding.pool)),
         level: Level::Three,
         // How long it keeps a backup is the project's `backup.keep`, which
         // the settings the thinning reads say.
@@ -647,7 +648,7 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
     let before = "before the ask it was $was, its last result $result";
     Expectation {
         breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
-        id: pulled_claim(source),
+        id: Id::of(pulled_claim(source)),
         level: Level::Four,
         origin: held(holding),
         check: started_script(format!(
@@ -696,7 +697,7 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: format!("backup:current/{source}"),
+        id: Id::of(format!("backup:current/{source}")),
         level: Level::Three,
         origin: held(holding),
         check: script(format!(

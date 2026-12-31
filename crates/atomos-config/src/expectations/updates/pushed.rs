@@ -98,6 +98,7 @@
 use atomos_program_manifest::Device;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use crate::expectations::subjects::Id;
 use crate::schema::update::{
     BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE,
     REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, REPORT_SOCKET, REPORTED_AT, SLOTS,
@@ -223,7 +224,7 @@ pub(super) fn units(origin: Origin, settable: bool, listened: &[String]) -> Expe
             crate::expectations::Section::Unit,
             "Requires=atomos-update-nothing.service\n",
         ),
-        id: "updates:units".to_owned(),
+        id: Id::of("updates:units"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -490,7 +491,7 @@ fn unbound_alone(listened: &[String]) -> Option<Breaker> {
 pub(super) fn on_named_networks(origin: Origin, listened: &[String]) -> Option<Expectation> {
     Some(Expectation {
         breaker: unbound_alone(listened)?,
-        id: "image:receiver_only_on_named_networks".to_owned(),
+        id: Id::of("image:receiver_only_on_named_networks"),
         level: Level::Two,
         origin,
         check: super::bash(&on_named_interfaces(listened)),
@@ -527,7 +528,7 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
                 &[(crate::expectations::Section::Socket, "SocketUser=root\n")],
                 Some((&restarted, &restarted)),
             ),
-            id: "updates:receive_reached".to_owned(),
+            id: Id::of("updates:receive_reached"),
             level: Level::Two,
             origin: origin.clone(),
             check: super::bash(&format!(
@@ -615,7 +616,7 @@ pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:by_stick_alone".to_owned(),
+        id: Id::of("updates:by_stick_alone"),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
@@ -787,7 +788,7 @@ fn in_the_sandbox(
     };
     Expectation {
         breaker,
-        id: id.to_owned(),
+        id: Id::of(id),
         level: Level::Two,
         origin,
         check: match provokes {
@@ -847,7 +848,7 @@ mod tests {
         let mut config = receiving();
         let pushed: Vec<String> = super::super::derive(&config)
             .into_iter()
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .collect();
         assert!(!pushed.contains(&"updates:by_stick_alone".to_owned()));
         assert!(pushed.contains(&"updates:writer".to_owned()));

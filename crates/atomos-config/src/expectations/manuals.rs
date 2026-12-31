@@ -12,6 +12,7 @@
 //! the one that is always there to find.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Section, not_shipped};
+use crate::expectations::subjects::Id;
 
 /// What every image promises about its own documentation.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -23,7 +24,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                 mends: "mv /run/atomos-broken-nft.8.gz /usr/share/man/man8/nft.8.gz".to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "manuals:readable".to_owned(),
+            id: Id::of("manuals:readable"),
             level: Level::Three,
             origin: Origin::defaulted("manuals"),
             check: Check::CommandOutputContains {

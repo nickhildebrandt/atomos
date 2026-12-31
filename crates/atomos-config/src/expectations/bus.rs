@@ -4,6 +4,7 @@
 //! and it answers -- asked over the bus itself, as every service on it asks.
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Why};
+use crate::expectations::subjects::Id;
 
 /// The bus daemon's unit.
 pub(super) const BUS: &str = "dbus.service";
@@ -17,7 +18,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                 "the bus every service on the machine talks over: stopped to break the claim, \
                  NetworkManager, logind and the keyring would lose it with it",
             ),
-            id: "bus:running".to_owned(),
+            id: Id::of("bus:running"),
             level: Level::Three,
             origin: Origin::defaulted("bus"),
             check: Check::unit_active(BUS),
@@ -30,7 +31,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                 mends: format!("systemctl kill --signal=SIGCONT {BUS}"),
                 outcome: Outcome::Otherwise,
             },
-            id: "bus:answers".to_owned(),
+            id: Id::of("bus:answers"),
             level: Level::Three,
             origin: Origin::defaulted("bus"),
             // The bus's own id, asked of the bus: a string, which nothing

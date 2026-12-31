@@ -167,6 +167,7 @@ use atomos_ingress_definition::units::{PROGRAM, instance, network_words, upholdi
 
 use super::networks::{KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit};
 use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::networks::{Dhcp, Network};
 
@@ -187,7 +188,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let object = atomos_ingress_definition::layout::OBJECT;
     let mut out = vec![
         Expectation {
-            id: "ingress:verdicts".to_owned(),
+            id: Id::of("ingress:verdicts"),
             level: Level::Two,
             origin: Origin::placed("networks.role", &first.role),
             check: Check::IngressVerdicts,
@@ -198,7 +199,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         Expectation {
-            id: "ingress:privilege_unheld".to_owned(),
+            id: Id::of("ingress:privilege_unheld"),
             level: Level::Three,
             origin: Origin::placed("networks.role", &first.role),
             check: Check::IngressPrivilegeUnheld,
@@ -221,7 +222,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .collect();
     for (network, dhcp) in &served {
         out.push(Expectation {
-            id: format!("ingress:served/{}", network.name.value),
+            id: Id::of(format!("ingress:served/{}", network.name.value)),
             level: Level::Three,
             origin: Origin::placed("networks.dhcp", &dhcp.range),
             check: Check::IngressServed {
@@ -290,7 +291,7 @@ fn alone(served: &[(&Network, &Dhcp)], attachments: &[Attachment]) -> Vec<Expect
                 .then_some((&from.interface, vlan))
         }) {
             out.push(Expectation {
-                id: format!("ingress:dhcp_alone/{name}/{from}"),
+                id: Id::of(format!("ingress:dhcp_alone/{name}/{from}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.dhcp", &dhcp.range),
                 check: Check::DhcpAlone {
@@ -346,7 +347,7 @@ fn attached(config: &Config) -> Vec<Expectation> {
         let name = &network.name.value;
         let origin = Origin::placed("networks.role", &network.role);
         out.push(Expectation {
-            id: format!("ingress:attached/{name}"),
+            id: Id::of(format!("ingress:attached/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::IngressAttached {
@@ -365,7 +366,7 @@ fn attached(config: &Config) -> Vec<Expectation> {
             && let Some(vlan) = uncarried(config)
         {
             out.push(Expectation {
-                id: format!("ingress:uncarried/{name}"),
+                id: Id::of(format!("ingress:uncarried/{name}")),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::IngressUncarried {
@@ -382,7 +383,7 @@ fn attached(config: &Config) -> Vec<Expectation> {
                 || attachment.protections.contains(&Protection::Storm))
         {
             out.push(Expectation {
-                id: format!("ingress:judged/{name}"),
+                id: Id::of(format!("ingress:judged/{name}")),
                 level: Level::Three,
                 origin,
                 check: Check::IngressJudged {
@@ -585,7 +586,7 @@ fn floods(
         ];
         for (claim, flood) in floods.into_iter().flatten() {
             out.push(Expectation {
-                id: format!("ingress:{claim}/{name}"),
+                id: Id::of(format!("ingress:{claim}/{name}")),
                 level: Level::Four,
                 origin: Origin::placed("networks.dhcp", &dhcp.range),
                 check: Check::DhcpFloodWithstood {
@@ -621,7 +622,7 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
     let binding = instance(name);
     let escaped = binding.replace('.', "\\.");
     Some(Expectation {
-        id: format!("ingress:dhcp_held_back/{name}"),
+        id: Id::of(format!("ingress:dhcp_held_back/{name}")),
         level: Level::Three,
         origin: Origin::placed("networks.dhcp", &dhcp.range),
         check: Check::CommandOutputContains {
@@ -671,7 +672,7 @@ fn restarted(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
     })?;
     let (unit, other_unit) = (quoted(&kea_unit(name)), quoted(&kea_unit(other)));
     Some(Expectation {
-        id: format!("ingress:dhcp_restarted/{name}"),
+        id: Id::of(format!("ingress:dhcp_restarted/{name}")),
         level: Level::Three,
         origin: Origin::placed("networks.dhcp", &dhcp.range),
         check: Check::DhcpRestarted {
@@ -765,7 +766,7 @@ fn late(
         .filter(|other| *other == name || on_one_card(config, name, other))
         .collect();
     Some(Expectation {
-        id: format!("ingress:late_port/{name}"),
+        id: Id::of(format!("ingress:late_port/{name}")),
         level: Level::Four,
         origin: Origin::placed("networks.dhcp", &dhcp.range),
         check: Check::IngressLatePort {
@@ -825,7 +826,7 @@ fn remade(config: &Config, served: &[(&Network, &Dhcp)], every: &[&str]) -> Opti
         .find(|(network, _)| config.tagged_vlan(network).is_some())?;
     let name = &network.name.value;
     Some(Expectation {
-        id: format!("ingress:vlan_remade/{name}"),
+        id: Id::of(format!("ingress:vlan_remade/{name}")),
         level: Level::Four,
         origin: Origin::placed("networks.dhcp", &dhcp.range),
         check: Check::IngressVlanRemade {

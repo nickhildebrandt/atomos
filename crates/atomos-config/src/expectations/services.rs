@@ -17,6 +17,7 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, answers, dropped_in, installed,
     off_the_list, quoted,
 };
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
 use crate::schema::services::Service;
@@ -56,7 +57,7 @@ fn device_rules(config: &Config) -> Option<Expectation> {
     )?;
     Some(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "services:device_rules".to_owned(),
+        id: Id::of("services:device_rules"),
         level: Level::Two,
         origin: Origin::placed("services.devices", first),
         check: Check::FileEquals {
@@ -81,7 +82,7 @@ fn groups(service: &Service) -> Option<Expectation> {
     let unit = service.unit();
     (!groups.is_empty()).then(|| Expectation {
         breaker: dropped_in(&unit, Section::Service, "SupplementaryGroups=\n"),
-        id: format!("services:groups/{}", service.name.value),
+        id: Id::of(format!("services:groups/{}", service.name.value)),
         level: Level::Two,
         origin: Origin::placed("services.devices", first),
         check: Check::CommandOutputContains {
@@ -110,7 +111,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
                 mends: format!("systemctl enable --quiet {}", quoted(&unit)),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("services:enabled/{name}"),
+            id: Id::of(format!("services:enabled/{name}")),
             level: Level::Two,
             origin: origin.clone(),
             check: answers(
@@ -120,7 +121,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
         },
         Expectation {
             breaker: super::stopped(unit.clone(), Outcome::Otherwise),
-            id: format!("services:running/{name}"),
+            id: Id::of(format!("services:running/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::unit_active(&unit),
@@ -132,7 +133,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
         // ends each run after a moment ([`Breaker::OfItsKind`]).
         Expectation {
             breaker: Breaker::OfItsKind,
-            id: format!("services:steady/{name}"),
+            id: Id::of(format!("services:steady/{name}")),
             level: Level::Three,
             origin: origin.clone(),
             check: Check::UnitSteady { unit: unit.clone() },
@@ -140,7 +141,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
         Expectation {
             // Another program, in a drop-in systemd reads at once.
             breaker: dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/true\n"),
-            id: format!("services:command/{name}"),
+            id: Id::of(format!("services:command/{name}")),
             level: Level::Two,
             origin: Origin::placed("services.command", &service.command),
             // As systemd shows a command it has read: the program, then
@@ -161,7 +162,7 @@ fn unit(service: &Service) -> Vec<Expectation> {
         },
         Expectation {
             breaker: dropped_in(&unit, Section::Service, UNCONFINED),
-            id: format!("services:confined/{name}"),
+            id: Id::of(format!("services:confined/{name}")),
             level: Level::Three,
             origin,
             check: super::hardening::under_its_ceiling(&unit),
@@ -181,7 +182,11 @@ fn listens(service: &Service) -> Vec<Expectation> {
         .ports()
         .map(|(port, written)| Expectation {
             breaker: super::stopped(unit.clone(), Outcome::Otherwise),
-            id: format!("services:listens/{}/{}", service.name.value, port.written()),
+            id: Id::of(format!(
+                "services:listens/{}/{}",
+                service.name.value,
+                port.written()
+            )),
             level: Level::Three,
             origin: Origin::placed("services.speaks", written),
             check: Check::UnitListens {
@@ -198,7 +203,7 @@ fn package(service: &Service) -> Option<Expectation> {
     let package = service.package.as_ref()?;
     Some(Expectation {
         breaker: off_the_list(&package.value),
-        id: format!("services:package/{}", service.name.value),
+        id: Id::of(format!("services:package/{}", service.name.value)),
         level: Level::Two,
         origin: Origin::placed("services.package", package),
         check: installed(&package.value),
@@ -218,7 +223,10 @@ fn devices(service: &Service) -> Vec<Expectation> {
             let admitted = word.value.grant().admits.directives().into_iter().next()?;
             Some(Expectation {
                 breaker: dropped_in(&unit, Section::Service, "DeviceAllow=\n"),
-                id: format!("services:device/{}/{}", service.name.value, word.value),
+                id: Id::of(format!(
+                    "services:device/{}/{}",
+                    service.name.value, word.value
+                )),
                 level: Level::Two,
                 origin: Origin::placed("services.devices", word),
                 check: Check::CommandOutputContains {
@@ -258,10 +266,10 @@ fn requires(service: &Service) -> Vec<Expectation> {
                 mends: format!("rm {} && systemctl daemon-reload", quoted(&copy)),
                 outcome: Outcome::Otherwise,
             },
-            id: format!(
+            id: Id::of(format!(
                 "services:requires/{}/{}",
                 service.name.value, required.value
-            ),
+            )),
             level: Level::Two,
             origin: Origin::placed("services.requires", required),
             // Each unit of the list a word, matched whole: `web.service`
@@ -291,7 +299,10 @@ fn reads(service: &Service) -> Vec<Expectation> {
         .iter()
         .map(|read| Expectation {
             breaker: dropped_in(&unit, Section::Service, "ReadOnlyPaths=\n"),
-            id: format!("services:reads/{}{}", service.name.value, read.value),
+            id: Id::of(format!(
+                "services:reads/{}{}",
+                service.name.value, read.value
+            )),
             level: Level::Two,
             origin: Origin::placed("services.reads", read),
             check: Check::CommandSucceeds {
@@ -343,7 +354,10 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                             mends: format!("systemctl start {}.service", crate::threats::SETS),
                             outcome: Outcome::Otherwise,
                         },
-                        id: format!("services:narrowed/{name}/{network}/{}", port.written()),
+                        id: Id::of(format!(
+                            "services:narrowed/{name}/{network}/{}",
+                            port.written()
+                        )),
                         level: Level::Four,
                         origin: Origin::placed("services.countries", first),
                         check: Check::PortNotReachableFrom {
@@ -355,7 +369,10 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                 }
                 (Some(wanted), _) if port.protocol == Protocol::Tcp => out.push(Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!("services:reachable/{name}/{network}/{}", port.written()),
+                    id: Id::of(format!(
+                        "services:reachable/{name}/{network}/{}",
+                        port.written()
+                    )),
                     level: Level::Four,
                     origin: Origin::placed("services.reachable_from", wanted),
                     check: Check::PortReachableFrom {
@@ -367,7 +384,10 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
                 (Some(_), _) => {}
                 (None, _) => out.push(Expectation {
                     breaker: Breaker::OfItsKind,
-                    id: format!("services:unreachable/{name}/{network}/{}", port.written()),
+                    id: Id::of(format!(
+                        "services:unreachable/{name}/{network}/{}",
+                        port.written()
+                    )),
                     level: Level::Four,
                     // What it speaks is what the list left this network out of.
                     origin: Origin::placed("services.speaks", written),

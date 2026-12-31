@@ -32,6 +32,7 @@
 use atomos_mounts::Reach;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Outcome, answers, covered, quoted};
+use crate::expectations::subjects::Id;
 use crate::schema::{Config, HOMES, mounts::Found};
 
 /// No set-user-ID or set-group-ID file runs as its owner or group: the
@@ -261,7 +262,7 @@ fn machine(config: &Config) -> Vec<Expectation> {
     let origin = Origin::defaulted("mounts");
     let mut out = vec![Expectation {
         breaker: Breaker::OfItsKind,
-        id: "mounts:held".to_owned(),
+        id: Id::of("mounts:held"),
         level: Level::Three,
         origin: origin.clone(),
         check: Check::MountsHeld {
@@ -276,7 +277,7 @@ fn machine(config: &Config) -> Vec<Expectation> {
             .chain(held_home)
             .map(|place| Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("mounts:nothing_raised{place}"),
+                id: Id::home(format!("mounts:nothing_raised{place}")),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::NothingRaised { place },
@@ -310,7 +311,7 @@ fn own_namespace(person: &str, home: &str, origin: Origin) -> Expectation {
             mends: format!("cat {saved} > {limit} && rm {saved}"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("mounts:own_namespace/{person}"),
+        id: Id::account(format!("mounts:own_namespace/{person}")),
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
@@ -362,7 +363,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 )
                 .stopped_by(format!("umount --lazy {}", quoted(path))),
             ),
-            id: format!("mounts:mounted{path}"),
+            id: Id::of(format!("mounts:mounted{path}")),
             level: Level::Three,
             origin: at,
             check: Check::CommandSucceeds {
@@ -434,7 +435,7 @@ pub(super) fn answered(
 ) -> Expectation {
     Expectation {
         breaker: covered(path),
-        id,
+        id: Id::of(id),
         level: Level::Three,
         origin,
         check: answers(

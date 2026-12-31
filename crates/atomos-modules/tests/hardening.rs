@@ -577,7 +577,7 @@ fn every_setting_is_read_back_by_the_test_daemon_and_the_module_installs_no_prog
                 };
                 argv.first().is_some_and(|program| program == "sysctl")
             })
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .collect();
         assert!(by_a_program.is_empty(), "{by_a_program:?}");
         let sandbox = Recording::default();

@@ -490,7 +490,7 @@ pub fn holding(expectations: &[Expectation], layer: Layer) -> Vec<String> {
     let mut out: Vec<String> = expectations
         .iter()
         .filter(|claim| Layer::of(&claim.id) == Some(layer))
-        .map(|claim| claim.id.clone())
+        .map(|claim| claim.id.to_string())
         .collect();
     out.sort();
     out

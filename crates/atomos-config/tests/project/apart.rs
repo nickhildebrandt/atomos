@@ -249,7 +249,7 @@ fn a_hub_pulling_several_machines_is_claimed_once_for_each_sender() {
     let port = atomos_config::schema::backup::PORT;
     let mut ids: Vec<String> = expectations::derive(named(&machines, "gw"))
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .filter(|id| id.starts_with("firewall:hairpin/lan/keeper/"))
         .collect();
     ids.sort();
@@ -269,7 +269,7 @@ fn an_opening_narrowed_to_one_sender_is_claimed_reached_by_nobody_else() {
     let machines = backed_up(&[("files", "192.168.10.20")]);
     let claimed: Vec<String> = expectations::derive(named(&machines, "files"))
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .filter(|id| id.starts_with("networks:reached_apart/"))
         .collect();
     assert_eq!(claimed, Vec::<String>::new());

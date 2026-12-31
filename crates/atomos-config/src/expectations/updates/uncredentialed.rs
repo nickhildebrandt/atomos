@@ -49,6 +49,7 @@ use atomos_secret::credential::NOT_GIVEN;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::expectations::reading::{LATE, TESTD, cursor, read, says};
+use crate::expectations::subjects::Id;
 use crate::expectations::{BROKEN_DROP_IN, CopiedUnit, DropIn, Section, quoted};
 use crate::schema::update::{CREDENTIALS_ASKED, ETCD_CREDENTIALS, RENEWAL};
 
@@ -198,7 +199,7 @@ fn breaker() -> Breaker {
 pub(super) fn quorum_uncredentialed(origin: Origin) -> Expectation {
     Expectation {
         breaker: breaker(),
-        id: ID.to_owned(),
+        id: Id::of(ID),
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {

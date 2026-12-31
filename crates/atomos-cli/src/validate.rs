@@ -551,7 +551,7 @@ fn listed(summary: &mut Summary, claims: &[expectations::Expectation]) {
             Some(_) => claim.origin.to_string(),
             None => format!("{} (default)", claim.origin.field()),
         };
-        table.row([claim.id.clone(), format!("{:?}", claim.level), origin]);
+        table.row([claim.id.to_string(), format!("{:?}", claim.level), origin]);
     }
 }
 

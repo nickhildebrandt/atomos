@@ -6,6 +6,7 @@
 //! is there.
 
 use super::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::subjects::Id;
 use crate::schema::Config;
 use crate::schema::dns::Resolution;
 
@@ -51,7 +52,7 @@ pub(super) fn unbound_control_not_shipped(config: &Config) -> Option<Expectation
             mends: format!("rm {control}"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "hardening:not_shipped/unbound_control".to_owned(),
+        id: Id::of("hardening:not_shipped/unbound_control"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {

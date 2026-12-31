@@ -279,7 +279,7 @@ fn an_application_is_claimed_shown_on_what_it_is_shown_on_and_confined_as_any_se
         .filter(|expectation| expectation.id.starts_with("kiosk:"))
         .map(|expectation| {
             (
-                expectation.id.clone(),
+                expectation.id.to_string(),
                 format!("{:?} {}", expectation.check, expectation.origin.field()),
             )
         })
@@ -429,7 +429,7 @@ fn what_the_compositor_is_handed_of_its_screen_is_claimed_where_it_is_written() 
             };
             assert_eq!(expectation.level, Level::Three);
             (
-                expectation.id.clone(),
+                expectation.id.to_string(),
                 argv[2].clone(),
                 expectation.origin.field().to_owned(),
             )

@@ -173,7 +173,7 @@ fn every_machine_of_a_project_trusts_its_root_where_a_clock_is_of_the_internal_c
         atomos_config::expectations::derive(config)
             .into_iter()
             .filter(|claim| claim.id.starts_with("trust:"))
-            .map(|claim| claim.id)
+            .map(|claim| String::from(claim.id))
             .collect()
     };
     assert_eq!(claimed(desk), Vec::<String>::new());

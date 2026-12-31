@@ -821,7 +821,7 @@ fn the_grant_beside_a_fork_bomb_is_claimed_where_the_machine_runs_it_and_broken_
     // A machine without a desktop session runs no grant to ask.
     let bare: Vec<String> = derive(&built(""))
         .into_iter()
-        .map(|claim| claim.id)
+        .map(|claim| String::from(claim.id))
         .filter(|id| id == BESIDE_THE_BOMB)
         .collect();
     assert_eq!(bare, Vec::<String>::new());

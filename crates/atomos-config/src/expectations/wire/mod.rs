@@ -35,7 +35,7 @@ pub fn write(claims: &[Expectation]) -> String {
     let mut out = String::with_capacity(claims.len() * 96);
     for claim in claims {
         let mut fields = vec![
-            claim.id.clone(),
+            claim.id.to_string(),
             level(claim.level).to_owned(),
             claim.origin.to_string(),
         ];

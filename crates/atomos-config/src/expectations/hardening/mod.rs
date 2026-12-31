@@ -44,6 +44,7 @@ use super::{
     kernel_setting, quoted,
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
+use crate::expectations::subjects::Id;
 use crate::machine::Subsystem;
 use crate::schema::Config;
 use crate::schema::desktop::{CONSOLES_HALTED_UNIT, SCAND_UNIT};
@@ -631,7 +632,7 @@ pub const STOPPED_WITH_THE_MACHINE: [(&str, &str); 2] = [
 pub fn stopped_with_the_machine(id: String, unit: &str, origin: Origin) -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
-        id,
+        id: Id::of(id),
         level: Level::One,
         origin,
         check: Check::FileContains {
@@ -831,7 +832,7 @@ fn from_outside() -> Vec<Expectation> {
             "no socket of sshd's but the ssh block's is shown able to fail by the QEMU \
              acceptance, which starts the machine handed an ssh.listen credential",
         ),
-        id: "hardening:ssh_declared_only".to_owned(),
+        id: Id::of("hardening:ssh_declared_only"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputExcludes {
@@ -850,7 +851,7 @@ fn from_outside() -> Vec<Expectation> {
     };
     let generators = MASKED_GENERATORS.iter().map(|(generator, _)| Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("hardening:generator_masked/{generator}"),
+        id: Id::of(format!("hardening:generator_masked/{generator}")),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::SymlinkTargetEndsWith {
@@ -868,7 +869,7 @@ fn from_outside() -> Vec<Expectation> {
                 mends: format!("systemctl mask --quiet {named}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("hardening:unit_masked/{unit}"),
+            id: Id::of(format!("hardening:unit_masked/{unit}")),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
@@ -886,7 +887,7 @@ fn from_outside() -> Vec<Expectation> {
             Section::Service,
             "ImportCredential=atomos.broken.*",
         ),
-        id: format!("hardening:credentials_refused/{}", import.unit),
+        id: Id::of(format!("hardening:credentials_refused/{}", import.unit)),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         // systemctl says a property it is asked for by name even where it is
@@ -913,7 +914,7 @@ fn from_outside() -> Vec<Expectation> {
     });
     let sockets = VARLINK_FOR_ROOT.iter().map(|socket| Expectation {
         breaker: Breaker::OfItsKind,
-        id: format!("hardening:varlink_for_root/{}", socket.unit),
+        id: Id::of(format!("hardening:varlink_for_root/{}", socket.unit)),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::FileMode {
@@ -953,7 +954,7 @@ fn importers_absent() -> impl Iterator<Item = Expectation> {
                     mends: format!("rm {} && systemctl daemon-reload", added.file()),
                     outcome: Outcome::Otherwise,
                 },
-                id: format!("hardening:importer_not_shipped/{unit}"),
+                id: Id::of(format!("hardening:importer_not_shipped/{unit}")),
                 level: Level::Two,
                 origin: Origin::defaulted("hardening"),
                 // `LoadState=not-found` is what `show` says of a unit no file of
@@ -983,7 +984,7 @@ fn no_snakeoil() -> Expectation {
             mends: format!("rm -f {SNAKEOIL_CERTIFICATE}"),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:no_snakeoil".to_owned(),
+        id: Id::of("hardening:no_snakeoil"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -1275,7 +1276,7 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
             mends: "systemctl stop atomos-broken.service".to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:exposure/every_unit_held".to_owned(),
+        id: Id::of("hardening:exposure/every_unit_held"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -1617,7 +1618,7 @@ fn every_process_profiled(config: &Config) -> Expectation {
             mends: "systemctl stop atomos-broken-profile.service".to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:apparmor/every_process_profiled".to_owned(),
+        id: Id::of("hardening:apparmor/every_process_profiled"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -1660,7 +1661,7 @@ fn nothing_refused() -> Expectation {
             "a refusal is said in this boot's journal, which keeps it until the machine starts \
              again",
         ),
-        id: NOTHING_REFUSED.to_owned(),
+        id: Id::of(NOTHING_REFUSED),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::NothingRefused,
@@ -1705,7 +1706,7 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
             mends: format!("rm -f {} && systemctl daemon-reload", SHARING.file()),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:root_in_its_own_pids".to_owned(),
+        id: Id::of("hardening:root_in_its_own_pids"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -1753,7 +1754,7 @@ fn stops_reach_their_services(out: &mut Vec<Expectation>) {
             mends: format!("rm -f {UNREACHED} && systemctl daemon-reload"),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:stops_reach_their_services".to_owned(),
+        id: Id::of("hardening:stops_reach_their_services"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -1804,7 +1805,7 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:manager_out_of_reach".to_owned(),
+        id: Id::of("hardening:manager_out_of_reach"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds { argv },
@@ -1830,7 +1831,7 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
         let unit = unit.as_str();
         out.push(Expectation {
             breaker: dropped_in(unit, Section::Service, UNCONFINED),
-            id: format!("hardening:confined/{unit}"),
+            id: Id::places_unit(format!("hardening:confined/{unit}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: under_its_ceiling(unit),
@@ -1884,7 +1885,7 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
                 // `held`).
                 super::stopped(unit, Outcome::Otherwise)
             },
-            id: format!("hardening:running/{unit}"),
+            id: Id::places_unit(format!("hardening:running/{unit}")),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::unit_active(unit),
@@ -1922,7 +1923,7 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
             Section::Service,
             "ExecStartPre=/usr/bin/true\n",
         ),
-        id: format!("hardening:own_unit/{RESOLVER_UNIT}"),
+        id: Id::of(format!("hardening:own_unit/{RESOLVER_UNIT}")),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -2366,7 +2367,7 @@ fn sizing(config: &Config) -> Vec<String> {
 fn setting_claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> {
     let held = |facet: &str, key: &str, value: &str| Expectation {
         breaker: set(key),
-        id: format!("hardening:{facet}"),
+        id: Id::of(format!("hardening:{facet}")),
         level: Level::Three,
         origin: origin.clone(),
         check: kernel_setting(key, value),
@@ -2382,7 +2383,7 @@ fn setting_claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> 
             // matches.
             Expectation {
                 breaker: Breaker::OfItsKind,
-                id: format!("hardening:{facet}/everywhere"),
+                id: Id::of(format!("hardening:{facet}/everywhere")),
                 level: Level::Three,
                 origin: origin.clone(),
                 check: kernel_setting(&format!("net.ipv4.conf.*.{switch}"), "0"),
@@ -2425,7 +2426,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // (decision 0148).
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
-        id: "hardening:no_private_keys".to_owned(),
+        id: Id::of("hardening:no_private_keys"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::NoPrivateKeyMaterial {
@@ -2532,7 +2533,7 @@ fn not_periodic(unit: &str) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: format!("hardening:not_periodic/{unit}"),
+        id: Id::of(format!("hardening:not_periodic/{unit}")),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -2590,7 +2591,7 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
             } else {
                 set(key)
             },
-            id: format!("hardening:{key}"),
+            id: Id::of(format!("hardening:{key}")),
             level: Level::Three,
             origin: Origin::in_the_project(
                 "sites.cluster",
@@ -2672,7 +2673,7 @@ fn modules() -> Vec<Expectation> {
                 "the kernel enforces signatures from the boot on, and nothing turns that off \
                  while it runs",
             ),
-            id: "hardening:modules/signed_only".to_owned(),
+            id: Id::of("hardening:modules/signed_only"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::FileContains {
@@ -2686,7 +2687,7 @@ fn modules() -> Vec<Expectation> {
                 "lockdown only rises: raised to break the claim, it could not be lowered again \
                  without a reboot",
             ),
-            id: "hardening:modules/lockdown".to_owned(),
+            id: Id::of("hardening:modules/lockdown"),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::FileContains {
@@ -2707,7 +2708,7 @@ fn modules() -> Vec<Expectation> {
              nobody may write: only another boot changes it, which the testkit's guest boots \
              without the word to show",
         ),
-        id: "hardening:modules/blocked".to_owned(),
+        id: Id::of("hardening:modules/blocked"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: reports(MODULE_BLACKLIST, super::blocklist::LISTED),
@@ -2725,7 +2726,7 @@ fn modules() -> Vec<Expectation> {
             mends: format!("rm {SQUASHFS_BLOCKED}"),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:blocked/not_squashfs".to_owned(),
+        id: Id::of("hardening:blocked/not_squashfs"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
@@ -2752,7 +2753,7 @@ fn modules() -> Vec<Expectation> {
 fn graphics_device() -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: "hardening:graphics_device/cards_for_no_person".to_owned(),
+        id: Id::of("hardening:graphics_device/cards_for_no_person"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::FileEquals {
@@ -2771,7 +2772,7 @@ fn graphics_device() -> Expectation {
 fn undriven_graphics() -> Expectation {
     Expectation {
         breaker: Breaker::OfItsKind,
-        id: "hardening:graphics_device/nvidia_left_to_sleep".to_owned(),
+        id: Id::of("hardening:graphics_device/nvidia_left_to_sleep"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::FileEquals {
@@ -2799,7 +2800,7 @@ fn udf_read_only() -> Expectation {
             mends: format!("rm {UDF_BLOCKED}"),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:filesystems/udf_read_only".to_owned(),
+        id: Id::of("hardening:filesystems/udf_read_only"),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::UdfMountedReadOnly {
@@ -2814,7 +2815,7 @@ fn udf_read_only() -> Expectation {
 fn udisks_udf_read_only(config: &Config) -> Option<Expectation> {
     udisks_declared(config).map(|package| Expectation {
         breaker: Breaker::OfItsKind,
-        id: "hardening:filesystems/udisks_udf_read_only".to_owned(),
+        id: Id::of("hardening:filesystems/udisks_udf_read_only"),
         level: Level::Two,
         origin: Origin::placed("packages", package),
         check: Check::FileEquals {
@@ -2852,7 +2853,7 @@ fn module_tree() -> Vec<Expectation> {
                 mends: format!("rm {MODULE_TREE}/kernel/{module}.ko"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("hardening:not_shipped/{category}"),
+            id: Id::of(format!("hardening:not_shipped/{category}")),
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
@@ -2884,7 +2885,7 @@ fn module_tree() -> Vec<Expectation> {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "hardening:modules/needs_met".to_owned(),
+        id: Id::of("hardening:modules/needs_met"),
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
