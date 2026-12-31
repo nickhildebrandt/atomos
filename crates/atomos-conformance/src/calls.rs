@@ -43,18 +43,29 @@
 //! a method called on `self`, among the methods of the same type, and on
 //! any other value, among the methods by that name of the types its file
 //! names that its target sees, since which type the value is only the
-//! compiler knows.
+//! compiler knows. A file of `tests/` lies where the module graph of the
+//! targets that take it puts it, a `#[path]` among the ways
+//! (the test code's reading of it, `test_code::test_modules`): the QEMU
+//! tests' modules are each a `#[path]` of their target's root.
 //!
 //! What the reading cannot see, said: a method called on a value of
 //! another crate's type, or of a type its file never names, which only the
 //! types say; a function handed on by a bare name (`map(helper)`), which
 //! no call shows; a path a macro makes, or an item a `macro_rules!` or
 //! `proptest!` body defines, which is no syntax tree; a
-//! module a `#[path]` attribute moves; and a re-export of an item under
-//! another name. Where two items have one name and path ending, both are
-//! taken: what is read is the most a path can name, never less.
+//! module a `#[path]` attribute moves within a crate's `src/`; and a
+//! re-export of an item under another name. Where two items have one name
+//! and path ending, both are taken: what is read is the most a path can
+//! name, never less.
+//!
+//! Two rules ask it. C-ORACLES-2 asks which oracle tests reach the variable
+//! that names the pinned environment, backwards from it. The CI's driver
+//! asks what each test of its targets reaches ([`reach`]), forwards from it
+//! -- the string literals, the crates and the files of every item on its
+//! way, told apart by how many of the tests reach the item -- and judges
+//! from it which machine tests a change reaches (`atomos_ci::machine_tests`).
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write as _;
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
@@ -122,6 +133,8 @@ pub(crate) struct Item<'t> {
     tested: bool,
     /// What its body names.
     references: Vec<Reference>,
+    /// The string literals its body writes, a macro's arguments among them.
+    literals: Vec<String>,
 }
 
 impl Item<'_> {
@@ -177,6 +190,9 @@ pub(crate) struct TestFunction {
     /// The line and column of its ignore, where it is ignored as an oracle
     /// (`#[ignore = "an oracle: ..."]`).
     pub(crate) oracle: Option<(usize, usize)>,
+    /// Whether it is ignored, for any reason: a measurement, an oracle --
+    /// libtest runs it only when asked by name.
+    ignored: bool,
 }
 
 /// What a path names, normalised: the items of a crate's side whose path
@@ -228,14 +244,22 @@ struct Place<'t> {
     unit: &'t str,
 }
 
+/// The modules of the files of the crates' `tests/`, in each test target
+/// that takes them ([`crate::test_code::test_modules`]).
+type Modules<'t> = BTreeMap<String, Vec<(&'t str, Vec<String>)>>;
+
 /// The place of the file at `path` of `tree`, where it is a crate's Rust
 /// of `src/` or `tests/`. A test target is a file of `tests/` or a
-/// directory of it with its `main.rs`, its modules beneath that directory;
-/// every other directory of `tests/` is a module the targets share
-/// (`tests/common/`), its files named from `tests/` as a target that
+/// directory of it with its `main.rs`; a file of `tests/` lies where the
+/// module graph of the targets that take it puts it (`modules`), a
+/// `#[path]` among the ways: in the one target that takes it, or, where
+/// several do, in the modules they share (`tests/common/`); a file no
+/// target takes lies in its target's directory where it has one, its
+/// modules beneath it, and every other directory of `tests/` is a module
+/// the targets share, its files named from `tests/` as a target that
 /// declares it names them. Benches and examples are no tests libtest runs
 /// in a group, nor helpers of one.
-fn placed<'t>(tree: &Tree, path: &'t str) -> Option<Place<'t>> {
+fn placed<'t>(tree: &Tree, path: &'t str, modules: &Modules<'t>) -> Option<Place<'t>> {
     let owner = crate::domains::in_crate(path)?;
     let krate = owner.folder;
     let (directory, below) = owner.within.split_once('/')?;
@@ -259,6 +283,18 @@ fn placed<'t>(tree: &Tree, path: &'t str) -> Option<Place<'t>> {
             })
         }
         "tests" => {
+            if let Some(places) = modules.get(path)
+                && let Some((unit, module)) = places.first()
+            {
+                return Some(Place {
+                    krate,
+                    side: Side::Tests,
+                    file: path,
+                    module: module.clone(),
+                    exact: false,
+                    unit: if places.len() == 1 { unit } else { "" },
+                });
+            }
             let own = if top {
                 Some(&path[..path.len() - ".rs".len()])
             } else {
@@ -324,16 +360,17 @@ impl<'t> Index<'t> {
         found: &mut Vec<Finding>,
     ) -> Self {
         let mut index = Self::default();
+        let modules = crate::test_code::test_modules(tree);
         let files = parsed(
             tree,
             &["crates/"],
-            |tree, path| placed(tree, path).is_some(),
+            |tree, path| placed(tree, path, &Modules::new()).is_some(),
             rule,
             found,
         );
         // Every crate first, so that a `use` of one is read as its.
         for (path, _) in tree.under(&["crates/"]) {
-            if let Some(place) = placed(tree, path) {
+            if let Some(place) = placed(tree, path, &modules) {
                 index
                     .crates
                     .insert(place.krate.replace('-', "_"), place.krate);
@@ -342,7 +379,7 @@ impl<'t> Index<'t> {
         // Every file `parsed` read has its place: it read those alone.
         let files = files
             .into_iter()
-            .filter_map(|(path, file)| Some((path, placed(tree, path)?, file)));
+            .filter_map(|(path, file)| Some((path, placed(tree, path, &modules)?, file)));
         for (path, place, file) in files {
             let mut reader = Reader {
                 index: &mut index,
@@ -700,6 +737,7 @@ impl Reader<'_, '_> {
             alone: self.tested || program(&self.place),
             tested: self.tested,
             references: Vec::new(),
+            literals: Vec::new(),
         });
         let outer = self.within.replace(at);
         read(self);
@@ -711,6 +749,13 @@ impl Reader<'_, '_> {
     fn names(&mut self, reference: Reference) {
         if let Some(at) = self.within {
             self.index.items[at].references.push(reference);
+        }
+    }
+
+    /// The string literal `text` written by the body read, where one is.
+    fn writes(&mut self, text: String) {
+        if let Some(at) = self.within {
+            self.index.items[at].literals.push(text);
         }
     }
 
@@ -813,7 +858,13 @@ impl Reader<'_, '_> {
                     }
                     at = end.max(at + 1);
                 }
-                _ => at += 1,
+                TokenTree::Literal(literal) => {
+                    if let syn::Lit::Str(text) = syn::Lit::new(literal.clone()) {
+                        self.writes(text.value());
+                    }
+                    at += 1;
+                }
+                TokenTree::Punct(_) => at += 1,
             }
         }
     }
@@ -985,10 +1036,15 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             let oracle = ignore_of(&function.attrs)
                 .filter(|(reason, _)| (self.oracle)(reason))
                 .map(|(_, ignored)| ignored);
+            let ignored = function
+                .attrs
+                .iter()
+                .any(|attribute| attribute.path().is_ident("ignore"));
             self.index.tests.push(TestFunction {
                 item: at,
                 at: place(function.sig.ident.span()),
                 oracle,
+                ignored,
             });
         }
     }
@@ -1068,12 +1124,184 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
         self.scanned(invocation.tokens.clone());
     }
 
+    fn visit_lit_str(&mut self, text: &'ast syn::LitStr) {
+        self.writes(text.value());
+    }
+
     fn visit_ident(&mut self, name: &'ast proc_macro2::Ident) {
         self.written.clear();
         write!(self.written, "{name}").unwrap_or_default();
         let word = self.written.strip_prefix("r#").unwrap_or(&self.written);
         if !self.uses.mentioned.contains(word) {
             self.uses.mentioned.insert(word.to_owned());
+        }
+    }
+}
+
+/// The id a file the reading of [`reach`] cannot parse is said under: the
+/// reading's own, no rule's.
+pub const READING: &str = "reach";
+
+/// What the items of one part of a test's reach name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Seen {
+    /// Every string literal their bodies write, a macro's arguments among
+    /// them.
+    pub literals: BTreeSet<String>,
+    /// Every crate, by its directory's name, that one of them is an item
+    /// of its library or programs, or whose library a path of their bodies
+    /// names -- `atomos_image::gpt::Guid::stored` names `atomos-image`
+    /// whatever it resolves to.
+    pub crates: BTreeSet<String>,
+    /// Every file one of them lies in.
+    pub files: BTreeSet<String>,
+}
+
+/// A test of a target, and what it reaches through the bodies it names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reach {
+    /// Its name as libtest names it: its modules within its target, and
+    /// its own, as the module walk of the programs reads them
+    /// ([`crate::obsolete::inventory::defined`]).
+    pub test: String,
+    /// The root of its target, as [`reach`] was given it.
+    pub root: String,
+    /// What the items it reaches that few tests reach name -- at most as
+    /// many as [`reach`] was given --, itself among them: what it looks at.
+    pub near: Seen,
+    /// What every other item it reaches names: the helpers many tests
+    /// pass through, of its target, the test kit or another crate.
+    pub shared: Seen,
+}
+
+/// What each test of the test targets whose roots are the files `roots` of
+/// `tree` reaches, in the order of the roots and then of the tests' names:
+/// every item its body names, and each item those name, as far as `enters`
+/// -- asked of each item's crate, by its directory's name, and its name --
+/// lets the reach go into it; what an item at most `few` of the tests reach
+/// names is near each of them, the rest shared. A test is each name the
+/// module walk gives its function in the root's target, an ignored test
+/// none: libtest runs it only when asked by name. A root that is no test
+/// target's adds none.
+///
+/// # Errors
+///
+/// Each Rust file of the crates that is not Rust the reading can parse,
+/// said under [`READING`]: what such a file names cannot be told, so no
+/// test's reach can.
+pub fn reach(
+    tree: &Tree,
+    roots: &[&str],
+    enters: impl Fn(&str, &str) -> bool,
+    few: usize,
+) -> Result<Vec<Reach>, Vec<Finding>> {
+    let mut found = Vec::new();
+    let index = Index::read(tree, |_| false, READING, &mut found);
+    if !found.is_empty() {
+        return Err(found);
+    }
+    // A test's names are the module walk's, the one reading of them: one
+    // for each module path its target reaches its file by.
+    let programs = crate::obsolete::inventory::programs(tree);
+    let defined = crate::obsolete::inventory::defined(tree);
+    let mut following: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut tests = Vec::new();
+    for root in roots {
+        let Some((krate, target, _)) = programs
+            .get(*root)
+            .filter(|(_, target, _)| target.kind == crate::lists::identity::TargetKind::Test)
+        else {
+            continue;
+        };
+        let mut of_root = Vec::new();
+        for test in index.tests.iter().filter(|test| !test.ignored) {
+            let item = &index.items[test.item];
+            let names: Vec<&str> = defined
+                .get(&(item.file.to_owned(), test.at))
+                .into_iter()
+                .flatten()
+                .filter(|identity| identity.crate_name == *krate && identity.target == *target)
+                .map(|identity| identity.test.as_str())
+                .collect();
+            if names.is_empty() {
+                continue;
+            }
+            let mut reached = HashSet::from([test.item]);
+            let mut open = vec![test.item];
+            while let Some(current) = open.pop() {
+                let next = following
+                    .entry(current)
+                    .or_insert_with(|| index.following(current));
+                for further in next.iter().copied() {
+                    let target = &index.items[further];
+                    if enters(target.krate, &target.name) && reached.insert(further) {
+                        open.push(further);
+                    }
+                }
+            }
+            for name in names {
+                of_root.push((name.to_owned(), *root, reached.clone()));
+            }
+        }
+        of_root.sort_by(|one, other| one.0.cmp(&other.0));
+        tests.extend(of_root);
+    }
+    let mut reached_by: HashMap<usize, usize> = HashMap::new();
+    for (_, _, reached) in &tests {
+        for at in reached {
+            *reached_by.entry(*at).or_default() += 1;
+        }
+    }
+    Ok(tests
+        .into_iter()
+        .map(|(test, root, reached)| {
+            let (mut near, mut shared) = (Seen::default(), Seen::default());
+            for at in reached {
+                let many = reached_by.get(&at).is_some_and(|count| *count > few);
+                index.saw(at, if many { &mut shared } else { &mut near });
+            }
+            Reach {
+                test,
+                root: root.to_owned(),
+                near,
+                shared,
+            }
+        })
+        .collect())
+}
+
+impl Index<'_> {
+    /// Every item the body of the item `at` names, each once.
+    fn following(&self, at: usize) -> Vec<usize> {
+        let mut named: Vec<usize> = self.items[at]
+            .references
+            .iter()
+            .flat_map(|reference| self.resolved(at, reference))
+            .collect();
+        named.sort_unstable();
+        named.dedup();
+        named
+    }
+
+    /// What the item `at` names, added to `seen`.
+    fn saw(&self, at: usize, seen: &mut Seen) {
+        let item = &self.items[at];
+        seen.files.insert(item.file.to_owned());
+        if item.side == Side::Library {
+            seen.crates.insert(item.krate.to_owned());
+        }
+        seen.literals.extend(item.literals.iter().cloned());
+        for reference in &item.references {
+            if let Reference::Path(segments) = reference
+                && segments.len() > 1
+            {
+                seen.crates.extend(
+                    self.normalised(item, segments)
+                        .into_iter()
+                        .filter(|target| target.side == Side::Library)
+                        .map(|target| target.krate.to_owned()),
+                );
+            }
         }
     }
 }
@@ -1329,7 +1557,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         for (path, side, module, exact, unit) in PLACES {
-            let place = placed(&tree, path).expect("a crate's file");
+            let place = placed(&tree, path, &super::Modules::new()).expect("a crate's file");
             assert_eq!(
                 (
                     place.krate,
@@ -1350,7 +1578,10 @@ mod tests {
             "fuzz/targets/x.rs",
             "crates/a/src/x.txt",
         ] {
-            assert!(placed(&tree, elsewhere).is_none(), "{elsewhere}");
+            assert!(
+                placed(&tree, elsewhere, &super::Modules::new()).is_none(),
+                "{elsewhere}"
+            );
         }
     }
 
@@ -1642,5 +1873,162 @@ mod tests {
             ]
         );
         assert_eq!(found, Vec::<Finding>::new());
+    }
+
+    /// The files of a machine test's target, its helpers and the crates
+    /// it names, as the cases of [`super::reach`] need them.
+    const MACHINE: [(&str, &str); 9] = [
+        (
+            "crates/atomos-a/tests/machine.rs",
+            "#[path = \"machine/floor.rs\"]\nmod floor;\nmod acceptance;\n\
+             #[test]\nfn at_root() { helper(); }\nfn helper() { let _ = \"root-literal\"; }\n",
+        ),
+        (
+            "crates/atomos-a/tests/machine/floor.rs",
+            "use crate::acceptance::console;\n\
+             #[test]\nfn opens() { console::opened(); let _ = atomos_image::gpt::Guid::stored(1); }\n\
+             #[test]\nfn alone() { own_helper(); }\n\
+             #[test]\n#[ignore = \"a measurement\"]\nfn measured() { own_helper(); }\n\
+             fn own_helper() { let _ = \"own-literal\"; super::helper(); }\n\
+             fn untested() { let _ = \"never\"; }\n",
+        ),
+        (
+            "crates/atomos-a/tests/acceptance/mod.rs",
+            "pub(crate) mod console;\n",
+        ),
+        (
+            "crates/atomos-a/tests/acceptance/console.rs",
+            "pub(crate) fn opened() {\n    \
+             let _ = format!(\"app-{}.service\", \"de.ts13.atomos.Files\");\n    \
+             let _ = atomos_programs::table::FILES;\n    atomos_kit::run();\n}\n",
+        ),
+        (
+            "crates/atomos-a/tests/other.rs",
+            "#[test]\nfn elsewhere() { let _ = \"other-literal\"; }\n",
+        ),
+        ("crates/atomos-programs/src/lib.rs", "pub mod table;\n"),
+        (
+            "crates/atomos-programs/src/table.rs",
+            "pub const FILES: Program = Program { name: \"atomos-files\", needs: &[&THUMBS] };\n\
+             pub const THUMBS: Program = Program { name: \"atomos-thumbs\", needs: &[] };\n\
+             pub static PROGRAMS: [&Program; 2] = [&FILES, &THUMBS];\n",
+        ),
+        (
+            "crates/atomos-kit/src/lib.rs",
+            "pub fn run() { inner(); }\nfn inner() { let _ = \"kit-literal\"; }\n",
+        ),
+        ("crates/atomos-image/src/lib.rs", "pub mod gpt;\n"),
+    ];
+
+    /// The set of `words`.
+    fn set(words: &[&str]) -> std::collections::BTreeSet<String> {
+        words.iter().map(|word| (*word).to_owned()).collect()
+    }
+
+    /// Verifies: REQ-CI-6222. Technique: partition (a test at its
+    /// target's root and in a module a `#[path]` moves; an ignored test,
+    /// which is none and reaches nothing; an item one test
+    /// reaches and one two reach, of its own module, of its target's
+    /// helpers, of another crate's library and a constant's need of another;
+    /// a literal in a body and in a macro's arguments; a crate named by a
+    /// path that resolves to no item; an item `enters` keeps the reach out
+    /// of; a second target; a root that is no target's; a function of the
+    /// module no test reaches). Oracle: specification -- libtest's test
+    /// names and the Rust reference's paths and modules.
+    #[test]
+    fn a_test_s_reach_is_near_where_few_tests_reach_an_item_and_shared_where_many_do() {
+        let tree = tree(&MACHINE);
+        let roots = [
+            "crates/atomos-a/tests/machine.rs",
+            "crates/atomos-a/tests/machine/floor.rs",
+            "crates/atomos-a/tests/other.rs",
+        ];
+        let reached = super::reach(&tree, &roots, |_, _| true, 1).expect("read");
+        let named: Vec<(&str, &str)> = reached
+            .iter()
+            .map(|each| (each.root.as_str(), each.test.as_str()))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                (roots[0], "at_root"),
+                (roots[0], "floor::alone"),
+                (roots[0], "floor::opens"),
+                (roots[2], "elsewhere")
+            ]
+        );
+        let [at_root, alone, opens, elsewhere] =
+            <&[super::Reach; 4]>::try_from(reached.as_slice()).expect("four tests");
+        // `helper`, at the root, is reached by two tests: shared at one.
+        assert_eq!(
+            at_root.near,
+            super::Seen {
+                files: set(&["crates/atomos-a/tests/machine.rs"]),
+                ..super::Seen::default()
+            }
+        );
+        assert_eq!(at_root.shared.literals, set(&["root-literal"]));
+        assert_eq!(alone.near.literals, set(&["own-literal"]));
+        assert_eq!(alone.shared.literals, set(&["root-literal"]));
+        assert_eq!(
+            alone.shared.files,
+            set(&["crates/atomos-a/tests/machine.rs"])
+        );
+        assert_eq!(
+            opens.near.literals,
+            set(&[
+                "app-{}.service",
+                "de.ts13.atomos.Files",
+                "atomos-files",
+                "atomos-thumbs",
+                "kit-literal"
+            ])
+        );
+        assert_eq!(
+            opens.near.crates,
+            set(&["atomos-image", "atomos-kit", "atomos-programs"])
+        );
+        assert_eq!(
+            opens.near.files,
+            set(&[
+                "crates/atomos-a/tests/acceptance/console.rs",
+                "crates/atomos-a/tests/machine/floor.rs",
+                "crates/atomos-kit/src/lib.rs",
+                "crates/atomos-programs/src/table.rs"
+            ])
+        );
+        assert_eq!(opens.shared, super::Seen::default());
+        assert_eq!(elsewhere.near.literals, set(&["other-literal"]));
+        // At two, the root's helper is near both tests that reach it; kept
+        // out of the kit's inner function, and of every constant of the
+        // table but the one named.
+        let kept = super::reach(
+            &tree,
+            &roots[..1],
+            |krate, name| !(krate == "atomos-kit" && name == "inner") && name != "THUMBS",
+            2,
+        )
+        .expect("read");
+        assert_eq!(kept[0].near.literals, set(&["root-literal"]));
+        assert_eq!(kept[0].shared, super::Seen::default());
+        assert_eq!(
+            kept[2].near.literals,
+            set(&["app-{}.service", "de.ts13.atomos.Files", "atomos-files"])
+        );
+    }
+
+    /// Verifies: REQ-CI-6222. Technique: fault injection (a Rust file of
+    /// the crates no parser reads). Oracle: specification -- what cannot be
+    /// read is said, never taken for naming nothing.
+    #[test]
+    fn a_file_the_reading_cannot_parse_is_said() {
+        let mut files = MACHINE.to_vec();
+        files.push(("crates/atomos-kit/src/broken.rs", "fn f( {\n"));
+        let tree = tree(&files);
+        let refused = super::reach(&tree, &["crates/atomos-a/tests/machine.rs"], |_, _| true, 1)
+            .expect_err("refused");
+        assert_eq!(refused.len(), 1);
+        assert_eq!(refused[0].path, "crates/atomos-kit/src/broken.rs");
+        assert_eq!(refused[0].rule, super::READING);
     }
 }

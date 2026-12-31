@@ -264,6 +264,9 @@ pub struct Inventory {
     /// What the measurements' stage runs of each crate that has them, by
     /// the crate.
     pub measured: BTreeMap<String, Measured>,
+    /// The root file of each test target, from the repository's root, by
+    /// its crate and its name.
+    pub roots: BTreeMap<(String, String), String>,
 }
 
 /// What the measurements' stage runs of a crate: the test targets that
@@ -386,6 +389,10 @@ impl Inventory {
             }
             if !target.test {
                 continue;
+            }
+            if kind == Kind::Test {
+                self.roots
+                    .insert((package.name.clone(), target.name.clone()), place.clone());
             }
             let mut gates: BTreeSet<String> = target.required_features.iter().cloned().collect();
             if kind == Kind::Test {
@@ -1151,6 +1158,15 @@ mod tests {
             inventory.listed(Suite::Acceptance, &[]),
             ["b\tnetwork,qemu\tqemu"]
         );
+        // Each test target's root, by its crate and name.
+        assert_eq!(
+            inventory
+                .roots
+                .get(&("b".to_owned(), "qemu".to_owned()))
+                .map(String::as_str),
+            Some("crates/b/tests/qemu.rs")
+        );
+        assert_eq!(inventory.roots.len(), 4);
         // The measurements' feature turns on qemu and network, which the
         // acceptance target needs, and it holds their module.
         assert_eq!(
