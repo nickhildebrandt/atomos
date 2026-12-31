@@ -212,6 +212,22 @@ const DOUBLES_SET_GRANTED: (&str, &str) = (
      `ci/owners.tsv`, each dated |\n| Q-7 | a double more for `ci/doubles.tsv` |\n",
 );
 
+/// The units without a profile of their own, as atomos-config's register
+/// writes them and the base has them.
+const UNPROFILED: (&str, &str) = (
+    "ci/hardening-unprofiled.tsv",
+    "# @generated\n# kind: exceptions\n# columns:\tunit\twhy\n\
+     dbus.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+     ssh.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n",
+);
+
+/// The owner's questions with one settled for the units without a profile
+/// of their own, Q-12.
+const UNPROFILED_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-12 | a unit more for `ci/hardening-unprofiled.tsv` |\n",
+);
+
 /// A kept wait, a debt, as the base has it without a grant.
 const PAUSE: (&str, &str) = (
     "ci/pauses.tsv",
@@ -1891,6 +1907,56 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+    Pair {
+        name: "a unit added to the units without a profile of their own",
+        says: "time.service is a unit without a profile of its own the list before had not: a \
+               new unit without one enters the list only by a settled question that cites \
+               D-20261231-1857-3, with its SELinux carrier (D-20270101-0213)",
+        base: &[UNPROFILED, UNPROFILED_GRANTED],
+        tree: &[
+            (
+                "ci/hardening-unprofiled.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tunit\twhy\n\
+                 dbus.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 ssh.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 time.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n",
+            ),
+            UNPROFILED_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a unit without a profile exchanged for another, its debt and reason kept",
+        says: "time.service is a unit without a profile of its own the list before had not",
+        base: &[UNPROFILED, UNPROFILED_GRANTED],
+        tree: &[
+            (
+                "ci/hardening-unprofiled.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tunit\twhy\n\
+                 time.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 ssh.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n",
+            ),
+            UNPROFILED_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a unit without a profile added by a grant the change settles itself",
+        says: "a unit added stands only by the owner's grant, granted: Q-<n>, a settled question \
+               that names ci/hardening-unprofiled.tsv",
+        base: &[UNPROFILED, QUESTIONS],
+        tree: &[
+            (
+                "ci/hardening-unprofiled.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tunit\twhy\n\
+                 dbus.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 ssh.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 time.service\tuntil: 2027-03-22\trow: M0.8\tgranted: Q-12\tno profile yet\n",
+            ),
+            UNPROFILED_GRANTED,
+        ],
+        today: TODAY,
+    },
 ];
 
 /// The passers of [`super::BASE`].
@@ -2390,6 +2456,43 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
         says: "",
         base: &[PAUSE, STANDING_GRANTED],
         tree: &[PAUSE, DOUBLES_SET, STANDING_GRANTED],
+        today: TODAY,
+    },
+    Pair {
+        name: "a unit without a profile taken out",
+        says: "",
+        base: &[UNPROFILED, UNPROFILED_GRANTED],
+        tree: &[
+            (
+                "ci/hardening-unprofiled.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tunit\twhy\n\
+                 ssh.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n",
+            ),
+            UNPROFILED_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a unit without a profile added by the owner's question that names its list",
+        says: "",
+        base: &[UNPROFILED, UNPROFILED_GRANTED],
+        tree: &[
+            (
+                "ci/hardening-unprofiled.tsv",
+                "# @generated\n# kind: exceptions\n# columns:\tunit\twhy\n\
+                 dbus.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 ssh.service\tuntil: 2027-03-22\trow: M0.8\tno profile yet\n\
+                 time.service\tuntil: 2027-03-22\trow: M0.8\tgranted: Q-12\tno profile yet\n",
+            ),
+            UNPROFILED_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "the units without a profile laid as a new list of debts",
+        says: "",
+        base: &[PAUSE, STANDING_GRANTED],
+        tree: &[PAUSE, UNPROFILED, STANDING_GRANTED],
         today: TODAY,
     },
 ];
