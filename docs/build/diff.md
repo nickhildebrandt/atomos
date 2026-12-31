@@ -65,7 +65,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  11 run anew, 0 gone; 12 keep their keys, and a build takes their results from the   │
+│ Build steps  12 run anew, 0 gone; 12 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
@@ -80,20 +80,22 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │       service and what the image                                                                 │
 │       declares its installation                                                                  │
 │       lays out                                                                                   │
-│ 17.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
+│ 17.   Write OpenSSH's client        built on "Install packages:                                  │
+│       configuration whole           tcpdump", which is new                                       │
+│ 18.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        machines.name:15               │
-│ 18.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│ 19.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
 │                                     tcpdump", which is new                                       │
-│ 19.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
+│ 20.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
-│ 20.   Harden kernel settings        built on "Install packages:                                  │
+│ 21.   Harden kernel settings        built on "Install packages:                                  │
 │                                     tcpdump", which is new                                       │
-│ 21.   Place the base and the        built on "Install packages:                                  │
+│ 22.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
-│ 22.   Hold every program's TLS to   built on "Install packages:                                  │
+│ 23.   Hold every program's TLS to   built on "Install packages:                                  │
 │       the cryptography standard     tcpdump", which is new                                       │
-│ 23.   Install the power service:    built on "Install packages:                                  │
+│ 24.   Install the power service:    built on "Install packages:                                  │
 │       the power profiles and the    tcpdump", which is new                                       │
 │       empty battery's power-off                                                                  │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤

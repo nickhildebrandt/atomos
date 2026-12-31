@@ -63,6 +63,7 @@ fn a_copy_where_the_hardening_lives_is_refused_naming_what_to_use_instead() {
         ("/etc/ssh/sshd_config.d/00-mine.conf", Some("`ssh`")),
         ("/etc/ssh/sshd_config.d/10-atomos.conf", Some("`ssh`")),
         ("/etc/ssh/sshd_config", Some("`ssh`")),
+        ("/etc/ssh/ssh_config", Some("`cryptographic_exceptions`")),
         ("/etc/sysctl.d/99-mine.conf", None),
         ("/usr/lib/sysctl.d/50-mine.conf", None),
         ("/etc/sysctl.conf", None),

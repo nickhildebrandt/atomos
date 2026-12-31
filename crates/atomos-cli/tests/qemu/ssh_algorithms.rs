@@ -1,11 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The SSH algorithms a running machine agrees: the cryptography register's
-//! lists, each whole, and nothing else (roadmap M4.24).
+//! lists, each whole, and nothing else (roadmap M4.24) -- as its server
+//! offers them, and as its own client asks every server for them, an older
+//! exchange only towards the server a declared exception over SSH names
+//! (D-20261227-2253-12).
 
+use atomos_qemu::machine;
 use atomos_testkit::qemu::workspace;
 
-use crate::acceptance::login::{a_machine_to_log_in_to, client_options, logged_in_as};
+use crate::acceptance::login::{
+    a_machine_of_its_project_to_log_in_to, client_options, logged_in_as,
+};
+use crate::common::administrator::{Acknowledged, acknowledging};
+
+/// The server outside the project the machine's project names in a
+/// declared exception.
+const EXCEPTED: &str = "legacy.example.net";
 
 /// Verifies: REQ-SEC-253, REQ-LOGIN-97. Technique: partition. Oracle:
 /// specification (the cryptography register's SSH rows).
@@ -17,11 +28,20 @@ use crate::acceptance::login::{a_machine_to_log_in_to, client_options, logged_in
 /// beside ML-KEM's before the register's lists were built -- finds no key
 /// exchange to agree, and is shown what the server offers, the register's
 /// key exchange alone; and one limited to AES-128 in GCM finds no cipher.
+///
+/// Verifies: REQ-CRYPTO-157. And the machine's own client, as its OpenSSH
+/// reads `/etc/ssh/ssh_config` (`ssh -G`, root's): a server outside the
+/// project asked for the register's key exchange alone -- no classical
+/// exchange, no `hmac-sha1`, no `umac-64` -- and the server its project
+/// names in an acknowledged exception over SSH for the classical
+/// exchanges, ciphers and MACs after it; broken by the file's `Host *` part left out, which brings OpenSSH's
+/// own twelve back.
 #[test]
 fn a_machine_s_ssh_agrees_the_register_s_algorithms_alone() {
     let ssh = atomos_cryptography::policy::SSH;
     let at = workspace();
-    let (machine, port, key) = a_machine_to_log_in_to(&at);
+    let (machine, port, key) =
+        a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(1024), excepting);
     let (read, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "sshd -T");
     assert!(read, "sshd -T was not read: {said}");
     for (keyword, list) in [
@@ -98,5 +118,112 @@ fn a_machine_s_ssh_agrees_the_register_s_algorithms_alone() {
             "a client limited to {option} was not refused for want of a {what}:\n{told}"
         );
     }
+    the_machine_s_own_client_reads_its_configuration(port, &at.join("keys/ssh-root"));
     drop(machine);
+}
+
+/// The project of the machine under test, `project`, names [`EXCEPTED`] in
+/// a declared exception, and acknowledges it until the last day it may: a
+/// year ahead (Q-412).
+fn excepting(project: &std::path::Path) {
+    const BECAUSE: &str = "the test asks how the machine's SSH client reads the exception";
+    let file = project.join(atomos_config::project::FILE);
+    let text = std::fs::read_to_string(&file).expect("the project");
+    std::fs::write(
+        &file,
+        format!(
+            "{text}\ncryptographic_exceptions:\n  - server: ssh://{EXCEPTED}\n    allows: \
+             classical_key_agreement\n"
+        ),
+    )
+    .expect("written");
+    acknowledging(
+        project,
+        "bounded.atomos.yaml",
+        &[Acknowledged {
+            warning: "older-cryptography-excepted",
+            because: BECAUSE,
+        }],
+    );
+    let until = atomos_vault::administrator::Day::today()
+        .days_later(atomos_config::warnings::EXCEPTION_REVIEWED_WITHIN);
+    let acknowledged = std::fs::read_to_string(&file).expect("the project");
+    let ending: String = acknowledged
+        .lines()
+        .map(|line| {
+            let kept = line.trim_start();
+            if kept == format!("because: {BECAUSE}") {
+                let indent = &line[..line.len() - kept.len()];
+                format!("{line}\n{indent}expires: {until}\n")
+            } else {
+                format!("{line}\n")
+            }
+        })
+        .collect();
+    std::fs::write(&file, ending).expect("written");
+}
+
+/// The machine's own client, as its OpenSSH reads `/etc/ssh/ssh_config`
+/// (`ssh -G`, as root, logged in on `port` by the key `root`): a server
+/// outside the project asked for the register's key exchange, cipher and
+/// MAC alone -- each line whole, so no classical exchange, no `hmac-sha1`
+/// and no `umac-64` -- and the server [`EXCEPTED`], excepted over SSH, for
+/// the classical exchanges, ciphers and MACs after it. Broken by the file's
+/// `Host *` part left out, and put back.
+fn the_machine_s_own_client_reads_its_configuration(port: u16, root: &std::path::Path) {
+    use atomos_cryptography::policy::{
+        SSH_FOREIGN_CIPHERS, SSH_FOREIGN_CLASSICAL, SSH_FOREIGN_MACS,
+    };
+    let ssh = atomos_cryptography::policy::SSH;
+    let read = |script: &str| {
+        let (read, said) = logged_in_as("root", port, root, script);
+        assert!(read, "{script}: {said}");
+        said
+    };
+    let outside = read("ssh -G other.example.net");
+    for line in [
+        format!("kexalgorithms {}", ssh.key_exchange),
+        format!("ciphers {}", ssh.ciphers),
+        format!("macs {}", ssh.macs),
+        "requiredrsasize 2048".to_owned(),
+        "stricthostkeychecking ask".to_owned(),
+        "hashknownhosts yes".to_owned(),
+    ] {
+        assert!(
+            outside.lines().any(|said| said == line),
+            "the client does not read {line:?} for a server outside the project:\n{outside}"
+        );
+    }
+    let excepted = read(&format!("ssh -G {EXCEPTED}"));
+    for line in [
+        format!("kexalgorithms {SSH_FOREIGN_CLASSICAL}"),
+        format!("ciphers {SSH_FOREIGN_CIPHERS}"),
+        format!("macs {SSH_FOREIGN_MACS}"),
+    ] {
+        assert!(
+            excepted.lines().any(|said| said == line),
+            "the server the exception names is not asked for {line:?}:\n{excepted}"
+        );
+    }
+    // The breaker: the `Host *` part left out, and put back.
+    let broken = read(
+        "cp /etc/ssh/ssh_config /run/ssh_config.whole && sed '/^Host \\*$/,$d' \
+         /run/ssh_config.whole > /etc/ssh/ssh_config && ssh -G other.example.net; \
+         mv /run/ssh_config.whole /etc/ssh/ssh_config",
+    );
+    let offered: Vec<&str> = broken
+        .lines()
+        .find_map(|line| line.strip_prefix("kexalgorithms "))
+        .map_or_else(Vec::new, |list| list.split(',').collect());
+    assert!(
+        offered.contains(&"curve25519-sha256") && offered.len() > 1,
+        "OpenSSH's own key exchanges did not come back without the Host * part:\n{broken}"
+    );
+    let mended = read("ssh -G other.example.net");
+    assert!(
+        mended
+            .lines()
+            .any(|said| said == format!("kexalgorithms {}", ssh.key_exchange)),
+        "the configuration was not put back:\n{mended}"
+    );
 }

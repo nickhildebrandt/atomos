@@ -23,6 +23,7 @@ hostname	Set hostname: gw-vienna
 ingress	Compile the XDP ingress program and attach it: 1:vienna-office/10=early,dhcp,storm@10.2.0.0 2:vienna-line=early
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+ssh	Write OpenSSH's client configuration whole
 identity	Write OS identification: gw-vienna
 networks	Configure DHCP and DNS for network vienna-office
 networks	Observe vienna-line for a network that overlaps what a tunnel carries
