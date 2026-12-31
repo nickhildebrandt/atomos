@@ -7,11 +7,11 @@ form that tool reads offline, so that the command runs without a network
 ([decision 0326](../decisions/0326-a-project-s-build-time-commands.md),
 point 21 and "The network"; roadmap M15.92) -- each once, with a stable
 identifier that is never reused (decision 0259: the test strategy's
-specification, a page per area). A test names the requirement it verifies
-in the first line of its doc comment, as `Verifies: REQ-ECOSYSTEM-<n>`.
-What the lock admits is what enters the build: a fault takes a file the
-project did not pin, or one from a place nobody admitted, so the integrity
-level is critical (decision 0259, section 6). npm, Cargo and Go are built
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-ECOSYSTEM-<n>`. What the
+lock admits is what enters the build: a fault takes a file the project did
+not pin, or one from a place nobody admitted, so the integrity level is
+critical (decision 0259, section 6). npm, Cargo and Go are built
 (roadmap M15.92 and M15.137); uv follows as a row of its own. Cargo's and
 Go's requirements, REQ-ECOSYSTEM-9 to 14, are of the programs atomos itself
 ships: atomos builds no software of people's own from its source, which

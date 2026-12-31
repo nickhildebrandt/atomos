@@ -3,15 +3,15 @@
 The requirements of `atomos-acme`, the ACME protocol for both ends --
 decision 0385, roadmap M18.5 -- each once, with a stable identifier that is
 never reused (decision 0259: the test strategy's specification, a page per
-area). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-ACME-<n>`. The server half verifies what
-anybody who reaches the CA sends, and the client half carries a device's
-attestation to it, so the modules that verify a request -- its JWS, its
-key, its nonce, the account it names, an External Account Binding -- and
-the reader of a device's attestation are critical (decision 0259, section
-6). Every reader is fuzzed (CONTRIBUTING §7): `read_acme_request`,
-`read_acme_problem`, `read_device_attestation`, and the server half is
-driven by `drive_acme_server`.
+area). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-ACME-<n>`. The server half verifies what anybody
+who reaches the CA sends, and the client half carries a device's attestation
+to it, so the modules that verify a request -- its JWS, its key, its nonce,
+the account it names, an External Account Binding -- and the reader of a
+device's attestation are critical (decision 0259, section 6). Every reader
+is fuzzed (CONTRIBUTING §7): `read_acme_request`, `read_acme_problem`,
+`read_device_attestation`, and the server half is driven by
+`drive_acme_server`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

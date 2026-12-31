@@ -10,7 +10,11 @@
 //! names the first word of each of its lines as the shell's `read` splits
 //! it -- a line break ending the line, the blanks a space or a tab, those
 //! before the word dropped -- that is no comment, never the word of a last
-//! line without a line break, and no word that no line begins with.
+//! line without a line break, and no word that no line begins with. Its
+//! seeds are a machine's settings, a pool's list with a comment and both
+//! keys, and intervals of nought, with leading zeros and past 64 bits. The
+//! files are the image's own, which a person cannot write; a fault there
+//! tells a person versions are kept where they are not.
 //!
 //! Checksums: none.
 

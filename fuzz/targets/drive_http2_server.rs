@@ -18,6 +18,10 @@
 //! each stream's, never more than the DATA it took (and the connection's
 //! raise to its window), as a window granted twice would.
 //!
+//! The client is whoever connects to a server atomos runs and says `h2`.
+//! Its seeds are written by hand: a request answered with content, a reset
+//! flood, a SETTINGS change of the window, and the HPACK bomb.
+//!
 //! Checksums: none.
 
 use std::collections::{BTreeMap, BTreeSet};

@@ -10,7 +10,14 @@
 //! within the bounds a sheet at the finest resolution makes, its line the
 //! formula's bytes; a small one is written, its lines from the rest of the
 //! input, and read back by the printer simulator's reader as that bitmap,
-//! the lines of a continuous encoding as they were given.
+//! the lines of a continuous encoding as they were given. The bitmap held
+//! within those bounds answers CVE-2025-64503. The page comes from the
+//! print service's job, from a caller's attributes and the printer's.
+//!
+//! Its seeds are a grey and a black page of PWG Raster, the black one a
+//! rotated back with an image box, a colour page of Apple Raster, and four
+//! refused: a resolution past its bound, a sheet past its own, a name of
+//! 64 bytes, black in Apple Raster.
 //!
 //! Checksums: none.
 

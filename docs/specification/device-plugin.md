@@ -1,18 +1,17 @@
 # Specification: the device plugin that hands `/dev/kvm` to pods
 
-The requirements of the kubelet's device plugin that hands `/dev/kvm` to
-a cluster's pods where KubeVirt does not (decision
+The requirements of the kubelet's device plugin that hands `/dev/kvm` to a
+cluster's pods where KubeVirt does not (decision
 [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md),
-roadmap M9.54): a build or test job's pod asks for the device as an
-extended resource and is given the device node, never a `hostPath`, each
-once, with a stable identifier that is never reused (decision 0259: the
-test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-DEVICEPLUGIN-<n>`. A pod given more of the host than the
-device leaves Restricted pod security, and a pod that asks for a resource
-no node advertises never starts, so the area's integrity level is major.
-The requirements of the messages, the transport and the program's unit
-are written with them (decision 0386, "What waits").
+roadmap M9.54): a build or test job's pod asks for the device as an extended
+resource and is given the device node, never a `hostPath`, each once, with a
+stable identifier that is never reused (decision 0259: the test strategy's
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-DEVICEPLUGIN-<n>`. A pod
+given more of the host than the device leaves Restricted pod security, and a
+pod that asks for a resource no node advertises never starts, so the area's
+integrity level is major. The requirements of the messages, the transport
+and the program's unit are written with them (decision 0386, "What waits").
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

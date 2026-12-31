@@ -14,9 +14,9 @@ come from
 point 5, each as the owner's D-20261224-1344 amends it, and are built in
 `atomos-monitor`, which the compositor applies and the Settings' Displays
 page shows, and in `atomos-display-scale`, the one type of the scale the
-compositor draws at. A test names the requirement
-it verifies in the first line of its doc comment, as `Verifies:
-REQ-DISPLAY-<n>`; the desktop rulebook's R22.41, as decision 0341 amends
+compositor draws at. Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-DISPLAY-<n>`, and the
+desktop rulebook's R22.41, as decision 0341 amends
 it, keeps its own id. A wrong configuration costs a person the screen they
 work on, so their integrity level is major; the windows' places and the
 settling, which decide whether work is lost from sight, are critical.

@@ -380,7 +380,7 @@ amended 2026-12-30; roadmap M6.36). Only the person opens it, an
 administrator neither: it is never escrowed. It is derived from the
 person's **one record** on the machine, R, from which the key of their
 files, K, is derived too -- each under a label of its own, neither from
-the other (`atomos person store key`, `atomos person home key`) --, so
+the other (`"atomos person store key"`, `"atomos person home key"`) --, so
 that the person has one secret per machine to seal anew when their
 password changes, and whoever holds K opens nothing of the store.
 

@@ -3,15 +3,15 @@
 The requirements of atomos's Wi-Fi client -- the Network Manager's
 `supplicant` module, which speaks to `wpa_supplicant` over the system bus
 ([decision 0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md),
-over atomos-dbus, [decision 0150](../decisions/0150-atomos-dbus.md)) --
-each once, with a stable identifier that is never reused (decision 0259:
-the test strategy's specification, a page per area). A test
-names the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-WIFI-<n>`. The client hands `wpa_supplicant` every network
-block it joins, the passphrase among its fields, and believes what the
-supplicant says of the air: a client that heeds another connection on the
-bus hands that connection the passphrase or takes its word for a join, so
-whom it heeds is critical (decision 0259, section 6).
+over atomos-dbus, [decision 0150](../decisions/0150-atomos-dbus.md)) -- each
+once, with a stable identifier that is never reused (decision 0259: the test
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are `REQ-WIFI-<n>`.
+The client hands `wpa_supplicant` every network block it joins, the
+passphrase among its fields, and believes what the supplicant says of the
+air: a client that heeds another connection on the bus hands that connection
+the passphrase or takes its word for a join, so whom it heeds is critical
+(decision 0259, section 6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

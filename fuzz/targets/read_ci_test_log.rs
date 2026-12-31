@@ -9,6 +9,9 @@
 //! program the log named, and a program that failed unnamed is one that
 //! failed.
 //!
+//! It reads a program's own run with a test's child's run inside it, a
+//! failed test's printed output and libtest-mimic's heading.
+//!
 //! Checksums: none.
 
 use atomos_ci::verdict::log::read;

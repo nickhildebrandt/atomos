@@ -11,6 +11,9 @@
 //! The input's first byte chooses the side whose parameters they are (its
 //! low bit: 0 the client's, 1 the server's); the rest is the extension.
 //!
+//! Among its seeds is a preferred address, read by a client, which skips
+//! it, and by a server, which refuses it.
+//!
 //! Checksums: none.
 
 use atomos_quic::Side;

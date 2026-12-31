@@ -1,19 +1,18 @@
 # Specification: PipeWire's native protocol
 
 The requirements of `atomos-pipewire`, atomos's one client of PipeWire's
-native protocol (decision 0332): SPA's POD read and written, the
-protocol's messages and their footer, and a synchronous client that reads
-the registry, reads and sets a client's permissions, and does what a
-session policy does -- objects made through the daemon's factories,
-parameters enumerated and set, metadata keys set -- each once, with
-a stable identifier that is never reused (decision 0259, proposed: the
-test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-PIPEWIRE-<n>`. What the daemon sends is read in the
-process of a mediator that holds the person's consent (decision 0274,
-M22.175), and the permissions it sets are what keeps an app from a camera
-or a microphone, so every requirement here is critical (decision 0259,
-section 6).
+native protocol (decision 0332): SPA's POD read and written, the protocol's
+messages and their footer, and a synchronous client that reads the registry,
+reads and sets a client's permissions, and does what a session policy does
+-- objects made through the daemon's factories, parameters enumerated and
+set, metadata keys set -- each once, with a stable identifier that is never
+reused (decision 0259, proposed: the test strategy's specification, a page
+per area). Each row is written as [the specification's README](README.md)
+says; this page's ids are `REQ-PIPEWIRE-<n>`. What the daemon sends is read
+in the process of a mediator that holds the person's consent (decision 0274,
+M22.175), and the permissions it sets are what keeps an app from a camera or
+a microphone, so every requirement here is critical (decision 0259, section
+6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

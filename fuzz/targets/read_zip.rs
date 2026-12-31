@@ -9,6 +9,12 @@
 //! entry found again by its whole name, the one it is, and its data
 //! streamed out no further than its size and one byte.
 //!
+//! Its input comes from a file the Archive Manager opens, OSV's archive of
+//! advisories and a font project's release archive. Its seeds are archives
+//! Info-ZIP's zip and 7-Zip wrote, and a release's archive as Noto's are, a
+//! face deflated below the family's directory beside a licence named
+//! `../OFL.txt`.
+//!
 //! Checksums: the CRC32 and the size of every entry's data, and the CRC32 of
 //! a Unicode Path field's name.
 

@@ -9,6 +9,9 @@
 //! A record read is written again as the same bytes: the form has one way
 //! to write each record.
 //!
+//! Its seeds are a lease and a hold. Its input comes from: a disk that lost
+//! a write, or anyone who reached the server's kept place.
+//!
 //! Checksums: none.
 
 use atomos_dhcp::server::kept;

@@ -8,7 +8,13 @@
 //! takes no more than it was given and names content inside what it took;
 //! no more parts and no longer names and contents than the limits; and
 //! parts read written again as a browser writes them and read back as
-//! themselves.
+//! themselves. The body is as RFC 7578 and RFC 2046 section 5.1 say, read
+//! under small limits; it is any client's of a web application behind
+//! atomos's edge, before it is known who sends.
+//!
+//! Its seeds are a browser's body of a field, a file and an empty file
+//! input, a preamble, a boundary in a part's content, a folded head and an
+//! unclosed body.
 //!
 //! Checksums: none.
 

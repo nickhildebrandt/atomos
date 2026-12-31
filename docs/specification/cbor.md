@@ -2,13 +2,13 @@
 
 The requirements of atomos's one CBOR codec -- `atomos-cbor`, decision 0322
 -- each once, with a stable identifier that is never reused (decision 0259,
-proposed: the test strategy's specification, a page per area). A test names
-the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-CBOR-<n>`. The codec reads what an authenticator, a relying
-party or a peer sends, and writes the evidence atomos signs, so a fault in
-it is a fault in every check built on it: its integrity level is critical
-(decision 0259, section 6). Every reader of the codec is fuzzed by the
-target `read_cbor` (CONTRIBUTING §7), and the reader is held to a reference
+proposed: the test strategy's specification, a page per area). Each row is
+written as [the specification's README](README.md) says; this page's ids are
+`REQ-CBOR-<n>`. The codec reads what an authenticator, a relying party or a
+peer sends, and writes the evidence atomos signs, so a fault in it is a
+fault in every check built on it: its integrity level is critical (decision
+0259, section 6). Every reader of the codec is fuzzed by the target
+`read_cbor` (CONTRIBUTING §7), and the reader is held to a reference
 implementation by `tests/differential.rs`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
