@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile for a measurement (Hyndman and Fan's eighth) and the lower and upper quantile for a reading that leans one way or equals another's, the robust spread, the shift between two versions with its exact distribution-free interval, and a quantile's confidence sequence, valid at whatever sample a run stops; a leaf"
+description = "The statistics every measurement atomos judges is said in: a sample of finite values, one definition of a quantile for a measurement (Hyndman and Fan's eighth) and the lower and upper quantile for a reading that leans one way or equals another's, the robust spread, the shift between two versions with its exact distribution-free interval, a quantile's confidence sequence, valid at whatever sample a run stops, and two coders' agreement beyond chance (Cohen's kappa); a leaf"
 
 [package.metadata.atomos]
 domain = "foundation"
