@@ -319,15 +319,15 @@ fn summary_of_the_start(
 /// the claims of the way at the start: the kernel's policy holds the
 /// profile in enforce mode (`hardening:apparmor/enforced/<profile>`), the
 /// unit is ordered after its loader
-/// (`hardening:apparmor/loaded_before/<unit>`), and `AppArmor` refused
-/// nothing in the boot (`hardening:apparmor/nothing_denied`) -- at a start
+/// (`hardening:apparmor/loaded_before/<unit>`), and no enforcer refused
+/// anything in the boot (`hardening:nothing_refused`) -- at a start
 /// whose device vault is refused as at one that opens it.
 ///
 /// # Panics
 ///
 /// Where a claim of them did not hold, naming the start and the claim.
 fn under_their_enforced_profiles(start: &str, said: &Said) {
-    let mut claims = vec!["hardening:apparmor/nothing_denied".to_owned()];
+    let mut claims = vec!["hardening:nothing_refused".to_owned()];
     for unit in ENFORCED {
         claims.push(format!(
             "hardening:apparmor/enforced/{}",

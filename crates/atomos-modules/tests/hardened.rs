@@ -391,7 +391,11 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
     // unit of the system's manager run as the person, scored as the
     // machine's manager reads it -- each at the ceiling its unit says, where
     // upstream's unit of the same program, read as a unit of the system's,
-    // is over it, so that a unit written without its confinement fails.
+    // is over it, so that a unit written without its confinement fails. And
+    // the realtime limit of 0 in place of `RestrictRealtime=yes` (the
+    // coordinator's ruling of 2026-12-30) moves the score by that one check
+    // and no other: scored again with the filter in the limit's place, every
+    // line of the assessment is the same but that check's and the sum's.
     use atomos_config::media::SOUND_UNITS;
     use atomos_modules::systemd::exposure::said;
 
@@ -414,15 +418,42 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
         let ceiling = said(&written).expect("a ceiling").0;
         let shipped = tree(service, None);
         let (bare_passes, bare_score, _) = analysed(shipped.path(), service, ceiling);
-        let own = tempfile::Builder::new()
-            .prefix("atomos-hardened-sound-")
-            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-            .expect("a directory of the test's own");
-        let path = own.path().join(format!("etc/systemd/system/{unit}"));
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-        std::fs::write(&path, &written).expect("written");
-        let (passes, score, said) = analysed(own.path(), &unit, ceiling);
+        let scored = |text: &str| {
+            let own = tempfile::Builder::new()
+                .prefix("atomos-hardened-sound-")
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
+            let path = own.path().join(format!("etc/systemd/system/{unit}"));
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(&path, text).expect("written");
+            analysed(own.path(), &unit, ceiling)
+        };
+        let (passes, score, said) = scored(&written);
         eprintln!("{unit}: {bare_score} / {score}");
+        assert!(written.contains("\nLimitRTPRIO=0\n"), "{written}");
+        let filtered = written.replace("\nLimitRTPRIO=0\n", "\nRestrictRealtime=yes\n");
+        let (_, filtered_score, filtered_said) = scored(&filtered);
+        // The assessment's lines are sorted by what each check adds, so
+        // they are compared as sets: the lines of the one not in the other.
+        let lines = |text: &str| -> std::collections::BTreeSet<String> {
+            text.lines().map(str::to_owned).collect()
+        };
+        let (limited, with_filter) = (lines(&said), lines(&filtered_said));
+        // The check's line of each, and the sum's where its tenth moved.
+        let moved: Vec<&String> = limited.symmetric_difference(&with_filter).collect();
+        assert!(
+            matches!(moved.len(), 2 | 4)
+                && moved
+                    .iter()
+                    .filter(|line| line.contains("RestrictRealtime="))
+                    .count()
+                    == 2
+                && moved.iter().all(|line| {
+                    line.contains("RestrictRealtime=") || line.contains("Overall exposure level")
+                }),
+            "{unit}: the limit in the filter's place moved more than its check: {moved:?}"
+        );
+        eprintln!("{unit}: with RestrictRealtime=yes {filtered_score}; with LimitRTPRIO=0 {score}");
         assert!(
             !said.contains("System call deny list defined"),
             "{unit} runs on a deny list:\n{said}"

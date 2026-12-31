@@ -445,9 +445,11 @@ fn each_sound_program_is_a_unit_of_the_system_s_manager_in_the_person_s_session_
 /// and the calls that need a capability refused -- but its user namespace,
 /// which beside the baseline's `ProtectProc=invisible` hid every client
 /// from PipeWire, so that it held each, WirePlumber too, as a sandboxed app
-/// and no client was answered (docs/modules/media.md). Technique: every
-/// unit of the stack, read back whole. Oracle: systemd.exec(5)
-/// (`PrivateIPC=`, `SystemCallFilter=~`, `ProtectProc=`, `PrivateUsers=`).
+/// and no client was answered (docs/modules/media.md); and its realtime
+/// limit at 0 in place of `RestrictRealtime=yes` (decision 0253, amended
+/// 2026-12-30). Technique: every unit of the stack, read back whole.
+/// Oracle: systemd.exec(5) (`PrivateIPC=`, `SystemCallFilter=~`,
+/// `ProtectProc=`, `PrivateUsers=`, `LimitRTPRIO=`, `RestrictRealtime=`).
 #[test]
 fn each_sound_unit_keeps_the_walls_it_had_as_a_unit_of_the_person_s_manager_but_its_users() {
     let image = common::build(DESKTOP, &Recording::default());
@@ -466,6 +468,16 @@ fn each_sound_unit_keeps_the_walls_it_had_as_a_unit_of_the_person_s_manager_but_
         assert!(
             !unit.lines().any(|said| said.starts_with("PrivateUsers=")),
             "a user namespace of its own in {file}:\n{unit}"
+        );
+        // Realtime refused by its limit at 0, in the filter's place, as
+        // under the person's manager (decision 0253, amended 2026-12-30):
+        // the one, never the other beside it.
+        assert!(
+            unit.lines().any(|said| said == "LimitRTPRIO=0")
+                && !unit
+                    .lines()
+                    .any(|said| said.starts_with("RestrictRealtime=")),
+            "the realtime limit in {file}:\n{unit}"
         );
     }
 }
@@ -488,9 +500,9 @@ fn the_place_of_wireplumber_s_state_is_made_the_person_s_before_her_login() {
     assert_eq!(
         made,
         [
-            "d /home/ada/.local :0700 :ada :ada -",
-            "d /home/ada/.local/state :0700 :ada :ada -",
-            "d /home/ada/.local/state/wireplumber :0700 :ada :ada -",
+            "d /home/ada/.local :0700 - - -",
+            "d /home/ada/.local/state :0700 - - -",
+            "d /home/ada/.local/state/wireplumber :0700 - - -",
         ]
     );
     // Made by her own unit, as the desktop's persons' places are
@@ -534,6 +546,70 @@ fn a_person_of_the_sound_stack_the_planner_does_not_write_is_refused() {
             "{persons:?}: {}",
             atomos_error::said(&error)
         );
+    }
+}
+
+/// Verifies: REQ-SEC-255 (nothing a sound unit's filter refuses is asked).
+/// Technique: partition over PipeWire's configurations that load
+/// `module-rt` (the server's, its PulseAudio server's, its clients'), each
+/// with the drop-in and without. Oracle: reference -- PipeWire's own reader.
+#[test]
+#[ignore = "an oracle: needs pw-config, and the mechanism stage runs it"]
+fn pw_config_merges_realtime_asked_into_each_configuration_s_module_rt_args() {
+    // The coordinator's ruling of 2026-12-29 on denialsall's review:
+    // PipeWire's own reader of its configuration, given the host's file and
+    // the module's drop-in beside it, merges `rlimits.enabled` off and
+    // `nice.level` at 20 into `module.rt.args` -- the section `module-rt`
+    // merges over its arguments -- the very lines the claims look for
+    // (and the ruling of 2026-12-30); and without the drop-in, not.
+    use atomos_config::media::{REALTIME_ASKED_AS_MERGED, REALTIME_ASKED_BY};
+
+    let (image, _) = asked_and_written("", "hardware: [audio]\n");
+    for (name, drop_in) in REALTIME_ASKED_BY {
+        let merged = |with_drop_in: bool| {
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-media-realtime-")
+                .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+                .expect("a directory of the test's own");
+            // The server's own file under each name: the section is laid
+            // by the drop-in alone -- Debian's files of PipeWire 1.4.2 name
+            // `module.rt.args` in a comment and nowhere else -- and the
+            // build machine carries the server's file, not the others'.
+            std::fs::copy(
+                "/usr/share/pipewire/pipewire.conf",
+                directory.path().join(name),
+            )
+            .expect("PipeWire's own configuration");
+            if with_drop_in {
+                let drop_ins = directory.path().join(format!("{name}.d"));
+                std::fs::create_dir(&drop_ins).expect("made");
+                std::fs::write(
+                    drop_ins.join("62-atomos-realtime.conf"),
+                    text(&image, drop_in),
+                )
+                .expect("written");
+            }
+            let out = atomos_testkit::run::command("pw-config")
+                .env("PIPEWIRE_CONFIG_DIR", directory.path())
+                .args(["--no-colors", "--name", name, "merge", "module.rt.args"])
+                .output()
+                .expect("pw-config runs");
+            assert!(
+                out.status.success(),
+                "{name}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8_lossy(&out.stdout).into_owned()
+        };
+        let with = merged(true);
+        let without = merged(false);
+        for (_, line) in REALTIME_ASKED_AS_MERGED {
+            assert!(with.contains(line), "{name}: {line} in:\n{with}");
+            assert!(
+                !without.contains(line),
+                "{name} without the drop-in:\n{without}"
+            );
+        }
     }
 }
 

@@ -894,7 +894,7 @@ fn machines<'a>(
         vault,
         credentials,
         beside: qemu::Beside::default(),
-        // Always: a run ends by asking it once more what AppArmor refused
+        // Always: a run ends by asking it once more what any enforcer refused
         // while it ran ([`refusals`]), and the breaking run and a
         // disturbance ask it on its line as well.
         lines: qemu::Lines {
@@ -1273,7 +1273,7 @@ pub(super) type Said = (String, String, Vec<Disturbed>, Vec<measuring::Answer>);
 /// where a daemon in it gives them, and the prober's -- each operator's test
 /// the prober asks drawn into `windows`, where the run keeps its captures --
 /// each service of `measured` asked for its coverage after every claim, and
-/// last what `AppArmor` refused.
+/// last what any enforcer refused.
 pub(super) fn asked_by_both(
     output: &Output,
     (display, disturbing, left, measured): Asks<'_>,
@@ -1381,7 +1381,7 @@ pub(super) fn asked_by_both(
         running.told_through(line, patience, answered)
     };
     let answers = measuring::answered(&route, measuring, told, measured);
-    // Last: what AppArmor refused at any time of the run, the prober's
+    // Last: what any enforcer refused at any time of the run, the prober's
     // traffic, every disturbance and every service's stop included.
     let image_said = image_said + &refusals(&mut running, (carried, &lines_of(left.keys())))?;
     Ok((image_said, prober_said, disturbed, answers))
@@ -1396,8 +1396,8 @@ pub(super) fn starting_the_prober(wires: usize) -> String {
     )
 }
 
-/// The image's daemon asked, once more, whether `AppArmor` refused anything
-/// in this boot (`hardening:apparmor/nothing_denied`), at the end of a run --
+/// The image's daemon asked, once more, whether any enforcer refused anything
+/// in this boot (`hardening:nothing_refused`), at the end of a run --
 /// after every claim, breaker and disturbance and all of the prober's
 /// traffic, which a refusal may come of after the claim was first asked
 /// (STD-SEC-38: a VM test with any refusal fails). Its line, for the
@@ -1409,14 +1409,14 @@ pub(super) fn starting_the_prober(wires: usize) -> String {
 /// # Errors
 ///
 /// The image makes the claim, the run did not leave it out, and its round
-/// of this boot did not answer it: what `AppArmor` refused is unknown. Or
+/// of this boot did not answer it: what the enforcers refused is unknown. Or
 /// the image's line to its daemon cannot be written, or it does not answer
 /// within an answer's patience.
 pub(super) fn refusals(
     running: &mut Running,
     (carried, left): (&Carried, &str),
 ) -> Result<String, Error> {
-    let id = atomos_config::expectations::NOTHING_DENIED;
+    let id = atomos_config::expectations::NOTHING_REFUSED;
     let made = carried
         .claims
         .lines()
@@ -1432,7 +1432,7 @@ pub(super) fn refusals(
     if !answered {
         bail!(
             "{id}: the image makes the claim and the run did not leave it out, yet its round \
-             did not answer it -- what AppArmor refused in this boot is unknown"
+             did not answer it -- what the enforcers refused in this boot is unknown"
         );
     }
     let line = running.told(&format!("ask {id}"), ANSWERING, |line| {

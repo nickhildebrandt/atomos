@@ -40,7 +40,7 @@ const EACH_CLAIM: &str = "Break each claim that held, ask it, mend it and ask it
 /// prober's first, while the machine is as it started: a session the inside
 /// run dials again is a new one with a new address, which the prober does
 /// not know. A line each as it comes; all of them, as the image's daemon
-/// says them. Last, what `AppArmor` refused ([`refusals`]), unless `left`,
+/// says them. Last, what any enforcer refused ([`refusals`]), unless `left`,
 /// the ids the run leaves out, a line each, names that claim.
 pub(super) fn broken_by(
     output: &Output,
@@ -118,7 +118,7 @@ pub(super) fn broken_by(
             console.get(console_from..).unwrap_or_default().to_owned(),
         ))
     })?;
-    // What AppArmor refused while every claim was broken and mended, asked
+    // What any enforcer refused while every claim was broken and mended, asked
     // at the end of the breaking run.
     none_refused(&refusals(&mut running, (carried, left))?, display)?;
     // The lines of what did not hold come last, so that a claim of them
@@ -266,9 +266,9 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
     found
 }
 
-/// Whether the image was refused nothing by `AppArmor` while its claims were
+/// Whether the image was refused nothing by any enforcer while its claims were
 /// broken and mended, by `denied`, its daemon's last answer to
-/// `hardening:apparmor/nothing_denied`: a breaker that a profile refuses
+/// `hardening:nothing_refused`: a breaker that a wall refuses
 /// fails the run as a claim would (STD-SEC-38) -- but for the refusal a
 /// breaker declares it provokes, which the daemon excused while that
 /// breaker was broken and held the breaker wrong without (roadmap M4.97),
@@ -281,7 +281,7 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
     if denied.contains("TESTD failed ") {
         anyhow::bail!(
-            "AppArmor's refusals on {display} did not hold to none once its claims were broken \
+            "the refusals on {display} did not hold to none once its claims were broken \
              and mended: {}",
             denied.trim_end()
         );
@@ -1335,25 +1335,21 @@ mod tests {
         ));
     }
 
-    /// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor` fails,
+    /// Verifies: STD-SEC-38 (a VM test with any refusal of any enforcer fails,
     /// the breaking run's included). Technique: partition -- the daemon's
     /// last answer held, failed, or not asked. Oracle: testd's answer lines
     /// (docs/boot/testd.md).
     #[test]
     fn a_refusal_while_the_claims_were_broken_fails_the_breaking_run() {
-        let refused = "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\tAppArmor \
-                       refused, in this boot:\n";
+        let refused = "TESTD failed hardening:nothing_refused [hardening:-]\trefused \
+                       1 time(s) in this boot:\n";
         let said = atomos_error::said(none_refused(refused, "gw").expect_err("refused").as_ref());
         assert!(
-            said.starts_with(
-                "AppArmor's refusals on gw did not hold to none once its claims were broken"
-            ) && said.ends_with("refused, in this boot:"),
+            said.starts_with("the refusals on gw did not hold to none once its claims were broken")
+                && said.ends_with("refused 1 time(s) in this boot:"),
             "{said}"
         );
-        for held in [
-            "TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
-            "",
-        ] {
+        for held in ["TESTD ok hardening:nothing_refused [hardening:-]\n", ""] {
             assert!(none_refused(held, "gw").is_ok(), "{held}");
         }
     }

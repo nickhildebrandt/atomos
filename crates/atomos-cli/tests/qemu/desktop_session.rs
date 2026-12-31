@@ -252,10 +252,12 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     // faults. Then the faults: PipeWire, then WirePlumber, killed by SIGKILL
     // under a player that goes on or says why it ended, each started again
     // as a new process, and the tone plays again; PipeWire ended by her own
-    // SIGTERM, a clean exit, started again all the same. Then, her session's
-    // unit stopped and her login held, PipeWire killed again leaves her
-    // shared memory as it was. Last, her login ended leaves no process of
-    // hers.
+    // SIGTERM, a clean exit, started again all the same. Then, the grant
+    // masked (ruling of 2026-12-29), her servers started again run at an
+    // ordinary priority and play the tone, nothing refused. Then, her
+    // session's unit stopped and her login held, PipeWire killed again
+    // leaves her shared memory as it was. Last, her login ended leaves no
+    // process of hers.
     use crate::acceptance::media::{
         a_desktop_with_a_sound_card, a_killed_sound_server_comes_back,
         a_sound_server_its_person_ended_comes_back, a_tone_plays_through_the_card,
@@ -264,6 +266,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
         no_player_autoplugs_the_refused_decoders, the_card_is_hers_by_her_seat,
         the_card_is_the_default, the_card_records, the_idle_graph_suspends,
         the_person_s_processes_end_with_her_session, the_sound_services_run_confined,
+        without_a_grant_the_sound_plays_at_an_ordinary_priority,
     };
 
     let at = workspace();
@@ -280,6 +283,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
     no_player_autoplugs_the_refused_decoders(&desktop);
     a_killed_sound_server_comes_back(&desktop);
     a_sound_server_its_person_ended_comes_back(&desktop);
+    without_a_grant_the_sound_plays_at_an_ordinary_priority(&desktop);
     her_shared_memory_outlives_a_crashed_sound_server(&desktop);
     the_person_s_processes_end_with_her_session(&mut desktop);
 }

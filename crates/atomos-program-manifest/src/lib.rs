@@ -27,7 +27,7 @@
 //! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`atomos_ip_address::Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
-//! | The baseline | [`BASELINE`], [`OPENS_BENEATH`] |
+//! | The baseline | [`BASELINE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
 //! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
 
@@ -56,7 +56,7 @@ pub use apparmor::{
     ABI, Access, Class, Enforcement, Grant, Handed, Observed, Profile, Rule, SocketType,
     TRACED_STEPS, Unsayable,
 };
-pub use baseline::{BASELINE, OPENS_BENEATH};
+pub use baseline::{BASELINE, OPENS_BENEATH, REALTIME_LIMITED_BECAUSE, Realtime};
 pub use compile::Walls;
 pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
@@ -348,6 +348,11 @@ pub struct ProgramManifest {
     /// `/proc` (docs/modules/media.md). A root case says its user namespace
     /// itself where it opens a local socket (decision 0327).
     pub private_ipc: bool,
+    /// How its unit refuses it realtime scheduling for itself
+    /// ([`Realtime`]): by the baseline's filter, or, where its threads are
+    /// granted realtime from outside alone, by its realtime limit at 0 in
+    /// the filter's place (decision 0253, amended 2026-12-30).
+    pub realtime: Realtime,
     /// What it may reach over the network.
     pub network: Network,
     /// Whether it asks the kernel over netlink (rtnetlink(7)): an
@@ -437,6 +442,7 @@ impl ProgramManifest {
             devices: Vec::new(),
             private_devices: false,
             private_ipc: false,
+            realtime: Realtime::Filtered,
             network: Network::None,
             netlink: false,
             capabilities: Vec::new(),

@@ -1,0 +1,2 @@
+audit: type=1326 audit(1798510507.472:4): auid=4294967295 uid=0 gid=0 ses=4294967295 subj=unconfined pid=456 comm="systemd-creds" exe="/usr/bin/systemd-creds" sig=0 arch=c000003e syscall=41 compat=0 ip=0x7f17d4252137 code=0x50000
+audit: type=1326 audit(1798510507.760:5): auid=4294967295 uid=0 gid=0 ses=4294967295 subj=unconfined pid=463 comm="NetworkManager" exe="/usr/sbin/NetworkManager" sig=0 arch=c000003e syscall=435 compat=0 ip=0x7fc516e314e9 code=0x50000

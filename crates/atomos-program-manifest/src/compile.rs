@@ -8,7 +8,8 @@ use atomos_unit_file::written::Line;
 
 use crate::{
     AddressFamily, BASELINE, Capability, ClockAccess, Device, Exception, GroupAccess, Helpers,
-    Kind, Mounting, Network, OPENS_BENEATH, Pids, ProgramManifest, Root, SystemCalls, User,
+    Kind, Mounting, Network, OPENS_BENEATH, Pids, ProgramManifest, REALTIME_LIMITED_BECAUSE,
+    Realtime, Root, SystemCalls, User,
 };
 
 /// The loopback's network, as `IPAddressAllow=` reads it: every address the
@@ -215,7 +216,9 @@ impl Walls<'_> {
     /// exception lifts, narrowed where its case narrows one, with the system
     /// calls it makes beyond the baseline's set and those it is refused
     /// after the filter -- and, as a comment, each directive its grants
-    /// leave out and why.
+    /// leave out and why; for a program whose realtime is granted from
+    /// outside alone, its realtime limit at 0 in `RestrictRealtime=`'s
+    /// place, said why ([`Realtime::Limited`]).
     #[must_use]
     pub fn decided(self) -> Vec<String> {
         texts(&self.baseline())
@@ -255,6 +258,18 @@ impl Walls<'_> {
                 && let Some(why) = self.protect_clock_left_out()
             {
                 lines.push(Line::Comment(format!("ProtectClock= left out: {why}")));
+                continue;
+            }
+            if *directive == "RestrictRealtime" && self.program.realtime == Realtime::Limited {
+                // Its threads granted realtime from outside alone: the same
+                // wall, by its realtime limit at 0, in the filter's place --
+                // the one or the other, never neither (decision 0253).
+                lines.extend(
+                    REALTIME_LIMITED_BECAUSE
+                        .iter()
+                        .map(|line| Line::Comment((*line).to_owned())),
+                );
+                lines.push(Line::directive("LimitRTPRIO", "0"));
                 continue;
             }
             if *directive == "RestrictSUIDSGID"

@@ -1316,12 +1316,13 @@ mod tests {
     /// of the start's, and the boot stops with the start as its cause.
     #[test]
     fn a_test_s_parts_are_laid_only_under_a_test_image_s_line() {
-        use atomos_image_names::{HARNESS_CONSOLE, KERNEL_LOG_UNLIMITED};
+        use atomos_image_names::{HARNESS_CONSOLE, TEST_LINE_END};
 
         use super::Cause;
-        let test = format!("{IMAGE} {HARNESS_CONSOLE} console=tty0 {KERNEL_LOG_UNLIMITED}");
+        let end = TEST_LINE_END.join(" ");
+        let test = format!("{IMAGE} {HARNESS_CONSOLE} console=tty0 {end}");
         let setup = |line: &str| format!("{line} systemd.unit=atomos-setup.target");
-        let midway = format!("{KERNEL_LOG_UNLIMITED} {HARNESS_CONSOLE} {IMAGE}");
+        let midway = format!("{end} {HARNESS_CONSOLE} {IMAGE}");
         for (image, effective, tested) in [
             (test.clone(), test.clone(), true),
             (test.clone(), setup(&test), true),

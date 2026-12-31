@@ -6,7 +6,7 @@
 
 use atomos_program_manifest::{Helpers, Network, ProgramManifest, SystemCalls};
 
-use super::super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use super::super::{Check, Expectation, Level, Origin, refusing_a_call};
 
 /// The two layers of a helper's confinement that only the kernel lays
 /// (decision 0139), asked of the running kernel by a process as a helper is
@@ -23,7 +23,8 @@ use super::super::{Check, Expectation, Level, Origin, Section, dropped_in};
 /// it, seccomp built into it -- so the breaker takes the call from the
 /// process the claim runs: a drop-in over the claim's units, by their
 /// prefix, that answers it `EPERM`, as a kernel without the layer would leave a helper without it,
-/// and taken away again.
+/// and taken away again: a refusal of the unit's filter, declared
+/// ([`refusing_a_call`]).
 pub(super) fn helper_layers() -> Vec<Expectation> {
     [
         ("landlock", "landlock_create_ruleset"),
@@ -37,10 +38,10 @@ pub(super) fn helper_layers() -> Vec<Expectation> {
         // systemd lays over every unit whose name begins with it.
         let prefix = format!("atomos-confinement-{layer}-");
         Expectation {
-            breaker: dropped_in(
+            breaker: refusing_a_call(
                 &format!("{prefix}.service"),
-                Section::Service,
                 &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
+                call,
             ),
             id: format!("hardening:confinement/{layer}"),
             level: Level::Three,
@@ -81,6 +82,16 @@ fn helpers_program(unit: &str) -> ProgramManifest {
     }
 }
 
+/// The call a helper lays `layer` of its confinement with first, as the
+/// kernel's record names it: Landlock's ruleset, or the filter.
+fn first_call(layer: &str) -> &'static str {
+    if layer == "landlock" {
+        "landlock_create_ruleset"
+    } else {
+        "seccomp"
+    }
+}
+
 /// A line of a unit's walls as systemd-run takes it for a transient unit:
 /// as the unit file says it, but `PrivateTmp=`, whose word `disconnected`
 /// systemd-run 257 takes only by the setting's D-Bus name, `PrivateTmpEx`
@@ -103,9 +114,12 @@ fn as_a_property(line: &str) -> String {
 /// Broken by a drop-in over that unit that refuses it `@sandbox`, the one
 /// group the manifest allows beside the baseline's set: the baseline alone,
 /// which refuses a helper the calls it confines itself with, so that it ends
-/// before its work. A refusal, not a reset: an empty `SystemCallFilter=`
-/// leaves a transient unit's filter as its properties made it (measured on
-/// atomos-build14, 2026-12-23).
+/// before its work: the call its layer begins with answered `EPERM`, as an
+/// allow list answers a call of systemd's known set it does not hold, a
+/// refusal of the unit's filter declared ([`refusing_a_call`]). A refusal,
+/// not a reset: an empty `SystemCallFilter=` leaves a transient unit's
+/// filter as its properties made it (measured on atomos-build14,
+/// 2026-12-23).
 pub(super) fn confined_helpers() -> Vec<Expectation> {
     ["landlock", "seccomp"]
         .into_iter()
@@ -137,10 +151,10 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
             ])
             .collect();
             Expectation {
-                breaker: dropped_in(
+                breaker: refusing_a_call(
                     &format!("{unit}.service"),
-                    Section::Service,
                     &format!("SystemCallFilter=~{}\n", Helpers::SANDBOX),
+                    first_call(layer),
                 ),
                 id: format!("hardening:confined_helpers/{layer}"),
                 level: Level::Three,

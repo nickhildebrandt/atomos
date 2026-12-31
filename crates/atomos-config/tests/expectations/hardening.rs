@@ -446,9 +446,15 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
                 ),
             ]
         );
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Refusing {
+            breaks,
+            mends,
+            provoked,
+        } = &claim.breaker
+        else {
             panic!("broken by a drop-in: {:?}", claim.breaker);
         };
+        assert_eq!(provoked.fields(), ["seccomp", "errno", call]);
         let file = format!("'/run/systemd/system/{unit}.d/atomos-broken.conf'");
         assert!(breaks.contains(&file), "{breaks}");
         assert!(
@@ -611,9 +617,22 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
         ] {
             assert!(argv.iter().any(|word| word == wall), "{wall}: {argv:?}");
         }
-        let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        let Breaker::Refusing {
+            breaks,
+            mends,
+            provoked,
+        } = &claim.breaker
+        else {
             panic!("broken by a drop-in: {:?}", claim.breaker);
         };
+        // The call the layer begins with, answered `EPERM` by the unit's
+        // filter, declared.
+        let call = if layer == "landlock" {
+            "landlock_create_ruleset"
+        } else {
+            "seccomp"
+        };
+        assert_eq!(provoked.fields(), ["seccomp", "errno", call]);
         let file = format!("'/run/systemd/system/{unit}.service.d/atomos-broken.conf'");
         assert!(breaks.contains(&file), "{breaks}");
         assert!(
@@ -1305,14 +1324,14 @@ fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_ro
     );
 }
 
-/// Verifies: STD-SEC-38 (any denial fails the test), M4.97. Technique:
+/// Verifies: STD-SEC-38 (any denial fails the test), M4.97, M4.283. Technique:
 /// partition -- an image without a desktop, one with. Oracle: the claim is
 /// the test daemon's own reading of the kernel's records
-/// (`Check::NothingDenied`), whose answers atomos-testd's tests hold to
+/// (`Check::NothingRefused`), whose answers atomos-testd's tests hold to
 /// the kernel's audit format.
 #[test]
-fn every_image_asks_the_daemon_whether_apparmor_refused_anything() {
-    let id = "hardening:apparmor/nothing_denied";
+fn every_image_asks_the_daemon_whether_any_enforcer_refused_anything() {
+    let id = "hardening:nothing_refused";
     for desktop in [
         "",
         "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n",
@@ -1321,7 +1340,7 @@ fn every_image_asks_the_daemon_whether_apparmor_refused_anything() {
             .into_iter()
             .find(|claim| claim.id == id)
             .expect("every image makes the claim");
-        assert_eq!(claim.check, Check::NothingDenied, "{desktop}");
+        assert_eq!(claim.check, Check::NothingRefused, "{desktop}");
     }
 }
 

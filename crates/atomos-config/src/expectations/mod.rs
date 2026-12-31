@@ -93,7 +93,7 @@ pub use hardening::{
     DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
     GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
     HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
-    NOTHING_DENIED, PARSER_RUN_BY_LOADERS_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
+    NOTHING_REFUSED, PARSER_RUN_BY_LOADERS_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
     REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_NOT_UNPACKED, Researched,
     SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, SYSTEMD_READ_AT,
     SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
@@ -408,12 +408,15 @@ pub enum Check {
         /// The substring its complaint must contain.
         needle: String,
     },
-    /// `AppArmor` refused nothing in this boot, as the kernel's own audit
-    /// records in the journal say -- none forged by a process counted, none
-    /// a breaker declared counted while it was broken -- and the kernel lost
-    /// none of its records (roadmap M4.97): the test daemon's own reading,
-    /// never a script's.
-    NothingDenied,
+    /// No enforcer refused anything in this boot -- `AppArmor`, a unit's
+    /// system-call filter, a Landlock domain, the service manager starting
+    /// a unit's program, a mediator by its access record -- as the kernel's
+    /// own audit records and the manager's and the mediators' own entries
+    /// in the journal say -- none forged by a process counted, none a
+    /// breaker declared counted while it was broken -- and the kernel lost
+    /// none of its records (D-20261227-1526-6; roadmap M4.97, M4.283):
+    /// the test daemon's own reading, never a script's.
+    NothingRefused,
     /// The kernel's `AppArmor` policy holds the profile of this name in
     /// enforce mode: its line of the policy's own list
     /// (`/sys/kernel/security/apparmor/profiles`), `<name> (enforce)`, the
@@ -1463,6 +1466,21 @@ pub enum Check {
         claim: Box<Check>,
     },
 
+    /// A claim whose probe an enforcer refuses on purpose -- a shell in a
+    /// sandbox asking for a socket its unit may not open --, which says
+    /// the refusal it provokes: asked like the claim inside it, and where
+    /// that holds, the refusal it declares and made while it was asked is
+    /// excused from `hardening:nothing_refused`, as a breaker's is (the
+    /// coordinator's ruling of 2026-12-29 on denialsall's review, finding
+    /// 2). Where none came, the claim fails: its probe was not refused as
+    /// it says.
+    Provoking {
+        /// The refusal its probe provokes.
+        provoked: atomos_test_world::refusal::Provoked,
+        /// The claim itself.
+        claim: Box<Check>,
+    },
+
     /// What this start wrote beside the image lies where the state model
     /// says a start writes: every path the root's writable layer held when
     /// the test's daemon started in this boot, before it asked anything --
@@ -1970,10 +1988,10 @@ pub enum Breaker {
     /// does ([`Takes::Voter`]). The quorum's guard and the units held
     /// stopped are two properties, each kept.
     TakesAVoter(Guarded),
-    /// The module's, as [`Self::Commands`], whose break is a refusal of
-    /// `AppArmor`'s: the refusal it provokes declared, which the breaking run
+    /// The module's, as [`Self::Commands`], whose break is a refusal of an
+    /// enforcer's: the refusal it provokes declared, which the breaking run
     /// excuses while the claim is broken -- and only then -- and whose absence
-    /// makes the breaker wrong (roadmap M4.97).
+    /// makes the breaker wrong (roadmap M4.97, M4.283).
     Refusing {
         /// What makes it untrue.
         breaks: String,
@@ -2429,6 +2447,32 @@ fn dropped_in_sections(
 
 /// What a breaker's drop-in is named.
 const BROKEN_DROP_IN: &str = "atomos-broken";
+
+/// The breaker that lays `lines` in a drop-in over `unit`'s service, as
+/// [`dropped_in`] does, whose break is the unit's system-call filter
+/// answering `call` with an error: the refusal declared
+/// ([`Breaker::Refusing`]), as the kernel records it where systemd lays
+/// its filters recorded (a test image's `SYSTEMD_LOG_SECCOMP=1`, roadmap
+/// M4.283) -- the filter's answer and the call by the x86-64 table's name.
+fn refusing_a_call(unit: &str, lines: &str, call: &str) -> Breaker {
+    let drop_in = DropIn::new(unit, BROKEN_DROP_IN);
+    Breaker::Refusing {
+        breaks: drop_in.laid(&[(Section::Service, lines)]),
+        mends: drop_in.taken(),
+        provoked: a_filter_s_error(call),
+    }
+}
+
+/// A unit's system-call filter answering `call` with an error, as the
+/// kernel records it where systemd lays its filters recorded: the refusal
+/// a breaker or a claim's probe declares it provokes.
+fn a_filter_s_error(call: &str) -> atomos_test_world::refusal::Provoked {
+    atomos_test_world::refusal::Provoked {
+        enforcer: atomos_test_world::refusal::Enforcer::Seccomp,
+        wall: atomos_test_world::refusal::Answer::Errno.word().to_owned(),
+        object: call.to_owned(),
+    }
+}
 
 /// That `unit`, which dpkg is told to leave out of its package, is not in
 /// the image: systemd finds no file of it anywhere it reads units. Claimed

@@ -818,8 +818,14 @@ fn places(config: &Config) -> Option<Step> {
 }
 
 /// Write the rules of [`SESSION_PLACES`] -- each place a directory of its
-/// person's, `0700`, its mode, owner and group given only as it is made --
-/// and each person's unit that applies them ([`places_made`]).
+/// person's, `0700`, its mode given only as it is made, its owner and group
+/// the person's unit's own, which makes it as the person -- and each
+/// person's unit that applies them ([`places_made`]). No owner or group is
+/// named: a name would have `systemd-tmpfiles` ask the name service, whose
+/// C library first opens a unix socket to `nscd`, a family the unit may not
+/// open -- four refusals of its filter on a desktop boot, which fail
+/// `hardening:nothing_refused` (measured 2026-12-30: `-` and numeric ids
+/// ask nothing).
 fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     let mut rules = String::new();
     let mut persons: Vec<&str> = Vec::new();
@@ -828,7 +834,7 @@ fn make_the_places(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .iter()
         .filter_map(|(key, person)| key.strip_prefix(PLACE).map(|path| (path, person)));
     for (path, person) in places {
-        let _ = writeln!(rules, "d {path} :0700 :{person} :{person} -");
+        let _ = writeln!(rules, "d {path} :0700 - - -");
         if !persons.contains(&person.as_str()) {
             persons.push(person);
         }

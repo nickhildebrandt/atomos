@@ -73,7 +73,7 @@ fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_c
         "hardening:apparmor/enforced/atomos-network-manager",
         "hardening:apparmor/loaded_before/atomos-network-manager.service",
         "hardening:apparmor/every_process_profiled",
-        "hardening:apparmor/nothing_denied",
+        "hardening:nothing_refused",
         // An administrator's `ExplainPacket`, which reads the ruleset under
         // the profile.
         "tests:a-packet-explained",

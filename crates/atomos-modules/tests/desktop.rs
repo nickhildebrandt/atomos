@@ -756,15 +756,15 @@ fn each_place_of_her_home_the_shell_binds_is_made_hers_by_her_before_her_session
     );
     assert!(
         rules.contains(
-            "d /home/ada/.config :0700 :ada :ada -
+            "d /home/ada/.config :0700 - - -
 \
-             d /home/ada/.config/dconf :0700 :ada :ada -
+             d /home/ada/.config/dconf :0700 - - -
 \
-             d /home/ada/.local :0700 :ada :ada -
+             d /home/ada/.local :0700 - - -
 \
-             d /home/ada/.local/state :0700 :ada :ada -
+             d /home/ada/.local/state :0700 - - -
 \
-             d /home/ada/.local/state/atomos-compositor :0700 :ada :ada -
+             d /home/ada/.local/state/atomos-compositor :0700 - - -
 "
         ),
         "{rules}"
@@ -816,7 +816,7 @@ fn the_compositor_s_state_is_hers_closed_and_written_by_its_unit_alone() {
     let path = place.path("/home/ada");
     assert_eq!(path, "/home/ada/.local/state/atomos-compositor");
     for made in place.made("/home/ada") {
-        let rule = format!("d {made} :0700 :ada :ada -");
+        let rule = format!("d {made} :0700 - - -");
         assert!(rules.lines().any(|line| line == rule), "{rule} in {rules}");
     }
     let session = text(&image, "/etc/systemd/system/atomos-desktop.service");

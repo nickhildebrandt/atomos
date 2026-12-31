@@ -1,3 +1,27 @@
+== /etc/pipewire/client.conf.d/62-atomos-realtime.conf  file, 0644, 0:0
+# Written by atomos: realtime scheduling asked of RealtimeKit's interface from the start, never tried by itself, which the sound units' realtime limit of 0 refuses (media, decision 0253).
+# Changes here are replaced on the next build; change the configuration instead.
+module.rt.args = {
+    # Realtime scheduling asked of RealtimeKit's interface -- atomos-realtime's --
+    # from the start, never taken: no limit raised, no thread's policy tried
+    # by itself, which the unit's realtime limit of 0 refuses (decision 0253).
+    rlimits.enabled = false
+    # The nice level left as it is (20: do not change): atomos-realtime grants
+    # no raised one, so none is asked.
+    nice.level = 20
+}
+== /etc/pipewire/pipewire-pulse.conf.d/62-atomos-realtime.conf  file, 0644, 0:0
+# Written by atomos: realtime scheduling asked of RealtimeKit's interface from the start, never tried by itself, which the sound units' realtime limit of 0 refuses (media, decision 0253).
+# Changes here are replaced on the next build; change the configuration instead.
+module.rt.args = {
+    # Realtime scheduling asked of RealtimeKit's interface -- atomos-realtime's --
+    # from the start, never taken: no limit raised, no thread's policy tried
+    # by itself, which the unit's realtime limit of 0 refuses (decision 0253).
+    rlimits.enabled = false
+    # The nice level left as it is (20: do not change): atomos-realtime grants
+    # no raised one, so none is asked.
+    nice.level = 20
+}
 == /etc/pipewire/pipewire.conf.d/61-atomos-clock.conf  file, 0644, 0:0
 # Written by atomos: the sound graph's clock: one rate, the cards opened at it alone, and the quantum where no client asks (media, measurement 0447).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -8,6 +32,18 @@ context.properties = {
     default.clock.allowed-rates = [ 48000 ]
     # Where no client asks for another: at most some 47 cycles a second.
     default.clock.quantum       = 1024
+}
+== /etc/pipewire/pipewire.conf.d/62-atomos-realtime.conf  file, 0644, 0:0
+# Written by atomos: realtime scheduling asked of RealtimeKit's interface from the start, never tried by itself, which the sound units' realtime limit of 0 refuses (media, decision 0253).
+# Changes here are replaced on the next build; change the configuration instead.
+module.rt.args = {
+    # Realtime scheduling asked of RealtimeKit's interface -- atomos-realtime's --
+    # from the start, never taken: no limit raised, no thread's policy tried
+    # by itself, which the unit's realtime limit of 0 refuses (decision 0253).
+    rlimits.enabled = false
+    # The nice level left as it is (20: do not change): atomos-realtime grants
+    # no raised one, so none is asked.
+    nice.level = 20
 }
 == /etc/systemd/system/pipewire-pulse@36398.service  file, 0644, 0:0
 # Written by atomos: the pipewire-pulse@36398 service.
@@ -57,7 +93,15 @@ ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
-RestrictRealtime=yes
+# LimitRTPRIO=0 in place of RestrictRealtime=yes: the same wall, set by the kernel
+# (decision 0253). A process of the unit is refused SCHED_FIFO, SCHED_RR and
+# SCHED_DEADLINE, with SCHED_RESET_ON_FORK and without (EPERM), and none raises
+# the limit again: its hard limit is 0, and it holds no CAP_SYS_RESOURCE.
+# atomos-realtime grants a thread realtime from outside. RestrictRealtime='s
+# filter refused, and had the kernel record, module-rt's SCHED_OTHER with
+# SCHED_RESET_ON_FORK on every start, which is no realtime policy; the limit
+# refuses what nobody asks.
+LimitRTPRIO=0
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
@@ -67,7 +111,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.6
+X-AtomosExposure=0.7
 
 [Install]
 WantedBy=pipewire@36398.service
@@ -123,7 +167,15 @@ ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
-RestrictRealtime=yes
+# LimitRTPRIO=0 in place of RestrictRealtime=yes: the same wall, set by the kernel
+# (decision 0253). A process of the unit is refused SCHED_FIFO, SCHED_RR and
+# SCHED_DEADLINE, with SCHED_RESET_ON_FORK and without (EPERM), and none raises
+# the limit again: its hard limit is 0, and it holds no CAP_SYS_RESOURCE.
+# atomos-realtime grants a thread realtime from outside. RestrictRealtime='s
+# filter refused, and had the kernel record, module-rt's SCHED_OTHER with
+# SCHED_RESET_ON_FORK on every start, which is no realtime policy; the limit
+# refuses what nobody asks.
+LimitRTPRIO=0
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
@@ -133,7 +185,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.6
+X-AtomosExposure=0.7
 
 [Install]
 WantedBy=user-runtime-dir@36398.service
@@ -193,7 +245,15 @@ ProtectClock=yes
 ProtectHostname=yes
 RestrictSUIDSGID=yes
 RemoveIPC=yes
-RestrictRealtime=yes
+# LimitRTPRIO=0 in place of RestrictRealtime=yes: the same wall, set by the kernel
+# (decision 0253). A process of the unit is refused SCHED_FIFO, SCHED_RR and
+# SCHED_DEADLINE, with SCHED_RESET_ON_FORK and without (EPERM), and none raises
+# the limit again: its hard limit is 0, and it holds no CAP_SYS_RESOURCE.
+# atomos-realtime grants a thread realtime from outside. RestrictRealtime='s
+# filter refused, and had the kernel record, module-rt's SCHED_OTHER with
+# SCHED_RESET_ON_FORK on every start, which is no realtime policy; the limit
+# refuses what nobody asks.
+LimitRTPRIO=0
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
@@ -203,7 +263,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.1
+X-AtomosExposure=1.2
 
 [Install]
 WantedBy=pipewire@36398.service

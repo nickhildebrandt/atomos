@@ -369,21 +369,23 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
             // that the kernel lays a helper's Landlock and seccomp layers,
             // that nothing periodic tries to administer the machine, which kernel modules may load, what the
             // kernel's command line says, that every unit is held under its
-            // exposure ceiling or a debt row, what AppArmor confines and
-            // refused, that the resolver runs under atomos's own unit, and
-            // that no unit of root's with a local socket reaches the manager
-            // (from inside its own confinement, which the unit module's own
-            // tests hold it to). Nothing in a sysctl file could say any of
-            // them; the machine is asked, the module claims have a test of
-            // their own below, the command line's the delivery step's, the
-            // services' script one beside the derivation, and the resolver's
-            // unit its render test and its decision table.
+            // exposure ceiling or a debt row, what AppArmor confines, that
+            // no enforcer refused anything, that the resolver runs under
+            // atomos's own unit, and that no unit of root's with a local
+            // socket reaches the manager (from inside its own confinement,
+            // which the unit module's own tests hold it to). Nothing in a
+            // sysctl file could say any of them; the machine is asked, the
+            // module claims have a test of their own below, the command
+            // line's the delivery step's, the services' script one beside the
+            // derivation, and the resolver's unit its render test and its
+            // decision table.
             if held_by_the_audit(rest, &image) {
                 continue;
             }
             if matches!(claim.check, Check::NoPrivateKeyMaterial { .. })
                 || rest == "exposure/every_unit_held"
                 || rest.starts_with("apparmor/")
+                || rest == "nothing_refused"
                 || rest == "no_snakeoil"
                 || rest.starts_with("own_unit/")
                 || rest == "manager_out_of_reach"

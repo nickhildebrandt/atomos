@@ -157,7 +157,7 @@ held to the recipe by atomos-base-line's tests -- so that its kernel starts
 SELinux and not AppArmor. It is a word of the test image's signed line, so
 `atomos-init` holds the kernel to it as to every word (decision 0102), and no
 image that ships names `lsm=` (REQ-TESTIMAGE-15). Such a test image runs without AppArmor: the
-claims that read AppArmor -- its profiles, `hardening:apparmor/nothing_denied`,
+claims that read AppArmor -- its profiles, `hardening:nothing_refused`,
 which reads AppArmor's audit mode -- cannot hold there, so a guest that starts
 SELinux first asks the claims of SELinux's blocks, not AppArmor's. The line's
 kernel has no permissive mode (`SECURITY_SELINUX_DEVELOP` off): a guest that

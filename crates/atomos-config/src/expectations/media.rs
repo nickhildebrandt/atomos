@@ -20,6 +20,21 @@
 //! says the graph's rate, its one allowed rate and its default quantum; and
 //! WirePlumber's drop-in gives every card's node its seconds of silence.
 //!
+//! **Realtime is asked, never tried by itself** (decision 0253; the
+//! coordinator's rulings of 2026-12-29 and 2026-12-30 on denialsall's
+//! review): each configuration of PipeWire's that loads its `module-rt` has
+//! its `rlimits.enabled` off, and its nice level left as it is -- the
+//! server's, its PulseAudio server's and its clients', as `pw-config` merges
+//! their drop-ins, as the server does, a claim for each setting of each.
+//!
+//! **The sound units' realtime limit is 0** ([`REALTIME_LIMITED`]): each
+//! person's instance of each, as the system's manager reads it and sets it
+//! on the process it starts, which, holding no `CAP_SYS_RESOURCE`, never
+//! raises it -- soft and hard, 0. That a desktop session's sound server is
+//! granted its threads by `atomos-realtime`, that its units' processes are
+//! refused every realtime policy, and that nothing is refused a record of,
+//! is asked of a booted desktop by the QEMU test of realtime scheduling.
+//!
 //! **GStreamer has what plays**: the plugins a desktop session's apps play
 //! through -- and, where the project consents to codecs under patent pools,
 //! the graphics card's decoders and FFmpeg's
@@ -36,9 +51,9 @@ use atomos_peer::unit::PIPEWIRE;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::media::{
-    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
-    SUSPENDED_AFTER, clock_as_merged, consented_codecs, framework, hidden_manager, sound,
-    sound_persons,
+    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, REALTIME_ASKED_AS_MERGED,
+    REALTIME_ASKED_BY, REALTIME_LIMITED, SILENCE_DROP_IN, SOUND_UNITS, SUSPENDED_AFTER,
+    clock_as_merged, consented_codecs, framework, hidden_manager, sound, sound_persons,
 };
 use crate::schema::Config;
 
@@ -78,6 +93,7 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             },
         })
         .collect();
+    out.extend(realtime_asked(origin));
     let silence_aside = "/run/atomos-broken-61-atomos-silence.conf";
     out.push(Expectation {
         breaker: Breaker::Commands {
@@ -93,6 +109,85 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
         },
     });
     out
+}
+
+/// Realtime scheduling asked, and no raised nice level, by each
+/// configuration of [`REALTIME_ASKED_BY`], each setting claimed at `origin`
+/// as `pw-config` merges its drop-ins, as the program that reads it does.
+/// Broken by the drop-in moved aside: the configuration's own setting.
+fn realtime_asked(origin: &Origin) -> Vec<Expectation> {
+    REALTIME_ASKED_BY
+        .into_iter()
+        .flat_map(|asked| REALTIME_ASKED_AS_MERGED.map(|merged| (asked, merged)))
+        .map(|((name, drop_in), (setting, merged))| {
+            let aside = format!(
+                "/run/atomos-broken-{}",
+                name.replace(".conf", "-62-atomos-realtime.conf")
+            );
+            let configuration = name.trim_end_matches(".conf");
+            Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!("mv {drop_in} {aside}"),
+                    mends: format!("mv {aside} {drop_in}"),
+                },
+                id: format!("media:sound/{setting}/{configuration}"),
+                level: Level::Three,
+                origin: origin.clone(),
+                check: Check::CommandOutputContains {
+                    argv: [
+                        "pw-config",
+                        "--no-colors",
+                        "--name",
+                        name,
+                        "merge",
+                        "module.rt.args",
+                    ]
+                    .map(str::to_owned)
+                    .to_vec(),
+                    needle: merged.to_owned(),
+                },
+            }
+        })
+        .collect()
+}
+
+/// Where a breaker of [`realtime_limited`] lays its drop-in: the
+/// directory of units the manager reads first, gone at the next start.
+const BROKEN_UNITS: &str = "/run/systemd/system";
+
+/// That `unit`, a person's instance of a unit of [`REALTIME_LIMITED`], runs
+/// under a realtime limit of 0, soft and hard (`LimitRTPRIO=0`), claimed at
+/// `origin`: as the system's manager reads it, which sets a unit's limits
+/// on the process it starts -- and that process, holding no
+/// `CAP_SYS_RESOURCE`, never raises them. Broken by a drop-in in `/run`
+/// that says 1, the manager told to read its units again, and mended by
+/// taking it away.
+fn realtime_limited(unit: &str, origin: &Origin) -> Expectation {
+    let drop_in = format!("{BROKEN_UNITS}/{unit}.d/99-atomos-broken.conf");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {BROKEN_UNITS}/{unit}.d && printf '[Service]\\nLimitRTPRIO=1\\n' > \
+                 {drop_in} && systemctl daemon-reload"
+            ),
+            mends: format!("rm {drop_in} && systemctl daemon-reload"),
+        },
+        id: format!("media:sound/realtime_limited/{unit}"),
+        level: Level::Three,
+        origin: origin.clone(),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "limits=$(systemctl show -p LimitRTPRIO -p LimitRTPRIOSoft {unit}) && for \
+                     limit in LimitRTPRIO=0 LimitRTPRIOSoft=0; do printf '%s\\n' \"$limits\" | \
+                     grep -qx \"$limit\" || {{ echo \"{unit}'s realtime limit is not 0:\" \
+                     $limits; exit 1; }}; done"
+                ),
+            ],
+        },
+    }
 }
 
 /// What the media stack claims, where the machine carries it.
@@ -135,6 +230,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 },
             }
         })
+    }));
+    // Each sound unit of a person's runs under a realtime limit of 0, in
+    // place of the filter every other unit has (decision 0253, amended
+    // 2026-12-30).
+    out.extend(sound_persons(config).into_iter().flat_map(|(_, uid)| {
+        REALTIME_LIMITED.map(|service| realtime_limited(&service.instance(uid), &origin))
     }));
     out.extend(clock_and_silence(&origin));
     // The free plugins at the desktop session's line; the consented ones at

@@ -40,12 +40,23 @@
 //!   the person's first login of any kind and ended with the last
 //!   (`user-runtime-dir@<uid>.service`, which logind starts and stops for
 //!   every person, its `.wants` and `BindsTo=`), confined by the baseline
-//!   every unit of atomos's carries, and sees of the person's own their
+//!   every unit of atomos's carries -- realtime scheduling refused by its
+//!   realtime limit at 0 in place of the baseline's filter
+//!   ([`REALTIME_LIMITED`]), so that no service takes it for itself and
+//!   none is refused a record --, and sees of the person's own their
 //!   runtime directory -- where PipeWire makes its sockets and their locks
 //!   as upstream's do, `pipewire-0` and `pulse/native` -- and WirePlumber
 //!   its state. Debian's units of them for the person's own service
 //!   manager are not unpacked (`apt`'s settings of dpkg): one unit for each
 //!   program, and the person's manager runs none of the sound stack.
+//! - **Realtime asked, never tried by itself**: every configuration of
+//!   PipeWire's that loads its `module-rt` -- the server, its PulseAudio
+//!   server and every client of PipeWire's own -- carries a drop-in with the
+//!   module's `rlimits.enabled` off
+//!   ([`REALTIME_ASKED_BY`], [`REALTIME_ASKED`]): it asks RealtimeKit's
+//!   interface from the start, where `atomos-realtime` answers, instead of
+//!   first trying `SCHED_FIFO` itself, which the units' realtime limit
+//!   refuses.
 //! - **The graph's clock, and silence that costs nothing** (roadmap M22.86,
 //!   measurement 0447): PipeWire's drop-in ([`CLOCK_DROP_IN`]) holds the graph
 //!   at one rate, 48 kHz, every card opened at it alone and every other
@@ -66,7 +77,8 @@
 //!   every player's choice ([`NEVER_PLAYED_BY`]).
 
 use atomos_config::media::{
-    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, SILENCE_DROP_IN, SUSPENDED_AFTER,
+    ALLOWED_RATES, CLOCK_DROP_IN, DEFAULT_QUANTUM, GRAPH_RATE, REALTIME_ASKED, REALTIME_ASKED_BY,
+    REALTIME_LIMITED, SILENCE_DROP_IN, SUSPENDED_AFTER,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::hardware::chosen;
@@ -77,7 +89,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_peer::unit::{PIPEWIRE, PIPEWIRE_PULSE, SessionService, WIREPLUMBER};
 use atomos_program_manifest::{
-    Device, Kind, Network, PersonsOwn, ProgramManifest, Restart, Slice, SystemCalls, User,
+    Device, Kind, Network, PersonsOwn, ProgramManifest, Realtime, Restart, Slice, SystemCalls, User,
 };
 use atomos_programs::HomePlace;
 
@@ -365,6 +377,14 @@ pub fn sound_units(person: &str, uid: u32) -> Vec<Service> {
             // each, WirePlumber too, as a sandboxed app (docs/modules/media.md).
             program.private_ipc = true;
             program.refused_calls = vec![SystemCalls::Privileged];
+            // Realtime scheduling granted its threads from outside alone,
+            // by `atomos-realtime`: its realtime limit at 0 in place of the
+            // baseline's filter, which refused, and had the kernel record,
+            // `module-rt`'s first call on every start (decision 0253,
+            // amended 2026-12-30).
+            if REALTIME_LIMITED.contains(&sound.service) {
+                program.realtime = Realtime::Limited;
+            }
             program.persons_own = Some(PersonsOwn {
                 uid,
                 home: atomos_config::schema::home_of(person),
@@ -504,6 +524,7 @@ impl Legacy for Media {
                 .chain(
                     [CLOCK_DROP_IN, SILENCE_DROP_IN]
                         .into_iter()
+                        .chain(REALTIME_ASKED_BY.map(|(_, drop_in)| drop_in))
                         .map(Place::path),
                 )
                 .fold(step, Step::writes),
@@ -560,7 +581,17 @@ impl Legacy for Media {
                 "a card's node suspended after its seconds of silence, so that nothing of the \
                  sound stack wakes for silence (media, measurement 0447)",
             ),
-        ] {
+        ]
+        .into_iter()
+        .chain(REALTIME_ASKED_BY.map(|(_, drop_in)| {
+            (
+                drop_in,
+                REALTIME_ASKED.to_owned(),
+                "realtime scheduling asked of RealtimeKit's interface from the start, never \
+                 tried by itself, which the sound units' realtime limit of 0 refuses (media, \
+                 decision 0253)",
+            )
+        })) {
             systemfile::install(
                 build.image,
                 &SystemFile {

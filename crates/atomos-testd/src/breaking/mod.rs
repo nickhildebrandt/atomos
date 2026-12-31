@@ -35,9 +35,9 @@ use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer, Asking};
 use crate::claim::{Claim, unescape};
-use crate::denials::Unexcused;
 use crate::held::{self, Held, Stop, Stopped};
 use crate::quorum::Kept;
+use crate::refusals::{Mark, Unexcused};
 use crate::systemd;
 use crate::taken::{Hosted, timed};
 
@@ -112,7 +112,7 @@ enum Module {
 /// where the script that breaks stops them; the units a space apart, at
 /// least one, a script empty where there is none -- each with `\tvoter`
 /// after it where the breaking takes this server's voter, the one word the
-/// build writes there, any other a line it does not write; /// `<id>\trefusing\t<breaks>\t<mends>\t<profile>\t<operation>\t<name>`; or
+/// build writes there, any other a line it does not write; /// `<id>\trefusing\t<breaks>\t<mends>\t<enforcer>\t<wall>\t<object>`; or
 /// `<id>\tunbreakable\t<why>`, a line each.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
@@ -122,16 +122,14 @@ fn declared(text: &str) -> BTreeMap<String, Declared> {
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
-                [id, kind, breaks, mends, profile, operation, name] if kind == "refusing" => {
-                    Some((
-                        id.clone(),
-                        Declared::Refusing {
-                            breaks: breaks.clone(),
-                            mends: mends.clone(),
-                            provoked: Provoked::of(profile, operation, name),
-                        },
-                    ))
-                }
+                [id, kind, breaks, mends, enforcer, wall, object] if kind == "refusing" => Some((
+                    id.clone(),
+                    Declared::Refusing {
+                        breaks: breaks.clone(),
+                        mends: mends.clone(),
+                        provoked: Provoked::of(enforcer, wall, object)?,
+                    },
+                )),
                 [id, kind, fields @ ..] => {
                     let (module, takes) = if kind == "wireguard-peer-removed" {
                         let [device, key, takes @ ..] = fields else {
@@ -441,6 +439,10 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     Ok(match (kind, fields) {
         // Not built yet, and holding all the same: as the claim inside it.
         ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
+        // A probe refused on purpose: as the claim inside it.
+        (crate::refusals::PROVOKING, [_, _, _, inner, rest @ ..]) => {
+            return by_its_kind(inner, rest);
+        }
         ("file-equals" | "file-contains", [path, _]) => {
             ByItsKind::Replaced(PathBuf::from(path), BROKEN)
         }
@@ -774,8 +776,9 @@ fn planted(root: &Path, name: &str, content: &[u8]) -> Result<Undo, String> {
 pub(crate) struct OneByOne<'a> {
     declared: BTreeMap<String, Declared>,
     /// What mends each claim broken, and the refusal its break provokes
-    /// with the serial its window opened after, where it declares one.
-    mending: BTreeMap<String, (Undo, Option<(u64, Provoked)>)>,
+    /// with the mark its window opened at -- the kernel's next serial and
+    /// the journal's monotonic time --, where it declares one.
+    mending: BTreeMap<String, (Undo, Option<(Mark, Provoked)>)>,
     /// Whether this server's voter may be taken now.
     kept: Kept,
     /// The manager it asks.
@@ -810,7 +813,7 @@ impl<'a> OneByOne<'a> {
         let declared = self.declared.get(&claim.id);
         let window = match declared {
             Some(Declared::Refusing { provoked, .. }) => Some((
-                crate::denials::highest_serial(self.machine.journal)
+                crate::refusals::mark(self.machine.journal)
                     .map_err(|why| format!("the refusals before it could not be read: {why}"))?,
                 provoked.clone(),
             )),
@@ -848,9 +851,11 @@ impl<'a> OneByOne<'a> {
         // The refusal the break declares, wanted while it is broken -- before
         // the mend, which may provoke refusals of its own. Said as the
         // daemon's line says it, beginning with what it is
-        // (`denials::Unexcused`), which the command line tells apart.
+        // (`refusals::Unexcused`), which the command line tells apart.
         let refused = window.map_or(Ok(()), |(after, provoked)| {
-            crate::denials::excuse(self.machine.journal, after, &provoked).map_err(Unexcused::said)
+            crate::refusals::excuse(self.machine.journal, after, &provoked)
+                .map(drop)
+                .map_err(Unexcused::said)
         });
         mend(undo, self.machine)?;
         refused
@@ -946,16 +951,14 @@ fn broken(
     ask: &Ask<'_>,
 ) -> Broken {
     let window = match declared {
-        Some(Declared::Refusing { provoked, .. }) => {
-            match crate::denials::highest_serial(machine.journal) {
-                Ok(after) => Some((after, provoked)),
-                Err(why) => {
-                    return Broken::Unmended(format!(
-                        "the refusals before it could not be read: {why}"
-                    ));
-                }
+        Some(Declared::Refusing { provoked, .. }) => match crate::refusals::mark(machine.journal) {
+            Ok(after) => Some((after, provoked)),
+            Err(why) => {
+                return Broken::Unmended(format!(
+                    "the refusals before it could not be read: {why}"
+                ));
             }
-        }
+        },
         _ => None,
     };
     let undo = match declared {
@@ -1003,7 +1006,7 @@ fn broken(
     // the mend, which may provoke refusals of its own: excused where it
     // came, the breaker wrong where it did not.
     let refused = window.map_or(Ok(()), |(after, provoked)| {
-        crate::denials::excuse(machine.journal, after, provoked)
+        crate::refusals::excuse(machine.journal, after, provoked).map(drop)
     });
     let mended = mend(undo, machine);
     let again = asked_until((claim, ask), patience.mending, Answer::holds);
@@ -1093,7 +1096,13 @@ pub(crate) fn run_over(
                 (claim, declared.get(&claim.id)),
                 PATIENCE,
                 (machine, crate::quorum::kept),
-                &crate::fixtures::asked,
+                &|claim: &Claim, asking: &Asking| {
+                    let answer = crate::fixtures::asked(claim, asking);
+                    for line in asking.told() {
+                        transcript.say(&line);
+                    }
+                    answer
+                },
             )
         });
         match &came {

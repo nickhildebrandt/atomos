@@ -1314,31 +1314,56 @@ fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_show
     assert_eq!(super::breakers(&file), "");
 }
 
-/// Verifies: M4.97 (a breaker's own refusal is declared in its
-/// definition). Technique: partition (a refusal of a named object, one
-/// of none). Oracle: docs/boot/testd.md, the breakers file's `refusing`
-/// line, read by atomos-test-world's one definition of the refusal.
+/// Verifies: M4.97, M4.283 (a breaker's own refusal is declared in its
+/// definition). Technique: partition over the enforcers (`AppArmor`'s
+/// profile, a unit's filter). Oracle: docs/boot/testd.md, the breakers
+/// file's `refusing` line, read by atomos-test-world's one definition of
+/// the refusal.
 #[test]
 fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
     use atomos_test_world::refusal::Provoked;
-    let refusing = |name: &str| Expectation {
+    let refusing = |enforcer: &str, wall: &str, object: &str| Expectation {
         breaker: Breaker::Refusing {
             breaks: "deny".to_owned(),
             mends: "allow".to_owned(),
-            provoked: Provoked::of("/usr/sbin/unbound", "open", name),
+            provoked: Provoked::of(enforcer, wall, object).expect("declared"),
         },
-        ..claim(Check::NothingDenied)
+        ..claim(Check::NothingRefused)
     };
     assert_eq!(
-        super::breakers(&[refusing("/etc/unbound/unbound.conf")]),
-        "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t\
-         /etc/unbound/unbound.conf\n"
+        super::breakers(&[refusing(
+            "apparmor",
+            "/usr/sbin/unbound",
+            "open /etc/unbound/unbound.conf"
+        )]),
+        "area:facet\trefusing\tdeny\tallow\tapparmor\t/usr/sbin/unbound\t\
+         open /etc/unbound/unbound.conf\n"
     );
     assert_eq!(
-        super::breakers(&[refusing("-")]),
-        "area:facet\trefusing\tdeny\tallow\t/usr/sbin/unbound\topen\t-\n"
+        super::breakers(&[refusing("seccomp", "errno", "uname")]),
+        "area:facet\trefusing\tdeny\tallow\tseccomp\terrno\tuname\n"
     );
-    assert!(write(&[claim(Check::NothingDenied)]).ends_with("\tnothing-denied\n"));
+    assert!(write(&[claim(Check::NothingRefused)]).ends_with("\tnothing-refused\n"));
+}
+
+/// Requirement: M4.283, the coordinator's ruling of 2026-12-29 on
+/// denialsall's review (finding 2) -- a claim whose probe an enforcer
+/// refuses on purpose says the refusal before the claim inside it, as
+/// docs/boot/testd.md writes `provoking`. Technique: example. Oracle:
+/// docs/boot/testd.md's kinds.
+#[test]
+fn a_provoking_claim_says_its_refusal_before_the_claim_inside_it() {
+    use atomos_test_world::refusal::Provoked;
+    assert_eq!(
+        write(&[claim(Check::Provoking {
+            provoked: Provoked::of("seccomp", "errno", "socket").expect("declared"),
+            claim: Box::new(Check::CommandSucceeds {
+                argv: vec!["bash".to_owned(), "-c".to_owned(), "true".to_owned()],
+            }),
+        })]),
+        "area:facet\t2\thostname:17\tprovoking\tseccomp\terrno\tsocket\tcommand-succeeds\tbash\t\
+         -c\ttrue\n"
+    );
 }
 
 #[test]
@@ -1996,6 +2021,11 @@ fn of_the_machine() -> Vec<Check> {
                 kind: PathKind::Anything,
             }),
         },
+        Check::Provoking {
+            provoked: atomos_test_world::refusal::Provoked::of("seccomp", "errno", "socket")
+                .expect("declared"),
+            claim: Box::new(Check::CommandSucceeds { argv: Vec::new() }),
+        },
         Check::PathIs {
             path: String::new(),
             kind: PathKind::Anything,
@@ -2075,7 +2105,7 @@ fn asked_of_a_command() -> Vec<Check> {
             argv: Vec::new(),
             needle: String::new(),
         },
-        Check::NothingDenied,
+        Check::NothingRefused,
         Check::ProfileEnforced {
             profile: String::new(),
         },

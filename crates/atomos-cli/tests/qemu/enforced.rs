@@ -133,11 +133,14 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
             // of the unconfined manager's change to a profile it does not
             // know -- only at times: excused, never wanted.
             assert!(asked.contains(profile()), "{asked}");
-            machine.excusing(atomos_test_world::refusal::Provoked::of(
-                "unconfined",
-                "change_onexec",
-                profile(),
-            ));
+            machine.excusing(
+                atomos_test_world::refusal::Provoked::of(
+                    "apparmor",
+                    "unconfined",
+                    &format!("change_onexec {}", profile()),
+                )
+                .expect("an enforcer's refusal"),
+            );
             let started = as_root(
                 port,
                 &root,

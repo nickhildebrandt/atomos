@@ -94,3 +94,37 @@ pub const OPENS_BENEATH: &str = "it opens files beneath a directory with openat2
                                  seccomp rule of RestrictSUIDSGID= answers ENOSYS as a whole, \
                                  as it cannot read the flags openat2 holds in a struct \
                                  (systemd.exec(5))";
+
+/// How a program's unit refuses it realtime scheduling for itself: the
+/// one or the other in every unit, never neither, never both (decision
+/// 0253, amended 2026-12-30).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Realtime {
+    /// By the baseline's filter, `RestrictRealtime=yes`: every program but
+    /// one granted realtime from outside.
+    #[default]
+    Filtered,
+    /// By its realtime limit at 0, soft and hard (`LimitRTPRIO=0`), in the
+    /// filter's place, with [`REALTIME_LIMITED_BECAUSE`] said above it: a
+    /// program whose threads are granted realtime scheduling from outside
+    /// alone, by `atomos-realtime` -- the sound stack's units alone, whose
+    /// one list is `atomos_config::media::REALTIME_LIMITED`.
+    Limited,
+}
+
+/// Why a program whose threads are granted realtime scheduling from
+/// outside alone ([`Realtime::Limited`]) has its
+/// realtime limit at 0, soft and hard (`LimitRTPRIO=0`), in place of the
+/// baseline's `RestrictRealtime=yes`: a comment line each, said above the
+/// limit in every unit that has it (decision 0253, amended 2026-12-30; the
+/// coordinator's ruling of that day on denialsall's review).
+pub const REALTIME_LIMITED_BECAUSE: [&str; 8] = [
+    "LimitRTPRIO=0 in place of RestrictRealtime=yes: the same wall, set by the kernel",
+    "(decision 0253). A process of the unit is refused SCHED_FIFO, SCHED_RR and",
+    "SCHED_DEADLINE, with SCHED_RESET_ON_FORK and without (EPERM), and none raises",
+    "the limit again: its hard limit is 0, and it holds no CAP_SYS_RESOURCE.",
+    "atomos-realtime grants a thread realtime from outside. RestrictRealtime='s",
+    "filter refused, and had the kernel record, module-rt's SCHED_OTHER with",
+    "SCHED_RESET_ON_FORK on every start, which is no realtime policy; the limit",
+    "refuses what nobody asks.",
+];

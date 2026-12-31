@@ -526,6 +526,43 @@ fn an_ipc_namespace_of_its_own_is_written_where_asked_and_no_user_namespace_with
     }
 }
 
+/// Verifies: decision 0253 (realtime refused to every confined unit, by
+/// its realtime limit where it is granted from outside). Technique:
+/// partition of the switch. Oracle: the coordinator's ruling of
+/// 2026-12-30 on denialsall's review -- the one form or the other, never
+/// both, never neither, the limit said why where it stands, in the filter's
+/// place; systemd.exec(5)'s `LimitRTPRIO=` and `RestrictRealtime=`.
+#[test]
+fn realtime_is_refused_by_the_limit_where_it_is_granted_from_outside_and_else_by_the_filter() {
+    use atomos_program_manifest::{REALTIME_LIMITED_BECAUSE, Realtime};
+
+    let filtered = plain().walls().decided();
+    assert_eq!(values(&filtered, "RestrictRealtime"), ["yes"]);
+    assert_eq!(values(&filtered, "LimitRTPRIO"), Vec::<&str>::new());
+    let limited = ProgramManifest {
+        realtime: Realtime::Limited,
+        ..plain()
+    }
+    .walls()
+    .decided();
+    assert_eq!(values(&limited, "LimitRTPRIO"), ["0"]);
+    assert_eq!(values(&limited, "RestrictRealtime"), Vec::<&str>::new());
+    // In the filter's place, the reason said above it, every other line of
+    // the baseline as it was.
+    let because: Vec<String> = REALTIME_LIMITED_BECAUSE
+        .iter()
+        .map(|line| format!("# {line}"))
+        .chain(["LimitRTPRIO=0".to_owned()])
+        .collect();
+    let at = filtered
+        .iter()
+        .position(|line| line == "RestrictRealtime=yes")
+        .expect("the filter");
+    let mut expected = filtered.clone();
+    expected.splice(at..=at, because);
+    assert_eq!(limited, expected);
+}
+
 #[test]
 fn a_program_a_person_answers_at_the_console_is_granted_the_console_alone() {
     // Requirement: realuse-r4-1 (the independent review's finding 7) -- the

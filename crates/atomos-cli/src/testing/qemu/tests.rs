@@ -1036,7 +1036,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
     assert_eq!(&typed, b"abc123\rabc123\r");
 }
 
-/// Verifies: STD-SEC-38 (a VM test with any refusal of `AppArmor`
+/// Verifies: STD-SEC-38 (a VM test with any refusal of any enforcer
 /// fails). Technique: partition -- an image that makes the claim and
 /// was refused something late, one that does not make it, a run that
 /// left it out by its own list, and a round that did not answer it.
@@ -1059,7 +1059,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     said_on(
         &serial,
         "[    0.000000] Secure boot enabled\n\
-             TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
+             TESTD ok hardening:nothing_refused [hardening:-]\n",
     )
     .expect("what it said first");
     let socket = at.join("asked.sock");
@@ -1077,25 +1077,25 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
             .expect("asked");
         said_after(
             &said,
-            "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
-                 AppArmor refused, in this boot:\n",
+            "TESTD failed hardening:nothing_refused [hardening:-]\t\
+                 refused 1 time(s) in this boot:\n",
         )
         .expect("answered");
         asked
     });
     let mut running = running_on_a_stand_in(at, serial);
     running.asked = Some((socket, None));
-    let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
+    let claims = "hardening:nothing_refused\tthree\thardening:-\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
     let told = super::super::booting::refusals(&mut running, (&carried, kept))
         .expect("answered at the end");
     assert_eq!(
         daemon.join().expect("the daemon"),
-        "ask hardening:apparmor/nothing_denied\n"
+        "ask hardening:nothing_refused\n"
     );
     assert!(
-        told.starts_with("TESTD failed hardening:apparmor/nothing_denied ") && told.ends_with('\n'),
+        told.starts_with("TESTD failed hardening:nothing_refused ") && told.ends_with('\n'),
         "{told}"
     );
     // An image that makes no such claim is not asked it, nor one the run
@@ -1105,7 +1105,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         super::super::booting::refusals(&mut running, (&unmade, kept)).expect("not asked"),
         ""
     );
-    let left = "system:hostname/live\nhardening:apparmor/nothing_denied\n";
+    let left = "system:hostname/live\nhardening:nothing_refused\n";
     assert_eq!(
         super::super::booting::refusals(&mut running, (&carried, left)).expect("not asked"),
         ""
