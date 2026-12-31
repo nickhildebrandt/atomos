@@ -47,7 +47,7 @@
 //! another type is public: the least privilege is the default.
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use atomos_wayland_protocols::role::ShellRole;
@@ -180,8 +180,8 @@ pub enum Alone {
 /// What the display holds for each client: its [`Access`], the process
 /// that connected it where the kernel named one -- its pidfd, and the id
 /// the clients' bounds count it by --, where that process ran as it
-/// connected, why it was disconnected once it was, and whether a refusal
-/// of its DMA-BUF buffers was said --
+/// connected, why it was disconnected once it was, and which of what is
+/// said once of it was said ([`SaidOnce`]) --
 /// what lasts exactly as long as the client, and goes with it. Every
 /// client of the compositor is inserted with one.
 #[derive(Debug)]
@@ -195,13 +195,49 @@ pub struct ClientAccess {
     pid: OnceLock<Option<i32>>,
     placed: Option<Placed>,
     ended: Mutex<Option<DisconnectReason>>,
-    dmabuf_refused: AtomicBool,
-    /// Whether one of its buffers was shown without its writers waited
-    /// for ([`crate::compositor::Unready`]), said once.
-    dmabuf_unready: AtomicBool,
     /// What it holds of the descriptors passed it, and what waits for it
     /// (rulebook R22.64).
     passing: crate::clients::passing::Passing,
+    /// What was said once of it, one bit of each, as `SaidOnce::bit`
+    /// gives it.
+    said_once: AtomicU8,
+}
+
+/// What the compositor says once of a client's connection, whatever it
+/// sends after, so that a client asking again and again fills no journal
+/// ([`ClientAccess::first_said`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SaidOnce {
+    /// Its DMA-BUF buffers were refused.
+    Dmabuf,
+    /// One of its buffers was shown without its writers waited for
+    /// ([`crate::compositor::Unready`]).
+    Unready,
+    /// A mark of its surfaces as left out of captures was refused
+    /// (`atomos_protected_surface_v1`, [`crate::protected_surface`]).
+    ProtectionRefused,
+    /// A mark of its surfaces as left out of captures was granted.
+    ProtectionGranted,
+}
+
+impl SaidOnce {
+    /// Every kind, in the order of the enumeration.
+    pub const ALL: [Self; 4] = [
+        Self::Dmabuf,
+        Self::Unready,
+        Self::ProtectionRefused,
+        Self::ProtectionGranted,
+    ];
+
+    /// The kind's bit among a client's said.
+    const fn bit(self) -> u8 {
+        match self {
+            Self::Dmabuf => 1,
+            Self::Unready => 2,
+            Self::ProtectionRefused => 4,
+            Self::ProtectionGranted => 8,
+        }
+    }
 }
 
 impl ClientAccess {
@@ -214,9 +250,8 @@ impl ClientAccess {
             pid: OnceLock::new(),
             placed: None,
             ended: Mutex::new(None),
-            dmabuf_refused: AtomicBool::new(false),
-            dmabuf_unready: AtomicBool::new(false),
             passing: crate::clients::passing::Passing::new(),
+            said_once: AtomicU8::new(0),
         }
     }
 
@@ -333,22 +368,13 @@ impl ClientAccess {
         matches!(*locked(&self.ended), Some(DisconnectReason::Backlogged))
     }
 
-    /// Whether this is the first refusal of the client's DMA-BUF buffers:
-    /// the one a compositor says, once of each client, so that a client
-    /// refused again and again fills no journal.
-    pub fn first_dmabuf_refusal(&self) -> bool {
-        // Ordering: Relaxed -- the swap is atomic, so exactly one call sees `false`; only
-        // the flag's own value is read and no other data is published through it.
-        !self.dmabuf_refused.swap(true, Ordering::Relaxed)
-    }
-
-    /// Whether this is the first of the client's commits applied without
-    /// its buffer's writers waited for ([`crate::compositor::Unready`]):
-    /// said once of each client, as [`Self::first_dmabuf_refusal`] is.
-    pub fn first_unready(&self) -> bool {
-        // Ordering: Relaxed -- the swap is atomic, so exactly one call sees `false`; only
-        // the flag's own value is read and no other data is published through it.
-        !self.dmabuf_unready.swap(true, Ordering::Relaxed)
+    /// Whether this is the client's first `said`: the one a compositor
+    /// says, once of each client's connection and kind, so that a client
+    /// asking again and again fills no journal.
+    pub fn first_said(&self, said: SaidOnce) -> bool {
+        // Ordering: Relaxed -- the fetch_or is atomic, so exactly one call sees the kind's bit
+        // clear; only the bits' own value is read and no other data is published through them.
+        self.said_once.fetch_or(said.bit(), Ordering::Relaxed) & said.bit() == 0
     }
 }
 
@@ -405,7 +431,8 @@ mod tests {
     use atomos_syscall::net::sockopt::socket_peerpidfd;
 
     use super::{
-        Access, Alone, AppRun, ClientAccess, Placed, Privilege, ROLES, ShellRole, privileges,
+        Access, Alone, AppRun, ClientAccess, Placed, Privilege, ROLES, SaidOnce, ShellRole,
+        privileges,
     };
 
     #[test]
@@ -450,14 +477,24 @@ mod tests {
         assert_eq!(ClientAccess::shell(ShellRole::Panel).placed(), None);
     }
 
+    /// Verifies: REQ-COMPOSITOR-26. Technique: state-transition, over each
+    /// kind. Oracle: specification -- what is said once of a client is
+    /// said at its first time alone, each kind apart, each client apart.
     #[test]
-    fn a_client_s_first_dmabuf_refusal_is_its_only_first_and_another_s_is_its_own() {
-        let client = ClientAccess::public();
-        assert!(client.first_dmabuf_refusal());
-        assert!(!client.first_dmabuf_refusal());
-        assert!(!client.first_dmabuf_refusal());
-        let another = ClientAccess::shell(ShellRole::Panel);
-        assert!(another.first_dmabuf_refusal());
+    fn a_client_s_first_of_each_kind_said_once_is_its_only_first_and_another_s_is_its_own() {
+        for said in SaidOnce::ALL {
+            let client = ClientAccess::public();
+            assert!(client.first_said(said), "{said:?}");
+            assert!(!client.first_said(said), "{said:?}");
+            assert!(!client.first_said(said), "{said:?}");
+            // The other kinds are their own firsts still.
+            for other in SaidOnce::ALL.into_iter().filter(|other| *other != said) {
+                assert!(client.first_said(other), "{other:?} after {said:?}");
+                assert!(!client.first_said(other), "{other:?} after {said:?}");
+            }
+            let another = ClientAccess::shell(ShellRole::Panel);
+            assert!(another.first_said(said), "{said:?}");
+        }
     }
 
     #[test]
