@@ -1020,6 +1020,13 @@ mod tests {
             [format!("AppArmorProfile={profile}")],
             "{unit}"
         );
+        // After the profiles' one loader, which it wants.
+        for wanted in [
+            "Wants=atomos-apparmor-profiles.service",
+            "After=atomos-apparmor-profiles.service",
+        ] {
+            assert!(holds(unit, wanted), "{wanted:?} in:\n{unit}");
+        }
     }
 
     /// What the vault's coherence rules accept, read, and then opened `way`
@@ -1427,8 +1434,8 @@ mod tests {
     /// amended 2026-12-27: a narrowing, held here so that nobody widens it
     /// unseen) --, the keyring's one socket it asks at its one path of
     /// `/run`, a refusal declared its success, and nothing that falls back;
-    /// under its `AppArmor` profile `profile`, enforced, which its loader
-    /// loads before it starts (roadmap M4.9).
+    /// under its `AppArmor` profile `profile`, enforced, which the
+    /// profiles' one loader loads before it starts (roadmap M4.9).
     fn asks_the_keyring_as_its_narrow_case(unit: &str, profile: &str, wanted: &[&str]) {
         let decided = atomos_config::schema::vault::DECIDED;
         for wanted in wanted.iter().chain(&[
@@ -1451,14 +1458,11 @@ mod tests {
         ]) {
             assert!(holds(unit, wanted), "{wanted:?} in:\n{unit}");
         }
-        // Only where the vault opened, after the keyring, and once its
-        // profile is loaded.
+        // Only where the vault opened, after the keyring; and once its
+        // profile is loaded ([`runs_enforced`]).
         assert_eq!(
             set(unit, "Requires"),
-            [
-                format!("Requires={OPENED_UNIT}"),
-                format!("Requires=atomos-profile@{profile}.service"),
-            ],
+            [format!("Requires={OPENED_UNIT}")],
             "{unit}"
         );
         runs_enforced(unit, profile);
@@ -1562,12 +1566,10 @@ mod tests {
                 );
                 assert_eq!(
                     set(written, "Requires"),
-                    [
-                        format!("Requires={OPENED_UNIT}"),
-                        format!("Requires=atomos-profile@{profile}.service"),
-                    ],
+                    [format!("Requires={OPENED_UNIT}")],
                     "{written}"
                 );
+                runs_enforced(written, profile);
             }
             // The record's unit tells first, after the keyring; the gate
             // after it, which it wants -- and finds the device vault not
@@ -1576,7 +1578,7 @@ mod tests {
                 set(&record, "After"),
                 [
                     format!("After=atomos-keyring.service {OPENED_UNIT}"),
-                    "After=atomos-profile@atomos-device-vault-record.service".to_owned(),
+                    "After=atomos-apparmor-profiles.service".to_owned(),
                 ],
                 "{record}"
             );
@@ -1584,13 +1586,16 @@ mod tests {
                 set(&kept, "After"),
                 [
                     format!("After=atomos-keyring.service {OPENED_UNIT} {RECORD_UNIT}"),
-                    "After=atomos-profile@atomos-device-vault-kept.service".to_owned(),
+                    "After=atomos-apparmor-profiles.service".to_owned(),
                 ],
                 "{kept}"
             );
             assert_eq!(
                 set(&kept, "Wants"),
-                [format!("Wants=atomos-keyring.service {RECORD_UNIT}")],
+                [
+                    format!("Wants=atomos-keyring.service {RECORD_UNIT}"),
+                    "Wants=atomos-apparmor-profiles.service".to_owned(),
+                ],
                 "{kept}"
             );
             // What the units that need the device vault are conditioned on,
