@@ -62,6 +62,147 @@ fn the_units_socket_and_bounds_are_the_program_s_own() {
     assert_eq!(u64::from(DESCRIPTORS), LIMITS.descriptors);
 }
 
+/// Verifies: REQ-VAULT-138. Technique: specification-based. Oracle:
+/// decision 0032 as amended 2026-12-31, decision 0136.
+///
+/// The reconciler asks the keyring for a line's secret where the keyring
+/// answers it, by the method the keyring's interface declares: two
+/// programs that link nothing of each other, held to one place and one
+/// method here, where both are known.
+#[test]
+fn the_reconciler_asks_the_keyring_where_and_as_it_answers() {
+    assert_eq!(
+        atomos_network_manager::hosting::secret::KEYRING,
+        atomos_keyring::networks::SOCKET
+    );
+    assert_eq!(
+        atomos_network_manager::hosting::secret::METHOD,
+        atomos_keyring::networks::METHOD
+    );
+    // The two refusals the reconciler holds a line on, not asking again
+    // on a clock, are the keyring's that stand while it runs.
+    assert_eq!(
+        atomos_network_manager::hosting::secret::NO_SECRET,
+        atomos_keyring::networks::NO_SECRET
+    );
+    assert_eq!(
+        atomos_network_manager::hosting::secret::VAULT_SHUT,
+        atomos_keyring::networks::VAULT_SHUT
+    );
+    assert!(
+        atomos_keyring::networks::DEFINITION
+            .description()
+            .contains("method NetworkSecret(network: string) -> (secret: string)"),
+        "the interface declares the method the reconciler calls"
+    );
+}
+
+/// Verifies: REQ-VAULT-138. Technique: scenario. Oracle: specification
+/// (decision 0032 as amended 2026-12-31: the reconciler asks, the keyring
+/// answers that network's secret in a sealed memory file).
+///
+/// The reconciler's own request for a line's password, made as it makes
+/// it, is read by the keyring's own reader and answered by its own server
+/// to the Network Manager's unit -- the test placed in it -- from the
+/// vault: the memory file the reconciler holds for the line's engine
+/// holds the password, and a write to it is refused.
+#[test]
+fn the_keyring_answers_the_reconciler_s_own_request_for_a_line_s_password() {
+    use std::sync::{Arc, Mutex};
+
+    use atomos_keyring::networks::{self, Answerer, Holding};
+    use atomos_network_manager::hosting::secret::{self, Asked, Looked};
+    use atomos_network_plan::{Authentication, InterfaceName, Plan, Renewal, SecretReference};
+
+    let at = atomos_testkit::shallow::directory("networks")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let socket = at.path().join("networks");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
+    let passphrase = atomos_secret::SecretBox::new("a long passphrase".to_owned().into_boxed_str());
+    let mut vault =
+        atomos_vault::Vault::create(&passphrase, atomos_cryptography::password::Cost::FLOOR)
+            .expect("a vault");
+    vault
+        .put(
+            "wan_password",
+            &atomos_secret::Buffer::from(&b"the line's password"[..]),
+        )
+        .expect("put");
+    let name = |word: &str| InterfaceName::try_from(word.to_owned()).expect("a name");
+    let plan = Plan {
+        machine: "router".to_owned(),
+        sessions: vec![atomos_network_plan::Session {
+            network: name("wan"),
+            over: name("eth0"),
+            username: "account".to_owned(),
+            authentication: Authentication::Chap,
+            password: SecretReference::try_from("wan_password".to_owned()).expect("an entry"),
+            renewal: Renewal::Never,
+        }],
+        ..Plan::default()
+    };
+    let processes = at.path().join("proc");
+    atomos_testkit::peers::placed(
+        &processes,
+        std::process::id(),
+        &format!("/system.slice/{}", networks::ASKER),
+    );
+    let answerer = Answerer {
+        plan: Some(plan),
+        holding: Holding::Open {
+            vault: Arc::new(vault),
+            kept: Arc::new(Mutex::new(atomos_keyring::device_vault::Kept::refused(
+                atomos_keyring::device_vault::Refusal::NotOpen {
+                    directory: at.path().join("pool"),
+                },
+                None,
+            ))),
+            table: atomos_keyring::credentials::Table::default(),
+        },
+        asker: networks::ASKER.to_owned(),
+        processes,
+        patience: networks::PATIENCE,
+    };
+    std::thread::spawn(move || {
+        networks::serve(
+            listener,
+            answerer,
+            &mut atomos_journal::Recording::default(),
+        );
+    });
+    let stream = UnixStream::connect(&socket).expect("connected");
+    let mut asked = Asked::Asking(secret::asked(stream, &name("wan")).expect("asked"));
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    let memory = loop {
+        match secret::look(&mut asked, atomos_network_plan::Secret::Password) {
+            Looked::Answered(memory) => break memory,
+            Looked::Still => {
+                let waited = secret::watched(&asked).expect("the connection waited on");
+                let left = deadline.saturating_duration_since(std::time::Instant::now());
+                let mut polled = [atomos_syscall::event::PollFd::new(
+                    &waited,
+                    atomos_syscall::event::PollFlags::IN,
+                )];
+                let ready = atomos_syscall::event::poll(
+                    &mut polled,
+                    Some(&atomos_syscall::time::Timespec::from(left)),
+                )
+                .expect("waited");
+                assert_eq!(ready, 1, "the keyring answers within {left:?}");
+            }
+            other => panic!("the keyring answered {other:?}"),
+        }
+    };
+    let mut file = std::fs::File::from(memory);
+    let mut password = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut password).expect("read");
+    assert_eq!(password, b"the line's password");
+    assert!(
+        std::io::Write::write_all(&mut file, b"another").is_err(),
+        "the memory file is sealed against a write"
+    );
+}
+
 /// Verifies: REQ-PERM-267. Technique: specification-based. Oracle:
 /// systemd.exec(5) -- a unit's `RuntimeDirectory=` is taken away whenever
 /// the unit stops -- and the coordinator's ruling on the enginehosting

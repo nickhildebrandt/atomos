@@ -568,6 +568,21 @@ is; the alternative, a second call that hands the channel after
   where the call hands a line's three slots, so that an engine of a link's
   neighbours may make none of them.*
 
+*2026-12-31, block netaround2 (roadmap M21.25, part 2 of 3; [decision
+0032](0032-networkmanager-asks-the-keyring.md) as amended 2026-12-31): the
+password's way from the vault to a line's engine. The call names no
+credential any more (`Line.password` is gone): the reconciler asks the
+keyring for the secret of the line's network before it starts each of the
+line's engines, and hands the sealed memory file the keyring answers with at
+a fourth slot of a line's, `secret` (`Slot::Secret`), which the engine reads
+-- at most `serve::LONGEST_SECRET` bytes -- before it is confined, and
+closes; no call on it is allowed after. Only a line's call hands that slot,
+so no engine of a link's neighbours is handed a line's password, without a
+template of the lines' own. No engine of a line is started before its
+password is answered. The engine takes the bytes the vault holds as they
+are, as NetworkManager's agent handed them, where the credential's reader
+of before dropped one line ending at its end.*
+
 ## Follow-ups
 
 - **The simulator on the shared automaton (roadmap M21.34).**

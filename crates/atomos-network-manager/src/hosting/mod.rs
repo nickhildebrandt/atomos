@@ -52,12 +52,13 @@
 //! own on the link it is dialled over, while the kernel has that link and it
 //! is up: a line's client and a link's neighbours fail apart, and two
 //! sessions over one card are two engines. Its call names the line, and its
-//! descriptors are the line's three ([`Slot::LINE`]): a packet socket of
+//! descriptors are the line's four ([`Slot::LINE`]): a packet socket of
 //! PPPoE's discovery and one of its sessions -- whose filter
 //! ([`session_filter`]) passes the PPP control protocols alone, the data
-//! the kernel's unit carries never reaching the engine -- and a copy of the
+//! the kernel's unit carries never reaching the engine --, a copy of the
 //! line's unit, which the engine only asks how long nothing came
-//! (decision 0145 as amended 2026-12-30). The line's kernel side
+//! (decision 0145 as amended 2026-12-30), and its password as the keyring
+//! answered it (below). The line's kernel side
 //! ([`line::Line`]) is the reconciler's: made with its unit before the first
 //! engine starts, kept across every engine that ends -- the next takes up
 //! the session the kernel still carries in place of a dial -- and every
@@ -65,6 +66,12 @@
 //! concentrator that last carried IP is offered first by each next engine
 //! (quirk Q-1). A link gone, down or made again ends its session in the
 //! kernel: its unit drops IPv4, and its next engine dials anew.
+//!
+//! **A line's secret.** No engine of a line is started before its
+//! password is there: the reconciler asks the keyring for the secret of
+//! the line's network before each engine it starts, and hands the sealed
+//! memory file the keyring answers with at the engine's slot `secret`,
+//! unread ([`secret`], roadmap M21.25) -- the dial waits for it.
 //!
 //! **No polling.** The connections are waited on with the reconciler's
 //! other sources (`crate::program`); the next restart and the next
@@ -75,6 +82,7 @@
 pub mod kept;
 pub mod line;
 pub mod reply;
+pub mod secret;
 
 use std::collections::BTreeMap;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
@@ -85,14 +93,15 @@ use std::time::{Duration, Instant};
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_ENGINE_SERVES, NETWORK_MANAGER_LINE_IPV4,
     NETWORK_MANAGER_LINE_LET_GO, NETWORK_MANAGER_LINE_NOT_KEPT, NETWORK_MANAGER_LINE_NOTICE,
-    NETWORK_MANAGER_LINE_RECORD_UNREAD, NETWORK_MANAGER_LINE_SESSION,
-    NETWORK_MANAGER_LINE_SESSION_ENDED, NETWORK_MANAGER_LINE_STEP_REFUSED,
-    NETWORK_MANAGER_LINE_TAKEN_UP, NETWORK_MANAGER_LINE_UNIT_MADE_ANEW,
+    NETWORK_MANAGER_LINE_RECORD_UNREAD, NETWORK_MANAGER_LINE_SECRET_WITHHELD,
+    NETWORK_MANAGER_LINE_SESSION, NETWORK_MANAGER_LINE_SESSION_ENDED,
+    NETWORK_MANAGER_LINE_STEP_REFUSED, NETWORK_MANAGER_LINE_TAKEN_UP,
+    NETWORK_MANAGER_LINE_UNIT_MADE_ANEW,
 };
 use atomos_journal::notify::notify_with;
 use atomos_journal::{Priority, Said};
 use atomos_netlink::route::{KernelLink, Observed};
-use atomos_network_plan::{InterfaceName, Session};
+use atomos_network_plan::{InterfaceName, Secret, Session};
 use atomos_network_pppoe::{Established, LeftBehind};
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::filter::{Filter, Instruction, Size};
@@ -108,6 +117,7 @@ use crate::engine::neighbours::MOST;
 use crate::engine::serve::UNSENT;
 use crate::engine::slot::Slot;
 use reply::{Broken, Neighbour, NeighbourKey, Told};
+use secret::{Asked, Looked};
 
 /// How long after an engine ended the first time another is started.
 pub const FIRST_RESTART: Duration = Duration::from_secs(1);
@@ -181,6 +191,25 @@ pub trait Host {
         session: Option<(Established, OwnedFd)>,
     ) -> Result<Box<dyn line::Line>, Errno>;
 
+    /// A connection to the keyring's socket, where a line's secret is
+    /// asked ([`secret`]).
+    ///
+    /// # Errors
+    ///
+    /// Where none can be made: the socket not there yet, or nothing
+    /// listening on it ([`secret::not_listening`]), or the kernel refused.
+    fn keyring(&mut self) -> Result<UnixStream, std::io::Error>;
+
+    /// A watch told when the keyring's socket's file changes, as a
+    /// keyring that comes to listen there, or starts anew, changes it
+    /// ([`secret::KeyringWatch`]).
+    ///
+    /// # Errors
+    ///
+    /// [`secret::Unwatched`]: what the watch's loop was refused where the
+    /// socket cannot be watched.
+    fn keyring_watched(&mut self) -> Result<Box<dyn secret::Watch>, secret::Unwatched>;
+
     /// `descriptor` kept in systemd's store under `name` ([`kept`]), what
     /// the store held under the name removed first; nothing kept where
     /// `descriptor` is none.
@@ -195,12 +224,14 @@ pub trait Host {
     ) -> Result<(), std::io::Error>;
 }
 
-/// The machine: the engines' socket at its place, and packet sockets made
-/// of the kernel.
+/// The machine: the engines' socket at its place, the keyring's at its
+/// own, and packet sockets made of the kernel.
 #[derive(Debug, Clone)]
 pub struct Machine {
     /// Where systemd listens for the engines' connections.
     pub socket: PathBuf,
+    /// Where the keyring answers a line's secret: [`secret::KEYRING`].
+    pub keyring: PathBuf,
     /// systemd's notification socket, `NOTIFY_SOCKET`'s value, where its
     /// file-descriptor store is reached: none where systemd does not
     /// listen.
@@ -210,6 +241,15 @@ pub struct Machine {
 impl Host for Machine {
     fn connect(&mut self) -> Result<UnixStream, std::io::Error> {
         UnixStream::connect(&self.socket)
+    }
+
+    fn keyring(&mut self) -> Result<UnixStream, std::io::Error> {
+        UnixStream::connect(&self.keyring)
+    }
+
+    fn keyring_watched(&mut self) -> Result<Box<dyn secret::Watch>, secret::Unwatched> {
+        secret::KeyringWatch::new(&self.keyring)
+            .map(|watch| Box::new(watch) as Box<dyn secret::Watch>)
     }
 
     fn socket(&mut self, slot: Slot, index: u32) -> Result<OwnedFd, Errno> {
@@ -233,8 +273,9 @@ impl Host for Machine {
                 &Filter::new(&session_filter()).map_err(|_| Errno::INVAL)?,
                 Waiting::Returns,
             ),
-            // A line's unit is made with the line, never for a slot.
-            Slot::Unit => Err(Errno::INVAL),
+            // A line's unit is made with the line, and its secret is the
+            // keyring's answer: neither is made for a slot.
+            Slot::Unit | Slot::Secret => Err(Errno::INVAL),
         }
     }
 
@@ -375,6 +416,8 @@ struct Lined {
     unit_kept: bool,
     /// Whether what systemd's store holds of it is to be kept anew.
     changed: bool,
+    /// Where its secret stands for its next engine ([`secret`]).
+    secret: Asked,
 }
 
 impl Lined {
@@ -390,6 +433,7 @@ impl Lined {
             kept_hardware: None,
             unit_kept: false,
             changed: false,
+            secret: Asked::Unasked,
         }
     }
 
@@ -400,7 +444,6 @@ impl Lined {
             network: self.session.network.clone(),
             hardware,
             account: self.session.username.clone(),
-            password: self.session.password.clone(),
             authentication: self.session.authentication,
             // The plan says no card's MTU yet: no larger payload is
             // offered (RFC 4638) until it does.
@@ -590,6 +633,18 @@ enum End {
     /// Nothing answered the connection to the engines' socket.
     #[error("no engine could be reached")]
     Unreached(#[source] std::io::Error),
+    /// The keyring could not be asked for its line's secret.
+    #[error("the keyring could not be asked for its line's secret")]
+    Unasked(#[source] std::io::Error),
+    /// The keyring's socket could not be watched.
+    #[error("the keyring's socket could not be watched")]
+    Unwatched(#[source] secret::Unwatched),
+    /// The keyring's connection failed or ended before its answer.
+    #[error("the keyring did not answer its line's secret")]
+    Unanswered(#[source] atomos_varlink::connection::Error),
+    /// The keyring refused its line's secret, for this reason.
+    #[error("the keyring refused its line's secret: {0}")]
+    Refused(String),
     /// The link's socket could not be made.
     #[error("its socket could not be made")]
     Unsocketed(#[source] Errno),
@@ -816,6 +871,13 @@ impl Engines {
             .values()
             .filter_map(|hosted| hosted.serving.as_ref())
             .map(|serving| (serving.connection.as_fd(), serving.connection.interest()))
+            .chain(
+                self.hosted
+                    .values()
+                    .filter_map(|hosted| hosted.line.as_ref())
+                    .filter_map(|line| secret::watched(&line.secret))
+                    .map(|descriptor| (descriptor, PollFlags::IN)),
+            )
             .collect()
     }
 
@@ -823,10 +885,15 @@ impl Engines {
     /// past a round's reply, which the next round takes at once.
     #[must_use]
     pub fn ready(&self) -> bool {
-        self.hosted
-            .values()
-            .filter_map(|hosted| hosted.serving.as_ref())
-            .any(|serving| serving.connection.holds_message())
+        self.hosted.values().any(|hosted| {
+            hosted
+                .serving
+                .as_ref()
+                .is_some_and(|serving| serving.connection.holds_message())
+                || hosted.line.as_ref().is_some_and(|line| {
+                    matches!(&line.secret, Asked::Asking(connection) if connection.holds_message())
+                })
+        })
     }
 
     /// When the engines are next to be steered or read: the next engine's
@@ -876,13 +943,29 @@ impl Engines {
                 ended(served, hosted, now, &End::Dropped(errno), &mut heard);
             }
             if let Some(found) = found {
-                if hosted.serving.is_none() && hosted.restart.is_none_or(|at| at <= now) {
-                    start(self.host.as_mut(), served, hosted, found, now, &mut heard);
+                if hosted.serving.is_none()
+                    && hosted.restart.is_none_or(|at| at <= now)
+                    && let Some(secret) =
+                        secret_there(self.host.as_mut(), served, hosted, now, &mut heard)
+                {
+                    start(
+                        self.host.as_mut(),
+                        served,
+                        hosted,
+                        found,
+                        secret,
+                        now,
+                        &mut heard,
+                    );
                 }
             } else {
                 // Nothing to serve, and no restart to wait for: the link is
-                // served at once when it is up again.
+                // served at once when it is up again -- and a line's secret
+                // asked for anew then, none held meanwhile.
                 hosted.reset();
+                if let Some(line) = &mut hosted.line {
+                    line.secret = Asked::Unasked;
+                }
             }
             if let Some(line) = &mut hosted.line {
                 line.keep(self.host.as_mut(), &hosted.link, &mut heard.said);
@@ -899,6 +982,7 @@ impl Engines {
     pub fn read(&mut self, now: Instant) -> Heard {
         let mut heard = Heard::default();
         for (served, hosted) in &mut self.hosted {
+            asked(self.host.as_mut(), served, hosted, now, &mut heard);
             if let Some(serving) = &mut hosted.serving {
                 match exchanged(
                     served,
@@ -965,6 +1049,140 @@ fn let_go(
     }
 }
 
+/// Whether the next engine of `served`, `hosted`, may start, and the
+/// secret it is handed: a link's at once, with none; a line's once the
+/// keyring answered its secret, which is taken for it -- asked where it is
+/// not yet ([`ask`]). A call is looked at once as it is sent, as
+/// [`Engines::read`] looks: a keyring that answered at once starts the
+/// engine in the same round: the descriptors to hand beside its call --
+/// none for a link's. None while it waits; an ask that fails ends the
+/// engine as an engine that ends does.
+fn secret_there(
+    host: &mut dyn Host,
+    served: &Served,
+    hosted: &mut Hosted,
+    now: Instant,
+    heard: &mut Heard,
+) -> Option<Vec<OwnedFd>> {
+    let Some(line) = &mut hosted.line else {
+        return Some(Vec::new());
+    };
+    if matches!(line.secret, Asked::Unasked) {
+        match ask(host, &line.session.network) {
+            Ok(asking) => line.secret = asking,
+            Err(end) => {
+                ended(served, hosted, now, &end, heard);
+                return None;
+            }
+        }
+        asked(host, served, hosted, now, heard);
+    }
+    let line = hosted.line.as_mut()?;
+    match std::mem::take(&mut line.secret) {
+        Asked::Answered(memory) => Some(vec![memory]),
+        waiting => {
+            // Its event ends this wait, not a clock: a restart due stays
+            // no due of the loop's while it waits -- but for a secret not
+            // asked, which its wait asks.
+            hosted.restart = hosted.restart.filter(|_| matches!(waiting, Asked::Unasked));
+            line.secret = waiting;
+            None
+        }
+    }
+}
+
+/// The keyring asked for `network`'s secret ([`secret`]), on a connection
+/// to its socket; where that does not listen yet ([`secret::not_listening`]),
+/// its file watched and tried once more -- so that whatever makes it listen
+/// after the first try is told -- and waited for by that watch where it
+/// still does not. A watch is made only where it is needed.
+fn ask(host: &mut dyn Host, network: &InterfaceName) -> Result<Asked, End> {
+    let first = match host.keyring() {
+        Ok(stream) => return asking(stream, network),
+        Err(error) => error,
+    };
+    if !secret::not_listening(&first) {
+        return Err(End::Unasked(first));
+    }
+    let watch = host.keyring_watched().map_err(End::Unwatched)?;
+    match host.keyring() {
+        Ok(stream) => asking(stream, network),
+        Err(error) if secret::not_listening(&error) => Ok(Asked::Waiting(watch)),
+        Err(error) => Err(End::Unasked(error)),
+    }
+}
+
+/// `network`'s secret asked on `stream`, a connection to the keyring
+/// ([`secret::asked`]).
+fn asking(stream: UnixStream, network: &InterfaceName) -> Result<Asked, End> {
+    secret::asked(stream, network)
+        .map(Asked::Asking)
+        .map_err(End::Unanswered)
+}
+
+/// What the keyring answered of `hosted`'s line's secret, where it asked
+/// ([`secret::look`]): a watch told asks again, and an answer is held for
+/// the next engine; a refusal for now, and a connection that ended before
+/// its answer, end the engine as an engine that ends does -- said once,
+/// and asked again after its wait, by which a device vault its pool opened
+/// since is open. A refusal that stands while the keyring runs holds the
+/// line, said once, on a watch of the keyring's socket by `host`: asked
+/// again once that changes, as a keyring started anew changes it.
+fn asked(
+    host: &mut dyn Host,
+    served: &Served,
+    hosted: &mut Hosted,
+    now: Instant,
+    heard: &mut Heard,
+) {
+    let Some(line) = &mut hosted.line else {
+        return;
+    };
+    let end = match secret::look(&mut line.secret, Secret::Password) {
+        Looked::Still => return,
+        Looked::Again => {
+            line.secret = Asked::Unasked;
+            return;
+        }
+        Looked::Answered(memory) => {
+            line.secret = Asked::Answered(memory);
+            return;
+        }
+        Looked::Refused(reason) => {
+            line.secret = Asked::Unasked;
+            End::Refused(reason)
+        }
+        Looked::Withheld(reason) => match host.keyring_watched() {
+            Ok(watch) => {
+                line.secret = Asked::Waiting(watch);
+                hosted.restart = None;
+                heard.said.push((
+                    (
+                        Priority::Warning,
+                        &NETWORK_MANAGER_LINE_SECRET_WITHHELD,
+                        format!(
+                            "the keyring withholds the secret of {served} for as long as it runs: \
+                             {reason} -- the line waits, and asks again once the keyring starts \
+                             anew"
+                        ),
+                    ),
+                    hosted.link.clone(),
+                ));
+                return;
+            }
+            Err(unwatched) => {
+                line.secret = Asked::Unasked;
+                End::Unwatched(unwatched)
+            }
+        },
+        Looked::Failed(failed) => {
+            line.secret = Asked::Unasked;
+            End::Unanswered(failed)
+        }
+    };
+    ended(served, hosted, now, &end, heard);
+}
+
 /// An engine started for `served`, on the card `found`: its slots' sockets
 /// made -- and a line's kernel side, where it has none yet --, then
 /// connected, the sockets handed beside its call; or, where any of it
@@ -976,10 +1194,11 @@ fn start(
     served: &Served,
     hosted: &mut Hosted,
     found: &KernelLink,
+    secret: Vec<OwnedFd>,
     now: Instant,
     heard: &mut Heard,
 ) {
-    let started = called(host, served, hosted, found, &mut heard.said)
+    let started = called(host, served, hosted, found, secret, &mut heard.said)
         .and_then(|(call, sockets)| {
             let stream = host.connect().map_err(End::Unreached)?;
             Ok((call, sockets, stream))
@@ -1012,6 +1231,7 @@ fn called(
     served: &Served,
     hosted: &mut Hosted,
     found: &KernelLink,
+    secret: Vec<OwnedFd>,
     said: &mut Vec<(Said, InterfaceName)>,
 ) -> Result<(atomos_varlink::message::Call, Vec<OwnedFd>), End> {
     let Some(line) = &mut hosted.line else {
@@ -1034,6 +1254,9 @@ fn called(
     };
     let carried = line.carried.insert(carried);
     sockets.push(atomos_syscall::io::dup(carried.unit()).map_err(End::Unlined)?);
+    // The memory file of its password, as the keyring answered: handed on
+    // unread, and held no longer ([`secret`]).
+    sockets.extend(secret);
     // A session the kernel ended since the last engine -- its
     // concentrator's PADT, while no engine heard it --, or one a restart
     // found kept on a card that is another now, is not taken up: the next

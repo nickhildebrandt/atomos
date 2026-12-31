@@ -104,7 +104,8 @@ use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::state::{self, Cause, Gate, Held};
 use atomos_keyring::{
-    PROCESSES, VAULT, decided, early, give, issue, keep, networkmanager, sealed, watch, wrapped,
+    PROCESSES, VAULT, decided, early, give, issue, keep, networkmanager, networks, sealed, watch,
+    wrapped,
 };
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
@@ -319,6 +320,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
     // The table beside the profiles, and the bus NetworkManager asks on.
     let answering = (Path::new(TABLE), SYSTEM_BUS);
     let held = configured(Path::new(configuration::FILE), journal).and_then(|periods| {
+        let asking = networks::bound_on_the_machine(journal);
         open(
             way,
             (Path::new(VAULT), &ways),
@@ -329,7 +331,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
         .and_then(|opening| match opening {
             Opening::Opened(vault, entries) => answer(
                 vault,
-                (entries, periods),
+                (entries, periods, asking),
                 kept_in.as_deref(),
                 &systemd,
                 journal,
@@ -349,6 +351,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
                 journal,
             )
             .and_then(|status| {
+                networks::answering(asking, networks::Holding::Shut(cause.clone()));
                 hold(
                     &Secrets::Shut(cause),
                     &Mutex::new(Status::new(status)),
@@ -1004,7 +1007,7 @@ fn early_given(
 /// `journal`; what the sockets' threads say, in the process's.
 fn answer(
     vault: Vault,
-    (entries, periods): (usize, Periods),
+    (entries, periods, asking): (usize, Periods, Option<networks::Bound>),
     kept_in: Option<&Path>,
     systemd: &Systemd,
     journal: &mut dyn Journal,
@@ -1069,6 +1072,7 @@ fn answer(
             decided::serve(&deciding, &decider, &mut atomos_journal::Process);
         });
     }
+    networks::answering(asking, networks::Holding::open(&vault, &kept, &table));
     let keeper = keep::Keeper {
         table,
         vault: Arc::clone(&vault),

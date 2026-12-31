@@ -583,6 +583,24 @@ messages! {
         finding: None,
     };
 
+    /// The keyring withholds a line's secret for as long as it runs.
+    NETWORK_MANAGER_LINE_SECRET_WITHHELD = Message {
+        id: 0x54c0_a9e9_a082_4bba_8017_4ea9_7c48_bdce,
+        name: "network-manager-line-secret-withheld",
+        subject: "The keyring withholds a line's secret for as long as it runs",
+        explanation: "The keyring refused the secret of a PPPoE line's network with a refusal that \
+                      stands while it runs: the network plan names no secret for the network, \
+                      or the vault is shut at the keyring's start. The line is not dialled, and \
+                      is not asked for again on a clock: the Network Manager waits on the \
+                      keyring's socket and asks again once the keyring starts anew. The entry's \
+                      text names the line and the keyring's reason, with the vault's cause and \
+                      the way back where it is shut.",
+        remedy: "Where the vault is shut, take the way back the reason names, which starts the \
+                 keyring anew; where the plan names no secret, give the network one in the \
+                 project and deliver the image again.",
+        finding: None,
+    };
+
     /// What a restart kept of a line no longer planned was let go.
     NETWORK_MANAGER_LINE_LET_GO = Message {
         id: 0x0fc3_5873_d03e_4f1e_944f_1942_64da_325e,
