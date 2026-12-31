@@ -110,7 +110,9 @@ fn endpoint(backup: &Backup) -> Expectation {
     }
 }
 
-/// A pool's snapshots' timer, active, on the interval the project says.
+/// A pool's snapshots' timer, active, on the schedule's snapshot time as
+/// systemd shows it back -- the very text the timer was written with
+/// ([`crate::schema::backup::schedule::Calendar::on_calendar`]).
 fn scheduled(backup: &Backup, pool: &str) -> Expectation {
     let timer = snapshot_unit(pool).replace(".service", ".timer");
     Expectation {
@@ -121,7 +123,10 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
         check: script(format!(
             "systemctl is-active --quiet {timer} && systemctl show --property=TimersCalendar \
              --value {timer} | grep -qF {}",
-            quoted(&format!("OnCalendar={}", normalised(backup.every)))
+            quoted(&format!(
+                "OnCalendar={}",
+                backup.schedule.snapshot().on_calendar()
+            ))
         )),
     }
 }
@@ -593,7 +598,7 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
 /// dataset listed, in the list's order, then each kept.
 fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
     let below = format!("{}/{RECEIVED}/{source}", holding.pool);
-    let seconds = (backup.every + 1) * 86_400;
+    let seconds = (backup.schedule.days() + 1) * 86_400;
     let stale = format!("/run/atomos-stale-{source}");
     Expectation {
         // The newest backups made stale: the time the hub received each of
@@ -633,51 +638,5 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
              it no longer sends, since $since\"; done",
             depth = below.split('/').count() + 2
         )),
-    }
-}
-
-/// The calendar of a backup every `days` days as systemd shows a timer's
-/// calendar back: normalised, as `systemd-analyze calendar` says it
-/// ([`crate::schema::backup::calendar`]).
-fn normalised(days: u64) -> String {
-    match days {
-        1 => "*-*-* 00:00:00".to_owned(),
-        7 => "Mon *-*-* 00:00:00".to_owned(),
-        _ => format!("*-*-01/{days} 00:00:00"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::normalised;
-    use crate::schema::backup::{LONGEST_DAYS, calendar};
-
-    #[test]
-    #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
-    fn systemd_analyze_calendar_reads_every_interval_as_its_claim_expects() {
-        // Every interval a backup may be made at, its timer's calendar read by
-        // the image's systemd, Debian's pinned (decision 0077): what the claim
-        // looks for in the timer is what systemd shows back.
-        for days in 1..=LONGEST_DAYS {
-            let written = calendar(days);
-            let out = atomos_testkit::run::pinned("systemd-analyze")
-                .args(["calendar", &written])
-                .output()
-                .expect("systemd-analyze runs");
-            let said = String::from_utf8_lossy(&out.stdout).into_owned();
-            assert!(out.status.success(), "{written}: {said}");
-            let read = said
-                .lines()
-                .find_map(|line| line.trim().strip_prefix("Normalized form: "))
-                .unwrap_or_default();
-            assert_eq!(read, normalised(days), "{days} days, {written}");
-        }
-    }
-
-    #[test]
-    fn a_backup_s_calendar_is_claimed_as_systemd_normalises_it() {
-        assert_eq!(normalised(1), "*-*-* 00:00:00");
-        assert_eq!(normalised(7), "Mon *-*-* 00:00:00");
-        assert_eq!(normalised(14), "*-*-01/14 00:00:00");
     }
 }

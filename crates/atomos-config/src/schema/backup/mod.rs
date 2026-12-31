@@ -33,6 +33,7 @@
 //! [decision 0058]: ../../../../../docs/decisions/0058-the-backup-role.md
 
 pub mod resume;
+pub mod schedule;
 
 use std::fmt;
 use std::num::NonZeroU64;
@@ -53,6 +54,7 @@ use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use resume::{ResumeToken, Unresumable};
+use schedule::Schedule;
 
 /// How often atomos recommends a machine is backed up, in days: every day
 /// -- the most data a loss may cost.
@@ -1573,20 +1575,6 @@ impl Order {
     }
 }
 
-/// When a timer starts a backup made every `days` days, as `OnCalendar=`
-/// says it: `daily` and `weekly` for a day and a week; for any other number,
-/// the first of each month and every `days` days after it, so that two
-/// backups are never further apart than `days` -- a month's last stretch
-/// may be shorter.
-#[must_use]
-pub fn calendar(days: u64) -> String {
-    match days {
-        1 => "daily".to_owned(),
-        7 => "weekly".to_owned(),
-        _ => format!("*-*-1/{days}"),
-    }
-}
-
 /// The project's `backup`: how often its machines are backed up, and how
 /// long a hub keeps what it received -- choices, each written where a pool
 /// of the project holds backups (Q-518).
@@ -1650,22 +1638,8 @@ impl Described for Settings {
 ///
 /// [`Error::Invalid`] at the field that is not one.
 pub fn validate_settings(path: &str, settings: &Settings) -> Result<(), Error> {
-    if let Some(every) = &settings.every
-        && !every
-            .value
-            .whole_days()
-            .is_some_and(|days| (1..=LONGEST_DAYS).contains(&days))
-    {
-        return Err(invalid(
-            path,
-            at(every),
-            "backup.every",
-            "not an interval a backup is made at",
-            &format!("a duration in whole days, 1d to {LONGEST_DAYS}d: 1d, 7d"),
-            format!("{:?}", every.value.to_string()),
-            "a timer counts the days of a month from its first; past 30 a month holds no \
-             second start",
-        ));
+    if let Some(every) = &settings.every {
+        scheduled(path, every)?;
     }
     if let Some(keep) = &settings.keep {
         let every = settings
@@ -1695,12 +1669,39 @@ pub fn validate_settings(path: &str, settings: &Settings) -> Result<(), Error> {
     Ok(())
 }
 
+/// The schedule of a backup made as `every` says ([`Schedule::every`]), in
+/// the file at `path`.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] where `every` is no whole number of days from 1 to
+/// [`LONGEST_DAYS`].
+pub fn scheduled(path: &str, every: &Spanned<Duration>) -> Result<Schedule, Error> {
+    every
+        .value
+        .whole_days()
+        .and_then(Schedule::every)
+        .ok_or_else(|| {
+            invalid(
+                path,
+                at(every),
+                "backup.every",
+                "not an interval a backup is made at",
+                &format!("a duration in whole days, 1d to {LONGEST_DAYS}d: 1d, 7d"),
+                format!("{:?}", every.value.to_string()),
+                "a timer counts the days of a month from its first; past 30 a month holds no \
+                 second start",
+            )
+        })
+}
+
 /// What a machine of a project is told of the backup: derived as the project
 /// is assembled ([`crate::project::assemble_every`]), never written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Backup {
-    /// How many days apart it is backed up.
-    pub every: u64,
+    /// When it is backed up: its snapshots, its hub's pulls and the hub's
+    /// thinning, `backup.every` days apart.
+    pub schedule: Schedule,
     /// How many days a hub keeps a backup.
     pub keep: u64,
     /// Where `backup.every` is written in the project file.
@@ -1748,13 +1749,6 @@ impl Backup {
                 ("machines.site", self.entered, signer_entry(machine)),
             ],
         }
-    }
-
-    /// The days between two backups, as `OnCalendar=` says them
-    /// ([`calendar`]).
-    #[must_use]
-    pub fn calendar(&self) -> String {
-        calendar(self.every)
     }
 }
 
@@ -1841,9 +1835,9 @@ mod tests {
     use super::resume::tests::{cut_send, token_of};
     use super::{
         Dataset, Guid, LONGEST_PROPERTY, List, Listed, Machine, Mislisted, Moment, Order, Request,
-        Scope, Sender, Signature, Unlisted, Unrequested, Unresumable, Unscoped, Volume, calendar,
-        host_entry, order_checked_target, order_restart_unit, pull_entry, receive_account,
-        restore_entry, signer_entry, volume_place,
+        Scope, Sender, Signature, Unlisted, Unrequested, Unresumable, Unscoped, Volume, host_entry,
+        order_checked_target, order_restart_unit, pull_entry, receive_account, restore_entry,
+        signer_entry, volume_place,
     };
 
     /// A signature as the snapshots' program keeps it: `ssh-keygen -Y sign`
@@ -1854,13 +1848,6 @@ mod tests {
     /// What a refusal says, whole.
     fn said(refusal: &impl std::error::Error) -> String {
         atomos_error::said(refusal)
-    }
-
-    #[test]
-    fn a_backup_every_few_days_starts_on_the_first_and_every_so_many_days_after() {
-        assert_eq!(calendar(1), "daily");
-        assert_eq!(calendar(7), "weekly");
-        assert_eq!(calendar(3), "*-*-1/3");
     }
 
     #[test]

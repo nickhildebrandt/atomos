@@ -11,6 +11,7 @@ use atomos_config::schema::Config;
 use atomos_config::schema::backup::{
     Source, host_entry, pull_entry, pull_unit, restore_entry, signer_entry, snapshot_unit,
 };
+use atomos_config::schema::units::Duration;
 
 /// A project of one site: a hub, `keeper`, a machine it pulls, `files`, a
 /// class, `desks`, and `blocks` -- the project's `backup`, say -- before
@@ -97,8 +98,12 @@ fn a_pool_that_holds_the_backups_makes_its_machine_the_hub_that_pulls_its_site()
         ("keeper", "192.168.10.2")
     );
     assert_eq!(
-        (sent.every, sent.keep, sent.calendar().as_str()),
-        (1, 90, "daily")
+        (
+            sent.schedule.days(),
+            sent.keep,
+            sent.schedule.snapshot().on_calendar().as_str()
+        ),
+        (1, 90, "*-*-* 00:00:00 UTC")
     );
     assert!(sent.holding.is_none());
     // The hub: what it holds, and whom it pulls, at which address -- a class
@@ -182,8 +187,12 @@ fn the_project_s_backup_says_how_often_and_how_long() {
         .as_ref()
         .expect("backed up");
     assert_eq!(
-        (sent.every, sent.keep, sent.calendar().as_str()),
-        (7, 365, "weekly")
+        (
+            sent.schedule.days(),
+            sent.keep,
+            sent.schedule.snapshot().on_calendar().as_str()
+        ),
+        (7, 365, "Mon *-*-* 00:00:00 UTC")
     );
     assert_eq!((sent.every_at.line, sent.keep_at.line), (10, 11));
     // Either written alone, the tests' helper writes the other as atomos
@@ -198,8 +207,50 @@ fn the_project_s_backup_says_how_often_and_how_long() {
             .backup
             .as_ref()
             .expect("backed up");
-        assert_eq!((sent.every, sent.keep), said, "{written}");
+        assert_eq!((sent.schedule.days(), sent.keep), said, "{written}");
     }
+}
+
+/// Verifies: REQ-BACKUP-213. Technique: partition. Oracle: specification
+/// -- the assembly takes the backup's schedule from the one check
+/// `validate` runs (`schema::backup::scheduled`), so a project whose
+/// `backup.every` is no interval a timer can say is refused at that field
+/// where it is assembled too: `assemble_every` takes any project, one
+/// changed after its check among them, and no machine is told a backup on
+/// such an interval.
+#[test]
+fn an_interval_no_timer_can_say_is_refused_where_the_project_is_assembled() {
+    let mut read = project::read(
+        project::FILE,
+        &site_project("backup:\n  every: 7d\n  keep: 365d\n"),
+    )
+    .expect("the project reads");
+    let mut files: Vec<_> = read
+        .machines
+        .iter()
+        .zip([keeper(), files(), String::new()])
+        .enumerate()
+        .map(|(index, (entry, text))| {
+            let file = project::image(&entry.file(), &text).expect("the machine reads");
+            (index, entry.file(), file)
+        })
+        .collect();
+    atomos_config::recommended::fill(&mut read, project::FILE, &mut files)
+        .expect("every other choice written as recommended");
+    let settings = &mut read.backup.as_mut().expect("its backup").value;
+    let written = settings.every.as_ref().expect("its interval").defined;
+    settings.every = Some(atomos_yaml::Spanned::new(Duration::of_days(31), written));
+    let machines = files
+        .into_iter()
+        .map(|(index, path, file)| (&read.machines[index], path, file))
+        .collect();
+    assert_eq!(
+        refusal_said(project::assemble_every(&read, project::FILE, machines)),
+        (
+            "backup.every".to_owned(),
+            "not an interval a backup is made at".to_owned()
+        )
+    );
 }
 
 #[test]

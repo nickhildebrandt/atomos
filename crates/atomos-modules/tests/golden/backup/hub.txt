@@ -501,7 +501,7 @@ X-AtomosExposure=1.6
 Description=Pull the backups of files every 1 d
 
 [Timer]
-OnCalendar=*-*-* 02:00:00
+OnCalendar=*-*-* 02:00:00 UTC
 RandomizedDelaySec=1h
 Persistent=yes
 Unit=atomos-backup-pull-files.service
@@ -565,7 +565,7 @@ X-AtomosExposure=0.8
 Description=Thin the backups the pool backups holds, daily
 
 [Timer]
-OnCalendar=*-*-* 04:00:00
+OnCalendar=*-*-* 04:00:00 UTC
 RandomizedDelaySec=1h
 Persistent=yes
 Unit=atomos-backup-thin.service

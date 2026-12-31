@@ -19,7 +19,7 @@ use atomos_yaml::Spanned;
 
 use super::{Entry, Instances, Project, refused};
 use crate::error::{Error, Location};
-use crate::schema::backup::{Backup, Holding, Hub, Source, invalid, receive_account};
+use crate::schema::backup::{Backup, Holding, Hub, Source, invalid, receive_account, scheduled};
 use crate::schema::storage::Holds;
 use crate::schema::units::Duration;
 use crate::schema::{Config, at};
@@ -53,9 +53,12 @@ pub(super) fn derived(
     }
     // The project's `backup.every` and `backup.keep`, written wherever a
     // pool holds backups (`crate::choices`).
+    let settled = settled
+        .map(|(every, keep)| scheduled(project_path, every).map(|schedule| (schedule, every, keep)))
+        .transpose()?;
     let told = |entry: &Entry| {
-        settled.map(|(every, keep)| Backup {
-            every: every.value.days(),
+        settled.map(|(schedule, every, keep)| Backup {
+            schedule,
             keep: keep.value.days(),
             every_at: at(every),
             keep_at: at(keep),

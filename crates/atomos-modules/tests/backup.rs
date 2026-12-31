@@ -311,7 +311,7 @@ fn a_pool_is_snapshotted_by_its_account_reaching_no_network_with_no_capability()
         &image,
         "/etc/systemd/system/atomos-backup-snapshot-data.timer",
     );
-    written_with(&timer, &["OnCalendar=*-*-1/3\n"], &[]);
+    written_with(&timer, &["OnCalendar=*-*-01/3 00:00:00 UTC\n"], &[]);
     // The one unit of root's: no network, granting the powers at boot.
     written_with(
         &text(
@@ -599,7 +599,7 @@ fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
     );
     written_with(
         &text(&image, "/etc/systemd/system/atomos-backup-pull-files.timer"),
-        &["OnCalendar=Mon *-*-* 02:00:00\n"],
+        &["OnCalendar=Mon *-*-* 02:00:00 UTC\n"],
         &[],
     );
     written_with(
