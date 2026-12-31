@@ -1,0 +1,42 @@
+[package]
+name = "atomos-watchdog"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The watchdog of an app's main loop (R16.5): the work the loop was doing and what its main thread waits in the kernel, said where the loop has not returned for a quarter of a second, marked by the user interface library's loop and by the desktop kit through GTK's hooks"
+
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A hang's entries, said in the journal by the catalogue's message and
+# fields every app says alike (R16.5, §5d rule 27).
+atomos-journal = { workspace = true }
+# The one reading of now (§5d rule 28), the clock it is handed: the
+# machine's, or the test world's, which only the test moves.
+atomos-monotonic = { workspace = true }
+# The kernel's mount table by its one reader, whose file system types name
+# the file system a hung main thread's file lies on (R16.5).
+atomos-mounts = { workspace = true }
+# What the main thread waits in, which the watchdog reads from the kernel,
+# and the system calls named by the kernel's one table of them.
+atomos-syscall = { workspace = true }
+# The main thread's ID, which the watchdog reads the kernel's word of.
+atomos-syscall-process = { workspace = true }
+
+[dev-dependencies]
+# How long a test waits for the watchdog's thread: the categories every
+# test of atomos waits by (§5d rule 35).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the files a hung main thread's descriptor is said by the kind of.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

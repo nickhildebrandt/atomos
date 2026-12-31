@@ -4,15 +4,18 @@
 
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_journal::Priority;
 use atomos_journal::message::desktop::APP_WATCHDOG_NOT_STARTED;
+use atomos_monotonic::Monotonic;
+use atomos_watchdog::{Pacing, Watchdog};
 
 use crate::operations::Operations;
 use crate::program::Program;
-use crate::watchdog::{self, Watchdog};
+use crate::watchdog;
 
 /// The application's subclass: what it was made of, set once as it is
 /// made.
@@ -53,7 +56,13 @@ impl ApplicationImpl for Application {
             .map_err(std::io::Error::from)
             .and_then(|main| {
                 let identifier = self.obj().application_id().unwrap_or_default();
-                Watchdog::start(&identifier, main, atomos_journal::Process)
+                Watchdog::start(
+                    &identifier,
+                    main,
+                    atomos_journal::Process,
+                    Arc::new(Monotonic),
+                    Pacing::Itself,
+                )
             });
         atomos_journal::failed_if(
             &started.map(|started| {
