@@ -198,6 +198,23 @@ pub enum Kind<'a> {
     /// (`PROT_READ`, `MAP_PRIVATE`), as many as its proof holds at most
     /// (SC-20): what [`ReadOnly`] lends as a slice.
     Unchanging(Unchanging<'a>),
+    /// A run asked of the kernel to learn what it lets the process map, and
+    /// never reached: private, where the kernel chooses, of `file` from its
+    /// start or, where there is none, of new memory (`MAP_ANONYMOUS`),
+    /// readable and either writable or runnable -- never both
+    /// (`PROT_READ | PROT_WRITE`, `PROT_READ | PROT_EXEC`): what the
+    /// breakers of a confined program's seccomp filter, and the image's
+    /// claim that asks its kernel for the refusal, map (decision 0139 as
+    /// amended 2026-12-30). Nothing of it is read, written or run -- a
+    /// mapping the process could run is a question to the kernel, never a
+    /// use of it -- and no protection of it is changed after.
+    Asked {
+        /// The file, borrowed for the call; none for new memory.
+        file: Option<BorrowedFd<'a>>,
+        /// Whether it is mapped runnable (`PROT_EXEC`) rather than
+        /// writable.
+        runnable: bool,
+    },
 }
 
 /// A descriptor of a file whose first `length` bytes nothing changes while
@@ -561,6 +578,87 @@ mod tests {
             .expect("made");
         file.set_len(length).expect("sized");
         (directory, file)
+    }
+
+    /// The protection `/proc/self/maps` gives the page at `address`, as its
+    /// four letters: none where nothing is mapped there.
+    fn protection_at(address: usize) -> Option<String> {
+        let maps = std::fs::read_to_string("/proc/self/maps").expect("the process's mappings");
+        maps.lines().find_map(|line| {
+            let (range, rest) = line.split_once(' ')?;
+            let (start, end) = range.split_once('-')?;
+            let start = usize::from_str_radix(start, 16).ok()?;
+            let end = usize::from_str_radix(end, 16).ok()?;
+            (start..end)
+                .contains(&address)
+                .then(|| rest.split(' ').next().unwrap_or_default().to_owned())
+        })
+    }
+
+    /// Verifies: SC-19. Technique: state-transition. Oracle: mmap(2), the
+    /// kernel's `/proc/self/maps`.
+    ///
+    /// The asked kind maps new memory readable and writable, or a file or
+    /// new memory readable and runnable -- never both --, private, where
+    /// nothing of the process was: beside another mapping, never over it;
+    /// nothing of it is reached, and its drop unmaps its own pages alone,
+    /// the mapping beside it keeping its pages and protection throughout. A
+    /// file not open for reading is refused by the kernel.
+    #[test]
+    fn the_asked_kind_maps_beside_what_is_mapped_and_is_reached_by_nothing() {
+        let written = || Kind::Asked {
+            file: None,
+            runnable: false,
+        };
+        let beside = map(4096, written()).expect("new memory");
+        let own = map(4096, written()).expect("new memory");
+        assert!(
+            own.address().abs_diff(beside.address()) >= 4096,
+            "{:#x} over {:#x}",
+            own.address(),
+            beside.address()
+        );
+        assert_eq!(protection_at(own.address()).as_deref(), Some("rw-p"));
+        assert_eq!(own.reached().1, 0);
+        let own_at = own.address();
+        drop(own);
+        assert_ne!(protection_at(own_at).as_deref(), Some("rw-p"));
+        assert_eq!(protection_at(beside.address()).as_deref(), Some("rw-p"));
+        let program = File::open(std::env::current_exe().expect("the test's program"))
+            .expect("the program opened");
+        for file in [Some(program.as_fd()), None] {
+            let runnable = map(
+                4096,
+                Kind::Asked {
+                    file,
+                    runnable: true,
+                },
+            )
+            .expect("mapped to be run");
+            assert_eq!(
+                protection_at(runnable.address()).as_deref(),
+                Some("r-xp"),
+                "{file:?}"
+            );
+        }
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let written_alone = File::options()
+            .write(true)
+            .create_new(true)
+            .open(directory.path().join("written"))
+            .expect("a file open for writing alone");
+        written_alone.set_len(4096).expect("a page long");
+        assert_eq!(
+            map(
+                4096,
+                Kind::Asked {
+                    file: Some(written_alone.as_fd()),
+                    runnable: true,
+                },
+            )
+            .err(),
+            Some(Errno::ACCESS)
+        );
     }
 
     /// A part of `length` bytes from `offset`, reached as `kind`.

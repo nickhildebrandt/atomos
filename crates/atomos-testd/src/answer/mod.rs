@@ -374,12 +374,15 @@ pub(crate) fn unbuilt_inside(claim: &Claim) -> Option<(&str, Claim)> {
     }
 }
 
-/// Ask the machine about one claim.
+/// Ask the machine about one claim, what it would have the daemon say left
+/// unsaid: the tests' ([`about_saying`] says it).
+#[cfg(test)]
 pub(crate) fn about(claim: &Claim) -> Answer {
     asked(claim, &Asking::default())
 }
 
-/// [`about`], each line its answer has the daemon say said by `say`.
+/// One claim asked of the machine, each line its answer has the daemon say
+/// said by `say`.
 pub(crate) fn about_saying(claim: &Claim, say: &dyn Fn(&str)) -> Answer {
     let asking = Asking::default();
     let answer = asked(claim, &asking);
@@ -497,7 +500,7 @@ fn unbuilt(claim: &Claim, asking: &Asking) -> Answer {
     }
 }
 
-/// [`about`], within `asking`: a claim that runs a unit answered by its run
+/// [`about_saying`], within `asking`: a claim that runs a unit answered by its run
 /// in it, where it ran already.
 pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
@@ -508,12 +511,13 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
     }
 
     // A claim whose probe an enforcer refuses on purpose: asked like the
-    // claim inside it, the refusal it says excused where it holds.
+    // claim inside it, the refusal it says excused where it holds -- and
+    // what the claim inside has said, a `provoking` inside it its records.
     if kind == crate::refusals::PROVOKING {
         return crate::refusals::provoking_claim(
             claim,
             crate::journal::JOURNALCTL,
-            about,
+            |inside: &Claim| about_saying(inside, &|line: &str| asking.tell(line)),
             |line: &str| asking.tell(line),
         );
     }

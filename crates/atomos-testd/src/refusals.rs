@@ -1165,13 +1165,15 @@ pub(crate) fn excused_line(id: &str, provoked: &Provoked, came: &[Refusal]) -> O
 pub(crate) const PROVOKING: &str = "provoking";
 
 /// The answer of `claim`, of the kind [`PROVOKING`]: its fields the refusal
-/// it declares and the claim inside it, which `about` asks, the journal read
-/// by the `journalctl` at `journalctl`, the records it excused said by `say`
-/// -- the daemon's transcript ([`crate::transcript::say`]).
+/// it declares and the claim inside it, which `about` asks -- another
+/// `provoking` where its probe provokes more than one refusal, whose
+/// records `about` says as this one's are --, the journal read by the
+/// `journalctl` at `journalctl`, the records it excused said by `say` --
+/// the daemon's transcript ([`crate::transcript::say`]).
 pub(crate) fn provoking_claim(
     claim: &Claim,
     journalctl: &str,
-    about: fn(&Claim) -> Answer,
+    about: impl FnOnce(&Claim) -> Answer,
     say: impl FnOnce(&str),
 ) -> Answer {
     let [enforcer, wall, object, inner, rest @ ..] = &claim.fields[..] else {

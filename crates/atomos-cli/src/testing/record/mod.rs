@@ -911,14 +911,29 @@ pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split('\t').collect();
-            let kind = match fields.get(3..)? {
-                ["unbuilt", _, inner, ..] | ["provoking", _, _, _, inner, ..] => inner,
-                [kind, ..] => kind,
-                [] => return None,
-            };
-            Some(((*fields.first()?).to_owned(), (*kind).to_owned()))
+            let kind = inner_kind(fields.get(3..)?)?;
+            Some(((*fields.first()?).to_owned(), kind.to_owned()))
         })
         .collect()
+}
+
+/// The kind of a claim's line from its fields after its id, level and
+/// origin: the claim's inside one, through every `unbuilt` and why and
+/// every `provoking` and its refusal's three fields around it
+/// (docs/boot/testd.md) -- a claim may declare several refusals, each
+/// around the next. None where there are no fields.
+pub(crate) fn inner_kind<'a>(mut fields: &[&'a str]) -> Option<&'a str> {
+    loop {
+        fields = match fields {
+            ["unbuilt", _, inner @ ..] | ["provoking", _, _, _, inner @ ..]
+                if !inner.is_empty() =>
+            {
+                inner
+            }
+            [kind, ..] => return Some(*kind),
+            [] => return None,
+        };
+    }
 }
 
 /// The record of a run as it is made, and the reports asked for, each
