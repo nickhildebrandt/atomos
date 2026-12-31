@@ -41,7 +41,6 @@ use nix::{
 
 use crate::{
     ast,
-    common::flush_standard_streams,
     env::Statuses,
     event::{self, Event},
     flog::{flog, flogf},
@@ -54,6 +53,7 @@ use crate::{
     prelude::*,
     reader::{fish_is_unwinding_for_exit, reader_schedule_prompt_repaint},
     redirection::RedirectionSpecList,
+    screen::flush_standard_streams,
     signal::{RawSignal, signal_set_handlers_once},
     topic_monitor::{self, GenerationsList, Topic},
     wait_handle::{WaitHandle, WaitHandleRef, WaitHandleStore},
