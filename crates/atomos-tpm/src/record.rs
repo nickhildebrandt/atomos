@@ -18,15 +18,19 @@
 //! any ESP moves no counter. A write that does not begin the record anew
 //! -- every write but the installation's -- refuses where no copy counts:
 //! it would begin it from nothing, the vault's files lost with the rest.
+//! A copy is written only on an ESP whose FAT volume leaves the record's
+//! rooms, as its boot sector says: one laid before them keeps its file
+//! system, and is said as an ESP that took no copy.
 
 use std::ops::Range;
 
 use atomos_cryptography::tpm::Tpm;
+use atomos_fat::boot::{Geometry, Unusable};
 use atomos_fat::medium::Medium;
 use atomos_ledger::anchor::{self as protocol, Behind};
 use atomos_machine_record::copy::{Checked, Header, Long, Message, Parsed};
 use atomos_machine_record::record::{Record, Unput};
-use atomos_machine_record::region::{Region, Small};
+use atomos_machine_record::region::{RESERVED, Region, Small, TAIL};
 use atomos_machine_record::{chosen, write};
 use atomos_vault::RecordKey;
 
@@ -105,6 +109,27 @@ pub enum Untaken {
     /// Its partition is too short for the record's rooms.
     #[error(transparent)]
     Small(#[from] Small),
+    /// Its boot sector describes no FAT volume: nothing tells where its
+    /// file system lies, so no copy is written around it.
+    #[error("its boot sector describes no FAT volume: {0}")]
+    Unlaid(Unusable),
+    /// Its FAT volume, as its boot sector says, leaves not the record's
+    /// rooms: an ESP laid before them, whose file system a copy would
+    /// overwrite.
+    #[error(
+        "its FAT volume keeps {reserved} reserved bytes and ends {beyond} bytes before its \
+         partition's end, where the machine record's copies take {} and {}: it was laid \
+         before them, and no copy is written over its file system",
+        RESERVED,
+        TAIL
+    )]
+    Roomless {
+        /// The bytes its reserved sectors take.
+        reserved: u64,
+        /// The bytes of its partition past its volume's end, or nought
+        /// where its volume says it is larger than its partition.
+        beyond: u64,
+    },
     /// It could not be written or read back: what the disk said.
     #[error("it could not be written or read back")]
     Disk(#[from] std::io::Error),
@@ -253,6 +278,27 @@ pub fn written<M: Medium>(
     })
 }
 
+/// Whether the FAT volume on `esp` leaves the record's rooms, as its boot
+/// sector says: its reserved sectors at least [`RESERVED`] bytes, its end at
+/// least [`TAIL`] bytes before its partition's (decision 0304 §3). The rooms
+/// are found from the partition's length alone; a copy is written into them
+/// only where the volume keeps out of them, so that an ESP laid before them
+/// keeps its file system.
+fn roomy<M: Medium>(esp: &Esp<M>) -> Result<(), Untaken> {
+    let mut boot = [0; 512];
+    esp.medium.load(&mut boot, 0)?;
+    let geometry = Geometry::of(&boot, esp.length).map_err(Untaken::Unlaid)?;
+    let sector = u64::from(geometry.sector);
+    let reserved = u64::from(geometry.reserved) * sector;
+    let beyond = esp
+        .length
+        .saturating_sub(u64::from(geometry.sectors) * sector);
+    if reserved < RESERVED || beyond < TAIL {
+        return Err(Untaken::Roomless { reserved, beyond });
+    }
+    Ok(())
+}
+
 /// The copy `bytes` of `(header, record)` written into `region` of `esp`,
 /// past every cache, and read back as written.
 fn put<M: Medium>(
@@ -262,6 +308,7 @@ fn put<M: Medium>(
     (header, record): (&Header, &Record),
 ) -> Result<(), Untaken> {
     let range = region.within(esp.length)?;
+    roomy(esp)?;
     esp.medium.store(bytes, range.start)?;
     esp.medium.settled()?;
     let room = loaded(&esp.medium, &range)?;
@@ -270,5 +317,92 @@ fn put<M: Medium>(
     match back.checked(checksum) {
         Ok(copy) if copy.header() == *header && copy.record() == record => Ok(()),
         _ => Err(Untaken::Changed),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_fat::medium::{Medium, Memory};
+    use atomos_fat::write::{self, Format, Layout, Room};
+    use atomos_machine_record::copy::Header;
+    use atomos_machine_record::record::Record;
+    use atomos_machine_record::region::{RESERVED, Region};
+
+    use super::{Esp, Untaken, put, roomy};
+
+    /// An ESP's length here: both rooms and 32 mebibytes between.
+    const LENGTH: u64 = 40 << 20;
+
+    /// An ESP of [`LENGTH`] bytes holding a FAT volume laid as `room` asks,
+    /// or nothing where none.
+    fn esp(room: Option<Room>) -> Esp<Memory> {
+        let medium = Memory::new(LENGTH);
+        if let Some(room) = room {
+            let layout = Layout {
+                hidden: 2_048,
+                sectors: u32::try_from(LENGTH / 512).expect("a u32"),
+                sector: atomos_fat::boot::Sector::Bytes512,
+            };
+            let format = Format {
+                kind: None,
+                cluster: None,
+                room,
+                ..Format::ESP
+            };
+            let volume = write::write(&[], layout, &format).expect("a volume");
+            for piece in &volume.pieces {
+                medium.store(&piece.bytes, piece.at).expect("stored");
+            }
+        }
+        Esp {
+            name: "/dev/vda1".to_owned(),
+            medium,
+            partition: [1; 16],
+            length: LENGTH,
+        }
+    }
+
+    /// Verifies: REQ-BOOT-247, REQ-BOOT-251. Requirement: decision 0304 §3
+    /// -- a writer writes a copy only on an ESP whose volume leaves the
+    /// room, as atomos-fat reads its boot sector; an ESP laid before keeps
+    /// its file system. Technique: partition (a volume that leaves the
+    /// rooms, one laid before them, none). Oracle: specification.
+    #[test]
+    fn a_copy_is_written_only_where_the_volume_leaves_the_rooms() {
+        assert!(roomy(&esp(Some(Room::MachineRecord))).is_ok());
+        let before = esp(Some(Room::Whole));
+        let laid = before.medium.blocks();
+        let header = Header {
+            partition: [1; 16],
+            generation: 1,
+            anchored: Some(0),
+        };
+        for region in Region::BOTH {
+            let refused = put(&before, region, &[0xA5; 512], (&header, &Record::new()))
+                .expect_err("laid before the rooms");
+            let Untaken::Roomless { reserved, beyond } = refused else {
+                panic!("{refused:?}");
+            };
+            assert!(reserved < RESERVED, "{reserved}");
+            assert_eq!(beyond, 0);
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "its FAT volume keeps {reserved} reserved bytes and ends 0 bytes before its \
+                     partition's end, where the machine record's copies take 4194304 and \
+                     4194304: it was laid before them, and no copy is written over its file \
+                     system"
+                )
+            );
+        }
+        assert_eq!(before.medium.blocks(), laid, "its file system kept");
+        let blank = esp(None);
+        let refused = roomy(&blank).expect_err("no volume");
+        assert!(matches!(refused, Untaken::Unlaid(_)), "{refused:?}");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "its boot sector describes no FAT volume: its boot sector has no signature"
+        );
+        assert_eq!(blank.medium.blocks(), Vec::new(), "nothing written");
     }
 }
