@@ -224,6 +224,13 @@ profile "atomos-wake" {
 {
   "AuthSchemes": "basic,digest"
 }
+== /etc/environment.d/60-atomos-desktop.conf  file, 0644, 0:0
+# Written by atomos: what the apps of the person's own service manager find the compositor and their settings by (desktop).
+# Changes here are replaced on the next build; change the configuration instead.
+WAYLAND_DISPLAY=/run/atomos-desktop/wayland-1
+XDG_SESSION_TYPE=wayland
+GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE
 == /etc/fonts/conf.d/56-atomos-faces.conf  file, 0644, 0:0
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
