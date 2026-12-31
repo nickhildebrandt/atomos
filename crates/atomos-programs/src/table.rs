@@ -50,6 +50,28 @@ pub const ARCHIVE_READER: Program = Program {
     session: None,
 };
 
+/// `atomos-authority`, built by `crates/atomos-authority`.
+pub const AUTHORITY: Program = Program {
+    name: "atomos-authority",
+    package: "atomos-authority",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-authority",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    preview: None,
+    plane: false,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: false,
+    session: None,
+};
+
 /// `atomos-backup`, built by `crates/atomos-backup`.
 pub const BACKUP: Program = Program {
     name: "atomos-backup",
@@ -1528,6 +1550,7 @@ pub const WEATHER: Program = Program {
 pub const PROGRAMS: &[Program] = &[
     ARCHIVE_MANAGER,
     ARCHIVE_READER,
+    AUTHORITY,
     BACKUP,
     BUS,
     BUS_LAUNCH,

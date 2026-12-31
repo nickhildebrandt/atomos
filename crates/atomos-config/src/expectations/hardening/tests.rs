@@ -438,11 +438,12 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         "vault:\n  unlock: passphrase\n{}",
         pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
+    // atomos's own authority on each, and the pool's and the vault's units.
     for (source, count) in [
-        ("sleep: never\n", 0),
-        ("", 1),
-        (pooled, 2),
-        (kept.as_str(), 5),
+        ("sleep: never\n", 1),
+        ("", 2),
+        (pooled, 3),
+        (kept.as_str(), 6),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));

@@ -65,38 +65,47 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  12 run anew, 0 gone; 13 keep their keys, and a build takes their results from the   │
+│ Build steps  16 run anew, 0 gone; 14 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
 │ 14.   Install packages: tcpdump     a new step                    packages:10                    │
-│ 15.   Set hostname: gw              built on "Install packages:                                  │
+│ 15.   Realise the 1 resource(s)     built on "Install packages:                                  │
+│       account declares              tcpdump", which is new                                       │
+│ 16.   Realise the 5 resource(s)     built on "Install packages:                                  │
+│       authority declares            tcpdump", which is new                                       │
+│ 17.   Set hostname: gw              built on "Install packages:                                  │
 │                                     tcpdump", which is new                                       │
-│ 16.   Configure the journal: in     the step changed; was                                        │
+│ 18.   Configure the journal: in     the step changed; was                                        │
 │       memory, 30 days               "Configure the journal: in                                   │
 │                                     memory, 90 days"                                             │
-│ 17.   Write atomos Setup's target,  built on "Install packages:                                  │
+│ 19.   Write atomos Setup's target,  built on "Install packages:                                  │
 │       its install program's         tcpdump", which is new                                       │
 │       service and what the image                                                                 │
 │       declares its installation                                                                  │
 │       lays out                                                                                   │
-│ 18.   Install the power service:    built on "Install packages:                                  │
+│ 20.   Realise the 2 resource(s)     built on "Install packages:                                  │
+│       time declares                 tcpdump", which is new                                       │
+│ 21.   Lay the place the clock's     built on "Install packages:                                  │
+│       last known time is kept, the  tcpdump", which is new                                       │
+│       synchronising account's                                                                    │
+│ 22.   Install the power service:    built on "Install packages:                                  │
 │       the power profiles and the    tcpdump", which is new                                       │
 │       empty battery's power-off                                                                  │
-│ 19.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
+│ 23.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        machines.name:15               │
-│ 20.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│ 24.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
 │                                     tcpdump", which is new                                       │
-│ 21.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
+│ 25.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
 │       back held in memory           tcpdump", which is new                                       │
-│ 22.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
+│ 26.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
-│ 23.   Load the enforced AppArmor    built on "Install packages:                                  │
+│ 27.   Load the enforced AppArmor    built on "Install packages:                                  │
 │       profiles at each start        tcpdump", which is new                                       │
-│ 24.   Place the base and the        built on "Install packages:                                  │
+│ 28.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
-│ 25.   Hold every program's TLS to   built on "Install packages:                                  │
+│ 29.   Hold every program's TLS to   built on "Install packages:                                  │
 │       the cryptography standard     tcpdump", which is new                                       │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Change  Package  From                                                                            │

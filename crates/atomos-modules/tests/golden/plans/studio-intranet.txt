@@ -18,6 +18,7 @@ networks	Install NetworkManager to manage the interfaces
 networks	Configure DNS forwarding (Unbound) over TLS to the project's resolvers: router.srv.studio.example.com
 services	Install nginx, which intranet runs
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 backup	Realise the 6 resource(s) backup declares
 hostname	Set hostname: intranet
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
