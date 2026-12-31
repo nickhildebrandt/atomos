@@ -988,7 +988,17 @@ only the image's verity root, `/dev` and `securityfs` (the parser runs
 `--skip-cache` and writes nothing), so a disk gone read-only or a pool
 that will not export as the machine goes down changes nothing they do
 (decision 0269 point 3 as amended 2026-12-30, the coordinator's ruling of
-2026-12-30 14:45). For such a unit the unit builder writes:
+2026-12-30 14:45). The resolver's front of DNS over TLS,
+`atomos-resolver-tls`, follows wherever a machine serves
+DNS over TLS (Q-634): its profile was built before D-20270101-0213,
+which keeps it, and it has no debt row; it reads what strangers send on
+port 853. Its profile is its manifest's -- its program, its credentials,
+the sockets its socket unit hands it, `AF_INET` to reach Unbound on the
+loopback and `AF_NETLINK` for the kernel's sockets' diagnostics, no
+capability, no write beyond its own temporary file systems -- with the
+two files it reads said in its manifest (decision 0411): the account
+database, which it finds Unbound's uid in and does not start without,
+and OpenSSL's configuration. For such a unit the unit builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
   `Wants=` and `After=` the one loader of the enforced profiles.

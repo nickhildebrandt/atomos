@@ -37,6 +37,7 @@ mod packages;
 mod power;
 mod pressed;
 mod reflect;
+mod resolver_front;
 mod services;
 mod sockets;
 mod ssh;
