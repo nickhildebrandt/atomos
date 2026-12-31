@@ -6,8 +6,8 @@
 //! where no descriptor may be opened, a peer outside the reader's PID
 //! namespace; the packet sockets of a DHCP client, an ARP probe and a
 //! PPPoE discovery, each hearing its one card, and the steps the kernel
-//! refuses them; and a socket bound to a card by its whole name, never by
-//! a name cut short or holding a NUL, and bound a second time only with
+//! refuses them; and a socket bound to a card by its whole name, as the
+//! one reader of a card's name took it, and bound a second time only with
 //! `CAP_NET_RAW`.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
@@ -15,6 +15,7 @@ use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 
 use atomos_error::said;
+use atomos_interface_name::InterfaceName;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl};
 use atomos_syscall::io::{FdFlags, fcntl_getfd, take_inherited};
@@ -80,8 +81,8 @@ pub(crate) const TESTS: &[Test] = &[
         body: a_packet_socket_for_a_link_is_refused_as_the_kernel_refuses_its_steps,
     },
     Test {
-        name: "a_socket_is_bound_to_a_card_by_its_whole_name_and_never_by_a_name_cut_short",
-        body: a_socket_is_bound_to_a_card_by_its_whole_name_and_never_by_a_name_cut_short,
+        name: "a_socket_is_bound_to_a_card_by_its_whole_longest_name_and_unbound_again",
+        body: a_socket_is_bound_to_a_card_by_its_whole_longest_name_and_unbound_again,
     },
     Test {
         name: "a_second_binding_needs_cap_net_raw",
@@ -243,7 +244,9 @@ fn own_loopback_listed() -> Result<(), String> {
         return Err(format!("listed {listed:?}"));
     };
     check(loopback.index == 1, || format!("listed {listed:?}"))?;
-    let flags = interface_flags(&socket, &loopback.name);
+    let name = InterfaceName::read(loopback.name.as_encoded_bytes())
+        .map_err(|error| format!("its name: {}", said(&error)))?;
+    let flags = interface_flags(&socket, &name);
     check(flags == Ok(InterfaceFlags::LOOPBACK), || {
         format!("its flags: {flags:?}")
     })
@@ -477,9 +480,15 @@ fn heard(socket: &OwnedFd, card: &str, what: &str) -> Result<Vec<u8>, String> {
     Ok(frame)
 }
 
+/// The name `name`, read as every caller reads a card's name.
+fn card(name: &str) -> Result<InterfaceName, String> {
+    name.parse()
+        .map_err(|error| format!("no card's name {name:?}: {}", said(&error)))
+}
+
 /// The index of the card `name`, asked over `probe`.
 fn index_of(probe: &OwnedFd, name: &str) -> Result<u32, String> {
-    name_to_index(probe, name).map_err(|error| format!("no card {name}: {}", said(&error)))
+    name_to_index(probe, &card(name)?).map_err(|error| format!("no card {name}: {}", said(&error)))
 }
 
 /// Verifies: REQ-SYSCALL-3. Technique: scenario, partition. Oracle:
@@ -663,16 +672,15 @@ fn packet_socket_steps() -> Result<(), String> {
     check(sent == Err(Errno::NXIO), || format!("sent: {sent:?}"))
 }
 
-/// Verifies: REQ-SYSCALL-1. Technique: boundary. Oracle: observation -- a
-/// datagram broadcast by a socket bound to a card leaves by that card
-/// where no route would take it (socket(7), `SO_BINDTODEVICE`), and one
-/// whose binding was refused finds no route.
-fn a_socket_is_bound_to_a_card_by_its_whole_name_and_never_by_a_name_cut_short()
--> Result<(), Failed> {
+/// Verifies: REQ-SYSCALL-1, REQ-NET-871. Technique: partition -- bound to
+/// a card, and to none -- with the card's name at its longest (boundary).
+/// Oracle: observation -- a datagram broadcast by a socket bound to a card leaves
+/// by that card where no route would take it (socket(7),
+/// `SO_BINDTODEVICE`), and one of a socket bound to none finds no route.
+fn a_socket_is_bound_to_a_card_by_its_whole_longest_name_and_unbound_again() -> Result<(), Failed> {
     // A card named with the fifteen bytes a name has at most, in a network
-    // of the test's own: bound by that name; by a name one byte longer,
-    // refused before the kernel is asked -- where the kernel, told the
-    // sixteen bytes itself, would cut them to fifteen and bind to that card.
+    // of the test's own, bound by that whole name, laid into the call as
+    // the one reader of a card's name took it.
     ran("whole_name_bound", Start::bare())?.passed()
 }
 
@@ -704,25 +712,9 @@ fn whole_name_bound() -> Result<(), String> {
     check(lost == Err(Errno::NETUNREACH), || {
         format!("unbound: {lost:?}")
     })?;
-    // A name one byte too long: refused, and the socket stays unbound.
-    let cut = format!("{longest}p");
-    let refused = set_socket_bindtodevice(&unbound, Some(&cut));
-    check(refused == Err(Errno::NODEV), || format!("cut: {refused:?}"))?;
-    let still = sendto(&unbound, b"x", &everyone);
-    check(still == Err(Errno::NETUNREACH), || {
-        format!("after the cut name: {still:?}")
-    })?;
-    // A name with a NUL, which the kernel would read as the card "peer":
-    // refused, and the socket stays unbound.
-    let nul = set_socket_bindtodevice(&unbound, Some("peer\0x"));
-    check(nul == Err(Errno::NODEV), || format!("a NUL: {nul:?}"))?;
-    let still = sendto(&unbound, b"x", &everyone);
-    check(still == Err(Errno::NETUNREACH), || {
-        format!("after the name with a NUL: {still:?}")
-    })?;
     // The whole name: bound, and the broadcast leaves by that card.
     let bound = sender()?;
-    set_socket_bindtodevice(&bound, Some(longest))
+    set_socket_bindtodevice(&bound, Some(&card(longest)?))
         .map_err(|error| format!("bound by its whole name: {}", said(&error)))?;
     sendto(&bound, b"bound", &everyone)
         .map_err(|error| format!("sent by the card: {}", said(&error)))?;
@@ -749,9 +741,9 @@ fn bound_once() -> Result<(), String> {
     let socket = socket(AddressFamily::INET, SocketType::DGRAM, None)
         .map_err(|error| format!("a socket: {}", said(&error)))?;
     without_capabilities()?;
-    let first = set_socket_bindtodevice(&socket, Some("lo"));
+    let first = set_socket_bindtodevice(&socket, Some(&InterfaceName::LOOPBACK));
     check(first == Ok(()), || format!("first: {first:?}"))?;
-    let again = set_socket_bindtodevice(&socket, Some("lo"));
+    let again = set_socket_bindtodevice(&socket, Some(&InterfaceName::LOOPBACK));
     check(again == Err(Errno::PERM), || format!("again: {again:?}"))?;
     let none = set_socket_bindtodevice(&socket, None);
     check(none == Err(Errno::PERM), || format!("to none: {none:?}"))
@@ -776,7 +768,7 @@ fn unknown_state_running() -> Result<(), String> {
         .map_err(|error| format!("the loopback's index: {}", said(&error)))?;
     let up = libc::IFF_UP.cast_unsigned();
     wire::new_link(0, &wire::link_message(loopback, up, up))?;
-    let flags = interface_flags(&probe, "lo")
+    let flags = interface_flags(&probe, &InterfaceName::LOOPBACK)
         .map_err(|error| format!("the loopback's flags: {}", said(&error)))?;
     check(flags.contains(InterfaceFlags::RUNNING), || {
         format!("the loopback not called running: {flags:?}")

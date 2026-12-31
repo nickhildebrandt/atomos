@@ -442,6 +442,10 @@ atomos-search-interface = { path = "../crates/atomos-search-interface" }
 # An address with its prefix length, read and checked (`check_prefix`),
 # and the scope table asked of it (decision 0364).
 atomos-ip-address = { path = "../crates/atomos-ip-address" }
+# A network interface's name, read by its one reader and held to the
+# kernel's rule (`read_interface_name`, roadmap M3.388); the observers'
+# settings' names held to it as they read.
+atomos-interface-name = { path = "../crates/atomos-interface-name" }
 # Suricata 8's rule language read into its normal form, rule files
 # whole (`read_intrusion_rules`, decision 0402).
 atomos-intrusion-rules = { path = "../crates/atomos-intrusion-rules" }
@@ -1882,6 +1886,10 @@ path = "targets/read_plan.rs"
 [[bin]]
 name = "check_prefix"
 path = "targets/check_prefix.rs"
+
+[[bin]]
+name = "read_interface_name"
+path = "targets/read_interface_name.rs"
 
 [[bin]]
 name = "read_route_lookup"

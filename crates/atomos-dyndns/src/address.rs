@@ -20,6 +20,7 @@ use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use atomos_cryptography::tls::{Socket, Uninterrupted};
+use atomos_interface_name::InterfaceName;
 use atomos_ip_address::Scope;
 use atomos_netlink::{Answer, Heard, Requests};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
@@ -145,7 +146,7 @@ fn waited_out(error: &std::io::Error) -> bool {
 /// # Errors
 ///
 /// What the kernel said.
-pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
+pub fn of_interface(name: &InterfaceName) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     let socket =
         atomos_syscall::net::netlink::socket(atomos_syscall::net::netlink::ROUTE, Waiting::Blocks)?;
     // Its index asked of the kernel each time, over the socket at hand
