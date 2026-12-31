@@ -1050,9 +1050,10 @@ fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts
 
     // Decision 0269: a desktop machine's kernel line keeps the consoles off
     // the screen; each unit puts them back, once, as root with no
-    // capability and the first framebuffer alone of the devices, without
-    // the default dependencies that would keep it from running in
-    // emergency mode -- one for a failure, one for a failure that halts.
+    // capability and the first framebuffer alone of the devices, by its
+    // number, without the default dependencies that would keep it from
+    // running in emergency mode -- one for a failure, one for a failure
+    // that halts.
     let image = build(&desktop(""), &Recording::default());
     let unit = text(&image, &format!("/etc/systemd/system/{CONSOLES_UNIT}"));
     let halted = text(
@@ -1071,7 +1072,7 @@ fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts
             "CapabilityBoundingSet=\n",
             "NoNewPrivileges=yes\n",
             "DevicePolicy=closed\n",
-            "DeviceAllow=/dev/fb0 w\n",
+            "DeviceAllow=/dev/char/29:0 w\n",
             "ProtectSystem=strict\n",
         ]
         .map(|line| (unit, line))
