@@ -39,8 +39,8 @@
 #![forbid(unsafe_code)]
 
 pub mod configuration;
-pub mod lock;
 pub mod environment;
+pub mod lock;
 pub mod resolved;
 pub mod tree;
 pub mod vendored;
