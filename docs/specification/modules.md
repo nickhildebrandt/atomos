@@ -2,13 +2,8 @@
 
 This area holds the module standard library and the services it writes: `atomos-modulekit` (a step and its time limit, `Step::new` and `Limit`; the registry and its order, `Registry::new` and `levels()`; the image's tree and who wrote what in it) and `atomos-modules` (the unit builder in `systemd/`, the `systemfile`, `account` and `files` base modules, and the modules of every function: media, memory and the services' bounds, the kiosk, native services, Unbound's and Kea's units, keyboard, timezone, drivers, printing). It also keeps, as superseded rows, what the plugins and WebAssembly (0311), the apps module with Caddy and Podman (Q-314) and the native PostgreSQL (Q-362) once required. Most rows are major: a module that fails leaves a function a person or an operator relies on failing visibly and recoverably. Rules for developers alone (one registration, a limit's constant, a golden file) are minor. The critical ones are critical because a failure there breaches a machine or loses data: a person's home directories made with another owner or mode, a unit run as root or with a `+` command outside the unit builder's closed root cases, software from outside the archive taken without its checksum or signature, and a native service's persistent data kept anywhere but its own dataset.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-MODULE-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-MODULE-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

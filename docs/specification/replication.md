@@ -5,8 +5,8 @@ replicate themselves ([decision
 0127](../decisions/0127-volumes-replicated-by-atomos.md) as amended
 2026-12-30, the crate `atomos-replication`), each once, with a stable
 identifier that is never reused (decision 0259: the test strategy's
-specification, a page per area). A test names the requirement it verifies
-in the first line of its doc comment, as `Verifies: REQ-REPLICATION-<n>`.
+specification, a page per area). Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-REPLICATION-<n>`.
 REQ-REPLICATION-1, 4, 5, 6 and 9, and 24, are the properties the planned
 move's model check holds the shipped decisions to
 (`crates/atomos-replication/tests/model.rs`, decision 0127 rule 12 as

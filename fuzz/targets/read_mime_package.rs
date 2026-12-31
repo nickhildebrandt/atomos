@@ -10,6 +10,11 @@
 //! reads back, naming every type the package defines, each type's document
 //! readable for its description.
 //!
+//! Its seed is a package of every element the compiler reads -- a comment
+//! in two languages, an alias, a parent, globs of each kind, magic with a
+//! mask, a range and a host value, a root element -- under an internal
+//! subset. Its input comes from: a Debian package the image installs.
+//!
 //! Checksums: none.
 
 /// The package's file name: definitions are compiled in the order of

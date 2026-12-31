@@ -201,20 +201,36 @@ pub(crate) fn blocks_of(page: &Path, text: &str) -> Vec<Block> {
     found
 }
 
+/// A page's front matter, between its opening and closing `---`, and the
+/// page after it; none, and the page whole, where it has none or one never
+/// closed.
+fn split(text: &str) -> (Option<&str>, &str) {
+    text.strip_prefix("---\n")
+        .and_then(|rest| {
+            rest.find("\n---\n")
+                .map(|end| (Some(&rest[..end]), &rest[end + "\n---\n".len()..]))
+        })
+        .unwrap_or((None, text))
+}
+
 /// A page's `listing:` from its front matter, and the page after it.
 #[must_use]
 pub(crate) fn front_matter(text: &str) -> (Option<String>, &str) {
-    let Some(rest) = text.strip_prefix("---\n") else {
-        return (None, text);
-    };
-    let Some(end) = rest.find("\n---\n") else {
-        return (None, text);
-    };
-    let listing = rest[..end]
-        .lines()
-        .find_map(|line| line.strip_prefix(LISTING))
+    let (front, page) = split(text);
+    let listing = front
+        .and_then(|front| front.lines().find_map(|line| line.strip_prefix(LISTING)))
         .map(|listing| listing.trim().to_owned());
-    (listing, &rest[end + "\n---\n".len()..])
+    (listing, page)
+}
+
+/// Whether `text`, a page of the manual, is planned: its front matter says
+/// `status: planned`, as the manual's page reader reads it -- a page that
+/// holds its place for what is not built yet.
+#[must_use]
+pub(crate) fn planned(text: &str) -> bool {
+    split(text)
+        .0
+        .is_some_and(|front| front.lines().any(|line| line.trim() == "status: planned"))
 }
 
 /// What is wrong with a listing's name: one that is not a path of plain

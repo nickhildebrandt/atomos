@@ -8,6 +8,19 @@
 //! client machine, never a byte asked of the interface past the answer's
 //! end. The device writes every byte of them, in transfers of any length.
 //!
+//! The stray bytes are passed over within 64 KiB. The status, body or
+//! failure, and the bytes taken off the interface, are the same whether
+//! they come whole or in transfers of the length the first byte says. The
+//! device is the scanner on the interface, or whatever device answers in
+//! its place.
+//!
+//! Its seed `bare-return-before-a-line-feed` is the first campaign's crash
+//! minimised (2026-12-29): a chunk's line `0\rd\n` after a chunk of data,
+//! whose receive asks for the line with it -- refused for its line feed
+//! alone whole, and for its carriage return alone in transfers of four,
+//! which atomos-http now refuses alike, for the fault its first bytes
+//! show.
+//!
 //! Checksums: none.
 
 use std::sync::Arc;

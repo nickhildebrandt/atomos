@@ -2,13 +2,8 @@
 
 This page holds the requirements of atomos's cluster stack: k3s with its embedded etcd, Traefik and cert-manager, CloudNativePG and the per-node PostgreSQL pooler, KubeVirt, the derived wiring of declared workloads (manifests, NetworkPolicies, secrets, bindings), the replication of volumes that do not replicate themselves (`atomos-replication`: one home per volume, the planned move and the copies), the site standing and the switch by a majority of sites, router pairs (the pair entry in `atomos-config`, VRRP, Kea's failover, conntrackd), the placement of services between host and cluster, the continuity model's derived objectives, and the rollout and migration executor (`atomos-migrate`, `atomos-rollout`). Its crates and modules are `atomos-replication`, `atomos-pools`, `atomos-pooler`, `atomos-config`'s project pair reader and the cluster modules of `atomos-modules`. Levels run from minor (components an image must not carry) through major (availability, placement, derivation and reporting, whose failure is visible and recoverable) to critical. The critical rows are those whose failure loses or silently corrupts data or breaches a secret: one writer per volume (fencing tokens, the one home and the planned move, and the Lease timing kept for the stores), the cross-site switch and its restore key, replication and its intervals against the recovery point, database upgrades and placement, and the confinement of Kubernetes Secrets, etcd's encryption at rest and the derived network policies.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-CLUSTER-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-CLUSTER-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -11,6 +11,16 @@
 //! themselves. The frame's length and its line feed tell a record whole
 //! from one cut (`atomos_test_world::transcript`).
 //!
+//! Each record is its number, its length and its line, the numbers from 1
+//! again at each start of the daemon. A transcript is torn by bytes that
+//! are no record's head, a record its line feed does not end where its
+//! length says, a record lost between two, or a line that is no text. The
+//! port's one writer is the machine under test's daemon, yet every program
+//! on the machine that could open the port before it may write there too.
+//!
+//! Its seeds are a summary, a start and a restart, a record begun, one
+//! lost, and one the kernel printed into.
+//!
 //! Checksums: none.
 
 use atomos_test_world::transcript::{lines, read, record};

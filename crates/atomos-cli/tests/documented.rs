@@ -40,7 +40,16 @@
 //!   measured or planned at the time -- of `site/`, of the examples' READMEs,
 //!   of the manual, and of every
 //!   command's help, read as a shell reads it and parsed by the grammar
-//!   the program parses with (`common::command_lines`).
+//!   the program parses with (`common::command_lines`). And every command
+//!   a sentence of the manual names -- an inline code span that begins
+//!   `atomos` and a command's word, up to its first word that stands for a
+//!   value -- is one the grammar takes, its required arguments left out as
+//!   a sentence leaves them, or one decided and not built yet: its page is
+//!   planned (`status: planned`, the one mark of what is not built the
+//!   manual's page reader knows), or a row of the roadmap not done names
+//!   it, the manual describing the product the rows build. A command the
+//!   grammar refuses that no open row decided is one nobody decided: the
+//!   reader would type it and be told that atomos has no such command.
 
 #[expect(
     dead_code,
@@ -54,8 +63,10 @@ use std::process::ExitCode;
 use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 
-use common::command_lines::{atomos_words, commands_of, lines_run, refused, shown_in};
-use common::manual::{Block, blocks_of, reader};
+use common::command_lines::{
+    atomos_words, commands_of, lines_run, named_in_prose, refused, shown_in,
+};
+use common::manual::{Block, blocks_of, planned, reader};
 use common::transcript::{Shown, held};
 
 fn main() -> ExitCode {
@@ -87,6 +98,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes",
         body: every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_grammar_takes,
+    },
+    Test {
+        name: "a_command_a_sentence_names_is_read_up_to_its_first_value_and_never_a_product_s_name",
+        body: a_command_a_sentence_names_is_read_up_to_its_first_value_and_never_a_product_s_name,
+    },
+    Test {
+        name: "a_written_page_names_only_what_is_built",
+        body: a_written_page_names_only_what_is_built,
     },
     Test {
         name: "a_command_line_is_read_as_a_shell_reads_it",
@@ -121,6 +140,10 @@ const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 /// measurement, a plan -- and show a command as it was, or as it is to be,
 /// at the time they were written.
 const RECORDS: [&str; 3] = ["docs/decisions", "docs/measurements", "docs/planning"];
+
+/// The questions put to the owner and their answers: a record too, of
+/// what was asked, whose sentences name commands as they were then.
+const QUESTIONS: &str = "docs/QUESTIONS.md";
 
 /// The example projects a transcript may name, `examples/`, and whose
 /// READMEs are pages of their own, by the path the affected selection reads to run
@@ -563,6 +586,49 @@ fn command_lines_of(pages: &[PathBuf]) -> Vec<common::command_lines::Shown> {
     found
 }
 
+/// Every command a sentence of a written page names, of the brain but its
+/// records or of the manual: the prose's inline code of each page of
+/// `pages` but one whose front matter says it is planned, and but a
+/// requirement's row whose status says it is planned or passing
+/// ([`planned_row`]).
+fn named_in_sentences(pages: &[PathBuf]) -> Vec<common::command_lines::Shown> {
+    pages
+        .iter()
+        .flat_map(|page| {
+            let text = std::fs::read_to_string(root().join(page)).expect("a page is readable");
+            if planned(&text) {
+                return Vec::new();
+            }
+            let lines: Vec<&str> = text.lines().collect();
+            named_in_prose(&page.display().to_string(), &text)
+                .into_iter()
+                .filter(|named| {
+                    let line = named
+                        .at
+                        .rsplit_once(':')
+                        .and_then(|(_, line)| line.parse::<usize>().ok())
+                        .and_then(|line| lines.get(line - 1));
+                    !line.is_some_and(|line| planned_row(line))
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// Whether `line` is a requirement's row of the specification whose status
+/// says it is not what is built: in force but not met until a roadmap row
+/// (planned), in force only until a row supersedes it, or superseded --
+/// as the specification's README writes a status.
+fn planned_row(line: &str) -> bool {
+    line.starts_with("| REQ-")
+        && line.split(" | ").any(|cell| {
+            let cell = cell.trim();
+            cell.starts_with("superseded")
+                || cell.starts_with("in force until ")
+                || cell.starts_with("in force; not met until ")
+        })
+}
+
 /// Every `$ atomos ...` line of every help a command for people gives: what
 /// it says it does, and what each of its arguments is.
 fn command_lines_of_the_help() -> Vec<common::command_lines::Shown> {
@@ -593,7 +659,7 @@ fn command_lines_of_the_help() -> Vec<common::command_lines::Shown> {
     found
 }
 
-/// Verifies: CLI-071.
+/// Verifies: CLI-071, REQ-DOCS-275.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -610,14 +676,31 @@ fn every_command_line_the_documentation_the_manual_and_the_help_show_is_one_the_
     let mut shown = command_lines_of(&pages);
     let from_pages = shown.len();
     shown.extend(command_lines_of_the_help());
+    let from_the_help = shown.len() - from_pages;
+    let named = named_in_sentences(
+        &pages
+            .iter()
+            .filter(|page| {
+                (page.starts_with("docs") && !page.starts_with(QUESTIONS))
+                    || page.starts_with("manual")
+            })
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    let from_sentences = named.len();
+    shown.extend(named);
     let wrong: Vec<String> = shown.iter().filter_map(refused).collect();
     println!(
-        "{} command lines held to the grammar: {from_pages} of {} pages, {} of the help",
+        "{} command lines held to the grammar: {from_pages} of {} pages, {from_the_help} of the \
+         help, {from_sentences} named by the sentences of the brain and the manual",
         shown.len(),
         pages.len(),
-        shown.len() - from_pages
     );
     assert!(from_pages > 0, "no page shows an atomos command line");
+    assert!(
+        from_sentences > 0,
+        "no sentence of the brain or the manual names an atomos command"
+    );
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -740,5 +823,118 @@ fn a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line() {
         refused(&refused_line[0])
             .is_some_and(|why| why.starts_with("docs/y.md:1: `atomos frobnicate` is not a command")),
         "{refused_line:?}"
+    );
+}
+
+/// Verifies: REQ-DOCS-275. Technique: partition. Oracle: specification.
+fn a_command_a_sentence_names_is_read_up_to_its_first_value_and_never_a_product_s_name() {
+    // Partition over what follows `atomos` in a span: a command's word, an
+    // option, nothing, a product's name, a value to fill in, an option's
+    // value to fill in, an option's value quoted; and a span in a block,
+    // which is the block's. The words are those a reader would type, as far
+    // as the sentence gives them.
+    let text = "# A\n\nRun `atomos vault`, `atomos --version`, `atomos`, \
+                `atomos status <item>`, `atomos <verb>`, `atomos project set threats=[...]` \
+                `atomos key create secure-boot-db --machine <name>`, `atomos status --at=<time> x` \
+                or `atomos admin confirm anna --because \"the key was lost\"`;\n\
+                not `atomos Setup: <machine>`, `atomos-cli`, `atomosx` or `the atomos`.\n\n\
+                ```console\n$ atomos `atomos frobnicate`\n```\n";
+    let named: Vec<(String, String)> = named_in_prose("a.md", text)
+        .into_iter()
+        .map(|shown| {
+            assert!(!shown.whole, "{shown:?}");
+            (shown.at, shown.words.join(" "))
+        })
+        .collect();
+    let at = |line: usize, words: &str| (format!("a.md:{line}"), words.to_owned());
+    assert_eq!(
+        named,
+        [
+            at(3, "atomos vault"),
+            at(3, "atomos --version"),
+            at(3, "atomos"),
+            at(3, "atomos status"),
+            at(3, "atomos"),
+            at(3, "atomos project set"),
+            at(3, "atomos key create secure-boot-db --machine"),
+            at(3, "atomos status --at"),
+            at(3, "atomos admin confirm anna --because"),
+        ]
+    );
+}
+
+/// Verifies: REQ-DOCS-275. Technique: decision-table. Oracle: specification.
+fn a_written_page_names_only_what_is_built() {
+    // A page planned or written, naming a command the grammar takes, one it
+    // does not, one whose words it takes with a value left out, one whose
+    // fixed value it does not take; a front matter never closed, which
+    // plans nothing; and a requirement's row planned, passing, superseded
+    // or in force. Held to the grammar the program parses with and the
+    // front matter's `status: planned`.
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let page = |name: &str, front: &str, body: &str| {
+        let path = directory.path().join(name);
+        std::fs::write(&path, format!("---\n{front}---\n\n# {name}\n\n{body}\n")).expect("written");
+        path
+    };
+    let pages = [
+        page(
+            "written.md",
+            "type: how-to\n",
+            "`atomos vault`, `atomos machine out-of-service --because <why>`, `atomos machine`, \
+             `atomos site promote`, `atomos plan`, `atomos cloud`, `atomos teleport` and \
+             `atomos vault frobnicate`.",
+        ),
+        page(
+            "planned.md",
+            "type: how-to\nstatus: planned\n",
+            "`atomos machine out-of-service`.",
+        ),
+        page(
+            "value.md",
+            "type: reference\n",
+            "`atomos key create secure-boot-db --machine <name>`, `atomos doctor --for <role>`, \
+             `atomos doctor --for=frobnicate` and `atomos init --frobnicate <name>`.",
+        ),
+        page(
+            "open.md",
+            "type: how-to\nstatus: planned",
+            "`atomos frobnicate`, a front matter never closed.",
+        ),
+        page(
+            "rows.md",
+            "type: reference\n",
+            "| REQ-A-1 | `atomos teleport` shall go. | M1.1 | in force; not met until M1.1 | q | minor | test |\n\
+             | REQ-A-2 | `atomos teleport` shall stay. | M1.1 | in force until M1.1; then superseded by Q-1 | q | minor | test |\n\
+             | REQ-A-3 | `atomos teleport` went. | M1.1 | superseded by Q-1 | q | minor | test |\n\
+             | REQ-A-4 | `atomos teleport` shall be. | M1.1 | in force | q | minor | test |",
+        ),
+    ];
+    assert!(planned("---\nstatus: planned\n---\n"));
+    assert!(!planned("status: planned\n"));
+    assert!(!planned("---\ntype: how-to\n---\nstatus: planned\n"));
+    let refused_where: Vec<String> = named_in_sentences(&pages)
+        .iter()
+        .filter(|shown| refused(shown).is_some())
+        .map(|shown| {
+            let page = shown.at.rsplit('/').next().unwrap_or(&shown.at);
+            format!("{page}: {}", shown.words.join(" "))
+        })
+        .collect();
+    assert_eq!(
+        refused_where,
+        [
+            "written.md:7: atomos machine out-of-service --because",
+            "written.md:7: atomos machine",
+            "written.md:7: atomos site promote",
+            "written.md:7: atomos plan",
+            "written.md:7: atomos cloud",
+            "written.md:7: atomos teleport",
+            "written.md:7: atomos vault frobnicate",
+            "value.md:7: atomos doctor --for=frobnicate",
+            "value.md:7: atomos init --frobnicate",
+            "open.md:7: atomos frobnicate",
+            "rows.md:10: atomos teleport",
+        ]
     );
 }

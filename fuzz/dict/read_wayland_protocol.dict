@@ -1,5 +1,5 @@
 # The words of wayland.dtd and of libwayland's scanner, for a campaign on
-# read_wayland_protocol (fuzz/README.md): AFL finds an element's or an
+# read_wayland_protocol (fuzz/targets/): AFL finds an element's or an
 # attribute's name slowly byte by byte.
 decl="<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
 protocol="<protocol name=\"p\">"

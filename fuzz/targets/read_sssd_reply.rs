@@ -12,6 +12,12 @@
 //! bound, a name is a non-empty word without a NUL, and ranges read
 //! written again as the responder writes them read back to themselves.
 //!
+//! Its seeds are Debian 13's own SSSD's replies, recorded
+//! (`crates/atomos-accounts/data/sssd/debian-13.tsv`: the version, an
+//! entry, no entry, no ranges), and FreeIPA's one range of each kind as
+//! SSSD's sources write it. Its input comes from: whatever answers at
+//! `/var/lib/sss/pipes/nss`: SSSD, or a process in its place.
+//!
 //! Checksums: none.
 
 use atomos_accounts::sssd::{self, Command, HEADER, LONGEST_BODY};

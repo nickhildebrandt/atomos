@@ -110,8 +110,7 @@ was made anew -- this version's vault reaches the device by installing it
 again with atomos Setup (D-20261224-0123) -- and otherwise, its key wraps
 changed, install it again or recover its key from the escrow. Where it was a
 firmware or Secure Boot change
-you made, recover the vault through atomos Setup's `atomos machine
-recover-vault`, from the escrow ([roadmap M8.24](../planning/roadmap.md)),
-which seals it again to the machine as it boots now. Where nobody changed
+you made, recover the vault through atomos Setup from the escrow, planned
+in [roadmap M8.24](../planning/roadmap.md), which seals it again to the machine as it boots now. Where nobody changed
 the machine, treat it as tampering: take it off the network and look at what
 it boots before you recover it.

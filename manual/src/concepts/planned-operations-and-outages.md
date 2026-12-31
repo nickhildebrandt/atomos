@@ -104,6 +104,7 @@ owns and hosts runs and writes on, with a warning. With two sites, a
 broken link between them moves nothing by itself: only one
 administrator's declaration of the lost site does.
 
+
 ## Smaller only by moving
 
 A cluster never shrinks in place: it grows, and lost hardware is

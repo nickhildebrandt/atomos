@@ -8,6 +8,10 @@
 //! can have and each prefix its network's, and written back it reads as
 //! itself.
 //!
+//! Its seeds are one way out with one prefix, two ways out with two
+//! tunnels' prefixes, and a file refused for a carriage return, a way out
+//! said twice and a prefix that is not its network's.
+//!
 //! Checksums: none.
 
 use atomos_node::isolation::settings::interface_name;

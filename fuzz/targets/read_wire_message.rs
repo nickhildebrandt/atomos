@@ -23,6 +23,18 @@
 //!   exactly the descriptors it held before the input: every descriptor
 //!   the client sent was closed, whether a request took it or not.
 //!
+//! A descriptor a handler keeps is kept as a pool's is. The client is any
+//! program the person runs, and every app.
+//!
+//! Its seeds are a sync, a global bound and an object made, given a
+//! descriptor and destroyed, every kind of argument, a string's length past
+//! its frame, a request without its descriptor, descriptors beside
+//! requests that take none past the bound, descriptors kept past the
+//! bound, descriptors kept, let go and followed by strays, a frame split
+//! over two sends, a size word past the longest message, a
+//! `wl_registry.bind` of a null interface (R92-4) and an object made with a
+//! new id of the server's range.
+//!
 //! Checksums: none.
 
 use std::any::Any;

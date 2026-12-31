@@ -64,7 +64,7 @@ builds the userland once and every image takes it (roadmap M24.4).
    is laid, with the compiler, the autotools and the
    libraries' development files, and for the modules the headers -- by
    name, version and checksum, as the build's verified indexes name them.
-3. **The key** of each half: one framed SHA-256 (domain `atomos openzfs`,
+3. **The key** of each half: one framed SHA-256 (domain `"atomos openzfs"`,
    each field length-prefixed) over this module's epoch, the OpenZFS
    version and the tarball's SHA-256, the half, the kernel's release for
    the modules alone, and each of those packages as

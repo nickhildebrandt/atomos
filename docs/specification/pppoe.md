@@ -3,15 +3,15 @@
 The requirements of PPPoE and PPP as both ends of a provider's line speak
 them -- `atomos-pppoe`'s automaton and its concentrator's options, the
 client's agreement with them (`atomos-network-pppoe`), and the provider
-simulator a test dials (`atomos-provider-simulator`, Q-157), all on the
-one automaton (decision 0145, roadmap M21.34) -- each once, with a stable
+simulator a test dials (`atomos-provider-simulator`, Q-157), all on the one
+automaton (decision 0145, roadmap M21.34) -- each once, with a stable
 identifier that is never reused (decision 0259, proposed: the test
-strategy's specification, a page per area). A test names the requirement
-it verifies in the first line of its doc comment, as
-`Verifies: REQ-PPPOE-<n>`. Each is major: what a test of the client
-stands on, the simulator being test code that is never shipped. What the
-client admits of a method is the owner's policy, A-7, and its own
-requirements; here, that both ends agree on what the policy leaves.
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-PPPOE-<n>`. Each is major: what a test of the client stands on, the
+simulator being test code that is never shipped. What the client admits of a
+method is the owner's policy, A-7, and its own requirements; here, that both
+ends agree on what the policy leaves.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

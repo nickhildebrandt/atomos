@@ -18,7 +18,10 @@
 //! start under Secure Boot, cut to its events of PCRs 0, 4 and 7 but KEK's
 //! and db's, a small log of PCR 7's policy built by the crate's writer,
 //! and three forged from it whose types lie: `SecureBoot` relabelled, an
-//! action relabelled an authority, the option ROM's driver relabelled.
+//! action relabelled an authority, the option ROM's driver relabelled;
+//! and the policy's log after a Startup Locality event of locality 3, as a
+//! PC's firmware -- the test laptop's -- begins its log. An event of any
+//! type is kept.
 //!
 //! Checksums: the SHA-256 digest an event of a variable, an authority, an
 //! action or a separator records of its own data, which `Log::verify`

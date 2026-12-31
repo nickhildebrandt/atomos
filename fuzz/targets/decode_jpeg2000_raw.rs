@@ -15,6 +15,11 @@
 //! and every byte drawn from the budget comes back once everything is
 //! dropped.
 //!
+//! Its seeds are `decode_jpeg2000`'s six without their three bytes of
+//! settings, a codestream cut to two thirds, and a code-block of 32 bit-
+//! planes, refused. The input is a `JPXDecode` image in a PDF from anywhere
+//! (decision 0254, M22.188).
+//!
 //! Checksums: none: the segmentation symbol a code-block's style may ask for
 //! after each cleanup pass (T.800 D.5) is read and, as PDF readers do, not
 //! held to its value.

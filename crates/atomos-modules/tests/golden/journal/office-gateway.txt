@@ -3491,7 +3491,7 @@ Defined-By: atomos
 
 The keyring could not issue the internal CA's intermediate for servers, or a server's certificate under it, from the root the vault holds: the entry says why. At a start, the units it is for are given none, and fail where they need it; later, the one issued before is given until it ends, which the entry names.
 
-What to do: Mend what the entry names -- a root the vault does not hold is made by `atomos vault rotate ca_root` where the configuration is -- and build the image again.
+What to do: Mend what the entry names -- a root the vault does not hold is made by `atomos key rotate ca-root` where the configuration is -- and build the image again.
 
 -- c7ad9f52c837476d9e5a74f641c3c2b1
 Subject: A router pair member's certificate was issued and could not be kept

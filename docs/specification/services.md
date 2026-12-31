@@ -2,14 +2,14 @@
 
 The requirements of what a service of the operator's own says it speaks
 (`services[].speaks`, M3.22, M3.28), of how the risk analysis judges the
-internet reaching it, and of the finding where no test of the project's
-asks what it does (M3.162), each once, with a stable identifier that is never
-reused (decision 0259: the test strategy's specification, a page per
-area). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-SERVICES-<n>`. A wrong judgement lets a
-database or an administration interface reach the internet unsaid, so the
-judging requirements are critical; the reading ones major. The numbers 4
-to 10 were never given (claimed out of order, and passed over).
+internet reaching it, and of the finding where no test of the project's asks
+what it does (M3.162), each once, with a stable identifier that is never
+reused (decision 0259: the test strategy's specification, a page per area).
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-SERVICES-<n>`. A wrong judgement lets a database or an
+administration interface reach the internet unsaid, so the judging
+requirements are critical; the reading ones major. The numbers 4 to 10 were
+never given (claimed out of order, and passed over).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
