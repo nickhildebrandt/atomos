@@ -30,18 +30,21 @@ pub(super) struct Reach {
 
 impl Reach {
     /// The build machine's `setting` reached for a build that `installs`
-    /// or not: a race run where it calls for one, by `fetcher`'s scheduler.
+    /// or not: a race run where it calls for one, by `fetcher`'s scheduler
+    /// -- once a run of several machines, `kept`, that race alike.
     pub(super) fn of(
         setting: Option<crate::mirror::race::Setting>,
         (registry, cache): (&Registry, &Cache),
-        fetcher: &atomos_oci::fetch::Fetcher,
+        (fetcher, kept): (&atomos_oci::fetch::Fetcher, Option<&crate::supply::Kept>),
         installs: bool,
     ) -> Self {
-        Self::chosen(
-            setting.map(|setting| {
-                crate::supply::reached(&setting, (registry, cache), fetcher, installs)
-            }),
-        )
+        let race = |setting: &crate::mirror::race::Setting| {
+            crate::supply::reached(setting, (registry, cache), fetcher, installs)
+        };
+        Self::chosen(setting.map(|setting| match kept {
+            Some(kept) => kept.reached((setting, installs), race),
+            None => race(&setting),
+        }))
     }
 
     /// A build that reaches Debian's archives as `chosen` says.
@@ -95,7 +98,8 @@ impl Reach {
     }
 
     /// What `plan` installs is installed from ([`crate::supply::supplied`]),
-    /// its release files fetched by `files` from these mirrors, timed.
+    /// its release files fetched by `files` from these mirrors, timed -- or
+    /// what a machine of the run, `kept`, heard that asked alike.
     pub(super) fn supplied(
         &self,
         taken: (
@@ -105,7 +109,7 @@ impl Reach {
         around: (&Registry, &Cache),
         plan: &plan::Plan,
         files: &(dyn Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync),
-        (progress, at): (&dyn Progress, &At),
+        (progress, at, kept): (&dyn Progress, &At, Option<&crate::supply::Kept>),
     ) -> Result<crate::supply::Supply, Error> {
         let stages = crate::supply::Stages {
             release: at.release,
@@ -117,7 +121,7 @@ impl Reach {
             around,
             plan,
             (&fetch, &self.mirrors),
-            (progress, stages),
+            (progress, stages, kept),
         )
     }
 

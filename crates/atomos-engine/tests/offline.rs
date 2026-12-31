@@ -169,6 +169,11 @@ const TESTS: &[common::Named] = &[
         two_at_once,
     ),
     (
+        "two machines of one run, each built whole, hear the archive once, and each keeps its \
+         own packages in its lock list",
+        one_archive_a_run,
+    ),
+    (
         "a step whose programs write past its room fails, naming the step and that they \
          filled it",
         past_its_room,
@@ -366,8 +371,68 @@ fn every_program_as(
 }
 
 /// One whole build in `work`, on `cache` and with the sandbox's packages
-/// kept there, as `asked` says.
+/// kept there, as `asked` says: where it is built in a run, a run of it
+/// alone.
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
+    let (run, expected) = a_run_of_one();
+    let seat = run.seat(0);
+    let beside = (asked.in_a_run).then_some(atomos_engine::run::Beside {
+        seat: &seat,
+        expected: &expected,
+    });
+    let outcome = built_beside(work, cache, asked, beside);
+    if outcome.built.is_ok() {
+        seat.ended();
+    }
+    outcome
+}
+
+/// Each of `machines` built whole in `work` at once, each on a cache of
+/// its own there, in one run ([`atomos_engine::actions`]): what each came
+/// to, in their order.
+fn in_one_run<const N: usize>(work: &Path, machines: [Building; N]) -> [Outcome; N] {
+    let budget = atomos_engine::actions::Budget {
+        cores: 4,
+        memory_bytes: u64::MAX,
+    };
+    let run = atomos_engine::actions::Run::new(N, budget);
+    let expected = atomos_engine::actions::Expectations::default();
+    let (run, expected) = (&run, &expected);
+    std::thread::scope(|threads| {
+        let building = machines.into_iter().enumerate().map(|(at, asked)| {
+            let seat = run.seat(at);
+            threads.spawn(atomos_journal::event::inherited(move || {
+                let cache = Cache::at(work.join("cache")).expect("a usable cache");
+                let beside = atomos_engine::run::Beside {
+                    seat: &seat,
+                    expected,
+                };
+                let outcome = built_beside(work, &cache, asked, Some(beside));
+                if outcome.built.is_ok() {
+                    seat.ended();
+                }
+                outcome
+            }))
+        });
+        let building: Vec<_> = building.collect();
+        let outcomes: Vec<Outcome> = (building.into_iter())
+            .map(|machine| machine.join().expect("built"))
+            .collect();
+        let Ok(outcomes) = outcomes.try_into() else {
+            panic!("a machine that came to nothing");
+        };
+        outcomes
+    })
+}
+
+/// [`a_whole_build`], `beside` the other machines of a run where it is one
+/// of a run's.
+fn built_beside(
+    work: &Path,
+    cache: &Cache,
+    asked: Building,
+    beside: Option<atomos_engine::run::Beside<'_>>,
+) -> Outcome {
     let config = common::on(asked.project, asked.machine);
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
     // What the test's own modules come after: the installs, where there are.
@@ -431,12 +496,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let written = work.join(format!("written-{}", asked.named));
     std::fs::create_dir_all(&written).expect("a directory for the files");
     let program = common::init();
-    let (run, expected) = a_run_of_one();
-    let seat = run.seat(0);
-    let beside = (asked.in_a_run).then_some(atomos_engine::run::Beside {
-        seat: &seat,
-        expected: &expected,
-    });
     let programs = every_program_as(&registry, &config, &program);
     let built = build::build(
         (&config, &registry, &sources),
@@ -463,9 +522,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         },
         &mut Files(written),
     );
-    if built.is_ok() {
-        seat.ended();
-    }
     Outcome {
         built,
         keys,
@@ -1869,6 +1925,51 @@ fn two_at_once(work: &Path) {
         );
     }
     assert_eq!(served.fetched(GREETING.file), fetched);
+}
+
+/// Verifies: REQ-BUILD-788. Technique: scenario (two machines built at
+/// once in one run), with its breaker: the same two each in a run of its
+/// own, as every machine heard the archive for itself. Oracle: the count
+/// of the archive's release file served. The test archive holds still --
+/// its key's private half is not kept, so no second release file of it can
+/// be signed -- and so one state in both lock lists is shown where the
+/// archive moves between askings, in `supply`'s tests (the lock lists the
+/// machines of a run leave, and two of runs apart).
+fn one_archive_a_run(work: &Path) {
+    let served = Served::start(&fixtures());
+    let greeting: &'static [&'static str] = &[GREETING.name];
+    let second: &'static [&'static str] = &[SECOND.name];
+    let of = |named, names| Building {
+        named,
+        names: Some(names),
+        in_a_run: true,
+        ..Building::of(served.root(), Lock::default())
+    };
+    let [gw, ap] = in_one_run(work, [of("gw", greeting), of("ap", second)]);
+    let (gw, ap) = (finished(&gw), finished(&ap));
+    assert_eq!(served.fetched("dists/trixie/InRelease"), 1);
+    // Each machine's own reading stays its own: what it installs.
+    let pinned = |built: &Built, image: &str| {
+        let lock = built.lock.as_ref().expect("a lock list kept");
+        let names: Vec<String> = (lock.pinned_for(image))
+            .map(|pinned| pinned.name.clone())
+            .collect();
+        names
+    };
+    assert!(pinned(gw, "gw").contains(&GREETING.name.to_owned()));
+    assert!(pinned(ap, "gw").contains(&SECOND.name.to_owned()));
+    // The breaker: each machine in a run of its own, at once, hears the
+    // archive itself.
+    let [gw, ap] = [of("gw", greeting), of("ap", second)];
+    std::thread::scope(|threads| {
+        for alone in [gw, ap] {
+            threads.spawn(atomos_journal::event::inherited(move || {
+                let [outcome] = in_one_run(work, [alone]);
+                let _ = finished(&outcome);
+            }));
+        }
+    });
+    assert_eq!(served.fetched("dists/trixie/InRelease"), 3);
 }
 
 /// Verifies: Q-308. Technique: scenario (a whole build, its first step's programs past their room). Oracle: specification (the room).

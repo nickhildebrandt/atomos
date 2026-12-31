@@ -49,7 +49,7 @@ use atomos_modulekit::packages::{Chosen, Root, Variant};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::Wanted;
 
-use crate::index::{Catalogue, Entry};
+use crate::index::{Catalogue, Entry, Relationships};
 
 /// The architecture an image is built for, besides `all`.
 pub(crate) const ARCHITECTURE: &str = "amd64";
@@ -82,6 +82,10 @@ pub enum Error {
     /// Indexes that name no package a root is made of.
     #[error("the indexes this build verified name no package that is essential or required")]
     NoRoot,
+    /// A package chosen whose relationships, as the store kept its index,
+    /// do not read ([`crate::index::Entry::relationships`]).
+    #[error(transparent)]
+    Unread(#[from] crate::index::Unread),
 }
 
 /// How apt ranks a provider by its `Priority`: required first.
@@ -96,7 +100,7 @@ fn rank(priority: &str) -> u8 {
 }
 
 /// The one candidate of a package: the version a build installs.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 struct Candidate<'c> {
     name: &'c str,
     version: &'c str,
@@ -105,17 +109,32 @@ struct Candidate<'c> {
 }
 
 impl<'c> Candidate<'c> {
-    /// Its relationships, the pre-dependencies first, each marked as one.
-    fn relationships(&self) -> impl Iterator<Item = (&'c Relation, bool)> {
-        self.entry
-            .pre_depends
-            .iter()
-            .map(|relation| (relation, true))
-            .chain(self.entry.depends.iter().map(|relation| (relation, false)))
+    /// The package `entry` is, as a candidate.
+    fn of(entry: &'c Entry) -> Self {
+        let (name, version, architecture) = entry.key();
+        Self {
+            name,
+            version,
+            architecture,
+            entry,
+        }
+    }
+
+    /// It chosen: its relationships read, where they are first asked for
+    /// ([`Entry::relationships`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unread`], for relationships that do not read.
+    fn chosen(self) -> Result<Picked<'c>, Error> {
+        Ok(Picked {
+            candidate: self,
+            relationships: self.entry.relationships()?,
+        })
     }
 
     /// It as the module is given it.
-    fn chosen(&self) -> Chosen {
+    fn given(&self) -> Chosen {
         Chosen {
             name: self.name.to_owned(),
             version: self.version.to_owned(),
@@ -129,6 +148,31 @@ impl<'c> Candidate<'c> {
     }
 }
 
+/// A candidate chosen, with its relationships read: the resolver reads the
+/// relationships of what it chooses and of nothing else.
+#[derive(Debug, Clone, Copy)]
+struct Picked<'c> {
+    candidate: Candidate<'c>,
+    relationships: &'c Relationships,
+}
+
+impl<'c> Picked<'c> {
+    /// Its relationships, the pre-dependencies first, each marked as one.
+    fn relationships(&self) -> impl Iterator<Item = (&'c Relation, bool)> + use<'c> {
+        let relationships = self.relationships;
+        relationships
+            .pre_depends
+            .iter()
+            .map(|relation| (relation, true))
+            .chain(
+                relationships
+                    .depends
+                    .iter()
+                    .map(|relation| (relation, false)),
+            )
+    }
+}
+
 /// The name a package's file is handed to dpkg under, as dpkg and apt name
 /// one: `<name>_<version>_<architecture>.deb`, an epoch's colon written
 /// `%3a`.
@@ -137,12 +181,71 @@ pub fn file_name(name: &str, version: &str, architecture: &str) -> String {
     format!("{name}_{}_{architecture}.deb", version.replace(':', "%3a"))
 }
 
+/// Of each name a catalogue names, the version a build installs -- the
+/// newest for amd64, or else for `all` -- and every virtual package by what
+/// provides it: worked out once, as the catalogue is read
+/// ([`Catalogue`]), and read by every [`Universe`] of it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Candidates {
+    /// Of each name, its candidate's place among the catalogue's entries,
+    /// in the order of the names.
+    chosen: Vec<usize>,
+    /// Every virtual package, by its name: each candidate that provides it,
+    /// by its place among the entries, and the version it provides.
+    providers: BTreeMap<String, Vec<(usize, Option<String>)>>,
+}
+
+impl Candidates {
+    /// The candidates of `entries`, in the order of their names, versions
+    /// and architectures: of each name the newest version for amd64, or
+    /// else for `all`.
+    pub(crate) fn of(entries: &[Entry]) -> Self {
+        let mut chosen = Vec::new();
+        let mut first = 0;
+        for named in entries.chunk_by(|one, other| one.name() == other.name()) {
+            let mut newest: Option<(usize, &str, &str)> = None;
+            for (at, entry) in (first..).zip(named) {
+                let (_, version, architecture) = entry.key();
+                if architecture != ARCHITECTURE && architecture != "all" {
+                    continue;
+                }
+                let better = newest.is_none_or(|(_, held, held_for)| {
+                    // amd64 before `all`, then the newer.
+                    match (held_for == ARCHITECTURE, architecture == ARCHITECTURE) {
+                        (false, true) => true,
+                        (true, false) => false,
+                        _ => compare(version, held) == Ordering::Greater,
+                    }
+                });
+                if better {
+                    newest = Some((at, version, architecture));
+                }
+            }
+            chosen.extend(newest.map(|(at, _, _)| at));
+            first += named.len();
+        }
+        let mut providers: BTreeMap<String, Vec<(usize, Option<String>)>> = BTreeMap::new();
+        for (at, entry) in chosen
+            .iter()
+            .filter_map(|at| Some((*at, entries.get(*at)?)))
+        {
+            for provided in &entry.provides {
+                providers
+                    .entry(provided.name.clone())
+                    .or_default()
+                    .push((at, provided.version.clone()));
+            }
+        }
+        Self { chosen, providers }
+    }
+}
+
 /// Every package the indexes name, as its one candidate, and every virtual
-/// package by what provides it.
-#[derive(Debug)]
+/// package by what provides it: what a catalogue worked out as it was read
+/// (`Candidates`), so that making one reads nothing.
+#[derive(Debug, Clone, Copy)]
 pub struct Universe<'c> {
-    candidates: BTreeMap<&'c str, Candidate<'c>>,
-    providers: BTreeMap<&'c str, Vec<(&'c str, Option<&'c str>)>>,
+    catalogue: &'c Catalogue,
 }
 
 impl<'c> Universe<'c> {
@@ -150,62 +253,47 @@ impl<'c> Universe<'c> {
     /// version for amd64, or else for `all`.
     #[must_use]
     pub fn of(catalogue: &'c Catalogue) -> Self {
-        let mut newest: BTreeMap<&'c str, (&'c str, &'c str, &'c Entry)> = BTreeMap::new();
-        for ((name, version, architecture), entry) in catalogue.packages() {
-            if architecture != ARCHITECTURE && architecture != "all" {
-                continue;
-            }
-            let better = newest.get(name).is_none_or(|(held, held_for, _)| {
-                // amd64 before `all`, then the newer.
-                match (*held_for == ARCHITECTURE, architecture == ARCHITECTURE) {
-                    (false, true) => true,
-                    (true, false) => false,
-                    _ => compare(version, held) == Ordering::Greater,
-                }
-            });
-            if better {
-                newest.insert(name, (version, architecture, entry));
-            }
-        }
-        let mut providers: BTreeMap<&'c str, Vec<(&'c str, Option<&'c str>)>> = BTreeMap::new();
-        let candidates = newest
-            .into_iter()
-            .map(|(name, (version, architecture, entry))| {
-                let candidate = Candidate {
-                    name,
-                    version,
-                    architecture,
-                    entry,
-                };
-                for provided in &entry.provides {
-                    providers
-                        .entry(provided.name.as_str())
-                        .or_default()
-                        .push((name, provided.version.as_deref()));
-                }
-                (name, candidate)
-            })
-            .collect();
-        Self {
-            candidates,
-            providers,
-        }
+        Self { catalogue }
+    }
+
+    /// The candidate at `at` among the catalogue's entries.
+    fn at(self, at: usize) -> Option<Candidate<'c>> {
+        self.catalogue.entries().get(at).map(Candidate::of)
+    }
+
+    /// Every candidate, in the order of their names.
+    fn candidates(self) -> impl Iterator<Item = Candidate<'c>> + use<'c> {
+        let candidates = self.catalogue.candidates();
+        candidates.chosen.iter().filter_map(move |at| self.at(*at))
+    }
+
+    /// The candidate of the name `name`, if any index names one for amd64
+    /// or for `all`.
+    fn candidate(self, name: &str) -> Option<Candidate<'c>> {
+        let chosen = &self.catalogue.candidates().chosen;
+        let entries = self.catalogue.entries();
+        let found = chosen
+            .binary_search_by(|at| entries.get(*at).map_or("", Entry::name).cmp(name))
+            .ok()?;
+        self.at(*chosen.get(found)?)
     }
 
     /// The candidate that satisfies `alternative` and can be installed: the
     /// package of its name, where the constraint allows its candidate; or a
     /// provider, the one of the highest priority and then the first by name.
-    fn installable(&self, alternative: &Alternative) -> Option<&Candidate<'c>> {
-        if let Some(candidate) = self.candidates.get(alternative.name.as_str())
+    fn installable(self, alternative: &Alternative) -> Option<Candidate<'c>> {
+        if let Some(candidate) = self.candidate(&alternative.name)
             && alternative.allows(candidate.version)
         {
             return Some(candidate);
         }
-        self.providers
+        self.catalogue
+            .candidates()
+            .providers
             .get(alternative.name.as_str())?
             .iter()
-            .filter(|(_, at)| alternative.allows_provided(*at))
-            .filter_map(|(provider, _)| self.candidates.get(provider))
+            .filter(|(_, at)| alternative.allows_provided(at.as_deref()))
+            .filter_map(|(provider, _)| self.at(*provider))
             .min_by_key(|candidate| (rank(&candidate.entry.priority), candidate.name))
     }
 }
@@ -266,17 +354,17 @@ impl Held {
 }
 
 /// Packages chosen so far, by name.
-type Set<'u, 'c> = BTreeMap<&'c str, &'u Candidate<'c>>;
+type Set<'c> = BTreeMap<&'c str, Picked<'c>>;
 
 /// The chosen package that satisfies `alternative`, if one does.
-fn satisfier<'u, 'c>(chosen: &Set<'u, 'c>, alternative: &Alternative) -> Option<&'u Candidate<'c>> {
-    if let Some(candidate) = chosen.get(alternative.name.as_str())
-        && alternative.allows(candidate.version)
+fn satisfier<'c>(chosen: &Set<'c>, alternative: &Alternative) -> Option<Picked<'c>> {
+    if let Some(picked) = chosen.get(alternative.name.as_str())
+        && alternative.allows(picked.candidate.version)
     {
-        return Some(candidate);
+        return Some(*picked);
     }
-    chosen.values().copied().find(|candidate| {
-        candidate.entry.provides.iter().any(|provided| {
+    chosen.values().copied().find(|picked| {
+        picked.candidate.entry.provides.iter().any(|provided| {
             provided.name == alternative.name
                 && alternative.allows_provided(provided.version.as_deref())
         })
@@ -289,18 +377,14 @@ fn satisfier<'u, 'c>(chosen: &Set<'u, 'c>, alternative: &Alternative) -> Option<
 /// chose and finds [`root`]'s essential part, so that the two never follow
 /// a relationship to different packages -- a provider chosen and then
 /// passed over for another would be laid though nothing needs it.
-fn reached<'u, 'c>(
-    set: &Set<'u, 'c>,
-    held: &Held,
-    from: impl IntoIterator<Item = &'u Candidate<'c>>,
-) -> Set<'u, 'c> {
-    let mut reached: Set<'u, 'c> = BTreeMap::new();
-    let mut next: Vec<&'u Candidate<'c>> = from.into_iter().collect();
-    while let Some(candidate) = next.pop() {
-        if reached.insert(candidate.name, candidate).is_some() {
+fn reached<'c>(set: &Set<'c>, held: &Held, from: impl IntoIterator<Item = Picked<'c>>) -> Set<'c> {
+    let mut reached: Set<'c> = BTreeMap::new();
+    let mut next: Vec<Picked<'c>> = from.into_iter().collect();
+    while let Some(picked) = next.pop() {
+        if reached.insert(picked.candidate.name, picked).is_some() {
             continue;
         }
-        next.extend(candidate.relationships().filter_map(|(relation, _)| {
+        next.extend(picked.relationships().filter_map(|(relation, _)| {
             if relation
                 .alternatives
                 .iter()
@@ -320,27 +404,30 @@ fn reached<'u, 'c>(
 /// `roots` and everything they need that `held` does not satisfy: what is
 /// chosen while each relationship is met, then only what the roots reach
 /// through it ([`reached`]).
-fn closure<'u, 'c>(
-    universe: &'u Universe<'c>,
+fn closure<'c>(
+    universe: Universe<'c>,
     held: &Held,
-    roots: impl IntoIterator<Item = &'u Candidate<'c>>,
-) -> Result<Set<'u, 'c>, Error> {
-    let roots: Vec<&'u Candidate<'c>> = roots.into_iter().collect();
-    let mut chosen: Set<'u, 'c> = roots
+    roots: impl IntoIterator<Item = Candidate<'c>>,
+) -> Result<Set<'c>, Error> {
+    let roots: Vec<Picked<'c>> = roots
+        .into_iter()
+        .map(Candidate::chosen)
+        .collect::<Result<_, _>>()?;
+    let mut chosen: Set<'c> = roots
         .iter()
-        .map(|candidate| (candidate.name, *candidate))
+        .map(|picked| (picked.candidate.name, *picked))
         .collect();
-    let satisfied = |relation: &Relation, chosen: &Set<'u, 'c>| {
+    let satisfied = |relation: &Relation, chosen: &Set<'c>| {
         relation.alternatives.iter().any(|alternative| {
             held.satisfies(alternative) || satisfier(chosen, alternative).is_some()
         })
     };
     loop {
-        let unsatisfied = chosen.values().find_map(|candidate| {
-            candidate
+        let unsatisfied = chosen.values().find_map(|picked| {
+            picked
                 .relationships()
                 .find(|(relation, _)| !satisfied(relation, &chosen))
-                .map(|(relation, _)| (*candidate, relation))
+                .map(|(relation, _)| (picked.candidate, relation))
         });
         let Some((needing, relation)) = unsatisfied else {
             return Ok(reached(&chosen, held, roots));
@@ -356,19 +443,19 @@ fn closure<'u, 'c>(
                 relation: relation.to_string(),
             });
         };
-        chosen.insert(found.name, found);
+        chosen.insert(found.name, found.chosen()?);
     }
 }
 
 /// `chosen` in batches, as dpkg needs them given `held`: each package after
 /// what it pre-depends on, and in no batch before what it depends on.
-fn batches(chosen: &Set<'_, '_>, held: &Held) -> Result<Vec<Vec<Chosen>>, Error> {
+fn batches(chosen: &Set<'_>, held: &Held) -> Result<Vec<Vec<Chosen>>, Error> {
     // What each package waits for among the chosen: a satisfier that is
     // chosen and not held, by its name, and whether it is a pre-dependency.
     let waits: BTreeMap<&str, Vec<(&str, bool)>> = chosen
         .values()
-        .map(|candidate| {
-            let edges = candidate
+        .map(|picked| {
+            let edges = picked
                 .relationships()
                 .filter_map(|(relation, pre)| {
                     if relation
@@ -382,10 +469,10 @@ fn batches(chosen: &Set<'_, '_>, held: &Held) -> Result<Vec<Vec<Chosen>>, Error>
                         .alternatives
                         .iter()
                         .find_map(|alternative| satisfier(chosen, alternative))?;
-                    (by.name != candidate.name).then_some((by.name, pre))
+                    (by.candidate.name != picked.candidate.name).then_some((by.candidate.name, pre))
                 })
                 .collect();
-            (candidate.name, edges)
+            (picked.candidate.name, edges)
         })
         .collect();
     let mut level: BTreeMap<&str, usize> = chosen.keys().map(|name| (*name, 0)).collect();
@@ -408,7 +495,7 @@ fn batches(chosen: &Set<'_, '_>, held: &Held) -> Result<Vec<Vec<Chosen>>, Error>
                 if out.len() <= *at {
                     out.resize_with(at + 1, Vec::new);
                 }
-                out[*at].push(chosen[name].chosen());
+                out[*at].push(chosen[name].candidate.given());
             }
             out.retain(|batch| !batch.is_empty());
             return Ok(out);
@@ -437,9 +524,8 @@ fn batches(chosen: &Set<'_, '_>, held: &Held) -> Result<Vec<Vec<Chosen>>, Error>
 /// [`Error`]: no such package, a relationship nothing satisfies, or
 /// pre-dependencies in a circle.
 pub fn root(universe: &Universe<'_>, variant: Variant) -> Result<Root, Error> {
-    let roots: Vec<&Candidate<'_>> = universe
-        .candidates
-        .values()
+    let roots: Vec<Candidate<'_>> = universe
+        .candidates()
         .filter(|candidate| {
             variant.starts_from(candidate.entry.essential, &candidate.entry.priority)
         })
@@ -447,7 +533,7 @@ pub fn root(universe: &Universe<'_>, variant: Variant) -> Result<Root, Error> {
     if roots.is_empty() {
         return Err(Error::NoRoot);
     }
-    let set = closure(universe, &Held::default(), roots)?;
+    let set = closure(*universe, &Held::default(), roots)?;
     // The essential part: what `Essential: yes` names, and what that needs
     // within the set, by the walk the closure kept the set by.
     let essential = reached(
@@ -455,17 +541,18 @@ pub fn root(universe: &Universe<'_>, variant: Variant) -> Result<Root, Error> {
         &Held::default(),
         set.values()
             .copied()
-            .filter(|candidate| candidate.entry.essential),
+            .filter(|picked| picked.candidate.entry.essential),
     );
     let laid_first = batches(&essential, &Held::default())?
         .into_iter()
         .flatten()
         .collect();
     let mut held = Held::default();
-    for candidate in essential.values() {
+    for picked in essential.values() {
+        let candidate = picked.candidate;
         held.add(candidate.name, candidate.version, &candidate.entry.provides);
     }
-    let rest: Set<'_, '_> = set
+    let rest: Set<'_> = set
         .into_iter()
         .filter(|(name, _)| !essential.contains_key(name))
         .collect();
@@ -492,14 +579,13 @@ pub fn install(
     let mut roots = Vec::new();
     for name in wanted {
         let candidate = universe
-            .candidates
-            .get(name)
+            .candidate(name)
             .ok_or_else(|| Error::Unknown(name.to_owned()))?;
         if held.versions.get(name).map(String::as_str) != Some(candidate.version) {
             roots.push(candidate);
         }
     }
-    let chosen = closure(universe, held, roots)?;
+    let chosen = closure(*universe, held, roots)?;
     batches(&chosen, held)
 }
 
@@ -520,8 +606,7 @@ pub fn environment(
     let mut held = Held::default();
     for chosen in laid.all() {
         let provided = universe
-            .candidates
-            .get(chosen.name.as_str())
+            .candidate(&chosen.name)
             .map_or(&[][..], |candidate| &candidate.entry.provides);
         held.add(&chosen.name, &chosen.version, provided);
     }
@@ -537,7 +622,7 @@ pub fn environment(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::fmt::Write as _;
 
     use atomos_modulekit::packages::{Chosen, Variant};
@@ -582,6 +667,57 @@ mod tests {
         batch.iter().map(|chosen| chosen.name.as_str()).collect()
     }
 
+    /// Verifies: REQ-BUILD-787. Technique: a planted fault -- kept rows
+    /// whose `Depends` no index reads as, of an essential package and of
+    /// one nothing chooses; oracle: the resolver reads the relationships of
+    /// what it chooses and of nothing else, and refuses what does not read,
+    /// naming the table.
+    #[test]
+    fn a_chosen_package_whose_kept_relationships_do_not_read_is_refused_and_no_other_is_read() {
+        let row = |name: &str, depends: &str, essential: &str| {
+            format!("{name}\t1\tamd64\t00\t{name}.deb\t1\t1\t\t{depends}\t\t{essential}\t\t\t\t\n")
+        };
+        let table = [
+            row("base", "b (>= )", "yes"),
+            row("vim", "", "no"),
+            row("unread", "c (= )", "no"),
+        ]
+        .concat();
+        let catalogue = Catalogue::of(
+            &table,
+            "http://archive/debian",
+            Some(crate::index::Component::Main),
+        )
+        .expect("a kept table: what does not read is read where it is asked for");
+        let universe = Universe::of(&catalogue);
+        let refused = root(&universe, Variant::Essential);
+        let table = |unread: &crate::index::Unread| unread.table == "http://archive/debian";
+        assert!(
+            matches!(&refused, Err(Error::Unread(unread)) if table(unread)),
+            "{refused:?}"
+        );
+        let said = refused.map_err(|error| atomos_error::said(&error));
+        assert!(
+            said.as_ref().is_err_and(|said| said.starts_with(
+                "the table kept of http://archive/debian is not one this build reads: base: its \
+                 Depends does not read"
+            )),
+            "{said:?}"
+        );
+        assert_eq!(
+            install(&universe, &Held::default(), &["vim".to_owned()]).map(|batches| batches
+                .iter()
+                .map(|batch| names(batch).join(" "))
+                .collect::<Vec<_>>()),
+            Ok(vec!["vim".to_owned()]),
+            "what is never chosen is never read"
+        );
+        assert!(matches!(
+            install(&universe, &Held::default(), &["unread".to_owned()]),
+            Err(Error::Unread(_))
+        ));
+    }
+
     #[test]
     fn a_provider_ranks_by_its_priority_as_apt_ranks_it() {
         assert_eq!(
@@ -604,8 +740,7 @@ mod tests {
         let universe = Universe::of(&indexes);
         let candidate = |name: &str| {
             universe
-                .candidates
-                .get(name)
+                .candidate(name)
                 .map(|candidate| (candidate.version, candidate.architecture))
         };
         assert_eq!(candidate("arm"), None, "not for this machine");
@@ -988,14 +1123,15 @@ Priority: optional",
                     prop_assert!(laid.rest.is_empty());
                 }
                 let held: BTreeSet<&str> = laid.all().map(|chosen| chosen.name.as_str()).collect();
-                for candidate in universe.candidates.values() {
+                for candidate in universe.candidates() {
                     if variant.starts_from(candidate.entry.essential, &candidate.entry.priority) {
                         prop_assert!(held.contains(candidate.name), "{:?} lacks {}", variant, candidate.name);
                     }
                 }
                 for chosen in laid.all() {
-                    let candidate = &universe.candidates[chosen.name.as_str()];
-                    for (relation, _) in candidate.relationships() {
+                    let candidate = universe.candidate(&chosen.name).expect("a candidate");
+                    let picked = candidate.chosen().expect("read");
+                    for (relation, _) in picked.relationships() {
                         let met = relation.alternatives.iter().any(|one| {
                             if one.name == "virtual" {
                                 held.iter().any(|name| provides(name))
@@ -1042,8 +1178,9 @@ Priority: optional",
             let provides = |name: &str| stanzas[name[1..].parse::<usize>().unwrap()].contains("Provides: virtual");
             for (position, batch) in batches.iter().enumerate() {
                 for chosen in batch {
-                    let candidate = &universe.candidates[chosen.name.as_str()];
-                    for (relation, pre) in candidate.relationships() {
+                    let candidate = universe.candidate(&chosen.name).expect("a candidate");
+                    let picked = candidate.chosen().expect("read");
+                    for (relation, pre) in picked.relationships() {
                         let by = relation.alternatives.iter().filter_map(|one| {
                             if one.name == "virtual" {
                                 set.iter().copied().filter(|name| provides(name)).filter_map(at).min()
@@ -1065,6 +1202,252 @@ Priority: optional",
                     }
                 }
             }
+        }
+    }
+
+    /// A package's name, version and architecture.
+    type Key = (String, String, String);
+
+    /// A package as the eager reader before measurement 0564 kept it: its
+    /// facts and its relationships, every field read with its table.
+    type Eager = (
+        (String, String, u64, u64),
+        (Vec<atomos_debian::provides::Provided>, bool, String),
+        crate::index::Relationships,
+    );
+
+    /// What the catalogue read every row eagerly made of `tables` -- each
+    /// with the archive its files are under -- as `Catalogue::add` did before
+    /// measurement 0564: each package by its key, the first table's, and
+    /// each place the package last named there.
+    fn eagerly(tables: &[(String, &str)]) -> (BTreeMap<Key, Eager>, BTreeMap<String, Key>) {
+        let (mut entries, mut at) = (BTreeMap::new(), BTreeMap::new());
+        for (table, archive) in tables {
+            for line in table.lines() {
+                let fields: Vec<&str> = line.split('\t').collect();
+                let [
+                    name,
+                    version,
+                    architecture,
+                    sha256,
+                    file,
+                    size,
+                    installed,
+                    pre,
+                    depends,
+                    provides,
+                    essential,
+                    priority,
+                    source,
+                    built,
+                    linked,
+                ] = fields[..]
+                else {
+                    panic!("a row of fifteen: {line}");
+                };
+                let key = (name.to_owned(), version.to_owned(), architecture.to_owned());
+                if entries.contains_key(&key) {
+                    continue;
+                }
+                let read = |field: &str| atomos_debian::relation::read(field).expect("read");
+                let relationships = crate::index::Relationships {
+                    pre_depends: read(pre),
+                    depends: read(depends),
+                    source: (!source.is_empty()).then(|| {
+                        let named = atomos_debian::source::read(source).expect("read");
+                        crate::index::Source {
+                            name: named.name.to_owned(),
+                            version: named.version.map(str::to_owned),
+                        }
+                    }),
+                    built_using: read(built),
+                    static_built_using: read(linked),
+                };
+                let path = format!("{archive}/{file}");
+                at.insert(path.clone(), key.clone());
+                let facts = (
+                    sha256.to_owned(),
+                    path,
+                    size.parse().expect("a size"),
+                    installed.parse().expect("a size"),
+                );
+                let offered = atomos_debian::provides::read(provides).expect("read");
+                let said = (offered, essential == "yes", priority.to_owned());
+                entries.insert(key, (facts, said, relationships));
+            }
+        }
+        (entries, at)
+    }
+
+    /// Indexes of a few names, versions and architectures that meet --
+    /// the same package in two, two at one place -- each package with its
+    /// relationships, what it provides and its source, every field one the
+    /// index's reader reads: each its archive's root.
+    fn indexes() -> impl Strategy<Value = Vec<(String, &'static str)>> {
+        const NAMES: [&str; 4] = ["a", "b", "libc", "v"];
+        const VERSIONS: [&str; 5] = ["1", "1.0", "2", "1:0.9", "2~rc1"];
+        const ARCHITECTURES: [&str; 3] = ["amd64", "all", "i386"];
+        const RELATIONS: [&str; 5] = ["", "a", "b (>= 1)", "libc | v", "a, libc:any"];
+        const PROVIDES: [&str; 3] = ["", "v", "v (= 2), w"];
+        const SOURCES: [&str; 3] = ["", "src", "src (1:2.0)"];
+        let package = (
+            (0..4usize, 0..5usize, 0..3usize, 0..3usize),
+            (0..5usize, 0..5usize, 0..5usize, 0..3usize),
+            (0..3usize, any::<bool>(), 0..100u64),
+        );
+        let index = (proptest::collection::vec(package, 0..10), 0..2usize).prop_map(
+            |(packages, archive)| {
+                let mut index = String::new();
+                for (
+                    (name, version, architecture, file),
+                    (pre, depends, built, provides),
+                    (source, essential, size),
+                ) in packages
+                {
+                    let _ = write!(
+                        index,
+                        "Package: {}\nVersion: {}\nArchitecture: {}\nFilename: pool/{file}.deb\n\
+                         Size: {size}\nInstalled-Size: {}\nSHA256: {size:064x}\n",
+                        NAMES[name],
+                        VERSIONS[version],
+                        ARCHITECTURES[architecture],
+                        size * 3,
+                    );
+                    for (field, value) in [
+                        ("Pre-Depends", RELATIONS[pre]),
+                        ("Depends", RELATIONS[depends]),
+                        ("Built-Using", RELATIONS[built]),
+                        ("Static-Built-Using", RELATIONS[(built + 1) % 5]),
+                        ("Provides", PROVIDES[provides]),
+                        ("Source", SOURCES[source]),
+                        ("Essential", if essential { "yes" } else { "" }),
+                    ] {
+                        if !value.is_empty() {
+                            let _ = writeln!(index, "{field}: {value}");
+                        }
+                    }
+                    index.push('\n');
+                }
+                let table = derived(index.as_bytes()).expect("an index of readable fields");
+                let table = String::from_utf8(table).expect("text");
+                (table, ["http://a", "http://b"][archive])
+            },
+        );
+        proptest::collection::vec(index, 1..4)
+    }
+
+    /// Whether the catalogue reads `tables` as the eager reader did
+    /// ([`eagerly`]): every entry, every place, and of each name the
+    /// candidate, the newest and what it provides.
+    fn read_alike(tables: &[(String, &str)]) -> Result<(), TestCaseError> {
+        let catalogue = Catalogue::of_tables(
+            tables
+                .iter()
+                .map(|(table, archive)| (table.as_str(), *archive, None)),
+        )
+        .expect("kept tables");
+        let (entries, at) = eagerly(tables);
+        let keys: Vec<(&str, &str, &str)> = catalogue.packages().map(|(key, _)| key).collect();
+        let eager: Vec<(&str, &str, &str)> = (entries.keys())
+            .map(|(name, version, architecture)| {
+                (name.as_str(), version.as_str(), architecture.as_str())
+            })
+            .collect();
+        prop_assert_eq!(keys, eager);
+        for (
+            (name, version, architecture),
+            ((sha256, path, size, installed), (provides, essential, priority), relationships),
+        ) in &entries
+        {
+            let entry = catalogue.entry(name, version, architecture).expect("named");
+            prop_assert_eq!(
+                (&entry.sha256, &entry.path, entry.size, entry.installed),
+                (sha256, path, *size, *installed)
+            );
+            prop_assert_eq!(
+                (&entry.provides, entry.essential, &entry.priority),
+                (provides, *essential, priority)
+            );
+            prop_assert_eq!(entry.relationships(), Ok(relationships));
+        }
+        for (path, (name, version, architecture)) in &at {
+            let entry = catalogue.at(path).expect("a package there");
+            prop_assert_eq!(
+                entry.key(),
+                (name.as_str(), version.as_str(), architecture.as_str())
+            );
+        }
+        prop_assert!(catalogue.at("http://a/pool/none.deb").is_none());
+        // Of each name, the candidate the universe made of the eager
+        // catalogue chose: amd64's newest, or else `all`'s.
+        let universe = Universe::of(&catalogue);
+        let mut providers: BTreeMap<String, Vec<(String, Option<String>)>> = BTreeMap::new();
+        for name in ["a", "b", "libc", "v", "w"] {
+            let mut newest: Option<(&str, &str)> = None;
+            for (held, version, architecture) in entries.keys() {
+                if held != name || !["amd64", "all"].contains(&architecture.as_str()) {
+                    continue;
+                }
+                let better = newest.is_none_or(|(had, had_for)| {
+                    match (had_for == "amd64", architecture == "amd64") {
+                        (false, true) => true,
+                        (true, false) => false,
+                        _ => atomos_debian::version::compare(version, had).is_gt(),
+                    }
+                });
+                if better {
+                    newest = Some((version.as_str(), architecture.as_str()));
+                }
+            }
+            let chosen = universe
+                .candidate(name)
+                .map(|candidate| (candidate.version, candidate.architecture));
+            prop_assert_eq!(chosen, newest);
+            if let Some((version, architecture)) = newest {
+                let key = (name.to_owned(), version.to_owned(), architecture.to_owned());
+                for provided in &entries[&key].1.0 {
+                    providers
+                        .entry(provided.name.clone())
+                        .or_default()
+                        .push((name.to_owned(), provided.version.clone()));
+                }
+            }
+            for architecture in ["amd64", "all", "i386"] {
+                let newest = (entries.keys())
+                    .filter(|(held, _, built_for)| held == name && built_for == architecture)
+                    .map(|(_, version, _)| version.as_str())
+                    .max_by(|one, other| atomos_debian::version::compare(one, other));
+                let found = catalogue
+                    .newest(name, architecture)
+                    .map(|(version, _)| version);
+                prop_assert_eq!(found, newest);
+            }
+        }
+        let entries = catalogue.entries();
+        let provided: BTreeMap<String, Vec<(String, Option<String>)>> =
+            (catalogue.candidates().providers.iter())
+                .map(|(virtual_name, by)| {
+                    let by = by
+                        .iter()
+                        .map(|(at, version)| (entries[*at].name().to_owned(), version.clone()));
+                    (virtual_name.clone(), by.collect())
+                })
+                .collect();
+        prop_assert_eq!(provided, providers);
+        Ok(())
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-BUILD-787. Technique: property, a differential
+        /// test -- seeded indexes read by the catalogue as it reads them
+        /// now, and as the eager reader before measurement 0564 read them;
+        /// oracle: the eager reader, entry for entry, place for place, and
+        /// of each name the candidate and what it provides.
+        #[test]
+        fn the_catalogue_read_lazily_is_the_eager_reader_s_entry_for_entry(tables in indexes()) {
+            read_alike(&tables)?;
         }
     }
 }

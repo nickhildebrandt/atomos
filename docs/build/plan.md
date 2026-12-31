@@ -268,9 +268,18 @@ choice between machines:
   the project's lock list as its build ends -- the list read as it is then,
   one machine at a time -- and takes no other machine's away; every machine
   began from the list as it was when they all did. A machine built from
-  another state of the archive than the list names by then -- one built
-  beside it heard the archive after it had moved -- is refused, naming why:
-  built again, every machine is built from the state the list names.
+  another state of the archive than the list names by then -- another
+  command, building a machine of the project at the same time, heard the
+  archive after it had moved -- is refused, naming why: built again, every
+  machine is built from the state the list names.
+- **One archive state.** The machines of one command hear Debian's archive,
+  read its indexes into one catalogue and ask whether the build sandbox can
+  be made once, the first machine that asks for every other that asks
+  alike -- from the same lock list, installing or not, through the same
+  mirrors (measurement 0564). What each machine makes of them stays its
+  own: the names its plan asks that no index names, the packages it holds
+  ahead, what it says of indexes it could not read. A machine built from a
+  record asks the record's state, alone.
 - **The same bytes.** What a step makes is its machine's alone and is kept
   under its key, and each machine's tree is its chain's: however the steps
   were timed, every machine's image is the bytes its steps make one after
