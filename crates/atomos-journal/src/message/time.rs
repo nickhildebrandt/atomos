@@ -362,6 +362,77 @@ messages! {
         finding: None,
     };
 
+    /// A project's resolver over TLS presents a certificate that ends
+    /// within thirty days, or an issuing intermediate that does.
+    PROJECT_RESOLVER_CERTIFICATE_ENDING = Message {
+        id: 0x942c_e925_9ea5_4873_b7b8_4835_e033_2d46,
+        name: "project-resolver-certificate-ending",
+        subject: "A project's resolver presents a certificate that ends within thirty days",
+        explanation: "The synchronising process looks once a day at each of \
+                      the project's resolvers this machine asks every name of \
+                      over TLS -- the handshake alone -- and its router's \
+                      certificate, or the router's issuing intermediate above \
+                      it, ends within thirty days: the router was not updated \
+                      for two months, and its intermediate lasts ninety days \
+                      from its last image (decision 0392). The entry names the \
+                      resolver, its address and both days; it is said every \
+                      day until the router is updated.",
+        remedy: "Update the router before the earlier day: build it where the \
+                 project's vault is, which issues another intermediate, and \
+                 deliver the update. After that day this machine is answered \
+                 no name over TLS until the router is updated.",
+        finding: None,
+    };
+
+    /// A project's resolver over TLS presents a certificate that ended, or
+    /// closes before its handshake with the one its last good look saw
+    /// ended.
+    PROJECT_RESOLVER_CERTIFICATE_ENDED = Message {
+        id: 0x0709_4519_df49_4d7d_ac7c_e0d0_ef29_2ea7,
+        name: "project-resolver-certificate-ended",
+        subject: "A project's resolver presents a certificate that ended",
+        explanation: "A project's resolver this machine asks every name of \
+                      over TLS presents a certificate that ended -- its own, or \
+                      its router's issuing intermediate, which ends ninety days \
+                      after the router's last image (decision 0392) -- or \
+                      closes before its handshake, as a router's front does \
+                      once its certificate is out of its time, and the \
+                      certificate this machine's last good look saw ended. No \
+                      name is answered over TLS, and none is asked in the \
+                      clear instead (D-20261224-0545): it is why every name \
+                      fails. Said once a day, by the daily look or by a key \
+                      exchange whose server's name could not be asked; the \
+                      entry names the resolver and the day it ended.",
+        remedy: "Update the router: build it where the project's vault is, \
+                 which issues another intermediate, and deliver the update -- \
+                 by a medium where the site is cut off. Names are answered \
+                 again from its next start.",
+        finding: None,
+    };
+
+    /// A project's resolver over TLS closes before its handshake: not
+    /// answered, which claims no day of its certificate.
+    PROJECT_RESOLVER_UNANSWERED = Message {
+        id: 0x4c5e_708c_3b11_4e36_9b47_bc15_3ed7_519f,
+        name: "project-resolver-unanswered",
+        subject: "A project's resolver answers no handshake",
+        explanation: "A project's resolver this machine asks every name of \
+                      over TLS takes the connection and closes it before its \
+                      handshake. That says nothing of its certificate's days: \
+                      a router whose vault is still shut answers so as well \
+                      as one whose front's certificate is out of its time. \
+                      No name is answered by it now; the names are asked of \
+                      it again when the network or the router comes back. An \
+                      ended certificate is said only of one this machine saw \
+                      in its time (project-resolver-certificate-ended). Said \
+                      once a day.",
+        remedy: "See the router's own journal, which says why its front \
+                 serves no certificate. Where the router was not updated for \
+                 ninety days, update it -- by a medium where the site is cut \
+                 off.",
+        finding: None,
+    };
+
     /// A time server refused this client.
     TIME_SERVER_REFUSED_CLIENT = Message {
         id: 0xec3e_00c3_672a_452d_b005_bbc0_d596_d06d,

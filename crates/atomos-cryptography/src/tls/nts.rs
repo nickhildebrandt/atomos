@@ -28,7 +28,7 @@
 use std::fmt;
 use std::io::{Read, Write};
 use std::sync::atomic::{self, AtomicBool, AtomicI64};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_openssl::asn1::{Asn1Time, Asn1TimeRef};
@@ -228,9 +228,60 @@ impl Validity {
     }
 }
 
-/// What the verdicts on a chain judged while the clock is not set kept:
-/// the chain's latest start and earliest end, and whether one of its
-/// certificates was taken as lapsed.
+/// When the chain a server presented ends, as a handshake that verified it
+/// read it: its own certificate's end and the end of the certificate that
+/// issued it -- on a router's front for DNS over TLS, its issuing
+/// intermediate `ca_issuing_<machine>`, which ends ninety days after the
+/// router's last image (decision 0392). What the time service's daily look
+/// at the project's resolvers says ahead of the day (REQ-TIME-287).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ends {
+    /// The server's own certificate's `notAfter`, in seconds since 1970.
+    pub own: i64,
+    /// The `notAfter` of the certificate that issued it, in seconds since
+    /// 1970: the server's own where the chain is that one certificate
+    /// alone, its own root.
+    pub issuer: i64,
+}
+
+impl Ends {
+    /// The earlier of the two: from then on the chain is refused.
+    #[must_use]
+    pub const fn earliest(self) -> i64 {
+        if self.own < self.issuer {
+            self.own
+        } else {
+            self.issuer
+        }
+    }
+}
+
+/// A certificate of a server's chain refused for its dates -- ended, or
+/// not valid yet, at the moment it was judged at -- with those dates: what
+/// a client of the project's resolvers tells apart from every other
+/// refusal ([`super::Error::OutOfTime`], REQ-TIME-288).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Untimely {
+    /// How far up the chain it stands: 0 the server's own certificate, 1
+    /// the one that issued it, and so on.
+    pub depth: u32,
+    /// Whether it ended (`X509_V_ERR_CERT_HAS_EXPIRED`); else it is not
+    /// valid yet (`X509_V_ERR_CERT_NOT_YET_VALID`).
+    pub ended: bool,
+    /// Its `notBefore`, in seconds since 1970.
+    pub begins: i64,
+    /// Its `notAfter`, in seconds since 1970.
+    pub ends: i64,
+    /// The moment it was judged at, in seconds since 1970: the later of
+    /// the machine's clock and its floor ([`Dates`]).
+    pub judged: i64,
+}
+
+/// What the verdicts on a chain kept: while the clock is not set, the
+/// chain's latest start and earliest end, and whether one of its
+/// certificates was taken as lapsed; by any clock, the ends of the
+/// server's certificate and its issuer's ([`Ends`]) and the certificate a
+/// verdict refused for its dates ([`Untimely`]).
 #[derive(Debug)]
 struct Judged {
     /// The latest `notBefore` seen.
@@ -239,6 +290,14 @@ struct Judged {
     ends: AtomicI64,
     /// Whether a certificate was taken as lapsed.
     lapsed: AtomicBool,
+    /// The `notAfter` of the certificate at depth 0, the server's own;
+    /// the latest there is until one is seen.
+    own: AtomicI64,
+    /// The `notAfter` of the certificate at depth 1, its issuer's; the
+    /// latest there is until one is seen.
+    issuer: AtomicI64,
+    /// The certificate a verdict refused for its dates, where one did.
+    untimely: Mutex<Option<Untimely>>,
 }
 
 impl Judged {
@@ -248,7 +307,71 @@ impl Judged {
             begins: AtomicI64::new(i64::MIN),
             ends: AtomicI64::new(i64::MAX),
             lapsed: AtomicBool::new(false),
+            own: AtomicI64::new(i64::MAX),
+            issuer: AtomicI64::new(i64::MAX),
+            untimely: Mutex::new(None),
         }
+    }
+
+    /// The end of the certificate `context` is at, kept by its depth where
+    /// that is the server's own or its issuer's. OpenSSL hands the callback
+    /// every certificate of a chain it verifies, the root's first and the
+    /// server's own last, each at its depth -- so that each depth holds the
+    /// certificate verified there. A date that cannot be read keeps
+    /// nothing.
+    fn ended(&self, context: &X509StoreContextRef) {
+        let Some(ends) = context
+            .current_cert()
+            .and_then(|certificate| unix_seconds(certificate.not_after()))
+        else {
+            return;
+        };
+        match context.error_depth() {
+            0 => self.own.store(ends, atomic::Ordering::SeqCst),
+            1 => self.issuer.store(ends, atomic::Ordering::SeqCst),
+            _ => {}
+        }
+    }
+
+    /// The certificate `context` is at kept as refused for its dates,
+    /// judged at `moment`, where OpenSSL's verdict on it is one of its
+    /// dates -- ended, or not valid yet -- and both its dates can be read;
+    /// nothing kept for any other verdict.
+    fn refused(&self, context: &X509StoreContextRef, moment: i64) {
+        let ended = match context.error().as_raw() {
+            HAS_EXPIRED => true,
+            NOT_YET_VALID => false,
+            _ => return,
+        };
+        let certificate = context.current_cert();
+        let begins = certificate.and_then(|certificate| unix_seconds(certificate.not_before()));
+        let ends = certificate.and_then(|certificate| unix_seconds(certificate.not_after()));
+        let (Some(begins), Some(ends)) = (begins, ends) else {
+            return;
+        };
+        *self.untimely.lock().unwrap_or_else(PoisonError::into_inner) = Some(Untimely {
+            depth: context.error_depth(),
+            ended,
+            begins,
+            ends,
+            judged: moment,
+        });
+    }
+
+    /// The ends of the chain, as [`Judged::ended`] kept them: the issuer's
+    /// the server's own where none was seen above it.
+    fn chain_ends(&self) -> Ends {
+        let own = self.own.load(atomic::Ordering::SeqCst);
+        let issuer = self.issuer.load(atomic::Ordering::SeqCst);
+        Ends {
+            own,
+            issuer: if issuer == i64::MAX { own } else { issuer },
+        }
+    }
+
+    /// The certificate refused for its dates, where one was.
+    fn untimely(&self) -> Option<Untimely> {
+        *self.untimely.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// The dates of the certificate `context` is at, kept. A date that
@@ -457,12 +580,12 @@ impl NtsClient {
         dates: Dates,
         now: i64,
     ) -> Result<(Stream<S>, Validity), Error> {
-        let (stream, validity) = dated(
+        let (stream, validity, _) = dated(
             connector,
             (host, stream),
             (dates, now),
             Some(&self.checked),
-            |error| tls13_alone(super::refused(host, error, asked)),
+            |error, _| tls13_alone(super::refused(host, error, asked)),
         )?;
         // OpenSSL's client refuses a protocol it did not offer, so what
         // is left is a server that agreed none.
@@ -479,9 +602,10 @@ impl NtsClient {
 /// the server's chain judged by `dates`, the machine's clock reading `now`
 /// -- the rule of [`Dates`], an [`NtsClient`]'s and a
 /// [`super::ResolverClient`]'s alike -- and asked of the revocation source
-/// `checked` says, where it says one: the connection and how its chain was
-/// taken, or the revocation's refusal or the error `refused` makes of
-/// OpenSSL's word on why there is none.
+/// `checked` says, where it says one: the connection, how its chain was
+/// taken and when it ends ([`Ends`]), or the revocation's refusal, or the
+/// error `refused` makes of OpenSSL's word on why there is none and of the
+/// certificate refused for its dates, where one was ([`Untimely`]).
 ///
 /// # Errors
 ///
@@ -492,45 +616,51 @@ pub(super) fn dated<S: Read + Write>(
     (host, stream): (&str, S),
     (dates, now): (Dates, i64),
     checked: Option<&Checked>,
-    refused: impl FnOnce(Unfinished<S>) -> Error,
-) -> Result<(Stream<S>, Validity), Error> {
+    refused: impl FnOnce(Unfinished<S>, Option<Untimely>) -> Error,
+) -> Result<(Stream<S>, Validity, Ends), Error> {
     let mut configured = connector.configure().map_err(unmade)?;
-    configured.param_mut().set_time(dates.moment(now));
+    let moment = dates.moment(now);
+    configured.param_mut().set_time(moment);
     let judged = Arc::new(Judged::new());
     let slot = Slot::default();
-    // Every verdict OpenSSL reaches is handed here, one a certificate of
-    // the chain at least: judged by the dates' rule while the clock is not
-    // set, and the chain OpenSSL found valid asked of the revocation
-    // source, where it checks, whether the clock is set or not (decision
-    // 0415 item 5).
     let source = checked.and_then(Checked::source).cloned();
-    if dates.unsynchronised || source.is_some() {
-        let (told, found) = (Arc::clone(&judged), Arc::clone(&slot));
-        configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
-            let verified = if dates.unsynchronised {
-                dates.stands(verified, context, &told)
-            } else {
-                verified
-            };
-            match &source {
-                Some(source) => revocation::verified(&**source, verified, context, &found),
-                None => verified,
-            }
-        });
-    }
+    // Every verdict OpenSSL reaches is handed here, one a certificate of
+    // the chain at least: its end kept by its depth, judged by the dates'
+    // rule while the clock is not set -- by OpenSSL's verdict alone once
+    // it is -- and a refusal of its dates kept with them; and the chain
+    // found valid asked of the revocation source, where it checks, whether
+    // the clock is set or not (decision 0415 item 5).
+    let (told, found) = (Arc::clone(&judged), Arc::clone(&slot));
+    configured.set_verify_callback(SslVerifyMode::PEER, move |verified, context| {
+        told.ended(context);
+        let stands = if dates.unsynchronised {
+            dates.stands(verified, context, &told)
+        } else {
+            verified
+        };
+        if !stands {
+            told.refused(context, moment);
+        }
+        match &source {
+            Some(source) => revocation::verified(&**source, stands, context, &found),
+            None => stands,
+        }
+    });
     let stream = configured
         .connect(host, stream)
         .map(|ssl| match checked {
             Some(checked) => Stream::judged(ssl, &slot, checked),
             None => Stream::unjudged(ssl),
         })
-        .map_err(|error| revocation::refusal(host, &slot).unwrap_or_else(|| refused(error)))?;
+        .map_err(|error| {
+            revocation::refusal(host, &slot).unwrap_or_else(|| refused(error, judged.untimely()))
+        })?;
     let validity = if dates.unsynchronised {
         judged.validity()
     } else {
         Validity::Current
     };
-    Ok((stream, validity))
+    Ok((stream, validity, judged.chain_ends()))
 }
 
 /// A server of NTS's key exchange, showing one certificate and its chain.
@@ -757,12 +887,15 @@ pub(crate) mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Dates, FOREIGN, Greeted, NTS_PROTOCOL, NtsClient, NtsServer, OFFERED, Validity, Window,
-        greeted_index, now,
+        Dates, Ends, FOREIGN, Greeted, NTS_PROTOCOL, NtsClient, NtsServer, OFFERED, Untimely,
+        Validity, Window, greeted_index, now,
     };
     use crate::policy::{Allowance, DeclaredException, Named, Peer};
+    use crate::tls::server::tests::accepted;
     use crate::tls::tests::connected;
-    use crate::tls::{Error, Exceptions, Offered, Uninterrupted, server, trust};
+    use crate::tls::{
+        Error, Exceptions, Offered, ResolverClient, ResolverServer, Uninterrupted, server, trust,
+    };
 
     /// A day, in seconds.
     pub(in crate::tls) const DAY: i64 = 86_400;
@@ -2167,5 +2300,161 @@ pub(crate) mod tests {
                 atomos_error::said(&error)
             );
         }
+    }
+
+    // A look at a router's front for DNS over TLS (decision 0392,
+    // REQ-TIME-287, REQ-TIME-288): the chain a router's keyring gives its
+    // front -- its own certificate and the issuing intermediate above it --
+    // read for its ends where it is taken, and a refusal of its dates told
+    // apart from every other refusal.
+
+    /// A router's front for `named` on a port of the loopback's, taking one
+    /// connection: presenting its own certificate, valid `own`, and the
+    /// issuing intermediate above it, valid `issuing`, which `root` issued
+    /// -- each from and until, in seconds since 1970. Its port.
+    fn router_front(
+        root: &(X509, PKey<Private>),
+        named: &str,
+        own: (i64, i64),
+        issuing: (i64, i64),
+    ) -> u16 {
+        let intermediate = issued(&["ca-issuing-gw.test"], issuing, (&root.0, &root.1), true);
+        let (leaf, key) = issued(&[named], own, (&intermediate.0, &intermediate.1), false);
+        let mut chain = leaf.to_pem().expect("its PEM");
+        chain.extend(intermediate.0.to_pem().expect("its PEM"));
+        let front = ResolverServer::presenting(
+            &chain,
+            key.private_key_to_pem_pkcs8()
+                .expect("its PEM")
+                .expose_secret(),
+        )
+        .expect("a front");
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            if let Ok(mut stream) = front.accept(accepted(&listener)) {
+                // Held open until the client is done with it.
+                let _ = stream.read(&mut [0; 1]);
+            }
+        });
+        port
+    }
+
+    /// What a client trusting `root` alone found looking at `port` for
+    /// `gw.test`, its clock set and reading `today`.
+    fn looked_at(root: &X509, port: u16, today: i64) -> Result<Ends, Error> {
+        let set = Dates {
+            floor: today - 30 * DAY,
+            unsynchronised: false,
+        };
+        ResolverClient::trusting_only(&root.to_pem().expect("its PEM"))
+            .expect("a client")
+            .look_at("gw.test", connected(port), set, today)
+    }
+
+    /// Verifies: REQ-TIME-287. Technique: partition. Oracle: specification.
+    ///
+    /// A look at a front whose chain is taken reads its own certificate's
+    /// end and its issuing intermediate's, each its own, and the earlier of
+    /// the two. The breaker: the root's end read as the issuer's, or the
+    /// front's own read as both.
+    #[test]
+    fn a_look_reads_the_end_of_the_front_s_certificate_and_of_its_intermediate() {
+        let today = now();
+        let root = certified("Project Test Root", today - 900 * DAY, today + 900 * DAY);
+        let port = router_front(
+            &root,
+            "gw.test",
+            (today - DAY, today + 29 * DAY),
+            (today - 60 * DAY, today + 30 * DAY),
+        );
+        let ends = looked_at(&root.0, port, today)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            ends,
+            Ends {
+                own: today + 29 * DAY,
+                issuer: today + 30 * DAY,
+            }
+        );
+        assert_eq!(ends.earliest(), today + 29 * DAY);
+    }
+
+    /// Verifies: REQ-TIME-288. Technique: boundary, partition. Oracle:
+    /// specification.
+    ///
+    /// A front whose issuing intermediate ended a day ago is refused for it
+    /// -- the intermediate, one up the chain, its dates and the moment it
+    /// was judged at -- and one whose own certificate starts tomorrow is
+    /// refused as not valid yet; each says OpenSSL's verdict as before. The
+    /// breaker: a refusal of the dates said as any refusal, which the time
+    /// service could not tell from a front of another name.
+    #[test]
+    fn a_front_out_of_its_time_is_refused_with_the_dates_of_the_certificate() {
+        let today = now();
+        let root = certified("Project Test Root", today - 900 * DAY, today + 900 * DAY);
+        let ended = router_front(
+            &root,
+            "gw.test",
+            (today - 30 * DAY, today + DAY),
+            (today - 91 * DAY, today - DAY),
+        );
+        match looked_at(&root.0, ended, today) {
+            Err(Error::OutOfTime {
+                why, certificate, ..
+            }) => {
+                assert!(why.contains("certificate has expired"), "{why}");
+                assert_eq!(
+                    certificate,
+                    Untimely {
+                        depth: 1,
+                        ended: true,
+                        begins: today - 91 * DAY,
+                        ends: today - DAY,
+                        judged: today,
+                    }
+                );
+            }
+            Ok(ends) => panic!("refused for its end, not taken ending {ends:?}"),
+            Err(error) => panic!("refused for its end, not: {}", atomos_error::said(&error)),
+        }
+        let early = router_front(
+            &root,
+            "gw.test",
+            (today + DAY, today + 30 * DAY),
+            (today - 60 * DAY, today + 30 * DAY),
+        );
+        match looked_at(&root.0, early, today) {
+            Err(Error::OutOfTime { certificate, .. }) => {
+                assert_eq!((certificate.depth, certificate.ended), (0, false));
+                assert_eq!(certificate.begins, today + DAY);
+            }
+            Ok(ends) => panic!("refused for its start, not taken ending {ends:?}"),
+            Err(error) => panic!("refused for its start, not: {}", atomos_error::said(&error)),
+        }
+    }
+
+    /// Verifies: REQ-TIME-288. Technique: partition. Oracle: specification.
+    ///
+    /// A front in its time that names another machine is refused as
+    /// before, and never as out of its time: no end is claimed of a
+    /// refusal that is not one of the dates. The breaker: every refusal
+    /// taken as out of its time.
+    #[test]
+    fn a_front_of_another_name_is_refused_and_not_out_of_its_time() {
+        let today = now();
+        let root = certified("Project Test Root", today - 900 * DAY, today + 900 * DAY);
+        let other = router_front(
+            &root,
+            "other.test",
+            (today - DAY, today + 29 * DAY),
+            (today - 60 * DAY, today + 30 * DAY),
+        );
+        let error = looked_at(&root.0, other, today).expect_err("another name");
+        assert!(
+            matches!(error, Error::Unmet { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
     }
 }
