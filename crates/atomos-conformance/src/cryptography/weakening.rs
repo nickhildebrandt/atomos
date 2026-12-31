@@ -785,6 +785,7 @@ mod tests {
                     "atomos-testkit",
                     "atomos-time",
                     "atomos-wayland",
+                    "atomos-xml",
                 ]
                 .contains(&name.as_str())
             })
@@ -827,6 +828,7 @@ mod tests {
                 ("atomos-time", "real-world", super::Builder::Testing),
                 ("atomos-wayland", "harness", super::Builder::Fuzzing),
                 ("atomos-wayland", "reference", super::Builder::Testing),
+                ("atomos-xml", "network", super::Builder::Testing),
             ]
         );
         let judged = super::held(&tree);
