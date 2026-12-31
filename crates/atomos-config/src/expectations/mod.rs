@@ -117,6 +117,7 @@ pub use kernel_settings::{
 };
 pub use links::BEYOND as LINK_BEYOND;
 pub use memory::{HUGE_PAGES_ASKED, HUGE_PAGES_IN_FORCE, HUGE_PAGES_SETTING, MEMORY_COMMAND_LINE};
+pub use mounts::{Held, MACHINE_MOUNTS};
 pub use networks::{
     ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
     DISPATCHER_NOT_UNPACKED, HELD, KEA_SOCKETS, KEA_SUBNETS, LEASE_NAMES, NAMES_RELOADED,
@@ -230,6 +231,23 @@ pub enum Check {
         value: String,
         /// Whether every setting matched holds the value, else another.
         held: bool,
+    },
+    /// Every mount of the kernel's mount table has the options of the first
+    /// of `rows` that holds for it, by its place and its type -- the
+    /// machine's table of mounts ([`MACHINE_MOUNTS`]), read by the
+    /// daemon mount by mount (`atomos_mounts`): a mount no row holds for,
+    /// or one without an option its row says, fails it, named.
+    MountsHeld {
+        /// The rows, in the order they are tried.
+        rows: &'static [Held],
+    },
+    /// At `place`, a set-user-ID and set-group-ID program of another
+    /// account's runs as the daemon that starts it, and a device node made
+    /// there does not open: the mount `place` is on honours neither, as the
+    /// kernel answers -- never as its options say.
+    NothingRaised {
+        /// A directory a person or a service writes.
+        place: String,
     },
     /// The file exists and contains this substring.
     FileContains {
@@ -2973,25 +2991,4 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::Check;
-
-    #[test]
-    fn a_unit_is_active_by_the_one_check_of_a_running_unit_and_its_negation() {
-        // Partition: a unit asked active, and asked not active -- each the
-        // one check testd answers by the unit's whole state
-        // (`docs/boot/testd.md`, `unit-active` and `unit-inactive`).
-        assert_eq!(
-            Check::unit_active("wiki.service"),
-            Check::UnitActive {
-                unit: "wiki.service".to_owned()
-            }
-        );
-        assert_eq!(
-            Check::unit_not_active("wiki.service"),
-            Check::UnitInactive {
-                unit: "wiki.service".to_owned()
-            }
-        );
-    }
-}
+mod tests;

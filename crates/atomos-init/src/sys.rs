@@ -167,6 +167,21 @@ pub(crate) fn remount_readonly(target: &Path) -> Result<(), io::Error> {
     )?)
 }
 
+/// Make `target` a mount of its own, a bind of itself, where no set-ID
+/// file and no device node is honoured; written to and run from as it was.
+///
+/// # Errors
+///
+/// Whatever the kernel said: of the bind, or of the remount that gives it
+/// its flags.
+pub(crate) fn bind_confined(target: &Path) -> Result<(), io::Error> {
+    atomos_syscall::mount::mount_bind(target, target)?;
+    Ok(atomos_syscall::mount::mount_remount_bind(
+        target,
+        MountFlags::NOSUID | MountFlags::NODEV,
+    )?)
+}
+
 /// Load a kernel module.
 ///
 /// The compressed flag is set from the file's name, because that is the only

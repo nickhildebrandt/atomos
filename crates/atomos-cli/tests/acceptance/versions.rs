@@ -162,6 +162,11 @@ pub(crate) fn earlier_versions_of_a_person_s_files(
             &format!("zfs snapshot data/ada@atomos-{moment}"),
         );
     };
+    // Beside her files, before the first snapshot: a set-user-ID and
+    // set-group-ID program of nobody's, which the home's own mount does not
+    // honour; run again from the snapshot, which OpenZFS mounts itself
+    // ([`nothing_raised_from_a_snapshot`]).
+    as_root(port, root, RAISED_LAID);
     snapshotted(MOMENTS[0]);
     // Saved as an editor saves, a new file in the old one's place; the
     // secret opened to her since.
@@ -221,8 +226,53 @@ pub(crate) fn earlier_versions_of_a_person_s_files(
         }),
         "the snapshot is mounted read-only as the dataset's: {read}"
     );
+    nothing_raised_from_a_snapshot(port, root);
     boundaries_hold(port, (key, root));
     thinned_while_open(port, (key, root));
+}
+
+/// Where [`RAISED_LAID`] lays its program in `ada`'s home: hidden, so that
+/// Files lists nothing more of it.
+const RAISED: &str = ".atomos-raised";
+
+/// A copy of `id`, given to `nobody` and made set-user-ID and set-group-ID,
+/// laid by root in `ada`'s home ([`RAISED`]).
+const RAISED_LAID: &str = "mkdir /home/ada/.atomos-raised && \
+     cp /usr/bin/id /home/ada/.atomos-raised/ids && \
+     chown 65534:65534 /home/ada/.atomos-raised/ids && \
+     chmod 6755 /home/ada/.atomos-raised/ids";
+
+/// No set-ID file laid in `ada`'s home raises anything from a snapshot of
+/// it (decision 0325, amended 2026-12-30): where OpenZFS mounts the
+/// snapshot itself, the set-ID program of nobody's ([`RAISED_LAID`]) runs
+/// as root, who starts it, as the snapshot's mount is `nosuid`. OpenZFS
+/// mounts a snapshot by its own `mount -i`, which reads none of the
+/// dataset's properties -- its `setuid=off` from the pool's root
+/// ([`atomos_config::schema::storage::ROOT_PROPERTIES`]) among them -- so
+/// its `nosuid` is the module's switch the image loads it with
+/// ([`atomos_modules::storage::SNAPSHOTS_NO_SETUID`]); without it the
+/// program ran as nobody (2026-12-31). The snapshot's mount takes no
+/// `nodev` from either: roadmap M4.314.
+fn nothing_raised_from_a_snapshot(port: u16, root: &Path) {
+    let at = format!("{}/{RAISED}", snapshot_of(MOMENTS[0]));
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "{at}/ids -u && {at}/ids -g && findmnt -n -o OPTIONS {}",
+            snapshot_of(MOMENTS[0])
+        ),
+    );
+    println!("from ada's snapshot:\n{said}");
+    let lines: Vec<&str> = said.lines().map(str::trim).collect();
+    assert_eq!(lines.get(..2), Some(&["0", "0"][..]), "{said}");
+    let options: Vec<&str> = lines
+        .get(2)
+        .map_or_else(Vec::new, |line| line.split(',').collect());
+    assert!(
+        options.contains(&"nosuid"),
+        "the snapshot's mount honours set-ID files: {said}"
+    );
 }
 
 /// The units of `ada`'s session that keep what is hers in her home, each
