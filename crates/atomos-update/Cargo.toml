@@ -140,6 +140,9 @@ atomos-update-interface = { workspace = true }
 atomos-vault = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
+# The minimum version a machine's TPM holds, by its one definition (decision
+# 0078): its directory, files and day count.
+atomos-version-floor = { workspace = true }
 # A version's deadline, and the moment the restart waits for (M9.63).
 jiff = { workspace = true }
 thiserror = { workspace = true }
