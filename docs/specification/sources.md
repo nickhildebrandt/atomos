@@ -2615,6 +2615,7 @@ entered by the block that adds it.
 | M3.383 | - | in force | REQ-LOGIN-178, REQ-LOGIN-179 |
 | M22.770 | - | in force | R23.19 |
 | M24.99 | - | in force | REQ-BUILD-773 |
+| M22.491 | - | in force | REQ-COMPOSITOR-25, REQ-COMPOSITOR-26 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
 
 ## Paragraphs of CONTRIBUTING
