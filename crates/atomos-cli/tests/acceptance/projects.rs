@@ -87,6 +87,11 @@ pub(crate) const UPLINKS_CLAIMS: &[&str] = &[
 /// the resolvers its `dns` block names through its own (roadmap M3.188).
 pub(crate) const RESOLVING: &str = "data/machines/resolving";
 
+/// A router whose resolver asks the world in the clear (`dns.tls_name:
+/// none`), the questions it sends there asked for their source ports and
+/// IDs (roadmap M3.384).
+pub(crate) const CLEAR: &str = "data/machines/clear";
+
 /// A cluster of one behind somebody else's router, its member asking the
 /// resolvers its `dns` block names through its own, which its pods ask
 /// too (roadmap M5.245).

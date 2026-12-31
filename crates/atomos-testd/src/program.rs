@@ -1273,12 +1273,32 @@ fn asking_the_time(address: Ipv4Addr) -> ExitCode {
 
 /// `serve-dns [--certificate=FILE --key=FILE] ADDRESS ZONE`: the world's
 /// zone, as the file `zone` holds it, answered at `address` -- over TLS too
-/// where the world's certificate and its key are named.
+/// where the world's certificate and its key are named -- and the
+/// questions beneath a zone cut noted beside the zone's file
+/// ([`dns::noted_beside`]).
 fn answering(address: Ipv4Addr, zone: &Path, certified: Option<(&Path, &Path)>) -> ExitCode {
     let served = std::fs::read_to_string(zone)
         .map_err(|error| format!("{}: {}", zone.display(), atomos_error::said(&error)))
-        .and_then(|zone| dns::serve(address, &zone, certified));
+        .and_then(|written| {
+            dns::serve(
+                address,
+                (&written, &dns::noted_beside(zone, address)),
+                certified,
+                unnoted,
+            )
+        });
     exited("serve-dns", served)
+}
+
+/// What `serve-dns` could not note of a question beneath a cut, said on
+/// its standard error, which the prober's console shows: it answers on.
+#[expect(
+    clippy::disallowed_macros,
+    clippy::print_stderr,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn unnoted(why: &str) {
+    eprintln!("{why}");
 }
 
 #[cfg(test)]
@@ -2063,10 +2083,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// Verifies: REQ-ARG-17. Technique: partition -- the world's resolver
-    /// with a zone that is not there, and with a certificate and key that
-    /// are not there. Oracle: specification (`serve-dns` fails where what
-    /// it is to answer from cannot be read).
+    /// Verifies: REQ-ARG-17, REQ-TEST-898. Technique: partition -- the
+    /// world's resolver with a zone that is not there, with a certificate
+    /// and key that are not there, and with a directory where the questions
+    /// beneath a cut are to be noted beside its zone. Oracle: specification
+    /// (`serve-dns` fails where what it is to answer from cannot be read, or
+    /// where it cannot note its questions).
     #[test]
     fn the_world_s_resolver_fails_where_its_zone_or_certificate_cannot_be_read() {
         let temporary = tempfile::Builder::new()
@@ -2076,6 +2098,10 @@ pub(crate) mod tests {
         let zone = temporary.path().join("zone");
         std::fs::write(&zone, ". 6 3600 00\n").expect("written");
         let zone = zone.to_string_lossy().into_owned();
+        let unnoted = temporary.path().join("unnoted");
+        std::fs::create_dir_all(unnoted.join("questions-127.0.0.1")).expect("a directory");
+        std::fs::write(unnoted.join("zone"), ". 6 3600 00\n").expect("written");
+        let unnoted = unnoted.join("zone").display().to_string();
         for words in [
             &["serve-dns", "192.0.2.1", "/nonexistent/zone"][..],
             &[
@@ -2085,6 +2111,7 @@ pub(crate) mod tests {
                 "192.0.2.1",
                 &zone,
             ],
+            &["serve-dns", "127.0.0.1", &unnoted],
         ] {
             assert_eq!(
                 ran(words),
