@@ -512,11 +512,70 @@ pub fn ending_root(ends: i64, now: i64) -> Option<Warning> {
     Some(Warning::new(&crate::warnings::CA_ROOT_ENDING, said))
 }
 
+/// What is said of the project's machines whose issuing intermediates end
+/// soon (decision 0392, REQ-VAULT-366): of `intermediates` -- each machine
+/// with the moment its intermediate ends, in seconds since 1970, as its
+/// certificate beside the project's keys holds it
+/// ([`crate::schema::vault::issuing_file`]) -- every one that ends within
+/// [`atomos_pki::authority::LAGGING_WITHIN`] days of `now`, a finding
+/// each, saying the day and how long it holds; and once it ended, the
+/// stronger finding that its NTS and its DNS over TLS stopped. Said by
+/// `atomos validate` and `atomos build` of every machine of the project,
+/// so that it reaches the administrators, not the router's journal alone:
+/// the clients behind a router lose their names with it.
+///
+/// What it sees, and what not: the file holds the newest intermediate a
+/// build of the machine made -- a build issues another in the last sixty
+/// days of the one before (decision 0392 point 3) -- so it sees a machine
+/// not built for sixty days, and never one built and never delivered,
+/// whose router serves the older intermediate still. The router's own
+/// keyring says its intermediate's end every day from thirty days before
+/// in its journal, shipped where the project configures telemetry, which
+/// sees both.
+#[must_use]
+pub fn ending_intermediates(intermediates: &[(String, i64)], now: i64) -> Vec<Warning> {
+    const DAY: i64 = 24 * 60 * 60;
+    let warned = atomos_pki::authority::LAGGING_WITHIN * DAY;
+    intermediates
+        .iter()
+        .filter(|(_, ends)| ends.saturating_sub(now) <= warned)
+        .map(|(machine, ends)| {
+            let ends = *ends;
+            let day = atomos_vault::administrator::Day::of(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(ends.max(0).unsigned_abs()),
+            );
+            if ends <= now {
+                return Warning::new(
+                    &crate::warnings::ISSUING_INTERMEDIATE_ENDED,
+                    format!(
+                        "machine {machine}'s issuing intermediate ended on {day}: its NTS and DNS \
+                         over TLS stopped then, and the machines that ask it the time and their \
+                         names go without until it is built and updated (decision 0392)"
+                    ),
+                );
+            }
+            let when = match (ends - now) / DAY {
+                0 => "within a day".to_owned(),
+                1 => "in a day".to_owned(),
+                days => format!("in {days} days"),
+            };
+            Warning::new(
+                &crate::warnings::ISSUING_INTERMEDIATE_ENDING,
+                format!(
+                    "machine {machine}'s issuing intermediate ends on {day} -- {when}: its NTS \
+                     and DNS over TLS stop then unless it is built and updated before (decision \
+                     0392)"
+                ),
+            )
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_catalogue::Severity;
 
-    use super::{assess, ending_root, lagging_host_certificates};
+    use super::{assess, ending_intermediates, ending_root, lagging_host_certificates};
     use crate::warnings::Warning;
 
     #[test]
@@ -620,6 +679,60 @@ mod tests {
                  machine is built again"
             )
         );
+    }
+
+    /// Verifies: REQ-VAULT-366. Technique: boundary. Oracle: specification.
+    ///
+    /// A machine's issuing intermediate is said from thirty days before it
+    /// ends -- thirty-one days off nothing, thirty and twenty-nine a
+    /// warning with the day and the days left -- and once it ended as the
+    /// stronger finding that its NTS and DNS over TLS stopped (decision
+    /// 0392). The breaker: a warning from the root's sixty days, which
+    /// would say it of every machine a month after each build, or the end
+    /// said as one more warning of days left.
+    #[test]
+    fn a_machine_s_intermediate_is_said_from_thirty_days_before_and_once_it_ended() {
+        const DAY: i64 = 86_400;
+        // 2026-12-22, noon.
+        let now = 1_797_940_800;
+        let said: Vec<String> = ending_intermediates(
+            &[
+                ("files".to_owned(), now + 31 * DAY),
+                ("gw".to_owned(), now + 30 * DAY),
+                ("edge".to_owned(), now + 29 * DAY),
+                ("desk".to_owned(), now - DAY),
+            ],
+            now,
+        )
+        .iter()
+        .map(|warning| format!("{}: {}", warning.id(), warning.text))
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "issuing-intermediate-ending: machine gw's issuing intermediate ends on \
+                 2027-01-21 -- in 30 days: its NTS and DNS over TLS stop then unless it is built \
+                 and updated before (decision 0392)",
+                "issuing-intermediate-ending: machine edge's issuing intermediate ends on \
+                 2027-01-20 -- in 29 days: its NTS and DNS over TLS stop then unless it is built \
+                 and updated before (decision 0392)",
+                "issuing-intermediate-ended: machine desk's issuing intermediate ended on \
+                 2026-12-21: its NTS and DNS over TLS stopped then, and the machines that ask it \
+                 the time and their names go without until it is built and updated (decision \
+                 0392)",
+            ],
+            "one finding for each machine within thirty days, by its day; none further off"
+        );
+        // The bound itself, a second either side, and the end's moment.
+        let ids = |ends: i64| {
+            ending_intermediates(&[("gw".to_owned(), ends)], now)
+                .iter()
+                .map(|warning| warning.id().to_owned())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(ids(now + 30 * DAY + 1), Vec::<String>::new());
+        assert_eq!(ids(now + 1), ["issuing-intermediate-ending"]);
+        assert_eq!(ids(now), ["issuing-intermediate-ended"]);
     }
 
     /// A machine on a network the internet reaches into, `uplink`, with

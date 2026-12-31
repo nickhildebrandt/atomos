@@ -17,8 +17,10 @@
 //!
 //! Its unit waits for the keyring, which issues its certificate at every
 //! start; Unbound waits for nothing, and answers on port 53 whatever the
-//! vault does. What it says goes to the journal, each line with its
-//! priority.
+//! vault does. Started with no certificate, or none valid by the clock, it
+//! runs on and serves no connection until it holds one that is
+//! ([`atomos_resolver_tls::serve`]). What it says goes to the journal, each
+//! line with its priority.
 
 #![forbid(unsafe_code)]
 
@@ -57,7 +59,7 @@ fn main() -> ExitCode {
     let handed = serve::handed();
     let served = handed.and_then(|listeners| {
         let owner = serve::owned_by(&account)?;
-        let server = serve::credentialed(atomos_secret::credential::directory().as_deref())?;
+        let front = Arc::new(Front::new((unbound, owner), connections, &networks));
         say(
             Priority::Info,
             &DNS_OVER_TLS_SERVING,
@@ -73,10 +75,14 @@ fn main() -> ExitCode {
                     .join(", ")
             ),
         );
-        serve::serve(
-            listeners,
-            &Arc::new(Front::new(server, (unbound, owner), connections, &networks)),
-        )
+        // Its certificate judged as it is given, and at each connection: an
+        // absent one, or one not valid now, closes every connection before
+        // its handshake and ends nothing (decision 0392).
+        match serve::credentialed(atomos_secret::credential::directory().as_deref()) {
+            Ok(server) => front.given(server),
+            Err(why) => front.ungiven(&why),
+        }
+        serve::serve(listeners, &front)
     });
     match served {
         Ok(()) => ExitCode::SUCCESS,
