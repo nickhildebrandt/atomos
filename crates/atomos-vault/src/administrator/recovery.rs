@@ -55,6 +55,11 @@ pub const RECOVERY_ROTATION: &str = "atomos-recovery-rotation";
 /// is right.
 pub const RECOVERY_CONFIRMATION: &str = "atomos-recovery-confirmation";
 
+/// The namespace an administrator's signature over a print of the
+/// emergency sheet is made for: the act of printing the paper the recovery
+/// key's words are written on, and what the paper says of the project.
+pub const RECOVERY_SHEET: &str = "atomos-recovery-sheet";
+
 /// The project's recovery key as an image carries its public half
 /// (`etc/atomos/recovery`): a line, the key as OpenSSH writes it, after
 /// lines beginning with `#` -- lines separated by `\n` alone. The one
@@ -526,6 +531,74 @@ impl Confirmation {
     }
 }
 
+/// A print of the emergency sheet (roadmap M18.28): the paper of the
+/// recovery key, its words written in by hand, and what it says of the
+/// project that may change after -- the project's name and domain, and its
+/// root's fingerprint.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sheet {
+    /// The recovery key's fingerprint, `SHA256:…`: the key it is the paper
+    /// of.
+    pub key: String,
+    /// The day it was printed.
+    pub on: Day,
+    /// The project's name it says.
+    pub name: String,
+    /// The project's domain it says; none where the project named none.
+    pub domain: Option<String>,
+    /// The fingerprint of the project's root it says; none where the
+    /// project had no root yet.
+    pub root: Option<String>,
+}
+
+impl Sheet {
+    /// What the administrator's signature is over: its fields, one a line,
+    /// a field it lacks empty.
+    #[must_use]
+    pub fn statement(&self) -> Vec<u8> {
+        format!(
+            "atomos recovery sheet\nkey: {}\non: {}\nname: {}\ndomain: {}\nroot: {}\n",
+            self.key,
+            self.on,
+            self.name,
+            self.domain.as_deref().unwrap_or_default(),
+            self.root.as_deref().unwrap_or_default()
+        )
+        .into_bytes()
+    }
+
+    /// This print signed by the holder of `key`, an administrator, for
+    /// [`RECOVERY_SHEET`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where the key cannot sign.
+    pub fn signed_by(&self, key: &PrivateKey) -> Result<Signature, Error> {
+        Signature::made(key, RECOVERY_SHEET, &self.statement())
+    }
+
+    /// Whether `signature` is `administrator`'s over this print, made on a
+    /// day their key signed on: the print's, or their key's first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Signer`] where another key made it, [`Error::Signature`]
+    /// where it is over something else, [`Error::Expired`] where the
+    /// administrator's key did not sign then.
+    pub fn is_signed(
+        &self,
+        signature: &Signature,
+        administrator: &Administrator,
+    ) -> Result<(), Error> {
+        administrators(
+            signature,
+            administrator,
+            (RECOVERY_SHEET, &self.statement()),
+            self.on,
+        )
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::time::Duration;
@@ -536,7 +609,7 @@ pub(crate) mod tests {
         Surface, Unrooted,
     };
 
-    use super::{Confirmation, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
+    use super::{Confirmation, Recovery, RecoveryKey, RecoveryUse, Rotation, Sheet, covered};
     use crate::administrator::rights::Grants;
     use crate::administrator::{Administrator, Appointment, Error, PrivateKey, Signature};
 
@@ -997,6 +1070,58 @@ pub(crate) mod tests {
         assert!(matches!(
             confirmed.is_signed(&confirmed.signed_by(&bert_key).expect("signed"), &carl),
             Err(Error::Signer { .. })
+        ));
+    }
+
+    #[test]
+    fn a_print_of_the_sheet_is_an_administrator_s_over_what_the_paper_says() {
+        let sheet = Sheet {
+            key: "SHA256:abc".to_owned(),
+            on: "2027-03-01".parse().expect("a day"),
+            name: "office".to_owned(),
+            domain: Some("office.example".to_owned()),
+            root: None,
+        };
+        assert_eq!(
+            String::from_utf8(sheet.statement()).expect("text"),
+            "atomos recovery sheet\nkey: SHA256:abc\non: 2027-03-01\nname: office\ndomain: \
+             office.example\nroot: \n"
+        );
+        let ada_key = PrivateKey::generate().expect("a key");
+        let ada = entry("ada", &ada_key, "2026-12-12", "2027-12-12");
+        let signature = sheet.signed_by(&ada_key).expect("signed");
+        sheet.is_signed(&signature, &ada).expect("hers");
+        // Each field it says is signed: a root, a domain or a name said
+        // after is no part of what she signed.
+        for changed in [
+            Sheet {
+                root: Some("SHA256:def".to_owned()),
+                ..sheet.clone()
+            },
+            Sheet {
+                domain: None,
+                ..sheet.clone()
+            },
+            Sheet {
+                name: "home".to_owned(),
+                ..sheet.clone()
+            },
+        ] {
+            assert!(matches!(
+                changed.is_signed(&signature, &ada),
+                Err(Error::Signature { .. })
+            ));
+        }
+        let bert_key = PrivateKey::generate().expect("a key");
+        assert!(matches!(
+            sheet.is_signed(&sheet.signed_by(&bert_key).expect("signed"), &ada),
+            Err(Error::Signer { .. })
+        ));
+        // Her key expired before the print: it signed none of it.
+        let expired = entry("ada", &ada_key, "2026-01-01", "2027-01-01");
+        assert!(matches!(
+            sheet.is_signed(&signature, &expired),
+            Err(Error::Expired { .. })
         ));
     }
 }

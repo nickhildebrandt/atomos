@@ -225,8 +225,16 @@ still. The person writes the words by hand, never through a printer, whose
 spool keeps what it prints; `--blank-sheet-output <file>`, of every
 command that shows the words -- `atomos init`, `atomos key create
 recovery`, `atomos key rotate recovery` and `atomos admin remove
---rotate-recovery` -- writes a blank sheet of the layout first, with no
-word, for any printer.
+--rotate-recovery` -- writes the emergency sheet first, a file of PDF
+for any printer: the project's name, domain and root, the layout's 27
+boxes with no word, where the paper is kept, and the cold-start card
+after it (roadmap M18.28). Each print is recorded under
+`recovery.printed`, signed by the administrator who printed it, and a
+sheet that says what the project no longer is is said as
+`emergency-sheet-outdated`. The sheet `atomos init` writes names no root,
+made after it by the first build that needs it; a sheet of the same words
+printed again, and the warning for one that names no root where one is
+read, wait for roadmap M18.66.
 **Typed back before anything is made:** the 27 words are typed back from
 the paper, whole, and only then is the key derived into the project's file
 and its vault; a mistake names its place and never a word, and nothing
