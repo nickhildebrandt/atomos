@@ -464,6 +464,7 @@ const ROWS: &[Row] = &[
             "sshd_gives_sftp_to_the_persons_alone",
             "the_register_s_ssh_lists_are_the_highest_the_image_s_openssh_offers",
             "the_image_s_openssh_reads_the_machine_s_client_block_and_refuses_a_classical_server",
+            "the_image_s_openssh_reads_the_machine_s_client_file_for_every_kind_of_server",
         ]),
         scenario: Tests(&[
             "a_machine_keeps_the_host_key_its_first_boot_made",
