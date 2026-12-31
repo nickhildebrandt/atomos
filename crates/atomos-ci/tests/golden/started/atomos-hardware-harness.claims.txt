@@ -6,6 +6,8 @@ renderer
 cursor-plane
 pointer-latency
 touchpad-latency
+pointer-latency-under-load
+touchpad-latency-under-load
 gestures
 clicks
 overview

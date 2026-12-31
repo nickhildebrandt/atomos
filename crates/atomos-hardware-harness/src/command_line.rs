@@ -225,6 +225,18 @@ pub static TOUCHPAD_LATENCY: Command = claimed(
     &SAMPLED,
     "Judge that a touchpad's motion reaches the screen within its budget",
 );
+/// `pointer-latency-under-load`.
+pub static POINTER_LATENCY_UNDER_LOAD: Command = claimed(
+    Claim::PointerLatencyUnderLoad,
+    &SAMPLED,
+    "Judge that a pointer's motion reaches the screen within its budget under load",
+);
+/// `touchpad-latency-under-load`.
+pub static TOUCHPAD_LATENCY_UNDER_LOAD: Command = claimed(
+    Claim::TouchpadLatencyUnderLoad,
+    &SAMPLED,
+    "Judge that a touchpad's motion reaches the screen within its budget under load",
+);
 /// `gestures`.
 pub static GESTURES_PLAYED: Command = claimed(
     Claim::Gestures,
@@ -437,7 +449,7 @@ pub static DOCKING_STATION: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 43] = [
+pub static CLAIMS: [&Command; 45] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -446,6 +458,8 @@ pub static CLAIMS: [&Command; 43] = [
     &CURSOR_PLANE,
     &POINTER_LATENCY,
     &TOUCHPAD_LATENCY,
+    &POINTER_LATENCY_UNDER_LOAD,
+    &TOUCHPAD_LATENCY_UNDER_LOAD,
     &GESTURES_PLAYED,
     &CLICKS,
     &POINTER_MOTIONS,
@@ -649,7 +663,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 49] = [
+static COMMANDS: [&Command; 51] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -658,6 +672,8 @@ static COMMANDS: [&Command; 49] = [
     &CURSOR_PLANE,
     &POINTER_LATENCY,
     &TOUCHPAD_LATENCY,
+    &POINTER_LATENCY_UNDER_LOAD,
+    &TOUCHPAD_LATENCY_UNDER_LOAD,
     &GESTURES_PLAYED,
     &CLICKS,
     &POINTER_MOTIONS,

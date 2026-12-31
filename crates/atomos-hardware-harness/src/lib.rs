@@ -26,10 +26,11 @@
 //! [`claims`], one module a claim: sleep and resume, power at idle, heat
 //! under load, the compositor drawing on the GPU, its renderer and Mesa's
 //! shader cache as its journal says them, a pointer's and a touchpad's
-//! input to latch (the fluidity harness's measure, decision
-//! 0225), the shell's animations, the apps' motions and Files' grid resized
-//! a pixel a refresh at the display rate, the lid, the camera, the sound
-//! card and Wi-Fi by SAE; the desktop at rest and its attack surface,
+//! input to latch (the fluidity harness's measure, decision 0225) at rest
+//! and under the harness's own load on every processor ([`load`], which the
+//! heat's claim spins too), the shell's animations, the apps' motions and
+//! Files' grid resized a pixel a refresh at the display rate, the lid, the
+//! camera, the sound card and Wi-Fi by SAE; the desktop at rest and its attack surface,
 //! measured the same way on atomos and on GNOME for their comparison
 //! ([`accounting`]); and each app's memory alone on the GPU against its
 //! budget, and each app's start phase by phase -- the apps started alone,
@@ -48,11 +49,10 @@
 //! trace ([`closing`]). The apps whose motions are judged are started anew
 //! by the same manager ([`apps`]). A claim that acts in a person's session
 //! waits for a quiet seat first, and one that starts the apps anew runs on
-//! a marked test machine alone ([`guard`]); every key and button it
-//! pressed is let go on every way out, a stopping signal included
-//! ([`teardown`]). It changes none of the person's settings: a text
-//! cursor's blink is told from the apps' motions by GTK's rhythm
-//! ([`blink`]).
+//! a marked test machine alone ([`guard`]); every key and button it pressed
+//! is let go on every way out, a stopping signal included ([`teardown`]).
+//! It changes none of the person's settings: a text cursor's blink is told
+//! from the apps' motions by GTK's rhythm ([`blink`]).
 //!
 //! ## What it records
 //!
@@ -84,6 +84,7 @@ pub mod interrupts;
 pub mod journal;
 pub mod journal_reader;
 pub mod launcher;
+pub mod load;
 pub mod machine;
 pub mod manager;
 pub mod memory;
