@@ -24,7 +24,8 @@ kind = "own"
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # Kea's directory watched by the one watch of the file system, the loop's
-# FileWatch (decision 0149, roadmap M22.622).
+# FileWatch (decision 0149, roadmap M22.622), and systemd's signals taken
+# by the loop's one source of them and waited for beside it.
 atomos-event-loop = { workspace = true }
 # Kea's lease files read by the one reader of them, the ingress program's
 # definition's (decision 0086).
@@ -33,8 +34,7 @@ atomos-journal = { workspace = true }
 # Each network's file of names, read by its one reader, which the build
 # writes it by (decision 0076).
 atomos-lease-names-definition = { workspace = true }
-# systemd's signals read from a signalfd, and the wait for them beside
-# Kea's directory's watch (decision 0125).
+# The monotonic clock's time systemd is told at a reload (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The resolver told the names over its control socket, by atomos's own
