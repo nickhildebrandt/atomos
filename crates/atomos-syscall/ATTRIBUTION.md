@@ -142,7 +142,7 @@ Linux with glibc (decision 0125): no inline assembly, no raw system call of
 its own beside `syscall(2)` where glibc wraps none, no weak symbol and no
 fallback for another C library, an older kernel or another platform. Every
 `unsafe` block of the crate is in `raw`, one call each, under a SAFETY
-comment that names its preconditions (`SC-1` to `SC-21` in `raw/mod.rs`),
+comment that names its preconditions (`SC-1` to `SC-22` in `raw/mod.rs`),
 and no function is `unsafe` to call: a call that would be unsound with some
 argument does not take it. Every buffer the kernel writes is zeroed before
 the call (`raw::zeroed`), where rustix hands the kernel uninitialised
@@ -797,6 +797,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
 - own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code
+- own -> `src/memory.rs` -- written from mmap(2) and shmop(2) and held to `linux-raw-sys`'s `PROT_*`; rustix's `mm` not taken: the words a confined program's filter reads, no call (decision 0139 as amended 2026-12-30)
 - own -> `src/net/alg.rs` -- the kernel's crypto API, `AF_ALG`
 - own -> `src/net/datagrams.rs` -- rustix has no `recvmmsg(2)`, and its `sendmmsg(2)` carries no segment size or ECN in its control data (decision 0125)
 - own -> `src/net/filter.rs` -- rustix has no socket filter (roadmap M21.7); written from socket(7) and the kernel's `filter.h`

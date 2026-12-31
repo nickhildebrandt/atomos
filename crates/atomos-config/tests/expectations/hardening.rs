@@ -424,6 +424,31 @@ fn every_image_claims_no_snakeoil_pair_and_one_placed_breaks_it() {
     assert_eq!(mends, "rm -f /etc/ssl/certs/ssl-cert-snakeoil.pem");
 }
 
+/// The claim inside `check`, a question of `layer` asked by
+/// `atomos-testd confinement`, once the refusals it declares around it are
+/// the ends its question makes of its child on purpose: the seccomp
+/// question's child ended by its filter at `mmap` and at `gettid`, each
+/// declared, so that `hardening:nothing_refused` counts neither; none for
+/// Landlock's, which Debian's 6.12 records no refusal of.
+fn declared_around<'c>(mut check: &'c Check, layer: &str) -> &'c Check {
+    let mut declared = Vec::new();
+    while let Check::Provoking { provoked, claim } = check {
+        declared.push(provoked.fields().map(str::to_owned));
+        check = &**claim;
+    }
+    let ended: &[&str] = if layer == "seccomp" {
+        &["mmap", "gettid"]
+    } else {
+        &[]
+    };
+    let wanted: Vec<[String; 3]> = ended
+        .iter()
+        .map(|&call| ["seccomp", "kill_process", call].map(str::to_owned))
+        .collect();
+    assert_eq!(declared, wanted, "{layer}: the ends its question provokes");
+    check
+}
+
 #[test]
 fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_breaks_each() {
     // Decision 0139: Landlock's ABI and a seccomp filter, asked of the
@@ -443,7 +468,7 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
         // A unit of its own for each run, the shell's process ID after the
         // layer's prefix, which the breaker's drop-in is laid over.
         let unit = format!("atomos-confinement-{layer}-.service");
-        let Check::CommandSucceeds { argv } = &claim.check else {
+        let Check::CommandSucceeds { argv } = declared_around(&claim.check, layer) else {
             panic!("a command's answer: {:?}", claim.check);
         };
         assert_eq!(
@@ -569,7 +594,7 @@ fn every_image_claims_a_unit_lets_the_helpers_its_program_confines_lay_their_lay
             .iter()
             .find(|expectation| expectation.id == id)
             .unwrap_or_else(|| panic!("every image claims {id}"));
-        let Check::CommandSucceeds { argv } = &claim.check else {
+        let Check::CommandSucceeds { argv } = declared_around(&claim.check, layer) else {
             panic!("a command's answer: {:?}", claim.check);
         };
         let unit = format!("atomos-helpers-{layer}");
