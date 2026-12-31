@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod asks;
+pub mod authority;
 mod backup;
 mod base;
 pub mod blocklist;
@@ -94,11 +95,11 @@ pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT,
-    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
-    CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console,
-    ConsoleSession, CredentialImport, DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted,
-    GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
+    A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AUTHORITY_UNIT, AbsentImporter, CEILING,
+    CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND,
+    CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN,
+    Console, ConsoleSession, CredentialImport, DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED,
+    Excepted, GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
     GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS,
     MASKED_UNITS, MESSAGE_DROP_IN, NAMING, NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE,
     PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
@@ -2732,6 +2733,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(health::derive());
     out.extend(power::derive());
     out.extend(bus::derive());
+    out.extend(authority::derive());
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));

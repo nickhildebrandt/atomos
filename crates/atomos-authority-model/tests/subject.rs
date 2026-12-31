@@ -34,19 +34,23 @@ fn shown(entries: &[(&str, &str)]) -> Value {
 
 /// Verifies: REQ-SEC-9. A process is named by a pidfd, or by its pid and
 /// its start time together, and a bus connection by its unique name; a
-/// `uid` the caller gives is passed over, never read. Technique:
+/// `uid` the caller gives beside either is carried as the user the
+/// process must run as. Technique:
 /// equivalence partitioning by kind and by the fields given. Oracle:
 /// polkit's subject forms (`polkit_subject_from_string`) and the
 /// CVE-2018-1116 class.
 #[test]
 fn each_subject_form_names_what_the_kernel_is_asked_about() {
-    let uid = ("uid", Value::Uint32(0));
+    let uid = ("uid", Value::Int32(1000));
     assert_eq!(
         read(&claimed(
             "unix-process",
             vec![("pidfd", Value::UnixFd(2)), uid.clone()]
         )),
-        Ok(Claim::Pidfd(2))
+        Ok(Claim::Pidfd {
+            index: 2,
+            uid: Some(1000)
+        })
     );
     assert_eq!(
         read(&claimed(
@@ -60,7 +64,8 @@ fn each_subject_form_names_what_the_kernel_is_asked_about() {
         )),
         Ok(Claim::Started {
             pid: 42,
-            start: 9000
+            start: 9000,
+            uid: Some(1000)
         })
     );
     // A pidfd is taken before a pid beside it.
@@ -69,7 +74,10 @@ fn each_subject_form_names_what_the_kernel_is_asked_about() {
             "unix-process",
             vec![("pid", Value::Uint32(42)), ("pidfd", Value::UnixFd(0))]
         )),
-        Ok(Claim::Pidfd(0))
+        Ok(Claim::Pidfd {
+            index: 0,
+            uid: None
+        })
     );
     let name = claimed("system-bus-name", vec![("name", Value::from(":1.42"))]);
     assert_eq!(read(&name), Ok(Claim::BusName(":1.42")));
@@ -108,6 +116,25 @@ fn a_subject_not_named_so_the_kernel_can_be_asked_is_refused() {
         ]),
         Err(Error::Field("start-time"))
     );
+    // A user's type other than polkit's `i`, and a value below 0 that is
+    // not its `-1`, are refused; `-1` holds nothing.
+    let started = |uid| {
+        let subject = claimed(
+            "unix-process",
+            vec![
+                ("pid", Value::Uint32(42)),
+                ("start-time", Value::Uint64(9)),
+                ("uid", uid),
+            ],
+        );
+        read(&subject).map(|claim| match claim {
+            Claim::Started { uid, .. } => uid,
+            other => panic!("{other:?} is no process named by its start"),
+        })
+    };
+    assert_eq!(started(Value::Uint32(1000)), Err(Error::Field("uid")));
+    assert_eq!(started(Value::Int32(-2)), Err(Error::Field("uid")));
+    assert_eq!(started(Value::Int32(-1)), Ok(None));
     assert_eq!(
         process(vec![("pid", Value::Uint32(42)), ("pid", Value::Uint32(43))]),
         Err(Error::Twice("pid".to_owned()))
@@ -265,25 +292,29 @@ proptest! {
 
     /// Verifies: REQ-SEC-9. Whatever fields a process subject gives, a
     /// claim read names its process by a pidfd or by a pid and a start
-    /// time both above 0, and never carries a user. Technique: property
-    /// over the fields' presence and values. Oracle: the CVE-2018-1116
-    /// class -- the user is the kernel's alone.
+    /// time both above 0, and carries a user only as the one its process
+    /// must run as -- polkit's `-1` none, a value below it refused.
+    /// Technique: property over the fields' presence and values. Oracle:
+    /// the CVE-2018-1116 class -- the user is the kernel's alone, a user
+    /// given only held against it.
     #[test]
     fn a_process_claim_never_rests_on_a_pid_alone(
         pid in proptest::option::of(0u32..4),
         start in proptest::option::of(0u64..4),
-        uid in proptest::option::of(any::<u32>()),
+        uid in proptest::option::of(any::<i32>()),
     ) {
         let mut fields = Vec::new();
         fields.extend(pid.map(|pid| ("pid", Value::Uint32(pid))));
         fields.extend(start.map(|start| ("start-time", Value::Uint64(start))));
-        fields.extend(uid.map(|uid| ("uid", Value::Uint32(uid))));
+        fields.extend(uid.map(|uid| ("uid", Value::Int32(uid))));
         match read(&claimed("unix-process", fields)) {
-            Ok(Claim::Started { pid: read_pid, start: read_start }) => {
+            Ok(Claim::Started { pid: read_pid, start: read_start, uid: read_uid }) => {
                 prop_assert!(read_pid > 0 && read_start > 0);
                 prop_assert_eq!((Some(read_pid), Some(read_start)), (pid, start));
+                prop_assert_eq!(read_uid, uid.filter(|uid| *uid != -1).map(i32::cast_unsigned));
             }
             Ok(other) => prop_assert!(false, "{:?}", other),
+            Err(Error::Field("uid")) => prop_assert!(uid.is_some_and(|uid| uid < -1)),
             Err(error) => prop_assert_eq!(error, Error::Unnamed),
         }
     }
