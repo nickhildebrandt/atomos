@@ -3,8 +3,9 @@
 //! The messages of atomos-keyring, which opens the machine's vault, gives
 //! the units systemd starts their credentials, keeps what they make, answers
 //! NetworkManager for its networks' secrets, issues the internal CA's
-//! intermediate and watches when it and its roots end; and, before all of
-//! it, opens the early key the vault's own datasets need first.
+//! intermediate and watches when it and its roots end, and answers the atomos
+//! Network Manager's request for a network's secret; and, before all of it,
+//! opens the early key the vault's own datasets need first.
 //!
 //! The keyring keeps its standard error as its journal (decision 0256 §1):
 //! its unit hands it to the console as well, where a vault that does not
@@ -584,6 +585,40 @@ messages! {
                       network and the setting, never the secret. Said whole however \
                       many times it asks.",
         remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The atomos Network Manager was given a network's secret.
+    KEYRING_NETWORK_SECRET_ANSWERED = Message {
+        id: 0xd090_28ab_05a2_2d50_8407_b760_f699_3faf,
+        name: "keyring-network-secret-answered",
+        subject: "The atomos Network Manager was given a network's secret",
+        explanation: "An audit record: the atomos Network Manager asked the keyring for \
+                      the secret of a network of the machine's network plan -- a PPPoE \
+                      session's password, a Wi-Fi network's passphrase, a WireGuard \
+                      link's private key -- and was given it, that network's alone. The \
+                      entry names the network and what its secret is, never the secret. \
+                      Said whole however many times it asks.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A request for a network's secret was refused.
+    KEYRING_NETWORK_SECRET_REFUSED = Message {
+        id: 0xae07_5a82_18e4_6428_ac89_c01c_449c_9e1d,
+        name: "keyring-network-secret-refused",
+        subject: "A request for a network's secret was refused",
+        explanation: "A process asked the keyring for a network's secret and was given \
+                      none: it is not the atomos Network Manager, the network plan names \
+                      no secret for the network, the vault is shut at this start, the \
+                      secret's entry is the device vault's while it is not open, or its \
+                      call could not be read or answered. The entry says which. The \
+                      network stays down until it has its secret.",
+        remedy: "Where the entry names a process that is not the atomos Network Manager, \
+                 find what started it. Where the vault is shut, read \
+                 `keyring-vault-not-opened` for the way back. Where the plan names no \
+                 secret or the vault holds no entry, mend the configuration and build \
+                 the image again.",
         finding: None,
     };
 

@@ -57,6 +57,10 @@ atomos-dbus = { workspace = true }
 # text reads it (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The keyring's socket waited for by the one watch of the file system
+# (decision 0149): a FileWatch of its file, in a loop of its own whose
+# epoll descriptor the reconciler's loop polls (roadmap M21.25).
+atomos-event-loop = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 atomos-hexadecimal = { workspace = true }
 # The prefixes and families every address and route is said in (decision

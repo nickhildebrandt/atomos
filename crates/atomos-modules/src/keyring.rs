@@ -70,10 +70,12 @@
 //! atomos's carries (§12).
 
 use atomos_config::layers::Layer;
+use atomos_config::machine::Subsystem;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
     DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, KEPT_UNIT,
-    KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, RECORD_UNIT, Unlock,
+    KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, NETWORKS_DIRECTORY, OPENED_UNIT,
+    RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -171,6 +173,8 @@ impl Legacy for Keyring {
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
         let keyboard = config.keyboard.value.as_str();
+        let networks =
+            !config.networks.is_empty() && Subsystem::of(config) == Subsystem::AtomosNetworkManager;
         let mut units = systemd::Failed::carried(
             Step::new(
                 ID,
@@ -202,7 +206,7 @@ impl Legacy for Keyring {
                 .declared("keyboard", at(&config.keyboard))
                 .with(KEYBOARD, keyboard);
         }
-        for service in services(way, device_vault, early, failed, keyboard) {
+        for service in services(way, device_vault, early, failed, keyboard, networks) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -211,6 +215,12 @@ impl Legacy for Keyring {
             for place in systemd::watched_by(&serial_watch()) {
                 units = units.writes(place);
             }
+        }
+        // The networks' secrets the keyring answers the atomos Network
+        // Manager, where that owns the machine's links: their socket's
+        // directory, made by the rule beside the bus's.
+        if networks {
+            units = units.with(NETWORK_SECRETS, ANSWERED);
         }
         units = units.writes(Place::path(BUS_DIRECTORY_MADE));
         steps.push(units);
@@ -266,7 +276,8 @@ impl Legacy for Keyring {
             }
             (Unlock::Hypervisor | Unlock::Tpm, _) => "",
         };
-        for service in services(way, device_vault, early, failed, keyboard) {
+        let networks = step.inputs.contains_key(NETWORK_SECRETS);
+        for service in services(way, device_vault, early, failed, keyboard, networks) {
             systemd::install(build.image, ID, &service)?;
         }
         if way == Unlock::Passphrase {
@@ -276,7 +287,7 @@ impl Legacy for Keyring {
             build.image,
             &SystemFile {
                 path: BUS_DIRECTORY_MADE.to_owned(),
-                contents: BUS_DIRECTORY_RULE.to_owned(),
+                contents: rules(networks),
                 because: "the system bus's directory, there before the keyring starts, which it \
                           is shown whatever starts first (decision 0327 as amended 2026-12-28)"
                     .to_owned(),
@@ -309,6 +320,33 @@ const BUS_DIRECTORY_MADE: &str = "/etc/tmpfiles.d/atomos-keyring.conf";
 /// nor systemd's own rules make the directory (`dbus-daemon`'s
 /// `/usr/lib/tmpfiles.d/dbus.conf` makes `/var/lib/dbus` alone, 1.16.2-2).
 const BUS_DIRECTORY_RULE: &str = "d /run/dbus 0755 root root -";
+
+/// The rules of [`BUS_DIRECTORY_MADE`]: the bus's directory's, and where
+/// the keyring answers the atomos Network Manager its networks' secrets
+/// (`networks`), their socket's directory's
+/// ([`atomos_config::schema::vault::NETWORKS_DIRECTORY`]): root's, its
+/// group the Network Manager's account's, `2750` -- that group alone enters
+/// it, and the socket the keyring makes in it is that group's -- and never
+/// cleaned. Made before the keyring starts, as the bus's is, and shown to
+/// it in its own `/run` (decision 0032 as amended 2026-12-31; the
+/// coordinator's ruling of 2026-12-31 on netaround2's review).
+fn rules(networks: bool) -> String {
+    let mut rules = vec![BUS_DIRECTORY_RULE.to_owned()];
+    if networks {
+        rules.push(format!(
+            "d {NETWORKS_DIRECTORY} 2750 root {} -",
+            atomos_config::accounts::NETWORK_MANAGER.name
+        ));
+    }
+    rules.join("\n")
+}
+
+/// The input whether the keyring answers the atomos Network Manager its
+/// networks' secrets is under: [`ANSWERED`] where it does.
+const NETWORK_SECRETS: &str = "networks' secrets";
+
+/// The keyring answers the networks' secrets.
+const ANSWERED: &str = "answered";
 
 /// systemd's unit that runs the rules of `tmpfiles.d(5)` at every start:
 /// after the local filesystems, before `sysinit.target`.
@@ -379,9 +417,10 @@ fn services(
     early: Option<&str>,
     failed: systemd::Failed,
     keyboard: &str,
+    networks: bool,
 ) -> Vec<Service> {
     let mut services = vec![
-        keyring(way, device_vault.is_some(), keyboard),
+        keyring(way, device_vault.is_some(), keyboard, networks),
         opened(failed),
     ];
     if let Some(pool) = device_vault {
@@ -501,14 +540,26 @@ fn holding(program: ProgramManifest, way: Unlock) -> Service {
 /// tmpfiles, whichever way, which make the bus's directory the keyring is
 /// shown before it starts ([`BUS_DIRECTORY_RULE`]; decision 0327 as amended
 /// 2026-12-28).
-fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
-    let mut service = holding(manifest(way, device_vault, keyboard), way)
-        .in_layer(Layer::Trust)
-        .at_boot(
-            Stage::MultiUser,
-            "the vault is opened as the machine starts, and its secrets are asked of it at any \
+fn keyring(way: Unlock, device_vault: bool, keyboard: &str, networks: bool) -> Service {
+    let mut program = manifest(way, device_vault, keyboard);
+    if networks {
+        // The networks' socket's directory, made before it starts
+        // ([`rules`]), where it binds the socket the Network Manager asks at.
+        program
+            .own_run
+            .get_or_insert_with(Vec::new)
+            .push(Shown::written(NETWORKS_DIRECTORY));
+        // The plan that says which network's secret is which; one it
+        // cannot read it says, and starts all the same.
+        program
+            .readable
+            .push(format!("-{}", atomos_network_plan::PLACE));
+    }
+    let mut service = holding(program, way).in_layer(Layer::Trust).at_boot(
+        Stage::MultiUser,
+        "the vault is opened as the machine starts, and its secrets are asked of it at any \
              time",
-        );
+    );
     // After the system bus but where the TPM opens the vault: that is
     // before `sysinit.target`, which the bus comes after, and an order after
     // the bus as well would be a cycle, which systemd breaks by dropping a
@@ -894,9 +945,10 @@ mod tests {
     use std::collections::BTreeSet;
 
     use atomos_config::accounts::MACHINE_PIDS;
+    use atomos_config::machine::Subsystem;
     use atomos_config::schema::Config;
     use atomos_config::schema::vault::{
-        EARLY_UNIT, KEPT_UNIT, KEYRING_UNIT, OPENED_UNIT, RECORD_UNIT, Unlock,
+        EARLY_UNIT, KEPT_UNIT, KEYRING_UNIT, NETWORKS_DIRECTORY, OPENED_UNIT, RECORD_UNIT, Unlock,
     };
     use atomos_modulekit::build::Build;
     use atomos_modulekit::effects::{Place, Places};
@@ -955,8 +1007,8 @@ mod tests {
         let held = |case, way| shown(&holding_a_key(ProgramManifest::new("x", "x"), case, way));
         for way in AT_BOOT {
             for (holder, case) in [
-                (keyring(way, false, LAYOUT), Root::Vault),
-                (keyring(way, true, LAYOUT), Root::Vault),
+                (keyring(way, false, LAYOUT, false), Root::Vault),
+                (keyring(way, true, LAYOUT, false), Root::Vault),
                 (early_key(way, "data", LAYOUT), Root::EarlyKey),
             ] {
                 let own = shown(&holder.program);
@@ -994,7 +1046,14 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
-        for service in services(way, device_vault.then_some("data"), early, failed, LAYOUT) {
+        for service in services(
+            way,
+            device_vault.then_some("data"),
+            early,
+            failed,
+            LAYOUT,
+            false,
+        ) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(
                     "the {} unit is written: {}",
@@ -2108,6 +2167,68 @@ mod tests {
                         "{way:?} on {pool:?}, {directive}:\n{keyring}"
                     );
                 }
+            }
+        }
+    }
+
+    /// Requirement: REQ-VAULT-138 and the coordinator's ruling of 2026-12-31
+    /// on netaround2's review -- the networks' socket in a directory of its
+    /// own, reachable by the atomos Network Manager's account alone, where
+    /// that program owns the machine's links, and nowhere else. Technique:
+    /// equivalence partitioning over the subsystem that owns the links.
+    /// Oracle: tmpfiles.d(5) (`d`, its mode, user and group), inode(7) (a
+    /// directory's set-group-ID bit) and systemd.exec(5) (`BindPaths=`).
+    #[test]
+    fn the_networks_socket_has_a_directory_the_network_manager_s_group_alone_enters() {
+        for subsystem in [Subsystem::AtomosNetworkManager, Subsystem::NetworkManager] {
+            let mut config = configured(Unlock::Passphrase, Pool::Plain);
+            // The networks of a gateway's machine, which the files machine
+            // of the vault does not have: which ones is no matter here.
+            config.networks = atomos_config::recommended::assembled(
+                atomos_config::project::FILE,
+                "domain: home.arpa\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+                 vlan: 10\nname: office\nmachines:\n  - name: gw\n    instances: one\n",
+                &[(
+                    "gw",
+                    "gw.atomos.yaml",
+                    "networks:\n  - network: lan\n    role: provider\nvault:\n  unlock: \
+                     passphrase\n",
+                )],
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .remove(0)
+            .networks;
+            assert!(!config.networks.is_empty(), "a machine with networks");
+            config.subsystem = subsystem;
+            let step = units_step(&config).expect("the keyring's units");
+            let image = ran(&step);
+            let rule = String::from_utf8(
+                image
+                    .read(super::BUS_DIRECTORY_MADE)
+                    .expect("the rules are written")
+                    .to_vec(),
+            )
+            .expect("rules are text");
+            let rules: Vec<&str> = rule.lines().filter(|line| !line.starts_with('#')).collect();
+            let keyring = unit(&image, "atomos-keyring.service");
+            let bound = format!("BindPaths=-{NETWORKS_DIRECTORY}");
+            if subsystem == Subsystem::AtomosNetworkManager {
+                assert_eq!(
+                    rules,
+                    [
+                        "d /run/dbus 0755 root root -",
+                        "d /run/atomos-keyring-networks 2750 root atomos-network -",
+                    ],
+                    "{rule}"
+                );
+                assert!(holds(&keyring, &bound), "{keyring}");
+                assert!(
+                    keyring.contains(&format!("-{}", atomos_network_plan::PLACE)),
+                    "the plan read: {keyring}"
+                );
+            } else {
+                assert_eq!(rules, ["d /run/dbus 0755 root root -"], "{rule}");
+                assert!(!keyring.contains(NETWORKS_DIRECTORY), "{keyring}");
             }
         }
     }

@@ -49,7 +49,7 @@ use atomos_provider_simulator::{Concentrator, Proof, Refusal, Terms};
 use atomos_qemu::machine;
 use atomos_syscall::event::{PollFd, poll};
 use atomos_syscall::mount::{MountFlags, mount};
-use atomos_syscall::net::{self, AddressFamily, SocketType};
+use atomos_syscall::net::{self, AddressFamily, SendFlags, SocketType};
 use atomos_syscall::ppp::NetworkProtocolMode;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::system::{ModuleFlags, finit_module};
@@ -96,17 +96,16 @@ const BUSYBOX: &str = "bin/busybox";
 /// Where the guest keeps the shipped Network Manager.
 const PROGRAM: &str = "usr/bin/atomos-network-manager";
 
-/// The engine's credentials directory in the guest, as systemd hands it.
-const CREDENTIALS: &str = "run/credentials";
-
-/// The credential the line's password is: its vault entry's name.
-const CREDENTIAL: &str = "pppoe_password";
+/// The vault entry the line's password is in, as the plan names it: the
+/// keyring answers the reconciler's request for the line's network by it.
+const ENTRY: &str = "pppoe_password";
 
 /// The account the concentrator lets in.
 const ACCOUNT: &str = "atomos";
 
-/// Its password: the test's own, the credential the guest hands its
-/// engines, and what the concentrator checks.
+/// Its password: the test's own, what the guest's keyring answers the
+/// reconciler's request for the line's secret with, and what the
+/// concentrator checks.
 const PASSWORD: &str = "the line lab's password";
 
 /// The guest's card's hardware address.
@@ -147,6 +146,29 @@ fn a_line_comes_up_through_its_confined_engine_and_its_unit_takes_the_session_s_
     }
     let (verdict, seen) = line_lab(
         "pppoe_line::a_line_comes_up_through_its_confined_engine_and_its_unit_takes_the_session_s_mtu",
+        Proof::Chap,
+        false,
+    );
+    assert!(verdict.starts_with("agreed"), "{verdict}\nseen: {seen:?}");
+    assert_eq!(times(&seen, "PADI"), 1, "{seen:?}");
+    assert!(seen.contains(&"CHAP accepted".to_owned()), "{seen:?}");
+}
+
+/// Verifies: REQ-VAULT-138. Technique: state transition. Oracle:
+/// specification (decision 0032 as amended 2026-12-31: a line is dialled
+/// once its password is answered and not before).
+/// A line whose password the keyring holds -- its vault not open yet --
+/// is not dialled: the reconciler asked once, for the line's network, and
+/// started no engine, and the concentrator sees no PADI; once the keyring
+/// answers, the line comes up with the password answered, by CHAP, after
+/// one PADI.
+#[test]
+fn a_line_is_not_dialled_until_the_keyring_answers_its_password() {
+    if std::env::var_os(GUEST).is_some() {
+        guest(SAID, held_in_the_guest);
+    }
+    let (verdict, seen) = line_lab(
+        "pppoe_line::a_line_is_not_dialled_until_the_keyring_answers_its_password",
         Proof::Chap,
         false,
     );
@@ -287,10 +309,9 @@ fn line_lab(test: &str, proof: Proof, hang_up: bool) -> (String, Vec<String>) {
 
 /// The guest's UKI: the test as its first process and the shipped
 /// Network Manager, each with the libraries it needs; busybox, whose shell
-/// starts each engine; PPP's modules and the card's; and the line's
-/// password as the engine's credential. Its line names `test`, which the
-/// kernel hands the first process as its arguments, and sets [`GUEST`] in
-/// its environment.
+/// starts each engine; and PPP's modules and the card's. Its line names
+/// `test`, which the kernel hands the first process as its arguments, and
+/// sets [`GUEST`] in its environment.
 fn line_guest_image(parts: &Parts, test: &str) -> Vec<u8> {
     let me = std::fs::read(std::env::current_exe().expect("the test's own binary"))
         .expect("the test's own binary is readable");
@@ -314,12 +335,6 @@ fn line_guest_image(parts: &Parts, test: &str) -> Vec<u8> {
         )
         .unwrap();
     }
-    fs.add(
-        &format!("{CREDENTIALS}/{CREDENTIAL}"),
-        0o600,
-        Entry::File(PASSWORD.as_bytes().to_vec()),
-    )
-    .unwrap();
     // A name without `=` the kernel does not know is the first process's
     // argument, one with it a variable of its environment.
     let line = measured_script(
@@ -343,6 +358,12 @@ struct Lab {
     said: Vec<String>,
     /// The engines started, the first traced where the lab traces it.
     engines: Vec<Started>,
+    /// Whether the guest's keyring holds each request for the line's
+    /// password until the guest answers it ([`answered`]), as a keyring
+    /// whose vault is not open yet holds it; answered at once otherwise.
+    held: bool,
+    /// The keyring's ends of each request the reconciler made, in order.
+    keyrings: Vec<UnixStream>,
 }
 
 /// The lab, shared by its host, its line and the guest's steps.
@@ -378,6 +399,26 @@ struct LabHost {
 }
 
 impl Host for LabHost {
+    /// The guest's keyring, the test's own end of a pair: it answers the
+    /// line's password ([`answered`]) at once, or holds the request where
+    /// the lab says so, as the keyring answers the reconciler's request
+    /// (roadmap M21.25).
+    fn keyring(&mut self) -> Result<UnixStream, std::io::Error> {
+        let (ours, theirs) = UnixStream::pair()?;
+        if !self.shared.borrow().held {
+            answered(&theirs)?;
+        }
+        self.shared.borrow_mut().keyrings.push(theirs);
+        Ok(ours)
+    }
+
+    fn keyring_watched(
+        &mut self,
+    ) -> Result<Box<dyn hosting::secret::Watch>, hosting::secret::Unwatched> {
+        // The keyring above is always there: nothing is waited for.
+        self.sockets.keyring_watched()
+    }
+
     fn connect(&mut self) -> Result<UnixStream, std::io::Error> {
         let (ours, theirs) = UnixStream::pair()?;
         let first = self.shared.borrow().engines.is_empty();
@@ -418,6 +459,21 @@ impl Host for LabHost {
     }
 }
 
+/// The line's password answered on `keyring`, the keyring's end of a
+/// request: in a sealed memory file beside a reply that says it is one.
+fn answered(keyring: &UnixStream) -> Result<(), std::io::Error> {
+    let memory = atomos_syscall::fs::memfd_sealed(c"the line's secret", PASSWORD.as_bytes())?;
+    let answer = b"{\"parameters\":{\"secret\":\"password\"}}\0";
+    let sent = net::sendmsg(keyring, answer, &[memory.as_fd()], SendFlags::NOSIGNAL)?;
+    if sent == answer.len() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(
+            "the keyring's answer was not sent whole",
+        ))
+    }
+}
+
 /// The shipped engine started on `connection`, at descriptor 3 by
 /// systemd's protocol, its standard error the guest's console; traced
 /// where `traced`.
@@ -439,7 +495,6 @@ fn engine_started(connection: BorrowedFd<'_>, traced: bool) -> Result<Started, s
         OsStr::new(BECOMES_THE_ENGINE),
         program.as_os_str(),
     ];
-    let credentials = OsString::from(format!("CREDENTIALS_DIRECTORY=/{CREDENTIALS}"));
     // Where a measurement of coverage counts the engine, where it counts
     // it.
     let profile = std::env::var_os("LLVM_PROFILE_FILE").map(|file| {
@@ -447,9 +502,7 @@ fn engine_started(connection: BorrowedFd<'_>, traced: bool) -> Result<Started, s
         variable.push(file);
         variable
     });
-    let environment: Vec<&OsStr> = std::iter::once(credentials.as_os_str())
-        .chain(profile.as_deref())
-        .collect();
+    let environment: Vec<&OsStr> = profile.as_deref().into_iter().collect();
     let busybox = Path::new("/").join(BUSYBOX);
     let program = Program {
         path: &busybox,
@@ -545,8 +598,7 @@ impl Hosted {
             over: name(CARD_NAME)?,
             username: ACCOUNT.to_owned(),
             authentication,
-            password: SecretReference::try_from(CREDENTIAL.to_owned())
-                .map_err(|error| said(&error))?,
+            password: SecretReference::try_from(ENTRY.to_owned()).map_err(|error| said(&error))?,
             renewal: Renewal::Never,
         };
         let host = LabHost {
@@ -554,6 +606,7 @@ impl Hosted {
             traced,
             sockets: hosting::Machine {
                 socket: PathBuf::new(),
+                keyring: PathBuf::new(),
                 notify: None,
             },
         };
@@ -738,6 +791,44 @@ fn line_up(card: u32, authentication: Authentication, traced: bool) -> Result<Ho
     }
     drop(lab);
     Ok(hosted)
+}
+
+/// How long the guest's keyring holds the line's password before it
+/// answers: two of the engines' first waits, within which an engine that
+/// did not wait for its password would long have been started.
+const HELD: Duration = hosting::FIRST_RESTART.saturating_mul(2);
+
+/// What the guest found: no engine started while the keyring held the
+/// line's password -- asked once, for the line's network -- and the line
+/// up once it answered.
+fn held_in_the_guest() -> Result<String, String> {
+    let card = line_ready()?;
+    let mut hosted = Hosted::new(card, Authentication::Chap, false)?;
+    hosted.shared.borrow_mut().held = true;
+    if hosted.steered_until(Instant::now() + HELD, |lab| !lab.engines.is_empty())? {
+        return Err(format!(
+            "an engine started before its password: {}",
+            hosted.told()
+        ));
+    }
+    let asked = hosted.shared.borrow().keyrings.len();
+    if asked != 1 {
+        return Err(format!("the keyring was asked {asked} times while it held"));
+    }
+    let keyring = hosted.shared.borrow_mut().keyrings.remove(0);
+    let mut call = [0; 512];
+    let read = std::io::Read::read(&mut &keyring, &mut call)
+        .map_err(|error| format!("the request: {}", said(&error)))?;
+    let call = String::from_utf8_lossy(&call[..read]).into_owned();
+    if !call.contains("de.ts13.atomos.Keyring.NetworkSecret")
+        || !call.contains(&format!("\"{NETWORK}\""))
+    {
+        return Err(format!("the reconciler asked {call:?}"));
+    }
+    answered(&keyring).map_err(|error| format!("the answer: {}", said(&error)))?;
+    hosted.steered(Timeout::Start.duration(), |lab| carries_ipv4(lab, 1))?;
+    drop(keyring);
+    Ok("agreed: no engine while the password was held, and the line up once answered".to_owned())
 }
 
 /// What the guest found: a line up by CHAP, in order, its unit's MTU the
