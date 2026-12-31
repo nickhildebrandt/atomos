@@ -444,6 +444,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-stopped`](#keyring-stopped) | `atomos-keyring` | The keyring stopped, and gives no secret |
 | [`keyring-vault-not-opened`](#keyring-vault-not-opened) | `atomos-keyring` | The vault did not open, and the machine runs without its secrets |
 | [`keyring-early-key-not-opened`](#keyring-early-key-not-opened) | `atomos-keyring` | The early key did not open, and the pool's first datasets stay shut |
+| [`keyring-unlock-key-not-held`](#keyring-unlock-key-not-held) | `atomos-keyring` | The early unit opened no unlock key for the keyring |
 | [`keyring-gate-open`](#keyring-gate-open) | `atomos-keyring` | The vault is open, and what needs a secret of it starts |
 | [`keyring-gate-shut-by-the-machine`](#keyring-gate-shut-by-the-machine) | `atomos-keyring` | The vault is shut by the machine's Secure Boot state, and nothing failed |
 | [`keyring-gate-shut`](#keyring-gate-shut) | `atomos-keyring` | The vault is not open, and what needs a secret of it does not start |
@@ -451,15 +452,18 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-handed-over`](#keyring-handed-over) | `atomos-keyring` | A secret a unit made is kept, and taken from its file |
 | [`keyring-handed-over-left-behind`](#keyring-handed-over-left-behind) | `atomos-keyring` | A secret a unit made is kept, and its file is still there |
 | [`keyring-not-handed-over`](#keyring-not-handed-over) | `atomos-keyring` | A secret a unit made was not handed to the keyring |
-| [`keyring-vault-opened-by-tpm`](#keyring-vault-opened-by-tpm) | `atomos-keyring` | The TPM opened the vault's passphrase from its seal |
+| [`keyring-vault-opened-by-tpm`](#keyring-vault-opened-by-tpm) | `atomos-keyring` | The TPM opened the vault's unlock key from its seal |
 | [`keyring-device-key`](#keyring-device-key) | `atomos-keyring` | The vault is opened with this device's own key |
 | [`keyring-seal-lacking`](#keyring-seal-lacking) | `atomos-keyring` | An ESP of the boot set lacks the vault's seal |
+| [`keyring-seal-shut`](#keyring-seal-shut) | `atomos-keyring` | The vault's seal is shut |
+| [`keyring-seal-open`](#keyring-seal-open) | `atomos-keyring` | The vault's seal still opens |
+| [`keyring-seal-unasked`](#keyring-seal-unasked) | `atomos-keyring` | Whether the vault's seal is shut was not asked |
 | [`keyring-device-key-wrap-lacking`](#keyring-device-key-wrap-lacking) | `atomos-keyring` | An ESP of the boot set lacks the device key's wraps |
 | [`keyring-device-key-from-wraps`](#keyring-device-key-from-wraps) | `atomos-keyring` | The device's key is opened from its wraps |
 | [`keyring-passphrase-refused`](#keyring-passphrase-refused) | `atomos-keyring` | A passphrase typed does not open the vault |
 | [`keyring-machine-unnamed`](#keyring-machine-unnamed) | `atomos-keyring` | The question for the passphrase names no machine |
 | [`keyring-handed-key-opens-no-vault`](#keyring-handed-key-opens-no-vault) | `atomos-keyring` | The device's key the early unit reached opens no master wrap |
-| [`keyring-early-not-asked-for`](#keyring-early-not-asked-for) | `atomos-keyring` | The early key was not asked for in time, and is given to nobody |
+| [`keyring-early-not-asked-for`](#keyring-early-not-asked-for) | `atomos-keyring` | The early key was not asked for before the keyring took the unlock key, and is given to nobody |
 | [`keyring-early-given`](#keyring-early-given) | `atomos-keyring` | The early key or its passphrase was given to a unit |
 | [`keyring-early-refused`](#keyring-early-refused) | `atomos-keyring` | Nothing of the early key was given to who asked |
 | [`keyring-credential-given`](#keyring-credential-given) | `atomos-keyring` | A unit was given its credential |
@@ -6318,6 +6322,18 @@ The early unit could not open the vault, and so derived no early key, for the ca
 
 Take the way back the entry names for its cause.
 
+## keyring-unlock-key-not-held
+
+**The early unit opened no unlock key for the keyring.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=db679dd5f2554a60aebca8d5bc1c04b2`
+
+### What it says
+
+Where the TPM opens the vault and no dataset is the early key's, the early unit opens the vault before any pool is read only to hand the keyring its unlock key (roadmap M4.60); here it could not, for the cause the entry names. Nothing waits for it but the keyring, which asks the TPM itself and says what it finds: the vault's own entry of this start is the one to read.
+
+### What to do
+
+Take the way back the keyring's entry of this start names.
+
 ## keyring-gate-open
 
 **The vault is open, and what needs a secret of it starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1a6f5d023fc9444d83abadefe7b3144e`
@@ -6404,11 +6420,11 @@ Read the entries of atomos-keyring before this one, which say why the keyring re
 
 ## keyring-vault-opened-by-tpm
 
-**The TPM opened the vault's passphrase from its seal.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
+**The TPM opened the vault's unlock key from its seal.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
 
 ### What it says
 
-The keyring opened the vault's passphrase through the TPM itself, from the seal on the ESP the entry names, as atomos sealed it at the installation: the keyring's unit opens the vault with it, and the early unit the early key. The passphrase crosses no file.
+The early unit opened the vault's unlock key through the TPM, from the seal on the ESP the entry names, as atomos sealed it at the installation, before any pool was read: it derives the early key from it where there is one, and hands it to the keyring's unit, which opens the vault with it and never opens the seal itself. The key crosses no file.
 
 ### What to do
 
@@ -6437,6 +6453,42 @@ The boot set keeps the vault's seal on each of its ESPs, and the one the entry n
 ### What to do
 
 Read why the entry gives. Where the ESP's disk was replaced or its file removed, recover the seal through atomos Setup before the other copy is lost.
+
+## keyring-seal-shut
+
+**The vault's seal is shut.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0b1dcb79107f40499213d7fd42537f25`
+
+### What it says
+
+Asked to open the vault's seal as the keyring opens it, each seal at the places the entry names was refused for its policy: by the TPM, the moment the image's signed PCR policy opens it in being over -- on a machine with a pool, before any pool was read (decision 0065; roadmap M4.60) --, or as made for another Secure Boot state, which no moment of this one opens. Nothing on the running machine, root included, opens it until the next start.
+
+### What to do
+
+Nothing.
+
+## keyring-seal-open
+
+**The vault's seal still opens.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cc0c02e97f42462f8ddf459b4a0e1662`
+
+### What it says
+
+Asked to open the vault's seal as the keyring opens it, after the moment the image's signed PCR policy opens it in should be over, the TPM opened it from the place the entry names: what it held was dropped unread, and any process of root's on the machine could have read it. The phase that ends the moment was not measured into PCR 11 -- the barrier before the pools, `atomos-pcrphase-pools.service`, or systemd's `systemd-pcrphase-sysinit.service` -- or another value of PCR 11 was signed (decision 0065).
+
+### What to do
+
+Read how the two barriers ended (`systemctl status atomos-pcrphase-pools.service systemd-pcrphase-sysinit.service`) and what systemd measured (`/run/log/systemd/tpm2-measure.log`); treat the machine as one whose vault may have been read, and report it.
+
+## keyring-seal-unasked
+
+**Whether the vault's seal is shut was not asked.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b4910c832c224fe0a9dae47b489cc017`
+
+### What it says
+
+`atomos-keyring shut` asks the TPM to open the vault's seal as the keyring opens it, to know that it no longer opens; here it could not ask -- no seal that reads, the image's PCR key or signature unfit, a TPM that does not answer -- or a seal was refused for another cause than its policy, such as one that is not atomos's, which says nothing of whether the vault's opens. The entry says which.
+
+### What to do
+
+Read the cause the entry gives; the vault's own entries at this start say whether it opened.
 
 ## keyring-device-key-wrap-lacking
 
@@ -6500,15 +6552,15 @@ Nothing where the vault opened after it. Where it recurs, the early unit opened 
 
 ## keyring-early-not-asked-for
 
-**The early key was not asked for in time, and is given to nobody.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3ee33d661e844a795b054485c6446a4`
+**The early key was not asked for before the keyring took the unlock key, and is given to nobody.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3ee33d661e844a795b054485c6446a4`
 
 ### What it says
 
-The early unit gives the early key, the key sealed and the passphrase each once, to the units that ask for them, and waits for them a few minutes at most: the entry names what was not asked for in that time. It is wiped and given to nobody now, and what needed it waits until the machine starts again.
+The early unit gives the early key to the unit that loads it, and the vault's unlock key to the keyring, each once, and waits for them by no clock. The keyring starts after the local filesystems, the device vault's mount among them, which waits for the early key, so once the keyring has taken the unlock key nobody asks for the early key after: it is wiped and given to nobody now, and the datasets it opens stay shut until the machine starts again.
 
 ### What to do
 
-Read the entries of the unit that loads the early key, or of the keyring, which say why they did not ask.
+Read the entries of the unit that loads the early key, and of the pool's import, which say why it did not ask.
 
 ## keyring-early-given
 

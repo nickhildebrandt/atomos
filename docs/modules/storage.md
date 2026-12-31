@@ -643,7 +643,12 @@ run where ZFS is by `a_machine_whose_power_is_cut_imports_its_own_pool_at_the_ne
 
 `atomos-pool-import-<pool>` runs before the local filesystems are mounted
 (`DefaultDependencies=no`), after `systemd-modules-load` and udev's trigger,
-and after the ESP's mount it reads the GUID off (`RequiresMountsFor=`). A
+and after the ESP's mount it reads the GUID off (`RequiresMountsFor=`).
+Where the vault opens at boot and the machine keeps its device vault on a
+pool, it -- as the pool's creation -- requires the barrier before the pools,
+`atomos-pcrphase-pools.service`, and comes after it: the moment the vault's
+seal opens in is over before ZFS reads anything on the disks (roadmap
+M4.60). A
 shutdown cancels it where it is still to start, as it does every early unit
 (`Conflicts=` and `Before=shutdown.target`), so that a reboot asked at the
 first start, while the pool is created, never starts it once the ESP is
@@ -928,18 +933,28 @@ vault's unlock key, which the start has before the vault is open.
 - **`atomos-early-unlock.service`** — `atomos-keyring early <way>` (told the
   keyboard layout first where a person is asked), written by
   the [keyring](keyring.md) module, confined as the keyring is, with no
-  device but the TPM where the TPM opens the vault — once the pool is
-  imported opens the vault the way it opens (the unlock key the TPM keeps,
-  which the unit opens from its seal on the ESP itself, in the moment before
-  `sysinit.target`; the passphrase asked once, asked again where it is
-  wrong; the hypervisor's credential once), derives the early key from the
+  device but the TPM where the TPM opens the vault — opens the vault the
+  way it opens (the unlock key the TPM keeps, which the unit opens from its
+  seal on the ESP itself, in the moment before `sysinit.target` and before
+  any pool is read; once the pool is imported, the passphrase asked once,
+  asked again where it is wrong, or the hypervisor's credential once),
+  derives the early key from the
   unlock key that opened it, and gives the key to `atomos-early-key.service`
   alone, as the credential `key` (`LoadCredential=key:/run/atomos-early/give`,
   named by the unit and the credential in the address it connects from). It
-  gives the unlock key a passphrase gave to the keyring alone, so that nobody
-  is asked twice and nothing is derived twice; each is given once, and it
-  ends when both are, or after five minutes. Where the TPM opens the vault it
-  gives the keyring nothing: the keyring opens the seal itself too.
+  gives the unlock key it opened the vault with to the keyring alone, so
+  that the seal is opened once, nobody is asked twice and nothing is
+  derived twice; each is given once, and it ends when both are, or after
+  five minutes.
+- **`atomos-pcrphase-pools.service`** — written by the
+  [keyring](keyring.md) module wherever the vault opens at boot and the
+  machine keeps its device vault on a pool: systemd's `systemd-pcrextend`,
+  asked through its Varlink service, measures the phase word
+  `atomos-pools` into PCR 11, which ends the moment
+  the vault's seal opens in (roadmap M4.60, decision 0065 as amended
+  2026-12-29). Every pool's creation and import require it and come after
+  it, so that ZFS reads nothing of the disks while the seal can still be
+  opened; where it fails the machine halts.
 - **`atomos-early-key.service`** loads the key into both datasets — or, at
   the first start, creates them with it — and ends, within a minute. Both
   stay among the local filesystems: what gives their key waits for nothing
@@ -1631,9 +1646,17 @@ The acceptance tests (QEMU) create real pools:
 - **`early_sealed::an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start`**
   does the same where the TPM opens the vault: the gateway, its pool
   encrypted, the stand-in for atomos Setup sealing its unlock key once and
-  the machine started again on that seal, the early unit and the keyring
-  each opening it themselves, the early key's claims holding at both starts
-  and nothing made at the second;
+  the machine started again on that seal, the early unit opening it once
+  and before the barrier before the pools, which comes before the pool is
+  created and imported, the keyring taking the unlock key from it, the
+  early key's claims, `vault:closed_before_the_pools` and
+  `vault:seal_shut/tpm` holding at both starts and nothing made at the
+  second;
+- **`early_sealed::a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key`**
+  is its breaker: the ESP's record of the pool's GUID changed, the seal
+  opens and the moment ends, the import fails and no early key is given or
+  loaded; the master wrap beside the seal changed, the vault does not open,
+  the early unit fails and the machine halts before any key is given;
 - **`a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before`**
   holds `storage:block_cloning_off`, sees `cp --reflink=always` refused,
   clones a file with cloning turned on for the moment, and after a reboot
@@ -1683,9 +1706,9 @@ leaves it as it is. Growing a pool is a person's, with `zpool add` or
 **The early key** is derived by the machine at every start, the first
 included, however the vault opens: from the unlock key that opened it --
 where the TPM opens it, the one the TPM keeps, which the early unit opens
-from its seal itself
+from its seal itself, before any pool is read
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md),
-as amended 2026-12-23).
+as amended 2026-12-29).
 
 **The backup takes ZFS's snapshots** of every dataset of a pool it sends
 ([backup](backup.md#what-is-sent-and-what-never-is)) by one `zfs snapshot`,

@@ -6,11 +6,13 @@
 //! from by HKDF and the vault's master key, kept beside the seal, is
 //! wrapped under; nothing derived from a passphrase on the boot
 //! path (no Argon2id); sealed once, at installation, on every ESP of the boot set
-//! (`atomos_tpm::vault`), and opened by the keyring itself -- the keyring's
-//! unit and the early unit each, in its own unit, in the moment before
-//! `sysinit.target` -- through the TPM. No other program opens it, and the
-//! secret crosses no file: it lives in the memory of the process that
-//! opened it, and nowhere else.
+//! (`atomos_tpm::vault`), and opened through the TPM by the early unit
+//! alone, in the moment before `sysinit.target` and before any pool is read
+//! (roadmap M4.60), which hands it to the keyring over its socket
+//! (REQ-VAULT-117): the keyring only holds a seal to the moment, to say why
+//! it was handed nothing ([`unhanded`]). No other program opens it, and the
+//! secret crosses no file: it lives in the memory of the processes that
+//! hold it, and nowhere else.
 //!
 //! The seal is held first to what atomos seals, by the policy the keyring
 //! works out for this start (`atomos_tpm::vault::check`): a seal that does
@@ -93,6 +95,17 @@ pub enum Unopened {
     /// The secret the TPM opened is not an unlock key's length.
     #[error("what the TPM opened is {0} bytes, where the vault's unlock key is {UNLOCK_KEY}")]
     NotAKey(usize),
+    /// The early unit handed the keyring no unlock key, and the seals at
+    /// these places are this image's and this Secure Boot state's: the
+    /// keyring never opens one itself (REQ-VAULT-117), so the cause stands
+    /// in what the early unit said.
+    #[error(
+        "the early unit handed the keyring no unlock key, which opens the vault, and the keyring \
+         never opens the seal itself; the seal at {} is this image's and this Secure Boot \
+         state's: atomos-early-unlock.service says why it handed nothing",
+        places(.0)
+    )]
+    Unhanded(Vec<PathBuf>),
     /// The seal opened, and the vault's master wrap beside it could not be
     /// read, or does not open with the key the seal opened to: an
     /// installation that wrote it is the one that seals, so this is a file
@@ -154,6 +167,15 @@ fn said(lacking: &[(PathBuf, Lack)]) -> String {
         .join("; ")
 }
 
+/// `places` said, one after another.
+fn places(places: &[PathBuf]) -> String {
+    places
+        .iter()
+        .map(|place| place.display().to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// `refusals` said, each place with why.
 fn refused(refusals: &[(PathBuf, atomos_tpm::Error)]) -> String {
     refusals
@@ -199,31 +221,13 @@ impl Places {
 /// that does not answer or a start configured from outside the image, each
 /// seal refused, or a secret that is no unlock key.
 pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
-    let key = PolicyKey::read(&image_part("PCR public key", &places.key)?).map_err(|why| {
-        Unopened::Image {
-            what: "PCR public key",
-            path: places.key.display().to_string(),
-            why: why.to_string(),
-        }
-    })?;
-    let found = vault::found(&places.seals);
-    if found.sealed.is_empty() {
-        return Err(Unopened::NoSeal(found.lacking));
-    }
-    let mut tpm = Tpm::open(device).map_err(atomos_tpm::Error::from)?;
-    let parent = atomos_tpm::parent::take(&mut tpm)?;
-    let moment = Moment::of(&mut tpm, key)?;
-    let now = tpm.pcrs(&[11]).map_err(atomos_tpm::Error::from)?;
-    let signed = SignedPolicy::read(
-        &image_part("PCR signature", &places.signature)?,
-        moment.key(),
-        now.first(),
-    )
-    .map_err(|why| Unopened::Image {
-        what: "PCR signature",
-        path: places.signature.display().to_string(),
-        why: why.to_string(),
-    })?;
+    let Asking {
+        mut tpm,
+        parent,
+        moment,
+        signed,
+        found,
+    } = asking(device, places)?;
     let mut refusals = Vec::new();
     let mut unfit = None;
     for (place, sealed) in found.sealed {
@@ -253,6 +257,167 @@ pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
     })
 }
 
+/// What the TPM was asked by, as [`opened`], [`asked`] and [`unhanded`] ask it: the TPM
+/// itself, its storage parent, this start's moment under the image's key,
+/// the image's signature of PCR 11, and the seals the boot set keeps.
+struct Asking {
+    /// The TPM, opened.
+    tpm: Tpm,
+    /// Its storage parent, which every seal is loaded under.
+    parent: atomos_tpm::parent::StorageParent,
+    /// This start's moment, under the image's PCR public key.
+    moment: Moment,
+    /// The image's signature of PCR 11.
+    signed: SignedPolicy,
+    /// The seals found at the places, and the places that keep none.
+    found: vault::Found,
+}
+
+/// What the TPM on `device` is asked by, for the seals at `places`.
+fn asking(device: Device, places: &Places) -> Result<Asking, Unopened> {
+    let key = PolicyKey::read(&image_part("PCR public key", &places.key)?).map_err(|why| {
+        Unopened::Image {
+            what: "PCR public key",
+            path: places.key.display().to_string(),
+            why: why.to_string(),
+        }
+    })?;
+    let found = vault::found(&places.seals);
+    if found.sealed.is_empty() {
+        return Err(Unopened::NoSeal(found.lacking));
+    }
+    let mut tpm = Tpm::open(device).map_err(atomos_tpm::Error::from)?;
+    let parent = atomos_tpm::parent::take(&mut tpm)?;
+    let moment = Moment::of(&mut tpm, key)?;
+    let now = tpm.pcrs(&[11]).map_err(atomos_tpm::Error::from)?;
+    let signed = SignedPolicy::read(
+        &image_part("PCR signature", &places.signature)?,
+        moment.key(),
+        now.first(),
+    )
+    .map_err(|why| Unopened::Image {
+        what: "PCR signature",
+        path: places.signature.display().to_string(),
+        why: why.to_string(),
+    })?;
+    Ok(Asking {
+        tpm,
+        parent,
+        moment,
+        signed,
+        found,
+    })
+}
+
+/// What the TPM answered where it was asked to open the vault's seal as the
+/// keyring asks it ([`asked`]).
+#[derive(Debug)]
+pub enum Answered {
+    /// Every seal found was refused for its policy and for no other cause:
+    /// the TPM's -- PCR 11 no longer holds a value the image signed, nor do
+    /// PCR 7 and 12 hold theirs: the moment its policy opens in is over
+    /// (decision 0065; roadmap M4.60) -- or one made for another Secure Boot
+    /// state, which no moment of this one opens: shut in this state of the
+    /// machine's -- each place, with what was said.
+    Shut(Vec<(PathBuf, atomos_tpm::Error)>),
+    /// The TPM opened the seal at this place: whatever it held was dropped
+    /// unread.
+    Opened(PathBuf),
+    /// The TPM was not asked, no seal was there to ask of, or a seal was
+    /// refused for another cause than its policy -- a seal not atomos's, a
+    /// TPM that does not answer: what stood.
+    Unasked(Unopened),
+}
+
+/// What the TPM on `device` answers where the vault's seal at `places` is
+/// asked to open as the early unit asks it, in this state of the machine's --
+/// root asking, after the moment its policy opens in (roadmap M4.60): a
+/// seal it opens is said by its place, and what it opened is dropped unread.
+#[must_use]
+pub fn asked(device: Device, places: &Places) -> Answered {
+    let Asking {
+        mut tpm,
+        parent,
+        moment,
+        signed,
+        found,
+    } = match asking(device, places) {
+        Ok(asking) => asking,
+        Err(unasked) => return Answered::Unasked(unasked),
+    };
+    let mut refusals = Vec::new();
+    for (place, sealed) in found.sealed {
+        match vault::open(&mut tpm, &parent, &sealed, &moment, &signed) {
+            Ok(_) => return Answered::Opened(place),
+            Err(why) => refusals.push((place, why)),
+        }
+    }
+    answered_by(refusals)
+}
+
+/// Why the vault's seal was not opened for the keyring, where the early
+/// unit handed it no unlock key (roadmap M4.60): asked of the TPM on
+/// `device` for the seals at `places` without opening any -- each loaded
+/// and held to this start's moment ([`vault::check`]) -- so that the cause
+/// said is the one that stands, the machine's measured state among them
+/// ([`Unopened::is_measured_state_changed`]). The keyring never opens the
+/// seal itself (REQ-VAULT-117), even in the moment, before `sysinit`, on a
+/// machine without a pool.
+#[must_use]
+pub fn unhanded(device: Device, places: &Places) -> Unopened {
+    let Asking {
+        mut tpm,
+        parent,
+        moment,
+        found,
+        ..
+    } = match asking(device, places) {
+        Ok(asking) => asking,
+        Err(unopened) => return unopened,
+    };
+    let mut refusals = Vec::new();
+    let mut fit = Vec::new();
+    for (place, sealed) in found.sealed {
+        match vault::check(&mut tpm, &parent, &sealed, &moment) {
+            Ok(()) => fit.push(place),
+            Err(why) => refusals.push((place, why)),
+        }
+    }
+    if fit.is_empty() {
+        Unopened::Refused(refusals)
+    } else {
+        Unopened::Unhanded(fit)
+    }
+}
+
+/// [`unhanded`] on this machine's TPM, at the places the running machine
+/// has ([`Places::running`]).
+#[must_use]
+pub fn unhanded_on_this_machine() -> Unopened {
+    unhanded(Device::Kernel, &Places::running())
+}
+
+/// What the `refusals` of every seal found answer: shut where each was
+/// refused for its policy -- by the TPM, the moment over, or as made for
+/// another Secure Boot state, which no moment of this one opens; any other
+/// refusal -- a seal not atomos's, a TPM that does not answer -- says
+/// nothing of whether it opens, nor does no seal at all.
+fn answered_by(refusals: Vec<(PathBuf, atomos_tpm::Error)>) -> Answered {
+    if !refusals.is_empty()
+        && refusals.iter().all(|(_, why)| {
+            matches!(
+                why,
+                atomos_tpm::Error::Tpm(atomos_cryptography::tpm::Error::PolicyRefused(_))
+                    | atomos_tpm::Error::AnotherSecureBootState { .. }
+            )
+        })
+    {
+        Answered::Shut(refusals)
+    } else {
+        Answered::Unasked(Unopened::Refused(refusals))
+    }
+}
+
 /// The vault's master wrap beside the seal at `seal`, read no further than
 /// a master wrap is long, and held to opening with `unlock`, the key that
 /// seal opened to.
@@ -262,6 +427,26 @@ fn master_beside(seal: &Path, unlock: &UnlockKey) -> Result<MasterWrap, Unwrappe
     let master = MasterWrap::read(&text).map_err(Unwrapped::Damaged)?;
     master.opens_with(unlock).map_err(Unwrapped::Unopened)?;
     Ok(master)
+}
+
+/// The vault's master wrap beside the first of `seals` -- the seal's place
+/// on each ESP of the boot set -- that opens with `unlock`, the unlock key
+/// the early unit opened from one of them and handed on (roadmap M4.60):
+/// none where none does. The place is not said: the device's key came from
+/// the seal, not from wraps of it.
+#[must_use]
+pub fn master_for(seals: &[PathBuf], unlock: &UnlockKey) -> Option<(MasterWrap, Option<PathBuf>)> {
+    seals
+        .iter()
+        .find_map(|seal| master_beside(seal, unlock).ok())
+        .map(|master| (master, None))
+}
+
+/// [`master_for`] at the places the running machine has
+/// ([`Places::running`]).
+#[must_use]
+pub fn master_on_this_machine(unlock: &UnlockKey) -> Option<(MasterWrap, Option<PathBuf>)> {
+    master_for(&Places::running().seals, unlock)
 }
 
 /// The text of a wrap a device keeps at `place`, read no further than one
@@ -310,7 +495,125 @@ mod tests {
 
     use atomos_tpm::vault::Lack;
 
-    use super::{POLICY_KEY, POLICY_SIGNATURE, Places, SEALED, Unopened};
+    use super::{Answered, POLICY_KEY, POLICY_SIGNATURE, Places, SEALED, Unopened};
+
+    /// Verifies: REQ-VAULT-113. Technique: decision table over what was
+    /// said of each seal. Oracle: roadmap M4.60 -- the seal is shut exactly
+    /// where every seal found was refused for its policy, by the TPM or as
+    /// made for another Secure Boot state; a seal not atomos's beside them,
+    /// or no seal at all, says nothing of whether it opens.
+    #[test]
+    fn the_seal_is_shut_only_where_every_seal_was_refused_for_its_policy() {
+        let policy = |place: &str| {
+            (
+                PathBuf::from(place),
+                atomos_tpm::Error::Tpm(atomos_cryptography::tpm::Error::PolicyRefused(
+                    "TPM_RC_VALUE".to_owned(),
+                )),
+            )
+        };
+        let measured = || {
+            (
+                PathBuf::from("/efi/c"),
+                atomos_tpm::Error::AnotherSecureBootState {
+                    sealed: "07".repeat(32),
+                    now: "09".repeat(32),
+                },
+            )
+        };
+        let planted = || {
+            (
+                PathBuf::from("/efi/d"),
+                atomos_tpm::Error::NotTheSeal("its policy is".to_owned()),
+            )
+        };
+        for shut in [
+            vec![policy("/efi/a"), policy("/efi/b")],
+            vec![policy("/efi/a"), measured()],
+            vec![measured()],
+        ] {
+            let length = shut.len();
+            assert!(
+                matches!(
+                    super::answered_by(shut),
+                    Answered::Shut(refused) if refused.len() == length
+                ),
+                "{length}"
+            );
+        }
+        for other in [
+            vec![policy("/efi/a"), planted()],
+            vec![planted()],
+            Vec::new(),
+        ] {
+            let length = other.len();
+            assert!(
+                matches!(
+                    super::answered_by(other),
+                    Answered::Unasked(Unopened::Refused(refused)) if refused.len() == length
+                ),
+                "{length}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-VAULT-113. Technique: partition. Oracle: specification.
+    /// On a machine the image did not start, nothing is asked of the TPM:
+    /// the image's PCR public key is named as missing, and no master wrap
+    /// is found beside a seal the machine has not.
+    #[test]
+    fn on_a_machine_the_image_did_not_start_the_seal_is_not_asked() {
+        match super::asked(super::Device::Kernel, &Places::running()) {
+            Answered::Unasked(Unopened::Image { what, path, .. }) => {
+                assert_eq!((what, path.as_str()), ("PCR public key", POLICY_KEY));
+            }
+            other => panic!("{other:?}"),
+        }
+        let unlock = atomos_vault::UnlockKey::unsealed(&[3; 32]).expect("32 bytes");
+        assert!(super::master_on_this_machine(&unlock).is_none());
+    }
+
+    /// Verifies: REQ-VAULT-117. Technique: partition over the boot set's
+    /// places. Oracle: decision 0258 as amended 2026-12-29 -- the master
+    /// wrap the keyring opens the vault with, the early unit's key handed
+    /// on, is the first beside a seal of the boot set that opens with that
+    /// key; a place without one, or one the key does not open, is passed
+    /// over, and a key none opens with finds none.
+    #[test]
+    fn the_master_wrap_found_is_the_first_beside_a_seal_that_opens_with_the_key() {
+        use atomos_secret::SecretBox;
+        let at = atomos_testkit::shallow::directory("keyring-sealed")
+            .expect("a directory of the test's own");
+        let vault = atomos_vault::Vault::create(
+            &SecretBox::new("right".into()),
+            atomos_cryptography::password::Cost::FLOOR,
+        )
+        .expect("a vault");
+        let device = |seed: u8| {
+            atomos_vault::UnlockKey::combined(
+                &SecretBox::new(Box::new([seed; atomos_vault::SOURCE])),
+                &[seed + 1; atomos_vault::SOURCE],
+            )
+            .expect("derived")
+        };
+        let seals: Vec<PathBuf> = ["lacking", "other", "own"]
+            .iter()
+            .map(|esp| {
+                let directory = at.path().join(esp);
+                std::fs::create_dir_all(&directory).expect("made");
+                directory.join("vault.tpm")
+            })
+            .collect();
+        for (seal, seed) in [(&seals[1], 7), (&seals[2], 5)] {
+            let (master, _) = atomos_tpm::device::beside(seal);
+            let wrapped = vault.wrapped_for(&device(seed)).expect("wrapped");
+            std::fs::write(master, wrapped.written()).expect("written");
+        }
+        let (found, place) = super::master_for(&seals, &device(5)).expect("found");
+        assert!(found.opens_with(&device(5)).is_ok());
+        assert_eq!(place, None);
+        assert!(super::master_for(&seals, &device(9)).is_none());
+    }
 
     /// Verifies: REQ-TPM-18. Technique: decision table. Oracle:
     /// specification. The vault is shut by the machine's measured state
@@ -343,6 +646,7 @@ mod tests {
             Unopened::NoSeal(vec![(PathBuf::from("/efi/a"), Lack::Absent)]),
             Unopened::Tpm(atomos_tpm::Error::Configured("01".to_owned())),
             Unopened::NotAKey(20),
+            Unopened::Unhanded(vec![PathBuf::from("/efi/a")]),
             Unopened::Image {
                 what: "PCR public key",
                 path: POLICY_KEY.to_owned(),
@@ -422,5 +726,25 @@ mod tests {
             Unopened::NotAKey(64).to_string(),
             "what the TPM opened is 64 bytes, where the vault's unlock key is 32"
         );
+        assert_eq!(
+            Unopened::Unhanded(vec![PathBuf::from("/a"), PathBuf::from("/b")]).to_string(),
+            "the early unit handed the keyring no unlock key, which opens the vault, and the \
+             keyring never opens the seal itself; the seal at /a, /b is this image's and this \
+             Secure Boot state's: atomos-early-unlock.service says why it handed nothing"
+        );
+    }
+
+    /// Verifies: REQ-VAULT-117. Technique: partition. Oracle:
+    /// specification. On a machine the image did not start, the keyring
+    /// handed nothing names the image's PCR public key as missing, before
+    /// the ESP or the TPM is read -- and never opens a seal.
+    #[test]
+    fn on_a_machine_the_image_did_not_start_the_unhanded_seal_names_its_key_as_missing() {
+        match super::unhanded_on_this_machine() {
+            Unopened::Image { what, path, .. } => {
+                assert_eq!((what, path.as_str()), ("PCR public key", POLICY_KEY));
+            }
+            other => panic!("{other:?}"),
+        }
     }
 }
