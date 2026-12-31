@@ -58,6 +58,10 @@ const WITHHELD: atomos_syscall::thread::CapabilitySet =
 /// - **privilege gained by running a file**: `no_new_privs`, so a program
 ///   that became an account of the image becomes nobody else by a
 ///   set-user-ID or set-group-ID file or file capabilities.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine withholds from its programs every capability but those it keeps: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 pub(super) fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
     let namespaces = || std::fs::write(limit, b"0");
     let capabilities = || {

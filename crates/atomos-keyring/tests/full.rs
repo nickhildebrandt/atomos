@@ -86,6 +86,10 @@ fn main() -> ExitCode {
 /// The calling process, which has no other thread yet, given a user and a
 /// mount namespace of its own, a pool of [`POOL`] mounted at `pool`, and
 /// then no capability: what failed where it did not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test that gives up every capability once its pool is mounted: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn mounted(pool: &Path) -> Result<(), String> {
     let (user, group) = (
         atomos_syscall::process::geteuid().as_raw(),

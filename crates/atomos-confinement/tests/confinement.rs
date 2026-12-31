@@ -378,6 +378,10 @@ fn intrude(breaker: &str, processor: u128) {
 }
 
 /// The layers named, laid in their order.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's layer of capabilities laid by the call: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn lay(layers: &str) -> Result<(), layers::Error> {
     match layers {
         "all" => {
@@ -1531,6 +1535,10 @@ fn keeps_to_the_mechanism(names: &[&str]) -> Result<(), String> {
     }
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's probe starts holding no capability: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits() -> Result<(), Failed> {
     // The probe starts holding no capability, as a helper of a unit granted
     // none does: this thread's sets emptied first, which its children take

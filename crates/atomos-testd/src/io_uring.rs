@@ -343,6 +343,10 @@ mod tests {
     /// said. The switch's other values are the claims' rows on a booted
     /// image, whose breaker sets it.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test empties a thread's sets to ask the kernel's switch as an unprivileged process: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+    )]
     fn the_subcommand_asks_this_kernel_as_its_switch_says() {
         let switch = std::fs::read_to_string("/proc/sys/kernel/io_uring_disabled");
         let group = std::fs::read_to_string("/proc/sys/kernel/io_uring_group");
