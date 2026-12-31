@@ -2824,8 +2824,8 @@ fn the_unit_of_a_place_it_never_waits_for_reaches_it_by_a_path_it_may_write() {
 
 /// Verifies: REQ-SEC-22. Technique: partition. Oracle: specification.
 ///
-/// OpenSSH's own directory of `sshd`'s configuration, which atomos's whole
-/// `sshd_config` includes first: a file a package drops there is refused,
+/// The directory of `sshd`'s configuration atomos's whole `sshd_config`
+/// includes first: a file a package drops there is refused,
 /// the package named; a file no package lists and a link there too; the
 /// directory empty, the file atomos writes and the client's own directory
 /// are not.

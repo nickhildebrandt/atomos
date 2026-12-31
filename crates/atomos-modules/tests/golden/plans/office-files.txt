@@ -17,6 +17,7 @@ hostname	Set hostname: files
 ingress	Compile the XDP ingress program and attach it: 1:private/10=early
 journal	Configure the journal: on the pool data, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+ssh	Write OpenSSH's client configuration whole
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 networks	Observe private for a device that reaches this machine directly

@@ -24,6 +24,7 @@ identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
 networks	Observe servers for a device that reaches this machine directly
 ssh	Allow SSH login: lena
+ssh	Write OpenSSH's client configuration whole
 storage	Create and import the pools projects and mount /srv/projects, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
 users	Create user account: lena

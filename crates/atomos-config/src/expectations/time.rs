@@ -100,8 +100,9 @@ fn excepted(config: &Config, name: &str) -> bool {
     config
         .cryptographic_exceptions
         .iter()
-        .filter_map(crate::schema::cryptography::CryptographicException::named)
-        .any(|(site, server)| !server && site.value.eq_ignore_ascii_case(name))
+        .filter(|exception| exception.served.is_some())
+        .filter_map(crate::schema::cryptography::CryptographicException::host)
+        .any(|site| site.eq_ignore_ascii_case(name))
 }
 
 /// Where this machine serves NTS (Q-263): on each network it runs, the port

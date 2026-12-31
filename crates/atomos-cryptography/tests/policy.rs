@@ -476,6 +476,155 @@ fn each_peer_is_asked_in_its_profile_and_an_exception_adds_only_what_it_allows()
     assert_eq!(policy::Allowance::named("tls_1_3"), None);
 }
 
+/// Verifies: REQ-CRYPTO-157, D-20261227-2253-12. Technique: partition,
+/// every peer and every allowance. Oracle: specification (the SSH profile's
+/// key exchange; BSI TR-02102-4 2026-01 Table 2 and RFC 9142 section 5 for
+/// the classical list).
+///
+/// SSH's key exchange is the profile's with every end, and only towards a
+/// server a declared exception names -- whatever it allows, as SSH has no
+/// TLS 1.2 -- the classical exchanges after it: X25519, P-384, P-256 and
+/// group 16, none of them a group exchange, group 14 or SHA-1's.
+#[test]
+fn ssh_asks_every_peer_for_the_profile_s_exchange_and_an_exception_adds_the_classical_after_it() {
+    use policy::Allowance::{ClassicalKeyAgreement, Tls12};
+    use policy::Peer;
+    for peer in [
+        Peer::Own,
+        Peer::Visitor(None),
+        Peer::Visitor(Some(ClassicalKeyAgreement)),
+        Peer::Visitor(Some(Tls12)),
+        Peer::Foreign(None),
+    ] {
+        assert_eq!(
+            peer.ssh_key_exchange(),
+            policy::SSH.key_exchange,
+            "{peer:?}"
+        );
+    }
+    for allowance in policy::Allowance::ALL {
+        assert_eq!(
+            Peer::Foreign(Some(allowance)).ssh_key_exchange(),
+            format!("{},{}", policy::SSH.key_exchange, policy::SSH_CLASSICAL),
+            "{allowance:?}"
+        );
+    }
+    assert_eq!(
+        policy::SSH_CLASSICAL.split(',').collect::<Vec<_>>(),
+        [
+            "curve25519-sha256",
+            "ecdh-sha2-nistp384",
+            "ecdh-sha2-nistp256",
+            "diffie-hellman-group16-sha512"
+        ]
+    );
+    // The classical groups are TLS's, in TLS's order: X25519, then P-384,
+    // then P-256.
+    let curves: Vec<&str> = policy::SSH_CLASSICAL
+        .split(',')
+        .filter_map(|exchange| match exchange {
+            "curve25519-sha256" => Some("X25519"),
+            "ecdh-sha2-nistp384" => Some("secp384r1"),
+            "ecdh-sha2-nistp256" => Some("secp256r1"),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(curves.join(":"), policy::CLASSICAL);
+}
+
+/// Verifies: REQ-CRYPTO-157, D-20261227-2253-12. Technique: partition --
+/// every peer, every allowance. Oracle: BSI TR-02102-4 (2026-01) Tables 3
+/// and 4, as the brief bounds them.
+///
+/// SSH's ciphers and MACs are the profile's with every peer, and towards a
+/// server a declared exception names the profile's first, then the others
+/// the TR recommends: AES in GCM or in CTR mode, CTR only beside a MAC over
+/// what it sealed -- every MAC encrypt-then-MAC -- no `umac-64`, no
+/// `hmac-sha1`, and nothing else.
+#[test]
+fn ssh_widens_its_ciphers_and_macs_for_an_excepted_server_alone_within_the_tr() {
+    use policy::Allowance::{ClassicalKeyAgreement, Tls12};
+    use policy::Peer;
+    for peer in [
+        Peer::Own,
+        Peer::Visitor(None),
+        Peer::Visitor(Some(ClassicalKeyAgreement)),
+        Peer::Visitor(Some(Tls12)),
+        Peer::Foreign(None),
+    ] {
+        assert_eq!(
+            (peer.ssh_ciphers(), peer.ssh_macs()),
+            (policy::SSH.ciphers, policy::SSH.macs),
+            "{peer:?}"
+        );
+    }
+    for allowance in policy::Allowance::ALL {
+        let peer = Peer::Foreign(Some(allowance));
+        assert_eq!(
+            peer.ssh_ciphers().split(',').collect::<Vec<_>>(),
+            [
+                policy::SSH.ciphers,
+                "aes128-gcm@openssh.com",
+                "aes256-ctr",
+                "aes128-ctr"
+            ],
+            "{allowance:?}"
+        );
+        assert_eq!(
+            peer.ssh_macs().split(',').collect::<Vec<_>>(),
+            [policy::SSH.macs, "hmac-sha2-256-etm@openssh.com"],
+            "{allowance:?}"
+        );
+        assert!(
+            peer.ssh_macs()
+                .split(',')
+                .all(|mac| mac.starts_with("hmac-sha2-") && mac.ends_with("-etm@openssh.com")),
+            "every MAC over what was sealed, of SHA-2: {}",
+            peer.ssh_macs()
+        );
+    }
+}
+
+/// Verifies: D-20261224-1413-3. Technique: partition, every name of the
+/// list. Oracle: specification (the foreign signatures' profile).
+///
+/// What the machine's SSH client takes a foreign server by is a signature
+/// someone else made: Ed25519, ECDSA on the foreign signatures' curves
+/// alone, and RSA over SHA-2 alone -- never SHA-1's `ssh-rsa` -- each
+/// plain and certified.
+#[test]
+fn a_foreign_ssh_server_is_taken_by_the_foreign_signatures_alone() {
+    let curves: Vec<String> = policy::FOREIGN_SIGNATURES
+        .curves
+        .iter()
+        .map(|curve| format!("nistp{}", curve.word().trim_start_matches("P-")))
+        .collect();
+    let names: Vec<&str> = policy::SSH_FOREIGN_HOST_KEYS.split(',').collect();
+    for name in &names {
+        let plain = name.trim_end_matches("-cert-v01@openssh.com");
+        let plain = plain
+            .trim_start_matches("sk-")
+            .trim_end_matches("@openssh.com");
+        let taken = plain == "ssh-ed25519"
+            || plain
+                .strip_prefix("ecdsa-sha2-")
+                .is_some_and(|curve| curves.iter().any(|named| named == curve))
+            || ["rsa-sha2-512", "rsa-sha2-256"].contains(&plain);
+        assert!(taken, "{name} is no foreign signature of the policy's");
+    }
+    for curve in &curves {
+        assert!(
+            names.contains(&format!("ecdsa-sha2-{curve}").as_str()),
+            "{curve} is not taken"
+        );
+    }
+    let certified = names
+        .iter()
+        .filter(|name| name.ends_with("-cert-v01@openssh.com"))
+        .count();
+    assert_eq!(certified * 2, names.len(), "each kind plain and certified");
+}
+
 #[test]
 fn a_held_row_is_held_by_this_crate_alone() {
     // Randomness, the password derivation and the seal are held only if no
