@@ -4,8 +4,8 @@
 //! the processors that admitting machines and builds reads: each file
 //! named only by the files that own a reading of it today.
 //!
-//! A format of atomos's own code names no library, and C-FORMATS-1 cannot
-//! refuse a second reader written by hand (decision 0279 §2); block
+//! A format of atomos's own code names no library, and C-TECHNOLOGIES-1
+//! cannot refuse a second reader written by hand (decision 0279 §2); block
 //! admissionowners found five such readers of these files that earlier
 //! reviews had passed. A reader needs the file's name to open it, so the
 //! name is what this rule holds (the coordinator's ruling of 2026-12-30
