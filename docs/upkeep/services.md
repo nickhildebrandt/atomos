@@ -64,7 +64,12 @@ person's data.
 2. `cargo xtask schedule install` writes the timers of the jobs that run
    there; `cargo xtask schedule run advisory-snapshot` and `cargo xtask
    schedule run toolchain-snapshot` make its snapshots current before its
-   first stage.
+   first stage. On the router's VM, `cargo xtask schedule units
+   upstream-watch ~/.config/systemd/user`, run from its checkout of
+   `develop`, lays the watch's service and timer as files of their own,
+   each bounded by the job's measured run, and `systemctl --user
+   daemon-reload` and `systemctl --user enable --now
+   atomos-upstream-watch.timer` start them.
 3. Run stage 1 on it once (`cargo xtask ci`) before it judges anything.
 
 ### The machines' end on 2027-02-28
@@ -108,9 +113,9 @@ its undo. A job installed wrongly is installed again.
 
 ## Records written
 
-- the timers `cargo xtask schedule install` writes, from
-  `atomos_ci::schedule`, and [the scheduled jobs](../ci.md#scheduled-jobs)
-  written from it;
+- the timers `cargo xtask schedule install` writes, and the units `cargo
+  xtask schedule units` lays for another place, from `atomos_ci::schedule`,
+  and [the scheduled jobs](../ci.md#scheduled-jobs) written from it;
 - `ci/continuous-jobs.tsv`, written by `cargo xtask continuous import`;
 - `ci/tools.tsv` for a tool a machine needs;
 - the service's record (the block upkeepregister).

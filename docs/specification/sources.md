@@ -1177,6 +1177,7 @@ entered by the block that adds it.
 | M0.691 | - | in force | REQ-CI-6210, REQ-CI-6211 |
 | M0.704 | - | in force | REQ-CI-6222 |
 | M0.706 | - | in force | REQ-CI-6222 |
+| M0.707 | - | in force | REQ-CI-6227 |
 | M0.708 | - | in force | REQ-CI-6222 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |

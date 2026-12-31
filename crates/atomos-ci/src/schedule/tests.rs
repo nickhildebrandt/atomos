@@ -11,10 +11,8 @@ use std::path::Path;
 
 use atomos_output::Output;
 
-use super::{
-    Command, JOBS, Job, Misused, Place, Schedule, Work, installed, named, of, read, service, table,
-    timer,
-};
+use super::{Command, JOBS, Job, Misused, Place, Schedule, Work, named, of, read, table};
+use crate::job_units::installed;
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
 use crate::snapshot::{Kind, Places};
@@ -134,29 +132,13 @@ fn every_job_is_named_once_and_found_by_its_name() {
     );
 }
 
+/// Verifies: REQ-CI-16. Technique: specification walk of what the
+/// install writes and of the table. Oracle: specification -- the gate
+/// machines' jobs' units alone, each service running the copy the
+/// install lays; every job a row of the table.
 #[test]
 fn the_units_and_the_table_say_the_definition() {
-    let job = of(Kind::Advisories);
-    let unit = service(job, Path::new("/h/.local/libexec/atomos/atomos-xtask"));
-    assert!(
-        unit.contains(
-            "\nExecStart=/h/.local/libexec/atomos/atomos-xtask schedule run advisory-snapshot\n"
-        ),
-        "{unit}"
-    );
-    assert!(
-        unit.contains("\nDescription=atomos CI: Advisory snapshot\n") && !unit.contains('@'),
-        "{unit}"
-    );
-    let timer = timer(job).expect("a timer");
-    assert!(
-        timer.contains("\nOnCalendar=*-*-* 00/6:00:00\n")
-            && timer.contains("\nPersistent=true\n")
-            && !timer.contains('@'),
-        "{timer}"
-    );
-    assert_eq!(super::timer(&JOBS[0]), None);
-    let files = installed(Path::new("/l"), Path::new("/u"));
+    let files = installed(Path::new("/l"), Path::new("/u")).expect("sayable");
     let names: Vec<String> = files
         .iter()
         .map(|(path, _)| path.display().to_string())
@@ -169,6 +151,11 @@ fn the_units_and_the_table_say_the_definition() {
             "/u/atomos-toolchain-snapshot.service",
             "/u/atomos-toolchain-snapshot.timer"
         ]
+    );
+    assert!(
+        files[0]
+            .1
+            .contains("\nExecStart=/l/atomos-xtask schedule run advisory-snapshot\n")
     );
     let table = table();
     assert_eq!(table.lines().count(), 2 + JOBS.len());
@@ -225,6 +212,7 @@ fn the_release_lane_s_steps_are_defined_once_and_run_by_their_own_units() {
     }
     assert!(
         installed(Path::new("/l"), Path::new("/u"))
+            .expect("sayable")
             .iter()
             .all(|(path, _)| !path.to_string_lossy().contains("release"))
     );
@@ -374,6 +362,7 @@ fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red(
     );
     assert!(
         installed(Path::new("/l"), Path::new("/u"))
+            .expect("sayable")
             .iter()
             .all(|(path, _)| !path.to_string_lossy().contains(job.name))
     );
@@ -435,12 +424,13 @@ fn the_program_is_the_schedule_of_the_checkout_whose_code_it_was_built_from() {
         "//! an older reader\n",
     )
     .expect("written");
-    std::fs::remove_file(checkout.join("ci/jobs/atomos-job.timer.in")).expect("removed");
+    std::fs::remove_file(checkout.join("crates/atomos-intake/src/version.rs")).expect("removed");
     assert_eq!(
         super::diverging(checkout),
         [
             "crates/atomos-ci/src/adopted.rs".to_owned(),
-            "ci/jobs/atomos-job.timer.in (No such file or directory (os error 2))".to_owned()
+            "crates/atomos-intake/src/version.rs (No such file or directory (os error 2))"
+                .to_owned()
         ]
     );
     let (output, _kept) = Output::kept(false);
@@ -449,9 +439,9 @@ fn the_program_is_the_schedule_of_the_checkout_whose_code_it_was_built_from() {
         said,
         format!(
             "this program is not built from the schedule's code {} holds: \
-             crates/atomos-ci/src/adopted.rs, ci/jobs/atomos-job.timer.in (No such file or \
-             directory (os error 2)) differ; install it from there with cargo xtask schedule \
-             install",
+             crates/atomos-ci/src/adopted.rs, crates/atomos-intake/src/version.rs (No such file \
+             or directory (os error 2)) differ; install it from there with cargo xtask \
+             schedule install",
             checkout.display()
         )
     );
@@ -596,17 +586,12 @@ fn segments(after: &str) -> Vec<&str> {
 }
 
 /// Where this workspace holds `path`, a file of the schedule's code or a
-/// module beside one: beneath `crates/` or `ci/jobs/`, each named, so
-/// that a change to one tests what reads it.
+/// module beside one: beneath `crates/`, named, so that a change to one
+/// tests what reads it.
 fn in_this_workspace(path: &str) -> std::path::PathBuf {
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    match path.strip_prefix("crates/") {
-        Some(rest) => here.join("../../crates").join(rest),
-        None => here.join("../../ci/jobs").join(
-            path.strip_prefix("ci/jobs/")
-                .expect("in crates/ or ci/jobs/"),
-        ),
-    }
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../crates")
+        .join(path.strip_prefix("crates/").expect("in crates/"))
 }
 
 /// The file of this workspace the module path `modules` of the crate
@@ -782,6 +767,9 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // beneath the driver.
         "crates/atomos-tree-digest/",
         "crates/atomos-tsv/",
+        // The one writer of systemd's unit files, which renders the
+        // units the schedule's code declares in their one form.
+        "crates/atomos-unit-file/",
         "crates/atomos-uri/",
     ];
     let named = |file: &str| {
@@ -822,7 +810,7 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
             "{file}: {reached:?}"
         );
     }
-    // Every file it names exists in this workspace, the units among them.
+    // Every file it names exists in this workspace.
     for (path, _) in super::CODE {
         assert!(in_this_workspace(path).is_file(), "{path}");
     }
@@ -1040,21 +1028,6 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
     assert!(table().contains(
         "| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream"
     ));
-    let service = include_str!("../../../../ci/jobs/atomos-upstream-watch.service");
-    let timer = include_str!("../../../../ci/jobs/atomos-upstream-watch.timer");
-    assert!(
-        service.contains(&format!("\nExecStart=%h/.cargo/bin/{}\n", job.command())),
-        "{service}"
-    );
-    assert!(
-        service.contains("\nWorkingDirectory=%h/atomos-develop/atomos\n"),
-        "{service}"
-    );
-    let calendar = job.schedule.calendar().expect("a job of times");
-    assert!(
-        timer.contains(&format!("\nOnCalendar={calendar}\n")),
-        "{timer}"
-    );
     // The watch is a program of its own, started by cargo in the
     // checkout with the home: a stand-in of cargo says what it was
     // asked, and its status is the job's.
@@ -1117,6 +1090,31 @@ fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read()
             root.display()
         )
     );
+}
+
+/// Verifies: REQ-CI-19. Technique: fault-injection. Oracle: specification.
+///
+/// An install whose units systemd could not read as written -- the
+/// person's home not UTF-8, the copy's path in their `ExecStart=` -- is
+/// refused before anything is laid: no copy of the program, no record,
+/// no unit.
+#[test]
+fn an_install_whose_units_cannot_be_written_lays_nothing() {
+    use std::os::unix::ffi::OsStrExt as _;
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let home = directory
+        .path()
+        .join(std::ffi::OsStr::from_bytes(b"home-\xff"));
+    let places = Places {
+        home: Some(home.clone()),
+        ..Places::default()
+    };
+    let (output, _kept) = Output::kept(false);
+    assert!(matches!(
+        super::install(&places, &output),
+        Err(super::Failed::Unsayable(_))
+    ));
+    assert!(!home.exists(), "nothing is laid");
 }
 
 /// Verifies: REQ-CI-6118. Technique: state transition over a stage's
