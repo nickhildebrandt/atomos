@@ -86,6 +86,10 @@ pub const ARCHIVE: Wanted = Wanted {
     most: 23_946_843,
     sha256: Some("a0d47d07d081c12611fe69dc81a16ae8dd758401c0fe3a83d508823a1dac558e"),
     git: None,
+    version: Some("v3.7.4"),
+    purl: Some("pkg:github/etcd-io/etcd"),
+    carried: None,
+    module: None,
 };
 
 /// The program in [`ARCHIVE`]: `etcd --version` says 3.7.4, the commit
@@ -168,7 +172,7 @@ pub fn steps(config: &Config) -> Result<Vec<Step>, Error> {
     .reads_nothing()
     .declared("name", at(&config.name))
     .with(SETTINGS, written)
-    .downloading(ARCHIVE);
+    .laying_entry(ARCHIVE, PROGRAM, PATH, 0o755);
     // The four account files it reads to choose the account's ids and
     // writes its lines into.
     step = account::DATABASES.iter().fold(step, |step, file| {
@@ -209,13 +213,7 @@ pub fn run(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             atomos_error::said(&error)
         ),
     })?;
-    let program = build
-        .entry(ARCHIVE.name, &PROGRAM)
-        .map_err(|refusal| Error::download(ID, ARCHIVE.name, refusal))?;
-    build
-        .image
-        .write(PATH, &program, 0o755)
-        .map_err(|error| Error::tree(ID, format!("laying {PATH} down"), error))?;
+    build.lay_entry(step, ARCHIVE.name, &PROGRAM)?;
     build
         .image
         .write(sites::SETTINGS, written.as_bytes(), 0o644)

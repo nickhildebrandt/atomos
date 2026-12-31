@@ -1892,6 +1892,10 @@ const COUNTRIES: atomos_modulekit::download::Wanted = atomos_modulekit::download
     most: 1 << 20,
     sha256: None,
     git: None,
+    version: None,
+    purl: None,
+    carried: None,
+    module: None,
 };
 
 /// A step that builds from source: one recipe, asked of the facility, which
@@ -1931,7 +1935,7 @@ impl atomos_modulekit::module::Legacy for Compiling {
             .writes(atomos_modulekit::effects::Place::path("/usr/lib/built"))
             .bounded(atomos_modulekit::room::Room::mebibytes(64, 4096))
             .with("fails", if self.fails { "yes" } else { "no" })
-            .downloading(COUNTRIES),
+            .laying(COUNTRIES, "/usr/lib/built/countries.csv.gz", 0o644),
         ])
     }
 

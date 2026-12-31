@@ -6,7 +6,7 @@
 //! | Feed | What it says | Its form |
 //! | --- | --- | --- |
 //! | [`Feed::Tracker`] | What each issue means for each Debian source package and release | JSON, served gzip-encoded |
-//! | [`Feed::Osv`] | OSV's records of one ecosystem: a Debian release's, from the archive of every release's; the crates of `crates.io`, RustSec's and GitHub's advisories | a ZIP archive of JSON records |
+//! | [`Feed::Osv`] | OSV's records of one ecosystem: a Debian release's, from the archive of every release's; the crates of `crates.io`, RustSec's and GitHub's advisories; Go's modules, Go's and GitHub's | a ZIP archive of JSON records |
 //! | [`Feed::Nvd`] | The CVSS assessments of one year's CVEs | gzip of JSON, its `.meta` beside it |
 //! | [`Feed::Kev`] | The CVEs known to be exploited in the wild | JSON |
 //! | [`Feed::Epss`] | Every CVE's probability of exploitation | gzip of CSV |
@@ -46,9 +46,12 @@ pub enum Feed {
     /// release of Debian under, `Debian/all.zip` -- it stopped writing an
     /// archive of a release alone, `Debian:13/all.zip`, on 2024-10-04 --
     /// and read for the release's records, one archive, one feed a
-    /// release; and the crates of Rust's registry, [`atomos_security_documents::osv::CRATES_IO`],
+    /// release; the crates of Rust's registry, [`atomos_security_documents::osv::CRATES_IO`],
     /// from `crates.io/all.zip`: RustSec's advisories, GitHub's and the
-    /// malicious crates OpenSSF's database names, each a record.
+    /// malicious crates OpenSSF's database names, each a record; and Go's
+    /// modules, [`atomos_security_documents::osv::GO`], from `Go/all.zip`:
+    /// Go's vulnerability database's records and GitHub's of Go's modules
+    /// and standard library.
     Osv(String),
     /// NVD's feed of one year's CVEs.
     Nvd(u16),
@@ -118,8 +121,8 @@ pub enum Dating {
     /// no date of its own.
     LastModified,
     /// The newest `modified` of the records of its ecosystem -- a Debian
-    /// release's, or `crates.io`'s: OSV's archive, every record of which
-    /// says when it last changed.
+    /// release's, `crates.io`'s or `Go`'s: OSV's archive, every record of
+    /// which says when it last changed.
     NewestRecord,
     /// The catalogue's `dateReleased`.
     Released,
@@ -178,12 +181,18 @@ impl Feed {
     /// (measurement 0197, decision 0287). Google released Chromium's
     /// Stable for Linux at least every 22 days since its weekly security
     /// updates began in 2023, its longest pauses over the summer and the
-    /// year's end: four weeks (measurement 0479).
+    /// year's end: four weeks (measurement 0479). OSV's records of `Go`
+    /// went at most 5.7 days without one published or modified in the two
+    /// years before 2026-12-30, 3.8 in the last of them: a week
+    /// (measurement 0567).
     #[must_use]
     pub fn freshness_lifetime(&self) -> Duration {
         match self {
             Self::Osv(ecosystem) if ecosystem == atomos_security_documents::osv::CRATES_IO => {
                 Duration::from_hours(10 * 24)
+            }
+            Self::Osv(ecosystem) if ecosystem == atomos_security_documents::osv::GO => {
+                Duration::from_hours(7 * 24)
             }
             Self::Tracker | Self::Osv(_) | Self::Nvd(_) | Self::Epss => {
                 Duration::from_hours(2 * 24)
@@ -200,7 +209,7 @@ impl Feed {
             Self::Tracker => addresses.tracker.clone(),
             // The ecosystem's archive, where OSV files every release's
             // records (<https://google.github.io/osv.dev/data/>): a name of
-            // no release, `crates.io`, is its own.
+            // no release, `crates.io`, `Go`, is its own.
             Self::Osv(ecosystem) => {
                 let base = ecosystem
                     .split_once(':')
@@ -246,6 +255,9 @@ impl Feed {
                     return Some(Self::Osv(
                         atomos_security_documents::osv::CRATES_IO.to_owned(),
                     ));
+                }
+                if name == "osv-go" {
+                    return Some(Self::Osv(atomos_security_documents::osv::GO.to_owned()));
                 }
                 let release = name.strip_prefix("osv-debian-")?;
                 (!release.is_empty() && release.bytes().all(|byte| byte.is_ascii_digit()))
@@ -376,6 +388,12 @@ mod tests {
                 "the newest modified of its ecosystem's records",
                 day * 10,
             ),
+            (
+                Feed::Osv("Go".to_owned()),
+                Dating::NewestRecord,
+                "the newest modified of its ecosystem's records",
+                day * 7,
+            ),
             (Feed::Kev, Dating::Released, "its dateReleased", day * 21),
             (Feed::Epss, Dating::ScoreDate, "its score_date", day * 2),
             (
@@ -469,6 +487,12 @@ mod tests {
                 Form::Zip,
             ),
             (
+                Feed::Osv("Go".to_owned()),
+                "osv-go",
+                "https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip",
+                Form::Zip,
+            ),
+            (
                 Feed::Nvd(2024),
                 "nvd-2024",
                 "https://nvd.nist.gov/feeds/json/cve/2.0/nvdcve-2.0-2024.json.gz",
@@ -511,6 +535,8 @@ mod tests {
             "osv-alpine-3",
             "osv-crates",
             "osv-crates.io-1",
+            "osv-golang",
+            "osv-go-1",
             "other",
         ] {
             assert_eq!(Feed::named(unknown), None, "{unknown}");
