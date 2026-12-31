@@ -37,7 +37,7 @@ pub(super) fn seeded(at: &Path, seed: &[(&str, &[&str])]) {
 pub(super) fn minimum_kept(at: &Path, version: &str) {
     use atomos_tpm_model::{NvIndex, SIZE};
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let target = atomos_image::floor::count(day.number());
+    let target = atomos_version_floor::count(day.number());
     let words: Vec<[String; 7]> = [
         NvIndex::Minimum,
         NvIndex::LedgerAnchor,
@@ -100,7 +100,7 @@ fn minimum_in(at: &Path) -> u64 {
 /// 0078, "The residual risk").
 pub(super) fn minimum_counted_to(at: &Path, version: &str) {
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let target = atomos_image::floor::count(day.number());
+    let target = atomos_version_floor::count(day.number());
     let minimum = format!("{:#x}", atomos_tpm_model::NvIndex::Minimum.handle());
     let increment = ["-C", minimum.as_str(), minimum.as_str()];
     let seed: Vec<(&str, &[&str])> = (minimum_in(at)..target)
@@ -137,7 +137,7 @@ pub(super) fn record_written_elsewhere(at: &Path, version: &str) {
     let left = at.join("seeded");
     std::fs::create_dir_all(&left).expect("a directory");
     let day = atomos_update::floor::day_of(version).expect("a day");
-    let written = atomos_image::floor::count(day.number()).to_be_bytes();
+    let written = atomos_version_floor::count(day.number()).to_be_bytes();
     let value = left.join("record");
     std::fs::write(&value, written).expect("left to be written");
     let policy = left.join("record-policy");

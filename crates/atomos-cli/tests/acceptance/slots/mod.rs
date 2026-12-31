@@ -1638,7 +1638,7 @@ pub(crate) fn said_below_the_last_proven(started: Lowered, at: &Path) -> Said {
     assert_eq!(
         record_in(at),
         Some(
-            atomos_image::floor::count(day.number())
+            atomos_version_floor::count(day.number())
                 .to_be_bytes()
                 .to_vec()
         ),
@@ -2261,7 +2261,7 @@ fn counter_ran_ahead(at: &Path, version: &str) {
     let define = [other, "-C", "o", "-s", "8", "-a", attributes.as_str()];
     let (increment, undefine) = (["-C", other, other], [other, "-C", "o"]);
     let mut seed: Vec<(&str, &[&str])> = vec![("tpm2_nvdefine", &define)];
-    for _ in 0..atomos_image::floor::count(ahead.number()) {
+    for _ in 0..atomos_version_floor::count(ahead.number()) {
         seed.push(("tpm2_nvincrement", &increment));
     }
     seed.push(("tpm2_nvundefine", &undefine));
@@ -2309,7 +2309,7 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     let day = atomos_update::floor::day_of(&update.before).expect("a day");
     let recorded = format!(
         "the record of the last version marked good at {}",
-        atomos_image::floor::count(day.number())
+        atomos_version_floor::count(day.number())
     );
     let defined = format!("[{}] ", TEST_SETUP_INDICES_DEFINED.name);
     assert!(
@@ -2343,7 +2343,7 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
 /// (`atomos-test-setup nv`), and shut down. The record read back on the
 /// host is `version`'s day.
 fn recorded_by_its_installation(at: &Path, version: &str) {
-    use atomos_image::floor::count;
+    use atomos_version_floor::count;
     let recording = at.join("recording");
     let build = recording.join("first");
     one_project(&at.join("first"), &build);

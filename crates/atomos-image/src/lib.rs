@@ -4,9 +4,8 @@
 //! for a disk the GPT, the sparse raw file every hypervisor imports
 //! ([`raw`]) and the descriptor VMware reads it through ([`vmdk`]), the one
 //! reader of a PE image's headers the UKI and its signature are read through
-//! ([`pe`]), what the UKI will measure into PCR 11 ([`pcr`]) and the counter
-//! the TPM keeps a machine's minimum version in ([`floor`]) -- and the one
-//! reader, [`read`], that finds the UKI again in whatever a build or the
+//! ([`pe`]) and what the UKI will measure into PCR 11 ([`pcr`]) -- and the
+//! one reader, [`read`], that finds the UKI again in whatever a build or the
 //! installer wrote, by the one model of systemd-boot's menu,
 //! [`boot_entries`]: which file is an entry, the order it starts them in and
 //! the title it shows each. The ESP on a disk is the one FAT implementation's
@@ -22,7 +21,9 @@
 //! root hash is written here too ([`ipe`]). The qcow2 files written here
 //! no build or installer ships: the disk `atomos test` starts a virtual machine's UKI from
 //! ([`disk::write`]), and the one it starts a disk image from, a qcow2 over
-//! the image ([`overlay`]).
+//! the image ([`overlay`]). The counter the TPM keeps a machine's minimum
+//! version in is `atomos_version_floor`'s, read alike by the updater on the
+//! machine.
 //!
 //! squashfs is written here rather than shelled out to `mksquashfs`, and its
 //! compressor is libzstd, linked, behind a trait. See `docs/decisions/0005`,
@@ -37,7 +38,6 @@ pub mod boot_order;
 pub mod btrfs;
 pub mod disk;
 pub mod entries;
-pub mod floor;
 pub mod gpt;
 pub mod initramfs;
 pub mod installer;

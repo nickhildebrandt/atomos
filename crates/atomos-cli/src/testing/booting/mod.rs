@@ -1553,7 +1553,7 @@ fn provisioned_for<'a>(
     let setup = setup.filter(|_| takes_updates(claims))?;
     let version = atomos_update::release::Stated::of_uki(uki)?.version?;
     let day = atomos_update::floor::day_of(&version)?;
-    Some((setup, atomos_image::floor::count(day.number())))
+    Some((setup, atomos_version_floor::count(day.number())))
 }
 
 /// The stand-ins for atomos Setup a machine carrying `carried`, its vault's

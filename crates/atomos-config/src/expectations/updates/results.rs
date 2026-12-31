@@ -129,7 +129,7 @@ static RAISE_PROVES_MARKED: LazyLock<Same> = LazyLock::new(|| Same {
             (PROGRAM, "mount"),
             "/usr/lib/os-release",
             (atomos_uefi_variables::EFIVARS, "/efi"),
-            ("/dev/tpmrm0", atomos_image::floor::DIRECTORY),
+            ("/dev/tpmrm0", atomos_version_floor::DIRECTORY),
         ),
     },
 });
@@ -191,7 +191,7 @@ fn floor_passed_asked(pass: &str, os_release: &str, cgroups: &str, seconds: u32)
 
 /// `updates:floor_passed` ([`floor_passed`]), worked out once.
 static FLOOR_PASSED: LazyLock<Same> = LazyLock::new(|| {
-    let pass = atomos_image::floor::PASS;
+    let pass = atomos_version_floor::PASS;
     Same {
         id: "updates:floor_passed",
         breaker: Breaker::Commands {

@@ -446,35 +446,35 @@ pub const BRAKE_KEEP: &str = "atomos-update-brake-keep.service";
 pub const BRAKE_KEEP_TIMER: &str = "atomos-update-brake-keep.timer";
 
 /// The day a count of 1 stands for, as days since 1970-01-01,
-/// `atomos_image::floor::EPOCH_DAY`, held to it the same way.
+/// `atomos_version_floor::EPOCH_DAY`, held to it the same way.
 pub const FLOOR_EPOCH_DAY: i64 = 20_454;
 
 /// Where the unit that reads the minimum leaves the counter's eight bytes
-/// as it read them at boot, `atomos_image::floor::DIRECTORY` and its
+/// as it read them at boot, `atomos_version_floor::DIRECTORY` and its
 /// `COUNT`, held to them the same way: what a machine whose clock nothing
 /// can set still holds, as nothing raised it since.
 pub const FLOOR_READ_COUNT: &str = "/run/atomos-update-floor/count";
 
-/// And the record's beside it, `atomos_image::floor::proven::VALUE`, held
+/// And the record's beside it, `atomos_version_floor::proven::VALUE`, held
 /// to it the same way.
 pub const FLOOR_READ_RECORD: &str = "/run/atomos-update-floor/proven";
 
 /// And the mark it leaves where the TPM holds no record,
-/// `atomos_image::floor::proven::ABSENT`, held to it the same way.
+/// `atomos_version_floor::proven::ABSENT`, held to it the same way.
 pub const FLOOR_READ_NO_RECORD: &str = "/run/atomos-update-floor/proven-absent";
 
 /// And the mark it leaves where the TPM holds a record never written,
-/// `atomos_image::floor::proven::UNWRITTEN`, held to it the same way.
+/// `atomos_version_floor::proven::UNWRITTEN`, held to it the same way.
 pub const FLOOR_READ_RECORD_UNWRITTEN: &str = "/run/atomos-update-floor/proven-unwritten";
 
 /// And the mark it leaves where the TPM holds an index of the record's shape
-/// under another write policy, `atomos_image::floor::proven::UNBOUND`, held
+/// under another write policy, `atomos_version_floor::proven::UNBOUND`, held
 /// to it the same way.
 pub const FLOOR_READ_RECORD_UNBOUND: &str = "/run/atomos-update-floor/proven-unbound";
 
 /// And the marks it leaves where the TPM refused it the counter,
-/// `atomos_image::floor::FAILED`, or the record,
-/// `atomos_image::floor::proven::FAILED`, held to them the same way: a half
+/// `atomos_version_floor::FAILED`, or the record,
+/// `atomos_version_floor::proven::FAILED`, held to them the same way: a half
 /// read as none for a refusal is no half read at all.
 pub const FLOOR_READ_COUNT_REFUSED: &str = "/run/atomos-update-floor/failed";
 

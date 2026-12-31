@@ -236,7 +236,7 @@ fn provider_written(image: &Rootfs) {
         "User=root".to_owned(),
         "TemporaryFileSystem=/run".to_owned(),
         format!("BindReadOnlyPaths=-{}", atomos_brake::clock::DIRECTORY),
-        format!("BindReadOnlyPaths=-{}", atomos_image::floor::DIRECTORY),
+        format!("BindReadOnlyPaths=-{}", atomos_version_floor::DIRECTORY),
         "PrivateNetwork=yes".to_owned(),
         "TimeoutStartSec=1min".to_owned(),
         // In the agent's layer, as the shipper that asks it (decision
