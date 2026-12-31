@@ -12,11 +12,11 @@ use atomos_http::http2::{
 };
 
 use crate::support::{
-    ACK, CONTINUATION, DATA, END_HEADERS, END_STREAM, GOAWAY, HEADERS, PADDED, PING, PREFACE,
-    PRIORITY_FLAG, PUSH_PROMISE, Pair, RST_STREAM, SETTINGS, Seen, assert_none, block, client,
-    client_streams, data, ended, events_of, feed_client, feed_server, frame, get, go_away, headers,
-    last_stream, of, opening, ping, request_fields, response_of, server_fed, settings,
-    settings_ack, settings_in, written_by,
+    ACK, CONTINUATION, DATA, END_HEADERS, END_STREAM, Frame, GOAWAY, HEADERS, PADDED, PING,
+    PREFACE, PRIORITY_FLAG, PUSH_PROMISE, Pair, RST_STREAM, SETTINGS, Seen, assert_none, block,
+    client, client_streams, data, ended, events_of, feed_client, feed_server, frame, get, go_away,
+    headers, integer, last_stream, of, opening, ping, request_fields, resets_in, response_of,
+    server_fed, settings, settings_ack, settings_in, string, written_by,
 };
 
 /// How `events` say the connection ended.
@@ -285,6 +285,200 @@ fn a_field_block_is_read_across_its_continuations_and_written_across_them() {
     );
 }
 
+/// A server's response on stream 1, its field block cut into `fragments`
+/// -- a HEADERS frame and CONTINUATION frames -- and ended, fed to a client
+/// whose field list is 4 KiB: the client's events and the frames it wrote.
+fn answered_in_fragments(fragments: &[Vec<u8>]) -> (Vec<Seen>, Vec<Frame>) {
+    let mut asking = client(
+        Limits {
+            field_list: 4 << 10,
+            ..Limits::STANDARD
+        },
+        &[],
+    );
+    asking.request(&get("/"), Content::Empty).expect("a stream");
+    written_by(&mut asking);
+    let mut bytes = Vec::new();
+    for (at, fragment) in fragments.iter().enumerate() {
+        let (kind, opening) = if at == 0 {
+            (HEADERS, END_STREAM)
+        } else {
+            (CONTINUATION, 0)
+        };
+        let ending = if at + 1 == fragments.len() {
+            END_HEADERS
+        } else {
+            0
+        };
+        bytes.extend(frame(kind, opening | ending, 1, fragment));
+    }
+    feed_client(&mut asking, &bytes)
+}
+
+/// The client's reset of stream 1 for a response it refuses.
+const REFUSED: Seen = Seen::Reset {
+    stream: 1,
+    code: ErrorCode::PROTOCOL_ERROR,
+    remote: false,
+};
+
+/// A whole response that ends its stream, read: its regular fields'
+/// number.
+fn read_response(events: &[Seen]) -> Option<usize> {
+    match events {
+        [
+            Seen::Response {
+                status: 200,
+                fields,
+                end: true,
+                ..
+            },
+        ] => Some(fields.len()),
+        _ => None,
+    }
+}
+
+/// Whether `events` refuse stream 1's response as malformed: said, then
+/// its stream reset.
+fn refused_as_malformed(events: &[Seen]) -> bool {
+    matches!(events, [Seen::Malformed { stream: 1, .. }, last] if *last == REFUSED)
+}
+
+// Ports h2 025dae2: src/frame/headers.rs decoded_size_includes_all_fragments
+#[test]
+fn a_field_block_cut_over_continuations_is_judged_by_its_whole_size() {
+    // h2 pull request 1020: h2 0.4.21 decoded a block fragment by fragment
+    // and counted its size again from the fields it kept. Here a block is
+    // decoded once, whole, after its last CONTINUATION frame, every field
+    // counted as it is decoded (RFC 9113 section 6.5.2: a name, a value
+    // and 32 bytes), so no fragment's count stands for the block's. (h2
+    // 0.4.21 refused these too, every field being kept; its defect, a
+    // field discarded and not counted, is the test after the next.)
+    // Boundary: `:status` counts 42 bytes and each hint 1,535, so three
+    // come to 4,647 -- past the 4,096 of the field list though no fragment
+    // is -- and three of 1,000 bytes to 3,147, the passing twin; cut
+    // between the fields, or anywhere inside them. Oracle: the client's
+    // events and its RST_STREAM and GOAWAY frames.
+    let hinted = |length: usize| {
+        let value = "a".repeat(length);
+        [
+            block(&[(":status", "200"), ("x-a", &value)]),
+            block(&[("x-b", &value)]),
+            block(&[("x-c", &value)]),
+        ]
+    };
+    let (events, written) = answered_in_fragments(&hinted(1_500));
+    assert_eq!(events, [REFUSED]);
+    assert_eq!(of(&written, RST_STREAM).len(), 1);
+    assert_none(&written, GOAWAY);
+    let (events, _) = answered_in_fragments(&hinted(1_000));
+    assert_eq!(read_response(&events), Some(3), "{events:?}");
+    for (length, passes) in [(1_500, false), (1_000, true)] {
+        let whole = hinted(length).concat();
+        let third = whole.len() / 3;
+        let cut = [
+            whole[..third].to_vec(),
+            whole[third..2 * third].to_vec(),
+            whole[2 * third..].to_vec(),
+        ];
+        let (events, _) = answered_in_fragments(&cut);
+        assert_eq!(
+            read_response(&events),
+            passes.then_some(3),
+            "{length}: {events:?}"
+        );
+    }
+}
+
+#[test]
+fn a_malformed_field_in_one_fragment_makes_the_whole_block_malformed() {
+    // h2 pull request 1020: h2 0.4.21 forgot a malformed field of one
+    // fragment where the fragment ended inside a later field (between
+    // fields it reset the stream before the block's end). Here the block
+    // is read whole, so a connection-specific field in the first fragment
+    // (RFC 9113 section 8.2.2), or a pseudo-header field after a regular
+    // one across the cut (section 8.3), makes it malformed, wherever the
+    // cut falls. Decision table, each refused row with its passing twin --
+    // a field of another name, the order turned. Oracle: the client's
+    // events and its RST_STREAM frames.
+    // The block cut inside its last field, where h2 0.4.21 forgot.
+    let inside = |name: &str| {
+        let whole = block(&[(":status", "200"), (name, "close"), ("x-a", "12")]);
+        let cut = whole.len() - 1;
+        [whole[..cut].to_vec(), whole[cut..].to_vec()]
+    };
+    for (fragments, malformed) in [
+        (inside("connection"), true),
+        (inside("x-connection"), false),
+        (
+            [
+                block(&[(":status", "200"), ("connection", "close")]),
+                block(&[("x-a", "1")]),
+            ],
+            true,
+        ),
+        (
+            [
+                block(&[(":status", "200"), ("x-connection", "close")]),
+                block(&[("x-a", "1")]),
+            ],
+            false,
+        ),
+        ([block(&[("x-a", "1")]), block(&[(":status", "200")])], true),
+        (
+            [block(&[(":status", "200")]), block(&[("x-a", "1")])],
+            false,
+        ),
+    ] {
+        let (events, written) = answered_in_fragments(&fragments);
+        if malformed {
+            assert!(refused_as_malformed(&events), "{events:?}");
+            assert_eq!(resets_in(&written), [(1, 1)]);
+        } else {
+            assert!(read_response(&events).is_some(), "{events:?}");
+            assert_none(&written, RST_STREAM);
+        }
+    }
+}
+
+#[test]
+fn a_discarded_field_counts_toward_its_block_s_size() {
+    // h2 pull request 1020: h2 0.4.21 counted no field it discarded, a
+    // connection-specific one among them, so such fields decoded without
+    // bound. Here every field decoded counts. One `connection` field of
+    // 1,000 bytes is put in the dynamic table by the first fragment (1,042
+    // bytes a copy), then referred to by one byte each in the second.
+    // Boundary, `:status` counting 42 bytes: three copies (3,168 bytes)
+    // are malformed and within the field list of 4,096, four (4,210) are
+    // past it and refused for their size; fifteen (15,672) are within four
+    // times it, still refused on the stream alone, and sixteen (16,714)
+    // past it end the connection with ENHANCE_YOUR_CALM. Oracle: the
+    // client's events and its GOAWAY frames.
+    let discarded = |copies: usize| {
+        let mut first = block(&[(":status", "200")]);
+        first.push(0x40);
+        string(&mut first, b"connection");
+        string(&mut first, &[b'a'; 1_000]);
+        let mut second = Vec::new();
+        for _ in 1..copies {
+            integer(&mut second, 0x80, 7, 62);
+        }
+        answered_in_fragments(&[first, second])
+    };
+    let (events, written) = discarded(3);
+    assert!(refused_as_malformed(&events), "{events:?}");
+    assert_none(&written, GOAWAY);
+    for copies in [4, 15] {
+        let (events, written) = discarded(copies);
+        assert_eq!(events, [REFUSED], "{copies}");
+        assert_none(&written, GOAWAY);
+    }
+    let (_, written) = discarded(16);
+    let away = of(&written, GOAWAY);
+    assert_eq!(away.len(), 1);
+    assert_eq!(away[0].code(), 11, "ENHANCE_YOUR_CALM");
+}
+
 // Ports h2 0.4.21: tests/h2-tests/tests/codec_read.rs read_goaway_with_debug_data
 // Ports h2 0.4.21: tests/h2-tests/tests/codec_read.rs read_goaway_stream_id_not_zero
 #[test]
@@ -550,8 +744,13 @@ fn a_client_going_away_leaves_the_server_s_answer_to_finish() {
     // RFC 9113 section 6.8: a client's GOAWAY names the server's streams
     // it processed -- none -- and leaves the requests it sent; the server
     // finishes its answer, then, as it closes, sends its own GOAWAY (an
-    // endpoint SHOULD before closing, section 6.8; h2 does). Oracle: no
-    // reset, the content sent, the frames before the end.
+    // endpoint SHOULD before closing, section 6.8; h2 does). h2 pull
+    // request 1037 mends a promise h2 had queued when such a GOAWAY came,
+    // its stream gone; this server promises nothing (server push is not
+    // offered) and writes each frame whole as it arises, none waiting in a
+    // queue to be scheduled, so what it writes after the GOAWAY is the
+    // answer alone. Oracle: no reset, the content sent, the frames before
+    // the end.
     let stream = client_streams(1)[0];
     let mut server = Server::new(Scheme::Https, Limits::STANDARD);
     let (_, _) = feed_server(

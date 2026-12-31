@@ -7,13 +7,19 @@
 //! whether a SETTINGS frame and its acknowledgement are put before it, so
 //! that the frames after the server's first are reached; the rest is the
 //! server's. The laws: never a panic; the buffer never takes more than a
-//! frame and its head; no event for a stream the client did not open;
-//! nothing after the end; and what the client writes is whole frames. The
-//! server is the one atomos asks over HTTP/2.
+//! frame and its head; no event for a stream the client did not open; no
+//! more interim responses on a stream than `Limits::interim`, the next one
+//! resetting it; no head, interim response, content, trailers or refusal
+//! on a stream after its reset, whichever side reset it -- what a server
+//! sends on a stream reset is passed over; nothing after the end; and what
+//! the client writes is whole frames. The server is the one atomos asks
+//! over HTTP/2.
 //!
 //! Its seeds are written by hand: a response, one with content, an interim
 //! response and trailers, a reset and GOAWAY, settings and windows, and a
-//! PUSH_PROMISE, refused.
+//! PUSH_PROMISE, refused; interim responses past the count, small DATA
+//! frames on a stream after its reset, and a field block continued past the
+//! field list's limit.
 //!
 //! Checksums: none.
 
@@ -81,6 +87,9 @@ fn exercise(data: &[u8]) {
     )]
     let mut client = Client::new(Scheme::Https, LIMITS);
     let mut asked = Vec::new();
+    let mut reset = Vec::new();
+    // The interim responses each stream was handed, by its number.
+    let mut interim = std::collections::BTreeMap::new();
     let mut written = Vec::new();
     client.transmit(&mut written);
     let mut ended = false;
@@ -98,12 +107,25 @@ fn exercise(data: &[u8]) {
             assert!(!ended, "an event after the end");
             match event {
                 Event::Head { stream, .. }
-                | Event::Interim { stream, .. }
                 | Event::Trailers { stream, .. }
-                | Event::Reset { stream, .. }
-                | Event::Malformed { stream, .. } => assert!(asked.contains(&stream.value())),
+                | Event::Malformed { stream, .. } => {
+                    assert!(asked.contains(&stream.value()));
+                    assert!(!reset.contains(&stream.value()), "an event after a reset");
+                }
+                Event::Interim { stream, .. } => {
+                    assert!(asked.contains(&stream.value()));
+                    assert!(!reset.contains(&stream.value()), "an event after a reset");
+                    let count = interim.entry(stream.value()).or_insert(0_usize);
+                    *count += 1;
+                    assert!(*count <= LIMITS.interim, "interim responses past the limit");
+                }
+                Event::Reset { stream, .. } => {
+                    assert!(asked.contains(&stream.value()));
+                    reset.push(stream.value());
+                }
                 Event::Data { stream, data, .. } => {
                     assert!(asked.contains(&stream.value()));
+                    assert!(!reset.contains(&stream.value()), "content after a reset");
                     let length = data.len();
                     client.consume(stream, length);
                 }
