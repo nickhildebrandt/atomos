@@ -114,7 +114,6 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `ethtool` | Debian 13's | mechanism, flakes | ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family |
 | `python3-mpmath` | Debian 13's | mechanism, flakes | mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs) |
 | `protobuf-compiler` | Debian 13's | tests | protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122) |
-| `ovmf` | Debian 13's | tests, effect, measurements, readme, bench | the firmware built for Secure Boot every machine a test starts boots on (decision 0063) |
 | `chromium` | Debian 13's | docbuild | the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077) |
 | `swtpm` | Debian 13's | tests, effect, measurements, readme, bench | the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063) |
 | `swtpm-tools` | Debian 13's | tests, effect, measurements, readme, bench | swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343) |

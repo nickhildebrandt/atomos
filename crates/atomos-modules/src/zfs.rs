@@ -96,7 +96,9 @@ use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Kept, Package, Pinned, Recipe, Source};
+use atomos_modulekit::facility::{
+    Facility, Kept, Listed, Package, Pinned, Recipe, Source, Vouched,
+};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::{Generation, Name};
@@ -651,11 +653,13 @@ fn built(
 fn pinned<'a>(url: &'a str, checksums: &'a str) -> Pinned<'a> {
     Pinned {
         url,
-        sha256: SHA256,
-        size: SIZE,
-        checksums,
-        key: KEY,
-        key_sha256: KEY_SHA256,
+        vouched: Vouched::Listed(Listed {
+            sha256: SHA256,
+            size: SIZE,
+            checksums,
+            key: KEY,
+            key_sha256: KEY_SHA256,
+        }),
     }
 }
 

@@ -3,7 +3,9 @@
 //! atomos's sysroot: the libraries atomos builds itself, with their headers
 //! and pkg-config files, laid where a build of atomos's programs links
 //! against them -- never a library of the machine that builds (roadmap
-//! M24.8, its first slice).
+//! M24.8, its first slice) -- and the firmware atomos builds itself, which
+//! every machine a test of atomos's starts boots on -- never the firmware of
+//! the machine that tests (decision 0300 point 12, P5).
 //!
 //! ## What it is
 //!
@@ -14,7 +16,8 @@
 //! place for a component built in a Debian environment's layout, the base
 //! line's `usr/lib` for one built by the line's recipes --, their headers
 //! under `usr/include`, their pkg-config files in `pkgconfig` beside the
-//! libraries. It is made of **components**, each
+//! libraries; and the firmware in [`FIRMWARE`]. It is made of
+//! **components**, each
 //! the result of one recipe of the build facility, by the step an image's
 //! build runs: OpenZFS's userland first, built by the same recipe, from the
 //! same release, held to the same signature and key, with the same
@@ -32,8 +35,8 @@
 //!   written by `cargo xtask sysroot pin` from a build of the facility, and
 //!   reviewed as every change of what atomos links is.
 //! - **Checked:** a build script that links a library of the sysroot calls
-//!   [`link`], which holds the sysroot to the pin of every component, byte
-//!   for byte ([`laid::check`]). A sysroot missing, stale or changed ends
+//!   [`link`], which holds the sysroot to the pin of each component that
+//!   lays a library it links, byte for byte ([`laid::check`]). A sysroot missing, stale or changed ends
 //!   the build with one sentence naming [`SETUP`], the command that lays it.
 //!   The program `atomos-sysroot-check`, a crate of its own on this one,
 //!   says the same of the sysroot before anything compiles ([`verified`]):
@@ -125,9 +128,17 @@ pub const LIBRARIES: [&str; 2] = ["usr/lib/x86_64-linux-gnu", "usr/lib"];
 /// The directory below a build script's `OUT_DIR` the linker is pointed at.
 pub const LINKED: &str = "sysroot-libraries";
 
+/// Where the sysroot's firmware is, below it: edk2's OVMF built for Secure
+/// Boot (`atomos_modules::ovmf`), its flash images by the names Debian's
+/// OVMF gives the same build, and the record of its build beside them.
+pub const FIRMWARE: &str = "usr/share/OVMF";
+
 /// Every component of the sysroot, by its pin's text: the recipe's name and
-/// what it lays.
-pub const COMPONENTS: &[(&str, &str)] = &[("openzfs", include_str!("../data/openzfs.pin"))];
+/// what it lays -- OpenZFS's libraries, and OVMF.
+pub const COMPONENTS: &[(&str, &str)] = &[
+    ("openzfs", include_str!("../data/openzfs.pin")),
+    ("ovmf", include_str!("../data/ovmf.pin")),
+];
 
 /// Why the sysroot cannot be linked against.
 #[derive(Debug, thiserror::Error)]
@@ -152,6 +163,9 @@ pub enum Unlinkable {
     /// leads to no file of its pin.
     #[error("no component of the sysroot lays a file for lib{0}.so")]
     Unknown(String),
+    /// No component of the sysroot is of the name asked for.
+    #[error("the sysroot has no component {0}")]
+    NoSuchComponent(String),
     /// The sysroot is not its pins'.
     #[error(transparent)]
     Stale(#[from] laid::Stale),
@@ -170,6 +184,20 @@ pub enum Unlinkable {
     },
 }
 
+/// The pin of the component `name`: the firmware's, `ovmf`, which
+/// `atomos_qemu` holds a machine's firmware to.
+///
+/// # Errors
+///
+/// [`Unlinkable::Pin`] for a pin that does not read, and
+/// [`Unlinkable::NoSuchComponent`] for a name no component has.
+pub fn component(name: &str) -> Result<Pin, Unlinkable> {
+    components()?
+        .into_iter()
+        .find(|pin| pin.component == name)
+        .ok_or_else(|| Unlinkable::NoSuchComponent(name.to_owned()))
+}
+
 /// Every component's pin.
 ///
 /// # Errors
@@ -185,9 +213,26 @@ pub fn components() -> Result<Vec<Pin>, Unlinkable> {
 }
 
 /// Whether `path`, of a recipe's result, is laid into the sysroot: what a
-/// compile and a link of a program read -- the headers, every shared
-/// library with its links, and the pkg-config files. Not a static archive
-/// or a libtool file: atomos links dynamically, one copy per library (§3).
+/// build of atomos's programs reads ([`is_development`]), and the firmware
+/// its tests' machines start on ([`is_firmware`]).
+#[must_use]
+pub fn holds(path: &str) -> bool {
+    is_development(path) || is_firmware(path)
+}
+
+/// Whether `path`, of a recipe's result, is of the firmware: a file of
+/// [`FIRMWARE`] itself, none of a directory below it.
+#[must_use]
+pub fn is_firmware(path: &str) -> bool {
+    path.strip_prefix(FIRMWARE)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .is_some_and(|name| !name.is_empty() && !name.contains('/'))
+}
+
+/// Whether `path`, of a recipe's result, is what a compile and a link of a
+/// program read -- the headers, every shared library with its links, and
+/// the pkg-config files. Not a static archive or a libtool file: atomos
+/// links dynamically, one copy per library (§3).
 #[must_use]
 pub fn is_development(path: &str) -> bool {
     path.starts_with("usr/include/")
@@ -237,11 +282,13 @@ fn library_name<'a>(path: &'a str, libraries: &str) -> Option<&'a str> {
 
 /// What a build script says to cargo to link `libraries` -- `zfs` for
 /// `libzfs.so` -- against the sysroot at `sysroot` of `components`, with
-/// `out` its `OUT_DIR`: every component held to its pin first, then the
-/// directory the linker is pointed at made anew in `out`, and each of
-/// `libraries` linked dynamically by the pinned file's own path.
+/// `out` its `OUT_DIR`: each component that lays one of `libraries` held to
+/// its pin first -- that one alone, so that a build linking OpenZFS waits
+/// for no firmware and is not built again when the firmware is pinned anew
+/// -- then the directory the linker is pointed at made anew in `out`, and
+/// each of `libraries` linked dynamically by the pinned file's own path.
 ///
-/// That directory holds a link to every library of the pins, by the names
+/// That directory holds a link to every library of those pins, by the names
 /// the loader asks for, for the programs cargo runs; and, for each of
 /// `libraries`, a link to its pinned file by [`linked_name`], which the
 /// linker is given verbatim (`-l:libzfs-<SHA-256>.so`). A library of the
@@ -263,23 +310,33 @@ pub fn directives(
         .map(|library| {
             components
                 .iter()
-                .find_map(|pin| pin.library(library))
-                .map(|(file, sha256)| (linked_name(library, sha256), file))
+                .enumerate()
+                .find_map(|(index, pin)| pin.library(library).map(|found| (index, found)))
+                .map(|(index, (file, sha256))| (index, linked_name(library, sha256), file))
                 .ok_or_else(|| Unlinkable::Unknown((*library).to_owned()))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // The components that lay a library asked for, and no other: a build
+    // that links libzfs is held to OpenZFS's pin alone, never waits for the
+    // firmware to be built, and is not built again when it is pinned anew.
+    let supplying: Vec<&Pin> = components
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| files.iter().any(|(by, ..)| by == index))
+        .map(|(_, pin)| pin)
+        .collect();
     let mut said = vec![format!("cargo:rerun-if-env-changed={VARIABLE}")];
     let linked = out.join(LINKED);
     let made = |source| Unlinkable::Linked {
         path: linked.clone(),
         source,
     };
-    for pin in components {
+    for pin in &supplying {
         laid::check(sysroot, pin)?;
     }
     atomos_removal::taken_away(&linked)?;
     std::fs::create_dir_all(&linked).map_err(made)?;
-    for pin in components {
+    for pin in &supplying {
         said.extend(
             (pin.entries.keys())
                 .map(|path| format!("cargo:rerun-if-changed={}", sysroot.join(path).display())),
@@ -298,7 +355,7 @@ pub fn directives(
             }
         }
     }
-    for (name, file) in &files {
+    for (_, name, file) in &files {
         std::os::unix::fs::symlink(sysroot.join(file), linked.join(name)).map_err(made)?;
     }
     said.push(format!(
@@ -308,7 +365,7 @@ pub fn directives(
     said.extend(
         files
             .iter()
-            .map(|(name, _)| format!("cargo:rustc-link-lib=dylib:+verbatim={name}")),
+            .map(|(_, name, _)| format!("cargo:rustc-link-lib=dylib:+verbatim={name}")),
     );
     Ok(said)
 }
@@ -415,7 +472,9 @@ pub fn refusal(error: &Unlinkable) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{COMPONENTS, LIBRARIES, components, identified, is_development};
+    use super::{
+        COMPONENTS, FIRMWARE, LIBRARIES, component, components, holds, identified, is_development,
+    };
 
     #[test]
     fn the_sysroot_and_each_component_are_said_with_its_release_and_its_pin_s_digest() {
@@ -444,6 +503,20 @@ mod tests {
         }
         assert_eq!(lines.next(), None);
         assert!(said.ends_with('\n'), "{said:?}");
+    }
+
+    #[test]
+    fn a_component_is_found_by_its_name_and_a_name_of_none_is_refused() {
+        // Requirement: the firmware's pin is had by its component's name
+        // (ovmfsipi addendum R128-6 (1)). Technique: each name of the table,
+        // and one of none. Oracle: the table's names.
+        for (name, _) in COMPONENTS {
+            assert_eq!(component(name).expect("a component").component, *name);
+        }
+        assert!(matches!(
+            component("seabios"),
+            Err(super::Unlinkable::NoSuchComponent(name)) if name == "seabios"
+        ));
     }
 
     #[test]
@@ -516,6 +589,34 @@ mod tests {
             "usr/bin/ffmpeg",
         ] {
             assert!(!is_development(path), "{path} is not laid");
+        }
+    }
+
+    #[test]
+    fn the_sysroot_takes_the_firmware_s_files_and_what_a_build_reads_alone() {
+        // Requirement: the sysroot holds the firmware every test machine
+        // starts on beside what a build reads (decision 0300 point 12, P5;
+        // ovmfsipi addendum R128-6 (1)). Technique: equivalence classes of
+        // a result's paths. Oracle: the firmware's one directory and the
+        // development files.
+        for path in [
+            "usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+            "usr/share/OVMF/OVMF_VARS_4M.fd",
+            "usr/share/OVMF/OVMF_CODE_4M.secboot.record",
+            "usr/include/libzfs/libzfs.h",
+            "usr/lib/x86_64-linux-gnu/libzfs.so.7",
+        ] {
+            assert!(holds(path), "{path} is laid");
+        }
+        for path in [
+            FIRMWARE,
+            "usr/share/OVMF/",
+            "usr/share/OVMF/nested/OVMF_VARS_4M.fd",
+            "usr/share/OVMFX/OVMF_VARS_4M.fd",
+            "usr/share/qemu/edk2-x86_64-secure-code.fd",
+            "usr/sbin/zpool",
+        ] {
+            assert!(!holds(path), "{path} is not laid");
         }
     }
 }

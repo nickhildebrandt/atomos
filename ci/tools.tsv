@@ -138,7 +138,6 @@ package	nmap	-	tests	crates/atomos-testd/src/probe/ports.rs	the prober's own nma
 package	ethtool	-	mechanism,flakes	crates/atomos-network-manager/tests/families.rs	ethtool, what a virtual card's features are held to as atomos-network-manager reads them through ethtool's netlink family
 package	python3-mpmath	-	mechanism,flakes	crates/atomos-multiprecision/tests/fixtures/rounding/make-fixtures.py (mpmath)	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
 package	protobuf-compiler	-	tests	crates/atomos-node/tests/protoc.rs (protoc)	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
-package	ovmf	-	tests,effect,measurements,readme,bench	crates/atomos-qemu/src/lib.rs (OVMF)	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
 package	chromium	-	docbuild	ci/manual-layout.py	the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077)
 package	swtpm	-	tests,effect,measurements,readme,bench	crates/atomos-qemu/src/tpm.rs	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
 package	swtpm-tools	-	tests,effect,measurements,readme,bench	crates/atomos-qemu/src/tpm.rs (swtpm_setup)	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)

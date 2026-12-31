@@ -90,10 +90,11 @@ a C toolchain, rustup and OpenSSL's headers, which section 1 installs:
 - what a build's sandbox needs: `uidmap`, and a range of subordinate user
   and group ids for the user who ran it, where the account has none
   ([decision 0055](decisions/0055-packages-extracted-and-installed-by-dpkg.md));
-- what the tests and the measurements ask: OVMF and swtpm, which every
-  machine a test starts runs on, with swtpm-tools, which manufactures its
-  TPM
-  ([decision 0063](decisions/0063-one-machine-type.md)), tpm2-tools,
+- what the tests and the measurements ask: swtpm, which every machine a
+  test starts runs on, with swtpm-tools, which manufactures its TPM
+  ([decision 0063](decisions/0063-one-machine-type.md)) -- its firmware
+  is atomos's own OVMF, which `cargo xtask setup` lays in atomos's
+  sysroot beside the libraries, never a distribution's --, tpm2-tools,
   systemd-boot-efi -- Debian's UEFI stub and boot manager, the files alone,
   installed on no boot partition of the host -- the network tools the
   oracles compare with, and chromium;
@@ -371,4 +372,4 @@ What a machine needs to build images and to test them, each requirement with its
 | `build.threads` | a build uses as many threads as its memory carries | not yet: roadmap M15.55 | warns | give the build more memory |
 | `host.cpu` | the processor is x86-64-v3, the baseline everything atomos builds is compiled for (decision 0301) | by `atomos doctor` alone | warns | build on a processor of x86-64-v3 (2015 or later) |
 | `test.kvm` | /dev/kvm opens for reading and writing: a test's machines run on this processor | at `atomos test`'s start | refuses | put the user in the group kvm; on a virtual machine, its host has to pass virtualisation through (nested); or test on QEMU's own clock, ATOMOS_TEST_CLOCK=virtual |
-| `test.firmware` | QEMU, the OVMF firmware built for Secure Boot with its variables, and swtpm with what manufactures its TPM are installed | at `atomos test`'s start | refuses | install the Debian packages named beside each file missing |
+| `test.firmware` | QEMU and swtpm with what manufactures its TPM are installed, and atomos's OVMF, built for Secure Boot, is laid in atomos's sysroot as its pin | at `atomos test`'s start | refuses | install the Debian packages named beside each file missing; lay atomos's OVMF with `cargo xtask setup` |

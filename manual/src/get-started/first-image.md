@@ -37,9 +37,15 @@ At the end, you have the following:
 You need the following:
 
 - A build machine with Debian 13 and atomos installed on it.
-- QEMU, its UEFI firmware and a software TPM for the last step. These are the
-  Debian packages `qemu-system-x86`, `ovmf`, `swtpm` and `swtpm-tools`, with
-  access to `/dev/kvm`.
+- QEMU and a software TPM for the last step. These are the Debian packages
+  `qemu-system-x86`, `swtpm` and `swtpm-tools`, with access to `/dev/kvm`.
+  The machine's UEFI firmware is atomos's own OVMF, which an atomos built
+  from its source lays with `cargo xtask setup`, in the checkout's
+  `target/sysroot`. atomos finds it there through the variable
+  `ATOMOS_SYSROOT`, which the checkout's `.cargo/config.toml` sets for
+  what cargo runs: run atomos through cargo (`cargo run --release --bin
+  atomos -- test`), or set `ATOMOS_SYSROOT=<checkout>/target/sysroot` for
+  `target/release/atomos`.
 - Network access to Debian's archive, and about 10 GB of free disk space for
   the build cache.
 
