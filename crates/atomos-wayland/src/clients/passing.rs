@@ -38,6 +38,19 @@
 //! queue a client's sends wait in is bounded whatever they wait for: past
 //! [`HELD_PASSES`] it is ended ([`super::Dropped::Waiting`]).
 //!
+//! **What other clients ask of a client.** A selection's or a drag's
+//! `send` waits for its source's client because another client asked it,
+//! with a `receive` (`crate::selection::forward`), and no client gets
+//! another ended (the coordinator's ruling of 2026-12-31): such sends are
+//! counted by the client that asked them, which may have
+//! [`ASKER_PASSES`] waiting for one client, all that ask together
+//! [`ASKED_PASSES`]. Past either, the asked send is refused: nothing waits
+//! for it, the asker's descriptor closes with its request -- it reads the
+//! data's end --, and the source's client is told nothing. A send of the
+//! client's own finding its queue at [`HELD_PASSES`] refuses the newest
+//! asked send waiting there, if one does: the client is ended only for
+//! what its own requests left waiting.
+//!
 //! **What holds, and what does not.** One process, or one sandboxed
 //! instance with any number of processes and connections, holds at most
 //! [`HOLDER_UNREAD`]: the other apps pass on beside it. No app's hoard
@@ -55,7 +68,7 @@ use std::sync::{Arc, Mutex, OnceLock, Weak};
 
 use atomos_syscall::net::{UNREAD_DESCRIPTORS, Unread};
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_server::Client;
+use atomos_wayland_server::{Client, ClientId};
 
 use super::connections::Holder;
 use crate::access::ClientAccess;
@@ -80,6 +93,35 @@ pub const IN_FLIGHT: usize = atomos_syscall::net::IN_FLIGHT_BOUND;
 /// holds one descriptor at most of the compositor's own, the pipe of a
 /// selection's `send`, which [`crate::quota::HELD_DESCRIPTORS`] counts.
 pub const HELD_PASSES: usize = 16;
+
+/// Of [`HELD_PASSES`], the sends other clients' requests may have waiting
+/// for one client together: half, so that what others ask never fills the
+/// queue whose overflow ends the client, and its own sends keep the other
+/// half. Past it, an asked send is refused (`Passing::asked`).
+pub const ASKED_PASSES: usize = HELD_PASSES / 2;
+
+/// Of [`ASKED_PASSES`], what one asking client may have waiting for one
+/// client: a quarter of [`HELD_PASSES`] -- a paste asks one type, a
+/// clipboard manager a few --, so that one asker that floods a source
+/// leaves the others room. Past it, its send is refused.
+pub const ASKER_PASSES: usize = HELD_PASSES / 4;
+
+const _: () = assert!(
+    0 < ASKER_PASSES && ASKER_PASSES < ASKED_PASSES && ASKED_PASSES < HELD_PASSES,
+    "an asker holds a share of what others may ask, and they less than what ends a client"
+);
+
+/// What became of a send: passed now, held for the client's reading, or
+/// refused -- held nowhere, the client past what may wait for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Passed {
+    /// Passed now: the caller sends it.
+    Now,
+    /// Held for the client's reading, where `later` made a send to hold.
+    Waits,
+    /// Held nowhere: what the send carried closes with the request.
+    Refused,
+}
 
 /// A send held for a client's reading.
 pub(crate) type Later = Box<dyn FnOnce() + Send>;
@@ -301,9 +343,88 @@ struct Ledger {
 #[derive(Default)]
 struct State {
     unread: Unread,
-    held: VecDeque<(usize, Later)>,
+    held: VecDeque<Held>,
+    /// The sends waiting that other clients asked, by the client that
+    /// asked them, each once: none at none. [`ASKED_PASSES`] at most.
+    asked: Vec<(ClientId, usize)>,
     /// Whether a send found [`HELD_PASSES`] waiting.
     overflowed: bool,
+}
+
+/// A send waiting for a client's reading.
+struct Held {
+    /// The descriptors it carries.
+    descriptors: usize,
+    /// The client that asked it of this one, where another did.
+    asker: Option<ClientId>,
+    send: Later,
+}
+
+impl State {
+    /// Whether a send `asker` asked may wait: the queue below
+    /// [`HELD_PASSES`], all asked below [`ASKED_PASSES`] and `asker`'s
+    /// below [`ASKER_PASSES`].
+    fn admits_asked(&self, asker: &ClientId) -> bool {
+        self.held.len() < HELD_PASSES
+            && self.asked.iter().map(|(_, count)| count).sum::<usize>() < ASKED_PASSES
+            && self.count_of(asker) < ASKER_PASSES
+    }
+
+    /// The sends `asker` asked that wait.
+    fn count_of(&self, asker: &ClientId) -> usize {
+        self.asked
+            .iter()
+            .find(|(asking, _)| asking == asker)
+            .map_or(0, |(_, count)| *count)
+    }
+
+    /// `send` held last, counted by its asker.
+    fn hold(&mut self, descriptors: usize, asker: Option<&ClientId>, send: Later) {
+        if let Some(asker) = asker {
+            match self.asked.iter_mut().find(|(asking, _)| asking == asker) {
+                Some((_, count)) => *count = count.saturating_add(1),
+                None => self.asked.push((asker.clone(), 1)),
+            }
+        }
+        self.held.push_back(Held {
+            descriptors,
+            asker: asker.cloned(),
+            send,
+        });
+    }
+
+    /// The first send waiting, taken out and uncounted.
+    fn first(&mut self) -> Option<Later> {
+        let held = self.held.pop_front()?;
+        self.uncount(held.asker.as_ref());
+        Some(held.send)
+    }
+
+    /// The newest send another client asked let go of, uncounted -- what
+    /// it carried closed --: whether one waited.
+    fn refuse_asked(&mut self) -> bool {
+        let Some(at) = self.held.iter().rposition(|held| held.asker.is_some()) else {
+            return false;
+        };
+        let refused = self.held.remove(at);
+        self.uncount(refused.as_ref().and_then(|held| held.asker.as_ref()));
+        true
+    }
+
+    /// A send `asker` asked waits no longer.
+    fn uncount(&mut self, asker: Option<&ClientId>) {
+        let Some(asker) = asker else {
+            return;
+        };
+        if let Some(at) = self.asked.iter().position(|(asking, _)| asking == asker)
+            && let Some((_, count)) = self.asked.get_mut(at)
+        {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                self.asked.swap_remove(at);
+            }
+        }
+    }
 }
 
 impl std::fmt::Debug for Passing {
@@ -326,6 +447,7 @@ impl Passing {
             state: Mutex::new(State {
                 unread: Unread::new(),
                 held: VecDeque::new(),
+                asked: Vec::new(),
                 overflowed: false,
             }),
         }
@@ -355,27 +477,55 @@ impl Passing {
     /// Whether `descriptors` may be passed now: counted then. Else
     /// `later`'s send is held, in order, for the client's reading -- where
     /// `later` makes one --, and `false`; past [`HELD_PASSES`] held, the
-    /// client is marked to be ended, and nothing more held.
+    /// newest send another client asked is refused to make room
+    /// ([`Passing::asked`]), and where none waits the client is marked to
+    /// be ended, and nothing more held.
     pub(super) fn passes_now(
         &self,
         descriptors: usize,
         later: impl FnOnce() -> Option<Later>,
     ) -> bool {
+        self.passed(descriptors, None, later) == Passed::Now
+    }
+
+    /// A send of one descriptor that `asker`, another client, asked of
+    /// this one -- a source's `send`, for its `receive` --: passed now, or
+    /// held as [`Passing::passes_now`] holds while `asker` has fewer than
+    /// [`ASKER_PASSES`] waiting and all that ask fewer than
+    /// [`ASKED_PASSES`], the queue below [`HELD_PASSES`]; else refused,
+    /// `later` never asked, and the client marked for nothing.
+    pub(super) fn asked(&self, asker: &ClientId, later: impl FnOnce() -> Option<Later>) -> Passed {
+        self.passed(1, Some(asker), later)
+    }
+
+    /// [`Passing::passes_now`] and [`Passing::asked`], by whether another
+    /// client, `asker`, asked the send.
+    fn passed(
+        &self,
+        descriptors: usize,
+        asker: Option<&ClientId>,
+        later: impl FnOnce() -> Option<Later>,
+    ) -> Passed {
         let Some((_, whole, holder)) = self.ledger() else {
-            return true;
+            return Passed::Now;
         };
-        let mut state = locked(&self.state);
+        let mut guard = locked(&self.state);
+        let state = &mut *guard;
         if state.held.is_empty() && admitted(&mut state.unread, whole, holder, descriptors) {
-            return true;
+            return Passed::Now;
         }
-        if state.held.len() >= HELD_PASSES {
-            state.overflowed = true;
-            return false;
+        match asker {
+            Some(asker) if !state.admits_asked(asker) => return Passed::Refused,
+            None if state.held.len() >= HELD_PASSES && !state.refuse_asked() => {
+                state.overflowed = true;
+                return Passed::Refused;
+            }
+            _ => {}
         }
         if let Some(send) = later() {
-            state.held.push_back((descriptors, send));
+            state.hold(descriptors, asker, send);
         }
-        false
+        Passed::Waits
     }
 
     /// The sends held that may pass now, in order, taken out and counted:
@@ -387,10 +537,10 @@ impl Passing {
         let mut guard = locked(&self.state);
         let state = &mut *guard;
         let mut sends = Vec::new();
-        while let Some((descriptors, _)) = state.held.front()
-            && admitted(&mut state.unread, whole, holder, *descriptors)
+        while let Some(held) = state.held.front()
+            && admitted(&mut state.unread, whole, holder, held.descriptors)
         {
-            sends.extend(state.held.pop_front().map(|(_, send)| send));
+            sends.extend(state.first());
         }
         sends
     }
@@ -427,7 +577,9 @@ impl Passing {
     /// gone goes nowhere, and what it holds -- a selection's pipe, the
     /// seat's state -- is held no longer.
     pub(crate) fn forget_held(&self) {
-        locked(&self.state).held.clear();
+        let mut state = locked(&self.state);
+        state.held.clear();
+        state.asked.clear();
     }
 }
 
@@ -443,6 +595,24 @@ fn admitted(unread: &mut Unread, whole: &Whole, holder: &Holder, descriptors: us
     }
     unread.passed(descriptors);
     true
+}
+
+/// What becomes of a send of one descriptor that `asker` asked of
+/// `client` -- a source's `send`, for `asker`'s `receive` --
+/// ([`Passing::asked`]): where it is refused, or waits, the caller sends
+/// nothing now. A client gone, or taken in otherwise, is passed it, as
+/// [`passes_now`] passes it.
+pub(crate) fn asked(
+    client: Option<Client>,
+    asker: &ClientId,
+    later: impl FnOnce() -> Option<Later>,
+) -> Passed {
+    let Some(client) = client else {
+        return Passed::Now;
+    };
+    client
+        .get_data::<ClientAccess>()
+        .map_or(Passed::Now, |access| access.passing().asked(asker, later))
 }
 
 /// Whether a message carrying `descriptors` may be sent `client` -- the
@@ -474,8 +644,12 @@ mod tests {
 
     use atomos_syscall::net::{SendFlags, sendmsg};
     use atomos_wayland_protocols::role::ShellRole;
+    use atomos_wayland_server::{ClientId, Display};
 
-    use super::{Bounds, HELD_PASSES, Part, Passing, UNREAD_DESCRIPTORS, Whole};
+    use super::{
+        ASKED_PASSES, ASKER_PASSES, Bounds, HELD_PASSES, Later, Part, Passed, Passing,
+        UNREAD_DESCRIPTORS, Whole,
+    };
     use crate::access::{Access, SandboxIdentity};
     use crate::clients::connections::Holder;
 
@@ -556,6 +730,88 @@ mod tests {
         assert!(!passing.overflowed());
         assert!(!passing.passes_now(1, || Some(Box::new(|| {}))));
         assert!(passing.overflowed());
+    }
+
+    /// `N` clients of one display of the test's, told apart: their ids,
+    /// which outlive it.
+    fn askers<const N: usize>() -> [ClientId; N] {
+        let display = Display::<()>::new().expect("a display");
+        let mut handle = display.handle();
+        std::array::from_fn(|_| {
+            let (theirs, _ours) = UnixStream::pair().expect("a pair");
+            handle
+                .insert_client(theirs, Arc::new(()))
+                .expect("inserted")
+                .id()
+        })
+    }
+
+    /// Verifies: R22.64 (the coordinator's ruling of 2026-12-31: no client
+    /// gets another ended). Technique: boundary, state-transition. Oracle:
+    /// the documentation of [`Passing::asked`] and [`Passing::passes_now`].
+    ///
+    /// A client that reads nothing: one asker has [`ASKER_PASSES`] of its
+    /// sends waiting and its next refused, never made; all askers together
+    /// [`ASKED_PASSES`], a third refused. Released, they count no longer.
+    /// The client's own sends past [`HELD_PASSES`] refuse the newest asked
+    /// send each -- what it held let go of -- and end the client only once
+    /// its own fill the queue; what waits let go of counts no longer.
+    #[test]
+    fn what_other_clients_ask_waits_by_its_asker_s_share_and_never_ends_the_client() {
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        let ours = Arc::new(ours);
+        let passing = Passing::default();
+        passing.set(&ours, Arc::new(Whole::new(Bounds::COMPOSITOR)), process(1));
+        assert!(passing.passes_now(UNREAD_DESCRIPTORS, || None));
+        written(&ours, UNREAD_DESCRIPTORS);
+        let held = Arc::new(());
+        let send = || {
+            let held = Arc::clone(&held);
+            Some(Box::new(move || drop(held)) as Later)
+        };
+        let never = || -> Option<Later> { panic!("a refused send is never made") };
+        let [one, two, three] = askers();
+        for _ in 0..ASKER_PASSES {
+            assert_eq!(passing.asked(&one, send), Passed::Waits);
+        }
+        assert_eq!(passing.asked(&one, never), Passed::Refused);
+        for _ in ASKER_PASSES..ASKED_PASSES {
+            assert_eq!(passing.asked(&two, send), Passed::Waits);
+        }
+        assert_eq!(passing.asked(&three, never), Passed::Refused);
+        assert_eq!(Arc::strong_count(&held), 1 + ASKED_PASSES);
+        let mut byte = [0; 1];
+        theirs.read_exact(&mut byte).expect("read");
+        assert_eq!(passing.looked_at(), 0);
+        let released = passing.released();
+        assert_eq!(released.len(), ASKED_PASSES);
+        for send in released {
+            send();
+        }
+        assert!(passing.passes_now(UNREAD_DESCRIPTORS - ASKED_PASSES, || None));
+        for _ in 0..ASKER_PASSES {
+            assert_eq!(
+                passing.asked(&one, send),
+                Passed::Waits,
+                "released, uncounted"
+            );
+        }
+        for _ in ASKER_PASSES..HELD_PASSES {
+            assert!(!passing.passes_now(1, || Some(Box::new(|| {}))));
+        }
+        for refused in 1..=ASKER_PASSES {
+            assert!(!passing.passes_now(1, || Some(Box::new(|| {}))));
+            assert_eq!(Arc::strong_count(&held), 1 + ASKER_PASSES - refused);
+        }
+        assert!(!passing.overflowed(), "ended for no other client's send");
+        assert!(!passing.passes_now(1, || Some(Box::new(|| {}))));
+        assert!(passing.overflowed(), "ended for its own");
+        passing.forget_held();
+        assert_eq!(
+            passing.asked(&one, send),
+            Passed::Waits,
+            "let go of, uncounted"
+        );
     }
 
     /// Verifies: R22.64. Technique: boundary. Oracle: the bound itself.

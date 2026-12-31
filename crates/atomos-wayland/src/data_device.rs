@@ -909,7 +909,13 @@ where
                     );
                 } else {
                     let (live, source) = live_source(client, data);
-                    selection::forward::<Clipboard>(live, &source, mime_type, fd.get().as_fd());
+                    selection::forward::<Clipboard>(
+                        live,
+                        &client.id(),
+                        &source,
+                        mime_type,
+                        fd.get().as_fd(),
+                    );
                 }
             }
             wl_data_offer::Request::Accept { mime_type, .. } => accept(offer, data, mime_type),

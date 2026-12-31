@@ -101,6 +101,7 @@ use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::access;
+use crate::clients::passing::{self, Passed};
 use crate::compositor::{exhausted, implementation_error, malformed};
 use crate::data_control::{self, Held};
 use crate::data_device::{Clipboard, Drag};
@@ -863,13 +864,21 @@ pub(crate) fn seat_of(client: &Client, handle: &DisplayHandle, seat: &WlSeat) ->
     shared
 }
 
-/// A `receive` of `mime_type` into the receiver's `fd`, on an offer of
-/// `source` that is `live` -- still answered -- passed on: where the source
-/// offers the type, its client is asked to `send` into the receiver's
-/// descriptor as it is. The compositor's copy closes as the request's
-/// descriptor drops, and no byte of the data passes here (R22.37).
+/// A `receive` of `mime_type` into the receiver's `fd`, `asker`'s, on an
+/// offer of `source` that is `live` -- still answered -- passed on: where
+/// the source offers the type, its client is asked to `send` into the
+/// receiver's descriptor as it is. The compositor's copy closes as the
+/// request's descriptor drops, and no byte of the data passes here
+/// (R22.37). Of the clipboard, the primary selection and a drag alike:
+/// where the source's client has not read what it was passed, the send
+/// waits as `asker`'s, of which only so many may wait
+/// ([`passing::ASKER_PASSES`], and of all askers
+/// [`passing::ASKED_PASSES`]); past them it is refused -- the receiver
+/// reads the data's end at once, the source is told nothing, and neither
+/// client is ended (the coordinator's ruling of 2026-12-31).
 pub(crate) fn forward<P: Protocol>(
     live: bool,
+    asker: &ClientId,
     source: &Source<P::Source>,
     mime_type: WireString,
     fd: BorrowedFd<'_>,
@@ -878,17 +887,19 @@ pub(crate) fn forward<P: Protocol>(
         return;
     }
     // A descriptor: it waits where the source's client holds a message's
-    // worth passed it unread (`crate::clients::passing`), its duplicate
-    // held by the compositor until then -- or nowhere, where none can be
-    // made, as a source whose client never asks.
+    // worth passed it unread (`passing`), its duplicate held by the
+    // compositor until then -- or nowhere, where none can be made, as a
+    // source whose client never asks.
     let later = || {
         let fd = fd.try_clone_to_owned().ok()?;
         let (source, mime_type) = (source.clone(), mime_type.clone());
-        Some(Box::new(move || sent::<P>(&source, mime_type, fd.as_fd()))
-            as crate::clients::passing::Later)
+        Some(Box::new(move || sent::<P>(&source, mime_type, fd.as_fd())) as passing::Later)
     };
-    if crate::clients::passing::passes_now(source.client(), 1, later) {
-        sent::<P>(source, mime_type, fd);
+    match passing::asked(source.client(), asker, later) {
+        Passed::Now => sent::<P>(source, mime_type, fd),
+        // Waiting for the source's client to read, or refused: the
+        // request's descriptor closes as it drops.
+        Passed::Waits | Passed::Refused => {}
     }
 }
 
