@@ -66,6 +66,11 @@ pub enum Fitting {
     /// `hardening:nothing_refused` where the limit is on (roadmap
     /// M4.97); the kernel takes the word before its first program starts.
     KernelLogUnlimited,
+    /// debugfs, which the line's kernel gives only where its command line
+    /// asks (`CONFIG_DEBUG_FS_ALLOW_NONE`, roadmap M24.106): the acceptance
+    /// tests read DRM's state in it and the hardware harness a panel's, and
+    /// no machine that ships has it.
+    DebugFs,
     /// Every refusal of a unit's system-call filter in the kernel's audit
     /// records: systemd lays its filters with the kernel's flag to record
     /// what they refuse (`SECCOMP_FILTER_FLAG_LOG`) only where
@@ -182,11 +187,12 @@ pub enum Fitting {
 
 impl Fitting {
     /// Every fitting, in the order a test image applies them.
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
         Self::Breaking,
         Self::SelinuxFirst,
         Self::Console,
         Self::KernelLogUnlimited,
+        Self::DebugFs,
         Self::SeccompLogged,
         Self::PersonsSeccompLogged,
         Self::JournalOnTheConsole,
@@ -220,6 +226,7 @@ impl Fitting {
             Self::JournalOnTheConsole => "Q-184, roadmap M4.222",
             Self::KernelLogUnlimited => "roadmap M4.97",
             Self::SeccompLogged | Self::PersonsSeccompLogged => "roadmap M4.283",
+            Self::DebugFs => "roadmap M24.106, decision 0263",
             Self::CommandLine => "decision 0102, decision 0260",
             Self::Policy => "decision 0065",
             Self::Devices => "Q-251",
@@ -246,6 +253,7 @@ impl Fitting {
             Self::SelinuxFirst => Some(atomos_image_names::SELINUX_FIRST),
             Self::Console => Some(atomos_image_names::HARNESS_CONSOLE),
             Self::KernelLogUnlimited => Some(atomos_image_names::KERNEL_LOG_UNLIMITED),
+            Self::DebugFs => Some(atomos_image_names::DEBUG_FS),
             Self::SeccompLogged => Some(atomos_image_names::SECCOMP_LOGGED),
             Self::PersonsSeccompLogged => Some(atomos_image_names::PERSONS_SECCOMP_LOGGED),
             Self::JournalOnTheConsole
@@ -280,6 +288,7 @@ impl Fitting {
             | Self::Console
             | Self::JournalOnTheConsole
             | Self::KernelLogUnlimited
+            | Self::DebugFs
             | Self::SeccompLogged
             | Self::PersonsSeccompLogged
             | Self::Daemon
@@ -307,9 +316,10 @@ impl Fitting {
 /// world's key and clock, which every machine asks, the directory the
 /// operator's files are placed from, there where a test places none, the
 /// test's line where `atomos-init` reads it, and no policy of the machine's.
-pub const ALWAYS: [Fitting; 10] = [
+pub const ALWAYS: [Fitting; 11] = [
     Fitting::Console,
     Fitting::KernelLogUnlimited,
+    Fitting::DebugFs,
     Fitting::SeccompLogged,
     Fitting::PersonsSeccompLogged,
     Fitting::JournalOnTheConsole,
@@ -521,11 +531,12 @@ pub fn read_on_its_serial_console(line: &str) -> bool {
 }
 
 /// The console Linux takes where its command line names none: the first
-/// virtual terminal, `tty0` -- the screen's, which Debian's kernel builds
-/// in (`CONFIG_VT_CONSOLE=y`, `crates/atomos-base-line/data/configurations`)
-/// -- named by a test image's line where the image's names none, so that a
-/// console named for the harness ([`Fitting::Console`]) takes it from no
-/// machine that has it.
+/// virtual terminal, `tty0` -- the screen's, which the line's kernel builds
+/// in (`CONFIG_VT_CONSOLE=y`, Linux's default with the console's `VT`,
+/// `crates/atomos-base-line/data/configurations`) -- named by a test
+/// image's line where the image's names none, so that a console named for
+/// the harness ([`Fitting::Console`]) takes it from no machine that has
+/// it.
 pub const DEFAULT_CONSOLE: &str = "console=tty0";
 
 /// The console a machine started from an image whose line is `line` shows
@@ -788,10 +799,10 @@ mod tests {
     /// names no console -- hardware's --, on one that names a virtual
     /// machine's two, on one that names the screen's alone and on one that
     /// names the first serial line with its speed; the parameters are the
-    /// ones Q-184, Q-230, roadmap M24.103 and roadmap M4.97 name, in the
+    /// ones Q-184, Q-230, roadmap M24.103, M4.97 and M24.106 name, in the
     /// order the line has always had them -- `SELinux` first's after the
-    /// breaking run's, the harness's last -- and every console the image
-    /// has stays one: the
+    /// breaking run's, the harness's after them, debugfs's last -- and every
+    /// console the image has stays one: the
     /// harness's second line named before the console the machine shows,
     /// which the kernel takes, named last, for `/dev/console`
     /// (archreview-r9 §8, the coordinator's ruling of 2026-12-28), where the
@@ -851,7 +862,7 @@ mod tests {
                 assert_eq!(
                     line,
                     format!(
-                        "{image}{said}{consoles} sysctl.kernel.printk_ratelimit=0 \
+                        "{image}{said}{consoles} sysctl.kernel.printk_ratelimit=0 debugfs=on \
                          SYSTEMD_LOG_SECCOMP=1 systemd.setenv=SYSTEMD_LOG_SECCOMP=1"
                     )
                 );
@@ -890,25 +901,26 @@ mod tests {
             Fitting::SelinuxFirst => 1,
             Fitting::Console => 2,
             Fitting::KernelLogUnlimited => 3,
-            Fitting::SeccompLogged => 4,
-            Fitting::PersonsSeccompLogged => 5,
-            Fitting::JournalOnTheConsole => 6,
-            Fitting::Daemon => 7,
-            Fitting::Devices => 8,
-            Fitting::WorldTrust => 9,
-            Fitting::ShortPeriods => 10,
-            Fitting::UpdatesSaid => 11,
-            Fitting::VaultOpenedLate => 12,
-            Fitting::Vault => 13,
-            Fitting::Signers => 14,
-            Fitting::Radios => 15,
-            Fitting::SetupStandIn => 16,
-            Fitting::Road => 17,
-            Fitting::Laid => 18,
-            Fitting::Fixtures => 19,
-            Fitting::Measured => 20,
-            Fitting::CommandLine => 21,
-            Fitting::Policy => 22,
+            Fitting::DebugFs => 4,
+            Fitting::SeccompLogged => 5,
+            Fitting::PersonsSeccompLogged => 6,
+            Fitting::JournalOnTheConsole => 7,
+            Fitting::Daemon => 8,
+            Fitting::Devices => 9,
+            Fitting::WorldTrust => 10,
+            Fitting::ShortPeriods => 11,
+            Fitting::UpdatesSaid => 12,
+            Fitting::VaultOpenedLate => 13,
+            Fitting::Vault => 14,
+            Fitting::Signers => 15,
+            Fitting::Radios => 16,
+            Fitting::SetupStandIn => 17,
+            Fitting::Road => 18,
+            Fitting::Laid => 19,
+            Fitting::Fixtures => 20,
+            Fitting::Measured => 21,
+            Fitting::CommandLine => 22,
+            Fitting::Policy => 23,
         }
     }
 
@@ -984,6 +996,7 @@ mod tests {
                 Fitting::SelinuxFirst,
                 Fitting::Console,
                 Fitting::KernelLogUnlimited,
+                Fitting::DebugFs,
                 Fitting::SeccompLogged,
                 Fitting::PersonsSeccompLogged
             ]
@@ -993,6 +1006,7 @@ mod tests {
             [
                 Fitting::Console,
                 Fitting::KernelLogUnlimited,
+                Fitting::DebugFs,
                 Fitting::SeccompLogged,
                 Fitting::PersonsSeccompLogged
             ]
