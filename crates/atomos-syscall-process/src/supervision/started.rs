@@ -2,7 +2,9 @@
 
 //! atomos's own.
 //!
-//! A program started in a process group of its own, followed to its end.
+//! A program started in a process group of its own -- and in a control
+//! group of its own, where this process may make one --, followed to its
+//! end.
 
 use std::fs::File;
 use std::io::Read as _;
@@ -15,6 +17,7 @@ use std::time::{Duration, Instant};
 use super::bound::{Clock, Deadline, GRACE, RELAYED, Stop};
 use super::{Error, Input, Leftovers, Program};
 use crate::Errno;
+use crate::control_group::{Group, Hierarchy};
 use crate::event::{PollFd, left_of, poll};
 use crate::process::{
     Pid, Signal, WaitId, WaitIdOptions, kill_process, kill_process_group, noted_signal,
@@ -226,6 +229,9 @@ pub struct Started {
     /// What of its group is left running where it ended by itself
     /// ([`Program::ends_its_group`]).
     leftovers: Leftovers,
+    /// Its control group of its own, where it was started in one
+    /// ([`group_of_its_own`]): none once it was ended and removed.
+    control: Option<Group>,
 }
 
 impl Drop for Started {
@@ -239,17 +245,38 @@ impl Drop for Started {
 
 impl Started {
     /// `command`, `program`'s, started with its streams as `streams` says,
-    /// its end watched by the thread `watch` makes ([`watcher`]).
-    pub(super) fn spawned(
+    /// its end watched by the thread `watch` makes ([`watcher`]), and
+    /// placed in `control` -- a group of its own, its `cgroup.procs` open to
+    /// write ([`group_of_its_own`]) -- before it runs, where one is given;
+    /// the group removed where it did not start.
+    pub(super) fn spawned_in(
         program: &Program,
         mut command: Command,
         streams: Streams,
         watch: fn(Pid) -> Result<Watcher, std::io::Error>,
+        control: Option<(Group, OwnedFd)>,
     ) -> Result<Self, std::io::Error> {
-        command.stdin(match program.input {
-            Input::Closed => Stdio::null(),
-            Input::Given(_) | Input::Kept => Stdio::piped(),
+        let control = control.map(|(group, procs)| {
+            crate::raw::process::placed(&mut command, procs);
+            group
         });
+        let started = Self::spawned_placed(program, command, streams, watch, control.clone());
+        if started.is_err()
+            && let Some(control) = control
+        {
+            let _ = control.removed();
+        }
+        started
+    }
+
+    /// [`Started::spawned_in`] once `command` is placed in `control`.
+    fn spawned_placed(
+        program: &Program,
+        mut command: Command,
+        streams: Streams,
+        watch: fn(Pid) -> Result<Watcher, std::io::Error>,
+        control: Option<Group>,
+    ) -> Result<Self, std::io::Error> {
         let mut merged = None;
         match streams {
             Streams::Piped if program.merged => {
@@ -312,6 +339,7 @@ impl Started {
             heard: [Vec::new(), Vec::new()],
             cap: program.cap,
             leftovers: program.leftovers,
+            control,
         };
         // Opened while it is not reaped, so that its ID is still its own.
         // Where it is gone already -- the kernel took its status itself,
@@ -442,7 +470,27 @@ impl Started {
         self.exited = true;
         self.reaped = Some(exit);
         self.pidfd = None;
+        self.group_ended();
         Ok(exit)
+    }
+
+    /// Its control group, where it has one, ended with the program, which
+    /// was reaped: what is left in it ended at once where the program was
+    /// asked to end, ran past its bound or ends its group; where it ended
+    /// by itself, given a [`GRACE`] to end by itself -- a test's profile of
+    /// its coverage being written -- and ended then. Then the group,
+    /// empty, is removed: the end of a run is the end of its whole group
+    /// (decision 0200, D-20261231-1827).
+    fn group_ended(&mut self) {
+        let Some(control) = self.control.take() else {
+            return;
+        };
+        let at_once = self.asked || self.overran.is_some() || self.leftovers == Leftovers::Ended;
+        if at_once || !control.emptied_within(GRACE).unwrap_or(false) {
+            let _ = control.kill();
+            let _ = control.emptied_within(GRACE);
+        }
+        let _ = control.removed();
     }
 
     /// The kernel's account of it as it ended -- its `/proc/<pid>/stat`,
@@ -541,9 +589,23 @@ impl Started {
         self.signal(Signal::TERM);
     }
 
-    /// Its group ended at once, `SIGKILL` to every process in it.
+    /// Its group ended at once, `SIGKILL` to every process in it -- and in
+    /// its control group, where it has one, which holds what left its
+    /// process group too: a `setsid(2)`, a daemon's double fork.
     pub fn kill(&mut self) {
+        if let Some(control) = &self.control {
+            // A group that is gone already has nothing left to end.
+            let _ = control.kill();
+        }
         self.signal(Signal::KILL);
+    }
+
+    /// Whether it was started in a control group of its own
+    /// ([`group_of_its_own`]), which ends with it whatever of it left its
+    /// process group: none once it was ended and removed.
+    #[must_use]
+    pub fn control_group(&self) -> Option<&Group> {
+        self.control.as_ref()
     }
 
     fn signal(&mut self, signal: Signal) {
@@ -885,6 +947,41 @@ impl Started {
         self.kill();
         self.waited()
     }
+}
+
+/// What the name of a program's control group of its own begins with
+/// ([`group_of_its_own`]), the rest the kernel's randomness.
+const GROUP_PREFIX: &str = "atomos-program-";
+
+/// A control group of a program's own, made beneath the group this process
+/// is in, and its `cgroup.procs` open to write -- where the kernel lets
+/// this process make one and move a process into it (cgroup-v2.rst,
+/// "Delegation"): systemd's delegation of a unit's or a scope's group to
+/// its user, or a group of root's to root. None where it does not -- a
+/// person's login shell, whose session's scope is root's --: the program
+/// is then held by its process group alone, which a `setsid(2)` or a
+/// double fork leaves.
+pub(super) fn group_of_its_own(hierarchy: &Hierarchy) -> Option<(Group, OwnedFd)> {
+    let own = hierarchy.own_group().ok()?;
+    // A process is moved only by one that may write the `cgroup.procs` of
+    // the group above both its old and its new one: this process's own.
+    writable(&own.path().join("cgroup.procs"))?;
+    let name = crate::temporary::random_name(GROUP_PREFIX).ok()?;
+    let group = own.made(name.to_str()?).ok()?;
+    let Some(procs) = writable(&group.path().join("cgroup.procs")) else {
+        let _ = group.removed();
+        return None;
+    };
+    Some((group, procs))
+}
+
+/// The file at `path` opened to write, never made; none where it cannot be.
+fn writable(path: &std::path::Path) -> Option<OwnedFd> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .ok()
+        .map(OwnedFd::from)
 }
 
 /// `bytes` written to `input` by a thread of its own, which ends once the

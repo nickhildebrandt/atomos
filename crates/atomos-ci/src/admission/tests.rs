@@ -138,6 +138,8 @@ fn emptied(scope: &Path, test: &str, killed: u64) {
         )
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        // The kernel's own file, which a kill never makes.
+        std::fs::write(at.join("cgroup.kill"), "").expect("written");
     }
 }
 
@@ -518,6 +520,8 @@ fn held(scope: &Path, test: &str, killed: (u64, u64)) {
         )
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
+        // The kernel's own file, which a kill never makes.
+        std::fs::write(at.join("cgroup.kill"), "").expect("written");
     }
 }
 

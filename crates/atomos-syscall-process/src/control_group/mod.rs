@@ -470,6 +470,84 @@ impl Group {
         Ok(bound.saturating_sub(self.memory_held()?))
     }
 
+    /// Every process in this group and in the groups beneath it ended at
+    /// once (`cgroup.kill`, Linux 5.14): `SIGKILL` to each, the kernel
+    /// keeping the group from taking a new one while it does, so that none
+    /// leaves it as it is ended -- a `setsid(2)` and a double fork stay
+    /// within it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be written: `ENOENT` where the
+    /// group is gone, or the kernel is older than the file.
+    pub fn kill(&self) -> Result<(), Error> {
+        write(&self.0.join("cgroup.kill"), "1")
+    }
+
+    /// Whether a process is in this group or in a group beneath it
+    /// (`cgroup.events`'s `populated`).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Io`] where the file cannot be read, [`Error::Unread`]
+    /// where it says no `populated` of `0` or `1`.
+    pub fn populated(&self) -> Result<bool, Error> {
+        let path = self.0.join("cgroup.events");
+        populated_in(&read(&path)?).ok_or_else(|| Error::Unread {
+            path,
+            why: UNPOPULATED.to_owned(),
+        })
+    }
+
+    /// Waited for until no process is in this group or beneath it, at most
+    /// `within`: woken by the kernel's word that `cgroup.events` changed --
+    /// `poll(2)` tells it as `POLLPRI` (cgroup-v2.rst, "Core Interface
+    /// Files") --, never by a period. Whether it emptied.
+    ///
+    /// # Errors
+    ///
+    /// As [`Group::populated`]; what the wait met.
+    pub fn emptied_within(&self, within: std::time::Duration) -> Result<bool, Error> {
+        use std::io::{Read as _, Seek as _};
+        use std::os::fd::AsFd as _;
+        let path = self.0.join("cgroup.events");
+        let failed = |what: &'static str| {
+            let path = path.clone();
+            move |source| Error::Io { path, what, source }
+        };
+        let mut events = std::fs::File::open(&path).map_err(failed("read"))?;
+        let began = std::time::Instant::now();
+        loop {
+            // Read through the descriptor the wait is on: the kernel tells
+            // a change since that descriptor's last read.
+            let mut said = String::new();
+            events
+                .rewind()
+                .and_then(|()| events.read_to_string(&mut said))
+                .map_err(failed("read"))?;
+            let populated = populated_in(&said).ok_or_else(|| Error::Unread {
+                path: path.clone(),
+                why: UNPOPULATED.to_owned(),
+            })?;
+            let passed = began.elapsed();
+            if !populated {
+                return Ok(true);
+            }
+            if passed >= within {
+                return Ok(false);
+            }
+            let mut asked = [crate::event::PollFd::new(events.as_fd(), libc::POLLPRI)];
+            crate::event::poll(&mut asked, |more| {
+                Some(crate::event::left_of(within, passed + more))
+            })
+            .map_err(|errno| Error::Io {
+                path: path.clone(),
+                what: "waited for",
+                source: errno.into(),
+            })?;
+        }
+    }
+
     /// This group removed (`rmdir(2)`): it holds no process and no group.
     ///
     /// # Errors
@@ -482,6 +560,23 @@ impl Group {
             source,
         })
     }
+}
+
+/// Why a group's `cgroup.events` that says no `populated` of `0` or `1` is
+/// refused.
+const UNPOPULATED: &str = "it says no `populated` of 0 or 1, as the kernel writes it";
+
+/// The `populated` line of a group's `cgroup.events` as `said`: whether a
+/// process is in the group or beneath it; none where no such line says `0`
+/// or `1`.
+fn populated_in(said: &str) -> Option<bool> {
+    said.lines()
+        .find_map(|line| line.strip_prefix("populated "))
+        .and_then(|value| match value.trim() {
+            "0" => Some(false),
+            "1" => Some(true),
+            _ => None,
+        })
 }
 
 /// The file at `path`, whole.
@@ -527,6 +622,63 @@ mod tests {
         );
         assert_eq!(listed_group("1:name=systemd:/x\n0::/y\n"), Some("/y"));
         assert_eq!(listed_group("1:name=systemd:/x\n"), None);
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition -- a group emptied, one
+    /// still holding a process, and one whose events say neither. Oracle:
+    /// specification (cgroup-v2.rst: `cgroup.events`'s `populated`, and
+    /// `cgroup.kill` written `1`).
+    #[test]
+    fn a_group_is_killed_by_one_write_and_waited_for_until_it_is_empty() {
+        let (_root, hierarchy) = stand_in("0::/own\n");
+        let own = Group::at(hierarchy.mount.join("own"));
+        let events = own.path().join("cgroup.events");
+        let kill = own.path().join("cgroup.kill");
+        std::fs::write(&kill, "").expect("laid");
+        own.kill().expect("killed");
+        assert_eq!(std::fs::read_to_string(&kill).expect("read"), "1");
+
+        std::fs::write(&events, "populated 0\nfrozen 0\n").expect("laid");
+        assert!(!own.populated().expect("read"));
+        assert!(
+            own.emptied_within(std::time::Duration::ZERO)
+                .expect("waited")
+        );
+
+        std::fs::write(&events, "populated 1\nfrozen 0\n").expect("laid");
+        assert!(own.populated().expect("read"));
+        // Its patience spent at once, it is said to be still populated.
+        assert!(
+            !own.emptied_within(std::time::Duration::ZERO)
+                .expect("waited")
+        );
+
+        std::fs::write(&events, "frozen 0\npopulated maybe\n").expect("laid");
+        assert!(
+            matches!(own.populated(), Err(Error::Unread { path, .. }) if path == events),
+            "no populated of 0 or 1"
+        );
+        assert!(matches!(
+            own.emptied_within(std::time::Duration::ZERO),
+            Err(Error::Unread { .. })
+        ));
+        std::fs::remove_file(&events).expect("taken away");
+        assert!(matches!(
+            own.populated(),
+            Err(Error::Io { what: "read", .. })
+        ));
+        assert!(matches!(
+            own.emptied_within(std::time::Duration::ZERO),
+            Err(Error::Io { what: "read", .. })
+        ));
+        std::fs::remove_file(&kill).expect("taken away");
+        assert!(matches!(
+            own.kill(),
+            Err(Error::Io {
+                what: "written",
+                ..
+            })
+        ));
     }
 
     /// A stand-in hierarchy: `own` is the group `/proc/self/cgroup` names.

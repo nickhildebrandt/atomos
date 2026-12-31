@@ -21,7 +21,9 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::control_groups::{APPS, Hierarchy, among_apps};
+use atomos_syscall_process::control_group::Group;
+
+use crate::control_groups::{APPS, Hierarchy, among_apps, io_of};
 
 /// The leaf the job moves itself into.
 pub const RUNNER: &str = "runner";
@@ -161,14 +163,18 @@ impl Starving {
         Ok(group)
     }
 
-    /// What the program of `group` left there killed, once it ended, and
-    /// its quota taken off.
+    /// What the program of `group` left there killed, once it ended -- by
+    /// the one home of `cgroup.kill`, atomos-syscall-process's [`Group`]
+    /// -- and its quota taken off.
     ///
     /// # Errors
     ///
     /// What writing its files met.
     pub fn emptied(&self, group: &Path) -> Result<(), Error> {
-        written(&group.join("cgroup.kill"), "1")?;
+        Group::at(group).kill().map_err(|error| Error::Write {
+            path: group.join("cgroup.kill"),
+            source: io_of(error),
+        })?;
         quota(group, super::conditions::UNSTARVED)
     }
 }
@@ -260,6 +266,8 @@ mod tests {
         assert_eq!(starving.slot(3).expect("made again"), slot);
         assert_eq!(read(&slot.join("cpu.max")), "max 100000");
         quota(&slot, "1000 100000").expect("written");
+        // The kernel's own file, which a kill never makes.
+        std::fs::write(slot.join("cgroup.kill"), "").expect("written");
         starving.emptied(&slot).expect("emptied");
         assert_eq!(read(&slot.join("cgroup.kill")), "1");
         assert_eq!(read(&slot.join("cpu.max")), "max 100000");

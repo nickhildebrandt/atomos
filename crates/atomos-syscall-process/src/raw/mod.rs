@@ -718,6 +718,12 @@ mod tests {
         // `pidfd_open` moved here from atomos-syscall's `raw/`, their one
         // wrapper beneath its typed front: counted where they lie now.
         "the noted signal's write",
+        // a program placed in a control group of its own before it runs:
+        // the command's closure between its fork and its exec, with the
+        // one `write(2)` of `0` to the group's `cgroup.procs` it makes
+        // (decision 0200, D-20261231-1827: one clean end of its whole
+        // group).
+        "the placing closure",
     ];
 
     #[test]

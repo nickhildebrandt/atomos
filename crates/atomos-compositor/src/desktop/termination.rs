@@ -100,7 +100,6 @@
 //! Each end is a journal line that names what was ended: the app's unit,
 //! or the process alone and why.
 
-use std::io::Write as _;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
@@ -111,6 +110,7 @@ use atomos_peer::unit::{self, APP_SLICE, Placement};
 use atomos_peer::{Refusal, Roots, UserUnit, fdinfo};
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::control_group::{self, Group};
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{Alone, AppRun, Placed};
 
@@ -439,16 +439,15 @@ impl Termination {
 /// Every process of the control group `group`, a path from the root of
 /// the hierarchy at `groups`, and of every group below it, killed by the
 /// kernel: `1` written to its `cgroup.kill`, which is never made where it
-/// is not there.
+/// is not there -- by the one home of the write, atomos-syscall-process's
+/// [`Group::kill`], which the runner ends every program's group by too.
 fn killed(groups: &Path, group: &str) -> Result<(), std::io::Error> {
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(
-            groups
-                .join(group.trim_start_matches('/'))
-                .join("cgroup.kill"),
-        )?
-        .write_all(b"1")
+    Group::at(groups.join(group.trim_start_matches('/')))
+        .kill()
+        .map_err(|error| match error {
+            control_group::Error::Io { source, .. } => source,
+            other => std::io::Error::other(other),
+        })
 }
 
 #[cfg(test)]
