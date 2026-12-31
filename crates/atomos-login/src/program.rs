@@ -2,13 +2,14 @@
 
 //! The program run as its command line asks ([`crate::command_line`]):
 //!
-//! - `serve --socket=PATH --attempts=PATH`: the daemon, serving
-//!   `de.ts13.atomos.Login` on the Unix socket `PATH`, which it binds,
-//!   readable and writable by every account -- whom it answers is decided
-//!   per connection, by the kernel's word on the process at the other
-//!   end -- and keeping every account's failed attempts in the file
-//!   `--attempts` names. Its unit names both: the socket in its runtime
-//!   directory, the file in its state directory. It reads the persons from
+//! - `serve --attempts=PATH`: the daemon, serving `de.ts13.atomos.Login`
+//!   on the Unix socket systemd hands it, its socket unit's
+//!   (`atomos-login.socket`, `crate::protocol::SOCKET_UNIT`), which listens
+//!   open to every account -- whom it answers is decided per connection,
+//!   by the kernel's word on the process at the other end --; it binds
+//!   nothing itself, and started without the socket it ends. It keeps
+//!   every account's failed attempts in the file `--attempts` names, which
+//!   its unit names in its state directory. It reads the persons from
 //!   `/etc/passwd`, authenticates through `/etc/pam.d/atomos-login`, and
 //!   asks systemd on the system bus to start a person's session. It runs
 //!   until SIGTERM or SIGINT, then ends with 0.
@@ -18,7 +19,6 @@
 //!   asked to judge it, and 0 only where it was right ([`crate::verify`]).
 
 use std::io::Read as _;
-use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -35,6 +35,7 @@ use atomos_journal::{Priority, say};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::throttle::{Throttle, Unread};
 use atomos_peer::Roots;
+use atomos_syscall::io::{Inheritance, Inherited};
 use atomos_syscall::process::{self, SignalSet};
 use atomos_syscall_process::process::Signal;
 
@@ -70,6 +71,14 @@ const VERIFY_WITHIN: Duration = Duration::from_secs(STEP_WITHIN.as_secs() + 10);
 /// Why the daemon did not start or stopped.
 #[derive(Debug, thiserror::Error)]
 enum Error {
+    /// systemd handed not the one socket of `atomos-login.socket`: none
+    /// where the daemon was started without its socket unit.
+    #[error("it is started by its socket alone, and systemd handed it none")]
+    Unhanded,
+    /// The socket systemd handed could not be made not to wait, as the
+    /// loop that serves it takes it.
+    #[error("the socket systemd handed it could not be made not to wait")]
+    Waiting(#[source] std::io::Error),
     /// The list of compromised passwords every machine carries does not
     /// read.
     #[error("the list of compromised passwords this release ships does not read")]
@@ -80,15 +89,6 @@ enum Error {
     /// The thread that serves the socket could not be made.
     #[error("the thread that serves the socket could not be made")]
     Spawn(#[source] std::io::Error),
-    /// The socket could not be bound.
-    #[error("the socket {path} could not be bound")]
-    Bind {
-        /// The socket's path.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
 }
 
 /// `verify`: the password on standard input judged for `PAM_USER` by the
@@ -131,32 +131,49 @@ fn now() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// The socket bound, open to every account, and made not to wait, as its
-/// loop takes it: a stale one of an earlier run taken away first.
-fn bound(path: &PathBuf) -> Result<UnixListener, Error> {
-    let failed = |source| Error::Bind {
-        path: path.clone(),
-        source,
-    };
-    match std::fs::remove_file(path) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(failed(error)),
-        _ => {}
+/// The one socket of what systemd handed, `inherited`
+/// (`Inherited::one_listening`); none where it handed none or more than
+/// one, or where what it handed could not be taken, which is said.
+fn handed(inherited: Result<Inherited, Inheritance>) -> Option<UnixListener> {
+    match inherited {
+        Ok(mut inherited) => inherited.one_listening().map(UnixListener::from),
+        Err(error) => {
+            say(
+                Priority::Error,
+                &LOGIN_NOT_SERVING,
+                format_args!(
+                    "what systemd handed it could not be taken: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
     }
-    let listener = UnixListener::bind(path).map_err(failed)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666)).map_err(failed)?;
-    listener.set_nonblocking(true).map_err(failed)?;
-    Ok(listener)
 }
 
-/// The daemon, served on `socket` until SIGTERM or SIGINT, the failed
-/// attempts kept in `attempts`.
-fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
+/// Where `listener` listens, as the kernel says it: its path, or a word
+/// for a socket that has none.
+fn place(listener: &UnixListener) -> String {
+    listener
+        .local_addr()
+        .ok()
+        .and_then(|address| address.as_pathname().map(|path| path.display().to_string()))
+        .unwrap_or_else(|| "a socket with no path".to_owned())
+}
+
+/// The daemon, served on `listener`, the socket systemd handed it, until
+/// SIGTERM or SIGINT, the failed attempts kept in `attempts`.
+fn daemon(listener: Option<UnixListener>, attempts: &std::path::Path) -> Result<(), Error> {
     // Blocked before any thread starts, so that every thread inherits the
     // mask and the signal waits for the main thread.
     let ending = SignalSet::of(&[Signal::TERM, Signal::INT]).map_err(Error::Signals)?;
     process::block_signals(&ending).map_err(Error::Signals)?;
+    let listener = listener.ok_or(Error::Unhanded)?;
+    // Made not to wait, as its loop takes it (`server::serve`): systemd
+    // hands its socket waiting.
+    listener.set_nonblocking(true).map_err(Error::Waiting)?;
+    let socket = place(&listener);
     let list = Blocklist::common().map_err(Error::List)?;
-    let listener = bound(socket)?;
     let (throttle, unread) = Throttle::open(attempts, now());
     match unread {
         None => {}
@@ -218,7 +235,7 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
         running: Arc::new(Places::new()),
         journal: Mutex::new(Box::new(atomos_journal::Process)),
     });
-    let name = socket.display().to_string();
+    let name = socket.clone();
     std::thread::Builder::new()
         .name("accept".to_owned())
         .spawn(move || {
@@ -239,14 +256,11 @@ fn daemon(socket: &PathBuf, attempts: &std::path::Path) -> Result<(), Error> {
     say(
         Priority::Info,
         &LOGIN_SERVING,
-        format_args!(
-            "serving {} on {}",
-            crate::protocol::INTERFACE,
-            socket.display()
-        ),
+        format_args!("serving {} on {socket}", crate::protocol::INTERFACE),
     );
-    // Ready once the socket is bound and served, and not before: the
-    // greeter's unit is ordered after this one, and connects at once.
+    // Ready once the socket handed is served, and not before: a unit
+    // ordered after this one finds the daemon answering, not only its
+    // socket listening.
     let mut systemd = Systemd::of_the_process();
     systemd.tell("READY=1");
     let signal = process::sigwait(&ending).map_err(Error::Signals)?;
@@ -268,19 +282,20 @@ fn ended_by(systemd: &mut Systemd, signal: Signal) {
 }
 
 /// The program run as `invocation`, its command line as its tree read it,
-/// asks: `verify`, its verdict's code; `serve`, 0 where the daemon ended at
-/// a signal and 1, said, where it could not serve. An invocation of
-/// neither, or without the paths the tree requires, which the tree never
-/// gives, ends with the usage status.
+/// asks, on what systemd handed it, `inherited` (`take_inherited`):
+/// `verify`, its verdict's code; `serve`, 0 where the daemon ended at a
+/// signal and 1, said, where it could not serve -- handed not the one
+/// socket among them. An invocation of neither, or without the paths the
+/// tree requires, which the tree never gives, ends with the usage status.
 #[must_use]
-pub fn run(invocation: &Invocation) -> u8 {
+pub fn run(invocation: &Invocation, inherited: Result<Inherited, Inheritance>) -> u8 {
     let command = invocation.command();
     let socket = invocation.value::<PathBuf>(&SOCKET).ok().flatten();
     let attempts = invocation.value::<PathBuf>(&ATTEMPTS).ok().flatten();
     match (socket, attempts) {
         (Some(socket), _) if std::ptr::eq(command, &raw const VERIFY) => verified(&socket),
-        (Some(socket), Some(attempts)) if std::ptr::eq(command, &raw const SERVE) => {
-            match daemon(&socket, &attempts) {
+        (_, Some(attempts)) if std::ptr::eq(command, &raw const SERVE) => {
+            match daemon(handed(inherited), &attempts) {
                 Ok(()) => atomos_arguments::SUCCESS.status,
                 Err(error) => {
                     // Its last words, whether it served or not (decision
@@ -318,6 +333,9 @@ mod tests {
             operands: Vec::new(),
             assigned: Vec::new(),
         };
-        assert_eq!(super::run(&invocation), 2);
+        assert_eq!(
+            super::run(&invocation, atomos_syscall::io::take_inherited(&[])),
+            2
+        );
     }
 }

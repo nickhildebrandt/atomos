@@ -13,9 +13,9 @@
 //! with why, or held until the firewall's writer acknowledges; the model
 //! kept for a restart where a kept layer changed; the persons' profiles'
 //! directory written as a transaction asks, before its calls are answered,
-//! a write that fails said; and a plan that cannot be read, a socket that
-//! cannot be bound, or announcements that cannot be waited for, the end of
-//! the service.
+//! a write that fails said; and a plan that cannot be read, a start handed
+//! not its one socket, or announcements that cannot be waited for, the end
+//! of the service.
 
 mod common;
 
@@ -44,7 +44,8 @@ use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
-    CardEvents, Hardware, Keeper, NET, Places, Surroundings, is_card_change, run, serve,
+    CardEvents, Hardware, Keeper, NET, Places, SOCKET_NAME, Surroundings, is_card_change, run,
+    serve,
 };
 use atomos_network_manager::resolver::TOLD;
 use atomos_network_manager::server::{Asked, Asking};
@@ -1247,13 +1248,12 @@ fn an_enforcement_call_waits_for_the_firewall_s_writer() {
 
 #[test]
 fn a_plan_that_cannot_be_read_ends_the_service() {
-    // Shallow (§5d rule 31): the service binds its socket by its path.
+    // Shallow (§5d rule 31): the test binds the socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
         profiles: None,
@@ -1268,7 +1268,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         serve(
             places,
             (&mut Told::default(), &mut keeping),
-            Vec::new(),
+            common::inherited(&directory.path().join("socket-1")),
             &mut journal,
             Some(1)
         ),
@@ -1288,7 +1288,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         serve(
             places,
             (&mut Told::default(), &mut keeping),
-            Vec::new(),
+            common::inherited(&directory.path().join("socket-2")),
             &mut journal,
             Some(1)
         ),
@@ -1321,7 +1321,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         serve(
             places,
             (&mut Told::default(), &mut keeping),
-            Vec::new(),
+            common::inherited(&directory.path().join("socket-3")),
             &mut journal,
             Some(1)
         ),
@@ -1360,7 +1360,6 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
         profiles: None,
@@ -1378,7 +1377,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         serve(
             places,
             (&mut Told::default(), &mut keeping),
-            Vec::new(),
+            common::inherited(&directory.path().join("socket")),
             &mut journal,
             Some(1)
         ),
@@ -1391,13 +1390,71 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
     );
 }
 
+/// Requirement: REQ-NET-285 -- the service serves the one socket its socket
+/// unit hands it under [`SOCKET_NAME`] and binds none itself
+/// (D-20261226-1701). Technique: partition of what systemd handed: no
+/// socket of that name, and two. Oracle: `sd_listen_fds_with_names(3)` and
+/// CONTRIBUTING §6a -- a start that cannot serve says why and ends before
+/// it reaches the kernel.
 #[test]
-fn a_socket_that_cannot_be_bound_ends_the_service() {
-    // Shallow (§5d rule 31): the service binds its socket by its path.
+fn a_start_without_its_one_socket_ends_the_service_before_it_reaches_anything() {
+    // Shallow (§5d rule 31): the test binds the socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
-    let path = directory.path().join("network-plan.json");
-    std::fs::write(&path, gateway().json()).expect("the plan");
-    let socket = directory.path().join("absent").join("socket");
+    let plan = directory.path().join("network-plan.json");
+    std::fs::write(&plan, gateway().json()).expect("the plan");
+    let places = Places {
+        plan: &plan,
+        container: &directory.path().join("container"),
+        passwd: &directory.path().join("passwd"),
+        devices: &directory.path().join("devices"),
+        profiles: None,
+        engines: &directory.path().join("engines"),
+        rfkill: &directory.path().join("rfkill"),
+        root: directory.path(),
+        sys: &directory.path().join("sys"),
+    };
+    // None handed, and two under its name: neither is the one its socket
+    // unit hands, and the service reaches neither the kernel nor the plan.
+    for (handed, count) in [
+        (Vec::new(), "0"),
+        (
+            common::inherited(&directory.path().join("one"))
+                .into_iter()
+                .chain(common::inherited(&directory.path().join("two")))
+                .collect(),
+            "2",
+        ),
+    ] {
+        let mut journal = Vec::new();
+        assert_eq!(
+            serve(
+                places,
+                (&mut Told::default(), &mut Keeping::default()),
+                handed,
+                &mut journal,
+                Some(1)
+            ),
+            1
+        );
+        assert_eq!(
+            String::from_utf8(journal).expect("words"),
+            format!(
+                "<3>[network-manager-socket-unbound] systemd handed it {count} sockets named \
+                 {SOCKET_NAME}, and it serves the one its socket unit listens on, binding none \
+                 itself\n"
+            )
+        );
+    }
+}
+
+/// Requirement: the scope table grants nothing to accounts that share a
+/// uid, as the kernel's word on a peer (`SO_PEERCRED`) could not tell them
+/// apart, and says so. Technique: one case, an image built wrong. Oracle:
+/// the scope table's rule ([`atomos_network_manager::scope`]).
+#[test]
+fn accounts_that_share_a_uid_are_granted_no_scope() {
+    // Shallow (§5d rule 31): the test binds the socket by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     // An image built wrong: two accounts of the table on one uid.
     let passwd = directory.path().join("passwd");
     std::fs::write(
@@ -1406,10 +1463,11 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
          atomos-respond:x:961:961::/:/usr/sbin/nologin\n",
     )
     .expect("the accounts");
+    let plan = directory.path().join("network-plan.json");
+    std::fs::write(&plan, gateway().json()).expect("the plan");
     let places = Places {
-        plan: &path,
+        plan: &plan,
         container: &directory.path().join("container"),
-        socket: &socket,
         passwd: &passwd,
         devices: &directory.path().join("devices"),
         profiles: None,
@@ -1419,11 +1477,16 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         sys: &directory.path().join("sys"),
     };
     let mut journal = Vec::new();
+    // A start that ends where it draws no lineage, after the scopes.
+    let mut keeping = Keeping {
+        unrandom: true,
+        ..Keeping::default()
+    };
     assert_eq!(
         serve(
             places,
-            (&mut Told::default(), &mut Keeping::default()),
-            Vec::new(),
+            (&mut Told::default(), &mut keeping),
+            common::inherited(&directory.path().join("socket")),
             &mut journal,
             Some(1)
         ),
@@ -1431,25 +1494,21 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     );
     assert_eq!(
         String::from_utf8(journal).expect("words"),
-        format!(
-            "<3>[network-manager-shared-uid] the accounts atomos-firewall, atomos-respond share uid \
-             961: none of them is granted its scope\n<3>[network-manager-socket-unbound] the model's \
-             socket {} cannot be bound: No such file or directory (os error 2)\n",
-            socket.display()
-        )
+        "<3>[network-manager-shared-uid] the accounts atomos-firewall, atomos-respond share uid \
+         961: none of them is granted its scope\n<3>[network-manager-lineage] no lineage can be \
+         drawn for the model: Function not implemented (os error 38)\n"
     );
 }
 
 #[test]
 fn a_start_that_can_draw_no_lineage_does_not_serve() {
-    // Shallow (§5d rule 31): the service binds its socket by its path.
+    // Shallow (§5d rule 31): the test binds the socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
     std::fs::write(&path, gateway().json()).expect("the plan");
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
-        socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
         profiles: None,
@@ -1467,7 +1526,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         serve(
             places,
             (&mut Told::default(), &mut keeping),
-            Vec::new(),
+            common::inherited(&directory.path().join("socket")),
             &mut journal,
             Some(1)
         ),

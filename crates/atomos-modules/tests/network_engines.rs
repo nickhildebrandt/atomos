@@ -68,9 +68,10 @@ fn the_units_socket_and_bounds_are_the_program_s_own() {
 /// review (2026-12-26).
 ///
 /// The engines' socket is in a directory of the socket unit's own, made
-/// as it listens and readable by every account: never in the reconciler's
-/// runtime directory, the directory of its own socket, which systemd takes
-/// away whenever the reconciler stops.
+/// as it listens and readable by every account: never in a runtime
+/// directory of the reconciler's, which systemd takes away whenever the
+/// reconciler stops -- nor in the directory of the model's socket, which
+/// is that socket unit's own (`atomos-network-manager.socket`).
 #[test]
 fn the_engines_socket_is_in_a_directory_of_its_unit_s_own() {
     let directory = Path::new(SOCKET).parent().expect("a directory");
@@ -132,11 +133,13 @@ impl Drop for Started {
 ///
 /// The engines' socket where the build writes it, and with the directory's
 /// mode it writes -- its `/run` moved under the test's own directory of
-/// the user's runtime directory -- listens beside a reconciler that has
-/// the reconciler's runtime directory; the reconciler restarted, the
-/// socket is still reached. The breaker: the same socket at its former
-/// place, in the reconciler's runtime directory, which systemd took away
-/// with the restart -- nothing is reached there again. (A transient socket
+/// the user's runtime directory -- listens beside a reconciler that has a
+/// runtime directory of its own, named as the model socket's directory is;
+/// the reconciler restarted, the socket is still reached. The breaker: the
+/// same socket at its former place, in that runtime directory, which
+/// systemd took away with the restart -- nothing is reached there again,
+/// which is why no socket of the Network Manager's is in a directory a
+/// service of it owns. (A transient socket
 /// of `systemd-run` starts a service of its own name, never a template's
 /// instance: each listener here hands its one service the listening socket
 /// (`Accept=no`), which keeps it and accepts nothing, the kernel completing
@@ -168,7 +171,7 @@ fn systemd_keeps_the_engines_socket_listening_when_the_reconciler_restarts() {
     let reconciler = Path::new(atomos_network_manager::program::SOCKET)
         .parent()
         .and_then(|directory| directory.strip_prefix("/run/").ok())
-        .expect("the reconciler's runtime directory");
+        .expect("the model socket's directory");
     Started::run(&[
         format!("--unit={unique}-reconciler"),
         format!(

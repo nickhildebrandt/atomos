@@ -329,9 +329,11 @@ messages! {
     NETWORK_MANAGER_SOCKET_UNBOUND = Message {
         id: 0xe489_2b43_6da3_480d_8ffd_2cd3_d2a3_fc5f,
         name: "network-manager-socket-unbound",
-        subject: "The Network Manager's Varlink socket cannot be bound",
-        explanation: "The socket the model is served on cannot be bound; the service ends.",
-        remedy: "Read the cause; a runtime directory the unit does not make is a fault of the \
+        subject: "The Network Manager's Varlink socket cannot be served",
+        explanation: "The socket the model is served on, which systemd binds and hands the \
+                      service, was not handed to it, or cannot be made not to wait; the service \
+                      ends.",
+        remedy: "Read the cause; a start without atomos-network-manager.socket is a fault of the \
                  version.",
         finding: None,
     };

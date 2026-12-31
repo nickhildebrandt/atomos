@@ -1173,7 +1173,7 @@ Description=The atomos Desktop's login screen
 StartLimitIntervalSec=60
 StartLimitBurst=3
 BindsTo=atomos-greeter-session.service
-After=atomos-greeter-session.service atomos-login.service atomos-drawing.service
+After=atomos-greeter-session.service atomos-login.socket atomos-drawing.service
 
 [Service]
 Type=exec

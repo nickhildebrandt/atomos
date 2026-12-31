@@ -176,6 +176,7 @@ atomos-lease-names/test/resolver/a_lease_s_name_is_answered_again_by_the_first_q
 atomos-lease-names/test/resolver/a_zone_unbound_reads_beneath_a_local_zone_is_never_answered
 atomos-location/test/oracle/systemd_s_varlinkctl_finds_the_interface_s_description_valid
 atomos-location/test/oracle/systemd_s_varlinkctl_speaks_with_the_socket
+atomos-login/test/units/systemd_verifies_the_login_daemon_s_socket
 atomos-modules/lib/atomos_modules/backup::programs::chain::tests::property::the_chain_s_oracle_holds_on_a_history_chosen_for_each_branch
 atomos-modules/lib/atomos_modules/backup::programs::chain::tests::pulled_and_fetched::a_generation_begun_later_under_an_earlier_name_is_the_one_continued_and_kept_current
 atomos-modules/lib/atomos_modules/backup::programs::chain::tests::pulled_and_fetched::a_generation_begun_under_an_earlier_generation_s_name_is_named_apart_and_goes_on

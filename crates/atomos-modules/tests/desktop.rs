@@ -1020,9 +1020,11 @@ fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s()
         .filter_map(|line| line.strip_prefix("After="))
         .flat_map(|units| units.split(' '))
         .collect();
+    // After its compositor, and after the login daemon's socket, which
+    // listens before the daemon runs and starts it.
     for unit in [
         format!("{GREETER_SESSION}.service"),
-        "atomos-login.service".to_owned(),
+        "atomos-login.socket".to_owned(),
     ] {
         assert!(after.contains(&unit.as_str()), "{unit} in {screen}");
     }

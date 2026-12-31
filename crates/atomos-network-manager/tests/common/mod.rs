@@ -26,6 +26,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{BorrowedFd, OwnedFd};
+use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -53,7 +54,7 @@ use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket, Waited};
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::profile::store::Profiles;
-use atomos_network_manager::program::{FIELDS, Keeper, Surroundings, Waiting, run};
+use atomos_network_manager::program::{FIELDS, Keeper, SOCKET_NAME, Surroundings, Waiting, run};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::resolver::{self, Resolver};
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
@@ -1114,11 +1115,13 @@ pub(crate) const EVERYTHING: Scope = Scope {
     administers: true,
 };
 
-/// A server on a socket in `directory`, the test's own account holding
-/// `scope`, and the socket's path.
+/// A server on a socket in `directory`, bound by the test and handed in
+/// as systemd hands the service its own ([`handed`]), the test's own
+/// account holding `scope`, and the socket's path.
 pub(crate) fn server(directory: &Path, scope: Scope) -> (Server, PathBuf) {
     let path = directory.join("socket");
-    let server = Server::bind(&path, scopes(scope)).expect("the socket");
+    let socket = format!("the model's socket {}", path.display());
+    let server = Server::listening(handed(&path), &socket, scopes(scope)).expect("the socket");
     (server, path)
 }
 
@@ -1132,6 +1135,19 @@ pub(crate) fn scopes(scope: Scope) -> Scopes {
         "tester:x:{uid}:{uid}::/:/bin/false\natomos-firewall:x:{firewall}:{firewall}::/:/bin/false\n"
     );
     Scopes::of(&passwd, &[("tester", scope), ("atomos-firewall", ANYONE)])
+}
+
+/// The model's socket at `path`, as systemd hands it the service: bound and
+/// listening by the test, as `atomos-network-manager.socket` binds it, and
+/// handed in -- the service binds none itself.
+pub(crate) fn handed(path: &Path) -> UnixListener {
+    UnixListener::bind(path).expect("the socket the test hands in")
+}
+
+/// What systemd hands the service at its start: the model's socket at
+/// `path`, under the name its socket unit gives it, and nothing kept.
+pub(crate) fn inherited(path: &Path) -> Vec<(String, OwnedFd)> {
+    vec![(SOCKET_NAME.to_owned(), OwnedFd::from(handed(path)))]
 }
 
 /// The fields of `value`, an object.
@@ -1822,7 +1838,7 @@ pub(crate) struct Around {
 impl Around {
     /// Everything at its start, the test's account holding `scope`.
     pub(crate) fn of(scope: Scope) -> Self {
-        // Shallow (§5d rule 31): the service binds its socket by its path.
+        // Shallow (§5d rule 31): the test binds the socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
         let (server, socket) = server(directory.path(), scope);
         Self {

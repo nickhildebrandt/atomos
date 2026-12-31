@@ -12,9 +12,9 @@
 //! password before once it stands at four, across a restart of the daemon,
 //! until the TPM has healed failures after its time (D-20261230-0240-6).
 //!
-//! What stands in, and why: the login daemon runs as a transient unit of
-//! root's, as in the login screen's claim (`greeter.rs`) -- its own unit is
-//! the wiring's (greeter2, M22.16) --, with a PAM stack of the test's whose
+//! What stands in, and why: the login daemon runs as a service of root's
+//! behind its socket unit, as in the login screen's claim (`greeter.rs`)
+//! -- its own service is the wiring's (greeter2, M22.16) --, with a PAM stack of the test's whose
 //! password is a file the test changes, as a password changed elsewhere
 //! is; the login screen is the guest's program of this test
 //! (`tests/programs/store_handed_guest.rs`) run in the login screen's own
@@ -37,7 +37,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
 
-/// The login daemon's transient unit, as the wiring will name its own.
+/// The login daemon's service, which its socket unit starts, as the wiring
+/// will name its own.
 const LOGIN_UNIT: &str = "atomos-login.service";
 
 /// The login screen's unit, where the guest's program stands in for it.
@@ -148,17 +149,20 @@ fn store_claim_readied(seated: &Seated, guest: &[u8]) -> u32 {
     uid
 }
 
-/// The login daemon started as its transient unit, on the test's PAM
-/// stack: the persons' records in their place, `/var/lib/atomos-persons`,
-/// and its failed attempts in its own state directory, as its unit will
-/// keep them -- both on the machine's disk, which no start of the daemon
-/// clears.
+/// The login daemon's socket listening and its service laid beside it,
+/// which the socket starts at the login screen's first connection (as in
+/// `greeter.rs`), on the test's PAM stack: the persons' records in their
+/// place, `/var/lib/atomos-persons`, and its failed attempts in its own
+/// state directory, as its unit will keep them -- both on the machine's
+/// disk, which no start of the daemon clears.
 fn store_daemon_started(seated: &Seated) {
-    seated.as_root(&format!(
-        "systemd-run --unit={LOGIN_UNIT} --service-type=notify -p RuntimeDirectory=atomos-login \
-         -p StateDirectory=atomos-login -p StateDirectory=atomos-persons \
-         -p BindReadOnlyPaths={STACKS}:/etc/pam.d {}",
-        super::greeter::login_served("/var/lib/atomos-login/attempts")
+    seated.as_root(&super::greeter::login_socket_laid(
+        LOGIN_UNIT,
+        &format!(
+            "StateDirectory=atomos-login\nStateDirectory=atomos-persons\n\
+             BindReadOnlyPaths={STACKS}:/etc/pam.d\n"
+        ),
+        "/var/lib/atomos-login/attempts",
     ));
 }
 

@@ -190,8 +190,9 @@ opens, and **the browser** it opens in, offline.
   login daemon know it. The compositor's unit wants the login screen's, and
   each is bound to the other (`BindsTo=`): a stop of either stops the
   other. The login screen is ordered after its compositor and after the
-  login daemon's unit, `atomos-login.service` (an order alone: started
-  together, it finds the daemon's socket bound). It is started again alone a second after a failure
+  login daemon's socket, `atomos-login.socket` (an order alone: started
+  together, it finds the socket listening, which systemd hands the daemon
+  it starts for the connection). It is started again alone a second after a failure
   (`RestartMode=direct`, its compositor kept), three times in a minute at
   most (`StartLimitBurst=3`, `StartLimitIntervalSec=60`, DQ-18), and is
   failed then, which stops its compositor. The compositor is started again

@@ -570,7 +570,6 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
         ("CapabilityBoundingSet", "CAP_NET_ADMIN"),
         ("AmbientCapabilities", "CAP_NET_ADMIN"),
         ("RestrictAddressFamilies", "AF_UNIX AF_NETLINK"),
-        ("RuntimeDirectory", "atomos-network-manager"),
         ("FileDescriptorStoreMax", "2"),
         ("NotifyAccess", "main"),
         ("ExecStart", NETWORK_MANAGER.path),
@@ -581,6 +580,10 @@ fn each_directive_of_the_atomos_network_manager_s_unit_is_the_one_decided() {
             "{directive} in:\n{unit}"
         );
     }
+    // Its socket's directory is the socket unit's: a runtime directory of
+    // the service's would be taken away at each of its stops while the
+    // socket listens on.
+    assert_eq!(said.get("RuntimeDirectory"), None, "{unit}");
     let after: Vec<&str> = unit
         .lines()
         .filter_map(|line| line.strip_prefix("After="))
@@ -735,4 +738,43 @@ fn systemd_analyze_scores_the_atomos_network_manager_s_unit_under_its_ceiling() 
         "under {ceiling} with CAP_SYS_ADMIN: {score}\n{said}"
     );
     eprintln!("{NETWORK_MANAGER_UNIT} with CAP_SYS_ADMIN: {score}");
+}
+
+#[test]
+fn systemd_binds_the_model_s_socket_and_hands_it_to_the_atomos_network_manager() {
+    // Requirement: REQ-NET-285 (decision 0136 as amended on 2026-12-29).
+    // Technique: one assertion per directive of the socket unit the unit
+    // module writes beside the service. Oracle: systemd.socket(5) -- a
+    // socket no FileDescriptorName= names is handed under its unit's name,
+    // the name the program takes it by.
+    let service = subsystem::unit();
+    let mut rootfs = Rootfs::new();
+    atomos_modules::systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let socket = text(&rootfs, "/etc/systemd/system/atomos-network-manager.socket");
+    assert_eq!(
+        atomos_network_manager::program::SOCKET_NAME,
+        "atomos-network-manager.socket"
+    );
+    assert_eq!(subsystem::socket(), atomos_network_manager::program::SOCKET);
+    let said = directives(&socket);
+    for (directive, value) in [
+        ("ListenStream", atomos_network_manager::program::SOCKET),
+        ("SocketMode", "0660"),
+        ("SocketUser", subsystem::ACCOUNT),
+        ("SocketGroup", subsystem::ACCOUNT),
+        ("Accept", "no"),
+    ] {
+        assert_eq!(
+            said.get(directive).map(String::as_str),
+            Some(value),
+            "{directive} in:\n{socket}"
+        );
+    }
+    assert_eq!(said.get("FileDescriptorName"), None, "{socket}");
+    let unit = unit_of(&service);
+    assert!(
+        values_of(&unit, "Requires").contains(&"atomos-network-manager.socket"),
+        "{unit}"
+    );
 }

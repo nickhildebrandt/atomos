@@ -41,8 +41,8 @@ pub const DEFINITION: Interface = Interface::new(
 
 /// The engines' socket, which systemd listens on for the reconciler, in a
 /// directory of the socket unit's own (`atomos-network-manager-engine`):
-/// never in the reconciler's runtime directory, which systemd takes away
-/// whenever the reconciler stops -- a restart and a watchdog's kill among
+/// never in a runtime directory of the reconciler's, which systemd would
+/// take away whenever the reconciler stops -- a restart and a watchdog's kill among
 /// it -- while the listening socket stays where it was made, so that no
 /// engine could be reached again until the socket unit is restarted (the
 /// coordinator's ruling on the enginehosting review, 2026-12-26).

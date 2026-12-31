@@ -623,7 +623,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`network-manager-model-not-kept`](#network-manager-model-not-kept) | `atomos-network-manager` | The Network Manager's model could not be kept for a restart |
 | [`network-manager-kernel-unreachable`](#network-manager-kernel-unreachable) | `atomos-network-manager` | The Network Manager cannot reach the kernel |
 | [`network-manager-shared-uid`](#network-manager-shared-uid) | `atomos-network-manager` | Accounts the Network Manager grants scopes share a uid |
-| [`network-manager-socket-unbound`](#network-manager-socket-unbound) | `atomos-network-manager` | The Network Manager's Varlink socket cannot be bound |
+| [`network-manager-socket-unbound`](#network-manager-socket-unbound) | `atomos-network-manager` | The Network Manager's Varlink socket cannot be served |
 | [`network-manager-unprotected`](#network-manager-unprotected) | `atomos-network-manager` | The firewall's policy table is not loaded |
 | [`network-manager-profiles-unread`](#network-manager-profiles-unread) | `atomos-network-manager` | The persons' network profiles cannot be read |
 | [`network-manager-profile-refused`](#network-manager-profile-refused) | `atomos-network-manager` | A person's network profile is not taken |
@@ -7967,7 +7967,7 @@ Nothing.
 
 ### What it says
 
-The login daemon bound its socket and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface and the socket.
+The login daemon serves the socket systemd handed it and answers the greeter, the lock screens and the machine's services that ask a person's password through PAM. The entry names the interface and the socket.
 
 ### What to do
 
@@ -7991,11 +7991,11 @@ Nothing, where the machine or the unit was stopped on purpose; otherwise start t
 
 ### What it says
 
-The login daemon could not start or stopped serving: its command line was not as its unit writes it, the list of compromised passwords the release ships did not read, its socket could not be bound, or a signal or a thread could not be had. Nobody can log in on the screen or unlock it until it serves. The entry says why, with every cause.
+The login daemon could not start or stopped serving: its command line was not as its unit writes it, the list of compromised passwords the release ships did not read, systemd handed it not the one socket atomos-login.socket listens on or one that could not be made not to wait, or a signal or a thread could not be had. Nobody can log in on the screen or unlock it until it serves. The entry says why, with every cause.
 
 ### What to do
 
-Mend what the entry names and start the daemon's unit again; a list that does not read is a damaged image, which an update or a rollback replaces.
+Mend what the entry names and start the daemon's unit again, its socket unit atomos-login.socket listening; a list that does not read is a damaged image, which an update or a rollback replaces.
 
 ## login-attempts-unread
 
@@ -8563,15 +8563,15 @@ Give each account its own uid.
 
 ## network-manager-socket-unbound
 
-**The Network Manager's Varlink socket cannot be bound.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e4892b436da3480d8ffd2cd3d2a3fc5f`
+**The Network Manager's Varlink socket cannot be served.** · Said by `atomos-network-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e4892b436da3480d8ffd2cd3d2a3fc5f`
 
 ### What it says
 
-The socket the model is served on cannot be bound; the service ends.
+The socket the model is served on, which systemd binds and hands the service, was not handed to it, or cannot be made not to wait; the service ends.
 
 ### What to do
 
-Read the cause; a runtime directory the unit does not make is a fault of the version.
+Read the cause; a start without atomos-network-manager.socket is a fault of the version.
 
 ## network-manager-unprotected
 

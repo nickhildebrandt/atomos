@@ -13,11 +13,14 @@
 //! by both, said. A login screen killed is started again with its
 //! compositor still up, three starts in a minute at most, and failed then,
 //! which stops its compositor (DQ-18); a compositor killed comes back with
-//! a login screen of its own.
+//! a login screen of its own. The login daemon killed, its socket -- its
+//! socket unit's, systemd's -- listens on, and the next call is answered
+//! by the daemon systemd starts for it.
 //!
-//! The login daemon runs as a transient unit of root's here: its own unit
-//! and account, and the boot to the login screen, are the wiring's
-//! (greeter2, M22.16). What it reads -- the units, the session, the
+//! The login daemon runs here behind its own socket unit
+//! (`atomos_login::protocol::SOCKET_UNIT`), as a service of root's laid
+//! beside it for the test: its own unit and account, and the boot to the
+//! login screen, are the wiring's (greeter2, M22.16). What it reads -- the units, the session, the
 //! groups, the journal lines -- is printed under a line that starts with
 //! `READ greeter`.
 
@@ -31,8 +34,13 @@ use crate::nothing_failed_to_start;
 /// The login screen's compositor's unit.
 const COMPOSITOR: &str = "atomos-greeter-session.service";
 
-/// The login daemon's transient unit, as the wiring will name its own.
+/// The login daemon's unit, as the wiring will name its own: started by its
+/// socket unit of the same name.
 const DAEMON: &str = "atomos-login.service";
+
+/// Where the test lays the login daemon's units: systemd's directory of
+/// units for this boot alone.
+const RUNTIME_UNITS: &str = "/run/systemd/system";
 
 /// The greeter's compositor's socket.
 const WAYLAND: &str = atomos_modules::desktop::GREETER_SOCKET;
@@ -135,28 +143,38 @@ fn a_desktop_machine_s_login_screen_is_a_unit_its_compositor_and_the_login_daemo
     refused_elsewhere(&seated, uid);
     a_compositor_killed(&seated, &screen_pid, &compositor_pid);
     a_login_screen_killed_until_its_starts_are_spent(&seated);
+    the_daemon_killed_is_started_again_by_its_socket(&seated);
 }
 
-/// The login daemon's start line, its failed attempts kept in
-/// `attempts`: the program, then `serve` and its two options in the words
-/// its own tree declares (`atomos_login::command_line`), so that a change
-/// of the daemon's grammar changes the start line with it.
-pub(crate) fn login_served(attempts: &str) -> String {
-    use atomos_login::command_line::{ATTEMPTS, SERVE, SOCKET};
+/// The shell's words that lay the login daemon's socket unit, the one the
+/// wiring lays (`atomos_login::protocol::SOCKET_UNIT`), and beside it the
+/// service `unit` of root's that the socket starts at its first
+/// connection -- `options`, each a line of its `[Service]`, then the
+/// daemon's start line: the program, then `serve` and its option in the
+/// words its own tree declares (`atomos_login::command_line`), so that a
+/// change of the daemon's grammar changes the start line with it, its
+/// failed attempts kept in `attempts` --, and start the socket. The
+/// service names no runtime directory: the socket's is the socket unit's.
+pub(crate) fn login_socket_laid(unit: &str, options: &str, attempts: &str) -> String {
+    use atomos_login::command_line::{ATTEMPTS, SERVE};
     format!(
-        "{} {} --{}={} --{}={attempts}",
-        atomos_programs::LOGIN.path,
-        SERVE.name,
-        SOCKET.long.expect("the socket's option, by its long name"),
-        atomos_login::protocol::SOCKET,
-        ATTEMPTS
+        "cat > {RUNTIME_UNITS}/atomos-login.socket <<'UNIT'\n{socket}UNIT\n\
+         cat > {RUNTIME_UNITS}/{unit} <<'UNIT'\n\
+         [Service]\nType=notify\n{options}ExecStart={program} {serve} --{flag}={attempts}\n\
+         UNIT\n\
+         systemctl daemon-reload && systemctl start atomos-login.socket",
+        socket = atomos_login::protocol::SOCKET_UNIT,
+        program = atomos_programs::LOGIN.path,
+        serve = SERVE.name,
+        flag = ATTEMPTS
             .long
-            .expect("the attempts' option, by its long name")
+            .expect("the attempts' option, by its long name"),
     )
 }
 
 /// The login screen and its compositor started by their units, the
-/// person's session stopped and the login daemon started before them:
+/// person's session stopped and the login daemon's socket listening before
+/// them -- the login screen's connection starts the daemon --:
 /// the compositor's session, the login screen's group and owner, and
 /// their words of each other, held. The greeter account's id, the login
 /// screen's process and the compositor's.
@@ -169,12 +187,11 @@ fn greeter_started(seated: &Seated) -> (u32, String, String) {
     // The person's session stopped: the first console is free for the
     // login screen's.
     seated.as_root("systemctl stop atomos-desktop.service");
-    // The login daemon, as root in a transient unit of its own: the
-    // wiring's unit is not built yet.
-    seated.as_root(&format!(
-        "systemd-run --unit={DAEMON} --service-type=notify -p RuntimeDirectory=atomos-login {}",
-        login_served("/run/atomos-login/attempts")
-    ));
+    // The login daemon's socket unit, the one the wiring lays, and a service
+    // of root's beside it, which the socket starts: the wiring's service is
+    // not built yet. The attempts' file in the socket's directory, which the
+    // socket unit makes.
+    seated.as_root(&login_socket_laid(DAEMON, "", "/run/atomos-login/attempts"));
     let uid = greeter_uid(seated);
     let start = cursor(seated);
     seated.as_root(&format!("systemctl start {COMPOSITOR} {screen}"));
@@ -378,4 +395,47 @@ fn a_login_screen_killed_until_its_starts_are_spent(seated: &Seated) {
     let ended = unit_state(seated, COMPOSITOR);
     assert_eq!(shown_property(&ended, "ActiveState"), "inactive");
     assert_eq!(shown_property(&ended, "Result"), "success");
+}
+
+/// The login daemon killed: its socket, systemd's, listens on, and a call
+/// made at once -- queued on that socket while nothing serves it -- is
+/// answered by the daemon systemd starts for it (systemd.socket(5)), which
+/// says it serves the socket again.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_daemon_killed_is_started_again_by_its_socket(seated: &Seated) {
+    let killed = shown_property(&unit_state(seated, DAEMON), "MainPID").to_owned();
+    let start = cursor(seated);
+    // Root's processes are answered: `org.varlink.service`'s own call.
+    let answered = seated.as_root(&format!(
+        "systemctl kill -s KILL {DAEMON} && \
+         varlinkctl call {} org.varlink.service.GetInfo '{{}}' 2>&1",
+        atomos_login::protocol::SOCKET
+    ));
+    println!("READ greeter: the login daemon killed, then called\n{answered}");
+    assert!(
+        answered.contains(atomos_login::protocol::INTERFACE),
+        "{answered}"
+    );
+    let serving = journal_awaited(
+        seated,
+        &start,
+        &format!(
+            "serving {} on {}",
+            atomos_login::protocol::INTERFACE,
+            atomos_login::protocol::SOCKET
+        ),
+    );
+    assert!(
+        serving.contains(atomos_login::protocol::SOCKET),
+        "{serving}"
+    );
+    // Another process, started by the socket: the service has no restart of
+    // its own.
+    let again = unit_state(seated, DAEMON);
+    assert_ne!(shown_property(&again, "MainPID"), killed, "{again}");
+    assert_eq!(shown_property(&again, "NRestarts"), "0", "{again}");
+    assert_eq!(shown_property(&again, "ActiveState"), "active", "{again}");
 }

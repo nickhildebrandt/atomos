@@ -32,7 +32,12 @@
 //!   that it is alive (`WatchdogSec=`), and keeps its model across a
 //!   restart in systemd's store, two descriptors at most, kept while it
 //!   restarts and let go when it is stopped (decision 0136);
-//! - its socket is in a runtime directory of its own;
+//! - its model's socket is systemd's: its socket unit binds it in a
+//!   directory of the socket's own, mode 0660 in its account's group, holds
+//!   it while the service starts again and hands it to the service, which
+//!   binds none (decision 0136 as amended on 2026-12-29) -- so the service
+//!   names no runtime directory, which systemd would take away at each of
+//!   its stops while the socket listens on;
 //! - it reads its plan; the accounts its callers' scopes are by
 //!   (`/etc/passwd`); what the kernel says of the cards -- its links under
 //!   `/sys/class/net`, the controllers the PCI bus enumerated, and the
@@ -70,16 +75,24 @@ use atomos_program_manifest::{
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Service, Stage};
+use crate::systemd::{self, Framing, Listening, Service, Stage};
 use crate::systemfile;
 
 /// The account the atomos Network Manager runs as: its own, whose group a
 /// client of its model is given.
 pub const ACCOUNT: &str = atomos_config::accounts::NETWORK_MANAGER.name;
 
-/// Its runtime directory, under `/run`, where its model's socket is
-/// (`atomos_network_manager::program::SOCKET`).
+/// The directory under `/run` its model's socket is in, which the socket
+/// unit makes as it listens.
 pub(crate) const RUNTIME: &str = "atomos-network-manager";
+
+/// Its model's socket, `de.ts13.atomos.NetworkManager`
+/// (`atomos_network_manager::program::SOCKET`), which systemd binds and
+/// hands it.
+#[must_use]
+pub fn socket() -> String {
+    format!("/run/{RUNTIME}/de.ts13.atomos.NetworkManager")
+}
 
 /// Where the kernel lists its network links (`atomos_network_manager`'s
 /// `netlink::DEVICES`): each link's `uevent`, which tells a wireless card,
@@ -166,7 +179,6 @@ pub fn unit() -> Service {
         // image's audit knows by the mark, and its alone to enter: the
         // profiles kept there hold their secrets.
         directories: Directories {
-            runtime: vec![RUNTIME.to_owned()],
             state: vec![
                 atomos_config::state::NETWORK
                     .path
@@ -215,6 +227,15 @@ pub fn unit() -> Service {
         .reaching(Network::KernelAndUnix)
     };
     let mut service = Service::declared(program).in_layer(Layer::Network);
+    // Its model's socket, which systemd binds and hands it by the socket
+    // unit's name: its account's and its group's, which a client of it is
+    // given.
+    service.listening = Some(Listening {
+        path: socket(),
+        mode: 0o660,
+        owner: Some(ACCOUNT.to_owned()),
+        framing: Framing::Stream,
+    });
     // The firewall's load it waits for, and does not start without, is the
     // firewall module's to write, as for NetworkManager (O3).
     service.after = vec!["systemd-udev-trigger.service".to_owned()];
