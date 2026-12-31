@@ -36,6 +36,10 @@ name = "own"
 path = "tests/own.rs"
 
 [dependencies]
+# A network card's name as its one reader took it, laid into the kernel's
+# field as `struct ifreq` holds it: a card's index and flags are asked by
+# it, and no name no card can have reaches the call.
+atomos-interface-name = { workspace = true }
 # The flag sets each call takes, as rustix declares them: `|`, `contains`
 # and the bits the kernel hands back kept whole (decision 0125).
 bitflags = { workspace = true }

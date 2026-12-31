@@ -126,7 +126,13 @@ impl Legacy for Dyndns {
         } else if let Some(public) = config.exposed_network() {
             // Of several ways out the internet reaches into, the first's
             // (Q-272): the address the machine is reached at while it is up.
-            Source::Interface(public.name.value.clone())
+            // Its name read as the kernel's: one the plan let through and
+            // no card can have stops the build, not the service.
+            Source::Interface(systemfile::interface(
+                ID,
+                &public.name.value,
+                "the network the address is kept for",
+            )?)
         } else {
             return Ok(Vec::new());
         };

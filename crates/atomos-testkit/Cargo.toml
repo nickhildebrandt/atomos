@@ -124,6 +124,9 @@ atomos-image-names = { workspace = true }
 # scan's publisher answers at the address the scan asks: the listing's one
 # reader's own (`Published::feeds`).
 atomos-intake = { workspace = true }
+# The loopback's name as the one reader of a network card's name holds it,
+# which the kernel's call that asks its index takes (network_namespace).
+atomos-interface-name = { workspace = true }
 # The build side's events, which a test hears through its one capture,
 # `heard`, and a golden file written says (`golden`).
 atomos-journal = { workspace = true }

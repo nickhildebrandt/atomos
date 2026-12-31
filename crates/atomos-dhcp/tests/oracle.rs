@@ -31,6 +31,7 @@ use atomos_dhcp::lease::{Lease, Link, Route};
 use atomos_dhcp::message::{self, CLIENT_PORT, HardwareAddress, Kind, Message, SERVER_PORT};
 use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
+use atomos_interface_name::InterfaceName;
 use atomos_publicsuffix::SuffixList;
 use atomos_statistics::Sample;
 use atomos_syscall::net::{self, AddressFamily, SocketType, eth, sockopt};
@@ -221,7 +222,8 @@ impl Wire {
             net::socket(AddressFamily::INET, SocketType::DGRAM, None).expect("a datagram socket");
         sockopt::set_socket_reuseaddr(&sending, true).expect("reused");
         sockopt::set_socket_broadcast(&sending, true).expect("allowed to broadcast");
-        sockopt::set_socket_bindtodevice(&sending, Some("client"))
+        let card: InterfaceName = "client".parse().expect("the client's card's name");
+        sockopt::set_socket_bindtodevice(&sending, Some(&card))
             .expect("bound to the client's card");
         net::bind(
             &sending,
