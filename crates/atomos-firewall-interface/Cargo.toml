@@ -20,6 +20,12 @@ atomos-json = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The kernel's errno of a refusal, said by its name and its meaning
+# (CONTRIBUTING §6).
+atomos-syscall-process = { workspace = true }
+# A set's name the caller wrote, quoted in atomos's one form where a
+# refusal says it.
+atomos-terminal-text = { workspace = true }
 # The protocol: the interface's description, a call and a reply (decision
 # 0136).
 atomos-varlink = { workspace = true }

@@ -43,16 +43,13 @@
 //! queued is read no further until it drains.
 
 use std::num::{NonZeroU32, NonZeroUsize};
-use std::os::fd::OwnedFd;
-use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::net::UnixStream;
 
 use atomos_error::said;
 use atomos_event_loop::LoopHandle;
 use atomos_journal::Priority;
 use atomos_json::Map;
 use atomos_serving::{Caps, HighWater};
-use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
-use atomos_syscall_process::Errno;
 use atomos_varlink::connection::Descriptors;
 use atomos_varlink::message::Reply;
 use atomos_varlink::server::{self, Answer, Bounds, Called, End, Handler};
@@ -110,40 +107,6 @@ pub fn reserving(roots: atomos_peer::Roots) -> impl Fn(&UnixStream) -> bool + 's
         atomos_peer::Caller::of(stream)
             .is_ok_and(|caller| caller.admitted(&roots, &MAY_CHANGE).is_ok())
     }
-}
-
-/// Why what systemd handed the service is not its socket.
-#[derive(Debug, thiserror::Error)]
-pub enum Handed {
-    /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
-    /// no socket, `EBADF` for none open.
-    #[error("what it is could not be asked")]
-    Asked(#[source] Errno),
-    /// A socket, but no Unix stream socket that listens.
-    #[error("it is no Unix stream socket that listens")]
-    Other,
-}
-
-/// The socket systemd listens on for the service and hands it, `socket`,
-/// taken: a Unix stream socket that listens, and nothing else. systemd
-/// binds it from `sockets.target` on and keeps it while the service is
-/// started again, so that a connection made while the service is not
-/// running waits for it rather than fails (roadmap M12.50,
-/// systemd.socket(5)); the service binds nothing itself. Who may connect
-/// is the socket unit's mode, 0666: anyone may read the state, and
-/// [`MAY_CHANGE`] who may change it.
-///
-/// # Errors
-///
-/// [`Handed`], where `socket` is not such a socket.
-pub fn handed(socket: OwnedFd) -> Result<UnixListener, Handed> {
-    let family = sockopt::socket_domain(&socket).map_err(Handed::Asked)?;
-    let kind = sockopt::socket_type(&socket).map_err(Handed::Asked)?;
-    let listens = sockopt::socket_is_listening(&socket).map_err(Handed::Asked)?;
-    if family != AddressFamily::UNIX || kind != SocketType::STREAM || !listens {
-        return Err(Handed::Other);
-    }
-    Ok(UnixListener::from(socket))
 }
 
 /// What a call held open is.

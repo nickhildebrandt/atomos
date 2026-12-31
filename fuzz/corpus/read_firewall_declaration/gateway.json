@@ -1,0 +1,47 @@
+{
+  "table": {
+    "family": "inet",
+    "name": "atomos"
+  },
+  "sets": [
+    {
+      "name": "attested",
+      "key": [
+        "ipv4_addr",
+        "inet_service"
+      ],
+      "flags": [
+        "timeout"
+      ],
+      "timeout": 600,
+      "size": 4096,
+      "writers": [
+        "atomos-link-agent"
+      ]
+    },
+    {
+      "name": "pods_own",
+      "key": [
+        "ipv4_addr"
+      ],
+      "flags": [],
+      "timeout": null,
+      "size": 256,
+      "writers": [
+        "atomos-node"
+      ]
+    },
+    {
+      "name": "blocked.spamhaus",
+      "key": [
+        "ipv4_addr"
+      ],
+      "flags": [
+        "interval"
+      ],
+      "timeout": null,
+      "size": null,
+      "writers": []
+    }
+  ]
+}
