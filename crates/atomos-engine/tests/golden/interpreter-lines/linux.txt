@@ -1,0 +1,135 @@
+# The first line of a script as Linux's execve(2) runs it: one case a line,
+# made by running the kernel of the machine that ran the test (a Debian 13
+# build VM). Each case's bytes were written as an executable file and
+# executed; what the kernel ran, or the error it refused the file with, is
+# written beside them. No kernel source was read to make it: the kernel was
+# asked by running it.
+#
+# Made and held by atomos-engine's test target interpreter_lines, an oracle
+# run with --ignored. Written anew, after a change of the cases or of the
+# kernel, by
+#   ATOMOS_BLESS=1 cargo test -p atomos-engine --test interpreter_lines -- --ignored
+# (cargo xtask bless --ignored atomos-engine interpreter_lines), its
+# difference read before it is committed.
+#
+# A case is one line:
+#   <case> line <bytes> -> run <interpreter>
+#   <case> line <bytes> -> run <interpreter> arg <argument>
+#   <case> line <bytes> -> refused <error>
+# <case> is the case's name: where it says at-<n>, <n> counts the bytes of
+# the first line after #!. <bytes> are every byte the case's file holds,
+# its first line and any that follow; <interpreter> is the name the kernel
+# ran the interpreter by, as it handed it over; <argument> is the one
+# optional argument it handed the interpreter, where it handed one; <error>
+# is errno(3)'s name of what execve(2) failed with. Bytes are written
+# escaped: a byte 0x21 to 0x7e as itself, but for a backslash, written \\,
+# and > and {, written \x3e and \x7b; a space as itself, but as the last
+# byte of its field, written \x20; every other byte \xNN, two lowercase
+# hexadecimal digits; a run of 8 or more of one byte {<the byte,
+# escaped>*<count>}, the count in decimal, a space within the braces as
+# itself; and a field of no bytes {}.
+alone line #!show\x0a -> run show
+one-argument line #!show -x\x0a -> run show arg -x
+argument-of-words line #!show a b  c\x0a -> run show arg a b  c
+space-before-name line #! show\x0a -> run show
+tab-before-name line #!\x09show\x0a -> run show
+blanks-before-name line #! \x09 \x09show -x\x0a -> run show arg -x
+tab-between line #!show\x09-x\x0a -> run show arg -x
+blanks-between line #!show \x09 \x09-x\x0a -> run show arg -x
+tab-inside-argument line #!show a\x09b\x0a -> run show arg a\x09b
+blanks-inside-argument line #!show a \x09 b\x0a -> run show arg a \x09 b
+space-after-argument line #!show -x \x0a -> run show arg -x
+blanks-after-argument line #!show -x \x09 \x09\x0a -> run show arg -x
+blanks-after-name line #!show \x09 \x0a -> run show
+name-like-an-option line #! -x\x0a -> run -x
+argument-with-a-hash line #!show # a comment\x0a -> run show arg # a comment
+no-newline line #!show -> run show
+no-newline-argument line #!show -x -> run show arg -x
+no-newline-blanks-after line #!show -x \x09\x20 -> run show arg -x \x09\x20
+no-newline-space-after-name line #!show\x20 -> run show arg {}
+no-newline-blanks-after-name line #!show \x09\x20 -> run show arg {}
+no-newline-tab-after-name line #!show\x09 -> run show arg {}
+hash-bang-alone line #!\x0a -> refused ENOEXEC
+hash-bang-no-newline line #! -> refused EACCES
+hash-bang-blanks line #! \x09 \x0a -> refused ENOEXEC
+hash-bang-blanks-no-newline line #! \x09\x20 -> refused EACCES
+hash-bang-newline-then-name line #!\x0ashow\x0a -> refused ENOEXEC
+hash-alone line #\x0a -> refused ENOEXEC
+hash-no-newline line # -> refused ENOEXEC
+empty line {} -> refused ENOEXEC
+bang-hash line !#show\x0a -> refused ENOEXEC
+space-before-hash-bang line  #!show\x0a -> refused ENOEXEC
+control-a-shell-script line echo a shell ran this\x0a -> refused ENOEXEC
+nul-in-name line #!sh\x00ow\x0a -> run sh
+nul-after-name line #!show\x00 -x\x0a -> run show
+nul-after-blank line #!show \x00-x\x0a -> run show arg {}
+nul-in-argument line #!show a\x00b\x0a -> run show arg a
+nul-after-hash-bang line #!\x00show\x0a -> refused EACCES
+blanks-then-nul-after-name line #!show \x09 \x00-x\x0a -> run show arg {}
+space-then-nul-in-argument line #!show -x \x00y\x0a -> run show arg -x\x20
+tab-then-nul-in-argument line #!show -x\x09\x00y\x0a -> run show arg -x\x09
+blanks-then-nul-in-argument line #!show a b \x09 \x00c\x0a -> run show arg a b \x09\x20
+space-then-nul-ending-argument line #!show -x \x00\x0a -> run show arg -x\x20
+space-then-nul-no-newline line #!show -x \x00 -> run show arg -x\x20
+space-then-nul-then-blanks line #!show -x \x00 \x09\x0a -> run show arg -x\x20
+carriage-return-after-name line #!show\x0d\x0a -> run show\x0d
+carriage-return-after-argument line #!show -x\x0d\x0a -> run show arg -x\x0d
+carriage-return-between line #!show\x0d-x\x0a -> run show\x0d-x
+vertical-tab-before-name line #!\x0bshow\x0a -> run \x0bshow
+vertical-tab-between line #!show\x0b-x\x0a -> run show\x0b-x
+form-feed-between line #!show\x0c-x\x0a -> run show\x0c-x
+form-feed-after-argument line #!show -x\x0c\x0a -> run show arg -x\x0c
+non-ascii-name line #!sh\xc3\xb6w\x0a -> run sh\xc3\xb6w
+non-utf-8-name line #!\xff\xfe\x0a -> run \xff\xfe
+non-ascii-argument line #!show \xc3\xa4\xff\x0a -> run show arg \xc3\xa4\xff
+second-line line #!show -x\x0a#!other -y\x0a -> run show arg -x
+body-after-line line #!show\x0aecho a body\x0a -> run show
+empty-second-line line #!show\x0a\x0a -> run show
+long-second-line line #!show -x\x0a{z*300}\x0a -> run show arg -x
+argument-ends-at-253 line #!show {a*248}\x0a -> run show arg {a*248}
+argument-ends-at-254 line #!show {a*249}\x0a -> run show arg {a*248}
+argument-ends-at-255 line #!show {a*250}\x0a -> run show arg {a*248}
+argument-ends-at-256 line #!show {a*251}\x0a -> run show arg {a*248}
+argument-ends-at-257 line #!show {a*252}\x0a -> run show arg {a*248}
+argument-ends-at-300 line #!show {a*295}\x0a -> run show arg {a*248}
+argument-ends-at-300-no-newline line #!show {a*295} -> run show arg {a*248}
+argument-ends-at-255-no-newline line #!show {a*250} -> run show arg {a*248}
+argument-ends-at-253-no-newline line #!show {a*248} -> run show arg {a*248}
+blanks-to-253-no-newline line #!show {a*245}  \x20 -> run show arg {a*245}
+blanks-to-252-no-newline line #!show {a*244}  \x20 -> run show arg {a*244}  \x20
+space-at-253-no-newline line #!show {a*247}\x20 -> run show arg {a*247}
+tab-at-253-no-newline line #!show {a*247}\x09 -> run show arg {a*247}
+name-ends-at-253-no-newline line #!{n*253} -> run {n*253}
+name-ends-at-252-no-newline line #!{n*252} -> run {n*252}
+name-and-blanks-to-253-no-newline line #!{n*250} \x09\x20 -> run {n*250}
+name-and-argument-to-253-no-newline line #!{n*250} -x -> run {n*250} arg -x
+name-and-argument-to-252-no-newline line #!{n*249} -x -> run {n*249} arg -x
+blanks-before-name-to-253-no-newline line #!{ *249}show -> run show
+argument-of-words-ends-at-256 line #!show a b {c*245} d\x0a -> run show arg a b {c*244}
+name-ends-at-253 line #!{n*253}\x0a -> run {n*253}
+name-ends-at-254 line #!{n*254}\x0a -> refused ENOEXEC
+name-ends-at-255 line #!{n*255}\x0a -> refused ENOEXEC
+name-ends-at-256 line #!{n*256}\x0a -> refused ENOEXEC
+name-ends-at-257 line #!{n*257}\x0a -> refused ENOEXEC
+name-ends-at-300 line #!{n*300}\x0a -> refused ENOEXEC
+name-ends-at-300-no-newline line #!{n*300} -> refused ENOEXEC
+name-ends-at-251-then-argument line #!{n*251} -x\x0a -> run {n*251} arg -
+name-ends-at-252-then-argument line #!{n*252} -x\x0a -> run {n*252}
+name-ends-at-253-then-argument line #!{n*253} -x\x0a -> run {n*253}
+name-ends-at-254-then-argument line #!{n*254} -x\x0a -> refused ENOEXEC
+name-ends-at-255-then-argument line #!{n*255} -x\x0a -> refused ENOEXEC
+blanks-before-name-ending-at-253 line #!{ *249}show\x0a -> run show
+blanks-before-name-ending-at-254 line #!{ *250}show\x0a -> refused ENOEXEC
+blanks-before-name-ending-at-255 line #!{ *251}show\x0a -> refused ENOEXEC
+blanks-before-name-ending-at-256 line #!{ *252}show\x0a -> refused ENOEXEC
+blanks-before-name-past-limit line #!{ *260}show\x0a -> refused ENOEXEC
+blanks-only-past-limit line #!{ *300}\x0a -> refused ENOEXEC
+blanks-after-argument-to-300 line #!show -x{ *293}\x0a -> run show arg -x
+blanks-from-255-after-argument line #!show {a*249}{ *20}\x0a -> run show arg {a*248}
+space-at-253-then-more line #!show {a*247} bbbb\x0a -> run show arg {a*247}
+space-at-254-then-more line #!show {a*248} bbbb\x0a -> run show arg {a*248}
+space-at-255-then-more line #!show {a*249} bbbb\x0a -> run show arg {a*248}
+space-at-256-then-more line #!show {a*250} bbbb\x0a -> run show arg {a*248}
+tab-at-255-then-more line #!show {a*249}\x09bbbb\x0a -> run show arg {a*248}
+blanks-across-limit-then-more line #!show {a*245}{ *10}b\x0a -> run show arg {a*245}
+newline-at-255-then-more line #!show {a*249}\x0abbbb\x0a -> run show arg {a*248}
