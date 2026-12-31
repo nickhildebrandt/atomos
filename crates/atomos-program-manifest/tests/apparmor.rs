@@ -461,7 +461,7 @@ fn each_family_of_the_unit_s_is_opened_with_its_protocols_types_raw_ip_only_with
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
 #[test]
 fn a_program_that_tells_its_manager_it_is_ready_writes_the_notify_socket_alone() {
-    for kind in [Kind::Notify, Kind::Holding] {
+    for kind in [Kind::Notify, Kind::Holding, Kind::Act] {
         let program = ProgramManifest { kind, ..plain() };
         assert_eq!(
             grant(&profile_of(&program), "It tells its manager it is ready"),

@@ -690,7 +690,7 @@ fn ran_on_without_its_secrets(
             VAULT_NOT_OPENED,
             "(reason 'no-secrets'",
             HELD,
-            &format!("Finished {}", crate::clocked::THE_MINIMUM_S_CHECK),
+            &format!("Started {}", crate::clocked::THE_MINIMUM_S_CHECK),
             &format!("Starting {RAISE}"),
         ],
         Timeout::Boot.duration(),

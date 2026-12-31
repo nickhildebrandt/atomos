@@ -40,6 +40,22 @@ pub enum Kind {
     /// render node, open until the session's compositor has the card --
     /// let go as soon as that one has ended for good, however it ended.
     Holding,
+    /// As `Standing` -- it runs its act once to its end and stays active
+    /// once it exited -- and its program says itself that the act is done
+    /// (`Type=notify`, `NotifyAccess=main`, `RemainAfterExit=yes`):
+    /// `READY=1`, followed by `sd_notify_barrier(3)`'s barrier, at the act's
+    /// successful end and never before. A manager that counts the command
+    /// done while its program still runs -- systemd, for a command that is
+    /// the first of a PID namespace of its own (`PrivatePIDs=yes`, roadmap
+    /// M24.79) -- then fails the start (`Result=protocol`), where a
+    /// oneshot's start would pass in silence: whatever requires the unit
+    /// does not start, and its `OnFailure=` does. Only for a unit whose one
+    /// command is a program of atomos's own, with no command before it,
+    /// after its start or deciding whether it runs (`ExecStartPre=`,
+    /// `ExecStartPost=`, `ExecCondition=`), each of which systemd counts as
+    /// it counts the start and none of which says it is ready: the unit
+    /// module refuses any other.
+    Act,
     /// It is up once the program systemd started has handed itself to a
     /// child and exited (`Type=forking`): a daemon's own way of saying it is
     /// ready, for one with no other -- `ssh-agent`, which binds its socket
@@ -259,8 +275,44 @@ impl Kind {
             Self::Simple => "simple",
             Self::Exec | Self::Batch | Self::StandingBatch => "exec",
             Self::Oneshot | Self::Standing | Self::Held => "oneshot",
-            Self::Notify | Self::Holding => "notify",
+            Self::Notify | Self::Holding | Self::Act => "notify",
             Self::Forking => "forking",
+        }
+    }
+
+    /// Whether its program tells its manager over `sd_notify` that it is
+    /// ready: one systemd waits for (`Type=notify`). Such a program writes
+    /// to the manager's notify socket, which its unit shows it and its
+    /// profile lets it write.
+    #[must_use]
+    pub const fn tells_its_manager(self) -> bool {
+        match self {
+            Self::Notify | Self::Holding | Self::Act => true,
+            Self::Simple
+            | Self::Exec
+            | Self::Batch
+            | Self::StandingBatch
+            | Self::Oneshot
+            | Self::Standing
+            | Self::Held
+            | Self::Forking => false,
+        }
+    }
+
+    /// Whether its start is its run: the manager counts it started once its
+    /// program ended -- a oneshot's -- or, for [`Kind::Act`], once its
+    /// program said that its act is done, at that act's end.
+    #[must_use]
+    pub const fn starts_as_it_runs(self) -> bool {
+        match self {
+            Self::Oneshot | Self::Standing | Self::Held | Self::Act => true,
+            Self::Simple
+            | Self::Exec
+            | Self::Batch
+            | Self::StandingBatch
+            | Self::Notify
+            | Self::Holding
+            | Self::Forking => false,
         }
     }
 
@@ -269,7 +321,12 @@ impl Kind {
     #[must_use]
     pub const fn ends(self) -> bool {
         match self {
-            Self::Batch | Self::StandingBatch | Self::Oneshot | Self::Standing | Self::Held => true,
+            Self::Batch
+            | Self::StandingBatch
+            | Self::Oneshot
+            | Self::Standing
+            | Self::Held
+            | Self::Act => true,
             Self::Simple | Self::Exec | Self::Notify | Self::Holding | Self::Forking => false,
         }
     }
@@ -279,7 +336,7 @@ impl Kind {
     #[must_use]
     pub const fn stays(self) -> bool {
         match self {
-            Self::Standing | Self::Held | Self::StandingBatch => true,
+            Self::Standing | Self::Held | Self::StandingBatch | Self::Act => true,
             Self::Simple
             | Self::Exec
             | Self::Batch

@@ -183,7 +183,8 @@ pub const PCR_POLICY: [&str; 2] = [
 pub const SESSION_RECORDS: [&str; 2] = ["/run/systemd/sessions", "/run/systemd/users"];
 
 /// The manager's notify socket (`sd_notify(3)`), which the unit module
-/// shows a [`crate::Kind::Notify`] program with a `/run` of its own: what
+/// shows a program that tells its manager it is ready
+/// ([`crate::Kind::tells_its_manager`]) with a `/run` of its own: what
 /// arrives there is said of the sender's own unit alone.
 pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
 

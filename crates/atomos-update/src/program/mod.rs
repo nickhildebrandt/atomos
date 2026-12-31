@@ -8,7 +8,7 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update floor check <clock>` | `atomos-update-floor.service`, before `boot-complete.target`; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | takes away the pass an earlier run left (`held` in `/run/atomos-update-floor`) before it reads, 1 where it cannot, said; then reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM, defining, counting and writing nothing in the TPM (atomos Setup defined both); 1 where nothing could be left; then says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the clock waited for -- two minutes at most where `settable`, asked once where `unsettable` -- and where its keeper did not set it: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, no clock waited for (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said; its pass left on a passing verdict alone -- which `boot-complete.target` asserts -- and 1 where it could not be, said (roadmap M9.101) |
+//! | `atomos-update floor check <clock>` | `atomos-update-floor.service`, before `boot-complete.target`; `<clock>` is `settable` or `unsettable`, as the configuration says whether anything can set the machine's clock | takes away the pass an earlier run left (`held` in `/run/atomos-update-floor`) before it reads, 1 where it cannot, said; then reads the TPM's counter of the minimum version and the record of the last version marked good beside it through `atomos-tpm`, each held to the Name atomos defines it with, and leaves what it read -- or why not -- in `/run/atomos-update-floor` for the units and programs that reach no TPM, defining, counting and writing nothing in the TPM (atomos Setup defined both); 1 where nothing could be left; then says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, busy, an index missing or another program's -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day, and only then, the clock waited for -- two minutes at most where `settable`, asked once where `unsettable` -- and where its keeper did not set it: 1, said at the highest priority (decisions 0078 and 0094); every other verdict at once, no clock waited for (decision 0078, as amended 2026-12-26); 2 for a `<clock>` it does not know, said; its pass left on a passing verdict alone -- which `boot-complete.target` asserts -- and 1 where it could not be, said (roadmap M9.101); on 0, last of all, `READY=1` told systemd, which its unit waits for, and heard before it ends -- 1 where systemd had not read it within [`HEARD_WITHIN`], said (roadmap M24.107) |
 //! | `atomos-update floor held <clock>` | `atomos-update-raise.service`, once it raised the minimum; `<clock>` as `floor check`'s | as `floor check`, but judges what `floor raise` left in `/run/atomos-update-floor`, reading no TPM again, and takes away and leaves no pass |
 //! | `atomos-update networks held <networks>` | `atomos-update-networks.service`, before `boot-complete.target`, once NetworkManager started, as its own account, `atomos-networks`, that reaches the system bus alone; `<networks>` the administration and update networks the machine binds to a card, each `<network>:<uuid>` of its profile, apart by commas | asks NetworkManager of each ([`crate::networks`]): its profile loaded, and its device brought up or coming up, never failed for a reason of the configuration's, within [`crate::networks::PATIENCE`] of its start, waited on by NetworkManager's signals alone -- 0 where each is, or its card has no link, or nothing answers it, or its card is not there, said at the highest priority (decision 0086); 1 where a profile is not loaded, a device failed for a reason of the configuration's, a wired card with its link is never brought up or NetworkManager leaves it alone -- a version on trial then falls back -- or NetworkManager could not be asked; 2 where it was asked wrongly |
 //! | `atomos-update floor record` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set, before `floor raise` | reads the boot's assessment itself first, and writes nothing where the version that runs is not marked good, or that cannot be said, 1, said; then writes the day of the version that runs into the TPM's record of the last version marked good, by its write policy, where it is of a later day than the record or the record holds none; a record missing, not read, another's, or of its shape under another write policy is never written, said as a warning; 0 |
@@ -112,7 +112,20 @@ pub struct Context {
     /// [`read_the_tpm`] on a machine; in a test of the check's verdicts,
     /// what the test stands in for the TPM with.
     pub floor_read: fn(&Context) -> crate::kept::Read,
+    /// systemd, as the unit that started the program names it
+    /// (`NOTIFY_SOCKET`): told, and heard, that the act of a mode that says
+    /// so is done ([`Mode::says_its_act_done()`]). Nobody, where nothing
+    /// names it -- a person's start, or a test's.
+    pub manager: atomos_journal::notify::Systemd,
 }
+
+/// How long the act of a mode that says it done waits for systemd to have
+/// read its word ([`Mode::says_its_act_done()`]): systemd reads its notify
+/// socket at each turn of its loop, and a word unread for half a minute is
+/// a manager stuck or starved, said; well within the start's own bound,
+/// which its unit gives it (`FLOOR_TIMEOUT`, five minutes), so that the
+/// program says why rather than be killed.
+pub const HEARD_WITHIN: Duration = Duration::from_secs(30);
 
 /// [`Context::floor_read`] on a machine: the minimum and the record beside
 /// it read from [`Context::tpm`] ([`crate::kept::read`]).
@@ -163,6 +176,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         tpm: Device::Kernel,
         trigger: std::env::var(TRIGGER_UNIT).ok(),
         floor_read: read_the_tpm,
+        manager: atomos_journal::notify::Systemd::of_the_process(),
     };
     run_with(
         arguments,
@@ -170,6 +184,28 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         &mut std::io::stdin().lock(),
         &mut std::io::stdout().lock(),
     )
+}
+
+/// The act of a mode that says it done ended with success
+/// ([`Mode::says_its_act_done()`]): `READY=1` told `manager`, and heard
+/// within [`HEARD_WITHIN`] -- 0; 1 where it was not heard, said, so that
+/// the act never ends before its word was read and is taken for one that
+/// ended without it, nor passes as done where its word was lost.
+fn act_done(manager: &atomos_journal::notify::Systemd) -> u8 {
+    match atomos_journal::notify::notify_heard(manager.socket.as_deref(), "READY=1", HEARD_WITHIN) {
+        Ok(()) => 0,
+        Err(unheard) => {
+            say(
+                Priority::Error,
+                &atomos_journal::message::journal::ACT_DONE_UNHEARD,
+                format_args!(
+                    "the act is done, and systemd was not told so: {}",
+                    atomos_error::said(&unheard)
+                ),
+            );
+            1
+        }
+    }
 }
 
 /// Who starts the program in a mode ([`MODES`]).
@@ -199,6 +235,13 @@ pub struct Mode {
     /// trial, which says it itself before its last act, the reason that
     /// starts the machine again at once.
     says_held: bool,
+    /// Whether it tells systemd, as its act ends with success and after
+    /// every line it says, that the act is done -- `READY=1`, heard before
+    /// it ends ([`atomos_journal::notify::notify_heard`]) -- for a unit that
+    /// waits for its word (`Kind::Act` of the program manifest, roadmap
+    /// M24.107): the minimum's check alone. A run that fails says nothing,
+    /// and so does one systemd counted done before its end.
+    says_its_act_done: bool,
     /// What it runs, on the machine, in its context, with the words given,
     /// its standard input and its standard output.
     run: fn(&Machine, &Context, &[&str], &mut dyn BufRead, &mut dyn Write) -> u8,
@@ -216,6 +259,13 @@ impl Mode {
     #[must_use]
     pub const fn starter(&self) -> Starter {
         self.starter
+    }
+
+    /// Whether it tells systemd that its act is done as the act ends with
+    /// success, heard before it ends: its unit waits for that word.
+    #[must_use]
+    pub const fn says_its_act_done(&self) -> bool {
+        self.says_its_act_done
     }
 
     /// The words `arguments` give where they start the program in this
@@ -244,6 +294,7 @@ pub const MODES: &[Mode] = &[
         words: &["take", "<slot>"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, given, _, _| {
             connection().map_or_else(unconnected, |stream| {
                 take(machine, context, given[0], stream)
@@ -254,24 +305,28 @@ pub const MODES: &[Mode] = &[
         words: &["report"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, _, _, _, output| report(machine, output),
     },
     Mode {
         words: &["receive"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
         words: &["floor", "check", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: true,
         run: |machine, context, given, _, _| floor_held(machine, context, given[0], Pass::Left),
     },
     Mode {
         words: &["floor", "held", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, given, _, _| {
             floor_held(machine, context, given[0], Pass::Untouched)
         },
@@ -280,24 +335,28 @@ pub const MODES: &[Mode] = &[
         words: &["floor", "record"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| floor_record(machine, context),
     },
     Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| floor_raise(machine, context),
     },
     Mode {
         words: &["floor", "outstanding", "<clock>"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
     },
     Mode {
         words: &["networks", "held", "<networks>"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |_, _, given, _, _| {
             crate::networks::held(
                 given[0],
@@ -311,6 +370,7 @@ pub const MODES: &[Mode] = &[
         words: &["hardware"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| hardware(machine, context.credentials.as_deref()),
     },
     Mode {
@@ -319,66 +379,77 @@ pub const MODES: &[Mode] = &[
         // Said by the trial itself, before the reason that starts the
         // machine again at once.
         says_held: false,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| trial(machine, context),
     },
     Mode {
         words: &["admission"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| crate::quorum::admission(machine, context),
     },
     Mode {
         words: &["rejoin"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| crate::quorum::rejoin(machine, context),
     },
     Mode {
         words: &["renew"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |_, context, _, _, _| crate::quorum::renewal(context),
     },
     Mode {
         words: &["marked-good"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, _, _, _, _| marked_good(machine),
     },
     Mode {
         words: &["brake", "anchor"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, _, _, _| brake_anchor(machine, context),
     },
     Mode {
         words: &["brake", "metrics"],
         starter: Starter::Unit,
         says_held: false,
+        says_its_act_done: false,
         run: |machine, context, _, input, output| provided(machine, context, input, output),
     },
     Mode {
         words: &["brake", "keep", "<days>"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, given, _, _| brake_keep(machine, context, given[0], true),
     },
     Mode {
         words: &["brake", "keep", "<days>", "unsettable"],
         starter: Starter::Unit,
         says_held: true,
+        says_its_act_done: false,
         run: |machine, context, given, _, _| brake_keep(machine, context, given[0], false),
     },
     Mode {
         words: &["slot-of", "<device>"],
         starter: Starter::Udev,
         says_held: false,
+        says_its_act_done: false,
         run: |machine, _, given, _, output| slot_of(machine, given[0], output),
     },
     Mode {
         words: &["brake"],
         starter: Starter::Person,
         says_held: false,
+        says_its_act_done: false,
         run: |machine, context, _, _, output| brake(machine, context, output),
     },
 ];
@@ -404,6 +475,9 @@ pub fn run_with(
         let status = (mode.run)(&machine, context, &given, input, output);
         if mode.says_held {
             said_held((context.peak)(), &mut Process);
+        }
+        if mode.says_its_act_done && status == 0 {
+            return act_done(&context.manager);
         }
         return status;
     }

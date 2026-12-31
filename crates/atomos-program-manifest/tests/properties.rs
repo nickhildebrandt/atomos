@@ -173,7 +173,7 @@ fn any_profiled() -> impl Strategy<Value = (ProgramManifest, Vec<Observed>)> {
             ),
             subsequence(vec!["thing".to_owned()], 0..=1),
         ),
-        select(vec![Kind::Simple, Kind::Notify, Kind::Oneshot]),
+        select(vec![Kind::Simple, Kind::Notify, Kind::Oneshot, Kind::Act]),
         subsequence(
             vec![
                 Observed::Read("/etc/nsswitch.conf".to_owned()),
@@ -250,7 +250,7 @@ fn written_by_its_unit(program: &ProgramManifest) -> Vec<(String, bool)> {
     );
     places.extend(["/tmp", "/var/tmp", "/dev/shm"].map(|path| (path.to_owned(), true)));
     places.extend(["/dev/null", "/dev/full"].map(|path| (path.to_owned(), false)));
-    if matches!(program.kind, Kind::Notify | Kind::Holding) || program.kept_descriptors.is_some() {
+    if program.kind.tells_its_manager() || program.kept_descriptors.is_some() {
         places.push(("/run/systemd/notify".to_owned(), false));
     }
     places
