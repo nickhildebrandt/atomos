@@ -36,6 +36,7 @@ use std::time::{Duration, Instant};
 use atomos_confinement::layers::{self, Confinement};
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
+use atomos_interface_name::InterfaceName;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed};
 use atomos_network_manager::control::Fact;
@@ -126,8 +127,9 @@ fn lldp_socket(card: &str, waiting: Waiting) -> OwnedFd {
 
 /// `card`'s index.
 fn index_of(card: &str) -> u32 {
+    let card = InterfaceName::read(card.as_bytes()).expect("a card's name");
     let asking = net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
-    name_to_index(&asking, card).expect("the card")
+    name_to_index(&asking, &card).expect("the card")
 }
 
 /// The address of LLDP's protocol on `card`, to the nearest bridge.

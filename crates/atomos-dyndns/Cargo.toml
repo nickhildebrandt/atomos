@@ -39,6 +39,9 @@ atomos-http-agent = { workspace = true }
 # dyndns2 and `address_from` over HTTPS, as atomos-oci asks registries, with
 # the machine's own trust store (Q-237).
 atomos-https = { workspace = true }
+# The public network's interface's name, read by the one reader of a
+# network card's name, which the kernel's call that asks its index takes.
+atomos-interface-name = { workspace = true }
 # Whether an address is one nobody outside reaches, by the one vocabulary
 # of an address's scope (decision 0364).
 atomos-ip-address = { workspace = true }

@@ -18,6 +18,7 @@ use std::num::NonZeroU16;
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::ExitCode;
 
+use atomos_interface_name::InterfaceName;
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{
     self, AddressFamily, SocketAddrLink, SocketAddrPppoe, SocketType, Waiting, eth,
@@ -32,6 +33,10 @@ const SESSION: u16 = 0x1234;
 
 /// The access concentrator's Ethernet address, the prober's own.
 const CONCENTRATOR: [u8; 6] = super::hardware::Card::Concentrator.address();
+
+/// A name no card of the prober's namespace has, which the kernel refuses
+/// a session's connect on.
+const NONE: InterfaceName = InterfaceName::new("atomos-none");
 
 /// An LCP Echo-Request (RFC 1661 5.8), its protocol field first, as a
 /// channel's packet is written and read: identifier 1, length 8, magic
@@ -70,10 +75,22 @@ fn nothing<T>(_: &T) -> String {
 /// How long a step waits for what the session's other end sends.
 const HEARD_WITHIN: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// `attach-ppp CARD`: the steps on `card`, each said; a failure where a
-/// step that every later one needs failed.
+/// `attach-ppp CARD`: the steps on `card`, each said; a failure where the
+/// card's name is no interface's or a step that every later one needs
+/// failed.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn attach_ppp(card: &str) -> ExitCode {
-    if attached(card).is_some() {
+    let card = match InterfaceName::read(card.as_bytes()) {
+        Ok(card) => card,
+        Err(error) => {
+            println!("card {}", atomos_error::said(&error));
+            return ExitCode::FAILURE;
+        }
+    };
+    if attached(&card).is_some() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
@@ -81,7 +98,7 @@ pub(crate) fn attach_ppp(card: &str) -> ExitCode {
 }
 
 /// The steps on `card`; `None` where one that the rest need failed.
-fn attached(card: &str) -> Option<()> {
+fn attached(card: &InterfaceName) -> Option<()> {
     let lookup = net::socket(AddressFamily::INET, SocketType::DGRAM, None).ok()?;
     let card_index = told(
         "card",
@@ -89,7 +106,7 @@ fn attached(card: &str) -> Option<()> {
         u32::to_string,
     )?;
     let session = NonZeroU16::new(SESSION)?;
-    let address = |card: &str| SocketAddrPppoe::new(session, CONCENTRATOR, card);
+    let address = |card: &InterfaceName| SocketAddrPppoe::new(session, CONCENTRATOR, card);
     let pppox = told(
         "socket",
         net::socket(AddressFamily::PPPOX, SocketType::STREAM, None),
@@ -102,10 +119,10 @@ fn attached(card: &str) -> Option<()> {
     );
     told(
         "connect-no-card",
-        address("atomos-none").and_then(|none| net::connect(&pppox, &none)),
+        net::connect(&pppox, &address(&NONE)),
         nothing,
     );
-    let at = address(card).ok()?;
+    let at = address(card);
     told("connect", net::connect(&pppox, &at), nothing)?;
     told("connect-again", net::connect(&pppox, &at), nothing);
     let index = told("channel", ppp::get_channel(&pppox), u32::to_string)?;
@@ -122,12 +139,16 @@ fn attached(card: &str) -> Option<()> {
     let unit = told("unit", ppp::new_unit(Waiting::Returns), |unit| {
         unit.number().to_string()
     })?;
-    let interface = format!("ppp{}", unit.number());
-    told(
-        "interface",
-        atomos_syscall_process::netdevice::name_to_index(&lookup, &interface),
-        nothing,
-    );
+    // The unit's interface, `ppp` and its number: a name the reader always
+    // takes; were it refused, the step would go unsaid, which the test
+    // reads as a failure.
+    if let Ok(interface) = InterfaceName::read(format!("ppp{}", unit.number()).as_bytes()) {
+        told(
+            "interface",
+            atomos_syscall_process::netdevice::name_to_index(&lookup, &interface),
+            nothing,
+        );
+    }
     told("connect-unit", ppp::connect(&channel, &unit), nothing)?;
     told("connect-unit-again", ppp::connect(&channel, &unit), nothing);
     told("mru", ppp::set_mru(&unit, 1492), nothing);

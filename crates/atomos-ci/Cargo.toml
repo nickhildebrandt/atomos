@@ -108,6 +108,11 @@ atomos-image-names = { workspace = true }
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
 atomos-intake = { workspace = true }
+# The loopback's name as the one reader of a network card's name holds it,
+# which the calls that bring it up in a test's own network take: a pure
+# leaf of thiserror alone, so that the driver still builds while the
+# product does not.
+atomos-interface-name = { workspace = true }
 atomos-json = { workspace = true }
 # A path joined from a directory and the words a file names, its `.` and
 # `..` resolved by its words alone, as every crate resolves one (§5d rule

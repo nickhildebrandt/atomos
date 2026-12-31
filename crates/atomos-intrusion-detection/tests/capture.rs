@@ -38,6 +38,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::Instant;
 
 use atomos_confinement::layers::{self, Confinement};
+use atomos_interface_name::InterfaceName;
 use atomos_intrusion_detection::capture::confinement::{allow_list, limits};
 use atomos_intrusion_detection::capture::interface::{REFUSED, capture_call};
 use atomos_intrusion_detection::capture::serve::{self, CALL_WAITED};
@@ -261,7 +262,8 @@ fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
         0,
     )
     .expect("placed");
-    let index = name_to_index(&socket, "b0").expect("a card");
+    let card = InterfaceName::read(b"b0").expect("a card's name");
+    let index = name_to_index(&socket, &card).expect("a card");
     let frame = frame(1, 0);
     if confinement == "confined" {
         layers::confine(&Confinement {
@@ -333,9 +335,10 @@ fn wired(one: &str, other: &str) {
 
 /// The card `name` brought down, as a person or a cable can.
 fn down(name: &str) {
+    let name = InterfaceName::read(name.as_bytes()).expect("a card's name");
     let probe = net::socket(net::AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-    let flags = interface_flags(&probe, name).expect("its flags");
-    set_interface_flags(&probe, name, flags - InterfaceFlags::UP).expect("down");
+    let flags = interface_flags(&probe, &name).expect("its flags");
+    set_interface_flags(&probe, &name, flags - InterfaceFlags::UP).expect("down");
 }
 
 /// How `engine` ended: its status, by its code where it has one.
@@ -348,8 +351,9 @@ fn ended(engine: &mut Child) -> Option<i32> {
 /// A packet socket of every frame on `card`, as the reconciler makes one
 /// for a network's capture: bound, its filter locked, not waiting.
 fn capture_socket(card: &str) -> OwnedFd {
+    let card = InterfaceName::read(card.as_bytes()).expect("a card's name");
     let probe = net::socket(net::AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-    let index = name_to_index(&probe, card).expect("a card");
+    let index = name_to_index(&probe, &card).expect("a card");
     let everything = Filter::new(&[Instruction::accept()]).expect("a filter");
     net::packet_socket(
         SocketType::RAW,

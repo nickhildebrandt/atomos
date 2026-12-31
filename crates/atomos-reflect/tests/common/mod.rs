@@ -12,6 +12,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_dns::message::{CLASS_IN, Data, Record};
+use atomos_interface_name::InterfaceName;
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table};
 
 // The table -------------------------------------------------------------
@@ -68,7 +69,8 @@ pub(crate) fn listed(written: &[&str]) -> Ports {
 /// long.
 pub(crate) fn network(name: &str, address: Ipv4Addr, prefix: u8) -> Network {
     Network {
-        name: name.to_owned(),
+        name: InterfaceName::read(name.as_bytes())
+            .unwrap_or_else(|refused| panic!("{}", atomos_error::said(&refused))),
         address,
         prefix,
         routers: Vec::new(),
