@@ -86,11 +86,14 @@ pub(super) fn compiled(service: &Service) -> Result<Option<SystemFile>, Error> {
 /// the order of their names, asked to replace each in the kernel's policy,
 /// compiled afresh for the running kernel (`--skip-cache`: the image keeps
 /// no cache of its own) -- root's ([`Root::Policy`]), holding
-/// `CAP_MAC_ADMIN` and nothing else, run once at each start, early, in the
-/// base's own slice: the kernel's confinement is the boot's trust, below
-/// storage (decision 0152 point 1), and below every service it loads for --
-/// and started by nothing but those services, each of which wants it and is
-/// ordered after it. A profile the parser refuses is not loaded and fails
+/// `CAP_MAC_ADMIN` and nothing else, run once at each start, early,
+/// weighed to the kernel's killer as the base is, and started by nothing
+/// but those services, each of which wants it and is ordered after it --
+/// waited for by a shutdown, in systemd's own slice and in conflict with
+/// nothing ([`super::AtShutdown::Awaited`]): the unit that puts a halting
+/// desktop's consoles back on the screen is one of them, and a halt
+/// queues its start, which needs its profile loaded, before it queues its
+/// own stop. A profile the parser refuses is not loaded and fails
 /// the loader, which loads the others all the same (measurement 0558); the
 /// service whose profile is missing is refused its start by systemd,
 /// naming the profile, and never runs unconfined, while the others start
@@ -124,6 +127,13 @@ pub(crate) fn loader(profiles: &[String]) -> Option<Service> {
     // its unit says, and its claim of the order could not be broken.
     let mut loader = Service::declared(program).in_layer(Layer::Clock);
     loader.ordering = Ordering::Early;
+    // Never stopped ahead of a start a halt has queued: a shutdown that
+    // ended the loader, or the slice of a layer it stood in, would cancel
+    // its start still to come, and the start of every unit waiting for it
+    // with it -- the consoles' unit of a halting desktop among them, which
+    // a shutdown waits for (decision 0152 point 2 as amended 2026-12-30,
+    // the coordinator's ruling of 2026-12-30 14:45).
+    loader.at_shutdown = super::AtShutdown::Awaited;
     Some(loader)
 }
 
@@ -829,6 +839,51 @@ mod tests {
         );
         // None where no profile is enforced.
         assert!(loader(&[]).is_none());
+    }
+
+    /// Verifies: STD-SEC-77, M4.9, decision 0152 point 2 as amended
+    /// 2026-12-30. Technique: partition over what a shutdown does to the
+    /// services it loads for. Oracle: specification (`systemd.unit(5)`:
+    /// `Conflicts=` stops the unit where the other starts and cancels its
+    /// start still queued; `systemd.special(7)`: every slice but
+    /// `system.slice` stops at a shutdown; decision 0269 point 3; the
+    /// coordinator's ruling of 2026-12-30 14:45).
+    ///
+    /// The one loader is waited for by a shutdown -- in systemd's own slice,
+    /// ordered before `shutdown.target`, in conflict with nothing --
+    /// whether it loads the profile of the consoles' unit a halt waits for
+    /// or only profiles of services a shutdown ends, so that a halt never
+    /// cancels its start ahead of the consoles' unit's; and the consoles'
+    /// unit wants it and starts after it, in the same slice.
+    #[test]
+    fn a_shutdown_waits_for_the_one_loader_as_for_the_consoles_unit() {
+        use super::super::AtShutdown;
+        let halted = crate::desktop::consoles_halted();
+        assert_eq!(halted.at_shutdown, AtShutdown::Awaited);
+        for names in [
+            &["atomos-consoles-halted"][..],
+            &["atomos-zfs-arc", "atomos-consoles-halted"],
+            &["atomos-zfs-arc"],
+        ] {
+            let loading = loader_of(names).expect("a profile is enforced");
+            assert_eq!(loading.at_shutdown, AtShutdown::Awaited, "{names:?}");
+            assert_eq!(super::super::sayable::unsayable(&loading), None);
+            let laid = render(&loading).text().expect("it says itself");
+            for line in ["Before=shutdown.target", "Slice=system.slice"] {
+                assert!(laid.lines().any(|said| said == line), "{line}: {laid}");
+            }
+            assert!(!laid.contains("Conflicts="), "{laid}");
+        }
+        let unit = render(&halted).text().expect("it says itself");
+        for line in [
+            "AppArmorProfile=atomos-consoles-halted",
+            "Wants=atomos-apparmor-profiles.service",
+            "After=atomos-apparmor-profiles.service",
+            "Slice=system.slice",
+        ] {
+            assert!(unit.lines().any(|said| said == line), "{line}: {unit}");
+        }
+        assert!(!unit.contains("atomos-profile@"), "{unit}");
     }
 
     /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition.
