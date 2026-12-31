@@ -1032,6 +1032,41 @@ pub fn journal_entries(export: &[u8]) -> Vec<Vec<(String, String)>> {
         .collect()
 }
 
+/// What the program known to the journal as `identifier`
+/// (`SYSLOG_IDENTIFIER`) said in the boot of `export`'s last entry -- the
+/// start a machine runs now, as every start of its workspace appends its
+/// entries to the one file ([`crate::qemu::JOURNAL`]) -- each message with
+/// the process that said it, in the journal's order: a unit's words whole,
+/// which the console, where the kernel writes into a line, does not keep
+/// (QA's row 61cbfd0326, 2026-12-31). An entry with no process number is
+/// none of a unit's lines.
+#[must_use]
+pub fn said_in_this_boot(export: &[u8], identifier: &str) -> Vec<(u32, String)> {
+    let entries = journal_entries(export);
+    let field = |entry: &[(String, String)], name: &str| -> Option<String> {
+        entry
+            .iter()
+            .find(|(named, _)| named == name)
+            .map(|(_, value)| value.clone())
+    };
+    let Some(boot) = entries.last().and_then(|entry| field(entry, "_BOOT_ID")) else {
+        return Vec::new();
+    };
+    entries
+        .iter()
+        .filter(|entry| {
+            field(entry, "_BOOT_ID").as_ref() == Some(&boot)
+                && field(entry, "SYSLOG_IDENTIFIER").as_deref() == Some(identifier)
+        })
+        .filter_map(|entry| {
+            Some((
+                field(entry, "_PID")?.parse().ok()?,
+                field(entry, "MESSAGE")?,
+            ))
+        })
+        .collect()
+}
+
 /// The journals in the workspace `workspace`: every file named
 /// `journal.export` or `<machine>.journal.export` under it, in the order of
 /// their paths, found as [`consoles_in`] finds consoles.
