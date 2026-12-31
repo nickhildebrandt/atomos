@@ -355,4 +355,5 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │                        (examples/studio/atomos.project.yaml, line 149)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
+note[project-file-unreferenced]: nothing the build reads is README.md: a version of the project holds what the build reads alone, and leaves it out
 ```
