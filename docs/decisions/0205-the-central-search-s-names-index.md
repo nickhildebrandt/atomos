@@ -614,6 +614,39 @@ depends on -- a model crate may (R3.1 amended).
    > Files and the search name one file by one URI; read back strictly, in
    > the one spelling the provider writes, as before.
 
+   > **Amended 2026-12-31** (block searchhidden, roadmap M22.780; clarity
+   > rounds 26 and 36, the coordinator's ruling of 2026-12-29 11:33): the
+   > provider leaves out every name that is hidden or lies beneath a hidden
+   > directory -- a dot at the start of any name of its path, the hit's own
+   > `Hit::hidden` -- whatever is typed. The index holds them, and Files
+   > finds them by its own Show Hidden Files, its own search not changed by
+   > this. Seen in a session: "clocks", typed to start the Clocks, offered
+   > under the app one folder, `atomos-clocks` in `~/.local/state`, the
+   > app's own state, which the person never made and never opens; hidden
+   > names ranking after the rest, they were what the overview's rows
+   > showed whenever none of the person's own files matched -- the very
+   > case of an app's name. The upstreams keep them out of what a person
+   > searches: Nautilus 51.2's shell provider asks with hidden files off,
+   > whatever is typed (`nautilus_query_set_show_hidden_files (query,
+   > FALSE)`, `nautilus-shell-search-provider.c:427`); localsearch 3.12.0
+   > indexes no hidden file or directory below a root
+   > (`src/indexer/tracker-indexing-tree.c:631-633`); KDE's Baloo 6.33.0
+   > leaves out every path with a part starting with a dot unless "index
+   > hidden folders" is set, off by default (`baloosettings.kcfg:16-19`,
+   > `shouldFileBeIndexed` in `fileindexerconfig.cpp:197-203`); Windows
+   > leaves each person's AppData out of its index (Microsoft's page, as
+   > dated for Windows 7 and Vista).
+   >
+   > The order the index ranks by is binding as its `Ranking` keys it, its
+   > first key whether the name is hidden: every hidden name ranks after
+   > every name that is not, however well it matches; 2.'s "then not hidden
+   > before hidden" is read so, its words naming the keys, not their order.
+   > So the index's best 64 hold the best 64 of the names not hidden, or all
+   > of them, and leaving the hidden out loses no other. This is what the
+   > provider offers, apart from the "exact, not filtered" above, which says
+   > that a narrower query is searched again, not taken from the last
+   > result set.
+
 ### `atomos-syscall` and `atomos-mounts`
 
 `atomos-syscall` gains `fanotify_init`, `fanotify_mark`, a strict reader
