@@ -650,6 +650,10 @@ crates/atomos-event-loop/src/poll.rs	Duration::from_millis(200)	a wait's timeout
 crates/atomos-event-loop/src/poll.rs	Duration::from_secs(1)	a wait's timeout, which the timer descriptor cannot be armed for
 crates/atomos-event-loop/src/timer.rs	Duration::from_secs(1)	a timer's deadline, later than the others in the heap
 crates/atomos-event-loop/src/timer.rs	Duration::from_secs(60)	the interval a timer asks to fire again after, which its next deadline is held to
+crates/atomos-event-loop/src/wall.rs	Duration::from_nanos(1)	the moment of the wall clock a moment at or before 1970 is armed for, a nanosecond after it, so that it is due at once
+crates/atomos-event-loop/src/wall.rs	Duration::from_secs(1)	how far before 1970 a moment of the wall clock lies, which is armed as due at once
+crates/atomos-event-loop/src/wall.rs	Duration::from_secs(2)	a moment of the wall clock two seconds after 1970, armed as it is
+crates/atomos-event-loop/tests/wall.rs	Duration::from_millis(20)	the length after the wall clock's now a timer is made for, which the moment it is told is held to
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(1500)	how far a timer's deadline lies, which the interrupted wait must go on to reach
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(200)	how long the process is held stopped while a timer is pending
 crates/atomos-event-loop/tests/interrupted.rs	Duration::from_millis(2000)	how long the process is held stopped, past the wait's timeout, which the wait must last, and the deadline of the timer that tells it lasted, counted from before the wait
@@ -1344,3 +1348,7 @@ crates/atomos-provider-simulator/tests/concentrator.rs	Duration::from_millis(50)
 crates/atomos-syscall/src/event/mod.rs	Duration::from_millis(30)	the deadline a wait is given that nothing makes ready before it: the wait is to last it and answer nought
 crates/atomos-keyring/src/watch.rs	Duration::from_millis(50)	how far ahead of the wall clock the watch's timer is set: the wait is to last it
 crates/atomos-keyring/src/watch.rs	Duration::from_millis(45)	the least the wait for a timer set 50 ms ahead lasts on the monotonic clock: 50 ms less what the kernel's slewing of the wall clock may take from it, with room
+crates/atomos-event-loop/src/timer.rs	Duration::from_secs(9)	a moment of the boot clock, its time since the machine booted, that the moment a second later is reckoned from
+crates/atomos-event-loop/tests/clock.rs	Duration::from_mins(1)	the length of the two timers and of the suspend and the time awake the moved clock is moved by, which reach the timers' deadlines one after the other
+crates/atomos-event-loop/tests/clock.rs	Duration::from_millis(50)	how far the boot clock's timer lies, which a wait whose timeout lies far past it must reach on the machine's clock
+crates/atomos-network-manager/src/engine/serve.rs	Duration::from_millis(50)	how long the engine waits for a call that never comes on the kernel's clock, which the wait must have lasted

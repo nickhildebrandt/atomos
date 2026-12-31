@@ -293,7 +293,7 @@ impl<Data: 'static, S: 'static> Server<Data, S> {
         connection: atomos_serving::Connection,
         server: fn(&mut Data) -> &mut Self,
     ) -> Result<u64, Error> {
-        let atomos_serving::Connection { stream, place } = connection;
+        let atomos_serving::Connection { stream, place, .. } = connection;
         let watched = stream.try_clone().map_err(Error::Watched)?;
         let connection = Connection::new(stream, self.bounds.longest, self.bounds.descriptors);
         let caller = atomos_peer::Caller::of(&connection)?;
@@ -678,6 +678,7 @@ mod tests {
                 atomos_serving::Connection {
                     stream: theirs,
                     place,
+                    judged: (),
                 },
                 server,
             )
@@ -1217,6 +1218,7 @@ mod tests {
             atomos_serving::Connection {
                 stream: theirs,
                 place,
+                judged: (),
             },
             server,
         );

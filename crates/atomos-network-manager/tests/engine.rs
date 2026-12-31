@@ -1099,9 +1099,10 @@ fn an_engine_that_cannot_read_its_line_s_password_refuses_its_call() {
 ///
 /// An engine with no call it can serve ends without confining itself to
 /// serve: a reply where the call is awaited, a connection ended before a
-/// call, no call within ten seconds, and a socket it cannot place at its
-/// slot -- its descriptors limited below the slot's number --, answered
-/// with `Refused`.
+/// call, and a socket it cannot place at its slot -- its descriptors
+/// limited below the slot's number --, answered with `Refused`. No call
+/// within the time an engine waits for it is its wait's own unit tests',
+/// on a clock of their own and on the kernel's.
 fn an_engine_ends_without_a_call_it_can_serve() {
     two_wires();
     let directory = atomos_testkit::shallow::directory("network-engine")
@@ -1120,8 +1121,6 @@ fn an_engine_ends_without_a_call_it_can_serve() {
     let (connection, mut child) = engine_connected(directory.path());
     drop(connection);
     assert!(ended(&mut child).contains("the connection ended before a call"));
-    let (_connection, mut child) = engine_connected(directory.path());
-    assert!(ended(&mut child).contains("no call came within 10s"));
     let (mut connection, mut child) = engine_connected_with(directory.path(), Some(12));
     connection.send(
         &serve_call(&name("a0"), &[Slot::Neighbours], None).json(),
