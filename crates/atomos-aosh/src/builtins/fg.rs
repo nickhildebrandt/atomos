@@ -10,7 +10,6 @@
 use std::rc::Rc;
 use std::sync::PoisonError;
 
-use atomos_aosh_util::perror;
 use libc::STDIN_FILENO;
 use nix::sys::termios::{self, tcsetattr};
 
@@ -23,6 +22,7 @@ use crate::proc::{Job, JobGroupRef};
 use crate::reader::{reader_save_screen_state, reader_write_title};
 use crate::tokenizer::tok_command;
 use crate::tty_handoff::TtyHandoff;
+use crate::wutil::perror_io;
 use crate::{error_format, error_text};
 
 /// The job `fg` brings to the foreground, with its place in the parser's
@@ -149,7 +149,7 @@ fn bring_to_foreground(
             .as_ref()
         && tcsetattr(std::io::stdin(), termios::SetArg::TCSADRAIN, modes).is_err()
     {
-        perror("tcsetattr");
+        perror_io("tcsetattr", &std::io::Error::last_os_error());
     }
     handoff.to_job_group(group);
     let resumed = job.resume();

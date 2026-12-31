@@ -13,7 +13,6 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_aosh_common::exit_without_destructors;
-use atomos_aosh_util::perror;
 use libc::{EFD_CLOEXEC, EFD_NONBLOCK};
 use nix::errno::Errno;
 use nix::unistd;
@@ -22,7 +21,7 @@ use crate::fd_readable_set::{FdReadableSet, Timeout};
 use crate::fds::heightenise_fd;
 use crate::flog::flog;
 use crate::threads::assert_is_background_thread;
-use crate::wutil::perror_nix;
+use crate::wutil::{perror_io, perror_nix};
 
 /// An event signaller implemented using a file descriptor, so it can plug into
 /// [`poll()`](libc::poll).
@@ -50,11 +49,11 @@ impl FdEventSignaller {
         // Note we do not want to use EFD_SEMAPHORE because we are binary (not counting) semaphore.
         let fd = unsafe { libc::eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK) };
         if fd < 0 {
-            perror("eventfd");
+            perror_io("eventfd", &std::io::Error::last_os_error());
             exit_without_destructors(1);
         }
         let Ok(fd) = heightenise_fd(unsafe { OwnedFd::from_raw_fd(fd) }, true) else {
-            perror("eventfd");
+            perror_io("eventfd", &std::io::Error::last_os_error());
             exit_without_destructors(1);
         };
         Self { fd }
@@ -481,7 +480,7 @@ impl BackgroundFdMonitor {
             let ret = fds.check_readable(timeout.map_or(Timeout::Forever, Timeout::Duration));
             if ret < 0 && !matches!(Errno::last(), Errno::EINTR | Errno::EAGAIN) {
                 // Surprising error
-                perror("poll");
+                perror_io("poll", &std::io::Error::last_os_error());
             }
 
             // Re-acquire the lock.
