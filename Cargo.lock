@@ -6005,6 +6005,7 @@ dependencies = [
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
+ "atomos-access",
  "atomos-accounts",
  "atomos-arguments",
  "atomos-checksum",

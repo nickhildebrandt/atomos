@@ -168,7 +168,7 @@ pub(crate) fn restarted(manager: Machine<'_>, systemctl: &str, unit: &str) -> Re
 /// for ([`finished_starting`]), what holds the units a breaker stops
 /// ([`crate::held`]) and a unit's run ([`crate::units::read`]); the
 /// journal a breaker's declared refusal is read in
-/// ([`crate::denials::excuse`]); and what the daemon keeps of the units'
+/// ([`crate::refusals::excuse`]); and what the daemon keeps of the units'
 /// restarts ([`crate::units::Kept`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Machine<'a> {
