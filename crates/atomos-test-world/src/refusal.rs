@@ -672,6 +672,43 @@ impl Provoked {
     }
 }
 
+/// A refusal a program bears by design: its walls refuse it the call,
+/// and it goes on without -- declared beside the walls of its unit
+/// (`atomos_program_manifest::Borne`), and read here, the one reader of
+/// refusals, for the test daemon's claim and the serial line's judge
+/// alike. It names the program the record names, so another program's same
+/// call stays a refusal; and the enforcer, its answer and the call, so the
+/// same program's other call, or another answer to it, does too. A record
+/// of a filter's carries no argument of the call: a call borne for one
+/// argument -- a socket's family -- is borne for every other as well, which
+/// the declaration says.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Borne {
+    /// The program, as the record names it ([`Refusal::program`]).
+    pub program: String,
+    /// The enforcer, its wall and the call, as [`Refusal`] names them.
+    pub refused: Provoked,
+}
+
+impl Borne {
+    /// The declaration of `program`'s refusal by `enforcer`'s `wall` of
+    /// `object`: none where `enforcer` names no enforcer.
+    #[must_use]
+    pub fn of(program: &str, enforcer: &str, wall: &str, object: &str) -> Option<Self> {
+        Some(Self {
+            program: program.to_owned(),
+            refused: Provoked::of(enforcer, wall, object)?,
+        })
+    }
+
+    /// Whether `refusal` is the one it declares: its program's, by its
+    /// enforcer's wall, of its call.
+    #[must_use]
+    pub fn bears(&self, refusal: &Refusal) -> bool {
+        refusal.program == self.program && refusal.is(&self.refused)
+    }
+}
+
 impl fmt::Display for Provoked {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
@@ -1250,6 +1287,9 @@ pub struct Console {
     /// read from its transcript ([`Self::excusing`]) and never from the
     /// console, where any writer may write any line.
     pub excused: Vec<Excused>,
+    /// The refusals the programs bear by design, as their walls declare
+    /// them ([`Self::bearing`]).
+    pub borne: Vec<Borne>,
 }
 
 impl Console {
@@ -1291,10 +1331,19 @@ impl Console {
         self
     }
 
+    /// The console, passing over the refusals `borne` declares: those the
+    /// programs' walls give them by design ([`Borne`]).
+    #[must_use]
+    pub fn bearing(mut self, borne: impl IntoIterator<Item = Borne>) -> Self {
+        self.borne.extend(borne);
+        self
+    }
+
     /// What fails a test whose machine's console this is, a line each:
     /// the refusals of every enforcer the kernel records -- but those the
-    /// test declares it provokes, `excused`, and the records the test daemon
-    /// said it passed over ([`Excused`]) -- under the wall that refused,
+    /// test declares it provokes, `excused`, the records the test daemon
+    /// said it passed over ([`Excused`]) and those the programs bear by
+    /// design ([`Self::bearing`]) -- under the wall that refused,
     /// a system call as `named` names it; each record
     /// that does not read; each word of loss; and where the console shows
     /// the kernel's notices -- its banner -- each serial of its records
@@ -1323,6 +1372,7 @@ impl Console {
         refusals.retain(|refusal| {
             if excused.iter().any(|declared| refusal.is(declared))
                 || self.excused.iter().any(|line| line.passes_over(refusal))
+                || self.borne.iter().any(|borne| borne.bears(refusal))
             {
                 return false;
             }
@@ -2440,6 +2490,78 @@ mod tests {
             forged.failures(names, &[]),
             Console::read(&said("")).failures(names, &[])
         );
+    }
+
+    /// Requirement: M4.283 -- a refusal a program bears by design, as its
+    /// walls declare it, is passed over: its program's, by its enforcer's
+    /// answer, of its call, and no other. Technique: partition over the
+    /// fields a declaration names, each changed in turn as the breaker.
+    /// Oracle: the signin row's serial line on 7b51f0c9407 (`mincore` and
+    /// `socket` refused with errno to /usr/lib/chromium/chromium).
+    #[test]
+    fn a_refusal_a_program_bears_is_passed_over_and_no_other() {
+        use super::{Borne, Console};
+        let names: super::Named<'_> = &|_, call| match call {
+            27 => Some("mincore"),
+            41 => Some("socket"),
+            63 => Some("uname"),
+            _ => None,
+        };
+        let browser = "/usr/lib/chromium/chromium";
+        let record = |serial: u32, call: u32, exe: &str, code: &str| {
+            format!(
+                "[ 2.{serial}] {}",
+                FILTERED
+                    .replace(":44)", &format!(":{serial})"))
+                    .replace("syscall=63", &format!("syscall={call}"))
+                    .replace("exe=\"/usr/bin/uname\"", &format!("exe=\"{exe}\""))
+                    .replace("code=0x50000", code)
+            )
+        };
+        let said = |lines: &[String]| {
+            format!(
+                "[ 0.0] Linux version 6.12\n[ 1.0] audit: type=2000 audit(1.000:1): x=1\n{}\n",
+                lines.join("\n")
+            )
+        };
+        let borne = [
+            Borne::of(browser, "seccomp", "errno", "mincore").expect("declared"),
+            Borne::of(browser, "seccomp", "errno", "socket").expect("declared"),
+        ];
+        assert_eq!(Borne::of(browser, "selinux", "errno", "mincore"), None);
+        // The browser's own errors to the calls it bears: nothing fails.
+        let bearing = said(&[
+            record(2, 27, browser, "code=0x50000"),
+            record(3, 41, browser, "code=0x50000"),
+        ]);
+        assert_eq!(
+            Console::read(&bearing)
+                .bearing(borne.clone())
+                .failures(names, &[]),
+            Vec::<String>::new()
+        );
+        // Undeclared, the same records fail.
+        assert_eq!(Console::read(&bearing).failures(names, &[]).len(), 1);
+        // Each breaker: another program's same call, the browser's other
+        // call, and another answer to a call it bears -- each stays a
+        // refusal.
+        for (line, why) in [
+            (
+                record(2, 27, "/usr/bin/uname", "code=0x50000"),
+                "another program",
+            ),
+            (record(2, 63, browser, "code=0x50000"), "another call"),
+            (record(2, 41, browser, "code=0x80000000"), "another answer"),
+        ] {
+            let left = Console::read(&said(&[line]))
+                .bearing(borne.clone())
+                .failures(names, &[]);
+            assert_eq!(left.len(), 1, "{why}: {left:?}");
+            assert!(
+                left[0].contains("audit(1798123974.700:2)"),
+                "{why}: {left:?}"
+            );
+        }
     }
 
     /// A boot's console as a machine of QA's showed it (lines 12 -- its

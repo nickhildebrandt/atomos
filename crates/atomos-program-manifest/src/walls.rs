@@ -479,6 +479,158 @@ pub const A_BROWSER: &[Departure] = &[
     },
 ];
 
+/// The browser's program, as a refusal's record names it: its executable.
+pub const BROWSER_PROGRAM: &str = "/usr/lib/chromium/chromium";
+
+/// A refusal a program's unit is made to give and the program goes on
+/// without: what its walls refuse by design, which a test of the machine
+/// therefore holds no failure -- declared here, beside the walls that
+/// refuse it, and nowhere else (roadmap M4.283). Each names the program
+/// the record names, the enforcer and its answer, and the call; another
+/// program's same call, the same program's other call, or another answer
+/// to it stays a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Borne {
+    /// The program refused, as the record names it: its executable.
+    pub program: &'static str,
+    /// The enforcer that refuses, by its word: `seccomp`.
+    pub enforcer: &'static str,
+    /// Its answer, as the record says it: `errno`.
+    pub wall: &'static str,
+    /// The call refused.
+    pub call: &'static str,
+    /// Why the program bears it.
+    pub because: &'static str,
+}
+
+/// The refusals the browser bears ([`Exception::Browser`]): its unit's
+/// filter answers each with an error, and the browser goes on without it.
+pub const A_BROWSER_BEARS: &[Borne] = &[
+    Borne {
+        program: BROWSER_PROGRAM,
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "mincore",
+        because: "the renderer's memory measurement (base::trace_event::ProcessMemoryDump::\
+                  CountResidentBytes) asks which of its pages are resident; @system-service \
+                  leaves mincore out, and the browser counts nothing and goes on",
+    },
+    Borne {
+        program: BROWSER_PROGRAM,
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "the browser asks for AF_NETLINK sockets: NETLINK_ROUTE for net's \
+                  AddressTrackerLinux and the uevent netlink for libudev's UdevWatcher \
+                  (udev_monitor_new_from_netlink, NETLINK_KOBJECT_UEVENT); \
+                  RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 refuses them with \
+                  EAFNOSUPPORT, and it goes on without either. The wall refuses every other \
+                  family all the same, but the record of a refusal carries no argument of the \
+                  call: a test cannot tell the families apart, and holds every socket the \
+                  browser is refused as this one",
+    },
+];
+
+/// glibc's name service asks the name service cache daemon first, over an
+/// `AF_UNIX` socket (`__nscd_open_socket`, `__nscd_get_mapping`), at every
+/// look-up of an account by number or name, and reads the files when that
+/// socket is refused: what a program a unit gives no address family
+/// (`RestrictAddressFamilies=none`, [`Network::None`],
+/// [`Network::Interfaces`]) is refused once or twice in each run that looks
+/// up its own account, and goes on without.
+pub const AN_ACCOUNT_LOOK_UP_BEARS: &[Borne] = &[
+    Borne {
+        program: "/usr/bin/bash",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "bash looks its own account up as it starts (getpwuid in \
+                  initialize_shell_variables), and glibc asks nscd first over AF_UNIX \
+                  (__nscd_getpwuid_r, open_socket); a unit with no address family refuses it \
+                  with EAFNOSUPPORT, and glibc reads /etc/passwd instead. Measured by strace -k \
+                  of bash 5.2.37 on Debian 13. The wall refuses every other family all the \
+                  same, but the record of a refusal carries no argument of the call: a test \
+                  cannot tell the families apart, and holds every socket bash is refused as \
+                  this one",
+    },
+    Borne {
+        program: "/usr/bin/ssh-keygen",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "ssh-keygen looks its own account up in main (getpwuid), the backup's \
+                  signature among its uses, and glibc asks nscd first over AF_UNIX \
+                  (__nscd_getpwuid_r, open_socket); a unit with no address family refuses it \
+                  with EAFNOSUPPORT, and glibc reads /etc/passwd instead. Measured by strace -k \
+                  of OpenSSH 10.0p1 on Debian 13. The wall refuses every other family all the \
+                  same, but the record of a refusal carries no argument of the call: a test \
+                  cannot tell the families apart, and holds every socket ssh-keygen is refused \
+                  as this one",
+    },
+    Borne {
+        program: "/usr/sbin/zfs",
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "zfs looks accounts up -- getpwuid, getpwnam, getgrgid and getgrnam are its \
+                  imports, getpwnam_r and getgrnam_r libzfs's (OpenZFS 2.3.9) --, and glibc \
+                  asks nscd first over AF_UNIX (__nscd_open_socket); a unit with no address \
+                  family refuses it with EAFNOSUPPORT, and glibc reads /etc/passwd and \
+                  /etc/group instead. Each run is refused twice, as glibc's nscd client asks \
+                  at one look-up, and in units with no family alone; not traced in zfs \
+                  itself, which runs nowhere without its module. The wall refuses every other \
+                  family all the same, but the record of a refusal carries no argument of the \
+                  call: a test cannot tell the families apart, and holds every socket zfs is \
+                  refused as this one",
+    },
+];
+
+/// glibc's `getaddrinfo(3)`, asked with `AI_ADDRCONFIG`, reads which
+/// families the machine has an address in over a `NETLINK_ROUTE` socket
+/// (`__check_pf`), and takes both as there when that socket is refused:
+/// what OpenSSH's server is refused under a unit that reaches the network
+/// by IP alone ([`Network::Internet`]'s `AF_UNIX AF_INET AF_INET6`), the
+/// backup's endpoint -- the listener as it starts, each connection's
+/// session and its authentication once each -- and goes on without.
+pub const AN_SSH_SERVER_BEARS: &[Borne] = &[
+    an_ssh_server_bears("/usr/sbin/sshd"),
+    an_ssh_server_bears("/usr/lib/openssh/sshd-session"),
+    an_ssh_server_bears("/usr/lib/openssh/sshd-auth"),
+];
+
+/// The one refusal of OpenSSH's server's `program` ([`AN_SSH_SERVER_BEARS`]).
+const fn an_ssh_server_bears(program: &'static str) -> Borne {
+    Borne {
+        program,
+        enforcer: "seccomp",
+        wall: "errno",
+        call: "socket",
+        because: "OpenSSH's server resolves addresses with getaddrinfo and AI_ADDRCONFIG -- \
+                  the listener its ListenAddress, each connection's sshd-session and sshd-auth \
+                  their peer's --, and glibc reads the families the machine has an address in \
+                  over AF_NETLINK, NETLINK_ROUTE (__check_pf); RestrictAddressFamilies=AF_UNIX \
+                  AF_INET AF_INET6 refuses it with EAFNOSUPPORT, and glibc takes IPv4 and IPv6 \
+                  both as there. Measured by strace -k of OpenSSH 10.0p1 on Debian 13. The wall \
+                  refuses every other family all the same, but the record of a refusal carries \
+                  no argument of the call: a test cannot tell the families apart, and holds \
+                  every socket the server is refused as this one",
+    }
+}
+
+/// Every refusal a program bears by design, each list beside the walls that
+/// refuse it: the one declaration the test daemon's claim and the serial
+/// line's judge read alike. A refusal no list names fails them.
+pub const BORNE: &[&[Borne]] = &[
+    A_BROWSER_BEARS,
+    AN_ACCOUNT_LOOK_UP_BEARS,
+    AN_SSH_SERVER_BEARS,
+];
+
+/// Every refusal of [`BORNE`]'s lists, one after the other.
+pub fn borne() -> impl Iterator<Item = &'static Borne> {
+    BORNE.iter().flat_map(|bears| bears.iter())
+}
+
 /// A unit that cannot run under the baseline, named one by one.
 ///
 /// [§12] says hardening is not switchable and [§5a] says a shared standard is
@@ -512,7 +664,10 @@ pub enum Exception {
     /// namespaces of its own, behind a root of nothing: so
     /// `MemoryDenyWriteExecute` and `ProcSubset` are lifted, `RestrictNamespaces`
     /// is narrowed to the three its sandbox is made of rather than lifted, and
-    /// `chroot` is the one system call it makes beyond the baseline's set.
+    /// `chroot` and systemd's `@pkey` are the system calls it makes beyond the
+    /// baseline's set: V8 takes a memory protection key for the code it
+    /// compiles, which it writes under that key alone. What its walls refuse
+    /// it and it goes on without is [`A_BROWSER_BEARS`].
     /// Each was measured: Chromium does not start without any of them, nor
     /// with fewer namespaces. What is lifted and narrowed is one table,
     /// [`A_BROWSER`], which the kiosk's claim reads `systemctl show` against.
@@ -614,7 +769,10 @@ impl Exception {
         match self {
             // Its sandbox shuts each page's process out of the file system by
             // changing its root to an empty directory.
-            Self::Browser => &["chroot"],
+            // And V8 guards the code it compiles with a memory protection
+            // key of its own (`pkey_alloc`, `pkey_mprotect`, `pkey_free`:
+            // systemd's `@pkey`), which only its writer's thread may write.
+            Self::Browser => &["chroot", "@pkey"],
             Self::RealtimeGrant | Self::ContainerHost | Self::OwnHome => &[],
             // A program loaded, its maps made and written, and the program
             // attached; or a pinned table opened, read and written: each is
@@ -623,6 +781,21 @@ impl Exception {
             // A notification group made, and a home's file system marked in
             // it whole.
             Self::ChangeFeed => &["fanotify_init", "fanotify_mark"],
+        }
+    }
+
+    /// The refusals its walls give it by design, which it goes on without
+    /// ([`Borne`]): the browser's alone.
+    #[must_use]
+    pub const fn bears(self) -> &'static [Borne] {
+        match self {
+            Self::Browser => A_BROWSER_BEARS,
+            Self::PacketFilter
+            | Self::PacketFilterTable
+            | Self::RealtimeGrant
+            | Self::ContainerHost
+            | Self::ChangeFeed
+            | Self::OwnHome => &[],
         }
     }
 
@@ -657,8 +830,10 @@ impl Exception {
                               lifted, because it compiles the scripts of the pages it shows; \
                               ProcSubset lifted, because it reads the processor and the memory \
                               the machine has from /proc; RestrictNamespaces narrowed to net, \
-                              pid and user, which its sandbox confines each page in; and chroot \
-                              allowed, which it shuts each page out of the file system with"
+                              pid and user, which its sandbox confines each page in; chroot \
+                              allowed, which it shuts each page out of the file system with; \
+                              and @pkey allowed, the memory protection keys V8 guards the code \
+                              it compiles with"
                 .to_owned(),
             Self::PacketFilter => "loads the XDP program that drops what the ruleset drops anyway \
                                    before the network stack, and attaches it to the machine's \

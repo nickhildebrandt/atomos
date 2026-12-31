@@ -300,7 +300,7 @@ fn the_browser_runs_in_a_unit_of_its_own_bound_to_the_compositor_and_started_aga
         "Environment=WAYLAND_DISPLAY=wayland-0\n",
         "StateDirectory=atomos-kiosk\n",
         "RestrictNamespaces=net pid user\n",
-        "SystemCallFilter=chroot\n",
+        "SystemCallFilter=chroot @pkey\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }

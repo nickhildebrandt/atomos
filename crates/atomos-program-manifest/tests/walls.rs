@@ -653,7 +653,8 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
     };
     // It compiles while it runs and reads the machine from /proc: both
     // directives lifted, its namespaces narrowed to its sandbox's three,
-    // and chroot added to the calls it may make.
+    // and chroot and the memory protection keys V8 guards its code with
+    // added to the calls it may make.
     assert_eq!(
         browser.walls().decided(),
         baseline_as(|directive, value| match directive {
@@ -661,7 +662,7 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
             "RestrictNamespaces" => kept(directive, "net pid user"),
             "SystemCallFilter" => vec![
                 "SystemCallFilter=@system-service memfd_secret".to_owned(),
-                "SystemCallFilter=chroot".to_owned(),
+                "SystemCallFilter=chroot @pkey".to_owned(),
             ],
             _ => kept(directive, value),
         })
@@ -687,6 +688,7 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
         assert!(exception.because().contains("bpf system call"));
     }
     assert!(Exception::Browser.because().contains("chroot"));
+    assert!(Exception::Browser.because().contains("@pkey"));
     // The grant of realtime scheduling: the realtime policies it sets and
     // the other users' processes it reads of lifted, ProcSubset kept, and
     // no call beyond the baseline's.
@@ -1427,4 +1429,128 @@ fn a_program_killed_within_seconds_answers_no_sigterm() {
             "{stopped:?}"
         );
     }
+}
+
+/// Requirement: M4.283 -- a refusal a program's walls give it by design is
+/// declared beside them, by program, enforcer, answer and call, each with
+/// why; the browser's alone, and none of another case. Technique:
+/// exhaustive over the cases. Oracle: the signin row's serial line on
+/// 7b51f0c9407 (mincore and socket refused with errno to
+/// /usr/lib/chromium/chromium).
+#[test]
+fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
+    use atomos_program_manifest::{A_BROWSER_BEARS, BROWSER_PROGRAM};
+    assert_eq!(Exception::Browser.bears(), A_BROWSER_BEARS);
+    assert_eq!(
+        A_BROWSER_BEARS
+            .iter()
+            .map(|borne| (borne.program, borne.enforcer, borne.wall, borne.call))
+            .collect::<Vec<_>>(),
+        [
+            (BROWSER_PROGRAM, "seccomp", "errno", "mincore"),
+            (BROWSER_PROGRAM, "seccomp", "errno", "socket"),
+        ]
+    );
+    for borne in A_BROWSER_BEARS {
+        assert!(!borne.because.is_empty(), "{}", borne.call);
+    }
+    // The family the browser asks for is said, and that the record cannot
+    // tell families apart.
+    let socket = A_BROWSER_BEARS
+        .iter()
+        .find(|borne| borne.call == "socket")
+        .expect("declared");
+    assert!(socket.because.contains("AF_NETLINK"), "{}", socket.because);
+    assert!(
+        socket.because.contains("carries no argument"),
+        "{}",
+        socket.because
+    );
+    // The browser's own calls are no refusal it bears.
+    for call in Exception::Browser.calls() {
+        assert!(
+            !A_BROWSER_BEARS.iter().any(|borne| borne.call == *call),
+            "{call}"
+        );
+    }
+    for exception in [
+        Exception::PacketFilter,
+        Exception::PacketFilterTable,
+        Exception::RealtimeGrant,
+        Exception::ContainerHost,
+        Exception::ChangeFeed,
+        Exception::OwnHome,
+    ] {
+        assert!(exception.bears().is_empty(), "{exception:?}");
+    }
+}
+
+/// Requirement: M4.283 -- every refusal a program bears by design is
+/// declared once, in one of the lists beside the walls, by program,
+/// enforcer, answer and call, and says why: a socket's says the family the
+/// program was measured to ask for and that the record cannot tell families
+/// apart. Technique: exhaustive over the declarations. Oracle: QA's list of
+/// the refusals of cut 7's items on 7b51f0c9407
+/// (`c7-refusals-7b51f0c940.tsv`) and strace -k of each program on Debian 13.
+#[test]
+fn every_refusal_borne_is_declared_once_and_says_the_family_it_holds() {
+    use atomos_program_manifest::{
+        A_BROWSER_BEARS, AN_ACCOUNT_LOOK_UP_BEARS, AN_SSH_SERVER_BEARS, BORNE, borne,
+    };
+    assert_eq!(
+        BORNE,
+        [
+            A_BROWSER_BEARS,
+            AN_ACCOUNT_LOOK_UP_BEARS,
+            AN_SSH_SERVER_BEARS
+        ]
+    );
+    let declared: Vec<_> = borne()
+        .map(|borne| (borne.program, borne.enforcer, borne.wall, borne.call))
+        .collect();
+    assert_eq!(
+        declared,
+        [
+            ("/usr/lib/chromium/chromium", "seccomp", "errno", "mincore"),
+            ("/usr/lib/chromium/chromium", "seccomp", "errno", "socket"),
+            ("/usr/bin/bash", "seccomp", "errno", "socket"),
+            ("/usr/bin/ssh-keygen", "seccomp", "errno", "socket"),
+            ("/usr/sbin/zfs", "seccomp", "errno", "socket"),
+            ("/usr/sbin/sshd", "seccomp", "errno", "socket"),
+            (
+                "/usr/lib/openssh/sshd-session",
+                "seccomp",
+                "errno",
+                "socket"
+            ),
+            ("/usr/lib/openssh/sshd-auth", "seccomp", "errno", "socket"),
+        ]
+    );
+    for (at, one) in declared.iter().enumerate() {
+        assert!(!declared[..at].contains(one), "{one:?} declared twice");
+    }
+    for borne in borne().filter(|borne| borne.call == "socket") {
+        assert!(
+            ["AF_NETLINK", "AF_UNIX"]
+                .iter()
+                .any(|family| borne.because.contains(family)),
+            "{}",
+            borne.program
+        );
+        assert!(
+            borne.because.contains("carries no argument"),
+            "{}",
+            borne.program
+        );
+    }
+    assert!(
+        AN_ACCOUNT_LOOK_UP_BEARS
+            .iter()
+            .all(|borne| borne.because.contains("nscd") && borne.because.contains("AF_UNIX"))
+    );
+    assert!(
+        AN_SSH_SERVER_BEARS
+            .iter()
+            .all(|borne| borne.because.contains("NETLINK_ROUTE"))
+    );
 }

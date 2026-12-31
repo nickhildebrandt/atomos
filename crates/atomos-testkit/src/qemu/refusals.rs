@@ -134,6 +134,7 @@ pub fn judged_provoking(
     let Records::Journal { why } = records else {
         let lines = Console::read(said)
             .excusing(transcript)
+            .bearing(borne())
             .failures_provoking(NAMED, provoked, excused);
         return if lines.is_empty() {
             Ok(())
@@ -156,6 +157,7 @@ pub fn judged_provoking(
     let (read, mut lines) = journal_s_console(&export, said);
     let mut failures = read
         .excusing(transcript)
+        .bearing(borne())
         .failures_provoking(NAMED, provoked, excused);
     failures.append(&mut lines);
     if failures.is_empty() {
@@ -315,9 +317,21 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
     (read, lines)
 }
 
+/// The refusals the programs bear by design, as their walls declare them
+/// beside their units' (`atomos_program_manifest::Borne`): the one
+/// declaration the test daemon's claim reads too, passed over here.
+fn borne() -> Vec<refusal::Borne> {
+    atomos_program_manifest::borne()
+        .filter_map(|borne| {
+            refusal::Borne::of(borne.program, borne.enforcer, borne.wall, borne.call)
+        })
+        .collect()
+}
+
 /// The kernel's records in `said`, a machine's serial line: none refused
-/// but those the test declares it provokes, `provoked`, and those the test
-/// daemon says in `transcript`, its transcript, it passed over; none lost;
+/// but those the test declares it provokes, `provoked`, those the test
+/// daemon says in `transcript`, its transcript, it passed over, and those
+/// the programs bear by design ([`borne`]); none lost;
 /// a system call named by the one table of them
 /// (`atomos_syscall::seccomp::name_of`).
 ///
@@ -328,6 +342,7 @@ fn journal_s_console(export: &[u8], said: &str) -> (Console, Vec<String>) {
 pub fn refused_nothing(said: &str, transcript: &str, provoked: &[Provoked]) -> Result<(), Refused> {
     let lines = Console::read(said)
         .excusing(transcript)
+        .bearing(borne())
         .failures(NAMED, provoked);
     if lines.is_empty() {
         Ok(())

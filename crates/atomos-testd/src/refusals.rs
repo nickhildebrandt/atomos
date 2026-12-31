@@ -775,7 +775,19 @@ fn mediated(
     }))
 }
 
-/// The answer, by what was read and what breakers excused: the records
+/// The refusals the programs bear by design, as their walls declare them
+/// beside their units' (`atomos_program_manifest::Borne`): the one
+/// declaration the serial line's judge reads too.
+pub(crate) fn borne() -> Vec<refusal::Borne> {
+    atomos_program_manifest::borne()
+        .filter_map(|borne| {
+            refusal::Borne::of(borne.program, borne.enforcer, borne.wall, borne.call)
+        })
+        .collect()
+}
+
+/// The answer, by what was read and what breakers excused -- and what
+/// the programs bear by design ([`borne`]): the records
 /// and refusals read now, and those of `read`, everything read before in
 /// this boot, which takes the new ones in.
 pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut Kept) -> Answer {
@@ -806,10 +818,14 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut 
         .map(|why| format!("a record of the kernel's is unreadable: {why}"))
         .collect();
     let mut forgiven = 0;
+    let mut borne_by_design = 0;
+    let bearing = borne();
     let mut refusals: Vec<&Refusal> = Vec::new();
     for refusal in &found {
         if excused.contains(refusal) {
             forgiven += 1;
+        } else if bearing.iter().any(|borne| borne.bears(refusal)) {
+            borne_by_design += 1;
         } else {
             refusals.push(refusal);
         }
@@ -865,15 +881,29 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>, read: &mut 
                     (count > 0).then(|| format!(", {count} of them {}", kind.said()))
                 })
                 .collect::<String>(),
-            if forgiven == 0 {
-                String::new()
-            } else {
-                format!(", {forgiven} provoked by breakers as they declared")
-            }
+            passed_over(forgiven, borne_by_design),
         ))
     } else {
         Answer::Failed(failures.join("\n") + &forged)
     }
+}
+
+/// What the claim passed over, said after what it read: the refusals
+/// breakers provoked as they declared, `forgiven`, and those the programs
+/// bear by design, `borne` ([`borne`]) -- nothing of either where none.
+fn passed_over(forgiven: usize, borne: usize) -> String {
+    let mut said = String::new();
+    if forgiven > 0 {
+        said.push_str(&format!(
+            ", {forgiven} provoked by breakers as they declared"
+        ));
+    }
+    if borne > 0 {
+        said.push_str(&format!(
+            ", {borne} borne by their programs as their walls declare"
+        ));
+    }
+    said
 }
 
 /// Each way a record of this boot could have been lost unseen, pushed to
@@ -1469,6 +1499,54 @@ pub(crate) mod tests {
              system call 9999 of architecture c000003e by /usr/bin/uname (300) in \
              probe.service at audit(1798123974.700:7)"
         );
+    }
+
+    /// Requirement: M4.283 -- the refusals the browser bears by design, as
+    /// its walls declare them (`atomos_program_manifest::A_BROWSER_BEARS`),
+    /// fail no claim and are counted; the same calls by another program, or
+    /// another call of the browser's, fail it. Technique: partition, each
+    /// field of the declaration changed as the breaker. Oracle: the start
+    /// row's journal on 7b51f0c9407 (`mincore`, `socket` refused with errno
+    /// to /usr/lib/chromium/chromium).
+    #[test]
+    fn what_the_browser_bears_by_design_fails_no_claim_and_nothing_else_is_passed_over() {
+        let browser = |serial: &str, call: &str| {
+            kernel(
+                &FILTERED
+                    .replace(":4)", serial)
+                    .replace("syscall=63", call)
+                    .replace("/usr/bin/uname", atomos_program_manifest::BROWSER_PROGRAM),
+            )
+        };
+        let mut entries = quiet();
+        entries.push(browser(":4)", "syscall=27"));
+        entries.push(browser(":5)", "syscall=41"));
+        let Answer::Measured(said) = judged_alone(&entries) else {
+            panic!("what the browser bears failed the claim");
+        };
+        assert!(
+            said.contains(", 2 borne by their programs as their walls declare;"),
+            "{said}"
+        );
+        // Another program's same calls, and another call of the browser's.
+        for (entry, why) in [
+            (
+                kernel(
+                    &FILTERED
+                        .replace(":4)", ":6)")
+                        .replace("syscall=63", "syscall=27"),
+                ),
+                "another program",
+            ),
+            (browser(":6)", "syscall=63"), "another call"),
+        ] {
+            let mut with = entries.clone();
+            with.push(entry);
+            assert!(
+                failed(judged_alone(&with)).starts_with("refused 1 time(s) in this boot:"),
+                "{why}"
+            );
+        }
     }
 
     /// An entry of process `pid` running `command` from `executable` in

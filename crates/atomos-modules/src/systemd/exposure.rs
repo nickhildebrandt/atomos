@@ -356,7 +356,7 @@ impl Calls {
 
     /// The classes of what a filter's word -- a group, or one call --
     /// names, of those the checks read; none for a word that names
-    /// nothing of them, `@sandbox`'s calls among them, or a word this
+    /// nothing of them, `@sandbox`'s and `@pkey`'s calls among them, or a word this
     /// reading does not know -- which is why every word a unit of
     /// atomos's can say is held to one it knows by a test of its own. `@system-service` holds of
     /// them `@setuid`, `@chown`, `capset` and `@resources`, and nothing of
@@ -2072,7 +2072,7 @@ mod tests {
             .collect();
         for word in words {
             assert!(
-                word == "@sandbox" || Calls::of(word) != 0,
+                matches!(word, "@sandbox" | "@pkey") || Calls::of(word) != 0,
                 "{word} is read as holding none of the checks' groups"
             );
         }

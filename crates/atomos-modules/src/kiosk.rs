@@ -149,8 +149,9 @@ const RECOVERY: Recovery = Recovery {
     last: "10s",
 };
 
-/// The browser itself, not Debian's wrapper around it.
-const CHROMIUM: &str = "/usr/lib/chromium/chromium";
+/// The browser itself, not Debian's wrapper around it: the program its
+/// refusals by design are declared of ([`atomos_program_manifest::Borne`]).
+const CHROMIUM: &str = atomos_program_manifest::BROWSER_PROGRAM;
 
 /// The compositor's socket in its runtime directory, which the program is
 /// told of.

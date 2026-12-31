@@ -18,7 +18,8 @@ use common::units::{directives, plain, unit_of};
 fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     // Q-109, each measured: it compiles the pages' scripts, reads the
     // processor and the memory from /proc, builds its sandbox from exactly
-    // these three namespaces, and shuts each page out with chroot.
+    // these three namespaces, and shuts each page out with chroot; and V8
+    // guards the code it compiles with memory protection keys (@pkey).
     let unit = unit_of(&Service::declared(plain().excepted(Exception::Browser)));
     let rendered = directives(&unit);
     assert!(!rendered.contains_key("MemoryDenyWriteExecute"), "{unit}");
@@ -26,8 +27,10 @@ fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     assert!(rendered.contains_key("X-AtomosWholeProc"), "{unit}");
     assert_eq!(rendered["RestrictNamespaces"], "net pid user");
     assert!(
-        unit.contains("SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=chroot\n"),
-        "the baseline's set and one call more, in that order: {unit}"
+        unit.contains(
+            "SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=chroot @pkey\n"
+        ),
+        "the baseline's set and the browser's calls, in that order: {unit}"
     );
     assert!(unit.contains("Excepted from the baseline"), "{unit}");
     let plain_unit = unit_of(&Service::declared(plain()));
