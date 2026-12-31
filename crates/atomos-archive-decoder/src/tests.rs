@@ -17,7 +17,11 @@
 //! decision 0114); LZW's by the tests' own encoder of its specification;
 //! and the streams that encoder does not write -- blocks flushed whole and
 //! the stream not ended, a reference before deflate's start -- bit for
-//! bit, as the formats' specifications lay them out.
+//! bit, as the formats' specifications lay them out. The raw chains of
+//! liblzma's filters, which no encoder of atomos writes, are frozen
+//! fixtures xz wrote once of content the tests make again
+//! (`tests/fixtures/raw/README.md`): no encoder of a raw chain is named
+//! here either.
 
 use std::io;
 
@@ -92,6 +96,10 @@ fn each_refusal_says_its_format_and_its_bound() {
     assert_eq!(unbuilt.kind(), io::ErrorKind::Unsupported);
     let names = ALL.map(|encoding| encoding.to_string());
     assert_eq!(
+        RAW.map(|encoding| encoding.to_string()),
+        ["raw LZMA", "raw LZMA2"]
+    );
+    assert_eq!(
         names,
         [
             "uncompressed",
@@ -108,7 +116,8 @@ fn each_refusal_says_its_format_and_its_bound() {
     );
 }
 
-/// Every encoding of the crate, built or not.
+/// Every encoding of the crate whose streams the tests write, built or
+/// not; the raw chains' are [`RAW`].
 const ALL: [Encoding; 10] = [
     Encoding::Plain,
     Encoding::Gzip,
@@ -122,9 +131,14 @@ const ALL: [Encoding; 10] = [
     Encoding::Lzw,
 ];
 
+/// The encodings of the raw chains of liblzma's filters, built or not:
+/// their streams are frozen fixtures, which no encoder named here writes.
+const RAW: [Encoding; 2] = [Encoding::RawLzma, Encoding::RawLzma2];
+
 /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
 #[test]
 fn each_format_is_built_by_its_family_s_feature() {
+    assert_eq!(RAW.map(Encoding::feature), [Some("xz"); 2]);
     assert_eq!(
         ALL.map(Encoding::feature),
         [
@@ -196,7 +210,7 @@ pub(crate) mod built {
         Brotli, Bzip2, Deflate, Gzip, Lzma, Plain, Xz as XzSettings, Zlib, Zstd,
     };
 
-    use super::ALL;
+    use super::{ALL, RAW};
     use crate::{Bounds, Decoder, Encoding, Error, PRESET_MEMORY, decode};
 
     /// Whether this build of the crate decodes `encoding`: its family's
@@ -254,6 +268,11 @@ pub(crate) mod built {
                 window: brotli.1,
             }),
             Encoding::Lzw => return lzw_encoded(bytes),
+            Encoding::RawLzma | Encoding::RawLzma2 => {
+                panic!(
+                    "{encoding}: no encoder of a raw chain is named here; its streams are frozen"
+                )
+            }
         };
         written(encoding, bytes)
     }
@@ -463,8 +482,17 @@ pub(crate) mod built {
     /// Every format this build left off, refused at the first read as a
     /// format it does not decode, naming the feature that would.
     fn the_formats_left_off_are_unbuilt() {
-        for encoding in ALL.into_iter().filter(|encoding| !is_built(*encoding)) {
-            let stream = encoded(encoding, b"left off");
+        for encoding in ALL
+            .into_iter()
+            .chain(RAW)
+            .filter(|encoding| !is_built(*encoding))
+        {
+            // Refused before a byte is read: a raw chain's are any.
+            let stream = if RAW.contains(&encoding) {
+                b"left off".to_vec()
+            } else {
+                encoded(encoding, b"left off")
+            };
             let refused = decoder(encoding, stream.as_slice(), bounded(8))
                 .read(&mut [0_u8; 8])
                 .expect_err("refused");
@@ -1052,6 +1080,754 @@ pub(crate) mod built {
         fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
             let end = buffer.len().min(1);
             self.0.read(&mut buffer[..end])
+        }
+    }
+
+    /// The raw chains of liblzma's filters (`Raw`), each read from a frozen
+    /// fixture: no encoder of a raw chain is named here (the coordinator's
+    /// ruling (b) of 2026-12-31 on archive7z), so that each stream is the
+    /// one xz wrote once of content the tests make again
+    /// (`tests/fixtures/raw/README.md`), of every chain 7z's folders state:
+    /// LZMA, LZMA2, Delta and each branch converter, each of no content,
+    /// of more than its dictionary of 4 KiB, and of bytes no compressor
+    /// shrinks. The properties vary what varies without an encoder -- how
+    /// the input is split and read, where it is cut, which bytes are
+    /// changed, how small the bounds are -- over those three contents, not
+    /// over random ones: a raw chain has no checksum of its own, so that a
+    /// changed one is held to what liblzma's raw decoder makes of it, never
+    /// to a refusal (7z's CRC-32 above it is the archive reader's).
+    #[cfg(feature = "xz")]
+    mod raw {
+        use std::io::{self, Read};
+
+        use proptest::prelude::{any, prop_assert, prop_assert_eq, prop_oneof, proptest};
+        use proptest::sample::{Index, select};
+        use proptest::strategy::Just;
+
+        use super::bounded;
+        use crate::library::Begin;
+        use crate::library::xz::laid;
+        use crate::{
+            Architecture, Bounds, Coder, Decoder, Encoding, Error, Filter, PRESET_MEMORY, Raw,
+            decode,
+        };
+
+        /// What a fixture holds, as its README makes it.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        enum Content {
+            /// No bytes.
+            Empty,
+            /// 300 numbered lines of a pangram, 15,000 bytes: more than the
+            /// dictionary of 4 KiB every fixture's coder was written with.
+            Long,
+            /// 4096 bytes no compressor shrinks, frozen beside the chains
+            /// (`noise.bin`), in which each branch converter finds
+            /// instructions of its own to convert.
+            Noise,
+        }
+
+        impl Content {
+            /// Its bytes.
+            fn bytes(self) -> Vec<u8> {
+                match self {
+                    Self::Empty => Vec::new(),
+                    Self::Long => (0..300)
+                        .flat_map(|line| {
+                            format!("{line:05} the quick brown fox jumps over the lazy dog\n")
+                                .into_bytes()
+                        })
+                        .collect(),
+                    Self::Noise => include_bytes!("../tests/fixtures/raw/noise.bin").to_vec(),
+                }
+            }
+        }
+
+        /// LZMA as xz's `--lzma1=preset=0,dict=4KiB,lc=3,lp=0,pb=2` writes
+        /// it: (2 * 5 + 0) * 9 + 3, then 4096 little-endian.
+        const LZMA: Coder = Coder::Lzma([93, 0x00, 0x10, 0x00, 0x00]);
+
+        /// LZMA2 of a dictionary of 4 KiB, its byte 0.
+        const LZMA2: Coder = Coder::Lzma2(0);
+
+        /// The branch converters, in the order of liblzma's filters.
+        const ARCHITECTURES: [Architecture; 8] = [
+            Architecture::X86,
+            Architecture::PowerPc,
+            Architecture::Ia64,
+            Architecture::Arm,
+            Architecture::ArmThumb,
+            Architecture::Arm64,
+            Architecture::Sparc,
+            Architecture::RiscV,
+        ];
+
+        /// The branch converter of `architecture` from the offset 0.
+        const fn branch(architecture: Architecture) -> Filter {
+            Filter::Branch {
+                architecture,
+                start: 0,
+            }
+        }
+
+        /// Each chain a fixture of each content was written with: its
+        /// name, its filters, the chain's output first, and its coder.
+        const CHAINS: [(&str, &[Filter], Coder); 11] = [
+            ("lzma", &[], LZMA),
+            ("lzma2", &[], LZMA2),
+            // xz's `--delta=dist=4`: 7z states the distance less one.
+            ("delta", &[Filter::Delta(3)], LZMA2),
+            ("x86", &[branch(Architecture::X86)], LZMA2),
+            ("powerpc", &[branch(Architecture::PowerPc)], LZMA2),
+            ("ia64", &[branch(Architecture::Ia64)], LZMA2),
+            ("arm", &[branch(Architecture::Arm)], LZMA2),
+            ("armthumb", &[branch(Architecture::ArmThumb)], LZMA2),
+            ("arm64", &[branch(Architecture::Arm64)], LZMA2),
+            ("sparc", &[branch(Architecture::Sparc)], LZMA2),
+            ("riscv", &[branch(Architecture::RiscV)], LZMA2),
+        ];
+
+        /// The fixtures of each chain of [`CHAINS`], in its order: of
+        /// [`Content::Empty`], [`Content::Long`] and [`Content::Noise`].
+        const STREAMS: [[&[u8]; 3]; 11] = [
+            [
+                include_bytes!("../tests/fixtures/raw/lzma-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/lzma-long.raw"),
+                include_bytes!("../tests/fixtures/raw/lzma-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/lzma2-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/lzma2-long.raw"),
+                include_bytes!("../tests/fixtures/raw/lzma2-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/delta-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/delta-long.raw"),
+                include_bytes!("../tests/fixtures/raw/delta-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/x86-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/x86-long.raw"),
+                include_bytes!("../tests/fixtures/raw/x86-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/powerpc-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/powerpc-long.raw"),
+                include_bytes!("../tests/fixtures/raw/powerpc-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/ia64-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/ia64-long.raw"),
+                include_bytes!("../tests/fixtures/raw/ia64-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/arm-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/arm-long.raw"),
+                include_bytes!("../tests/fixtures/raw/arm-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/armthumb-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/armthumb-long.raw"),
+                include_bytes!("../tests/fixtures/raw/armthumb-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/arm64-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/arm64-long.raw"),
+                include_bytes!("../tests/fixtures/raw/arm64-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/sparc-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/sparc-long.raw"),
+                include_bytes!("../tests/fixtures/raw/sparc-noise.raw"),
+            ],
+            [
+                include_bytes!("../tests/fixtures/raw/riscv-empty.raw"),
+                include_bytes!("../tests/fixtures/raw/riscv-long.raw"),
+                include_bytes!("../tests/fixtures/raw/riscv-noise.raw"),
+            ],
+        ];
+
+        /// The two fixtures of [`Content::Noise`] alone: x86's converter
+        /// from the offset 4096 (`--x86=start=4096`), and x86's under Delta
+        /// (`--x86 --delta=dist=4`), the chain's output x86's.
+        const OTHERS: [(&str, &[Filter], &[u8]); 2] = [
+            (
+                "x86-start",
+                &[Filter::Branch {
+                    architecture: Architecture::X86,
+                    start: 4096,
+                }],
+                include_bytes!("../tests/fixtures/raw/x86-start-noise.raw"),
+            ),
+            (
+                "x86-delta",
+                &[branch(Architecture::X86), Filter::Delta(3)],
+                include_bytes!("../tests/fixtures/raw/x86-delta-noise.raw"),
+            ),
+        ];
+
+        /// A frozen chain: its fixture's name, its stream, the chain that
+        /// reads it, of no stated size -- LZMA ends at the end marker xz
+        /// writes --, and what it holds.
+        #[derive(Debug, Clone)]
+        struct Frozen {
+            /// The fixture's name.
+            name: String,
+            /// Its bytes.
+            stream: &'static [u8],
+            /// The chain that reads it.
+            raw: Raw,
+            /// What it holds.
+            content: Content,
+        }
+
+        impl Frozen {
+            /// Its chain with the size of its content stated, as a 7z
+            /// folder states it.
+            fn sized(&self) -> Raw {
+                Raw {
+                    size: Some(self.content.bytes().len() as u64),
+                    ..self.raw
+                }
+            }
+        }
+
+        /// Every frozen chain.
+        fn frozen() -> Vec<Frozen> {
+            let contents = [Content::Empty, Content::Long, Content::Noise];
+            let mut every = Vec::new();
+            for ((name, filters, coder), streams) in CHAINS.into_iter().zip(STREAMS) {
+                for (content, stream) in contents.into_iter().zip(streams) {
+                    every.push(Frozen {
+                        name: format!("{name}-{content:?}"),
+                        stream,
+                        raw: Raw::new(filters, coder, None).expect("at most three filters"),
+                        content,
+                    });
+                }
+            }
+            for (name, filters, stream) in OTHERS {
+                every.push(Frozen {
+                    name: format!("{name}-{:?}", Content::Noise),
+                    stream,
+                    raw: Raw::new(filters, LZMA2, None).expect("at most three filters"),
+                    content: Content::Noise,
+                });
+            }
+            every
+        }
+
+        /// The fixture called `name`.
+        fn named(name: &str) -> Frozen {
+            frozen()
+                .into_iter()
+                .find(|frozen| frozen.name == name)
+                .expect("a fixture of the name")
+        }
+
+        /// What liblzma's raw decoder of `frozen`'s chain, laid as stated
+        /// and with no bound, makes of `stream` read to its end; nothing
+        /// where it refuses it: the reference.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "liblzma's raw decoder through its reader, the reference the decoder's raw \
+                      chains are held to in its tests (D-20261231-1857-2): the owner table grants \
+                      this file"
+        )]
+        fn referenced(frozen: &Frozen, stream: &[u8]) -> Option<Vec<u8>> {
+            let mut chain = liblzma::stream::Filters::new();
+            for filter in frozen.raw.filters.into_iter().flatten() {
+                laid(&mut chain, filter).ok()?;
+            }
+            match frozen.raw.coder {
+                Coder::Lzma(properties) => chain.lzma1_properties(&properties),
+                Coder::Lzma2(properties) => chain.lzma2_properties(&[properties]),
+            }
+            .ok()?;
+            let decoder = liblzma::stream::Stream::new_raw_decoder(&chain).ok()?;
+            let mut out = Vec::new();
+            liblzma::read::XzDecoder::new_stream(stream, decoder)
+                .read_to_end(&mut out)
+                .ok()?;
+            Some(out)
+        }
+
+        /// An input that hands on at most `size` bytes at a read.
+        struct Split<'a> {
+            /// What is left of it.
+            bytes: &'a [u8],
+            /// The most a read hands on.
+            size: usize,
+        }
+
+        impl Read for Split<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                let end = buffer.len().min(self.size);
+                self.bytes.read(&mut buffer[..end])
+            }
+        }
+
+        /// An input that fails once with `kind`, then reads `bytes`.
+        struct Faltering<'a> {
+            /// The failure still to come.
+            kind: Option<io::ErrorKind>,
+            /// What is read after it.
+            bytes: &'a [u8],
+        }
+
+        impl Read for Faltering<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                match self.kind.take() {
+                    Some(kind) => Err(io::Error::new(kind, "the input's own")),
+                    None => self.bytes.read(buffer),
+                }
+            }
+        }
+
+        /// What a decoder of `raw` over `input` hands on in reads of
+        /// `piece` bytes, and the refusal it ends with, if any.
+        fn read_in_pieces<'a>(
+            raw: Raw,
+            input: impl Read + 'a,
+            bounds: Bounds,
+            piece: usize,
+        ) -> (Vec<u8>, Result<(), Error>) {
+            let mut decoder = Decoder::new(raw, input, bounds);
+            let mut out = Vec::new();
+            let mut buffer = vec![0_u8; piece];
+            loop {
+                match decoder.read(&mut buffer) {
+                    Ok(0) => return (out, Ok(())),
+                    Ok(read) => out.extend_from_slice(&buffer[..read]),
+                    Err(error) => {
+                        let refused = Error::of(&error).cloned().expect("a refusal");
+                        return (out, Err(refused));
+                    }
+                }
+            }
+        }
+
+        /// Verifies: REQ-SEC-12. Technique: partition (each chain 7z's
+        /// folders state, each content: none, more than its dictionary,
+        /// none a compressor shrinks; of no size stated and of its size).
+        /// Oracle: the fixtures, xz's own raw chains of the content.
+        #[test]
+        fn each_frozen_raw_chain_decodes_to_the_content_xz_wrote_it_of() {
+            for frozen in frozen() {
+                let content = frozen.content.bytes();
+                let length = content.len() as u64;
+                for raw in [frozen.raw, frozen.sized()] {
+                    assert_eq!(
+                        decode(raw, frozen.stream, bounded(length)).ok(),
+                        Some(content.clone()),
+                        "{} {raw:?}",
+                        frozen.name
+                    );
+                    if length == 0 {
+                        continue;
+                    }
+                    assert!(
+                        matches!(
+                            decode(raw, frozen.stream, bounded(length - 1)),
+                            Err(Error::Expanded { encoding, limit }) if encoding == raw.encoding() && limit == length - 1
+                        ),
+                        "{}",
+                        frozen.name
+                    );
+                    // Cut in half, short of its end, which the chain's
+                    // coder tells: no end marker, or fewer bytes than its
+                    // size.
+                    let half = &frozen.stream[..frozen.stream.len() / 2];
+                    assert!(
+                        matches!(
+                            decode(raw, half, bounded(length)),
+                            Err(Error::Damaged { encoding, .. }) if encoding == raw.encoding()
+                        ),
+                        "{}",
+                        frozen.name
+                    );
+                }
+            }
+        }
+
+        /// Verifies: REQ-SEC-12. Technique: partition (each converter's
+        /// chain read by every converter, by none, from another offset, and
+        /// its filters in the other order). Oracle: the noise, which holds
+        /// instructions of each converter that xz converted.
+        #[test]
+        fn a_converter_reads_its_own_chain_alone_and_a_chain_is_read_in_its_own_order() {
+            let noise = Content::Noise.bytes();
+            let read = |filters: &[Filter], stream: &[u8]| {
+                let raw = Raw::new(filters, LZMA2, None).expect("at most three filters");
+                decode(raw, stream, bounded(u64::MAX)).ok()
+            };
+            // The converters' chains, from the fourth on, in their order.
+            for (at, architecture) in ARCHITECTURES.into_iter().enumerate() {
+                assert_eq!(CHAINS[3 + at].1, &[branch(architecture)]);
+                let stream = STREAMS[3 + at][2];
+                for other in ARCHITECTURES {
+                    assert_eq!(
+                        read(&[branch(other)], stream).as_ref() == Some(&noise),
+                        other == architecture,
+                        "{architecture:?} read by {other:?}"
+                    );
+                }
+                assert_ne!(read(&[], stream), Some(noise.clone()), "{architecture:?}");
+            }
+            let start = named("x86-start-Noise");
+            assert_ne!(
+                read(&[branch(Architecture::X86)], start.stream),
+                Some(noise.clone())
+            );
+            let under = named("x86-delta-Noise");
+            assert_ne!(
+                read(&[Filter::Delta(3), branch(Architecture::X86)], under.stream),
+                Some(noise.clone())
+            );
+            assert_ne!(read(&[], named("delta-Noise").stream), Some(noise.clone()));
+            assert!(
+                Raw::new(&[Filter::Delta(0); 4], LZMA2, None).is_none(),
+                "liblzma's chain holds three filters and its coder"
+            );
+            assert!(Raw::new(&[Filter::Delta(0); 3], LZMA2, None).is_some());
+        }
+
+        /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification
+        /// (an LZMA stream of 7z's ends at the size its folder states).
+        #[test]
+        fn a_raw_lzma_stream_ends_at_the_size_its_container_states_and_its_bound_holds_past_it() {
+            let long = named("lzma-Long");
+            let bytes = Content::Long.bytes();
+            // A dictionary of 8 MiB stated, which the size cuts.
+            let sized =
+                |size| Raw::new(&[], Coder::Lzma([93, 0, 0, 0x80, 0]), Some(size)).expect("raw");
+            assert_eq!(
+                decode(sized(6000), long.stream, bounded(6000)).ok(),
+                Some(bytes[..6000].to_vec()),
+                "ended at its size, the rest of the stream unread"
+            );
+            let refused = decode(sized(6000), long.stream, bounded(5999)).expect_err("past it");
+            assert!(
+                matches!(
+                    refused,
+                    Error::Expanded {
+                        limit: 5999,
+                        encoding: Encoding::RawLzma
+                    }
+                ),
+                "{refused:?}"
+            );
+            assert_eq!(
+                decode(sized(15_000), long.stream, bounded(15_000)).ok(),
+                Some(bytes.clone())
+            );
+            // A size past the stream: its end marker ends it short of it.
+            assert_eq!(
+                decode(sized(20_000), long.stream, bounded(20_000)).ok(),
+                Some(bytes)
+            );
+            // Its input failing, said as the input's; read again where it
+            // was interrupted.
+            let failing = Faltering {
+                kind: Some(io::ErrorKind::ConnectionReset),
+                bytes: long.stream,
+            };
+            let failed = Decoder::new(sized(6000), failing, bounded(6000))
+                .read_to_end(&mut Vec::new())
+                .expect_err("failed");
+            assert!(
+                matches!(Error::of(&failed), Some(Error::Unread { .. })),
+                "{failed:?}"
+            );
+            let interrupted = Faltering {
+                kind: Some(io::ErrorKind::Interrupted),
+                bytes: long.stream,
+            };
+            let mut out = Vec::new();
+            Decoder::new(sized(6000), interrupted, bounded(6000))
+                .read_to_end(&mut out)
+                .expect("read again");
+            assert_eq!(out.len(), 6000);
+            // Its range coder's first byte, which is 0, changed.
+            let mut damaged = long.stream.to_vec();
+            damaged[0] = 0xff;
+            let refused = decode(sized(6000), &damaged, bounded(6000)).expect_err("refused");
+            assert!(matches!(refused, Error::Damaged { .. }), "{refused:?}");
+        }
+
+        /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification
+        /// (the dictionary LZMA's and LZMA2's properties state, and
+        /// liblzma's least).
+        #[test]
+        fn a_raw_chain_s_dictionary_is_held_to_its_memory_cut_to_the_size_it_decodes_to() {
+            let long = named("lzma2-Long");
+            let bytes = Content::Long.bytes();
+            let memory = |memory_bytes| Bounds {
+                expanded_bytes: 15_000,
+                memory_bytes,
+            };
+            // 4 GiB less a byte, stated and never cut: refused before
+            // liblzma is asked for any.
+            let whole = Raw::new(&[], Coder::Lzma2(40), None).expect("raw");
+            assert_eq!(whole.cut(), Some((Coder::Lzma2(40), u64::from(u32::MAX))));
+            let refused = decode(whole, long.stream, memory(1 << 30)).expect_err("past it");
+            assert!(
+                matches!(
+                    refused,
+                    Error::Memory {
+                        encoding: Encoding::RawLzma2,
+                        limit: 1_073_741_824
+                    }
+                ),
+                "{refused:?}"
+            );
+            // Cut to the 15,000 bytes it decodes to: LZMA2's 16 KiB, 2 <<
+            // (4 / 2 + 11); within it and not a byte below.
+            let cut = Raw::new(&[], Coder::Lzma2(40), Some(15_000)).expect("raw");
+            assert_eq!(cut.cut(), Some((Coder::Lzma2(4), 16_384)));
+            assert_eq!(cut.memory(), Some(16_384));
+            assert_eq!(
+                decode(cut, long.stream, memory(16_384)).ok(),
+                Some(bytes.clone())
+            );
+            assert!(matches!(
+                decode(cut, long.stream, memory(16_383)),
+                Err(Error::Memory { limit: 16_383, .. })
+            ));
+            // 5000 bytes take 6 KiB, LZMA2's next dictionary: 3 << 11; and
+            // the least of 4 KiB for fewer.
+            let between = Raw::new(&[], Coder::Lzma2(40), Some(5000)).expect("raw");
+            assert_eq!(between.cut(), Some((Coder::Lzma2(1), 6144)));
+            let least = Raw::new(&[], Coder::Lzma2(40), Some(10)).expect("raw");
+            assert_eq!(least.cut(), Some((Coder::Lzma2(0), 4096)));
+            // LZMA states its dictionary in four bytes, cut alike, raised to
+            // liblzma's least, and one stated smaller kept.
+            let lzma = named("lzma-Long");
+            let stated = Raw::new(&[], Coder::Lzma([93, 0xff, 0xff, 0xff, 0xff]), Some(15_000))
+                .expect("raw");
+            assert_eq!(
+                stated.cut(),
+                Some((Coder::Lzma([93, 0x98, 0x3a, 0, 0]), 15_000))
+            );
+            assert_eq!(
+                decode(stated, lzma.stream, memory(15_000)).ok(),
+                Some(bytes)
+            );
+            assert!(matches!(
+                decode(stated, lzma.stream, memory(14_999)),
+                Err(Error::Memory { limit: 14_999, .. })
+            ));
+            let raised =
+                Raw::new(&[], Coder::Lzma([93, 0xff, 0xff, 0xff, 0xff]), Some(10)).expect("raw");
+            assert_eq!(raised.memory(), Some(4096));
+            let small = [93, 0x00, 0x04, 0x00, 0x00];
+            let kept = Raw::new(&[], Coder::Lzma(small), Some(3000)).expect("raw");
+            assert_eq!(kept.cut(), Some((Coder::Lzma(small), 1024)));
+        }
+
+        /// Verifies: REQ-SEC-12. Technique: partition (each property out of
+        /// its range). Oracle: specification (liblzma's property decoders).
+        #[test]
+        fn a_raw_chain_whose_properties_no_stream_states_is_refused_by_liblzma_s_word() {
+            let long = named("lzma2-Long");
+            let damaged = |raw: Raw| {
+                let refused = decode(raw, long.stream, bounded(15_000)).expect_err("refused");
+                assert!(
+                    matches!(&refused, Error::Damaged { encoding, .. } if *encoding == raw.encoding()),
+                    "{refused:?}"
+                );
+            };
+            // LZMA2's dictionary byte past 40, which states no memory.
+            let past = Raw::new(&[], Coder::Lzma2(41), None).expect("raw");
+            assert_eq!(past.memory(), None);
+            damaged(past);
+            // LZMA's literal and position bits past (4 * 5 + 4) * 9 + 8.
+            damaged(Raw::new(&[], Coder::Lzma([225, 0, 0x10, 0, 0]), None).expect("raw"));
+        }
+
+        /// Verifies: REQ-SEC-14. Technique: equivalence. Oracle: reference
+        /// (the chain the encoding names alone, `Raw::LZMA` and
+        /// `Raw::LZMA2`, of the properties of liblzma's preset 6).
+        #[test]
+        fn a_raw_encoding_alone_reads_as_its_chain_of_preset_6_and_is_said_by_it() {
+            let bytes = Content::Long.bytes();
+            for (encoding, raw, name) in [
+                (Encoding::RawLzma, Raw::LZMA, "lzma-Long"),
+                (Encoding::RawLzma2, Raw::LZMA2, "lzma2-Long"),
+            ] {
+                let stream = named(name).stream;
+                assert_eq!(raw.encoding(), encoding);
+                assert_eq!(raw.memory(), Some(8 << 20));
+                assert_eq!(
+                    decode(encoding, stream, bounded(15_000)).ok(),
+                    Some(bytes.clone()),
+                    "{encoding}"
+                );
+                assert_eq!(
+                    decode(raw, stream, bounded(15_000)).ok(),
+                    Some(bytes.clone())
+                );
+                assert!(
+                    matches!(
+                        decode(encoding, stream, bounded(14_999)),
+                        Err(Error::Expanded { encoding: said, limit: 14_999 }) if said == encoding
+                    ),
+                    "{encoding}"
+                );
+                let below = Bounds {
+                    expanded_bytes: 15_000,
+                    memory_bytes: (8 << 20) - 1,
+                };
+                assert!(
+                    matches!(
+                        decode(encoding, stream, below),
+                        Err(Error::Memory { encoding: said, .. }) if said == encoding
+                    ),
+                    "{encoding}"
+                );
+            }
+        }
+
+        proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
+            /// Verifies: REQ-SEC-12, REQ-SEC-13, REQ-SEC-14. Technique: property. Oracle: relation.
+            #[test]
+            fn a_frozen_raw_chain_decodes_to_all_it_holds_within_its_bounds_however_its_input_is_split(
+                frozen in select(frozen()),
+                sized in any::<bool>(),
+                slack in 0_u64..3,
+                under in any::<bool>(),
+                split in prop_oneof![Just(1_usize), 2_usize..5000],
+                piece in prop_oneof![Just(1_usize), 2_usize..20_000],
+            ) {
+                let content = frozen.content.bytes();
+                let length = content.len() as u64;
+                let raw = if sized { frozen.sized() } else { frozen.raw };
+                let limit = if under { length.saturating_sub(slack + 1) } else { length + slack };
+                // The least memory it decodes in: its dictionary, cut.
+                let memory_bytes = raw.memory().expect("a dictionary every fixture states");
+                let bounds = Bounds { expanded_bytes: limit, memory_bytes };
+                let whole = decode(raw, frozen.stream, bounds);
+                let input = Split { bytes: frozen.stream, size: split };
+                let (handed, ended) = read_in_pieces(raw, input, bounds, piece);
+                if length <= limit {
+                    prop_assert_eq!(whole.ok(), Some(content.clone()));
+                    prop_assert!(ended.is_ok() && handed == content);
+                } else {
+                    let refused = matches!(whole, Err(Error::Expanded { limit: said, .. }) if said == limit);
+                    prop_assert!(refused, "the whole stream is refused at its bound");
+                    let refused = matches!(ended, Err(Error::Expanded { limit: said, .. }) if said == limit);
+                    prop_assert!(refused, "the stream in pieces is refused at its bound");
+                    prop_assert!(handed.len() as u64 <= limit && content.starts_with(&handed));
+                }
+            }
+
+            /// Verifies: REQ-SEC-12, REQ-SEC-13, REQ-SEC-14. Technique: property, differential. Oracle: reference.
+            #[test]
+            fn a_frozen_raw_chain_cut_or_changed_decodes_as_liblzma_reads_it_within_its_bounds(
+                frozen in select(frozen()),
+                damage in proptest::collection::vec((any::<Index>(), any::<u8>()), 0..4),
+                cut in any::<Index>(),
+                cutting in any::<bool>(),
+                limit in prop_oneof![0_u64..64, 64_u64..20_000, Just(u64::MAX)],
+                memory in prop_oneof![0_u64..8192, Just(PRESET_MEMORY)],
+            ) {
+                let mut stream = frozen.stream.to_vec();
+                for (at, byte) in damage {
+                    if !stream.is_empty() {
+                        let at = at.index(stream.len());
+                        stream[at] = byte;
+                    }
+                }
+                if cutting && !stream.is_empty() {
+                    stream.truncate(cut.index(stream.len()));
+                }
+                let needed = frozen.raw.memory().expect("a dictionary every fixture states");
+                let bounds = Bounds { expanded_bytes: limit, memory_bytes: memory };
+                let reference = referenced(&frozen, &stream);
+                match decode(frozen.raw, &stream, bounds) {
+                    // Below its dictionary, refused before liblzma is asked
+                    // for any, whatever the stream holds.
+                    Err(Error::Memory { limit: said, .. }) => {
+                        prop_assert!(said == memory && memory < needed);
+                    }
+                    answer if memory < needed => {
+                        prop_assert!(false, "{answer:?} within {memory} below {needed}");
+                    }
+                    // All of the stream, as liblzma makes it -- never a part.
+                    Ok(out) => {
+                        prop_assert!(out.len() as u64 <= limit);
+                        prop_assert_eq!(Some(out), reference);
+                    }
+                    Err(Error::Expanded { limit: said, .. }) => {
+                        prop_assert_eq!(said, limit);
+                        prop_assert!(reference.is_none_or(|out| out.len() as u64 > limit));
+                    }
+                    // A chain ends by its coder's end, and liblzma stops
+                    // before the bytes after it.
+                    Err(Error::Trailing { .. }) => prop_assert!(reference.is_some()),
+                    Err(Error::Damaged { .. }) => {
+                        prop_assert!(reference.is_none_or(|out| out.len() as u64 > limit));
+                    }
+                    Err(refused) => prop_assert!(false, "{refused:?}"),
+                }
+            }
+
+            /// Verifies: REQ-SEC-12, REQ-SEC-14. Technique: property. Oracle: relation.
+            #[test]
+            fn a_frozen_raw_chain_cut_or_changed_has_one_answer_however_it_is_split_and_read(
+                frozen in select(frozen()),
+                sized in any::<bool>(),
+                damage in proptest::collection::vec((any::<Index>(), any::<u8>()), 0..4),
+                cut in any::<Index>(),
+                limit in prop_oneof![0_u64..64, 64_u64..20_000, Just(u64::MAX)],
+                split in prop_oneof![Just(1_usize), 2_usize..5000],
+                piece in prop_oneof![Just(1_usize), 2_usize..20_000],
+            ) {
+                let mut stream = frozen.stream.to_vec();
+                for (at, byte) in damage {
+                    let at = at.index(stream.len().max(1));
+                    if let Some(changed) = stream.get_mut(at) {
+                        *changed = byte;
+                    }
+                }
+                // Any prefix of it, the whole one among them.
+                let stream = &stream[..cut.index(stream.len() + 1)];
+                let raw = if sized { frozen.sized() } else { frozen.raw };
+                let bounds = Bounds { expanded_bytes: limit, memory_bytes: PRESET_MEMORY };
+                let whole = decode(raw, stream, bounds);
+                let input = Split { bytes: stream, size: split };
+                let (handed, ended) = read_in_pieces(raw, input, bounds, piece);
+                prop_assert!(handed.len() as u64 <= limit);
+                // One answer: the same bytes, or the same refusal.
+                match (whole, ended) {
+                    (Ok(out), Ok(())) => prop_assert_eq!(out, handed),
+                    // A chain that ends by itself before its input does is
+                    // refused read whole; in pieces, as a stream within
+                    // another, it ends where it ends.
+                    // LZMA held to its size never reads past it, nor says it.
+                    (Err(Error::Trailing { .. }), Ok(())) => {
+                        prop_assert!(!matches!((raw.coder, raw.size), (Coder::Lzma(_), Some(_))));
+                    }
+                    // The same refusal; but a branch converter reads ahead
+                    // of what it hands on, so that a chain changed past the
+                    // bound is said damaged, or past its bound, as the
+                    // reading meets either first.
+                    (Err(said), Err(refused)) => {
+                        let same = std::mem::discriminant(&said) == std::mem::discriminant(&refused);
+                        let converted = raw
+                            .filters
+                            .into_iter()
+                            .flatten()
+                            .any(|filter| matches!(filter, Filter::Branch { .. }));
+                        let either = [&said, &refused]
+                            .into_iter()
+                            .all(|error| matches!(error, Error::Damaged { .. } | Error::Expanded { .. }));
+                        prop_assert!(same || (converted && either), "{said:?} whole, {refused:?} in pieces");
+                    }
+                    (whole, ended) => prop_assert!(false, "{whole:?} whole, {ended:?} in pieces"),
+                }
+            }
         }
     }
 
@@ -1778,7 +2554,9 @@ pub(crate) mod built {
                 Encoding::Zstd => return zstandard_referenced(stream),
                 Encoding::Bzip2 => return bzip2_referenced(stream),
                 Encoding::Brotli => return brotli_referenced(stream),
-                Encoding::Lzw => return None,
+                // A raw chain's reference is its chain's own, in the raw
+                // chains' tests.
+                Encoding::Lzw | Encoding::RawLzma | Encoding::RawLzma2 => return None,
             };
             let mut out = Vec::new();
             reader.read_to_end(&mut out).ok()?;

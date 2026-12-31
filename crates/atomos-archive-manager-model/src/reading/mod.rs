@@ -135,8 +135,9 @@ pub type Data<'a> = dyn BufRead + 'a;
 /// where it is no archive of a type the reader reads, or no regular file;
 /// [`Error::Damaged`] where it cannot be read through,
 /// [`Error::TooManyEntries`] beyond the limit, [`Error::TooManyFolders`]
-/// where its names make more folders than that, [`Error::Reader`] where the
-/// reader failed, and [`Error::Cancelled`] where `control` was cancelled.
+/// where its names make more folders than that, [`Error::NamesEncrypted`]
+/// where its names are encrypted, [`Error::Reader`] where the reader
+/// failed, and [`Error::Cancelled`] where `control` was cancelled.
 pub fn open(
     reader: &Reader,
     path: &Path,
@@ -487,7 +488,7 @@ fn listed(
         match answered(session, path, control)? {
             Answer::Format(format) => break format,
             Answer::Progress { bytes } => progress.advanced(bytes, control),
-            Answer::Failed(failure) => return Err(refused(path, failure)),
+            Answer::Failed(failure) => return Err(listing_refused(path, failure)),
             _ => return Err(out_of_turn(path, "no format first")),
         }
     };
@@ -510,7 +511,7 @@ fn listed(
                 let (entries, refused) = validator.finished(modified).map_err(validated)?;
                 return Ok((format, entries, refused));
             }
-            Answer::Failed(failure) => return Err(refused(path, failure)),
+            Answer::Failed(failure) => return Err(listing_refused(path, failure)),
             _ => return Err(out_of_turn(path, "no member, progress or end of a listing")),
         }
     }
@@ -620,6 +621,18 @@ fn interruption(path: &Path, failure: Failure) -> Error {
             path: path.to_owned(),
             source: failure,
         },
+    }
+}
+
+/// What the reader refused while it listed the archive at `path`: an
+/// archive whose names are encrypted -- a 7z archive's header -- as
+/// [`Error::NamesEncrypted`], all else as [`refused`] says it.
+fn listing_refused(path: &Path, failure: protocol::Failure) -> Error {
+    match failure {
+        protocol::Failure::Encrypted => Error::NamesEncrypted {
+            path: path.to_owned(),
+        },
+        other => refused(path, other),
     }
 }
 
@@ -927,10 +940,12 @@ impl<R: Seek> Seek for Stoppable<'_, R> {
 #[cfg(test)]
 mod tests {
     use std::io::{self, Cursor, Read, Seek as _, SeekFrom};
+    use std::path::Path;
 
-    use super::{Positioned, Progress, Stoppable, settled};
+    use super::{Positioned, Progress, Stoppable, listing_refused, settled};
     use crate::control::Control;
     use crate::error::Error;
+    use crate::protocol::Failure;
 
     #[test]
     fn a_stopped_read_fails_as_no_interruption() {
@@ -1008,5 +1023,21 @@ mod tests {
                 Err(io::ErrorKind::InvalidInput)
             );
         }
+    }
+
+    #[test]
+    fn a_listing_refused_as_encrypted_names_the_archive_and_all_else_is_refused() {
+        let encrypted = listing_refused(Path::new("/home/hidden.7z"), Failure::Encrypted);
+        assert!(
+            matches!(&encrypted, Error::NamesEncrypted { path } if path == Path::new("/home/hidden.7z")),
+            "{}",
+            atomos_error::said(&encrypted)
+        );
+        let unsupported = listing_refused(Path::new("/home/odd.7z"), Failure::Unsupported);
+        assert!(
+            matches!(&unsupported, Error::Unsupported { path } if path == Path::new("/home/odd.7z")),
+            "{}",
+            atomos_error::said(&unsupported)
+        );
     }
 }

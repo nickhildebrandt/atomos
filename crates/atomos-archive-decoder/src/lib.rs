@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Each compression a stream is read in -- gzip, zlib and raw deflate, xz
-//! and lzma, Zstandard, bzip2, Brotli and LZW -- each a feature of its own,
-//! decoded within [`Bounds`]: every decoder of atomos, and nothing that
+//! and lzma, raw LZMA and LZMA2 under Delta and the eight branch converters
+//! as 7z's folders chain them, Zstandard, bzip2, Brotli and LZW -- each a
+//! feature of its own, decoded within [`Bounds`]: every decoder of atomos, and nothing that
 //! encodes. The C libraries beneath are the ones atomos links (decision
 //! 0039 as amended by decision 0300): zlib's and libbz2's C interfaces built
 //! from their Rust ports, zlib-rs and libbz2-rs, each through atomos's own
@@ -39,9 +40,12 @@
 //! how a stream is written; a decoder reads every stream of its method,
 //! whatever it was written with, so that a reader names `Gzip::default()`.
 //! The decoder's own types are the readings no encoder writes:
-//! `DeflateZeroDictionary` and `Lzw`. Each format family is a cargo feature
-//! of the crate, none on by default: `deflate` (gzip, zlib, raw deflate),
-//! `xz` (xz, lzma), `zstd`, `bzip2`, `brotli` and `lzw`. A program names
+//! `DeflateZeroDictionary`, `Lzw`, and `Raw`, a raw chain of liblzma's
+//! filters whose properties its container states -- its `Coder`, its
+//! `Filter`s and their `Architecture`s. Each format family is a cargo
+//! feature of the crate, none on by default: `deflate` (gzip, zlib, raw
+//! deflate), `xz` (xz, lzma, the raw chains), `zstd`, `bzip2`, `brotli` and
+//! `lzw`. A program names
 //! the families it reads and links their libraries alone; the types of a
 //! family left off do not exist, and an [`Encoding`] of one is refused at
 //! the first read with [`Error::Unbuilt`], which names the feature.
@@ -151,6 +155,12 @@ pub enum Encoding {
     /// LZW (`Lzw`, with the feature `lzw`); as an encoding alone, PDF's
     /// `LZWDecode` with its default parameters.
     Lzw,
+    /// A raw LZMA stream under its filters (`Raw` of `Coder::Lzma`, with
+    /// the feature `xz`); as an encoding alone, `Raw::LZMA`.
+    RawLzma,
+    /// A raw LZMA2 stream under its filters (`Raw` of `Coder::Lzma2`, with
+    /// the feature `xz`); as an encoding alone, `Raw::LZMA2`.
+    RawLzma2,
 }
 
 impl Encoding {
@@ -179,7 +189,7 @@ impl Encoding {
         match self {
             Self::Plain => None,
             Self::Gzip | Self::Zlib | Self::Deflate => Some("deflate"),
-            Self::Xz | Self::Lzma => Some("xz"),
+            Self::Xz | Self::Lzma | Self::RawLzma | Self::RawLzma2 => Some("xz"),
             Self::Zstd => Some("zstd"),
             Self::Bzip2 => Some("bzip2"),
             Self::Brotli => Some("brotli"),
@@ -188,11 +198,21 @@ impl Encoding {
     }
 
     /// The memory the format takes whatever the stream says: below it, no
-    /// stream of the format decodes. LZW's depends on its parameters, and
-    /// is held where it begins.
-    fn least_memory(self) -> u64 {
+    /// stream of the format decodes. For deflate's framings and bzip2 it is
+    /// the most too, which no stream raises, so that a container that
+    /// shares memory among its coders -- 7z's folder -- counts theirs by
+    /// it; the others name theirs. LZW's depends on its parameters, and is
+    /// held where it begins.
+    #[must_use]
+    pub const fn least_memory(self) -> u64 {
         match self {
-            Self::Plain | Self::Xz | Self::Lzma | Self::Brotli | Self::Lzw => 0,
+            Self::Plain
+            | Self::Xz
+            | Self::Lzma
+            | Self::RawLzma
+            | Self::RawLzma2
+            | Self::Brotli
+            | Self::Lzw => 0,
             Self::Gzip | Self::Zlib | Self::Deflate => DEFLATE_MEMORY,
             Self::Zstd => ZSTD_SMALLEST_WINDOW,
             Self::Bzip2 => BZIP2_MEMORY,
@@ -214,6 +234,8 @@ impl fmt::Display for Encoding {
             Self::Bzip2 => "bzip2",
             Self::Brotli => "Brotli",
             Self::Lzw => "LZW",
+            Self::RawLzma => "raw LZMA",
+            Self::RawLzma2 => "raw LZMA2",
         })
     }
 }
@@ -346,8 +368,8 @@ impl From<Error> for io::Error {
 /// `Gzip`, `Zlib` and `Deflate` with the feature `deflate`; `Xz` and `Lzma`
 /// with `xz`; `Zstd` with `zstd`; `Bzip2` with `bzip2`; `Brotli` with
 /// `brotli` -- each read whatever level or settings it was written with;
-/// the readings no encoder writes, `DeflateZeroDictionary` with `deflate`
-/// and `Lzw` with `lzw`; and an [`Encoding`], the format of a stream known
+/// the readings no encoder writes, `DeflateZeroDictionary` with `deflate`,
+/// `Raw` with `xz` and `Lzw` with `lzw`; and an [`Encoding`], the format of a stream known
 /// only when it runs. Each type is its library's alone: a program that
 /// names one links that library, and no other.
 pub trait Format: Copy + library::Begin {}
@@ -363,6 +385,191 @@ pub trait Format: Copy + library::Begin {}
 #[cfg(feature = "deflate")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DeflateZeroDictionary;
+
+/// A raw chain of liblzma's filters, by liblzma's raw decoder: an LZMA or
+/// LZMA2 stream with no header of its own -- its properties are the
+/// container's, as a 7z folder's coders state them -- and up to
+/// [`Raw::MOST_FILTERS`] filters over what it decodes to, Delta and the
+/// branch converters of machine code, in the order of liblzma's chain:
+/// the filter whose output is the chain's first. A reading, not a method:
+/// no encoder writes it, so that it is the decoder's own type.
+///
+/// The memory the stream names is its dictionary, as LZMA's five bytes of
+/// properties or LZMA2's one byte state it; where the container says the
+/// size the coder decodes to and it is smaller, the dictionary is cut to
+/// it, at least liblzma's least of 4 KiB. That decodes alike: a match
+/// reaches back no further than the bytes decoded before it, and liblzma
+/// refuses one that does whatever the dictionary, so a small entry of an
+/// archive written with a dictionary of gibibytes decodes in the room it
+/// needs. Held to [`Bounds::memory_bytes`] as Zstandard's window is, before
+/// liblzma is asked for any: the decoder's own state comes on top.
+#[cfg(feature = "xz")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Raw {
+    /// The filters, the chain's output first; as many as the chain has.
+    filters: [Option<Filter>; FILTERS],
+    /// The coder beneath them.
+    coder: Coder,
+    /// The size the coder decodes to, where the container says it.
+    size: Option<u64>,
+}
+
+/// The most filters a [`Raw`] chain has over its coder.
+#[cfg(feature = "xz")]
+const FILTERS: usize = 3;
+
+/// The coder at the bottom of a [`Raw`] chain, with its properties as a
+/// 7z coder's properties state them.
+#[cfg(feature = "xz")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coder {
+    /// LZMA: its byte of literal context, literal position and position
+    /// bits, then its dictionary's size, four bytes little-endian. A
+    /// stream without the end marker ends at the size the chain was given,
+    /// as 7z's LZMA streams do; one given none ends at its marker.
+    Lzma([u8; 5]),
+    /// LZMA2: its byte of the dictionary's size, 0 to 40.
+    Lzma2(u8),
+}
+
+/// A filter of a [`Raw`] chain, with its properties as a 7z coder's
+/// properties state them.
+#[cfg(feature = "xz")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filter {
+    /// Delta: the byte of its distance less one.
+    Delta(u8),
+    /// A branch converter of machine code, from the offset it starts
+    /// counting at -- 0 where the coder states none.
+    Branch {
+        /// The instruction set it converts.
+        architecture: Architecture,
+        /// The offset it starts at.
+        start: u32,
+    },
+}
+
+/// The instruction sets liblzma's branch converters know.
+#[cfg(feature = "xz")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Architecture {
+    /// x86, 32 and 64 bits: BCJ.
+    X86,
+    /// PowerPC, big-endian.
+    PowerPc,
+    /// Itanium.
+    Ia64,
+    /// ARM, little-endian.
+    Arm,
+    /// ARM's Thumb, little-endian.
+    ArmThumb,
+    /// ARM64.
+    Arm64,
+    /// SPARC.
+    Sparc,
+    /// RISC-V.
+    RiscV,
+}
+
+#[cfg(feature = "xz")]
+impl Raw {
+    /// The most filters a chain has over its coder: liblzma's chain holds
+    /// four.
+    pub const MOST_FILTERS: usize = FILTERS;
+
+    /// LZMA alone, with the properties of liblzma's preset 6 -- literal
+    /// context bits 3, literal position bits 0, position bits 2, a
+    /// dictionary of 8 MiB -- ended by its marker: [`Encoding::RawLzma`]
+    /// as an encoding alone.
+    pub const LZMA: Self = Self {
+        filters: [None; FILTERS],
+        coder: Coder::Lzma([LCLPPB, 0, 0, 0x80, 0]),
+        size: None,
+    };
+
+    /// LZMA2 alone, with the dictionary of liblzma's preset 6, 8 MiB:
+    /// [`Encoding::RawLzma2`] as an encoding alone.
+    pub const LZMA2: Self = Self {
+        filters: [None; FILTERS],
+        coder: Coder::Lzma2(22),
+        size: None,
+    };
+
+    /// The chain of `filters`, the one whose output is the chain's first,
+    /// over `coder`, which decodes to `size` bytes where the container says
+    /// so; nothing for more than [`Self::MOST_FILTERS`] filters.
+    #[must_use]
+    pub fn new(filters: &[Filter], coder: Coder, size: Option<u64>) -> Option<Self> {
+        if filters.len() > FILTERS {
+            return None;
+        }
+        let mut held = [None; FILTERS];
+        for (slot, filter) in held.iter_mut().zip(filters) {
+            *slot = Some(*filter);
+        }
+        Some(Self {
+            filters: held,
+            coder,
+            size,
+        })
+    }
+
+    /// The memory the chain is held to: its dictionary, cut to the size it
+    /// decodes to; nothing for an LZMA2 dictionary byte past 40, which no
+    /// stream states and the decoder refuses.
+    #[must_use]
+    pub fn memory(&self) -> Option<u64> {
+        self.cut().map(|(_, dictionary)| dictionary)
+    }
+
+    /// The coder's properties with its dictionary cut to the size it
+    /// decodes to, and the dictionary's size; nothing for an LZMA2
+    /// dictionary byte past 40, which no stream states.
+    fn cut(&self) -> Option<(Coder, u64)> {
+        let size = self.size.unwrap_or(u64::MAX).max(LEAST_DICTIONARY);
+        match self.coder {
+            Coder::Lzma(properties) => {
+                let [_, a, b, c, d] = properties;
+                let stated = u64::from(u32::from_le_bytes([a, b, c, d]));
+                let cut = stated.min(size);
+                let mut kept = properties;
+                // At most the stated u32.
+                kept[1..].copy_from_slice(&u32::try_from(cut).unwrap_or(u32::MAX).to_le_bytes());
+                Some((Coder::Lzma(kept), cut))
+            }
+            Coder::Lzma2(stated) => {
+                let whole = lzma2_dictionary(stated)?;
+                let cut = (0..=stated)
+                    .find(|byte| {
+                        lzma2_dictionary(*byte).is_some_and(|bytes| bytes >= whole.min(size))
+                    })
+                    .unwrap_or(stated);
+                Some((Coder::Lzma2(cut), lzma2_dictionary(cut).unwrap_or(whole)))
+            }
+        }
+    }
+}
+
+/// LZMA's byte of literal context bits 3, literal position bits 0 and
+/// position bits 2, liblzma's presets' own: (2 * 5 + 0) * 9 + 3.
+#[cfg(feature = "xz")]
+const LCLPPB: u8 = 93;
+
+/// liblzma's least dictionary, `LZMA_DICT_SIZE_MIN`: 4 KiB, which it takes
+/// for any smaller one.
+#[cfg(feature = "xz")]
+const LEAST_DICTIONARY: u64 = 4 << 10;
+
+/// The dictionary LZMA2's byte of properties states: 2 or 3 times a power
+/// of two from 4 KiB, and 4 GiB less a byte at 40; nothing past 40.
+#[cfg(feature = "xz")]
+fn lzma2_dictionary(byte: u8) -> Option<u64> {
+    match byte {
+        40 => Some(u64::from(u32::MAX)),
+        0..40 => Some((2 | u64::from(byte & 1)) << (byte / 2 + 11)),
+        _ => None,
+    }
+}
 
 /// Brotli's decoder's most memory for a stream that begins with `head`, in
 /// bytes: the window its first byte names (RFC 7932 section 9.1), with the
@@ -390,6 +597,8 @@ impl Format for DeflateZeroDictionary {}
 impl Format for Xz {}
 #[cfg(feature = "xz")]
 impl Format for Lzma {}
+#[cfg(feature = "xz")]
+impl Format for Raw {}
 #[cfg(feature = "zstd")]
 impl Format for Zstd {}
 #[cfg(feature = "bzip2")]

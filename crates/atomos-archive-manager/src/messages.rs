@@ -579,6 +579,14 @@ pub fn failure(error: &Error) -> String {
         // damaged, and the journal keeps how the reader failed.
         Error::Damaged { .. } | Error::Reader { .. } => translated(DAMAGED),
         Error::Encrypted { entry } => filled(ENCRYPTED, &[entry]),
+        // An archive whose names are encrypted is said as an entry is, by
+        // its file's name: what the person sees of it.
+        Error::NamesEncrypted { path: place } => filled(
+            ENCRYPTED,
+            &[&place
+                .file_name()
+                .map_or_else(|| path(place), |name| name.to_string_lossy().into_owned())],
+        ),
         // The folders an archive's names make are entries of its listing,
         // bounded by the same limit.
         Error::TooManyEntries { limit } | Error::TooManyFolders { limit } => {
@@ -772,6 +780,28 @@ mod tests {
 
     /// A reader that failed is said as the archive damaged, whichever way
     /// it failed: the person can do the same about either.
+    /// Verifies: M12.29 (an archive whose names are encrypted is said as
+    /// encrypted). Technique: partition (a file's name, a path of none).
+    /// Oracle: specification (the person sees the archive by its name).
+    #[test]
+    fn an_archive_whose_names_are_encrypted_is_said_by_its_file_s_name() {
+        for (path, said) in [
+            (
+                "/srv/hidden.7z",
+                "\u{201c}hidden.7z\u{201d} is encrypted, which is not supported.",
+            ),
+            (
+                "/",
+                "\u{201c}/\u{201d} is encrypted, which is not supported.",
+            ),
+        ] {
+            let error = Error::NamesEncrypted {
+                path: PathBuf::from(path),
+            };
+            assert_eq!(failure(&error), said);
+        }
+    }
+
     #[test]
     fn a_reader_s_failure_is_said_as_a_damaged_archive() {
         let path = PathBuf::from("/srv/project.zip");

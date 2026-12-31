@@ -71,12 +71,13 @@ pub(crate) enum Holder {
 
 impl Holder {
     /// The holder of `format`; nothing for a single compressed file, which
-    /// holds no entries but one file.
+    /// holds no entries but one file, nor for a 7z archive, which is not
+    /// yet written (roadmap M12.29's second part).
     pub(crate) fn of(format: Format) -> Option<Self> {
         match format.container {
             Container::Tar => Some(Self::Tar(format.compression)),
             Container::Zip => Some(Self::Zip),
-            Container::Single => None,
+            Container::SevenZ | Container::Single => None,
         }
     }
 }

@@ -14,13 +14,14 @@
 use std::fs::File;
 use std::io::{self, BufReader};
 
+use atomos_archive_manager_model::control::Limits;
 use atomos_archive_manager_model::format::{Container, Format};
 use atomos_archive_manager_model::protocol::{Answer, Failure, MAXIMUM_MESSAGE, Mode, Request};
 use atomos_archive_manager_model::reading::Positioned;
 use atomos_confinement::channel as framed;
 
 use crate::channel::{Channel, Counted, Decoded, Gone};
-use crate::{identify, single, tar, zip};
+use crate::{identify, sevenz, single, tar, zip};
 
 /// Why a request was not answered whole.
 #[derive(Debug)]
@@ -61,6 +62,9 @@ struct State<'a> {
     archive: Positioned<&'a File>,
     /// The places chosen for the next read, rising.
     chosen: Vec<u64>,
+    /// The most entries the engine takes, as its last listing asked: a 7z
+    /// archive's headers, read again at every read, are held to it.
+    entries: u64,
 }
 
 /// The reader's work on `archive`, `length` bytes long, and its channel
@@ -76,6 +80,7 @@ pub fn serve(archive: &File, length: u64, socket: &dyn framed::Serving) -> io::E
     let mut state = State {
         archive: Positioned::new(archive, length),
         chosen: Vec::new(),
+        entries: u64::try_from(Limits::default().entries).unwrap_or(u64::MAX),
     };
     loop {
         let request = match channel.request(&mut buffer) {
@@ -110,6 +115,7 @@ impl State<'_> {
         named: Option<Format>,
     ) -> Result<(), Step> {
         self.chosen.clear();
+        self.entries = entries;
         channel.recount();
         let mut source = Counted {
             inner: &mut self.archive,
@@ -122,6 +128,7 @@ impl State<'_> {
         let count = match format.container {
             Container::Tar => tar::list(source, format.compression, entries, channel)?,
             Container::Zip => zip::list(BufReader::new(source), entries, channel)?,
+            Container::SevenZ => sevenz::list(source, entries, channel)?,
             Container::Single => single::list(channel)?,
         };
         channel.answer(&Answer::Listed { count })?;
@@ -163,6 +170,7 @@ impl State<'_> {
         match format.container {
             Container::Tar => tar::read(source, format.compression, &mut read)?,
             Container::Zip => zip::read(source, &mut read)?,
+            Container::SevenZ => sevenz::read(source, self.entries, &mut read)?,
             Container::Single => single::read(source, format.compression, &mut read)?,
         }
         channel.answer(&Answer::Done)?;

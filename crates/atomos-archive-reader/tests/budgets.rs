@@ -58,7 +58,10 @@
 //! of 2026-12-24). A plain
 //! tar archive is the hardest case, its decoding nothing but a copy, so
 //! that the channel's share is the largest; a Zstandard one is a typical
-//! case.
+//! case. A 7z archive is measured in its hardest case alike, one solid
+//! folder whose coder copies, read in the engine's process by atomos's 7z
+//! reader (roadmap M12.29); atomos writes no 7z yet, so the test lays it
+//! out as 7-Zip's `-m0=Copy` does.
 //!
 //! Each budget has its breaker in its test (rule 45), work laid into the
 //! span counted: a reader that decodes a large file before the first entry,
@@ -94,6 +97,7 @@ use atomos_archive_manager_model::format::{Compression, Container, Format};
 use atomos_archive_manager_model::listing::Listing;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::{Modified, Utc};
+use atomos_archive_read::sevenz;
 use atomos_archive_read::tar::Reader;
 use atomos_archive_reader::decoding;
 use atomos_statistics::{BudgetSequence, Level, MOST_RUNS, Sample, Standing};
@@ -221,7 +225,7 @@ fn listing_kept(processor: usize) {
             compared(
                 processor,
                 || {},
-                || listed_in_process(&measured.path, measured.compression, measured.files),
+                || listed_in_process(&measured.path, measured.kind, measured.files),
                 || {
                     (0..times)
                         .map(|_| {
@@ -236,12 +240,16 @@ fn listing_kept(processor: usize) {
     };
     let beyond = measuring.beyond(
         "listing",
-        &[Compression::None, Compression::Zstd],
+        &[
+            Kind::Tar(Compression::None),
+            Kind::Tar(Compression::Zstd),
+            Kind::SevenZ,
+        ],
         listed(1),
     );
     assert!(beyond.is_empty(), "beyond the budget: {beyond:?}");
     // The breaker: the reader's listing done twice is counted beyond it.
-    let twice = measuring.beyond("listing twice", &[Compression::None], listed(2));
+    let twice = measuring.beyond("listing twice", &[Kind::Tar(Compression::None)], listed(2));
     assert!(
         !twice.is_empty(),
         "a listing done twice through the reader was counted within the budget"
@@ -277,7 +285,7 @@ fn extraction_kept(processor: usize) {
             compared(
                 processor,
                 || fresh(out),
-                || extracted_in_process(&measured.path, measured.compression, out),
+                || extracted_in_process(&measured.path, measured.kind, out),
                 || {
                     for time in 0..times {
                         if time > 0 {
@@ -292,12 +300,20 @@ fn extraction_kept(processor: usize) {
     };
     let beyond = measuring.beyond(
         "extraction",
-        &[Compression::None, Compression::Zstd],
+        &[
+            Kind::Tar(Compression::None),
+            Kind::Tar(Compression::Zstd),
+            Kind::SevenZ,
+        ],
         extracted(1),
     );
     assert!(beyond.is_empty(), "beyond the budget: {beyond:?}");
     // The breaker: the reader's extraction done twice is counted beyond it.
-    let twice = measuring.beyond("extraction twice", &[Compression::None], extracted(2));
+    let twice = measuring.beyond(
+        "extraction twice",
+        &[Kind::Tar(Compression::None)],
+        extracted(2),
+    );
     assert!(
         !twice.is_empty(),
         "an extraction done twice through the reader was counted within the budget"
@@ -347,16 +363,16 @@ fn extraction_share_measured(processor: usize) {
         compared(
             processor,
             || fresh(&out),
-            || extracted_in_process(&measured.path, measured.compression, &out),
+            || extracted_in_process(&measured.path, measured.kind, &out),
             || {
                 extracted_by_reader(&measured.archive, &out);
                 Vec::new()
             },
         )
     };
-    for compression in [Compression::None, Compression::Zstd] {
-        let shares = measuring.paired(compression, PAIRED_RUNS, &mut extracted);
-        let name = extension(compression).trim_start_matches('.');
+    for kind in [Kind::Tar(Compression::None), Kind::Tar(Compression::Zstd)] {
+        let shares = measuring.paired(kind, PAIRED_RUNS, &mut extracted);
+        let name = extension(kind).trim_start_matches('.');
         eprintln!(
             "{name}: extraction into {}, measured for coverage: {}, on processor {processor}; \
              {PAIRED_RUNS} paired runs: speed {}; cost {}",
@@ -495,9 +511,9 @@ impl Measuring {
         Self { directory, tree }
     }
 
-    /// The archives of the files, and of half of them, of `compression`,
-    /// opened through their readers.
-    fn archives(&self, compression: Compression) -> [Measured; 2] {
+    /// The archives of the files, and of half of them, of `kind`, opened
+    /// through their readers.
+    fn archives(&self, kind: Kind) -> [Measured; 2] {
         let half: Vec<PathBuf> = (0..FILES / 512)
             .map(|folder| self.tree.join(format!("folder-{folder}")))
             .collect();
@@ -509,33 +525,36 @@ impl Measuring {
             let path = self
                 .directory
                 .path()
-                .join(format!("{files}{}", extension(compression)));
+                .join(format!("{files}{}", extension(kind)));
             if !path.exists() {
-                created(&path, tar(compression), paths);
+                match kind {
+                    Kind::Tar(compression) => created(&path, tar(compression), paths),
+                    Kind::SevenZ => stored_7z(&path, paths),
+                }
             }
             Measured {
                 archive: common::opened(&path),
                 path,
-                compression,
+                kind,
                 files,
             }
         })
     }
 
     /// The shares of `runs` paired runs of `counted` -- [`compared`]'s
-    /// counts on one measured archive -- on the archives of `compression`
+    /// counts on one measured archive -- on the archives of `kind`
     /// ([`pair`]).
     fn paired(
         &self,
-        compression: Compression,
+        kind: Kind,
         runs: usize,
         counted: &mut impl FnMut(&Measured) -> [Duration; 3],
     ) -> Vec<Share> {
-        let archives = self.archives(compression);
+        let archives = self.archives(kind);
         (0..runs).map(|_| pair(&archives, counted)).collect()
     }
 
-    /// What of `work` went beyond the share, on each of `compressions`:
+    /// What of `work` went beyond the share, on each of `kinds`:
     /// paired runs of `counted` ([`pair`]), as many as their [`verdict`]
     /// takes.
     #[expect(
@@ -546,12 +565,12 @@ impl Measuring {
     fn beyond(
         &self,
         work: &str,
-        compressions: &[Compression],
+        kinds: &[Kind],
         mut counted: impl FnMut(&Measured) -> [Duration; 3],
     ) -> Vec<String> {
         let mut beyond = Vec::new();
-        for &compression in compressions {
-            let archives = self.archives(compression);
+        for &kind in kinds {
+            let archives = self.archives(kind);
             let mut shares: Vec<Share> = Vec::new();
             let standing = loop {
                 let speeds: Vec<f64> = shares.iter().map(|share| share.speed()).collect();
@@ -568,7 +587,7 @@ impl Measuring {
                 "{work}: no processor time of a reader was counted: {shares:?}"
             );
             let speed = median(shares.iter().map(|share| share.speed()));
-            let name = extension(compression).trim_start_matches('.');
+            let name = extension(kind).trim_start_matches('.');
             let runs = shares.len();
             let decided = if standing.decided() {
                 "decided by the 99 % confidence sequence of their median"
@@ -685,8 +704,8 @@ struct Measured {
     path: PathBuf,
     /// It opened through its reader.
     archive: reading::Archive,
-    /// Its compression.
-    compression: Compression,
+    /// What it is.
+    kind: Kind,
     /// The files it holds.
     files: usize,
 }
@@ -699,12 +718,27 @@ fn tar(compression: Compression) -> Format {
     }
 }
 
-/// The extension a tar archive compressed as said is given, its dot first.
-fn extension(compression: Compression) -> &'static str {
-    tar(compression)
-        .default_type()
-        .and_then(|kind| kind.extensions.first().copied())
-        .unwrap_or(".tar")
+/// What an archive measured is: a tar archive compressed as said, or a 7z
+/// archive of one solid folder whose coder copies -- 7z's hardest case, as
+/// a plain tar archive is tar's: a coder decodes as fast in either process,
+/// and the channel's share is the largest where it decodes nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    /// A tar archive, compressed as said.
+    Tar(Compression),
+    /// A 7z archive, stored.
+    SevenZ,
+}
+
+/// The extension an archive of `kind` is given, its dot first.
+fn extension(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Tar(compression) => tar(compression)
+            .default_type()
+            .and_then(|kind| kind.extensions.first().copied())
+            .unwrap_or(".tar"),
+        Kind::SevenZ => ".7z",
+    }
 }
 
 /// The processor time of the engine's `own` work, and of the same work
@@ -922,10 +956,69 @@ fn fresh(folder: &Path) {
     fs::create_dir(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// The archive at `path` listed in this process, as the engine listed it
-/// before the reader: an entry of each member, its name checked as a
-/// member's name, and their listing, of `files` files.
-fn listed_in_process(path: &Path, compression: Compression, files: usize) {
+/// The archive of `kind` at `path` listed in this process, as the engine
+/// would list it without the reader: an entry of each member, its name
+/// checked as a member's name, and their listing, of `files` files.
+fn listed_in_process(path: &Path, kind: Kind, files: usize) {
+    match kind {
+        Kind::Tar(compression) => tar_listed_in_process(path, compression, files),
+        Kind::SevenZ => seven_zip_listed_in_process(path, files),
+    }
+}
+
+/// The 7z archive at `path` listed in this process: its headers read by
+/// atomos's 7z reader, held to the bounds the reader program is.
+fn seven_zip_listed_in_process(path: &Path, files: usize) {
+    let mut file =
+        BufReader::new(fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error))));
+    let archive = sevenz::read(&mut file, &seven_zip_bounds())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let limits = Limits::default();
+    let entries = archive
+        .entries()
+        .iter()
+        .enumerate()
+        .map(|(position, member)| {
+            let folder = member.kind == sevenz::Kind::Directory;
+            Entry {
+                path: Name::read(member.name.as_bytes(), Form::Normalised, limits.names)
+                    .expect("a name the engine takes"),
+                kind: if folder {
+                    EntryKind::Folder
+                } else {
+                    EntryKind::File
+                },
+                size: (!folder).then_some(member.size),
+                packed: member.packed,
+                modified: member.modified_unix().map(Modified::Unix),
+                mode: member.unix_mode(),
+                encrypted: member.encrypted,
+                position,
+            }
+        })
+        .collect();
+    let listing = Listing::new(entries, Vec::new(), &limits, &Control::new())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(listing.files().len(), files);
+}
+
+/// The bounds the reader program holds a 7z archive to: no bound on the
+/// sizes, the engine's, and the decoders' memory.
+fn seven_zip_bounds() -> atomos_archive_read::limits::Limits {
+    atomos_archive_read::limits::Limits {
+        entries: Limits::default().entries,
+        name_bytes: usize::MAX,
+        entry_bytes: u64::MAX,
+        expanded_bytes: u64::MAX,
+        ratio: u64::MAX,
+        memory: decoding::DECODER_MEMORY,
+        ..atomos_archive_read::limits::Limits::default()
+    }
+}
+
+/// The tar archive at `path` listed in this process, as the engine listed
+/// it before the reader.
+fn tar_listed_in_process(path: &Path, compression: Compression, files: usize) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut archive = Reader::new(decoding::decoder(
         compression,
@@ -960,10 +1053,204 @@ fn listed_in_process(path: &Path, compression: Compression, files: usize) {
     assert_eq!(listing.files().len(), files);
 }
 
-/// The archive at `path` extracted in this process into `out`, as the
-/// engine extracted it before the reader: its folders made, its files
-/// staged, dated and published in one batch, and its folders dated last.
-fn extracted_in_process(path: &Path, compression: Compression, out: &Path) {
+/// The archive of `kind` at `path` extracted in this process into `out`,
+/// as the engine would extract it without the reader: its folders made,
+/// its files staged, dated and published in one batch, and its folders
+/// dated last.
+fn extracted_in_process(path: &Path, kind: Kind, out: &Path) {
+    match kind {
+        Kind::Tar(compression) => tar_extracted_in_process(path, compression, out),
+        Kind::SevenZ => seven_zip_extracted_in_process(path, out),
+    }
+}
+
+/// The 7z archive at `path` extracted in this process into `out`: its
+/// folder decoded once by atomos's 7z reader, each entry's data held to its
+/// size and CRC-32.
+fn seven_zip_extracted_in_process(path: &Path, out: &Path) {
+    let mut file =
+        BufReader::new(fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error))));
+    let archive = sevenz::read(&mut file, &seven_zip_bounds())
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let destination = Destination::open(out).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let limits = Limits::default();
+    let mut batch = destination.batch(None);
+    let mut folders = Vec::new();
+    let all: Vec<usize> = (0..archive.entries().len()).collect();
+    archive
+        .extract(&mut file, &all, |number, data| {
+            let member = &archive.entries()[number];
+            let target = Name::read(member.name.as_bytes(), Form::Normalised, limits.names)
+                .expect("a name the engine takes");
+            let modified = member.modified_unix().unwrap_or(0);
+            if member.kind == sevenz::Kind::Directory {
+                destination
+                    .folder(&target)
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                folders.push((target, modified));
+                return Ok(());
+            }
+            let there = destination
+                .existing(&target)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            assert!(there.is_none(), "an empty destination");
+            let mut staged = destination
+                .file(&target, member.unix_mode().unwrap_or(0o644), false, None)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            io::copy(data, staged.file())?;
+            let seconds = u64::try_from(modified).unwrap_or(0);
+            let _ = staged
+                .file()
+                .set_modified(UNIX_EPOCH + Duration::from_secs(seconds));
+            batch
+                .add(staged)
+                .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+            Ok::<(), sevenz::Error>(())
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    batch
+        .publish()
+        .unwrap_or_else(|unpublished| panic!("{}", said(&unpublished.source)));
+    drop(batch);
+    for (folder, modified) in folders.iter().rev() {
+        let _ = destination.touch(folder, *modified);
+    }
+}
+
+/// A 7z archive at `path` of the trees at `paths`, each named by its last
+/// component as `created` names a tar archive's, as 7-Zip lays one out
+/// with `-m0=Copy` (its 7zFormat.txt): one solid folder whose one coder
+/// copies, each file a substream with its CRC-32, each folder an empty
+/// stream, names, times and attributes -- the Unix mode in their high
+/// half -- for every entry.
+fn stored_7z(path: &Path, paths: &[PathBuf]) {
+    let mut members = Vec::new();
+    for root in paths {
+        let parent = root.parent().unwrap_or(Path::new(""));
+        walked(root, parent, &mut members);
+    }
+    let mut data = Vec::new();
+    let mut sizes = Vec::new();
+    let mut digests = Vec::new();
+    for (_, contents) in &members {
+        if let Some(contents) = contents {
+            data.extend_from_slice(contents);
+            sizes.push(contents.len() as u64);
+            digests.extend(atomos_checksum::IEEE.checksum(contents).to_le_bytes());
+        }
+    }
+    let mut header = vec![0x01, 0x04, 0x06];
+    header.extend(number(0));
+    header.extend(number(1));
+    header.push(0x09);
+    header.extend(number(data.len() as u64));
+    header.push(0x00);
+    // The folder: one coder, Copy, whose identifier is one byte of 0.
+    header.extend([0x07, 0x0b, 0x01, 0x00, 0x01, 0x01, 0x00, 0x0c]);
+    header.extend(number(data.len() as u64));
+    header.push(0x00);
+    header.extend([0x08, 0x0d]);
+    header.extend(number(sizes.len() as u64));
+    header.push(0x09);
+    for size in &sizes[..sizes.len().saturating_sub(1)] {
+        header.extend(number(*size));
+    }
+    header.extend([0x0a, 0x01]);
+    header.extend(digests);
+    header.extend([0x00, 0x00]);
+    header.push(0x05);
+    header.extend(number(members.len() as u64));
+    let mut empty = vec![0_u8; members.len().div_ceil(8)];
+    let mut names = vec![0x00];
+    let mut times = vec![0x01, 0x00];
+    let mut attributes = vec![0x01, 0x00];
+    for (at, (name, contents)) in members.iter().enumerate() {
+        if contents.is_none() {
+            empty[at / 8] |= 0x80 >> (at % 8);
+        }
+        for unit in name.encode_utf16().chain([0]) {
+            names.extend(unit.to_le_bytes());
+        }
+        // 2027-01-01 as a FILETIME: 100 ns since 1601.
+        times.extend(((1_798_761_600 + 11_644_473_600) * 10_000_000_u64).to_le_bytes());
+        let (windows, mode): (u32, u32) = if contents.is_none() {
+            (0x10, 0o40_755)
+        } else {
+            (0x20, 0o100_644)
+        };
+        attributes.extend((windows | 0x8000 | (mode << 16)).to_le_bytes());
+    }
+    for (property, value) in [
+        (0x0e, empty),
+        (0x11, names),
+        (0x14, times),
+        (0x15, attributes),
+    ] {
+        header.push(property);
+        header.extend(number(value.len() as u64));
+        header.extend(value);
+    }
+    header.extend([0x00, 0x00]);
+    let mut start = Vec::new();
+    start.extend((data.len() as u64).to_le_bytes());
+    start.extend((header.len() as u64).to_le_bytes());
+    start.extend(atomos_checksum::IEEE.checksum(&header).to_le_bytes());
+    let mut archive = sevenz::SIGNATURE.to_vec();
+    archive.extend([0, 4]);
+    archive.extend(atomos_checksum::IEEE.checksum(&start).to_le_bytes());
+    archive.extend(start);
+    archive.extend(data);
+    archive.extend(header);
+    fs::write(path, archive).unwrap_or_else(|error| panic!("{}", said(&error)));
+}
+
+/// What is beneath `path`, `path` first, added to `members` in a sorted
+/// walk -- each name its path beneath `parent`, each file with its
+/// contents, a folder with none.
+fn walked(path: &Path, parent: &Path, members: &mut Vec<(String, Option<Vec<u8>>)>) {
+    let name = path
+        .strip_prefix(parent)
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
+        .to_str()
+        .expect("a measured file's name is UTF-8")
+        .to_owned();
+    if path.is_dir() {
+        members.push((name, None));
+        let mut children: Vec<PathBuf> = fs::read_dir(path)
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .map(|child| child.map(|child| child.path()))
+            .collect::<Result<_, _>>()
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        children.sort();
+        for child in children {
+            walked(&child, parent, members);
+        }
+    } else {
+        let contents = fs::read(path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        members.push((name, Some(contents)));
+    }
+}
+
+/// `value` as a 7z number: the first byte's leading ones count the bytes
+/// that follow it, little-endian, its other bits the highest.
+fn number(value: u64) -> Vec<u8> {
+    for extra in 0..8_usize {
+        if value < 1 << (7 * extra + 7) {
+            let mask = !(0xff_u8 >> extra);
+            let high = u8::try_from(value >> (8 * extra)).expect("below the mask");
+            let mut out = vec![mask | high];
+            out.extend_from_slice(&value.to_le_bytes()[..extra]);
+            return out;
+        }
+    }
+    let mut out = vec![0xff];
+    out.extend(value.to_le_bytes());
+    out
+}
+
+/// The tar archive at `path` extracted in this process into `out`, as the
+/// engine extracted it before the reader.
+fn tar_extracted_in_process(path: &Path, compression: Compression, out: &Path) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
     let mut archive = Reader::new(decoding::decoder(
         compression,

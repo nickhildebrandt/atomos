@@ -803,6 +803,119 @@ fn a_link_and_a_hard_link_are_extracted_as_links() {
     );
 }
 
+/// A 7z archive as 7-Zip writes it, one of the read crate's fixtures,
+/// copied under `root` as `name`.
+fn seven_zip(root: &Path, name: &str) -> PathBuf {
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../atomos-archive-read/data/7z")
+        .join(name);
+    let path = root.join(name);
+    fs::copy(&fixture, &path).unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
+    path
+}
+
+/// Verifies: M12.29 (7z read in the confined reader, a folder decoded
+/// once). Technique: partition (LZMA2 solid, BCJ2 over three LZMA coders,
+/// PPMd). Oracle: reference -- atomos's 7z reader in the test's own
+/// process, which `atomos-archive-read`'s tests hold to 7-Zip's sources.
+#[test]
+fn a_7z_archive_is_told_by_its_content_listed_and_extracted_through_the_reader() {
+    let root = scratch();
+    for name in ["lzma2.7z", "bcj2.7z", "ppmd.7z"] {
+        let path = seven_zip(root.path(), name);
+        let misnamed = root.path().join(format!("{name}.zip"));
+        fs::copy(&path, &misnamed).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let archive = opened(&misnamed);
+        assert_eq!(
+            archive.format,
+            Format {
+                container: Container::SevenZ,
+                compression: Compression::None,
+            }
+        );
+        assert!(!archive.modifiable, "7z is read, not yet written");
+        let bytes = fs::read(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+        let read = atomos_archive_read::sevenz::read(
+            &mut std::io::Cursor::new(&bytes),
+            &atomos_archive_read::limits::Limits {
+                ratio: u64::MAX,
+                ..atomos_archive_read::limits::Limits::default()
+            },
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let mut wanted = BTreeMap::new();
+        let all: Vec<usize> = (0..read.entries().len()).collect();
+        read.extract(&mut std::io::Cursor::new(&bytes), &all, |number, data| {
+            let entry = &read.entries()[number];
+            let mut out = Vec::new();
+            data.read_to_end(&mut out)?;
+            let node = match entry.kind {
+                atomos_archive_read::sevenz::Kind::Directory => Node::Folder,
+                atomos_archive_read::sevenz::Kind::SymbolicLink => Node::Link(out),
+                _ => Node::File(out),
+            };
+            wanted.insert(entry.name.clone(), node);
+            Ok::<(), atomos_archive_read::sevenz::Error>(())
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+        let named: Vec<String> = wanted.keys().cloned().collect();
+        for entry in named {
+            for (end, _) in entry.match_indices('/') {
+                wanted
+                    .entry(entry[..end].to_owned())
+                    .or_insert(Node::Folder);
+            }
+        }
+        let out = extracted_all(&path, &root.path().join(format!("{name}-out")));
+        assert_eq!(tree(&out), wanted, "{name}");
+    }
+}
+
+/// Verifies: M12.29 (encrypted 7z said as encrypted). Technique:
+/// partition. Oracle: specification.
+#[test]
+fn an_encrypted_7z_archive_is_listed_as_encrypted_or_refused_where_its_names_are_hidden() {
+    let root = scratch();
+    let archive = opened(&seven_zip(root.path(), "encrypted.7z"));
+    assert!(
+        archive
+            .listing
+            .entries()
+            .iter()
+            .any(|entry| entry.encrypted),
+        "its files said encrypted"
+    );
+    let into = root.path().join("out");
+    fs::create_dir_all(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let destination = Destination::open(&into).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let report = extraction::extract(
+        &archive,
+        &Request::default(),
+        &destination,
+        &Utc,
+        &Control::new(),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(
+        report
+            .skipped
+            .iter()
+            .any(|(_, skip)| *skip == Skip::Encrypted),
+        "{:?}",
+        report.skipped
+    );
+    let hidden = reading::open(
+        &common::reader(),
+        &seven_zip(root.path(), "hidden.7z"),
+        &Limits::default(),
+        &Control::new(),
+    );
+    assert!(
+        matches!(&hidden, Err(Error::NamesEncrypted { path: said }) if said.ends_with("hidden.7z")),
+        "{hidden:?}"
+    );
+}
+
 /// Whether an archive may be changed goes by the type its name says, and
 /// by the person's right to write it and its folder (D1, F18).
 #[test]

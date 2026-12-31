@@ -152,3 +152,22 @@ fn ran(program: &Program, arguments: &[&str], folder: &Path) -> (std::process::O
         });
     (output, bound)
 }
+
+/// The items of 7-Zip's technical listing (`7z l -slt`), each its fields
+/// by name: the blocks after the line of dashes that name a path.
+pub(crate) fn seven_zip_items(listing: &str) -> Vec<std::collections::BTreeMap<String, String>> {
+    let Some((_, items)) = listing.split_once("\n----------\n") else {
+        panic!("7-Zip listed no item: {listing}");
+    };
+    items
+        .split("\n\n")
+        .filter(|block| block.lines().any(|line| line.starts_with("Path = ")))
+        .map(|block| {
+            block
+                .lines()
+                .filter_map(|line| line.split_once(" = "))
+                .map(|(key, value)| (key.to_owned(), value.trim().to_owned()))
+                .collect()
+        })
+        .collect()
+}

@@ -275,7 +275,8 @@ pub enum Failure {
     },
     /// It ends before an entry chosen: it changed since it was listed.
     Changed,
-    /// A chosen entry is encrypted, which is not read.
+    /// A chosen entry is encrypted, which is not read; or, while the
+    /// archive is listed, its names are.
     Encrypted,
     /// The request was not one the reader takes then: out of turn, or a
     /// place chosen twice or falling.
@@ -695,7 +696,7 @@ impl<'a> Answer<'a> {
 const NONE: u8 = 0xff;
 
 /// The format of a container's and a compression's codes: a ZIP archive's
-/// stream is never compressed.
+/// stream and a 7z archive's are never compressed.
 fn format(container: u8, compression: u8) -> Result<Format, Malformed> {
     let container = *CONTAINERS
         .get(usize::from(container))
@@ -705,7 +706,7 @@ fn format(container: u8, compression: u8) -> Result<Format, Malformed> {
         .ok_or(Malformed::Field {
             field: "compression",
         })?;
-    if container == Container::Zip && compression != Compression::None {
+    if matches!(container, Container::Zip | Container::SevenZ) && compression != Compression::None {
         return Err(Malformed::Field {
             field: "compression",
         });
@@ -717,7 +718,12 @@ fn format(container: u8, compression: u8) -> Result<Format, Malformed> {
 }
 
 /// The containers, in the order of their codes.
-const CONTAINERS: [Container; 3] = [Container::Tar, Container::Zip, Container::Single];
+const CONTAINERS: [Container; 4] = [
+    Container::Tar,
+    Container::Zip,
+    Container::Single,
+    Container::SevenZ,
+];
 
 /// The compressions, in the order of their codes.
 const COMPRESSIONS: [Compression; 6] = [
@@ -735,6 +741,7 @@ fn container_code(container: Container) -> u8 {
         Container::Tar => 0,
         Container::Zip => 1,
         Container::Single => 2,
+        Container::SevenZ => 3,
     }
 }
 
@@ -1322,6 +1329,13 @@ mod tests {
                 },
             });
         }
+        requests.push(Request::Read {
+            mode: Mode::Decoded,
+            format: Format {
+                container: Container::SevenZ,
+                compression: Compression::None,
+            },
+        });
         for request in requests {
             assert_eq!(Request::read(&request.bytes()), Ok(request.clone()));
         }
@@ -1461,7 +1475,7 @@ mod tests {
             ("a cut answer", vec![tag::BEGIN, 1, 2], Malformed::Size),
             (
                 "an unknown container",
-                vec![tag::FORMAT, 3, 0],
+                vec![tag::FORMAT, 4, 0],
                 field("container"),
             ),
             (
@@ -1472,6 +1486,11 @@ mod tests {
             (
                 "a compressed ZIP stream",
                 vec![tag::FORMAT, 1, 1],
+                field("compression"),
+            ),
+            (
+                "a compressed 7z stream",
+                vec![tag::FORMAT, 3, 5],
                 field("compression"),
             ),
             ("no data", vec![tag::DATA, 0, 0], field("data")),

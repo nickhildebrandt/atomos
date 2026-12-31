@@ -59,6 +59,13 @@ pub enum Error {
         /// The entry's name.
         entry: String,
     },
+    /// The archive's names are encrypted -- a 7z archive's header --, so
+    /// it cannot be listed.
+    #[error("the names of {} are encrypted", path.display())]
+    NamesEncrypted {
+        /// The archive.
+        path: PathBuf,
+    },
     /// The archive has more entries than the limit.
     #[error("the archive has more than {limit} entries")]
     TooManyEntries {

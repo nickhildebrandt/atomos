@@ -18,7 +18,7 @@ pub const ARCHIVE_MANAGER: Program = Program {
     set: Some(Set::Utilities),
     needs: &[&ARCHIVE_READER],
     packages: &["libbz2-1.0", "liblzma5", "libzstd1", "zlib1g"],
-    opens: &["application/epub+zip", "application/vnd.android.package-archive", "application/x-bzip", "application/x-bzip-compressed-tar", "application/x-cbz", "application/x-compressed-tar", "application/x-ear", "application/x-gzip", "application/x-java-archive", "application/x-lzma", "application/x-lzma-compressed-tar", "application/x-tar", "application/x-war", "application/x-xz", "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/zip", "application/zstd"],
+    opens: &["application/epub+zip", "application/vnd.android.package-archive", "application/x-7z-compressed", "application/x-bzip", "application/x-bzip-compressed-tar", "application/x-cbz", "application/x-compressed-tar", "application/x-ear", "application/x-gzip", "application/x-java-archive", "application/x-lzma", "application/x-lzma-compressed-tar", "application/x-tar", "application/x-war", "application/x-xz", "application/x-xz-compressed-tar", "application/x-zstd-compressed-tar", "application/zip", "application/zstd"],
     reach: Reach::Carried,
     preview: None,
     plane: false,

@@ -50,7 +50,7 @@ pub(crate) mod huffman;
 use std::io::Read;
 
 use crate::limits::Limits;
-use crate::ppmd::{ByteIn, Ppmd7, RangeDecoder};
+use crate::ppmd::{ByteIn, Ppmd7, RarRangeDecoder};
 use crate::rar::archive::Sink;
 use crate::rar::bits::BitReader;
 use crate::rar::{Error, Unsupported};
@@ -320,7 +320,7 @@ struct Decoder<'a> {
     /// How many PPMd models were allocated.
     models: u64,
     /// The PPMd range decoder.
-    range: RangeDecoder,
+    range: RarRangeDecoder,
     /// The filters.
     filters: Filters,
 }
@@ -353,7 +353,7 @@ impl<'a> Decoder<'a> {
             escape: 2,
             ppmd: None,
             models: 0,
-            range: RangeDecoder::new(),
+            range: RarRangeDecoder::new(),
             filters: Filters::new(),
         }
     }
