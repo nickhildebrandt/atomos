@@ -20,8 +20,7 @@ use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_ENGINE_SERVES,
 };
 use atomos_json::{Map, Value, json};
-use atomos_netlink::OperationalState;
-use atomos_netlink::route::{KernelKind, KernelLink, Observed};
+use atomos_netlink::route::{KernelKind, KernelLink, Observed, OperationalState};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::engine::interface::REFUSED;
 use atomos_network_manager::engine::interface::SERVE;
@@ -65,7 +64,9 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
                 medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
+                address: None,
                 permanent_address: None,
+                bond_address: None,
             })
             .collect(),
         ..Observed::default()
