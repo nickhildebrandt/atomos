@@ -1750,7 +1750,12 @@ pub(crate) mod tests {
                 sectors: u32::try_from(LAPTOP_ESP.1).expect("small"),
                 sector: atomos_fat::boot::Sector::Bytes512,
             },
-            &atomos_fat::write::Format::ESP,
+            // Unlabelled, as mkfs.fat leaves a volume it names nothing: the
+            // laptop's ESP, whose label the installation leaves alone.
+            &atomos_fat::write::Format {
+                label: *b"NO NAME    ",
+                ..atomos_fat::write::Format::ESP
+            },
         )
         .expect("a volume");
         for piece in &volume.pieces {
@@ -1971,14 +1976,6 @@ pub(crate) mod tests {
         );
         let disk = directory.path().join("disk.raw");
         let earlier = a_laptop_s_disk(&disk, 1143);
-        // Labelled as mkfs.fat labels a volume it names nothing: atomos's
-        // FAT writer names one in its boot sector alone, which fsck.fat
-        // takes for a fault that is not the installation's.
-        std::fs::OpenOptions::new()
-            .write(true)
-            .open(&disk)
-            .and_then(|file| file.write_all_at(b"NO NAME    ", LAPTOP_ESP.0 * 512 + 71))
-            .expect("labelled");
         let (uki_at, uki, _, _) = built(directory.path());
         let ready = prepared_here(&place, &settings, &disk);
         let spools = directory.path().join("spools");
