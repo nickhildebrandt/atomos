@@ -786,6 +786,7 @@ follows, a unit each of `ci/adopted/rustix.units`, and why.
 - own -> `src/drm/tests.rs` -- the tests of `src/drm/mod.rs`, held to the same UAPI headers; nothing of rustix
 - own -> `src/evdev.rs` -- written from the kernel's UAPI header `linux/input.h`
 - own -> `src/format.rs` -- glibc's `vsnprintf` over a `VaList`, for the binding crates' log handlers (decision 0422 section 5.5)
+- own -> `src/fs/alone.rs` -- a directory a user keeps to themself, made so or read and never written; rustix has no such judgement
 - own -> `src/fs/fanotify.rs` -- rustix has no fanotify(7)
 - own -> `src/fs/handed.rs` -- a place a unit was handed, judged by the object mounted there
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`

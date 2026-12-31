@@ -143,6 +143,8 @@ impl Errno {
     pub const PROTOTYPE: Self = Self(libc::EPROTOTYPE);
     /// `ERANGE`: a buffer too small for the answer.
     pub const RANGE: Self = Self(libc::ERANGE);
+    /// `EROFS`: a write to a file system mounted read-only.
+    pub const ROFS: Self = Self(libc::EROFS);
     /// `ESHUTDOWN`: the endpoint is shut down -- a USB host controller
     /// that died under a transfer.
     pub const SHUTDOWN: Self = Self(libc::ESHUTDOWN);
