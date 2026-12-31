@@ -15,6 +15,7 @@ fn papers() -> systemd::Dataset {
         options: vec!["noexec".to_owned()],
         needs: vec!["atomos-pool-import-data.service".to_owned()],
         keyed: false,
+        started: None,
         held: "/run/atomos-pools/held/data+papers".to_owned(),
         because: "The dataset papers of the pool data".to_owned(),
     }
@@ -50,6 +51,8 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
     }
     assert!(!unit.contains("JobTimeoutSec"), "{unit}");
     assert!(!unit.contains("DefaultDependencies"), "{unit}");
+    // A dataset of a plain pool: no act loads its key, nothing skips it.
+    assert!(!unit.contains("ConditionPathExists"), "{unit}");
     assert!(rootfs.exists("/etc/systemd/system/local-fs.target.wants/srv-papers.mount"));
 
     // One that waits for a key: not among the local filesystems everything
@@ -64,6 +67,7 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
                 "atomos-pool-key-data.service".to_owned(),
             ],
             keyed: true,
+            started: Some("/run/atomos-pools/started/atomos-pool-key-data".to_owned()),
             ..papers()
         },
     )
@@ -81,10 +85,35 @@ fn a_dataset_is_mounted_once_what_it_needs_has_started_and_not_waited_for_before
         "After=local-fs-pre.target atomos-pool-import-data.service atomos-pool-key-data.service\n",
         "Conflicts=umount.target\n",
         "Before=umount.target\n",
+        // Skipped -- never mounted, never failed -- where the act that
+        // loads its key was not started (Q-499, attack-r20-2).
+        "ConditionPathExists=/run/atomos-pools/started/atomos-pool-key-data\n",
         "AssertPathExists=!/run/atomos-pools/held/data+papers\n",
     ] {
         assert!(unit.contains(line), "{line:?} in:\n{unit}");
     }
+    // The same of an early key's, among the local filesystems.
+    let mut rootfs = Rootfs::new();
+    systemd::dataset(
+        &mut rootfs,
+        atomos_modules::systemd::ID,
+        &systemd::Dataset {
+            started: Some("/run/atomos-pools/started/atomos-early-key".to_owned()),
+            ..papers()
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let unit = String::from_utf8(
+        rootfs
+            .read("/etc/systemd/system/srv-papers.mount")
+            .expect("the unit")
+            .to_vec(),
+    )
+    .expect("text");
+    assert!(
+        unit.contains("ConditionPathExists=/run/atomos-pools/started/atomos-early-key\n"),
+        "{unit}"
+    );
 }
 
 #[test]
@@ -182,6 +211,35 @@ fn a_dataset_that_cannot_be_said_is_refused() {
             "cannot be one line of a unit",
         ),
     ] {
+        let mut rootfs = Rootfs::new();
+        let error = systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &dataset)
+            .expect_err("it cannot be said");
+        let said = error.to_string();
+        assert!(said.contains(named), "{named}: {said}");
+        assert!(!rootfs.exists("/etc/systemd/system/srv-papers.mount"));
+    }
+}
+
+/// Verifies: REQ-ZFS-22. Technique: syntax. Oracle: specification: the
+/// directory a mount is conditioned on is one absolute path of a unit's
+/// line, or the mount is refused and nothing written.
+#[test]
+fn a_started_directory_that_cannot_be_said_is_refused() {
+    for (started, named) in [
+        (
+            "started/atomos-early-key",
+            "\"started/atomos-early-key\" is no absolute path of the directory its key's act is \
+             started with",
+        ),
+        (
+            "/run/started/%n",
+            "is no absolute path of the directory its key's act is started with",
+        ),
+    ] {
+        let dataset = systemd::Dataset {
+            started: Some(started.to_owned()),
+            ..papers()
+        };
         let mut rootfs = Rootfs::new();
         let error = systemd::dataset(&mut rootfs, atomos_modules::systemd::ID, &dataset)
             .expect_err("it cannot be said");

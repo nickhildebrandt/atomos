@@ -136,6 +136,18 @@ Unit=atomos-time-retain-journal.service
 
 [Install]
 WantedBy=timers.target
+== /etc/systemd/system/systemd-journal-flush.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of systemd-journal-flush.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The journal is moved onto its dataset only where that dataset is mounted:
+# where its key was not loaded, it stays in memory for the start (Q-499).
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionPathExists=!/etc/initrd-release
+ConditionPathIsMountPoint=/var/log/journal
 == /etc/systemd/system/timers.target.wants/atomos-time-retain-journal.timer  link to ../atomos-time-retain-journal.timer, 0777, 0:0
 == /usr/lib/systemd/catalog/atomos.catalog  file, 0644, 0:0
 # Written by atomos: what atomos's messages mean and what to do about them, for journalctl -x.
@@ -4655,12 +4667,12 @@ A backup hub bounds what each machine it receives may fill by a quota: its even 
 What to do: Nothing.
 
 -- c8a605f16778f8c10fa9ed48d0591b5e
-Subject: A dataset of a pool is missing
+Subject: A dataset of a pool is missing, or not as the image declares it
 Defined-By: atomos
 
-The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that the dataset the entry names was made or found on its pool, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
+Either the pool's record of its datasets -- the user property atomos:made of its root dataset -- says that the dataset the entry names was made or found on its pool, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Or the pool is encrypted and the dataset the entry names is not as the image declares it -- plain, opened by another dataset's key, or encrypted otherwise: somebody with the disk put it there or changed it, which needs no key. Then no dataset of the pool is mounted, and nothing on the pool is set back or made. Everything else on the machine starts.
 
-What to do: Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name.
+What to do: Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name. Where it is not as the image declares it, treat the disk as tampered with: find who had it, and restore the pool from its backups.
 
 -- 543dae4d2b0945198b16a1bbbf965e5d
 Subject: A dataset of a pool was not asked whether it is there

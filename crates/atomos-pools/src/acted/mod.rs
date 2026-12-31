@@ -17,6 +17,7 @@ mod vault;
 
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::{Act, Told};
+use atomos_pools_model::datasets::proven::Declared;
 use atomos_zfs::Zfs;
 
 /// `act` done on `machine`, through ZFS's libraries, opened here, saying
@@ -43,9 +44,22 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             headroom,
             root,
             plain,
+            encrypted,
         } => opened().and_then(|zfs| {
+            let declared = encrypted.as_ref().map(|declaration| Declared {
+                pool,
+                encryption: declaration.encryption,
+                named: &declaration.named,
+                containers: &declaration.containers,
+            });
             let imported = (pool.as_str(), *external, *headroom);
-            import::imported(&zfs, machine, imported, (root, plain), &mut told)
+            import::imported(&zfs, machine, imported, (root, plain), &mut told)?;
+            if told.failed() {
+                return Ok(());
+            }
+            declared.map_or(Ok(()), |declared| {
+                datasets::held_unless_proven(&zfs, &declared, &mut told).map(drop)
+            })
         }),
         Act::Reserve {
             pool,
@@ -74,9 +88,10 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             encryption,
             datasets,
             restored,
+            containers,
         } => opened().and_then(|zfs| {
             let keyed = (pool.as_str(), *encryption, *restored);
-            keys::loaded(&zfs, keyed, datasets, &mut told)
+            keys::loaded(&zfs, keyed, (datasets, containers), &mut told)
         }),
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),

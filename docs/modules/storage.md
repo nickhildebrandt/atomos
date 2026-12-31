@@ -837,8 +837,72 @@ the one lost. The act that finds the dataset there
 again takes its fact away. The claims `storage:mounted<path>`,
 `storage:dataset<path>`, `storage:owned<path>` and the pool's
 `storage:encrypted` fail. The early key's datasets alike: a lost one halts
-nothing, unlike an early key that does not load, which halts the machine
-(decision 0152 §7).
+nothing, and since 2026-12-30 neither does an early key that does not open
+or load (decision 0152 §7 as amended; Q-499).
+
+**A dataset not as the image declares it** (REQ-ZFS-22; attack-r20-2, the
+coordinator's ruling R28-9 point 1): somebody with the disk needs no key to
+put a plain dataset under an encrypted one's name -- the pool's root is
+plain, and a rename and a create of a plain child take none. So on an
+encrypted pool the import, told every dataset the image names
+(`atomos-pools import <pool> ... encrypted aes-256-gcm <dataset>...`),
+proves the whole pool at every start, whether or not any key opens, before
+anything of it is mounted: each named dataset its own encryption root, of
+the pool's encryption, under a raw key; and no plain dataset at all but the
+pool's root, which holds the record alone and is never mounted, and the
+containers atomos makes plain on it, with what lies below them -- a backup
+hub's `atomos-backups`, a restore's `atomos-restore` and `atomos-replaced`,
+and the pool's headroom `atomos-headroom`, which holds its reservation alone
+--, which nothing mounts. Those are declared in the storage schema
+(`atomos_config::schema::storage::CONTAINERS`) and handed to the import and
+to each act that loads a key beside the named
+(`... beside <pool>/atomos-backups <pool>/atomos-restore <pool>/atomos-replaced <pool>/atomos-headroom`),
+which prove the pool by the same function
+(`atomos_pools_model::datasets::proven`; the coordinator's ruling R28-9
+point 1, held on the review of block unsealeddegraded, 2026-12-30 22:13).
+The image mounts the datasets it names alone; the import mounts nothing,
+and ZFS mounts nothing by itself: OpenZFS's mount generator is in the
+image but finds no list of its cache (`/etc/zfs/zfs-list.cache`), so it
+generates no mount, and OpenZFS's own services that import and mount never
+run (read on the kept machine's image, 2026-12-31, by
+`qemu::unsealed::an_early_key_that_does_not_open_leaves_the_machine_running_with_its_pool_shut`). Each act
+that loads a key proves it again before it loads anything, and honours what
+the import held. A dataset found otherwise is said at its name at the error
+level as `dataset-missing` -- how it differs, and what the image declares --
+and every dataset the image names on the pool is held (`unlike`,
+`beside <dataset>` in the facts), nothing set back (D-20261223-0423-2) and
+nothing made (D-20261225-0413-3); the pool's unit says each unlike again,
+named or not.
+The expected encryption is the image's declaration, never the record,
+`atomos:made`, which anybody with the disk can write.
+
+**A dataset of an encrypted pool is mounted only where its key was loaded at
+this start**: its mount requires the act that loads its key and is
+conditioned on that act's runtime directory, `/run/atomos-pools/started/<unit>`,
+which systemd makes as it starts that act alone and keeps for the start
+(`ConditionPathExists=`, `RuntimeDirectoryPreserve=yes`). Where the act's own
+condition skipped it -- the vault or the early key shut, for any cause --
+the mount is skipped, never mounted and never failed. A skipped mount
+satisfies what requires it, so the unit module's one rule
+([`systemd::Keyed`](../../crates/atomos-modules/src/systemd/keyed.rs);
+Q-499, D-20261225-0413-3, the coordinator's ruling of 2026-12-30 22:13)
+keeps everything that keeps a person's or a service's data there from
+starting on the empty directory beneath: each unit that cannot run without
+a path on a dataset a key opens asks whether that dataset's mount point is
+mounted (`ConditionPathIsMountPoint=`) -- a unit atomos writes beside every
+`RequiresMountsFor=` it names (a login's home, a share a project's service
+reads, its state, k3s's data, a pool's snapshot), a state place's unit
+(`StateDirectory=`, which systemd requires as it does `RequiresMountsFor=`)
+in a drop-in of its own, `10-atomos-on-its-dataset.conf` -- and is
+skipped, said by systemd as a condition unmet, never failed. The
+exceptions, listed by name in that module alone (`IN_MEMORY`), are the
+services Q-399 and Q-499 keep running: Kea, whose leases, and the threat
+feeds' fetcher, whose zones, are kept in memory for that start. The
+clock's place and the timers' records are reached by no requirement and
+are kept in memory too, and the journal stays in `/run`
+(`systemd-journal-flush.service` asks whether `/var/log/journal` is a mount
+point, the same rule laid over systemd's own unit). Where the act ran and
+failed, the mount is not started, and neither is what requires it.
 
 The alarm is the journal's catalogue's `dataset-missing`
 ([journal](journal.md)) at the error level, the pool and the dataset named
@@ -946,13 +1010,18 @@ vault's unlock key, which the start has before the vault is open.
   that waits for them.
 - A key that does not open, or does not load, ends its unit and keeps the
   datasets it opens shut, said on the console, and stops nothing else
-  (Q-499, roadmap M7.34): no other way and no retry. The early unit fails,
-  but for the machine's measured state, where it ends with 69, declared its
-  success; `atomos-early-key.service` starts only where the early unit's
-  socket is there (`ConditionPathExists=/run/atomos-early/give`), and waits
-  for the early unit alone, never for the vault, which needs its datasets
-  first; a key the vault derives waits for the vault opened
-  (`atomos-vault-opened.service`), as every unit given a secret of it does.
+  (Q-499, roadmap M7.34): no other way and no retry. The early unit fails
+  as the vault's gate does -- a version on trial falls back to the one
+  before, one that ran well runs on -- never halting, but for the machine's
+  measured state, where it says it is ready and ends with 69, declared its
+  success; `atomos-early-key.service` wants it, never requires it, and
+  starts only where the early unit's socket is there
+  (`ConditionPathExists=/run/atomos-early/give`), and waits for the early
+  unit alone, never for the vault, which needs its datasets first; a key the
+  vault derives waits for the vault opened (`atomos-vault-opened.service`),
+  as every unit given a secret of it does. The datasets whose key was not
+  loaded are not mounted, and their services run on in memory for that
+  start (above).
 
 So the order at boot is: the pool imported, the early key opened, its
 datasets' key loaded and the datasets mounted, the vault opened, the pool's

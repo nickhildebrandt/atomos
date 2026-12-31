@@ -45,7 +45,13 @@ What the build writes for a member:
 - **Two units** through [`systemd-unit`](systemd-unit.md):
   `atomos-k3s-authorities.service`, after the vault's gate and run once, and
   `k3s.service`, which requires it and which no start of the machine
-  waits for (decision 0148, amended 2026-12-27).
+  waits for (decision 0148, amended 2026-12-27). k3s and its authorities'
+  unit start only where the cluster's dataset is mounted
+  (`ConditionPathIsMountPoint=/var/lib/rancher/k3s`, the unit module's one
+  rule for what keeps its state on a dataset a key opens): where its key
+  was not loaded at this start -- the vault or the early key shut, for any
+  cause -- both are skipped, never failed, rather than k3s starting on an
+  empty directory in memory without its authorities (Q-499, attack-r21).
 - **The keyring's table** for it: the authorities' unit given the site's
   entry `k3s_<site>`, and nothing else.
 - **The workloads' objects**, `/etc/rancher/k3s/workloads.yaml`: a

@@ -770,8 +770,9 @@ never completes a boot runs out of its three tries by itself:
 (`LoaderBootCountPath`), says why it cannot start the system and starts
 the machine again a minute later, where it would otherwise stop; it lays
 `/usr/lib/atomos/on-trial.conf` (`FailureAction=reboot`) over every unit
-of atomos's that would halt the machine where it fails -- the early key's;
-the vault's halts nothing since decision 0152, and starts
+of atomos's that would halt the machine where it fails -- ~~the early key's;~~
+none of the vault's since decision 0152 and none of the early key's since
+its amendment of 2026-12-30, each of which starts
 `atomos-update-fallback.service` where it fails instead -- so that a
 release whose PCR policy no longer opens the vault falls back too; it tells the kernel from its first moment to start
 the machine again ten seconds after a panic, the `kernel.panic` the image

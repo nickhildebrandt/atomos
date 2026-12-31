@@ -148,7 +148,9 @@ enum Waits<'a> {
     /// asserts that it is not there, and a failed assertion fails its start
     /// job alone -- what requires it is not started -- and never the unit,
     /// which the check of a boot's assessment would count (systemd.unit(5)).
-    For(&'a str, bool, &'a str),
+    /// Where its key is loaded by an act, skipped -- never failed -- where
+    /// the path named last, that act's [`Dataset::started`], is not there.
+    For(&'a str, bool, &'a str, Option<&'a str>),
 }
 
 /// A ZFS dataset mounted at boot (decision 0054): `mountpoint=legacy`, so
@@ -172,6 +174,16 @@ pub struct Dataset {
     /// keyring that waits for them. A service that keeps its state there
     /// waits for it all the same.
     pub keyed: bool,
+    /// Where its key is loaded by an act among [`Self::needs`]: the
+    /// directory systemd makes for that act as it starts it, and never
+    /// where that act's condition skipped it. The mount is skipped where
+    /// it is not there (`ConditionPathExists=`, systemd.unit(5)) -- the key
+    /// not loaded, the dataset never mounted; what requires the mount is
+    /// skipped in turn by the unit module's rule ([`super::Keyed`]), but
+    /// the services Q-499 keeps running on memory -- and not started where
+    /// that act failed, as it requires it. None for a dataset of a plain
+    /// pool.
+    pub started: Option<String>,
     /// The file whose presence holds it, not mounted: the fact its pool's
     /// act lays where the pool lost it (`atomos_pools_model::datasets::held`).
     pub held: String,
@@ -222,16 +234,21 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
     if let Some(unit) = dataset.needs.iter().find(|unit| !is_unit(unit)) {
         return Err(refused(format!("{unit:?} is not a unit's name")));
     }
-    // One path, as an assertion takes it: no space between two, and no
-    // specifier systemd would expand.
-    if !dataset.held.starts_with('/')
-        || dataset
-            .held
-            .contains(|character: char| character.is_whitespace() || character == '%')
-    {
+    // One path, as an assertion and a condition take it: no space between
+    // two, and no specifier systemd would expand.
+    let one_path = |path: &str| {
+        path.starts_with('/')
+            && !path.contains(|character: char| character.is_whitespace() || character == '%')
+    };
+    if !one_path(&dataset.held) {
         return Err(refused(format!(
             "{:?} is no absolute path of one file that holds it",
             dataset.held
+        )));
+    }
+    if let Some(started) = dataset.started.as_deref().filter(|path| !one_path(path)) {
+        return Err(refused(format!(
+            "{started:?} is no absolute path of the directory its key's act is started with"
         )));
     }
     if let Some(option) = dataset
@@ -244,7 +261,12 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
     let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
     options.extend(dataset.options.iter().map(String::as_str));
     let needs = dataset.needs.join(" ");
-    let waits = Waits::For(&needs, dataset.keyed, &dataset.held);
+    let waits = Waits::For(
+        &needs,
+        dataset.keyed,
+        &dataset.held,
+        dataset.started.as_deref(),
+    );
     let unit = mount_text(
         &dataset.path,
         &dataset.because,
@@ -358,6 +380,15 @@ pub fn bpf(
     mount_unit(rootfs, module, path, unit)
 }
 
+/// The condition of a dataset's mount on the act that loads its key,
+/// where one does: skipped where that act was not started
+/// ([`Dataset::started`]).
+fn keyed_by(about: &mut Part, started: Option<&str>) {
+    if let Some(started) = started {
+        about.directive("ConditionPathExists", started);
+    }
+}
+
 /// What a mount unit cannot say of `path` and the lines beside it, if
 /// anything.
 fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> Option<String> {
@@ -398,24 +429,24 @@ fn mount_text(
         // Not from when it is asked for: the import before it waits for the
         // pool's disks, and a key for whoever types the vault's passphrase.
         // Held where the pool lost it: its act's fact of that there.
-        Waits::For(units, false, held) => {
+        Waits::For(units, false, held, started) => {
             outside_setup(&mut about);
-            about
-                .directive("Requires", units)
-                .directive("After", units)
-                .directive("AssertPathExists", format!("!{held}"));
+            about.directive("Requires", units).directive("After", units);
+            keyed_by(&mut about, started);
+            about.directive("AssertPathExists", format!("!{held}"));
         }
         // Stopped before the machine's own filesystems are, as every mount
         // is; not ordered before them.
-        Waits::For(units, true, held) => {
+        Waits::For(units, true, held, started) => {
             outside_setup(&mut about);
             about
                 .directive("DefaultDependencies", "no")
                 .directive("Requires", units)
                 .directive("After", format!("local-fs-pre.target {units}"))
                 .directive("Conflicts", "umount.target")
-                .directive("Before", "umount.target")
-                .directive("AssertPathExists", format!("!{held}"));
+                .directive("Before", "umount.target");
+            keyed_by(&mut about, started);
+            about.directive("AssertPathExists", format!("!{held}"));
         }
     }
     let mut mounted = Part::new("Mount");

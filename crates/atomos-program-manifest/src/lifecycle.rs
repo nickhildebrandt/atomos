@@ -218,10 +218,10 @@ pub enum Patience {
     /// limit, for a unit whose wait no span bounds -- the keyring handed its
     /// passphrase by the hypervisor or the TPM, ready with its vault open or
     /// without it (Q-499), which waits for the runtime vault's pool beside
-    /// the derivation of its key, and the early key,
-    /// which stops the machine where it fails; k3s, whose start ends once its cluster answers, which takes as
-    /// long as too few of the other members are there, and which, stopped
-    /// at a time, would only start over (decision 0148).
+    /// the derivation of its key; k3s, whose start ends once its cluster
+    /// answers, which takes as long as too few of the other members are
+    /// there, and which, stopped at a time, would only start over (decision
+    /// 0148).
     ItsReadiness,
 }
 
@@ -233,7 +233,10 @@ pub enum Failing {
     Said,
     /// The machine stops (`FailureAction=halt`), the reason on its console:
     /// for what nothing may be worked around, as a vault that does not open
-    /// is not (decision 0031) -- the early key that does not load (Q-399).
+    /// is not (decision 0031). No unit of atomos's is one since the early
+    /// key that does not load fails as the vault's gate does, the machine
+    /// running on without what it opens (Q-399 and Q-499; decision 0152 §7
+    /// as amended 2026-12-30).
     Halts,
     /// As [`Failing::Said`], and the updater's fallback started
     /// (`OnFailure=` it): a version on trial starts the version before, and

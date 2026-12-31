@@ -646,7 +646,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`pool-property-departed`](#pool-property-departed) | `atomos-pools` | A pool's property is not as atomos gives it |
 | [`pool-room-short`](#pool-room-short) | `atomos-pools` | A dataset of a pool keeps less room than it is given |
 | [`pool-share-given`](#pool-share-given) | `atomos-pools` | A machine a backup hub receives was given its share |
-| [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing |
+| [`dataset-missing`](#dataset-missing) | `atomos-pools` | A dataset of a pool is missing, or not as the image declares it |
 | [`dataset-not-asked`](#dataset-not-asked) | `atomos-pools` | A dataset of a pool was not asked whether it is there |
 | [`dataset-not-made`](#dataset-not-made) | `atomos-pools` | A dataset of a pool is not made |
 | [`dataset-below-lost`](#dataset-below-lost) | `atomos-pools` | A dataset of a pool is not made below one lost |
@@ -8746,15 +8746,15 @@ Nothing.
 
 ## dataset-missing
 
-**A dataset of a pool is missing.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c8a605f16778f8c10fa9ed48d0591b5e`
+**A dataset of a pool is missing, or not as the image declares it.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c8a605f16778f8c10fa9ed48d0591b5e`
 
 ### What it says
 
-The pool's record of its datasets -- the user property atomos:made of its root dataset -- says that the dataset the entry names was made or found on its pool, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Everything else on the machine starts.
+Either the pool's record of its datasets -- the user property atomos:made of its root dataset -- says that the dataset the entry names was made or found on its pool, and the pool does not have it: what it kept was lost, or a person destroyed it. atomos does not make it again, empty, which would start its services on nothing: its mount is held, and every service that keeps its state there is not started. Or the pool is encrypted and the dataset the entry names is not as the image declares it -- plain, opened by another dataset's key, or encrypted otherwise: somebody with the disk put it there or changed it, which needs no key. Then no dataset of the pool is mounted, and nothing on the pool is set back or made. Everything else on the machine starts.
 
 ### What to do
 
-Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name.
+Bring the data back by a restore of the pool from its backups: atomos restore orders it, and the machine's next image carries the order. Where no backup holds it and its data is given up, it cannot be made anew, empty, by atomos yet. Where the dataset is there under another name, it was renamed by hand: give it back its name. Where it is not as the image declares it, treat the disk as tampered with: find who had it, and restore the pool from its backups.
 
 ## dataset-not-asked
 
