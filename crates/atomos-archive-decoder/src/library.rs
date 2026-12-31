@@ -12,8 +12,8 @@ use super::{Bounds, Encoding, Error};
 /// The input of a decoder, telling apart a failure of its own from the
 /// decoder's -- a library hands its input's error on as it is -- and
 /// reading again where a read was interrupted, before a library sees it:
-/// zlib's gzip reader takes any failure of the header's read for the end of
-/// its stream at the read after.
+/// a reader of a library's that took the interruption for a failure would
+/// say the stream refused at the read after.
 #[derive(Debug)]
 pub struct Tapped<R> {
     /// The input.
@@ -33,14 +33,20 @@ impl<R> Tapped<R> {
 
     /// Whether its last read failed: for the formats whose decoders are
     /// the crate's own types.
-    #[cfg(any(feature = "brotli", feature = "lzw", feature = "zstd"))]
+    #[cfg(any(
+        feature = "brotli",
+        feature = "bzip2",
+        feature = "deflate",
+        feature = "lzw",
+        feature = "zstd"
+    ))]
     pub(crate) fn failed(&self) -> bool {
         self.failed
     }
 }
 
 impl<R: Read> Read for Tapped<R> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+    fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::Error> {
         loop {
             let read = self.inner.read(buffer);
             match &read {
@@ -169,27 +175,79 @@ impl Begin for Encoding {
     }
 }
 
-/// The deflate framings, by zlib.
+/// The deflate framings, by zlib, through atomos's own binding of it.
 #[cfg(feature = "deflate")]
-mod deflate {
-    use std::io::{self, Read};
+pub(crate) mod deflate {
+    use std::io;
 
-    use flate2::{Decompress, FlushDecompress, Status};
+    use atomos_zlib::{Framing, Inflate};
 
-    use super::super::{Bounds, Deflate, DeflateZeroDictionary, Encoding, Error, Gzip, Zlib};
-    use super::{Begin, Library, Tapped};
+    use super::super::streams::{Members, Stream, Streams};
+    use super::super::{
+        Bounds, Deflate, DeflateZeroDictionary, Encoding, Error, Gzip, Zlib, refusal,
+    };
+    use super::{Begin, Library, Tapped, Want};
 
     /// Deflate's window (RFC 1951 section 2), all zeros: the preset
     /// dictionary of [`DeflateZeroDictionary`].
     static ZERO_WINDOW: [u8; 32 * 1024] = [0; 32 * 1024];
 
-    /// The piece of the input zlib is handed at a time: its window.
-    const INPUT_PIECE: usize = 32 << 10;
+    /// zlib's word as a read says it: of the stream's data, or of none.
+    fn said(error: atomos_zlib::Error) -> io::Error {
+        io::Error::new(io::ErrorKind::InvalidData, error)
+    }
 
-    impl<R: Read> Library for flate2::read::MultiGzDecoder<Tapped<R>> {
-        fn input_failed(&self) -> bool {
-            self.get_ref().failed
+    /// What zlib's `error` says of memory, where it says anything.
+    pub(crate) fn want(error: &atomos_zlib::Error) -> Option<Want> {
+        match error {
+            atomos_zlib::Error::Bounded { .. } => Some(Want::Bounded),
+            atomos_zlib::Error::Unallocated(_) => Some(Want::Untaken),
+            _ => None,
         }
+    }
+
+    impl Stream for Inflate {
+        fn step(
+            &mut self,
+            input: &[u8],
+            output: &mut [u8],
+        ) -> (usize, usize, Result<bool, io::Error>) {
+            let step = self.inflate(input, output);
+            (step.read, step.written, step.ended.map_err(said))
+        }
+
+        fn again(&mut self) -> Result<(), io::Error> {
+            self.reset().map_err(said)
+        }
+
+        fn want(&self, error: &io::Error) -> Option<Want> {
+            error
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<atomos_zlib::Error>())
+                .and_then(want)
+        }
+    }
+
+    /// zlib's inflater of `framing`, held to `bounds`' memory and set to
+    /// `window` where it has one, or why it could not begin.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "zlib's inflater through atomos-zlib, the decoder's alone (C-TECHNOLOGIES-1): \
+                  the owner table grants this file"
+    )]
+    fn inflater(
+        encoding: Encoding,
+        framing: Framing,
+        bounds: Bounds,
+        window: Option<&[u8]>,
+    ) -> Result<Inflate, Error> {
+        let refused =
+            |error: atomos_zlib::Error| refusal(encoding, bounds, want(&error), said(error));
+        let mut inflate = Inflate::new(framing, bounds.memory_bytes).map_err(refused)?;
+        window
+            .map_or(Ok(()), |window| inflate.set_dictionary(window))
+            .map_err(refused)?;
+        Ok(inflate)
     }
 
     /// gzip, by zlib: every member of the file, one after the other, as
@@ -199,118 +257,13 @@ mod deflate {
             Encoding::Gzip
         }
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "zlib's gzip decoder through flate2, the decoder's alone \
-                      (C-TECHNOLOGIES-1): the owner table grants this file"
-        )]
-        fn begin<'a, R: Read + 'a>(
+        fn begin<'a, R: io::Read + 'a>(
             self,
             input: Tapped<R>,
-            _: Bounds,
+            bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
-            Ok(Box::new(flate2::read::MultiGzDecoder::new(input)))
-        }
-    }
-
-    /// One zlib or raw deflate stream inflated by zlib from its input,
-    /// handing on what zlib inflated before it found the stream broken and
-    /// saying the fault at the read after: zlib writes what it can before it
-    /// meets a fault, and a reader that keeps what was decoded keeps that
-    /// too (the PDF engine, REQ-PDF-5) -- flate2's own readers drop it.
-    struct Inflating<R> {
-        /// The input.
-        input: Tapped<R>,
-        /// The piece of it read and not yet all inflated.
-        piece: Vec<u8>,
-        /// Where in the piece zlib goes on.
-        start: usize,
-        /// How much of the piece was read.
-        end: usize,
-        /// Whether the input has ended.
-        input_ended: bool,
-        /// zlib's inflater.
-        inflater: Decompress,
-        /// The fault found after the last bytes handed on, said next.
-        fault: Option<io::Error>,
-        /// Whether the stream's last block was inflated.
-        ended: bool,
-    }
-
-    impl<R> Inflating<R> {
-        /// `inflater` over `input`, not yet read.
-        fn new(input: Tapped<R>, inflater: Decompress) -> Self {
-            Self {
-                input,
-                piece: vec![0; INPUT_PIECE],
-                start: 0,
-                end: 0,
-                input_ended: false,
-                inflater,
-                fault: None,
-                ended: false,
-            }
-        }
-    }
-
-    impl<R: Read> Read for Inflating<R> {
-        fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-            if let Some(fault) = self.fault.take() {
-                return Err(fault);
-            }
-            if self.ended || buffer.is_empty() {
-                return Ok(0);
-            }
-            loop {
-                if self.start == self.end && !self.input_ended {
-                    let read = self.input.read(&mut self.piece)?;
-                    (self.start, self.end, self.input_ended) = (0, read, read == 0);
-                }
-                let (taken, made) = (self.inflater.total_in(), self.inflater.total_out());
-                let flush = if self.input_ended {
-                    FlushDecompress::Finish
-                } else {
-                    FlushDecompress::None
-                };
-                let status =
-                    self.inflater
-                        .decompress(&self.piece[self.start..self.end], buffer, flush);
-                let taken = usize::try_from(self.inflater.total_in() - taken).unwrap_or(usize::MAX);
-                let made = usize::try_from(self.inflater.total_out() - made).unwrap_or(usize::MAX);
-                self.start = self.start.saturating_add(taken).min(self.end);
-                match status {
-                    Ok(Status::StreamEnd) => {
-                        self.ended = true;
-                        return Ok(made);
-                    }
-                    Ok(_) if made > 0 => return Ok(made),
-                    Ok(_) if self.input_ended => {
-                        return Err(io::Error::new(
-                            io::ErrorKind::UnexpectedEof,
-                            "the deflate stream ends before its last block",
-                        ));
-                    }
-                    Ok(_) => {}
-                    Err(why) => {
-                        let fault = io::Error::new(io::ErrorKind::InvalidData, why);
-                        if made == 0 {
-                            return Err(fault);
-                        }
-                        self.fault = Some(fault);
-                        return Ok(made);
-                    }
-                }
-            }
-        }
-    }
-
-    impl<R: Read> Library for Inflating<R> {
-        fn input_failed(&self) -> bool {
-            self.input.failed
-        }
-
-        fn consumed(&self) -> Option<u64> {
-            Some(self.inflater.total_in())
+            let inflater = inflater(Encoding::Gzip, Framing::Gzip, bounds, None)?;
+            Ok(Box::new(Streams::new(input, inflater, Members::Several)))
         }
     }
 
@@ -320,17 +273,13 @@ mod deflate {
             Encoding::Zlib
         }
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "zlib's inflater through flate2, the decoder's alone \
-                      (C-TECHNOLOGIES-1): the owner table grants this file"
-        )]
-        fn begin<'a, R: Read + 'a>(
+        fn begin<'a, R: io::Read + 'a>(
             self,
             input: Tapped<R>,
-            _: Bounds,
+            bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
-            Ok(Box::new(Inflating::new(input, Decompress::new(true))))
+            let inflater = inflater(Encoding::Zlib, Framing::Zlib, bounds, None)?;
+            Ok(Box::new(Streams::new(input, inflater, Members::One)))
         }
     }
 
@@ -341,17 +290,13 @@ mod deflate {
             Encoding::Deflate
         }
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "zlib's inflater through flate2, the decoder's alone \
-                      (C-TECHNOLOGIES-1): the owner table grants this file"
-        )]
-        fn begin<'a, R: Read + 'a>(
+        fn begin<'a, R: io::Read + 'a>(
             self,
             input: Tapped<R>,
-            _: Bounds,
+            bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
-            Ok(Box::new(Inflating::new(input, Decompress::new(false))))
+            let inflater = inflater(Encoding::Deflate, Framing::Raw, bounds, None)?;
+            Ok(Box::new(Streams::new(input, inflater, Members::One)))
         }
     }
 
@@ -362,22 +307,18 @@ mod deflate {
             Encoding::Deflate
         }
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "zlib's inflater through flate2, the decoder's alone \
-                      (C-TECHNOLOGIES-1): the owner table grants this file"
-        )]
-        fn begin<'a, R: Read + 'a>(
+        fn begin<'a, R: io::Read + 'a>(
             self,
             input: Tapped<R>,
             bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
-            let mut inflater = Decompress::new(false);
-            let set = inflater
-                .set_dictionary(&ZERO_WINDOW)
-                .map_err(io::Error::other);
-            set.map_err(|why| super::super::refusal(Encoding::Deflate, bounds, None, why))?;
-            Ok(Box::new(Inflating::new(input, inflater)))
+            let inflater = inflater(
+                Encoding::Deflate,
+                Framing::Raw,
+                bounds,
+                Some(&ZERO_WINDOW[..]),
+            )?;
+            Ok(Box::new(Streams::new(input, inflater, Members::One)))
         }
     }
 }
@@ -489,38 +430,108 @@ pub(crate) mod xz {
     }
 }
 
-/// bzip2, by libbz2.
+/// bzip2, by libbzip2, through atomos's own binding of it.
 #[cfg(feature = "bzip2")]
-mod bzip2 {
-    use std::io::Read;
+pub(crate) mod bzip2 {
+    use std::io;
 
-    use super::super::{Bounds, Bzip2, Encoding, Error};
-    use super::{Begin, Library, Tapped};
+    use atomos_bzip2::Decompress;
 
-    impl<R: Read> Library for ::bzip2::read::MultiBzDecoder<Tapped<R>> {
-        fn input_failed(&self) -> bool {
-            self.get_ref().failed
+    use super::super::streams::{Members, Stream, Streams};
+    use super::super::{Bounds, Bzip2, Encoding, Error, refusal};
+    use super::{Begin, Library, Tapped, Want};
+
+    /// libbzip2's word as a read says it: of the stream's data, or of none.
+    fn said(error: atomos_bzip2::Error) -> io::Error {
+        io::Error::new(io::ErrorKind::InvalidData, error)
+    }
+
+    /// What libbzip2's `error` says of memory, where it says anything.
+    pub(crate) fn want(error: &atomos_bzip2::Error) -> Option<Want> {
+        match error {
+            atomos_bzip2::Error::Bounded { .. } => Some(Want::Bounded),
+            atomos_bzip2::Error::Unallocated(_) => Some(Want::Untaken),
+            _ => None,
         }
     }
 
-    /// bzip2, by libbz2: every stream of the file, one after the other, as
-    /// bzip2 itself reads it, whatever level it was written at.
+    /// libbzip2's decompressor of each stream of a file in turn, every one
+    /// held to the same memory: libbzip2 begins a stream only by a
+    /// decompressor of its own.
+    pub(crate) struct Decompressing {
+        /// The decompressor of the stream being read; none between the end
+        /// of one and the making of the next.
+        decompress: Option<Decompress>,
+        /// The memory each may take.
+        pub(crate) limit: u64,
+    }
+
+    impl Decompressing {
+        /// A decompressor whose allocations may hold `limit` bytes, or why
+        /// libbzip2 could not make one.
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "libbzip2's decompressor through atomos-bzip2, the decoder's alone \
+                      (C-TECHNOLOGIES-1): the owner table grants this file"
+        )]
+        pub(crate) fn new(limit: u64) -> Result<Self, atomos_bzip2::Error> {
+            Ok(Self {
+                decompress: Some(Decompress::new(limit)?),
+                limit,
+            })
+        }
+    }
+
+    impl Stream for Decompressing {
+        fn step(
+            &mut self,
+            input: &[u8],
+            output: &mut [u8],
+        ) -> (usize, usize, Result<bool, io::Error>) {
+            let Some(decompress) = self.decompress.as_mut() else {
+                return (0, 0, Err(io::Error::other("no decompressor was made")));
+            };
+            let step = decompress.decompress(input, output);
+            (step.read, step.written, step.ended.map_err(said))
+        }
+
+        fn again(&mut self) -> Result<(), io::Error> {
+            // The ended stream's memory is given back before the next's is
+            // taken, so that the two are never held at once.
+            self.decompress = None;
+            self.decompress = Self::new(self.limit).map_err(said)?.decompress;
+            Ok(())
+        }
+
+        fn want(&self, error: &io::Error) -> Option<Want> {
+            error
+                .get_ref()
+                .and_then(|inner| inner.downcast_ref::<atomos_bzip2::Error>())
+                .and_then(want)
+        }
+    }
+
+    /// bzip2, by libbzip2: every stream of the file, one after the other,
+    /// as bzip2 itself reads it, whatever level it was written at.
     impl Begin for Bzip2 {
         fn encoding(&self) -> Encoding {
             Encoding::Bzip2
         }
 
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "libbz2's decoder through bzip2, the decoder's alone \
-                      (C-TECHNOLOGIES-1): the owner table grants this file"
-        )]
-        fn begin<'a, R: Read + 'a>(
+        fn begin<'a, R: io::Read + 'a>(
             self,
             input: Tapped<R>,
-            _: Bounds,
+            bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
-            Ok(Box::new(::bzip2::read::MultiBzDecoder::new(input)))
+            let refused = |error: atomos_bzip2::Error| {
+                refusal(Encoding::Bzip2, bounds, want(&error), said(error))
+            };
+            let decompressing = Decompressing::new(bounds.memory_bytes).map_err(refused)?;
+            Ok(Box::new(Streams::new(
+                input,
+                decompressing,
+                Members::Several,
+            )))
         }
     }
 }

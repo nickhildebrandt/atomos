@@ -250,6 +250,32 @@ pub const TSS2: BindingCrate = BindingCrate {
     },
 };
 
+/// zlib, through zlib-rs's C interface on an image, beneath the one decoder
+/// and the one encoder (decisions 0300 and 0422, roadmap M3.308).
+pub const ZLIB: BindingCrate = BindingCrate {
+    path: "crates/atomos-zlib",
+    library: "zlib (zlib-rs's C interface)",
+    prefix: "ZL",
+    raw: Raw::Directory,
+    declarations: Declarations::Generated,
+    c_side: CSide::Uninstrumented {
+        why: UNTIL_THE_SYSROOT,
+    },
+};
+
+/// libbzip2, through libbz2-rs's C interface on an image, beneath the one
+/// decoder and the one encoder (decisions 0300 and 0422, roadmap M3.308).
+pub const BZIP2: BindingCrate = BindingCrate {
+    path: "crates/atomos-bzip2",
+    library: "libbzip2 (libbz2-rs's C interface)",
+    prefix: "BZ",
+    raw: Raw::Directory,
+    declarations: Declarations::Generated,
+    c_side: CSide::Uninstrumented {
+        why: UNTIL_THE_SYSROOT,
+    },
+};
+
 /// Every binding crate of the workspace: the table CONTRIBUTING §3 shows.
 pub const CRATES: &[BindingCrate] = &[
     SYSCALL,
@@ -262,6 +288,8 @@ pub const CRATES: &[BindingCrate] = &[
     OPENSSL,
     ZFS,
     TSS2,
+    ZLIB,
+    BZIP2,
 ];
 
 #[cfg(test)]

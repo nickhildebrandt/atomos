@@ -31,22 +31,20 @@
 
 use std::io;
 
-use atomos_archive_decoder::{Bounds, Decoder, DeflateZeroDictionary, Error};
+use atomos_archive_decoder::{Bounds, DEFLATE_MEMORY, Decoder, DeflateZeroDictionary, Error};
 use atomos_archive_methods::Deflate;
 
 use super::compressed::drain;
 use super::{Fault, Output};
 
-/// The memory the inflater may take: deflate's window of 32 KiB (RFC 1951
-/// section 2), which no stream raises, and the least the decoder begins an
-/// inflater with.
-const WINDOW: u64 = 32 << 10;
-
-/// The bounds of an inflation: the window alone; what the stream expands to
-/// is the budgeted output's to bound.
+/// The bounds of an inflation: the memory the inflater takes, deflate's
+/// window of 32 KiB (RFC 1951 section 2), which no stream raises, and the
+/// inflater's state -- the least the decoder begins an inflater with
+/// ([`DEFLATE_MEMORY`]); what the stream expands to is the budgeted
+/// output's to bound.
 const BOUNDS: Bounds = Bounds {
     expanded_bytes: u64::MAX,
-    memory_bytes: WINDOW,
+    memory_bytes: DEFLATE_MEMORY,
 };
 
 /// Inflates `data` into `output`.

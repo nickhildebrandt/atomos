@@ -65,7 +65,7 @@ mod built {
     }
 
     /// `bytes` through a library's own `encoder`, ended by `finish`.
-    #[cfg(any(feature = "bzip2", feature = "deflate", feature = "xz"))]
+    #[cfg(feature = "xz")]
     fn written<W: Write>(
         mut encoder: W,
         bytes: &[u8],
@@ -75,80 +75,131 @@ mod built {
         finish(encoder).expect("finished")
     }
 
+    /// What zlib makes of `bytes` in `framing` at `level` in one call,
+    /// handed them whole and finished, with room for the whole stream: as
+    /// its own `compress2()` makes it.
+    #[cfg(feature = "deflate")]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "zlib's own deflater, the reference the encoder is held to byte for byte in its \
+                  tests: the owner table grants this file"
+    )]
+    fn zlib_compressed(framing: atomos_zlib::Framing, level: u32, bytes: &[u8]) -> Vec<u8> {
+        let mut deflate = atomos_zlib::Deflate::new(framing, level).expect("a deflater");
+        let mut stream = vec![0_u8; crate::longest(bytes.len())];
+        let step = deflate.deflate(bytes, &mut stream, true);
+        assert_eq!((step.read, step.ended), (bytes.len(), Ok(true)));
+        stream.truncate(step.written);
+        stream
+    }
+
     /// Verifies: REQ-SEC-12. Technique: equivalence, round-trip. Oracle: reference.
+    ///
+    /// Each framing is zlib's own stream at its level, as zlib makes it in
+    /// one call; gzip's is RFC 1952's member around zlib's raw stream -- a
+    /// header of no name and no time, of the level's XFL and the system
+    /// "unknown", and the CRC-32 and the length after -- which the one
+    /// decoder, and zlib's check of the trailer in it, read back.
     #[cfg(feature = "deflate")]
     #[test]
     #[expect(
         clippy::disallowed_methods,
-        reason = "zlib's own encoders through flate2, the reference the encoder is held to byte \
-                  for byte in its tests: the owner table grants this file"
+        reason = "zlib's own crc32(), the trailer the encoder is held to byte for byte in its \
+                  tests: the owner table grants this file"
     )]
     fn each_deflate_framing_is_zlib_s_own_stream_at_its_level_byte_for_byte() {
         use atomos_archive_decoder::Encoding as Format;
         use atomos_archive_methods::{Deflate, Gzip, Zlib};
+        use atomos_zlib::Framing;
         let bytes = text(70_000);
         for level in 0..=9 {
-            let compression = flate2::Compression::new(level);
+            let raw = zlib_compressed(Framing::Raw, level, &bytes);
             assert_eq!(
                 whole(Encoding::Deflate(Deflate(level)), &bytes),
-                written(
-                    flate2::write::DeflateEncoder::new(Vec::new(), compression),
-                    &bytes,
-                    flate2::write::DeflateEncoder::finish
-                ),
+                raw,
                 "deflate at {level}"
             );
             assert_eq!(
                 whole(Encoding::Zlib(Zlib(level)), &bytes),
-                written(
-                    flate2::write::ZlibEncoder::new(Vec::new(), compression),
-                    &bytes,
-                    flate2::write::ZlibEncoder::finish
-                ),
+                zlib_compressed(Framing::Zlib, level, &bytes),
                 "zlib at {level}"
             );
+            let xfl = match level {
+                9 => 2,
+                0 | 1 => 4,
+                _ => 0,
+            };
+            let mut member = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, xfl, 255];
+            member.extend(raw);
+            member.extend(atomos_zlib::crc32(0, &bytes).to_le_bytes());
+            member.extend(u32::try_from(bytes.len()).expect("short").to_le_bytes());
             let gzip = whole(Encoding::Gzip(Gzip(level)), &bytes);
-            assert_eq!(
-                gzip,
-                written(
-                    flate2::write::GzEncoder::new(Vec::new(), compression),
-                    &bytes,
-                    flate2::write::GzEncoder::finish
-                ),
-                "gzip at {level}"
-            );
+            assert_eq!(gzip, member, "gzip at {level}");
             assert_eq!(decoded(Format::Gzip, &gzip), bytes, "gzip at {level}");
         }
     }
 
     /// Verifies: REQ-SEC-12. Technique: equivalence, round-trip. Oracle: reference.
+    ///
+    /// A bzip2 stream is libbzip2's own at its level, as libbzip2 makes it
+    /// in one call handed the bytes whole and finished.
     #[cfg(feature = "bzip2")]
     #[test]
     #[expect(
         clippy::disallowed_methods,
-        reason = "libbz2's own encoder through bzip2, the reference the encoder is held to byte \
-                  for byte in its tests: the owner table grants this file"
+        reason = "libbzip2's own compressor, the reference the encoder is held to byte for byte in \
+                  its tests: the owner table grants this file"
     )]
     fn a_bzip2_stream_is_libbz2_s_own_at_its_level_byte_for_byte() {
         use atomos_archive_methods::Bzip2;
         let bytes = text(100_000);
         for level in 1..=9 {
             let ours = whole(Encoding::Bzip2(Bzip2(level)), &bytes);
-            assert_eq!(
-                ours,
-                written(
-                    bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::new(level)),
-                    &bytes,
-                    bzip2::write::BzEncoder::finish
-                ),
-                "bzip2 at {level}"
-            );
+            let mut compress = atomos_bzip2::Compress::new(level).expect("a compressor");
+            let mut stream = vec![0_u8; crate::longest(bytes.len())];
+            let step = compress.compress(&bytes, &mut stream, true);
+            assert_eq!((step.read, step.ended), (bytes.len(), Ok(true)));
+            stream.truncate(step.written);
+            assert_eq!(ours, stream, "bzip2 at {level}");
             assert_eq!(
                 decoded(atomos_archive_decoder::Encoding::Bzip2, &ours),
                 bytes,
                 "bzip2 at {level}"
             );
         }
+    }
+
+    /// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification.
+    ///
+    /// A stream of atomos's own bindings says its method alone, takes no
+    /// byte of a write of none, flushes by its end alone, and ends as the
+    /// stream of what was written into it.
+    #[cfg(all(feature = "bzip2", feature = "deflate"))]
+    #[test]
+    fn a_stream_of_the_bindings_takes_nothing_of_no_bytes_and_flushes_by_its_end() {
+        use atomos_archive_methods::{Bzip2, Gzip};
+
+        use crate::library::Begin;
+        let mut gzip = Gzip(6).begin(Vec::new()).expect("a gzip stream");
+        assert!(format!("{gzip:?}").starts_with("Compressing"));
+        assert_eq!(gzip.write(&[]).ok(), Some(0));
+        assert!(gzip.flush().is_ok());
+        assert_eq!(gzip.write(b"hello").ok(), Some(5));
+        let stream = Gzip::end(gzip).expect("the gzip stream ended");
+        assert_eq!(
+            decoded(atomos_archive_decoder::Encoding::Gzip, &stream),
+            b"hello"
+        );
+        let mut bzip2 = Bzip2(1).begin(Vec::new()).expect("a bzip2 stream");
+        assert!(format!("{bzip2:?}").starts_with("Compressing"));
+        assert_eq!(bzip2.write(&[]).ok(), Some(0));
+        assert!(bzip2.flush().is_ok());
+        assert_eq!(bzip2.write(b"hello").ok(), Some(5));
+        let stream = Bzip2::end(bzip2).expect("the bzip2 stream ended");
+        assert_eq!(
+            decoded(atomos_archive_decoder::Encoding::Bzip2, &stream),
+            b"hello"
+        );
     }
 
     /// Verifies: REQ-SEC-12. Technique: equivalence. Oracle: reference.
