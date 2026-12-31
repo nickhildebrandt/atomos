@@ -57,9 +57,8 @@ use std::fmt::Write as _;
 use atomos_terminal_text::{Foreign, unquoted};
 use atomos_vault::administrator::Day;
 
-use crate::published::Published;
-
 use crate::deadline::Deadline;
+use crate::published::Published;
 
 /// The report's first line: what it is, by its name alone -- no number of
 /// a form, as none is written before 1.0 (Q-535).
