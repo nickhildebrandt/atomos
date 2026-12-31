@@ -31,6 +31,17 @@ restarted for as long as the fault lasts (`activating`/`auto-restart`).
 An empty `LoadCredential=` in a drop-in resets the list: the unit was given
 only the credential the drop-in named after it.
 
+**Amended 2026-12-31** (block vaultevent; the coordinator's ruling of
+2026-12-31 03:25 on the coldstart study's K12): **the vault's gate waits
+for the keyring's readiness, however long it takes; its own 10 s bound
+only its one look.** A gate in develop's form, ordered after a
+`Type=notify` keyring that said it was ready 25.07 s after its start,
+started 3.4 ms after that readiness and passed, and the unit that needs a
+secret started after it; the same keyring past its own start limit of
+5 s failed (`timeout`), the gate then failed and the unit that needs a
+secret was refused as a dependency's. Only the keyring's own start limit
+ends the wait ("The vault's gate" below).
+
 ---
 
 ## Input and hardware
@@ -98,3 +109,39 @@ only the credential the drop-in named after it.
   stopped and holds k3s `activating` while its targets are reached, and
   started once one member is back (the manual's "How a machine is
   tested").
+
+## The vault's gate (2026-12-31)
+
+- **systemd:** 257.13-1~deb13u1, its user manager on `atomos-build13`, as
+  the slot user `lane06` of the block vaultevent.
+- **The units**, written into the user manager's runtime directory as
+  above, each standing for one of a machine's:
+  - the keyring (`atomos-keyring.service`): `Type=notify`,
+    `NotifyAccess=all`, `TimeoutStartSec=` the case's limit, its program
+    a shell that sleeps 25 s, makes the path that stands for the
+    keyring's socket that gives secrets, and says `READY=1`
+    (`systemd-notify --ready`);
+  - the vault's gate (`atomos-vault-opened.service`), in develop's form:
+    `Wants=` and `After=` the keyring, `StartLimitIntervalSec=infinity`,
+    `StartLimitBurst=1`, `Type=oneshot`, `RemainAfterExit=yes`,
+    `TimeoutStartSec=10s`, its program `test -e` of that path;
+  - a unit that needs a secret, as the unit module writes one:
+    `Requires=` and `After=` the gate, `ConditionPathExists=` that path,
+    a oneshot.
+- **Measured** by `systemctl --user start` of the unit that needs a
+  secret under `timeout 120`, its exit and the time it took, and by
+  `systemctl --user show` of `Result`, `ActiveState`, `ConditionResult`,
+  `InactiveExitTimestampMonotonic` and `ActiveEnterTimestampMonotonic`.
+
+| Case | Start | Took | Then |
+| --- | --- | --- | --- |
+| Keyring ready after 25 s, its limit 1 min | exit 0 | 25.21 s | keyring started at 39,692,055,955 µs and ready at 39,717,127,659 (25.07 s); the gate started at 39,717,131,020 (3.4 ms after the readiness) and passed at 39,717,229,376; the unit that needs a secret active at 39,717,244,432 |
+| The same keyring, its limit 5 s | exit 1 | 5.29 s | keyring `Result=timeout`, failed; the gate started 5.18 s after the keyring and failed (`exit-code`); the unit that needs a secret never started (a dependency failed) |
+
+What follows: the gate's `TimeoutStartSec=10s` is no wait for the vault.
+Where the TPM opens the vault, the keyring's own limit of a minute ends
+the wait, and past it the vault cannot open at that start, the signed PCR
+policy opening it only before `sysinit.target`
+([decision 0065](../decisions/0065-the-signed-pcr-policy.md)); how long a
+TPM takes to answer after a loss of power is roadmap M7.132's.
+
