@@ -19,7 +19,8 @@
 //!   a [`Transform`] by an [`Affine`] transform, an [`Opacity`] group, and
 //!   a [`Layer`], the boundary of a subsurface for a scrolled view or an
 //!   animated part;
-//! - and a [`Node`]'s fragment, drawn by reference.
+//! - and a [`Node`]'s fragment, drawn by [`Reference`] at a whole device
+//!   pixel.
 //!
 //! The set is small and closed because it bounds the renderer: a fixed
 //! fragment program per kind of primitive, written by hand and never
@@ -62,6 +63,51 @@
 //! tree: each node is drawn once at most, so drawing a scene takes as long
 //! as its items and never more.
 //!
+//! # A node's own coordinates
+//!
+//! A fragment is in its node's own coordinates, and the reference that
+//! draws it places its origin at a whole device pixel of the space around
+//! it ([`Reference`]): so a scrolled list re-records the fragment that
+//! holds the scroll alone, and a row inserted above others the list's
+//! fragment and its own, never the rows it moves. The root's origin is
+//! the window's.
+//!
+//! A node's origin is snapped as an edge is, and its fragment holds every
+//! edge snapped where it lies in the window, less that origin
+//! ([`Area::translated`]); the reference places the child at its origin
+//! less its parent's. The origins taken away and added back cancel along
+//! every path from the root, so every edge lands on the device pixel a
+//! fragment in the window's coordinates gave it -- with no seam between
+//! two nodes that meet, at every scale and by any rounding. A whole offset
+//! rather than a [`Transform`] around the reference: it cannot place a
+//! fragment between two pixels, and a reference costs its node and two
+//! small numbers.
+//!
+//! A fragment so recorded holds the same edges wherever its node moves by
+//! whole device pixels, but for one case its rounding makes: a half is
+//! rounded away from nought, so an edge -- or the node's origin -- on a
+//! half pixel rounds the other way once it crosses the window's left or
+//! top edge, as it does in the window's coordinates, and a node so moved
+//! is recorded again to land where they put it. A move by part of a
+//! pixel, which only a fractional scale makes, records a node again.
+//!
+//! # What changed
+//!
+//! The scene says what changed, so that no consumer compares fragments:
+//! [`Scene::changes`] are the nodes of the open frame whose fragments
+//! differ from what they were as it began, each with its fragment then and
+//! now -- an insertion equal to what it replaces is no change, nor is a
+//! fragment put back as the frame began. [`Scene::next_frame`] closes the
+//! frame once it is drawn. A node's [`Scene::revision`] is the frame its
+//! fragment took its content in, so that a renderer keeps what it made of
+//! a fragment by node and revision. A frame keeps the fragments it began
+//! with until it closes, at most a scene's worth beside the scene. A
+//! renderer's damage is the bounds, before and after, of each change none
+//! of whose nodes above changed, where the node lies now; a change the
+//! root no longer reaches is passed over. A fragment draws nothing past
+//! its bounds, its children included, and a node none of whose nodes
+//! above changed lies where it lay as the frame began.
+//!
 //! # The serial form
 //!
 //! [`write`](fn@write) writes a scene and [`read`] reads it, both here, so
@@ -86,7 +132,7 @@
 //!           | 7 xx yx xy yy x y items             a transform
 //!           | 8 alpha items                       an opacity group (alpha: a byte)
 //!           | 9 key area items                    a layer
-//!           | 10 node                             a node's fragment
+//!           | 10 node x y                         a node's fragment, its origin at x, y (signed)
 //! kind      = 0 face size | 1 size | 2            glyphs, icons, paths
 //! ```
 //!
@@ -107,7 +153,8 @@
 //!
 //! # An example
 //!
-//! A card with a line of text, drawn by a list's fragment:
+//! A row with a line of text, in its own coordinates, drawn on a card by
+//! a list's fragment, and then scrolled:
 //!
 //! ```
 //! use atomos_display_scale::Scale;
@@ -116,34 +163,49 @@
 //!     RoundedRectangle, Scene, read, write,
 //! };
 //!
-//! let scale = Scale::ONE;
+//! let scale = Scale::from_120ths(150).ok_or("a scale")?;
 //! // A place or a length in whole pixels (1), quarters (4) or 64ths (64).
 //! let parts = |logical, parts| scale.physical_in_parts(logical, parts).ok_or("too far");
 //! let length = |logical| u32::try_from(parts(logical, 64)?).map_err(|_| "below nought");
 //! let card = Area::snapped(scale, 12.0, 12.0, 788.0, 72.0)?;
+//! // The row's origin is snapped as an edge is; its drawing is in the
+//! // window's pixels less it.
+//! let (x, y) = (parts(12.0, 1)?, parts(12.0, 1)?);
 //! let title = Item::Masks(MaskRun {
 //!     kind: MaskKind::Glyph { face: 0, size: length(14.67)? },
 //!     colour: Colour::straight(0x1e, 0x1e, 0x22, 255),
 //!     masks: vec![
-//!         Mask { key: 53, x: parts(24.0, 4)?, y: parts(38.0, 1)? },
-//!         Mask { key: 82, x: parts(33.5, 4)?, y: parts(38.0, 1)? },
+//!         Mask { key: 53, x: parts(24.0, 4)? - 4 * x, y: parts(38.0, 1)? - y },
+//!         Mask { key: 82, x: parts(33.5, 4)? - 4 * x, y: parts(38.0, 1)? - y },
 //!     ],
 //! });
-//! let row = Fragment::new(card, vec![title])?;
-//! let list = Fragment::new(
-//!     card,
-//!     vec![
-//!         Item::RoundedRectangle(RoundedRectangle {
-//!             outline: Outline::new(card, Radii::uniform(length(12.0)?)),
-//!             colour: Colour::straight(255, 255, 255, 255),
-//!         }),
-//!         Item::Node(Node(2)),
-//!     ],
-//! )?;
+//! let row = Fragment::new(card.translated(-x, -y)?, vec![title])?;
+//! // The list draws within the window, wherever it places the row.
+//! let window = Area::snapped(scale, 0.0, 0.0, 800.0, 600.0)?;
+//! let list = |scrolled: i32| {
+//!     Fragment::new(
+//!         window,
+//!         vec![
+//!             Item::RoundedRectangle(RoundedRectangle {
+//!                 outline: Outline::new(card, Radii::uniform(length(12.0)?)),
+//!                 colour: Colour::straight(255, 255, 255, 255),
+//!             }),
+//!             Item::Node(Node(2).at(x, y - scrolled)),
+//!         ],
+//!     )
+//!     .map_err(|_| "a fragment")
+//! };
 //! let mut scene = Scene::new(scale, Node(1));
 //! scene.insert(Node(2), row)?;
-//! scene.insert(Node(1), list)?;
+//! scene.insert(Node(1), list(0)?)?;
 //! assert_eq!(read(&write(&scene))?, scene);
+//! scene.next_frame();
+//! // Scrolled by four device pixels: the list places its row anew, and the
+//! // row keeps its fragment and its revision.
+//! scene.insert(Node(1), list(4)?)?;
+//! let changed: Vec<Node> = scene.changes().map(|change| change.node).collect();
+//! assert_eq!(changed, [Node(1)]);
+//! assert_eq!((scene.revision(Node(1)), scene.revision(Node(2))), (Some(1), Some(0)));
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
@@ -162,8 +224,10 @@ pub use error::{Error, Fault};
 pub use geometry::{Affine, Area, Outline, Radii};
 pub use item::{
     Border, Clip, ClipShape, Item, Layer, Mask, MaskKind, MaskRun, Node, Opacity, Rectangle,
-    RoundedRectangle, Shadow, Texture, TextureHandle, TextureKind, Transform, Widths,
+    Reference, RoundedRectangle, Shadow, Texture, TextureHandle, TextureKind, Transform, Widths,
 };
 pub use read::read;
-pub use scene::{Fragment, MOST_DEPTH, MOST_FRAGMENTS, MOST_ITEMS, MOST_MASKS, Scene, Totals};
+pub use scene::{
+    Change, Fragment, MOST_DEPTH, MOST_FRAGMENTS, MOST_ITEMS, MOST_MASKS, Scene, Totals,
+};
 pub use write::write;

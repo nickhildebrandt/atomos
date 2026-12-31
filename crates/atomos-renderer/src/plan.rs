@@ -6,25 +6,25 @@
 //! textures of their own before them.
 //!
 //! The walk passes over a fragment whose bounds on the target miss what is
-//! drawn, children and all, and cuts a piece that reaches past its
-//! fragment's bounds there, as damage cuts it. A rectangle clip whose edges
-//! land on whole pixels is the scissor; any other clip -- rounded, or
-//! turned with its space -- is the one shape every piece inside it is cut
-//! by in its fragment program, and only in its bands: where the clip's
-//! edges land on whole pixels, the rows between its top and bottom corners
-//! are its interior, which a scissor cuts exactly, so that a piece there
-//! is drawn as if unclipped, unblended where it is opaque. A shape clip
-//! inside another, and a group at an opacity below the whole, are drawn
-//! apart into a texture the size of their bounds and laid over the target
-//! as a picture, so that what they hold is cut, or faded, once and as a
-//! whole.
+//! drawn, children and all, and cuts a piece -- or a child's fragment --
+//! that reaches past its fragment's bounds there, as damage cuts it. A
+//! rectangle clip whose edges land on whole pixels is the scissor; any
+//! other clip -- rounded, or turned with its space -- is the one shape
+//! every piece inside it is cut by in its fragment program, and only in its
+//! bands: where the clip's edges land on whole pixels, the rows between its
+//! top and bottom corners are its interior, which a scissor cuts exactly,
+//! so that a piece there is drawn as if unclipped, unblended where it is
+//! opaque. A shape clip inside another, and a group at an opacity below the
+//! whole, are drawn apart into a texture the size of their bounds and laid
+//! over the target as a picture, so that what they hold is cut, or faded,
+//! once and as a whole.
 
 use std::collections::HashMap;
 
 use atomos_graphics::Texture;
 use atomos_scene::{
-    Affine, Border, ClipShape, Colour, Item, Node, Radii, Rectangle, RoundedRectangle, Scene,
-    Shadow, TextureHandle,
+    Affine, Border, ClipShape, Colour, Item, Node, Radii, Rectangle, Reference, RoundedRectangle,
+    Scene, Shadow, TextureHandle,
 };
 
 use crate::bounds::{Bounds, rectangle};
@@ -155,13 +155,16 @@ struct Walk<'a> {
 }
 
 impl Walk<'_> {
-    /// `node`'s fragment, where its bounds meet what is drawn.
+    /// `node`'s fragment, where its bounds meet what is drawn and the
+    /// bounds of the fragment that draws it: a fragment draws nothing past
+    /// its bounds, its children's fragments included.
     fn fragment(&mut self, node: Node, state: State, out: &mut Vec<Piece>) -> Result<(), Unknown> {
         let Some(fragment) = self.scene.fragment(node) else {
             return Ok(());
         };
         let bounds = Bounds::of(state.placement, rectangle(fragment.bounds()), 0.0)
-            .intersection(state.scissor);
+            .intersection(state.scissor)
+            .intersection(state.bounds);
         if bounds.is_empty() {
             return Ok(());
         }
@@ -223,7 +226,10 @@ impl Walk<'_> {
                 255 => self.items(&opacity.items, state, out)?,
                 alpha => self.apart(&opacity.items, None, alpha, state, out)?,
             },
-            Item::Node(node) => self.fragment(*node, state, out)?,
+            Item::Node(reference) => {
+                let placement = state.placement.then(self::reference(*reference));
+                self.fragment(reference.node, State { placement, ..state }, out)?;
+            }
         }
         Ok(())
     }
@@ -763,6 +769,16 @@ fn sixty_fourths(value: i32) -> f32 {
 )]
 fn sixty_fourths_unsigned(value: u32) -> f32 {
     value as f32 / 64.0
+}
+
+/// Where a reference places its node's origin: a move by whole device
+/// pixels, exact in a float to 2^24 pixels each way, 270,000 rows of 60
+/// pixels.
+pub(crate) fn reference(reference: Reference) -> Placement {
+    Placement {
+        linear: Placement::IDENTITY.linear,
+        offset: [real(reference.x), real(reference.y)],
+    }
 }
 
 /// A whole number of device pixels as a float.
