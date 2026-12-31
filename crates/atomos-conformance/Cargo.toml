@@ -25,14 +25,14 @@ atomos-cargo = { workspace = true }
 # holds to the crate's record (§5d rule 47): a leaf of the development
 # tools.
 atomos-cargo-workspace = { workspace = true }
-# A schema's pattern, ECMA-262's, matched by the workspace's one matcher
-# of it, as the document's reader read it (Q-418): a leaf.
-atomos-ecmascript-pattern = { workspace = true }
 # The protocols generated from a CDDL schema, generated again by the one
 # generator and compared with what the tree holds (C-GENERATED-3): pure, on
 # the one place type of a text, which this crate's closure already links
 # through atomos-xml, and the workspace's one FNV-1a, a leaf on nothing.
 atomos-cddl = { workspace = true }
+# A schema's pattern, ECMA-262's, matched by the workspace's one matcher
+# of it, as the document's reader read it (Q-418): a leaf.
+atomos-ecmascript-pattern = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
