@@ -1,10 +1,14 @@
 # 0392 -- A machine's issuing intermediate: held in its vault for ninety days, a named debt
 
-**Date:** 2026-12-25 · **Status:** accepted 2026-12-25 by the coordinator's
-rulings on the independent review of block caroot (findings 1 and 2, both
-(a)), told to the owner as ca-2; the proof of cluster 10.2 (b) failed and
-goes back to the owner · **Paragraphs:** §12f · roadmap M4.59, M4.207,
-M18.2 · **Builds on:** [0128](0128-a-router-pair-shares-its-leases-through-kea.md)
+**Date:** 2026-12-25 · **Status:** amended; accepted 2026-12-25 by the
+coordinator's rulings on the independent review of block caroot (findings 1
+and 2, both (a)), told to the owner as ca-2; the proof of cluster 10.2 (b)
+failed and goes back to the owner; **amended 2027-01-01** by the
+coordinator's ruling D-20261231-2226 · **Amended by:** D-20261231-2226 (the
+coordinator, 2027-01-01: point 2, the resolver's front for DNS over TLS the
+intermediate's second user, only on a machine that carries it for its clock
+already) · **Paragraphs:** §12f · roadmap M4.59, M4.207, M18.2 ·
+**Builds on:** [0128](0128-a-router-pair-shares-its-leases-through-kea.md)
 (the pair's own authority), [0207](0207-the-time-service.md) (the time
 server), [0268](0268-ssh-host-certificates-from-the-project-s-vault.md) (a
 validity sized to the update rhythm) · [the keyring](../boot/atomos-keyring.md#the-machines-issuing-intermediate)
@@ -42,13 +46,34 @@ an intermediate of the project's root instead of the pair's own root.
    removes it -- the intermediate's key born in the machine's TPM, issued
    against its attestation -- once 04-hostkeytpm1 and 47-attestation have
    landed. The roadmap's row, this record and the keyring's page each name
-   it.
-2. **Nothing new uses a vault-held intermediate.** Its one user is the time
-   server's NTS key exchange: the configuration names the entry only from
-   the providing network of a machine whose clock serves under a certified
-   name, and the time module's `issue` line is the only one written. The
-   test `every_example_machine_s_vault_holds_intermediates_for_nts_alone_and_never_the_root`
-   (atomos-cli `derived`) holds that list over every example machine.
+   it. The debt keeps that one end for both of point 2's users: the
+   TPM-born key (block 06-issuingkey) ends it for the time server and the
+   resolver's front alike.
+2. **Nothing new uses a vault-held intermediate, and its second user is
+   bordered** (amended 2027-01-01, D-20261231-2226). Its users are the time
+   server's NTS key exchange and the resolver's front for DNS over TLS
+   (Q-634), and no third. The front is its second user only on a machine
+   that carries the intermediate for the time server already: the
+   configuration names the entry only from the providing network of a
+   machine whose clock serves under a certified name
+   (`atomos_config::schema::vault::carries_issuing`, the one answer the
+   reference, the refusal below and the resolver's step each ask), and no
+   machine gets an intermediate it does not have today. A machine that
+   would serve DNS over TLS and carries none -- a provider whose networks
+   all leave the time out, `without: [ntp]` -- is refused by
+   `atomos validate` at that `without`, naming both ways out: serve the
+   clock there too, or leave the names out as well (REQ-VAULT-365). The
+   front's certificate is under the same constraints as the time server's: the
+   project's domain by the intermediate's name constraint, the
+   intermediate's ninety days, issued again with sixty left (point 3). The
+   time module's and the resolver's `issue` lines are the only ones
+   written from it. The test
+   `every_example_machine_s_vault_holds_intermediates_for_nts_and_dns_over_tls_alone_and_never_the_root`
+   (atomos-cli `derived`) reads the users from the steps the modules plan
+   of every example machine, holds them to those two and no third, holds a
+   machine to carry the intermediate exactly where it has a user, and fails
+   for a machine that serves DNS over TLS and carries none
+   (REQ-VAULT-364).
 3. **Ninety days, issued again with sixty left.** The intermediate lasts
    `INTERNAL_CERTIFICATES.issuing_days` (90) from an hour before the build
    issued it, never past the root, and a build issues another in its last
@@ -98,5 +123,5 @@ an intermediate of the project's root instead of the pair's own root.
   console and the journal say why every day from thirty days before.
 - `atomos key rotate ca-root` and every build's derivation issue the
   intermediates again; nothing is renewed by hand.
-- M4.207 owes the TPM-born intermediate; until it lands, any new use of a
+- M4.207 owes the TPM-born intermediate; until it lands, any third use of a
   vault-held intermediate is refused in review and by the test above.

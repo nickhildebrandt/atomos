@@ -242,7 +242,15 @@ for its names on those networks, and names alone, never an address (Q-365:
 the authority certifies none), issued by the keyring at every start through
 the table `/etc/atomos/credentials.d/atomos-resolver-tls` and given
 `atomos-resolver-tls.service` as its credentials `dns.pem` and `dns.key`.
-One certificate carries every name.
+One certificate carries every name. It is issued from the machine's own
+issuing intermediate, the one it carries for its clock's NTS: the front is
+that intermediate's second user, and only on a machine that carries it for
+the time it serves already -- no machine is issued one for the front alone
+([decision
+0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)
+point 2, as amended 2027-01-01). A machine that would serve DNS over TLS and
+serves the time of no network, its networks leaving `ntp` out, is refused by
+`atomos validate` (REQ-VAULT-365; [`networks`](networks.md#the-services-of-a-network-one-by-one)).
 
 Unbound itself never serves port 853. Port 853 is the front's,
 `atomos-resolver-tls` ([below](#the-front-atomos-resolver-tls)), a service
