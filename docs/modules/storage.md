@@ -23,7 +23,9 @@ units that make it and keep it:
   `atomos-pool-lost-<pool>.service`, without root;
 - **a unit that reads the device vault's record**, on the pool that keeps
   it, `atomos-device-vault-record.service`: `atomos-pools vault <pool>
-  <dataset>`, after the keyring and before the device vault's gate, which
+  <dataset>`, after the keyring and the device vault's mount, which it
+  wants -- its question places the device vault (the coordinator's K3 of
+  2026-12-30) -- and before the device vault's gate, which
   reads the record of what the pool was given -- the entry
   `<pool>/atomos-keyring#vault`, which the pool's creation plans with the
   pool's own -- and says one word to the keyring on its socket

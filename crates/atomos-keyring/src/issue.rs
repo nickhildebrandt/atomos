@@ -184,19 +184,20 @@ pub fn issued(
     Ok(issued)
 }
 
-/// [`issued`], each part on its own (decision 0128, F11): the internal
-/// CA's, where it does not issue, given to nobody while each pair member's
-/// certificate is issued all the same -- and kept in `kept` once it is, or,
-/// where it is not, the one kept the last time given in its place. What
-/// there is to say, each line for the journal with its priority and its
-/// message: critical where a member is given a kept certificate or none.
-pub fn issued_or_kept(
+/// [`issued`], each part on its own (decision 0128, F11), as the keyring
+/// starts: the internal CA's, where it does not issue, given to nobody
+/// while each pair member's certificate is issued all the same. What there
+/// is to say, each line for the journal with its priority and its message;
+/// and each member whose certificate was not issued, with why -- given the
+/// one kept the last time once the device vault is placed
+/// ([`kept_as_placed`]), which this asks nothing of.
+#[must_use]
+pub fn issued_at_start(
     table: &Table,
     vault: &Vault,
-    kept: &mut Kept,
     now: SystemTime,
     periods: Periods,
-) -> (Issued, Vec<Said>) {
+) -> (Issued, Vec<Said>, Vec<Unissued>) {
     let lasts = periods.lasts();
     let mut issued = Issued::default();
     let mut said = Vec::new();
@@ -215,11 +216,67 @@ pub fn issued_or_kept(
         )),
         Ok(()) => {}
     }
+    let unissued = table
+        .peers()
+        .filter_map(|peer| {
+            member(&peer, vault, now, lasts, &mut issued)
+                .err()
+                .map(|error| Unissued {
+                    unit: peer.unit.to_owned(),
+                    why: atomos_error::said(&error),
+                })
+        })
+        .collect();
+    (issued, said, unissued)
+}
+
+/// A router pair member whose certificate was not issued as the keyring
+/// started (decision 0128): given the one kept the last time once the
+/// device vault is placed, or none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unissued {
+    /// The member's unit.
+    pub unit: String,
+    /// Why it was not issued, said whole.
+    pub why: String,
+}
+
+/// Whether what the keyring issued as it started, `issued`, is watched from
+/// then on: something of it ends ([`Issued::watched`]), or, where the device
+/// vault is not placed yet -- `unplaced` --, a pair member was not issued a
+/// certificate, `unissued`, and is given the one kept before once it is
+/// placed, which the watch issues again once it can (decision 0128 F11).
+#[must_use]
+pub fn watched_from_the_start(issued: &Issued, unplaced: bool, unissued: &[Unissued]) -> bool {
+    issued.watched() || (unplaced && !unissued.is_empty())
+}
+
+/// What the keyring does with the device vault `kept` once it is placed,
+/// of what [`issued_at_start`] left it: each pair member's certificate in
+/// `issued` kept -- one the watch issued since the start among them -- and
+/// each member `unissued` and still not issued given the one kept the last
+/// time in its place, in `issued`. What there is to say, each line for the
+/// journal with its priority and its message: critical where a member is
+/// given a kept certificate or none.
+pub fn kept_as_placed(
+    table: &Table,
+    issued: &mut Issued,
+    unissued: &[Unissued],
+    kept: &mut Kept,
+) -> Vec<Said> {
+    let mut said = Vec::new();
     for peer in table.peers() {
         let unit = peer.unit;
-        match member(&peer, vault, now, lasts, &mut issued) {
-            Ok(()) => {
-                if let Err(failure) = keep_member(&peer, &issued, kept) {
+        let issued_since = entries(&peer)
+            .iter()
+            .all(|entry| issued.given.contains_key(entry));
+        match unissued
+            .iter()
+            .find(|member| member.unit == unit)
+            .filter(|_| !issued_since)
+        {
+            None => {
+                if let Err(failure) = keep_member(&peer, issued, kept) {
                     let (message, line) = unkept(
                         &format!("{unit}'s certificate for its router pair was issued"),
                         &failure,
@@ -227,14 +284,13 @@ pub fn issued_or_kept(
                     said.push((Priority::Warning, message, line));
                 }
             }
-            Err(error) => {
-                let why = atomos_error::said(&error);
-                let (message, line) = given_kept(&peer, unit, kept, &mut issued, &why);
+            Some(member) => {
+                let (message, line) = given_kept(&peer, unit, kept, issued, &member.why);
                 said.push((Priority::Critical, message, line));
             }
         }
     }
-    (issued, said)
+    said
 }
 
 /// What is said, as a warning, where a pair member's certificate was
@@ -306,6 +362,16 @@ pub fn kept_as(entry: &str) -> String {
 
 /// What the names a pair member's credentials are kept as begin with.
 pub const KEPT: &str = "peer_";
+
+/// Whether `entry` is a credential of a router pair member's that `table`
+/// names -- its certificate, key or authority: issued, and given from the
+/// device vault where it does not issue (decision 0128, F11).
+#[must_use]
+pub fn of_a_member(table: &Table, entry: &str) -> bool {
+    table
+        .peers()
+        .any(|peer| entries(&peer).iter().any(|named| named == entry))
+}
 
 /// The certificate, key and authority of `peer`, as the table gives them.
 fn entries(peer: &Peer<'_>) -> [String; 3] {

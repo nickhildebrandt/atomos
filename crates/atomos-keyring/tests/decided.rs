@@ -7,27 +7,33 @@
 //! tells the keyring the kernel says it is in.
 
 mod standing;
+#[path = "common/told.rs"]
+mod told;
 
 use std::os::unix::net::{UnixDatagram, UnixListener};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use atomos_journal::Recording;
 use atomos_journal::notify::Systemd;
+use atomos_keyring::credentials::Table;
 use atomos_keyring::decided::{self, Decider};
 use atomos_keyring::device_vault::{self, Kept, Place, Refusal, Status};
+use atomos_keyring::issue::Issued;
 use atomos_vault::Vault;
 
 use crate::standing::{a_vault, directory, processes, socket_in};
+use crate::told::told;
 
-/// What systemd was told at `socket` since it was last read: each datagram.
-fn told(socket: &UnixDatagram) -> Vec<String> {
-    let mut said = Vec::new();
-    let mut datagram = [0_u8; 512];
-    while let Ok(length) = socket.recv(&mut datagram) {
-        said.push(String::from_utf8_lossy(&datagram[..length]).into_owned());
+/// What places a device vault open from the start: never asked to.
+fn never_placed() -> decided::Placing {
+    decided::Placing {
+        vault: Arc::new(a_vault()),
+        table: Table::default(),
+        issued: Arc::new(RwLock::new(Issued::default())),
+        unissued: Vec::new(),
+        pooled: |_| true,
     }
-    said
 }
 
 /// The start's socket of a device vault not there, served as the keyring
@@ -80,6 +86,7 @@ fn deciding(
             socket: Some(notify.display().to_string()),
             watchdog: None,
         },
+        placing: never_placed(),
     };
     std::thread::spawn(move || {
         decided::serve(&listener, &decider, &mut Recording::default());
