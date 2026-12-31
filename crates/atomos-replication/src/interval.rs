@@ -17,13 +17,15 @@
 //! which keeps its default unless overridden itself.
 //!
 //! A copy that keeps up is never more than an interval and a transfer
-//! behind its holder, so a server lost costs at most [`worst_loss`] --
-//! where the copies keep up. A copy that lags, its newer siblings silent,
-//! may take the volume over further behind; the lag each copy shows
-//! (roadmap M5.38) and its alert say when the loss shown no longer holds.
-//! Where the old holder still answers, its quiesced final snapshot holds what
-//! it wrote since; a successor pulling it before it promotes (replication-
-//! review §2.4.6) is to bring the loss to nothing, and is not built yet.
+//! behind its home, so a server lost costs at most [`worst_loss`] --
+//! where the copies keep up. A lost server's volume is started from a copy
+//! only by one administrator's declaration, never by itself
+//! (D-20261226-1644, D-20261227-2253): the preview shows each copy's age
+//! against the recovery point, which informs the person and is no ground to
+//! act; the lag each copy shows (roadmap M5.38) and its alert say when the
+//! loss shown no longer holds. A planned move loses nothing: the target
+//! pulls the source's final snapshot before it takes the volume
+//! ([`crate::moves`]).
 
 use std::time::Duration;
 
@@ -33,10 +35,10 @@ use std::time::Duration;
 /// times one fifteen-minute increment in the review's measurement (§3.7).
 pub const FLOOR: Duration = Duration::from_secs(60);
 
-/// Where a copy is, against its volume's holder.
+/// Where a copy is, against its volume's home.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// A machine of the holder's own site, over its LAN.
+    /// A machine of the home's own site, over its LAN.
     Site,
     /// A machine of another site, the standby's, over the WAN.
     OtherSite,

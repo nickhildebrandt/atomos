@@ -16,7 +16,7 @@
 //! The grid's buckets are fixed to the clock, not to the snapshots -- a
 //! quarter of an hour from :00, :15, :30, :45 UTC, a day from midnight UTC
 //! -- and the snapshot kept for a bucket is its oldest, so that what is
-//! kept of the past does not change as new snapshots arrive, and a holder
+//! kept of the past does not change as new snapshots arrive, and a home
 //! and its copies, thinning the same snapshots by the same grid, keep the
 //! same ones: their common snapshots stay common. The newest snapshot is
 //! always kept, and so is one taken after the clock's now -- a clock set
@@ -27,7 +27,7 @@
 //! snapshot's time is the clock's, and the grid follows it: a clock set
 //! forward and snapshotted by thins the history as weeks passed would --
 //! unless the snapshot's date is held to the boot clock first
-//! ([`kept_in_chain`]): a holder records beside each snapshot the boot it
+//! ([`kept_in_chain`]): a home records beside each snapshot the boot it
 //! was taken in and the boot clock's reading at its taking, which nothing
 //! sets ([`crate::clock`]), and the grid judges a snapshot by its date only
 //! where the boot clock vouches for it ([`vouched`]) -- no later than an
@@ -38,7 +38,7 @@
 //! from, until a vouched snapshot of a later boot follows it -- so a clock
 //! that jumped forward thins nothing, and one behind the chain, not yet set
 //! at a boot, destroys neither its own boot's snapshots nor the earlier
-//! boots'. The records travel with the chain, so the holder and its copies
+//! boots'. The records travel with the chain, so the home and its copies
 //! judge it alike and keep alike.
 //!
 //! What a pull or a send holds, and the newest snapshot common with each
@@ -61,7 +61,7 @@ pub struct Tier {
     pub every: Duration,
 }
 
-/// The grid a replicated volume's holder and copies thin by, its last tier
+/// The grid a replicated volume's home and copies thin by, its last tier
 /// reaching back `local`: the window a machine keeps its own snapshots for,
 /// as the backup states it (`atomos_backup_moment::keeping::LOCAL_KEEP_DAYS`).
 #[must_use]
@@ -122,7 +122,7 @@ fn seconds(span: Duration) -> i64 {
     i64::try_from(span.as_secs()).unwrap_or(i64::MAX)
 }
 
-/// A snapshot's taking, as its holder records it beside the snapshot.
+/// A snapshot's taking, as its home records it beside the snapshot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Taking {
     /// Its date by the wall clock, in seconds since 1970, UTC, as the
@@ -134,7 +134,7 @@ pub struct Taking {
     pub since_boot: Moment,
 }
 
-/// Which snapshots of `chain`, in the order they were taken, its holders'
+/// Which snapshots of `chain`, in the order they were taken, its homes'
 /// clocks drifting at most `drift`, are dated as the boot clock vouches --
 /// the dates the grid may judge them by. A snapshot is vouched for where
 /// both hold: its date lies within what an earlier vouched snapshot of the

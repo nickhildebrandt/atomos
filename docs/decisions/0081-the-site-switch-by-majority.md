@@ -1,7 +1,7 @@
 # 0081 -- The site switch by majority, and the restore key held in parts
 
 **Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
-owner's voice (Q-440), on Q-361 of 2026-12-12; amended 2026-12-25, 2026-12-26 and 2026-12-28 (below);
+owner's voice (Q-440), on Q-361 of 2026-12-12; amended 2026-12-25, 2026-12-26, 2026-12-28 and 2026-12-30 (below);
 not built (roadmap M5.30) · **Amends:** Q-361 and
 [0058](0058-the-backup-role.md) (who may open a failed site's backups) ·
 **Research:** atomos-coordination `research/cluster-secrets.md` §4.10,
@@ -14,7 +14,11 @@ an ordinary site);
 [0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
 (2026-12-28: the switch by itself where a majority remains, by one
 person's declaration where none does; the restore material opened by the
-backup key)
+backup key); D-20261227-1930 (the owner, 2026-12-27: where a majority of
+the sites remains the system heals itself, amended by D-20261227-2253 for
+applications with data of their own); D-20261227-1912-9 (2026-12-30: a
+lost site's data opened by the administrators alone, as with backups; the
+restore key in parts struck)
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
@@ -90,6 +94,42 @@ backup key)
 >   returns; then the older side stops by the generation, and what it wrote
 >   meanwhile is kept aside and named, never merged. How the lease is built
 >   is roadmap M5.30's (`atomos-standing`) and M5.115's (its model check).
+
+> **Amended 2026-12-30** (moveremoval; the owner's D-20261227-1930,
+> -1930-2, -1930-3 and D-20261227-2253, as decision 0420 records them in
+> its amendment of 2026-12-28 above).
+> D-20261227-1930 replaces D-20261226-1658-2, quoted above, where a
+> majority remains: "Where a majority of the sites remains (one of three
+> lost), the system heals itself wholly, the applications of the lost site
+> included; no person is needed. Only where no majority remains (one of
+> two, two of three) does an administrator with the permission declare the
+> lost sites." D-20261227-2253 narrows it for applications with data of
+> their own: "After an unplanned failure an application that keeps its
+> data on ordinary storage and does not replicate itself is never started
+> from an older copy or a backup by itself: it waits for a person." So the
+> majority's signed decision -- the standing -- makes, with no person, the
+> writer of the global records, of every store serving several sites and
+> of every workload of the project whose data are in atomos's PostgreSQL
+> or S3, wherever a majority of the sites remains; a workload on ordinary
+> storage and a site's own workloads start elsewhere only after one
+> administrator declares its site out of service; where no majority
+> remains, one administrator's declaration, checked by the remaining sites
+> by machine, after which what replicates itself heals by itself. No
+> second administrator is asked anywhere (D-20261227-1912). A cut-off site
+> writes nothing that touches other sites and reads its shared data in
+> their last state, while what it alone owns and hosts runs and writes on,
+> with a warning (D-20261227-1930-2). Where two sides were both declared
+> the survivor by hand and both wrote, one state is chosen whole, the other
+> kept readable, never merged, and atomos warns before such a declaration
+> (D-20261227-1930-3). The sites agree through an etcd group of atomos's
+> own, one member per site, never part of a k3s (D-20261229-2152-7). Who
+> opens a lost site's data is the administrators' alone, as with backups
+> (D-20261227-1912-9), carried by 47-primarysite2: so no site holds
+> another's restore key in parts and no protocol releases parts (the
+> coordinator's ruling of 2026-12-27 on it); the project's backup key
+> opens the restore material of a site one administrator declared lost.
+> This decision's restore key in parts, its threshold and its release
+> against the majority's decision are struck.
 
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): "as for
 servers" became "as for a two-node cluster", "standby server" "standby

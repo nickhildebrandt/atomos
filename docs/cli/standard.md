@@ -496,6 +496,15 @@ The words planned beyond these are the ruled tree's ([The tree, as
 ruled](#c4-the-tree-as-ruled), D-20261229-2331): each becomes a row of these
 tables with the block that builds its command, and not before; a row
 without a command is a word nobody can check.
+*Note 2026-12-30* (moveremoval; D-20261227-1930, D-20261227-2253): no
+site is promoted by a person's command any more. Where a majority of the
+sites remains, what replicates itself moves to the majority by itself; a
+workload on ordinary storage, and every site's own workload, starts
+elsewhere only after one administrator declares its site out of service,
+which
+[decision 0420](../decisions/0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+calls `atomos site out-of-service` and the ruled tree spells `site
+evacuate` (CLI-180); the command and its row are the block sitestart's.
 
 The noun `device` and the verbs `admit`, `lock`, `unlock`, `revoke`, `lift`
 and `wipe` came with the block that built `atomos device` (roadmap M18.8,

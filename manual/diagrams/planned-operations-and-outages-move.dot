@@ -15,7 +15,7 @@ digraph "How a project moves to a new, smaller cluster" {
         class="atomos";
         old_databases [label="Databases\nthe primaries", class="store planned"];
         old_objects [label="S3 store\nthe objects", class="store planned"];
-        old_volumes [label="Replicated volumes\nthe holders", class="store planned"];
+        old_volumes [label="Replicated volumes\ntheir homes", class="store planned"];
     }
 
     subgraph cluster_new {

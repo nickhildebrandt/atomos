@@ -139,6 +139,18 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > written by a sixteenth top-level verb, `set`, and `update`'s file is
 > named by `--release`.
 
+> **Note 2026-12-30** (moveremoval; the owner's D-20261227-1930 and
+> D-20261227-2253): the verb `promote` the Decision below plans for sites
+> (M5.30) names no act the owner decided. Between sites, where a majority
+> remains, what replicates itself moves to the majority by itself; a
+> workload on ordinary storage, and every site's own workload, starts
+> elsewhere only after one administrator declares its site out of service,
+> which
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> calls `atomos site out-of-service` (and its return `atomos site
+> in-service`) and the tree as ruled spells `site evacuate` (CLI-180). The
+> command, and the verb's row argued for it, are the block sitestart's.
+
 ## Context
 
 The owner asked on 2026-12-13 for one uniform command line, by a written

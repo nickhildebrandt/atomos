@@ -159,8 +159,8 @@ receiver *pulls*, never rolled back, and keeps under holds, is a backup.
   explains, together with the way back.
 - A volume that does not replicate itself -- a single-instance service's local
   volume, a virtual machine's disk -- is to be replicated by atomos with a
-  snapshot every 15 minutes and incremental raw sends pulled from the one
-  machine that holds it, as [Replication and failover](../../concepts/replication-and-failover.md)
+  snapshot every 15 minutes and incremental raw sends pulled from its home,
+  the one machine its record names, as [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   describes (planned).
 - Databases replicate at their own level instead and get local snapshots
   only, never a ZFS replication of their own.

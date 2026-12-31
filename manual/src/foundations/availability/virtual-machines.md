@@ -171,7 +171,7 @@ machine.
   explains. This part is planned.
 - A virtual machine's disk on a cluster is a ZFS volume that atomos
   replicates when the app inside does not, as
-  [Replication and failover](../../concepts/replication-and-failover.md)
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   explains.
 
 ## Specifications

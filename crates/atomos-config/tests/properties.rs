@@ -15,12 +15,14 @@
 mod common;
 
 use std::fmt::Write as _;
+use std::ops::RangeInclusive;
 
 use atomos_backup_moment::Moment;
 use atomos_config::error::Error;
 use atomos_config::project;
 use atomos_config::schema::backup::{List, Listed, Mislisted, Order, Request, Scope, Sender};
 use atomos_config::schema::{Config, parse_mode};
+use atomos_replication::generation;
 use proptest::prelude::*;
 
 use common::projects::{alone, machine, on};
@@ -459,13 +461,31 @@ fn backup_listed(bookmarks: bool) -> BoxedStrategy<String> {
     }
 }
 
+/// The in-site parts a generation is drawn from: every count of homes a
+/// site holds, up to its most (decision 0127 rule 2, as amended
+/// 2026-12-30: atomos's own bound, no longer Kubernetes' `int32`).
+const IN_SITE: RangeInclusive<u32> = 0..=generation::MOST_IN_SITE;
+
 /// A generation as decision 0127 rule 2 writes it: the site's token and the
-/// one in the site, canonical decimal, the latter at most 2^31 - 1.
+/// one in the site, canonical decimal, the latter within [`IN_SITE`].
 fn backup_generation() -> impl Strategy<Value = String> {
-    (any::<u32>(), 0..=2_147_483_647_u32).prop_map(|(site, in_site)| format!("{site}.{in_site}"))
+    (any::<u32>(), IN_SITE).prop_map(|(site, in_site)| format!("{site}.{in_site}"))
 }
 
-/// A line of a holder's list of `volume`, from the grammar: a snapshot with
+/// Verifies: REQ-REPLICATION-11, REQ-BACKUP-7. Technique: boundary.
+/// Oracle: specification -- decision 0127 rule 2 as amended 2026-12-30:
+/// the lists' generations are drawn over every in-site part a site counts,
+/// from nought to its most, so that the half above Kubernetes' former
+/// `int32` is read too.
+#[test]
+fn the_drawn_generations_reach_the_most_a_site_counts() {
+    assert_eq!(
+        (*IN_SITE.start(), *IN_SITE.end()),
+        (0, generation::MOST_IN_SITE)
+    );
+}
+
+/// A line of a home's list of `volume`, from the grammar: a snapshot with
 /// its generation and signature, or a bookmark.
 fn backup_volume_listed(volume: &str) -> BoxedStrategy<String> {
     let snapshot = (
@@ -526,7 +546,7 @@ proptest! {
             proptest::collection::vec(backup_listed(false), 0..8)
                 .prop_map(|lines| (Sender::Hub, lines)),
             proptest::collection::vec(backup_volume_listed("forgejo"), 0..8)
-                .prop_map(|lines| (Sender::Holder("forgejo".parse().expect("a volume")), lines)),
+                .prop_map(|lines| (Sender::Home("forgejo".parse().expect("a volume")), lines)),
         ],
     ) {
         let text: String = lines.iter().flat_map(|line| [line.as_str(), "\n"]).collect();

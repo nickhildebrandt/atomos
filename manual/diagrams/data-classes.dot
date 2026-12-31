@@ -18,7 +18,7 @@ digraph "Each class of data and the one way it is copied between machines" {
     subgraph cluster_atomos {
         label="Copied by atomos (planned)";
         c [label="C. A volume atomos copies\nan app run once,\na virtual machine's disk", class="accent"];
-        copies [label="atomos's copies\nraw ZFS sends,\npulled from the holder", class="atomos planned"];
+        copies [label="atomos's copies\nraw ZFS sends,\npulled from the home", class="atomos planned"];
     }
 
     subgraph cluster_own {

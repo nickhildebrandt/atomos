@@ -674,7 +674,7 @@ pub enum Scope {
     Copy {
         /// The volume.
         volume: Volume,
-        /// Where the client is, against the holder's site.
+        /// Where the client is, against the home's site.
         path: interval::Scope,
     },
     /// `hub <volume>`: a replicated volume the machine holds, for a hub's
@@ -766,7 +766,7 @@ impl Scope {
         match self {
             Self::Own => Sender::Machine,
             Self::Returned(_) => Sender::Hub,
-            Self::Copy { volume, .. } | Self::Hub(volume) => Sender::Holder(volume.clone()),
+            Self::Copy { volume, .. } | Self::Hub(volume) => Sender::Home(volume.clone()),
         }
     }
 
@@ -776,7 +776,7 @@ impl Scope {
     /// another site.
     ///
     /// A resumption admitted here is admitted by its scope alone: whether
-    /// its token stays within the dataset the holder serves and the
+    /// its token stays within the dataset the home serves and the
     /// snapshots it lists is `atomos_replication::resumption::resumable`'s,
     /// a second call. The code that runs `zfs send -t` is to take one type
     /// that holds both, so that neither is left out (the coordinator,
@@ -1060,8 +1060,8 @@ pub enum Listed {
         guid: Guid,
     },
     /// `<volume>@<snapshot> <guid> <generation> <signature>`: a replicated
-    /// volume's snapshot, the generation its holder took it in, and that
-    /// holder's signature over both ([`Listed::signed`]) -- never without
+    /// volume's snapshot, the generation its home took it in, and that
+    /// home's signature over both ([`Listed::signed`]) -- never without
     /// either, so that no generation is listed but the one signed.
     VolumeSnapshot {
         /// The volume.
@@ -1272,7 +1272,7 @@ impl Listed {
     /// neither is ever the other's; then the machine, the snapshot's name
     /// and its GUID, and a volume's snapshot's generation after them, one
     /// space apart and ended by a line feed -- so that a signature binds the
-    /// generation a holder took a snapshot in, and one made over a snapshot
+    /// generation a home took a snapshot in, and one made over a snapshot
     /// without it verifies no listed generation. None for a bookmark, which
     /// is not signed.
     #[must_use]
@@ -1310,9 +1310,9 @@ pub enum Sender {
     /// The hub's, scope `returned <machine>`: what it received of that
     /// machine, snapshots alone -- a hub keeps no bookmark of the backup's.
     Hub,
-    /// A replicated volume's holder's, scope `copy <volume>`: the volume's
+    /// A replicated volume's home's, scope `copy <volume>`: the volume's
     /// snapshots, each with its generation, and its bookmarks.
-    Holder(Volume),
+    Home(Volume),
 }
 
 /// The backup's list, as an endpoint answers `list`: a line each
@@ -1347,7 +1347,7 @@ pub enum Mislisted {
     },
     /// A line naming what the sender's scope does not reach: a volume in a
     /// machine's or the hub's list, a dataset or another volume in a
-    /// holder's.
+    /// home's.
     #[error("its line {number} names what the scope does not reach")]
     Foreign {
         /// The line, from one.
@@ -1383,7 +1383,7 @@ impl List {
                     return Err(Mislisted::Bookmark { number });
                 }
                 (
-                    Sender::Holder(scope),
+                    Sender::Home(scope),
                     Listed::VolumeSnapshot { volume, .. } | Listed::VolumeBookmark { volume, .. },
                 ) if volume == scope => {}
                 _ => return Err(Mislisted::Foreign { number }),
@@ -1404,10 +1404,10 @@ impl List {
         text
     }
 
-    /// A holder's list as a chain ([`atomos_replication::copies::chain`]):
+    /// A home's list as a chain ([`atomos_replication::copies::chain`]):
     /// its volume's snapshots in the order listed, oldest first, each with
     /// the generation it was taken in and its place in this list -- which
-    /// the list carries no holder's count beside, so that it meets another
+    /// the list carries no home's count beside, so that it meets another
     /// list by GUID alone.
     ///
     /// # Errors
@@ -1424,7 +1424,7 @@ impl List {
         }))
     }
 
-    /// The GUIDs of the bookmarks of the volume a holder's list names, in
+    /// The GUIDs of the bookmarks of the volume a home's list names, in
     /// its order: what a pull may go on from besides its snapshots. A
     /// dataset's bookmarks are none of a volume's.
     #[must_use]
@@ -1438,7 +1438,7 @@ impl List {
             .collect()
     }
 
-    /// The snapshots of the volume a holder's list names, each by its name
+    /// The snapshots of the volume a home's list names, each by its name
     /// and GUID, in its order: what a resume token's target is held to
     /// ([`atomos_replication::resumption::Served`]). A dataset's snapshots
     /// are none of a volume's.
@@ -2502,7 +2502,7 @@ mod tests {
         for scope in [&site, &other, &hub] {
             assert_eq!(
                 scope.sender(),
-                Sender::Holder("forgejo".parse().expect("a volume"))
+                Sender::Home("forgejo".parse().expect("a volume"))
             );
         }
     }
@@ -2529,14 +2529,14 @@ mod tests {
     }
 
     /// Verifies: REQ-BACKUP-183, REQ-BACKUP-7. Technique: partition,
-    /// syntax. Oracle: specification -- a holder's lines
+    /// syntax. Oracle: specification -- a home's lines
     /// (docs/modules/backup.md): a volume's snapshot with its generation and
     /// its signature, a volume's bookmark; read and written as themselves,
     /// and a volume's snapshot without its generation or its signature, a
     /// dataset's with a generation and a generation that is none refused at
     /// the line.
     #[test]
-    fn a_holder_lists_each_snapshot_with_its_generation_and_signature_or_not_at_all() {
+    fn a_home_lists_each_snapshot_with_its_generation_and_signature_or_not_at_all() {
         let volume: Volume = "forgejo".parse().expect("a volume");
         let moment: Moment = "20261215T020000Z".parse().expect("a moment");
         let guid: Guid = "9216473215066402315".parse().expect("a GUID");
@@ -2595,9 +2595,9 @@ mod tests {
                 },
             ),
             (
-                format!("forgejo@atomos-20261215T020000Z 1 0.2147483648 {SIGNED}"),
+                format!("forgejo@atomos-20261215T020000Z 1 0.4294967296 {SIGNED}"),
                 Unlisted::NoGeneration {
-                    word: "0.2147483648".to_owned(),
+                    word: "0.4294967296".to_owned(),
                     why: generation::Error::Range {
                         part: generation::Part::InSite,
                         most: generation::MOST_IN_SITE,
@@ -2619,9 +2619,9 @@ mod tests {
     }
 
     /// Verifies: REQ-BACKUP-183. Technique: partition. Oracle: the
-    /// refusals' own words, naming what a holder's line lacks.
+    /// refusals' own words, naming what a home's line lacks.
     #[test]
-    fn every_refusal_of_a_holder_s_line_says_what_it_lacks() {
+    fn every_refusal_of_a_home_s_line_says_what_it_lacks() {
         for (refusal, words) in [
             (
                 Unlisted::Ungenerated,
@@ -2659,15 +2659,15 @@ mod tests {
             |generation: &str| format!("forgejo@atomos-20261215T020000Z 1 {generation} {SIGNED}");
         for read in [
             "0.0",
-            "0.2147483647",
+            "0.4294967295",
             "4294967295.0",
-            "4294967295.2147483647",
+            "4294967295.4294967295",
         ] {
             let listed = Listed::read(&line(read)).expect(read);
             assert_eq!(listed.line(), line(read));
         }
         for refused in [
-            "0.2147483648",
+            "0.4294967296",
             "4294967296.0",
             "00.1",
             "0.01",
@@ -2688,7 +2688,7 @@ mod tests {
 
     /// Verifies: REQ-BACKUP-183. Technique: partition, combinatorial over
     /// (sender) x (kind of line). Oracle: specification -- a machine lists
-    /// its datasets, the hub their snapshots, a holder its volume's lines
+    /// its datasets, the hub their snapshots, a home its volume's lines
     /// and no other's.
     #[test]
     fn each_sender_lists_only_what_its_scope_reaches() {
@@ -2697,7 +2697,7 @@ mod tests {
         let volume = format!("forgejo@atomos-20261215T020000Z 1 0.7 {SIGNED}\n");
         let volume_mark = "forgejo#atomos-20261215T020000Z 1\n".to_owned();
         let another = format!("immich@atomos-20261215T020000Z 1 0.7 {SIGNED}\n");
-        let holder = Sender::Holder("forgejo".parse().expect("a volume"));
+        let home = Sender::Home("forgejo".parse().expect("a volume"));
         for (sender, line, read) in [
             (Sender::Machine, &dataset, Ok(())),
             (Sender::Machine, &mark, Ok(())),
@@ -2714,19 +2714,19 @@ mod tests {
             (Sender::Hub, &dataset, Ok(())),
             (Sender::Hub, &mark, Err(Mislisted::Bookmark { number: 1 })),
             (Sender::Hub, &volume, Err(Mislisted::Foreign { number: 1 })),
-            (holder.clone(), &volume, Ok(())),
-            (holder.clone(), &volume_mark, Ok(())),
+            (home.clone(), &volume, Ok(())),
+            (home.clone(), &volume_mark, Ok(())),
             (
-                holder.clone(),
+                home.clone(),
                 &another,
                 Err(Mislisted::Foreign { number: 1 }),
             ),
             (
-                holder.clone(),
+                home.clone(),
                 &dataset,
                 Err(Mislisted::Foreign { number: 1 }),
             ),
-            (holder.clone(), &mark, Err(Mislisted::Foreign { number: 1 })),
+            (home.clone(), &mark, Err(Mislisted::Foreign { number: 1 })),
         ] {
             assert_eq!(
                 List::read(line, &sender).map(|_| ()),
@@ -2741,19 +2741,19 @@ mod tests {
     }
 
     /// Verifies: REQ-BACKUP-183. Technique: partition. Oracle: decision 0127
-    /// rule 9 and replication-review §3.2 -- a holder's list read as the
+    /// rule 9 and replication-review §3.2 -- a home's list read as the
     /// chain the copy's and the hub's plans take, its bookmarks and its
     /// snapshots' names beside it, and a list whose generation falls
     /// refused as contradicting itself.
     #[test]
-    fn a_holder_s_list_is_the_chain_its_copies_and_the_hub_pull_by() {
+    fn a_home_s_list_is_the_chain_its_copies_and_the_hub_pull_by() {
         let text = format!(
             "forgejo#atomos-20261215T010000Z 10\n\
              forgejo@atomos-20261215T020000Z 11 0.1 {SIGNED}\n\
              forgejo@atomos-20261215T021500Z 20 0.2 {SIGNED}\n"
         );
-        let list = List::read(&text, &Sender::Holder("forgejo".parse().expect("a volume")))
-            .expect("a holder's list");
+        let list = List::read(&text, &Sender::Home("forgejo".parse().expect("a volume")))
+            .expect("a home's list");
         let chain = list.chain().expect("a rising chain");
         let generations: Vec<String> = chain
             .iter()
@@ -2792,9 +2792,9 @@ mod tests {
         );
         let list = List::read(
             &falling,
-            &Sender::Holder("forgejo".parse().expect("a volume")),
+            &Sender::Home("forgejo".parse().expect("a volume")),
         )
-        .expect("a holder's list");
+        .expect("a home's list");
         assert_eq!(
             list.chain(),
             Err(Refusal::Inconsistent {
@@ -2874,12 +2874,12 @@ mod tests {
     /// signature in the list. Oracle: the roadmap's
     /// claim (M10.40, "a lower generation listed") -- a signature made over
     /// a snapshot's machine, name and GUID alone, or over a higher
-    /// generation, verifies no listed generation; the holder's signature
+    /// generation, verifies no listed generation; the home's signature
     /// over the line's own text does.
     #[test]
     fn a_lower_generation_listed_under_another_signature_does_not_verify() {
         let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-        let machine: Machine = "holder".parse().expect("a machine");
+        let machine: Machine = "home".parse().expect("a machine");
         let listed = |generation: &str, signature: &Signature| {
             Listed::read(&format!(
                 "forgejo@atomos-20261215T020000Z 9 {generation} {signature}"
@@ -2888,7 +2888,7 @@ mod tests {
         };
         let honest = sshsig(
             &key,
-            "atomos-replication holder forgejo@atomos-20261215T020000Z 9 0.7\n",
+            "atomos-replication home forgejo@atomos-20261215T020000Z 9 0.7\n",
         );
         let line = listed("0.7", &honest);
         let text = line.signed(&machine).expect("a snapshot's text");
@@ -2896,7 +2896,7 @@ mod tests {
         // Without the generation: the text the backup's snapshots sign.
         let without = sshsig(
             &key,
-            "atomos-backup holder forgejo@atomos-20261215T020000Z 9\n",
+            "atomos-backup home forgejo@atomos-20261215T020000Z 9\n",
         );
         assert!(!verifies(
             &without,

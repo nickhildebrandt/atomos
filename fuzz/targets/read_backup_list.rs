@@ -6,14 +6,14 @@
 //!
 //! The backup's list (Q-454), as an endpoint answers `list`: a machine's,
 //! which the hub's pull reads, the hub's, which a machine's fetch reads, or
-//! a replicated volume's holder's, which a copy's pull and the hub's read
-//! (decision 0127) -- the first byte says whose: `C` the holder's of the
+//! a replicated volume's home's, which a copy's pull and the hub's read
+//! (decision 0127) -- the first byte says whose: `C` the home's of the
 //! volume `forgejo`, else its parity, odd a machine's (`M`) and even the
 //! hub's (`H`) (section 7: every parser boundary). Read or refused, never a
 //! panic; a list read written again as the very text it was read from, and
 //! read back as itself, each line as its own line; a bookmark only in a
-//! machine's or a holder's, a volume's line only in its holder's, and a
-//! holder's list read as its chain or refused as contradicting itself.
+//! machine's or a home's, a volume's line only in its home's, and a
+//! home's list read as its chain or refused as contradicting itself.
 //!
 //! Checksums: none.
 
@@ -26,7 +26,7 @@ fn exercise(data: &[u8]) {
         return;
     };
     let sender = match first {
-        b'C' => Sender::Holder("forgejo".parse().expect("a volume")),
+        b'C' => Sender::Home("forgejo".parse().expect("a volume")),
         odd if odd % 2 == 1 => Sender::Machine,
         _ => Sender::Hub,
     };
@@ -43,7 +43,7 @@ fn exercise(data: &[u8]) {
                         Listed::Snapshot { .. } | Listed::Bookmark { .. }
                     )),
                     Sender::Hub => assert!(matches!(listed, Listed::Snapshot { .. })),
-                    Sender::Holder(_) => assert!(matches!(
+                    Sender::Home(_) => assert!(matches!(
                         listed,
                         Listed::VolumeSnapshot { .. } | Listed::VolumeBookmark { .. }
                     )),

@@ -21,7 +21,7 @@ the rule's check in `atomos validate` and the storage classes are planned.
 | --- | --- | --- | --- | --- |
 | A. Platform services that replicate themselves | PostgreSQL, the S3 store, Valkey that keeps its keys, etcd, atomos Identity, the metrics and logs stores | the service itself: synchronous replicas, objects spread over machines, consensus | a PostgreSQL replica cluster at the standby site, the S3 store's own replication, and an asynchronous Valkey replica promoted at the switch; etcd never, since a cluster never spans sites | the service's own way: PostgreSQL's write-ahead log and base backups, raw sends of the S3 store's datasets, etcd's snapshot |
 | B. A project's own app that replicates itself | OpenSearch, ClickHouse, the members of an app cluster that a reviewed module declares; a foreign image with several replicas, each owning a volume | the app itself, each replica on a volume of its own | the app itself, or nothing | a raw send from each replica's machine, or from one replica the module names |
-| C. A volume that does not replicate itself | Forgejo's repositories, Immich's library, a virtual machine's disk | **atomos**: incremental raw ZFS sends to the volume's other machines in the site | **atomos**: the same, to the volume's machine at the standby site | a raw send from the volume's current holder |
+| C. A volume that does not replicate itself | Forgejo's repositories, Immich's library, a virtual machine's disk | **atomos**: incremental raw ZFS sends to the volume's other machines in the site | **atomos**: the same, to the volume's machine at the standby site | a raw send from the volume's current home |
 | D. Stateless workloads | web tiers, workers, schedulers | nothing: there is nothing to copy | nothing | nothing |
 | E. A machine's own state | its journal, its device vault, the threat feeds it fetched | never | never | by its kind, as [Backups](backups.md) explains |
 | F. Scratch | caches, indexes, temporary files, an evicting Valkey store | never | never | never |
@@ -51,10 +51,11 @@ by a check that might be forgotten.
 
 A machine's pool keeps its own redundancy, a mirror or RAID-Z, beneath a
 class-C volume and its copies. The two protect against different
-failures: the pool against a lost disk, with no failover and no loss; the
-copy on another machine against a lost machine, with a failover and the loss
-of what was written since the last copy. Without the pool's redundancy,
-every failed disk would become a failover that loses data. `atomos
+failures: the pool against a lost disk, with nothing moved and no loss;
+the copy on another machine against a lost machine, started by an
+administrator's declaration and losing what was written since the copy
+arrived. Without the pool's redundancy, every failed disk would become a
+lost machine whose workload waits for a person. `atomos
 validate` prints what a volume occupies in all: its size, times its
 pool's factor, times its copies, and the hubs' backups.
 
@@ -96,16 +97,19 @@ Dovecot, the Odoo file store. For them, a volume is allowed as an
 acknowledged weakening:
 
 - **The warning `local-state`** names the volume and its cost: the
-  workload that mounts it runs once; a failover loses what was written
-  since the last copy arrived, unless the old machine still answers; and
-  maintenance pauses the workload while its volume moves.
+  workload that mounts it runs once; when its machine is lost it waits
+  until the machine returns or an administrator starts it from a copy,
+  losing what was written since that copy arrived; and maintenance pauses
+  the workload while its volume moves.
 - **The acknowledgement names the volume** and says why, as every
   acknowledgement in atomos does.
 - **The workload runs as one replica.** Replicas sharing one such volume
   are refused: two machines can never write one volume.
 - **atomos copies the volume**, as class C, to the machines the project
-  lists for it, and fails over to a copy when its machine is lost, as
-  [Replication and failover](replication-and-failover.md) explains.
+  lists for it, and moves it without loss when the move is planned. When
+  its machine is lost, nothing starts it elsewhere by itself: one
+  administrator's declaration starts it from a copy, as
+  [Copies and the planned move](copies-and-the-planned-move.md) explains.
 - **A volume whose list names one machine alone in a site of three or
   more** has no copy in its site: a further weakening,
   `local-state-single-copy`, which names the line that adds a second
@@ -135,7 +139,7 @@ shown by a test that stops a replica and checks that the data is complete.
 ## Related
 
 - [High availability in the app](high-availability-in-the-app.md)
-- [Replication and failover](replication-and-failover.md)
+- [Copies and the planned move](copies-and-the-planned-move.md)
 - [Backups](backups.md)
 - [Image-based and stateless](image-based-and-stateless.md)
 - [Snapshots, send and receive](../foundations/storage/snapshots-and-replication.md)

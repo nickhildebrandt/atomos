@@ -203,7 +203,7 @@ second machine turns the restart into nothing.
   explains.
 - Volumes that do not replicate themselves are copied by atomos to another
   machine of their site and to other sites, as
-  [Replication and failover](../../concepts/replication-and-failover.md)
+  [Copies and the planned move](../../concepts/copies-and-the-planned-move.md)
   explains.
 
 ## Specifications

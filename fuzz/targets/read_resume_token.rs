@@ -23,7 +23,7 @@ use atomos_config::schema::backup::resume::ResumeToken;
 use atomos_replication::interval::Scope;
 use atomos_replication::resumption::{self, Served};
 
-/// What the holder serves of the volume, as the run judges a token by.
+/// What the home serves of the volume, as the run judges a token by.
 const SERVED: Served<'static> = Served {
     dataset: "data/forgejo",
     snapshots: &[

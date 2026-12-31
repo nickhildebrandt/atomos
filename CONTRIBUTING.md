@@ -2474,7 +2474,7 @@ can test.
 | `atomos-machine-ledger` | The ledger per machine (roadmap M16.2, update-compatibility §2.5): the path a machine took -- each version written with its manifest's digest, its leaving service, its trial, its blessing or fallback, each conversion with its snapshot and result -- one line an event in one form, appended to a log of the one engine (decision 0307) only where the path takes it, read back by the planner and the plane; nothing from the build side, so that the machine's updater writes it |
 | `atomos-statement` | The one statement form of every atomos ledger (IR-15, decision 0349): canonical bytes under a namespace per kind, the signature list of the update manifest's form, a statement named by its SHA-512, and the one reader and verifier of each |
 | `atomos-project-ledger` | The project ledger (Q-491, decision 0349): the project's acts as entries of a log of the one engine, a closed catalogue of kinds, verification at a position as a pure function of the ledger and of the admission register at the head each entry names, which alone says who may sign (decision 0379), and a replica that refuses a rollback and a fork |
-| `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
+| `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the volume's one home its record names, the planned move from one home to another without loss, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks, and the Lease's timing on the boot clock the stores' Lease keeps; the move model-checked against every fault of its machines and executors |
 | `atomos-kubernetes` | The one client of Kubernetes' API (decision 0389): synchronous, over the one HTTPS client by its caller's policy, with the cluster's servers' authority as its only anchor and a client certificate the cluster's clients' authority issued, no redirect followed and every request bounded; the API's Status read as the refusal it is, and the objects atomos reads -- a Lease, a node, a pod, a Secret -- each a view of its own on the one reader, an object written back whole as it was read, and a Secret written by server-side apply and deleted by name |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
@@ -2950,10 +2950,10 @@ inherited from the workspace, each by the crate it is:
   (decision 0349 as amended 2026-12-27).
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
-  -- so that the node agent that holds a Lease, the program a copy is
-  pulled by and the model check that holds both to their properties run
-  one function each, and a successor, the holder and a copy weigh a
-  generation alike (decision 0127). `atomos-config` reads a copy's list of
+  -- so that the program that carries a planned move out, the program a
+  copy is pulled by and the model check that holds both to their
+  properties run one function each, and a move's target, the home and a
+  copy weigh a generation alike (decision 0127). `atomos-config` reads a copy's list of
   the backup's endpoint with its one reader of a generation and hands what
   it read to its decisions -- whom a copy and the hub pull from, a resume
   token's scope -- so that the grammar and the decisions are one.
@@ -8645,6 +8645,8 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | How much one finding puts at stake (Q-617) | `severity`, one of low, medium, high, critical (`atomos_catalogue::Severity`), labelled beside a verdict: "severity: high" | `impact` for it (an entry's own impact is what a severity is weighed from); `critical` for a verdict |
 | A Debian userland a person develops and runs foreign programs in ([decision 0298](docs/decisions/0298-development-environments.md)) | `environment` (development environment in prose); every other sense is qualified: environment variables, a test environment, a build environment | `container`, `toolbox`, `box`, `devenv` |
 | The atomos Desktop's top bar, activities overview, dock and window switcher (roadmap M22.262), and fish as atomos adopts it, `aosh` (D-20261223-0426, -0659-2) | `desktop shell` (in prose; its identifier `de.ts13.atomos.DesktopShell`, its crates named for it from the repository's move), `the atomos Shell` -- two things, two names | `the atomos shell` or `the atomos Desktop's shell` for the desktop's; its former identifiers `de.ts13.atomos.Shell` and `atomos_shell_v1` |
+| A replicated volume's fencing token: the site's part, then the count of the volume's homes in its site, raised by one with each new home (decision 0127 rule 2, amended 2026-12-30) | `generation` (`atomos_replication::generation::Generation`, the datasets' `atomos:generation`) | for the hub's line of a machine's dataset (its `chain`, decision 0127's Consequences), for a format's or an encoding's revision |
+| The one machine a replicated volume's record names, whose datasets alone are writable and whose volume alone is staged (decision 0127 rule 9, amended 2026-12-30) | `home` (`atomos_replication::home::Home`, the datasets' `atomos:home`) | `holder` (a Lease's holder, the stores' Lease's own word), `primary`, `owner` |
 
 ## §6 Error handling
 
@@ -10034,7 +10036,7 @@ Two rules govern them, and the second is the one that gets forgotten:
 - **atomos's own distributed protocol logic is tested by deterministic
   simulation** (decision 0259, roadmap M0.139; FoundationDB's simulation,
   TigerBeetle's VOPR). The logic is a state machine that reads no clock and
-  does no I/O -- the shape of `atomos-replication`'s `Agent` -- and its
+  does no I/O -- the shape of `atomos-replication`'s `Move` -- and its
   model check in `tests/` runs the shipped code on several members against a
   model of the world that is the oracle: each run's history held to the
   properties the decision states, and every rule taken away shown to break

@@ -13,7 +13,10 @@ atomos-coordination `research/continuity-model.md` · **Paragraphs:** §12,
 struck);
 [0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
 (2026-12-28: the objectives order the healing after a loss; the recovery
-point measured and shown, never a ground for starting by itself)
+point measured and shown, never a ground for starting by itself);
+D-20261227-1930 and D-20261227-2253 (the owner, 2026-12-27: where a
+majority of the sites remains the system heals itself; nothing on
+ordinary storage starts elsewhere by itself after an unplanned failure)
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
@@ -48,6 +51,23 @@ point measured and shown, never a ground for starting by itself)
 > **Amended by [0154](0154-one-taxonomy-of-findings.md):** a site's
 > `people` is required, never estimated (the owner, 2026-12-20, dependency
 > model Q1).
+>
+> **Amended 2026-12-30** (moveremoval; the owner's D-20261227-1930 and
+> D-20261227-2253, in
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)):
+> **what the standby takes by itself, and what waits for a
+> person.** Where a majority of the sites remains, the stores and every
+> workload of the project whose data are in atomos's PostgreSQL or S3 heal
+> by themselves at the standby, no person needed (D-20261227-1930: "the
+> system heals itself wholly"). A workload on ordinary storage waits for one
+> administrator's declaration that its site is out of service
+> (D-20261227-2253: "never started from an older copy or a backup by
+> itself: it waits for a person"), as do a site's own workloads -- its own
+> data written at its site only, or held there by the workload's
+> `stays_at:` (standbysite1) -- and everything where no majority remains.
+> Inside a site nothing on ordinary storage moves after an unplanned
+> failure; a planned move loses nothing ([decision
+> 0127](0127-volumes-replicated-by-atomos.md), amended 2026-12-30).
 
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the
 recommendations count machines, not "servers"; the cited hardware fault
