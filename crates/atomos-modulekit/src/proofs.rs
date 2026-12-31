@@ -184,6 +184,8 @@ impl Kept {
         let (ruleset, included, intent, questions) = asked;
         proof
             .get_or_init(|| {
+                // Ordering: Relaxed -- enough for a count that is a statistic:
+                // it publishes no data, the proof is handed on by its OnceLock.
                 self.made.fetch_add(1, Ordering::Relaxed);
                 prove(ruleset, included, intent, questions)
             })
@@ -195,6 +197,8 @@ impl Kept {
     /// beside the modules it asks, whichever thread of it made them.
     #[must_use]
     pub fn made(&self) -> u64 {
+        // Ordering: Relaxed -- enough for reading a statistic: no data is read
+        // by it, and it is read after the threads that prove are joined.
         self.made.load(Ordering::Relaxed)
     }
 

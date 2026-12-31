@@ -65,6 +65,8 @@ impl Claimed {
     #[must_use]
     pub fn claims(&self) -> &[Expectation] {
         self.claims.get_or_init(|| {
+            // Ordering: Relaxed -- enough for a count that is a statistic: it
+            // publishes no data, the claims are handed on by the OnceLock.
             self.derived.fetch_add(1, Ordering::Relaxed);
             super::derive(&self.config)
         })
@@ -75,6 +77,8 @@ impl Claimed {
     /// a reader asked, on whatever thread.
     #[must_use]
     pub fn derivations(&self) -> u64 {
+        // Ordering: Relaxed -- enough for reading a statistic: no data is read
+        // by it, and it is read after the threads that derive are joined.
         self.derived.load(Ordering::Relaxed)
     }
 
