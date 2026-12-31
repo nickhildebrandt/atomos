@@ -32,9 +32,10 @@
 //! that installed nothing, one by another atomos, one by a tree that was not
 //! its commit, one whose release files do not make its state, one by
 //! another compiler, one that laid a program in each part of its image
-//! and a tree (`laid.json`), a summary of an image (`summary.json`), and
-//! one that copied a file with its supplier's documents and a tree and
-//! names the bill it wrote (`copied.json`).
+//! and a tree (`laid.json`), one that laid a download, a Go program
+//! (`downloaded.json`), a summary of an image (`summary.json`), and one
+//! that copied a file with its supplier's documents and a tree and names
+//! the bill it wrote (`copied.json`).
 //!
 //! Checksums: the SHA-256 over the release's files a record carries, which
 //! `Recorded::read` holds after the version and the commit; the readers of a

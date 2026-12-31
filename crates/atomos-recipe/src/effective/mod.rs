@@ -53,6 +53,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_elf::go::Line;
+
 use super::Layout;
 use super::profile::{CMAKE_RELEASE, GN_PLANNED, GN_RELEASE, MESON_RELEASE};
 use super::system::{Build, Symbol, Toggle};
@@ -1155,89 +1157,90 @@ fn cargo(
 /// a program whose settings are otherwise than the first's is refused; its
 /// modules are those its packages import, so programs differ in which they
 /// link, never in the version of one -- one main module, one version each.
+///
+/// The lines are read by their one reader, `atomos_elf`'s, which reads the
+/// same lines of a program's section `.go.buildinfo`
+/// (`atomos_elf::go::read_listed`); what is held here is what a record is
+/// beside them: each module linked at a version, an empty line after a
+/// replacement alone, and every program built alike.
 fn go(
     text: &str,
     refused: impl Fn(usize, &str) -> Unread,
 ) -> Result<BTreeMap<String, String>, Unread> {
+    let programs =
+        atomos_elf::go::read_listed(text).map_err(|error| go_refused(error, &refused))?;
     let mut first: Option<BTreeMap<String, String>> = None;
-    let mut current: Option<(usize, BTreeMap<String, String>)> = None;
-    let mut done = |program: Option<(usize, BTreeMap<String, String>)>| {
-        let Some((line, entries)) = program else {
-            return Ok(());
-        };
-        match &first {
-            None => {
-                first = Some(entries);
-                Ok(())
-            }
-            Some(first) if *first == entries => Ok(()),
-            Some(_) => Err(refused(line, "a program built otherwise than the first")),
-        }
-    };
     let mut modules = Modules::default();
-    let mut replaced = false;
-    for (at, line) in text.lines().enumerate() {
-        let line_number = at + 1;
-        let Some(said) = line.strip_prefix('\t') else {
-            replaced = false;
+    for program in programs {
+        let mut entries = BTreeMap::from([("go".to_owned(), program.go)]);
+        let mut replaced = false;
+        for (line, said) in program.lines {
+            let follows_replacement = std::mem::replace(&mut replaced, false);
+            if let Line::Replaced(replacement) = said {
+                let version = replacement.version.as_deref().unwrap_or_default();
+                modules.replaced(line, &replacement.path, version, &refused)?;
+                replaced = true;
+                continue;
+            }
             modules.settle(&refused)?;
-            let version = line
-                .rsplit_once(": ")
-                .filter(|(file, version)| !file.is_empty() && go_version(version))
-                .map(|(_, version)| version)
-                .ok_or_else(|| refused(line_number, "a program's line is <file>: <its Go>"))?;
-            done(current.take())?;
-            current = Some((
-                line_number,
-                BTreeMap::from([("go".to_owned(), version.to_owned())]),
-            ));
-            continue;
-        };
-        let Some((_, entries)) = current.as_mut() else {
-            return Err(refused(
-                line_number,
-                "a line of a program's record before its program",
-            ));
-        };
-        let (word, rest) = said.split_once('\t').unwrap_or((said, ""));
-        let follows_replacement = replaced;
-        replaced = word == "=>";
-        let mut fields = rest.split('\t');
-        let (path, version) = (fields.next().unwrap_or(""), fields.next().unwrap_or(""));
-        if word == "=>" && !path.is_empty() {
-            modules.replaced(line_number, path, version, &refused)?;
-            continue;
+            match said {
+                // A module linked is linked at a version.
+                Line::Dependency(module) if !module.version.is_empty() => {
+                    modules.linked = Some((line, module.path, module.version));
+                }
+                Line::Setting(key, value) => {
+                    go_setting(&mut entries, key, value, |what| refused(line, what))?;
+                }
+                Line::Path(_) | Line::Main(_) | Line::Replaced(_) => {}
+                // Go ends a replaced module's two lines with an empty one.
+                Line::Empty if follows_replacement => {}
+                // The listing says the Go on the program's own line alone.
+                Line::Go(_) | Line::Dependency(_) | Line::Empty => {
+                    return Err(refused(line, UNKNOWN_LINE));
+                }
+            }
         }
         modules.settle(&refused)?;
-        match word {
-            "path" | "mod" if !rest.is_empty() => {}
-            "dep" if !path.is_empty() && !version.is_empty() => {
-                modules.linked = Some((line_number, path.to_owned(), version.to_owned()));
-            }
-            // Go ends a replaced module's two lines with an empty one.
-            "" if follows_replacement && rest.is_empty() => {}
-            "build" => {
-                let (key, value) = setting(rest).ok_or_else(|| {
-                    refused(
-                        line_number,
-                        "a setting is KEY=VALUE, a key or value quoted as Go quotes a string",
-                    )
-                })?;
-                go_setting(entries, key, value, |what| refused(line_number, what))?;
-            }
-            _ => {
+        match &first {
+            None => first = Some(entries),
+            Some(first) if *first == entries => {}
+            Some(_) => {
                 return Err(refused(
-                    line_number,
-                    "a line of a program's record is path, mod, dep, => or build, with its fields",
+                    program.line,
+                    "a program built otherwise than the first",
                 ));
             }
         }
     }
-    modules.settle(&refused)?;
-    done(current)?;
     let mut entries = first.ok_or_else(|| refused(1, "no program: the record names none"))?;
     entries.extend(modules.entries);
     Ok(entries)
+}
+
+/// What Go's record says of a line it holds that is none of Go's.
+const UNKNOWN_LINE: &str =
+    "a line of a program's record is path, mod, dep, => or build, with its fields";
+
+/// Why Go's record is refused, of the one reader's fault `error`
+/// (`atomos_elf::go::read_listed`), at the line it names.
+fn go_refused(error: atomos_elf::Error, refused: impl Fn(usize, &str) -> Unread) -> Unread {
+    match error {
+        atomos_elf::Error::GoListedProgram { line } => {
+            refused(line, "a program's line is <file>: <its Go>")
+        }
+        atomos_elf::Error::GoListedBefore { line } => {
+            refused(line, "a line of a program's record before its program")
+        }
+        atomos_elf::Error::GoReplacementAlone { line } => {
+            refused(line, "a replacement after no module it replaces")
+        }
+        atomos_elf::Error::GoSettingUnread { line } => refused(
+            line,
+            "a setting is KEY=VALUE, a key or value quoted as Go quotes a string",
+        ),
+        atomos_elf::Error::GoLineUnknown { line } => refused(line, UNKNOWN_LINE),
+        other => refused(1, &other.to_string()),
+    }
 }
 
 /// The modules a Go build's programs link, as their records say them: each
@@ -1302,14 +1305,6 @@ impl Modules {
     }
 }
 
-/// Whether `version` names a Go release as the go command says it:
-/// `go1.26.12`, `go1.27rc1`, printable ASCII after `go1`.
-fn go_version(version: &str) -> bool {
-    version
-        .strip_prefix("go1")
-        .is_some_and(|rest| rest.bytes().all(|byte| byte.is_ascii_graphic()))
-}
-
 /// The setting `key`=`value` of a program's record, as its entries: each
 /// build tag apart, each string the link sets apart, every other setting by
 /// its key.
@@ -1370,73 +1365,6 @@ fn go_words(text: &str) -> Option<Vec<String>> {
         rest = after.trim_start_matches([' ', '\t', '\n', '\r']);
     }
     Some(words)
-}
-
-/// A `build` line's `KEY=VALUE`, each unquoted where Go quoted it.
-fn setting(text: &str) -> Option<(String, String)> {
-    let (key, rest) = if text.starts_with('"') {
-        let (key, length) = go_unquoted(text)?;
-        (key, text.get(length..)?.strip_prefix('=')?)
-    } else {
-        let (key, rest) = text.split_once('=')?;
-        (key.to_owned(), rest)
-    };
-    let value = if rest.starts_with('"') {
-        let (value, length) = go_unquoted(rest)?;
-        (length == rest.len()).then_some(value)?
-    } else {
-        rest.to_owned()
-    };
-    (!key.is_empty()).then_some((key, value))
-}
-
-/// The Go string quoted at the start of `text` (`strconv.Quote`'s form), and
-/// how many bytes its quotes take: its escapes undone -- `\a \b \f \n \r
-/// \t \v \\ \"`, `\xHH`, `\uHHHH`, `\UHHHHHHHH` -- or none where it is not one,
-/// or holds a byte that is no UTF-8 (`\x80` and above, which Go writes for
-/// such a byte): a request is UTF-8 text, so no value of the record that is
-/// not can be one asked.
-fn go_unquoted(text: &str) -> Option<(String, usize)> {
-    let mut out = String::new();
-    // Each character's place is counted after the opening quote.
-    let mut characters = text.strip_prefix('"')?.char_indices();
-    while let Some((at, character)) = characters.next() {
-        match character {
-            '"' => return Some((out, at + 2)),
-            '\\' => {
-                let (_, escape) = characters.next()?;
-                let digits = match escape {
-                    'x' => 2,
-                    'u' => 4,
-                    'U' => 8,
-                    _ => {
-                        out.push(match escape {
-                            'a' => '\u{7}',
-                            'b' => '\u{8}',
-                            'f' => '\u{c}',
-                            'n' => '\n',
-                            'r' => '\r',
-                            't' => '\t',
-                            'v' => '\u{b}',
-                            '\\' | '"' => escape,
-                            _ => return None,
-                        });
-                        continue;
-                    }
-                };
-                let mut code = 0_u32;
-                for _ in 0..digits {
-                    code = code * 16 + characters.next()?.1.to_digit(16)?;
-                }
-                if escape == 'x' && code >= 0x80 {
-                    return None;
-                }
-                out.push(char::from_u32(code)?);
-            }
-            other => out.push(other),
-        }
-    }
-    None
 }
 
 /// One switch a recipe asks, as its build's record says it: the entry it

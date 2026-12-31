@@ -7,7 +7,7 @@
 //! record larger than [`LARGEST`], no more than [`ALL`] together, no
 //! central directory larger than [`DIRECTORY`]. The archive of an
 //! ecosystem is read for one ecosystem's records, as a record names it -- a
-//! Debian release, `crates.io` -- by [`archive`].
+//! Debian release, `crates.io`, `Go` -- by [`archive`].
 
 use atomos_archive_read::limits::Limits;
 
