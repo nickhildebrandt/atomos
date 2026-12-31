@@ -2494,6 +2494,20 @@ fn a_filter_s_error(call: &str) -> atomos_test_world::refusal::Provoked {
     }
 }
 
+/// A process's own filter ending it at `call`, as the kernel records every
+/// end a filter makes, whatever the filter asked
+/// (`/proc/sys/kernel/seccomp/actions_logged`): the refusal a claim's probe
+/// declares where it has a child ended on purpose.
+fn a_filter_s_end(call: &str) -> atomos_test_world::refusal::Provoked {
+    atomos_test_world::refusal::Provoked {
+        enforcer: atomos_test_world::refusal::Enforcer::Seccomp,
+        wall: atomos_test_world::refusal::Answer::KillProcess
+            .word()
+            .to_owned(),
+        object: call.to_owned(),
+    }
+}
+
 /// That `unit`, which dpkg is told to leave out of its package, is not in
 /// the image: systemd finds no file of it anywhere it reads units. Claimed
 /// by `module` as `<module>:not_shipped/<unit>`, from `origin`. Broken by

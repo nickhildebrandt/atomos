@@ -470,8 +470,12 @@ What each row holds beyond the table:
   safety sentence -- secret memory's guarded region one of them -- never
   over other memory of the process (`MAP_FIXED` only inside a reservation
   the same mapping owns), writable only as the shared kind or as secret
-  memory, the shared kind's bytes reached only through the disjoint areas
-  one split of the mapping makes -- bytes, 32-bit words or 64-bit words,
+  memory -- or as the asked kind, never runnable as well, reached by
+  nothing: a run asked of the kernel, of what a confined program's filter
+  refuses ([decision
+  0139](docs/decisions/0139-the-desktop-s-helpers-confine-themselves.md),
+  amended 2026-12-30) --, the shared kind's bytes reached only through
+  the disjoint areas one split of the mapping makes -- bytes, 32-bit words or 64-bit words,
   each in its own size of atomics, never by a plain copy -- and lent as a
   slice only where nothing can change them: a memory file sealed against
   writing and shrinking, or a file of the verified layer that root alone
