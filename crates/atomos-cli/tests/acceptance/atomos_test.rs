@@ -414,14 +414,41 @@ pub(crate) fn atomos_test_run(
     (arguments, typed): (&[&str], &[&str]),
     clock: &str,
 ) -> (String, bool) {
+    atomos_test_ran(image, at, (arguments, typed), (clock, None))
+}
+
+/// [`atomos_test_run`] on the real clock, its machine living the long run
+/// of `hours` (`ATOMOS_TEST_LONG_RUN`) beside its neighbours, within
+/// [`Timeout::LongRun`].
+pub(crate) fn atomos_test_lived(
+    image: &Path,
+    at: &Path,
+    (arguments, typed): (&[&str], &[&str]),
+    hours: u32,
+) -> (String, bool) {
+    atomos_test_ran(image, at, (arguments, typed), ("real", Some(hours)))
+}
+
+/// [`atomos_test_run`], on the clock `clock`, and the long run of the hours
+/// `long_run` where one is said.
+fn atomos_test_ran(
+    image: &Path,
+    at: &Path,
+    (arguments, typed): (&[&str], &[&str]),
+    (clock, long_run): (&str, Option<u32>),
+) -> (String, bool) {
     shared_with_every_test(&at.join("cache"));
     steps_of_the_run(&at.join("cache"));
     keyed(image, arguments);
+    let mut command = crate::common::atomos()
+        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
+        .env("ATOMOS_TEST_CLOCK", clock);
+    if let Some(hours) = long_run {
+        command = command.env("ATOMOS_TEST_LONG_RUN", hours.to_string());
+    }
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.
-    let out = crate::common::atomos()
-        .env("ATOMOS_ADMIN_KEY", super::vaulted::administrator_key_file())
-        .env("ATOMOS_TEST_CLOCK", clock)
+    let out = command
         .args(["test".as_ref(), image.as_os_str()])
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])
         .args(crate::common::released::programs())
@@ -432,7 +459,11 @@ pub(crate) fn atomos_test_run(
                 .flat_map(|line| [*line, "\n"])
                 .collect::<String>(),
         )
-        .timeout(Timeout::Acceptance)
+        .timeout(if long_run.is_some() {
+            Timeout::LongRun
+        } else {
+            Timeout::Acceptance
+        })
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (

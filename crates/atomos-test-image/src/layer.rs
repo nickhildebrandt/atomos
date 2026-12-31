@@ -917,12 +917,12 @@ fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::
 /// words on the console ([`updates_said`]), each where its fitting asks.
 fn told(fitting: &TestFitting<'_>) -> Vec<(Fitting, String, Vec<u8>)> {
     let mut told = Vec::new();
-    if fitting.short_periods {
+    if fitting.short_certificate_periods {
         let keyring = atomos_keyring::configuration::Configuration {
             periods: atomos_keyring::periods::Periods::Short,
         };
         told.push((
-            Fitting::ShortPeriods,
+            Fitting::ShortCertificatePeriods,
             atomos_keyring::configuration::FILE.to_owned(),
             keyring.written().into_bytes(),
         ));
@@ -1518,7 +1518,7 @@ mod tests {
             fixtures: Vec::new(),
             breaking: false,
             exclusive_module: crate::fitting::ExclusiveModule::AsShipped,
-            short_periods: false,
+            short_certificate_periods: false,
             vault: None,
             signers: None,
             aired: &[],
