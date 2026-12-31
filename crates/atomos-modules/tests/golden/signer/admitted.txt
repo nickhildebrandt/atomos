@@ -1,0 +1,235 @@
+== /etc  directory, 0755, 0:0
+== /etc/apparmor.d  directory, 0755, 0:0
+== /etc/apparmor.d/atomos-device-signer  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-device-signer service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-device-signer service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-device-signer" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-device-signer mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Other processes under /proc, which its unit shows it (ProtectProc= left out).
+  /proc/ r,
+  /proc/[0-9]*/** r,
+  ptrace (read),
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-device-signer",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/group  file, 0644, 0:0
+atomos-signer:x:896:
+== /etc/gshadow  file, 0640, 0:0
+atomos-signer:!::
+== /etc/passwd  file, 0644, 0:0
+atomos-signer:x:896:896:atomos-signer:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:0
+atomos-signer:!:::::::
+== /etc/systemd  directory, 0755, 0:0
+== /etc/systemd/system  directory, 0755, 0:0
+== /etc/systemd/system/atomos-device-signer.service  file, 0644, 0:0
+# Written by atomos: the atomos-device-signer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Sign with the keys this machine's TPM keeps, for the units admitted
+DefaultDependencies=no
+Conflicts=shutdown.target
+Wants=tpm2.target dev-tpmrm0.device
+After=tpm2.target dev-tpmrm0.device systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service
+Before=shutdown.target
+Requires=atomos-device-signer.socket
+After=atomos-device-signer.socket
+
+[Service]
+Type=exec
+Slice=base-trust.slice
+OOMScoreAdjust=-999
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-device-signer
+Restart=no
+User=atomos-signer
+Group=atomos-signer
+X-AtomosMachinePIDs=it reads which unit asks it from /proc/<pid>, the process the kernel names by its pidfd
+SupplementaryGroups=tss
+Environment=ATOMOS_BOOT=%b
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/tpmrm0 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+# ProtectProc= left out: it reads the machine's processes by number, which hidepid= would hide from it.
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.0
+== /etc/systemd/system/atomos-device-signer.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-device-signer service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Sign with the keys this machine's TPM keeps, for the units admitted
+DefaultDependencies=no
+Before=sysinit.target sockets.target
+
+[Socket]
+ListenSequentialPacket=/run/atomos-signer/socket
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sysinit.target
+== /etc/systemd/system/sysinit.target.wants  directory, 0755, 0:0
+== /etc/systemd/system/sysinit.target.wants/atomos-device-signer.socket  link to ../atomos-device-signer.socket, 0777, 0:0
+== /etc/systemd/system/systemd-pcrphase-sysinit.service.d  directory, 0755, 0:0
+== /etc/systemd/system/systemd-pcrphase-sysinit.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: decision 0065's barrier, before any network.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# Decision 0065: what is sealed to the image's signed PCR policy opens
+# until this unit measures sysinit into PCR 11. Where that fails the
+# moment stays open, so the machine stops; and nothing that configures
+# a network starts before it.
+FailureAction=halt
+Before=network-pre.target
+== /usr  directory, 0755, 0:0
+== /usr/lib  directory, 0755, 0:0
+== /usr/lib/atomos  directory, 0755, 0:0
+== /usr/lib/atomos/signer  directory, 0755, 0:0
+== /usr/lib/atomos/signer/admitted  file, 0644, 0:0
+atomos-test-caller.service journal-anchor.sign-boot-start
+== /usr/lib/systemd  directory, 0755, 0:0
+== /usr/lib/systemd/system-preset  directory, 0755, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the signer module runs:
+enable atomos-device-signer.socket
+
+disable *
+== /usr/share  directory, 0755, 0:0
+== /usr/share/doc  directory, 0755, 0:0
+== /usr/share/doc/atomos  directory, 0755, 0:0
+== /usr/share/doc/atomos/rights  directory, 0755, 0:0
+== /usr/share/doc/atomos/rights/atomos-device-signer.md  file, 0644, 0:0
+# What atomos-device-signer may do
+
+Sign with the keys this machine's TPM keeps, for the units admitted
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account atomos-signer: an account the image names, which owns what it keeps between its runs
+- the machine's processes, to read by number: it reads which unit asks it from /proc/\<pid\>, the process the kernel names by its pidfd
+- a member of the group tss: the TPM's resource manager, which it speaks to, is this group's to open
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/tpmrm0 rw: the TPM, through the resource manager in front of it
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+Nothing beyond the baseline.
+
+## Its powers
+
+- without ProtectProc=: it reads the machine's processes by number, which hidepid= would hide from it.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant

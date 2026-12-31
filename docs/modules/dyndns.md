@@ -130,6 +130,12 @@ the kernel, and the firewall lets out what the machine starts.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-dyndns`](../rights/atomos-dyndns.md).
+
 - **Its own unit under the baseline**, as every unit of atomos's: a user
   systemd makes up for it, no capability, the file system read-only, no
   privilege to gain, the pseudo devices and no other. `systemd-analyze

@@ -604,8 +604,17 @@ impl Exception {
             // Every one, `NoNewPrivileges` with them: each container is
             // held to it by its own admission (`allowPrivilegeEscalation:
             // false` under the restricted standard), not by its host.
-            Self::ContainerHost => true,
+            Self::ContainerHost => self.lifts_every_wall(),
         }
+    }
+
+    /// Whether this case lifts every wall, the baseline whole and what the
+    /// program reaches with it: the container host's, whose unit says its
+    /// own lines in their place, so that none of its walls is said
+    /// ([`crate::Walls::lifted_whole`]), in its unit or in its listing.
+    #[must_use]
+    pub const fn lifts_every_wall(self) -> bool {
+        matches!(self, Self::ContainerHost)
     }
 
     /// System calls beyond the baseline's set this case makes.

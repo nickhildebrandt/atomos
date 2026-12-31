@@ -237,6 +237,22 @@ that only joins does not ([`hardening`](hardening.md)).
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-kea@berlin-office`](../rights/atomos-kea@berlin-office.md),
+[`atomos-kea@guests`](../rights/atomos-kea@guests.md),
+[`atomos-kea@lan`](../rights/atomos-kea@lan.md),
+[`atomos-kea@private`](../rights/atomos-kea@private.md),
+[`atomos-kea@staff`](../rights/atomos-kea@staff.md),
+[`atomos-kea@vienna-office`](../rights/atomos-kea@vienna-office.md),
+[`atomos-kea@zurich-office`](../rights/atomos-kea@zurich-office.md),
+[`atomos-lease-names`](../rights/atomos-lease-names.md),
+[`atomos-node-isolation`](../rights/atomos-node-isolation.md),
+[`atomos-node-overlap`](../rights/atomos-node-overlap.md),
+[`unbound`](../rights/unbound.md).
+
 - **A network we only joined is never served.** No resolver's file, no DHCP, no opening,
   and a claim that nothing listens there.
 - **A network we run says which VLAN it is** — but a WireGuard network of its

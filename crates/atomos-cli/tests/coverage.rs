@@ -202,3 +202,63 @@ fn a_test_that_repeats_a_derived_claim_is_said_and_counts_for_nothing() {
     );
     assert!(out.contains("Reached  1 of 4 parts"), "{out}");
 }
+
+/// Verifies: REQ-CLI-293.
+/// What a service of the project's own may do is shown before the machine
+/// runs, from the description its unit is written from (decision 0411 item
+/// 5; the brief rightspage's item 4): for each service, a section of its
+/// own with each part of its listing, in the listing's order, and the
+/// grants the configuration gives it. Technique: the served machine's two
+/// services, each a section, each port the firewall opens to it, and
+/// where what it keeps is. Oracle: the listing's one generator
+/// (`atomos_modules::services::rights`) over the configuration read, whose
+/// every part's heading and every grant the shown summary holds, in order.
+#[test]
+fn what_each_service_may_do_is_shown_as_its_listing_says() {
+    let at = served_project("rights");
+    let (ok, shown, said) = coverage_shown(&at, &["-m", "served"]);
+    assert!(ok, "{said}");
+    let shown = format!("{shown}{said}");
+    let read = |file: &str| {
+        std::fs::read_to_string(Path::new("data/machines/served").join(file)).expect("its file")
+    };
+    let config = atomos_config::recommended::machine(
+        &read("atomos.project.yaml"),
+        "served",
+        &read("served.atomos.yaml"),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for service in &config.services {
+        let rights =
+            atomos_modules::services::rights(&config, service).expect("every grant reasoned");
+        let heading = format!("What the service {} may do", rights.name);
+        let mut rest = shown
+            .split_once(&heading)
+            .unwrap_or_else(|| panic!("no section {heading:?}:\n{shown}"))
+            .1;
+        for section in &rights.sections {
+            for said in std::iter::once(section.bound.title())
+                .chain(section.entries.iter().map(|entry| entry.grant.as_str()))
+            {
+                rest = rest
+                    .split_once(said)
+                    .unwrap_or_else(|| panic!("{heading}: {said:?} not in order:\n{shown}"))
+                    .1;
+            }
+        }
+    }
+    assert!(
+        shown.contains("the account answers") && shown.contains("the account spare"),
+        "{shown}"
+    );
+    // Where the firewall's one list opens each, and where what it keeps
+    // is: the machine has no pool.
+    for said in [
+        "tcp/8080 opened from the network lan",
+        "tcp/8081 opened from the network lan",
+        "/var/lib/answers in memory",
+        "/var/lib/spare in memory",
+    ] {
+        assert!(shown.contains(said), "{said:?}:\n{shown}");
+    }
+}

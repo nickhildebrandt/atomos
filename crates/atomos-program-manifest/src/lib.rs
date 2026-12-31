@@ -29,6 +29,7 @@
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`], [`OPENS_BENEATH`], [`Realtime`], [`REALTIME_LIMITED_BECAUSE`] |
 //! | The compiler | [`Walls`], and the `AppArmor` half of it, [`Profile`] by [`Class`], held by it as [`Enforcement`] says |
+//! | What it may do, said for a person | [`rights::Rights`], each grant with its reason, by the vocabulary's or by [`ProgramManifest::reasons`] |
 //! | The systemd that reads it | [`facts::SYSTEMD`], [`facts::systemd_knows`] |
 
 #![forbid(unsafe_code)]
@@ -42,6 +43,7 @@ mod identity;
 mod lifecycle;
 mod paths;
 mod resources;
+pub mod rights;
 mod session;
 mod variables;
 mod walls;
@@ -392,6 +394,15 @@ pub struct ProgramManifest {
     pub disconnected: Option<Disconnected>,
     /// How much of the machine it may use.
     pub limits: Limits,
+    /// Why it is granted each grant no vocabulary has a word for (decision
+    /// 0411, rule 3), by the grant: a path it may write
+    /// ([`Self::writable`], without systemd's `-`), a path of `/run` it is
+    /// shown ([`Self::own_run`]), a group it is in ([`Self::groups`]) --
+    /// one line each, said in its listing of what it may do
+    /// ([`rights::Rights`]), which refuses such a grant without one. A
+    /// grant of a closed vocabulary -- a capability, a device, a network,
+    /// a case of root's, an exception -- is reasoned by its vocabulary.
+    pub reasons: BTreeMap<String, String>,
 }
 
 impl ProgramManifest {
@@ -462,7 +473,24 @@ impl ProgramManifest {
             apparmor: Enforcement::Laid,
             disconnected: None,
             limits: Limits::default(),
+            reasons: BTreeMap::new(),
         }
+    }
+
+    /// `grant` -- a path it may write or is shown of `/run`, or a group it
+    /// is in -- reasoned: why it is granted it ([`Self::reason`]).
+    #[must_use]
+    pub fn because(mut self, grant: &str, why: &str) -> Self {
+        self.reason(grant, why);
+        self
+    }
+
+    /// Say why it is granted `grant` -- a path it may write or is shown of
+    /// `/run`, or a group it is in ([`Self::reasons`]): a path written
+    /// with systemd's `-` before it by the path alone.
+    pub fn reason(&mut self, grant: &str, why: &str) {
+        let bare = grant.strip_prefix('-').unwrap_or(grant);
+        self.reasons.insert(bare.to_owned(), why.to_owned());
     }
 
     /// The program to run, by its path, and its arguments: one that is not
@@ -553,6 +581,58 @@ impl ProgramManifest {
     pub fn excepted(mut self, exception: Exception) -> Self {
         self.exception = Some(exception);
         self
+    }
+
+    /// What of the machine's `/run` it is shown where it sees one of its
+    /// own ([`Self::own_run`]), in the order its unit binds it; `None` where
+    /// it sees the machine's.
+    ///
+    /// A case of root's that may open a local socket sees one of its own
+    /// whatever its manifest says: the one way it cannot reach the
+    /// manager's private socket and its Varlink services, and none a later
+    /// systemd adds ([`Root::local_sockets`]). The manager's notify socket
+    /// where systemd waits for it to say it is ready ([`Kind::Notify`]);
+    /// the bus's directory where its case acts on the manager over the bus
+    /// ([`Root::acts_on_the_manager`]), which must be there as it starts --
+    /// a service that starts before the bus's socket is made has it made
+    /// for it by its module, and waits for that (decision 0327 as amended
+    /// 2026-12-28); systemd's measuring service where its case asks for a
+    /// measurement ([`Root::asks_for_a_measurement`]), after whose socket
+    /// its module orders it; and what its manifest shows.
+    #[must_use]
+    pub fn run_shown(&self) -> Option<Vec<Shown>> {
+        let case = match self.user {
+            User::Root(case) if case.local_sockets() => Some(case),
+            User::Root(_) | User::Dynamic | User::Fixed(_) => None,
+        };
+        if self.own_run.is_none() && case.is_none() {
+            return None;
+        }
+        let notify = (self.kind == Kind::Notify).then(|| Shown {
+            needed: true,
+            ..Shown::read(NOTIFY_SOCKET)
+        });
+        // Never left out: a bind is made once, as the service starts, and a
+        // directory missing then would be missing for the service's life,
+        // its bus never there for it (decision 0327 as amended 2026-12-28).
+        let bus = case.and_then(Root::acts_on_the_manager).map(|_| Shown {
+            needed: true,
+            ..Shown::read(BUS_DIRECTORY)
+        });
+        let measuring = case
+            .filter(|case| case.asks_for_a_measurement())
+            .map(|_| Shown {
+                needed: true,
+                ..Shown::read(PCR_EXTENSION)
+            });
+        Some(
+            notify
+                .into_iter()
+                .chain(bus)
+                .chain(measuring)
+                .chain(self.own_run.iter().flatten().cloned())
+                .collect(),
+        )
     }
 
     /// What its unit's walls are compiled from: the one way to them.

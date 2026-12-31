@@ -670,6 +670,12 @@ module's; this one is about the kernel.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-apparmor-profiles`](../rights/atomos-apparmor-profiles.md).
+
 This page is the hardening. What it deliberately does **not** do is as much a
 part of it:
 

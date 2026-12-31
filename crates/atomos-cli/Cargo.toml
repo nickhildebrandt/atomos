@@ -277,6 +277,15 @@ atomos-pki = { workspace = true }
 # install` writes is read where the machine reads it again when it takes the
 # disk's member, through atomos-hardware -- one reading on both sides.
 atomos-pools-model = { workspace = true }
+# What a project's own service may do, as its listing says it (decision
+# 0411 item 5), which `atomos coverage show` shows; and where AppArmor's
+# parser lies and the profiles and the kernel's policy are, as the unit
+# writer, the claims and the test daemon say them: the QEMU tests of
+# enforced profiles and of k3s's containerd read them there; and where a
+# profile attaches what no mount of its program's namespace holds, which the
+# barrier before the pools' breaker takes out of its profile (roadmap
+# M4.60): the one fact the unit writer and the test share.
+atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
@@ -477,13 +486,6 @@ atomos-peer = { workspace = true }
 # The waits after a refused session (quirk Q-11), which the vault's QEMU
 # test counts at the provider (decision 0032, amended 2026-12-27).
 atomos-pppoe = { workspace = true }
-# Where AppArmor's parser lies and the profiles and the kernel's policy are,
-# as the unit writer, the claims and the test daemon say them: the QEMU
-# tests of enforced profiles and of k3s's containerd read them there; and
-# where a profile attaches what no mount of its program's namespace holds,
-# which the barrier before the pools' breaker takes out of its profile
-# (roadmap M4.60): the one fact the unit writer and the test share.
-atomos-program-manifest = { workspace = true }
 # The recipe list's type, whose answer of what an image lacks -- a module's
 # library only where the module is on the image -- the effect stage's
 # check of every shipped program's DT_NEEDED says by image

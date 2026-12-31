@@ -423,6 +423,15 @@ fn naming(networks: &[String]) -> systemd::Service {
             NAMING,
             "Tell the resolver the names of the addresses DHCP hands out",
         )
+        .because(
+            GROUP,
+            "Kea's leases, whose names it tells the resolver, are this group's to read",
+        )
+        .because(
+            unbound::ACCOUNT,
+            "the resolver's control socket, over which it tells it the names, is this group's \
+             to connect to",
+        )
     })
     .in_layer(Layer::Network)
     .with(

@@ -253,6 +253,7 @@ fn manifest(journal: &str) -> ProgramManifest {
             UNIT.trim_end_matches(".service"),
             "Ship the machine's journal to the project's telemetry receiver",
         )
+        .because(GROUP, "the journal it ships is this group's to read")
     }
 }
 
@@ -324,6 +325,12 @@ fn provided(provider: &Provider) -> Service {
             .map(|path| Shown::read(path))
             .collect(),
     );
+    for path in provider.reads {
+        program.reason(
+            path,
+            "what its metrics are read from, as its one declaration says",
+        );
+    }
     program.limits.time = Some("1min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {

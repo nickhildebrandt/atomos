@@ -703,6 +703,10 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         // measurement 0193; D-20261223-0720-3).
         manifest.slice = Slice::Account(shown.uid);
         manifest.groups.push(SCREEN_ACCOUNT.to_owned());
+        manifest.reason(
+            SCREEN_ACCOUNT,
+            "the compositor's socket, of which it is a client, is this group's alone to reach",
+        );
         // In front of a person, who could lead it astray: it sees no process
         // but its own, and has no number to signal the compositor by. The
         // first of its namespace is given no SIGTERM it has no handler for,
@@ -739,9 +743,14 @@ fn program(shown: &Shown<'_>, name: &str) -> Service {
         if shown.graphics {
             let gpu = Word::Gpu.grant();
             manifest.devices.push(gpu.admits);
-            manifest
-                .groups
-                .extend(gpu.groups.iter().map(|group| (*group).to_owned()));
+            for group in gpu.groups {
+                manifest.groups.push((*group).to_owned());
+                manifest.reason(
+                    group,
+                    "the render node it draws on, where it computes on a card, is this \
+                     group's to open",
+                );
+            }
         }
     }
     manifest.environment = environment;

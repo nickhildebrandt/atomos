@@ -1,0 +1,221 @@
+== /etc  directory, 0755, 0:0
+== /etc/apparmor.d  directory, 0755, 0:0
+== /etc/apparmor.d/atomos-scand  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-scand service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-scand service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-scand" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-scand mr,
+  # StateDirectory=atomos-scand
+  /var/lib/atomos-scand/ rwkl,
+  /var/lib/atomos-scand/** rwkl,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  network inet6 stream,
+  network inet6 dgram,
+  network netlink dgram,
+  network netlink raw,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-scand",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/group  file, 0644, 0:0
+atomos-scand:x:585:
+== /etc/gshadow  file, 0640, 0:0
+atomos-scand:!::
+== /etc/passwd  file, 0644, 0:0
+atomos-scand:x:585:585:atomos-scand:/nonexistent:/usr/sbin/nologin
+== /etc/shadow  file, 0640, 0:0
+atomos-scand:!:::::::
+== /etc/systemd  directory, 0755, 0:0
+== /etc/systemd/system  directory, 0755, 0:0
+== /etc/systemd/system/atomos-scand.service  file, 0644, 0:0
+# Written by atomos: the atomos-scand service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Scan with the scanners of the local networks, for the desktop's apps
+Requires=atomos-scand.socket
+After=atomos-scand.socket
+
+[Service]
+Type=notify
+Slice=workload.slice
+OOMScoreAdjust=500
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-scand
+Restart=on-failure
+User=atomos-scand
+Group=atomos-scand
+StateDirectory=atomos-scand
+MemoryMax=64M
+TasksMax=194
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+IPAddressAllow=10.0.0.0/8 100.64.0.0/10 169.254.0.0/16 172.16.0.0/12 192.168.0.0/16 fc00::/7 fe80::/10 224.0.0.251 ff02::fb
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=1.4
+== /etc/systemd/system/atomos-scand.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-scand service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Scan with the scanners of the local networks, for the desktop's apps
+
+[Socket]
+ListenStream=/run/atomos-scand/de.ts13.atomos.Scanner
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/sockets.target.wants  directory, 0755, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-scand.socket  link to ../atomos-scand.socket, 0777, 0:0
+== /usr  directory, 0755, 0:0
+== /usr/lib  directory, 0755, 0:0
+== /usr/lib/systemd  directory, 0755, 0:0
+== /usr/lib/systemd/system-preset  directory, 0755, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the desktop module runs:
+enable atomos-scand.socket
+
+disable *
+== /usr/share  directory, 0755, 0:0
+== /usr/share/doc  directory, 0755, 0:0
+== /usr/share/doc/atomos  directory, 0755, 0:0
+== /usr/share/doc/atomos/rights  directory, 0755, 0:0
+== /usr/share/doc/atomos/rights/atomos-scand.md  file, 0644, 0:0
+# What atomos-scand may do
+
+Scan with the scanners of the local networks, for the desktop's apps
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- the account atomos-scand: an account the image names, which owns what it keeps between its runs
+
+## What it reads and writes
+
+- /var/lib/atomos-scand: its state directory, which systemd makes and hands to it: what it keeps between its runs
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- a /dev of its own, with the pseudo devices alone: it is granted no device, and cannot see what the machine has plugged in
+
+## The network it reaches
+
+- the local networks alone, 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, fc00::/7, fe80::/10, 224.0.0.251, ff02::fb: what a client of the devices on the machine's own networks is, which a browse by multicast finds (decision 0224); never the internet
+- sockets of AF_UNIX, AF_INET, AF_INET6, AF_NETLINK: the address families it may open a socket in, and no other
+- netlink: it hears the kernel's announcements of addresses and routes
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- memory up to 64M: a ceiling: past it the kernel ends it
+- 194 processes and threads at most: a ceiling on what it may start
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
