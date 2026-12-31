@@ -273,6 +273,21 @@ atomos-serving = { workspace = true }
 atomos-test-harness = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The machines a test boots under QEMU: `uki` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# The networks and ports of a test's own: `accepting`, `listening` (§5d rule
+# 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `elf`, `executable`,
+# `heard`, `kernel_module`, `machine_code` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `hosted`, `published`,
+# `served` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { workspace = true }

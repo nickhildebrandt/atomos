@@ -9,7 +9,7 @@ use std::path::Path;
 use atomos_modulekit::facility::{Recipe, Source};
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::Entry;
-use atomos_testkit::machine_code::{UNSUPPORTED, calling};
+use atomos_testkit_programs::machine_code::{UNSUPPORTED, calling};
 
 use super::{ROOM, path_only, recipe_built, sandbox_in, shell, with_a_shell};
 
@@ -531,7 +531,7 @@ pub(super) fn a_program_attaches_to_nothing_that_answers_for_it(work: &Path) {
 /// rdi, rsp; mov eax, 63; syscall; neg eax; mov edi, eax; mov eax, 60;
 /// syscall`.
 fn undumpable_then_named() -> Vec<u8> {
-    atomos_testkit::machine_code::program_of_64_bits(&[
+    atomos_testkit_programs::machine_code::program_of_64_bits(&[
         0xb8, 0x9d, 0, 0, 0, 0xbf, 4, 0, 0, 0, 0x31, 0xf6, 0x0f, 0x05, 0x48, 0x81, 0xec, 0, 2, 0,
         0, 0x48, 0x89, 0xe7, 0xb8, 0x3f, 0, 0, 0, 0x0f, 0x05, 0xf7, 0xd8, 0x89, 0xc7, 0xb8, 0x3c,
         0, 0, 0, 0x0f, 0x05,

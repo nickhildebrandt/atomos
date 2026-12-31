@@ -99,12 +99,12 @@ pub(crate) fn operational_state(index: i32) -> Result<Option<u8>, String> {
 /// Two virtual cards made in the caller's network namespace, the ends of
 /// one wire (veth(4)): what one sends, the other receives; both up and
 /// transmitting as the one rule of atomos says
-/// (`atomos_testkit::card::transmitting`, REQ-NETLINK-9), so that a frame
+/// (`atomos_testkit_network::card::transmitting`, REQ-NETLINK-9), so that a frame
 /// sent on one is never dropped. Why not, where they were not made -- the
 /// caller needs `CAP_NET_ADMIN` there, a network namespace of a user
 /// namespace of its own.
 pub(crate) fn made(one: &str, other: &str) -> Result<(), String> {
-    use atomos_testkit::card;
+    use atomos_testkit_network::card;
     card::wire(one, other)
         .and_then(|()| card::up(one))
         .and_then(|()| card::up(other))

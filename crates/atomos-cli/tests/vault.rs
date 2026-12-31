@@ -6,7 +6,7 @@
 //! tested is the part with a person in front of it: what it asks for, what it
 //! refuses, and what it leaves on the disk.
 //!
-//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! Its network is one of its own (`atomos_testkit_network::network_namespace`,
 //! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
 //! the resolvers a machine names, which a validation and a build ask, are
 //! stand-ins of the target's own there (`common::RESOLVERS`), and nothing
@@ -25,9 +25,9 @@ use std::process::ExitCode;
 
 use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::Openings;
+use atomos_testkit_network::namespaces::Test;
 
 use common::vault::{PROJECT, project_of_gw};
 use common::{PHRASE, Workspace, built_until_it_stops, run, stored};
@@ -2573,7 +2573,7 @@ fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
 }
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+    atomos_testkit_network::network_namespace::run(&common::RESOLVERS, TESTS)
 }
 
 /// This target's tests, each named as its function is.

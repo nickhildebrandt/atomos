@@ -2,9 +2,9 @@
 
 //! The journal kept for `retention.security_evidence` days by the clock as the time
 //! service set it (decision 0295), held to files in journald's own format:
-//! the fixtures of `atomos_testkit::stepped` -- a boot set right, a boot a
+//! the fixtures of `atomos_testkit_oracles::stepped` -- a boot set right, a boot a
 //! year behind stepped forward, a boot nothing set and one set after it in
-//! one file -- and journald's own of `atomos_testkit::journal_files`, of a
+//! one file -- and journald's own of `atomos_testkit_oracles::journal_files`, of a
 //! boot no record says was set. They hold the brief of 2026-12-22 -- a
 //! clock set forward keeps the journal's record of it, and an entry older
 //! than `retention.security_evidence` still goes -- and the rulings of 2026-12-23: a file
@@ -30,8 +30,8 @@ use atomos_journal::message::time::{
 use atomos_journal::reader::Reader;
 use atomos_journal::{Priority, Recording};
 use atomos_syscall_process::Errno;
-use atomos_testkit::journal_files::{ACTIVE, UNSEALED};
-use atomos_testkit::stepped::{
+use atomos_testkit_oracles::journal_files::{ACTIVE, UNSEALED};
+use atomos_testkit_oracles::stepped::{
     EARLY, MIXED, MIXED_NEWEST, RAISED, SET, SET_AT, STEP, STEPPED, STEPPED_AT,
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
@@ -1384,7 +1384,7 @@ const FORGED: &str = "a_root_s_stream_that_names_the_steerer_s_unit_records_noth
 /// Decision 0295 as amended 2026-12-26 and 2026-12-27, on journald itself:
 /// a stream of root's whose header names the steerer's unit, its line said
 /// by a process that ended while journald was held
-/// ([`atomos_testkit::held_journald`]), is filed under the steerer's unit
+/// ([`atomos_testkit_oracles::held_journald`]), is filed under the steerer's unit
 /// -- by the stream, which no record comes by, since the steerer says its
 /// records by journald's native protocol: read by the steerer's account's
 /// number or by the writer's own, it records nothing. Technique: fault
@@ -1434,7 +1434,7 @@ fn a_root_s_stream_that_names_the_steerer_s_unit_records_nothing() {
     let scratch = tempfile::tempdir().expect("a directory of the test's own");
     let answers = scratch.path().join("answers");
     let reader = format!("{RECORDS_READ}={}", answers.display());
-    let mut journald = atomos_testkit::held_journald::Held::started(&[
+    let mut journald = atomos_testkit_oracles::held_journald::Held::started(&[
         std::ffi::OsStr::new("env"),
         reader.as_ref(),
         program.as_os_str(),
@@ -1446,7 +1446,7 @@ fn a_root_s_stream_that_names_the_steerer_s_unit_records_nothing() {
     // The header as systemd writes it for a unit's standard error, written
     // by root -- this test, root in journald's namespace -- naming the
     // steerer's unit; connected once journald is stopped, as
-    // [`atomos_testkit::held_journald::Held::stop`] says why.
+    // [`atomos_testkit_oracles::held_journald::Held::stop`] says why.
     let mut stream =
         std::os::unix::net::UnixStream::connect(journald.streams()).expect("journald's stream");
     std::io::Write::write_all(

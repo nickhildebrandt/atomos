@@ -748,7 +748,11 @@ mod tests {
             std::fs::create_dir_all(&tools_at).expect("made");
             let script = |name: &str, text: &str| -> PathBuf {
                 let path = tools_at.join(name);
-                atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{text}"), 0o755);
+                atomos_testkit_programs::executable::write(
+                    &path,
+                    format!("#!/bin/sh\n{text}"),
+                    0o755,
+                );
                 path
             };
             let bindgen = script(

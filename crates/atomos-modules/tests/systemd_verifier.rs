@@ -2,7 +2,7 @@
 
 //! What systemd's verifier reads of the machine that runs it: the units an
 //! image has, looked up where an image has them, and nothing the machine
-//! configured for itself (`atomos_testkit::systemd`) -- while every flaw of
+//! configured for itself (`atomos_testkit_oracles::systemd`) -- while every flaw of
 //! a unit atomos writes is still said.
 
 use atomos_modulekit::rootfs::Rootfs;
@@ -10,7 +10,7 @@ use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::ProgramManifest;
 
 /// What `systemd-analyze` says to `argv`, a command line of
-/// `atomos_testkit::systemd`'s: whether it ended 0, and its standard output
+/// `atomos_testkit_oracles::systemd`'s: whether it ended 0, and its standard output
 /// and error together.
 fn verifier_said(argv: &[std::ffi::OsString]) -> (bool, String) {
     let out = atomos_testkit::run::command(&argv[0])
@@ -34,7 +34,7 @@ fn systemd_verifies_units_looked_up_where_an_image_has_them_alone() {
     // the vendor directory, and nothing of /etc or /run -- where a
     // machine's administrator, or a foreign package's script, enables a
     // unit -- nor any default of systemd's.
-    let mut argv = atomos_testkit::systemd::verify::<&std::path::Path>(&[]);
+    let mut argv = atomos_testkit_oracles::systemd::verify::<&std::path::Path>(&[]);
     let verb = argv
         .iter_mut()
         .find(|word| *word == "verify")
@@ -42,7 +42,10 @@ fn systemd_verifies_units_looked_up_where_an_image_has_them_alone() {
     *verb = "unit-paths".into();
     assert_eq!(
         verifier_said(&argv),
-        (true, format!("{}\n", atomos_testkit::systemd::VENDOR_UNITS))
+        (
+            true,
+            format!("{}\n", atomos_testkit_oracles::systemd::VENDOR_UNITS)
+        )
     );
 }
 
@@ -75,7 +78,7 @@ fn systemd_verifies_a_unit_atomos_writes_and_says_its_every_flaw() {
     .expect("a unit is text");
     let unit = temporary.path().join("thing.service");
     std::fs::write(&unit, &written).expect("the unit is written");
-    let verify = atomos_testkit::systemd::verify(&[&unit]);
+    let verify = atomos_testkit_oracles::systemd::verify(&[&unit]);
     assert_eq!(verifier_said(&verify), (true, String::new()));
     // The flaw Defender's socket was said for, a path under the legacy
     // /var/run, and a word systemd does not know, each the first line of

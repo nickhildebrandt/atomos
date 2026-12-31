@@ -23,7 +23,7 @@ fn base_passwds_lists_are_what_base_passwd_ships() {
             "/usr/share/base-passwd/group.master",
         ),
     ] {
-        let shipped = std::fs::read_to_string(atomos_testkit::oracle::path(theirs))
+        let shipped = std::fs::read_to_string(atomos_testkit_oracles::oracle::path(theirs))
             .expect("base-passwd's list");
         assert_eq!(ours, shipped, "data/base-passwd has drifted from {theirs}");
     }
@@ -37,8 +37,9 @@ fn base_passwds_lists_are_what_base_passwd_ships() {
 #[test]
 #[ignore = "an oracle: needs the pinned base-files, and the mechanism stage runs it"]
 fn the_packages_accounts_are_of_the_release_the_environment_is() {
-    let os_release = std::fs::read_to_string(atomos_testkit::oracle::path("/usr/lib/os-release"))
-        .expect("the environment says what it is");
+    let os_release =
+        std::fs::read_to_string(atomos_testkit_oracles::oracle::path("/usr/lib/os-release"))
+            .expect("the environment says what it is");
     let codename = os_release
         .lines()
         .find_map(|line| line.strip_prefix("VERSION_CODENAME="))

@@ -19,8 +19,8 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
     COMPOSITOR_SERVING, NODE, OUTPUT, OUTPUT_SIZE, RENDERER, SOCKET,
 };
-use atomos_testkit::qemu::{Machine, Watched, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Watched, plain};
 
 use super::booted::tail;
 use super::compositor::{self, CompositorEntry, Listing};
@@ -189,7 +189,7 @@ pub(crate) fn served(machine: &Machine, port: u16, root: &Path) -> Duration {
 /// after the program's name. The console carries no field and no identity
 /// (decision 0256, amended 2026-12-26), so a watch from power-on, which
 /// reads nothing over SSH before the machine's claims are told
-/// ([`PoweredOn`](atomos_testkit::qemu::PoweredOn)), knows the entry by
+/// ([`PoweredOn`](atomos_testkit_machines::qemu::PoweredOn)), knows the entry by
 /// these words alone.
 pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
 
@@ -200,7 +200,7 @@ pub(crate) const SERVING: &str = "serving wayland-1 on Virtual-1, 1280x800";
 /// machine (measurement 0208), never held to a bound on a machine the test
 /// shares; the wait ends only a boot that hangs, at `Timeout::Boot`.
 pub(crate) fn served_as_watched(machine: Watched<'_>) -> Duration {
-    atomos_testkit::timed::reached(
+    atomos_testkit_machines::timed::reached(
         || machine.said().console().to_owned(),
         SERVING,
         Timeout::Boot,

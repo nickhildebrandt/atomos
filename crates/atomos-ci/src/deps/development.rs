@@ -22,11 +22,18 @@ pub const DEVELOPMENT_ONLY: &str = "tempfile";
 /// as a development dependency alone, the CI's driver and the program that
 /// runs it, and the manual's build, whose mdBook driver builds it in --
 /// none of them in an image (CONTRIBUTING §5's table: "never shipped").
-pub const UNSHIPPED: [&str; 5] = [
+pub const UNSHIPPED: [&str; 12] = [
     "atomos-ci",
     "atomos-desktop-testkit",
     "atomos-manual-build",
     "atomos-testkit",
+    "atomos-testkit-bus",
+    "atomos-testkit-machines",
+    "atomos-testkit-network",
+    "atomos-testkit-oracles",
+    "atomos-testkit-programs",
+    "atomos-testkit-servers",
+    "atomos-testkit-simulation",
     "atomos-xtask",
 ];
 
@@ -99,7 +106,7 @@ pub fn carried(metadata: &Metadata, package: &str) -> Carried {
 
 /// The names of the packages `root` builds in, itself not among them
 /// unless an edge leads back to it.
-fn built_in<'a>(
+pub(super) fn built_in<'a>(
     nodes: &BTreeMap<&str, &'a Node>,
     names: &BTreeMap<&str, &'a str>,
     root: &'a str,
@@ -122,13 +129,16 @@ fn built_in<'a>(
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::{Carried, DEVELOPMENT_ONLY, carried};
     use crate::deps::metadata::read;
 
     /// A graph of `members` and `tempfile`, its edges `edges`: from, to,
     /// and the kinds that declare it (`null` for `[dependencies]`).
-    fn graph(members: &[&str], edges: &[(&str, &str, &str)]) -> crate::deps::metadata::Metadata {
+    pub(in crate::deps) fn graph(
+        members: &[&str],
+        edges: &[(&str, &str, &str)],
+    ) -> crate::deps::metadata::Metadata {
         let mut names: Vec<&str> = members.to_vec();
         names.push(DEVELOPMENT_ONLY);
         let packages: Vec<String> = names
@@ -165,9 +175,9 @@ mod tests {
         read(said.as_bytes()).expect("its form")
     }
 
-    const NORMAL: &str = r#"{"kind": null}"#;
-    const DEV: &str = r#"{"kind": "dev"}"#;
-    const BUILD: &str = r#"{"kind": "build"}"#;
+    pub(in crate::deps) const NORMAL: &str = r#"{"kind": null}"#;
+    pub(in crate::deps) const DEV: &str = r#"{"kind": "dev"}"#;
+    pub(in crate::deps) const BUILD: &str = r#"{"kind": "build"}"#;
     /// An edge Cargo said no section of.
     const UNSAID: &str = "";
 

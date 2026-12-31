@@ -31,8 +31,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_image::uki::{self, Payload, Section};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, booted_from, described, plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{

@@ -8,7 +8,7 @@
 //! that does not answer said, nothing written.
 
 use atomos_cryptography::tpm::{Device, Tpm};
-use atomos_testkit::tpm::Emulator;
+use atomos_testkit_machines::tpm::Emulator;
 use atomos_time::vouched::{self, Anchor, InTheTpm};
 use atomos_tpm::nv;
 use atomos_tpm::parent;

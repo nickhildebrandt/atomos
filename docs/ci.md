@@ -911,7 +911,7 @@ strictly ([CONTRIBUTING §5d rule
 Such a budget holds the code's cost to a number of nanoseconds of processor
 time, and what runs beside it on a shared machine adds a fifth to nearly a
 half, which no count of the kernel's says. So every one is judged through
-`atomos_testkit::budget::Absolute`: each run is the test program run again
+`atomos_testkit_programs::budget::Absolute`: each run is the test program run again
 for its one test, in a process of its own held to one processor with every
 thread and helper it starts, and the budget is judged on the runs whose
 core's other hardware threads were charged no busy tick in `/proc/stat`
@@ -927,7 +927,7 @@ ten busiest processes of the last window, where that does not come within
 ten minutes. It builds the test programs as the flakes stage built them,
 and runs the test of each absolute budget of
 [`ci/budgets.tsv`](#the-table-of-budgets) -- each row whose instrument is the
-judgement, `crates/atomos-testkit/src/budget/mod.rs::judged_where`, its scope
+judgement, `crates/atomos-testkit-programs/src/budget/mod.rs::judged_where`, its scope
 the test, `test:<crate>/<target>/<test>` -- by itself, `--exact` and on
 one thread, with `ATOMOS_RESERVED_MACHINE=1`, under which too few runs alone
 fail the budget, the machine quiet again before each program. A test its
@@ -1124,7 +1124,7 @@ and QEMU tests of the effect stage whose guest is given a pinned program --
 atomos-testkit's `radios::the_kernel_s_simulated_radios_are_read_as_iw_reads_them`
 boots with the pinned `iw` (decision 0360). Each stage lays the environment
 out and names its directory to the tests in `ATOMOS_ORACLES`
-(`atomos_testkit::oracle::ENVIRONMENT`). A test run by name outside them --
+(`atomos_testkit_oracles::oracle::ENVIRONMENT`). A test run by name outside them --
 a red run again, one QEMU test asked of a build VM -- has no such
 environment and fails before it asks anything, saying that `ATOMOS_ORACLES`
 names no environment laid out (2026-12-30: three sessions met it, each
@@ -1396,7 +1396,7 @@ been judged then.
 ### Where a QEMU test's time went
 
 Every QEMU test keeps a record, passed or failed (roadmap M0.268,
-`atomos_testkit::evidence`): in a run of the driver in the directory the
+`atomos_testkit_machines::evidence`): in a run of the driver in the directory the
 driver names in `ATOMOS_CI_RECORDS`, the run's own
 `target/ci/<run>/qemu/`, under `<test program>/<test>/`, kept on the
 machine the run ran on with the run's other evidence; outside one under

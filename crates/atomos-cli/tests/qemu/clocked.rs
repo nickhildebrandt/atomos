@@ -65,11 +65,11 @@ use atomos_journal::message::time::{
     RUNNING_BOOT_CLOCK_SET,
 };
 use atomos_qemu::machine::{self, Handed, Moment};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Said, asked, bench, booted_from, card, credential, described, enclosing, plain,
     workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, reported, tail};
 use crate::acceptance::building::{
@@ -338,11 +338,11 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
 const FROM_THE_START: &str = "journalctl --boot --dmesg --output=cat --quiet | head -n 1";
 
 /// The newest entry's stamp of the journal of a boot the time service set
-/// on 2026-12-01 (`atomos_testkit::stepped::SET`), in microseconds since
+/// on 2026-12-01 (`atomos_testkit_oracles::stepped::SET`), in microseconds since
 /// 1970: its steerer's record dates it by the clock as set, as the
 /// machine's own boots are -- a journal no record dates is held, never
 /// removed by its stamps (decision 0295).
-const SET_NEWEST: u64 = atomos_testkit::stepped::SET_AT + 59_500_000;
+const SET_NEWEST: u64 = atomos_testkit_oracles::stepped::SET_AT + 59_500_000;
 
 /// Where that journal is laid on the machine, as journald names a file it
 /// put away: its sequence, its oldest entry's number and stamp.
@@ -426,7 +426,7 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
 /// has -- journald stamps the kernel's lines as it reads them, seconds in,
 /// so their own stamps say nothing of where the boot began; the
 /// retention's own lines; and the journal of a boot the time service set
-/// on 2026-12-01 (`atomos_testkit::stepped::SET`, in journald's format,
+/// on 2026-12-01 (`atomos_testkit_oracles::stepped::SET`, in journald's format,
 /// its steerer's record in it), laid beside the machine's as journald
 /// names a file it put away -- stamped by a true clock, days before this
 /// run, and kept for as many days as it is old and thirty more, so that
@@ -473,7 +473,13 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     // its own joins or follows one of the test's; started again after.
     as_root(port, root, &format!("systemctl stop {RETENTION}.timer"));
     // A journal truly older than a day, put away as journald names a file.
-    written_as("root", port, root, SET_FILE, atomos_testkit::stepped::SET);
+    written_as(
+        "root",
+        port,
+        root,
+        SET_FILE,
+        atomos_testkit_oracles::stepped::SET,
+    );
     let now = as_root(port, root, "date +%s%6N");
     let now: u64 = now
         .trim()

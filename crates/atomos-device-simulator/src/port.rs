@@ -19,7 +19,7 @@
 //! was so connected to in 5 of 10 runs beside tests that start programs
 //! (2026-12-26). A listener is therefore [`shut`] before it goes: then it
 //! listens for none of its descriptors. A port that never had a server is
-//! held by atomos-testkit's `listening::refusing`; this is the one way for a
+//! held by atomos-testkit-network's `listening::refusing`; this is the one way for a
 //! port that had one.
 //!
 //! **How.** `SO_REUSEPORT` (socket(7)): sockets of one user that each set

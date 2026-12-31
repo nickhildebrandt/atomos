@@ -78,6 +78,10 @@ atomos-test-harness = { workspace = true }
 # How long a test waits for the service (§5d rule 35), and what the
 # program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # Property tests over supplies, machines and the policy's sequences (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

@@ -100,7 +100,7 @@ fn fixture() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let root = directory.path().join("repository");
     std::fs::create_dir_all(root.join("ci")).expect("made");
     std::fs::write(root.join("ci/legacy.sh"), LEGACY).expect("written");
-    atomos_testkit::executable::write(root.join("ci/verdict"), VERDICT, 0o755);
+    atomos_testkit_programs::executable::write(root.join("ci/verdict"), VERDICT, 0o755);
     let run = directory.path().join("run");
     (directory, root, run)
 }
@@ -373,12 +373,12 @@ fn with_its_log(
     let wait = directory.path().join("go");
     let environment = [("ATOMOS_FIXTURE_WAIT".to_owned(), wait.display().to_string())];
     let started = PathBuf::from(format!("{}.started", wait.display()));
-    atomos_testkit::told::pipe(&started);
+    atomos_testkit_programs::told::pipe(&started);
     std::thread::scope(|scope| {
         let running = scope.spawn(|| {
             ran(&root, &run, &[Stage::Outstanding], &environment, false).map(|ran| ran.done)
         });
-        let stage = atomos_testkit::told::told("the stage's ID", &started, Timeout::Start);
+        let stage = atomos_testkit_programs::told::told("the stage's ID", &started, Timeout::Start);
         // What the stage said is relayed by now, or soon: then its log
         // is changed under it.
         #[expect(
@@ -595,9 +595,13 @@ fn affected_judged(
     let asking = interrupted.then(|| {
         let (signal, judging) = (Arc::clone(&signal), run.join("judging"));
         std::fs::create_dir_all(&run).expect("made");
-        atomos_testkit::told::pipe(&judging);
+        atomos_testkit_programs::told::pipe(&judging);
         std::thread::spawn(move || {
-            let _ = atomos_testkit::told::told("the judging's start", &judging, Timeout::Start);
+            let _ = atomos_testkit_programs::told::told(
+                "the judging's start",
+                &judging,
+                Timeout::Start,
+            );
             signal.store(15, std::sync::atomic::Ordering::SeqCst);
         })
     });

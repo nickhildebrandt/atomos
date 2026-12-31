@@ -23,9 +23,9 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_SERVING, STALLS_FROM, STEAL_FROM,
 };
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::wire;
+use atomos_testkit_machines::qemu::{Machine, plain};
+use atomos_testkit_programs::wire;
 use atomos_wayland::{clients, quota};
 
 use super::booted::tail;

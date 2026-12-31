@@ -1463,7 +1463,7 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
 fn the_brake_s_unit_begins_and_raises_the_anchor_its_ledger_asks_for() {
     use atomos_ledger::anchor::Reading;
     let directory = atomos_testkit::shallow::directory("brake-anchor").expect("a directory");
-    let emulator = atomos_testkit::tpm::Emulator::started(directory.path());
+    let emulator = atomos_testkit_machines::tpm::Emulator::started(directory.path());
     emulator.with_parent("ecc256:aes128cfb", directory.path());
     emulator.extend(7, b"secure boot, with the project's db");
     let device = atomos_cryptography::tpm::Device::Emulator {

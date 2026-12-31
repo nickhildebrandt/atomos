@@ -8,9 +8,9 @@
 //! Class P, positive: the oracle groups and the list held to the tests,
 //! both ways. A test asks the pinned environment where its body reaches the
 //! variable that names it to a test, the test kit's `oracle::ENVIRONMENT`
-//! (`ATOMOS_ORACLES`): through `atomos_testkit::run::pinned`,
-//! `run::pinned_orphanless`, `run::Kept::pinned`, `oracle::words`,
-//! `oracle::path` or `oracle::laid_over`, or through any helper of its own
+//! (`ATOMOS_ORACLES`): through `atomos_testkit_oracles::oracle::pinned`,
+//! `oracle::pinned_orphanless`, `oracle::words`, `oracle::path` or
+//! `oracle::laid_over`, or through any helper of its own
 //! crate or of the test kit that calls one of them, as the call graph of
 //! the crates' syntax trees reads it (`super::calls`). The mechanism stage
 //! lays the environment out and names it only to a group whose programs say
@@ -91,13 +91,13 @@ use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 const ID: &str = "C-ORACLES-2";
 
 /// The crate whose constant names the pinned environment to a test.
-const KIT: &str = "atomos-testkit";
+const KIT: &str = "atomos-testkit-oracles";
 
 /// The constant's path in its crate.
 const ENVIRONMENT: [&str; 2] = ["oracle", "ENVIRONMENT"];
 
 /// Its file, where its absence is said.
-const KIT_FILE: &str = "crates/atomos-testkit/src/oracle.rs";
+const KIT_FILE: &str = "crates/atomos-testkit-oracles/src/oracle.rs";
 
 /// The list of the tests that ask the environment, which the rule derives
 /// from the crates and holds.
@@ -115,14 +115,14 @@ const ORACLE_KIT: (&str, &str) = (
     KIT_FILE,
     "pub const ENVIRONMENT: &str = \"ATOMOS_ORACLES\";\n\
      pub fn words(program: &str) -> Vec<OsString> {\n    \
-     pinned(std::env::var_os(ENVIRONMENT).as_deref(), program)\n}\n",
+     named_words(std::env::var_os(ENVIRONMENT).as_deref(), program)\n}\n\
+     pub fn pinned(program: &str) -> Command { started(words(program)) }\n",
 );
 
 /// The test kit's runner.
 const RUN_KIT: (&str, &str) = (
     "crates/atomos-testkit/src/run.rs",
-    "pub fn command(program: &str) -> Command { Command::new(program) }\n\
-     pub fn pinned(program: &str) -> Command { started(crate::oracle::words(program)) }\n",
+    "pub fn command(program: &str) -> Command { Command::new(program) }\n",
 );
 
 /// atomos-config's claim of the clock as it stood on foldtrain4's rebase,
@@ -132,7 +132,7 @@ const WAITING: (&str, &str) = (
     "crates/atomos-config/src/expectations/updates/waiting.rs",
     "pub fn claim() {}\n\n#[cfg(test)]\nmod tests {\n    \
      fn claimed(at: &str) -> bool {\n        \
-     let ran = atomos_testkit::run::pinned(\"bash\")\n            \
+     let ran = atomos_testkit_oracles::oracle::pinned(\"bash\")\n            \
      .args([\"-c\", at])\n            .output()\n            .expect(\"bash runs\");\n        \
      ran.status.success()\n    }\n\n    #[test]\n    \
      #[ignore = \"an oracle: needs the pinned bash, awk, cat, tr, sleep and mkdir, and the \
@@ -152,15 +152,15 @@ const CONFIG: (&str, &str) = (
 /// the pinned `iw` its guest is given is asked (decision 0360).
 const RADIOS: [(&str, &str); 2] = [
     (
-        "crates/atomos-testkit/tests/qemu.rs",
+        "crates/atomos-testkit-machines/tests/qemu.rs",
         "#[path = \"qemu/radios.rs\"]\nmod radios;\n",
     ),
     (
-        "crates/atomos-testkit/tests/qemu/radios.rs",
+        "crates/atomos-testkit-machines/tests/qemu/radios.rs",
         "use std::path::PathBuf;\n\n#[test]\nfn the_radios_are_read_as_iw_reads_them() {\n    \
          let _ = environment();\n}\n\nfn environment() -> PathBuf {\n    laid()\n}\n\n\
          fn laid() -> PathBuf {\n    \
-         PathBuf::from(std::env::var_os(atomos_testkit::oracle::ENVIRONMENT).unwrap_or_default())\n}\n",
+         PathBuf::from(std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT).unwrap_or_default())\n}\n",
     ),
 ];
 
@@ -232,11 +232,11 @@ pub(crate) const RULE: Rule = Rule {
                 RUN_KIT,
                 (
                     "crates/atomos-a/tests/shells.rs",
-                    "use atomos_testkit::run;\n\n#[test]\n#[ignore = \"an oracle: needs zsh, and \
+                    "use atomos_testkit_oracles::oracle;\n\n#[test]\n#[ignore = \"an oracle: needs zsh, and \
                      the mechanism stage runs it\"]\nfn a_script_run_in_zsh_completes() {\n    \
-                     run::pinned(\"zsh\");\n}\n\n#[test]\n#[ignore = \"an oracle: needs bash, \
+                     oracle::pinned(\"zsh\");\n}\n\n#[test]\n#[ignore = \"an oracle: needs bash, \
                      and the mechanism stage runs it\"]\nfn bash_completes() {\n    \
-                     run::pinned(\"bash\");\n}\n",
+                     oracle::pinned(\"bash\");\n}\n",
                 ),
                 (
                     ORACLES,
@@ -298,7 +298,7 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "fn f() {}\n"),
                 (
                     "crates/atomos-a/src/stray.rs",
-                    "#[test]\nfn asks() {\n    atomos_testkit::run::pinned(\"sh\");\n}\n",
+                    "#[test]\nfn asks() {\n    atomos_testkit_oracles::oracle::pinned(\"sh\");\n}\n",
                 ),
             ],
             links: &[],
@@ -338,7 +338,7 @@ pub(crate) const RULE: Rule = Rule {
                     "crates/atomos-config/src/lib.rs",
                     "pub mod expectations {\n    pub mod updates {\n        pub mod waiting;\n    \
                      }\n}\n\npub fn claim_dated() {\n    \
-                     let _ = atomos_testkit::oracle::words(\"date\");\n}\n",
+                     let _ = atomos_testkit_oracles::oracle::words(\"date\");\n}\n",
                 ),
                 (
                     ORACLES,
@@ -374,11 +374,11 @@ pub(crate) const RULE: Rule = Rule {
                 ),
                 (
                     "crates/atomos-config/src/main.rs",
-                    "fn handed() {\n    atomos_testkit::run::pinned(\"bash\");\n}\n",
+                    "fn handed() {\n    atomos_testkit_oracles::oracle::pinned(\"bash\");\n}\n",
                 ),
                 (
                     "crates/atomos-config/src/bin/claim.rs",
-                    "fn claimed() {\n    atomos_testkit::run::pinned(\"bash\");\n}\n",
+                    "fn claimed() {\n    atomos_testkit_oracles::oracle::pinned(\"bash\");\n}\n",
                 ),
                 (
                     "crates/atomos-b/tests/claims.rs",
@@ -525,7 +525,7 @@ fn text(rows: &BTreeSet<String>) -> String {
     let mut text = format!(
         "# @generated by `{GENERATOR}` from the crates' Rust:\n\
          # never edited by hand. Every test that asks the oracles' pinned\n\
-         # environment -- whose code reaches atomos_testkit::oracle::ENVIRONMENT,\n\
+         # environment -- whose code reaches atomos_testkit_oracles::oracle::ENVIRONMENT,\n\
          # ATOMOS_ORACLES, itself or through its helpers, as C-ORACLES-2 reads the\n\
          # crates' call graph (CONTRIBUTING, section 7) -- an oracle, a QEMU test or\n\
          # any other, by the lists' one identity of a test:\n\
@@ -807,8 +807,8 @@ mod tests {
             said(
                 at,
                 &format!(
-                    "asks the pinned environment ({test} -> {way}atomos_testkit::run::pinned -> \
-                     atomos_testkit::oracle::words -> atomos_testkit::oracle::ENVIRONMENT), and \
+                    "asks the pinned environment ({test} -> {way}atomos_testkit_oracles::oracle::pinned -> \
+                     atomos_testkit_oracles::oracle::words -> atomos_testkit_oracles::oracle::ENVIRONMENT), and \
                      the group of ci/oracles.tsv line {line} runs it without `pinned`, so that \
                      ATOMOS_ORACLES names it no environment: add `pinned` to that group's \
                      programs"
@@ -845,7 +845,7 @@ mod tests {
         assert_eq!(
             found(3),
             vec![said(
-                "crates/atomos-testkit/src/oracle.rs:0:0",
+                "crates/atomos-testkit-oracles/src/oracle.rs:0:0",
                 "holds no constant oracle::ENVIRONMENT, which names the pinned environment to a \
                  test and which every test that asks the environment reaches: restore it, or \
                  name the constant that took its place here",
@@ -861,10 +861,10 @@ mod tests {
         assert_eq!(
             found(5),
             vec![said(
-                "crates/atomos-testkit/tests/qemu/radios.rs:4:4",
+                "crates/atomos-testkit-machines/tests/qemu/radios.rs:4:4",
                 &format!(
                     "asks the pinned environment ({radios}the_radios_are_read_as_iw_reads_them -> \
-                     {radios}environment -> {radios}laid -> atomos_testkit::oracle::ENVIRONMENT) \
+                     {radios}environment -> {radios}laid -> atomos_testkit_oracles::oracle::ENVIRONMENT) \
                      as the test atomos-testkit/test/qemu/radios::\
                      the_radios_are_read_as_iw_reads_them, which ci/oracles-asked.tsv does not \
                      list, so that a run of it by name lays no environment out: write the list \
@@ -877,8 +877,8 @@ mod tests {
             vec![said(
                 "crates/atomos-a/src/stray.rs:2:4",
                 "asks the pinned environment (atomos_a::stray::asks -> \
-                 atomos_testkit::run::pinned -> atomos_testkit::oracle::words -> \
-                 atomos_testkit::oracle::ENVIRONMENT), and no program's modules reach its file, \
+                 atomos_testkit_oracles::oracle::pinned -> atomos_testkit_oracles::oracle::words -> \
+                 atomos_testkit_oracles::oracle::ENVIRONMENT), and no program's modules reach its file, \
                  so that it is no test the list can name: declare its module where a program's \
                  modules read it, as the compiler reads them",
             )]
@@ -1014,7 +1014,7 @@ mod tests {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
             vec![said(
-                "crates/atomos-testkit/src/oracle.rs:0:0",
+                "crates/atomos-testkit-oracles/src/oracle.rs:0:0",
                 "holds no constant oracle::ENVIRONMENT, which names the pinned environment to a \
                  test and which every test that asks the environment reaches: restore it, or \
                  name the constant that took its place here",

@@ -58,6 +58,9 @@ atomos-statistics = { workspace = true }
 # and whether the run compares with its golden files or blesses them, the
 # one reading of `ATOMOS_BLESS` (§5d rule 32).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `address_space`, `budget`
+# (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 proptest = { workspace = true }
 # The directories the stores of variables and functions are written into
 # (§5d rule 31).

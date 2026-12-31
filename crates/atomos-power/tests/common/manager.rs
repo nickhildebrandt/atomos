@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! systemd's manager played on a system bus of the test's own -- atomos's
-//! own broker, as the images run it ([`atomos_testkit::bus`]) --, holding
+//! own broker, as the images run it ([`atomos_testkit_bus::bus`]) --, holding
 //! its name as systemd does: each call kept with its object, interface,
 //! member and arguments -- routed to it by its destination, the name it
 //! holds -- and answered as the test says: a job, another job, a refusal,
@@ -18,8 +18,8 @@ use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_testkit::bus::{self, Bus, Configuration, Service};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{self, Bus, Configuration, Service};
 
 /// The job the played manager names.
 pub(crate) const JOB: &str = "/org/freedesktop/systemd1/job/42";
@@ -207,7 +207,7 @@ impl Silent {
     )]
     pub(crate) fn hold(&mut self) -> usize {
         assert!(
-            atomos_testkit::peers::waiting(&self.listener),
+            atomos_testkit_bus::peers::waiting(&self.listener),
             "no connection came within {:?}",
             Timeout::Start.duration()
         );

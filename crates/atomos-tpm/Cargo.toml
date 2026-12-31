@@ -58,6 +58,8 @@ atomos-image = { workspace = true }
 # Every wait of a test bounded by its category, and the programs the
 # oracles run (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `tpm` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
 # A kept key's reader and the policy held to any input (§7); the afl
 # target is fuzz/targets/read_tpm_key.rs.
 proptest = { workspace = true }

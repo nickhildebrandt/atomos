@@ -15,9 +15,9 @@ use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::specified;
 use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
-use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use systemd::{Fault, State, Systemd, owner_until};
 
@@ -72,7 +72,7 @@ fn a_session_that_ends_while_it_starts_ends_it_normally() {
     );
     let mut client = Connection::open(bus.address(), Timeout::Answer.duration()).expect("a client");
     let mut child = atomos_testkit::run::command(PROGRAM)
-        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+        .env(atomos_testkit::run::SESSION_BUS, bus.address())
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -110,7 +110,7 @@ fn it_serves_until_the_bus_ends() {
     let systemd = Systemd::start(bus.address(), State::default());
     let mut client = Connection::open(bus.address(), Timeout::Answer.duration()).expect("a client");
     let mut child = atomos_testkit::run::command(PROGRAM)
-        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+        .env(atomos_testkit::run::SESSION_BUS, bus.address())
         .env("SHELL", "/bin/sh")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -172,7 +172,7 @@ fn a_manager_that_leaves_once_it_answered_is_said_gone_by_the_bus_s_word() {
         },
     );
     let output = Run::new(PROGRAM)
-        .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+        .env(atomos_testkit::run::SESSION_BUS, bus.address())
         .env("SHELL", "/bin/sh")
         .output()
         .expect("it ran");

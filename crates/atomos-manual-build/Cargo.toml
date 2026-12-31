@@ -175,6 +175,11 @@ atomos-archive-decoder = { features = ["brotli"], workspace = true }
 # The packages laid out by the program as a person runs it, served on the
 # loopback.
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The servers a test stands up on the loopback: `hosted`, `served` (§5d rule
+# 3).
+atomos-testkit-servers = { workspace = true }
 # Every front matter, page and terminology the reader is given, arbitrary.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

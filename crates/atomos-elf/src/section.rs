@@ -206,7 +206,7 @@ fn header(binary: &[u8], offset: u64, size: u64, index: u64) -> Result<Header, E
 
 #[cfg(test)]
 mod tests {
-    use atomos_testkit::elf::{Builder, SHT_NOBITS, SHT_PROGBITS as PROGBITS};
+    use atomos_testkit_programs::elf::{Builder, SHT_NOBITS, SHT_PROGBITS};
 
     use crate::{Error, MAGIC, Section, is_elf, relocatable, section};
 
@@ -248,9 +248,9 @@ mod tests {
         let mut library = Builder::new();
         library.named(14, "liba.so.1");
         for mut built in [Builder::relocatable(), program, library] {
-            built.section(".text", PROGBITS, b"\x0f\x05").section(
+            built.section(".text", SHT_PROGBITS, b"\x0f\x05").section(
                 ".modinfo",
-                PROGBITS,
+                SHT_PROGBITS,
                 b"name=a\0",
             );
             let binary = built.bytes();
@@ -273,14 +273,14 @@ mod tests {
     fn the_first_section_of_a_name_that_holds_bytes_is_the_one_found() {
         let empty = object(&[
             (".modinfo", SHT_NOBITS, b"bss"),
-            (".modinfo", PROGBITS, b"first"),
-            (".modinfo", PROGBITS, b"second"),
+            (".modinfo", SHT_PROGBITS, b"first"),
+            (".modinfo", SHT_PROGBITS, b"second"),
         ]);
         assert_eq!(section(&empty, b".modinfo"), Ok(Some(&b"first"[..])));
         let only_empty = object(&[(".modinfo", SHT_NOBITS, b"bss")]);
         assert_eq!(section(&only_empty, b".modinfo"), Ok(None));
         // A section of no bytes is found, holding none.
-        let none = object(&[(".modinfo", PROGBITS, b"")]);
+        let none = object(&[(".modinfo", SHT_PROGBITS, b"")]);
         assert_eq!(section(&none, b".modinfo"), Ok(Some(&b""[..])));
     }
 
@@ -293,12 +293,12 @@ mod tests {
     fn sections_numbered_as_extended_are_counted_by_the_first_header() {
         let mut extended = Builder::relocatable();
         extended
-            .section(".modinfo", PROGBITS, b"name=a\0")
+            .section(".modinfo", SHT_PROGBITS, b"name=a\0")
             .extended_numbering();
         let extended = extended.bytes();
         assert_eq!(extended[0x3c..0x40], [0, 0, 0xff, 0xff]);
         assert_eq!(section(&extended, b".modinfo"), Ok(Some(&b"name=a\0"[..])));
-        let plain = object(&[(".modinfo", PROGBITS, b"name=a\0")]);
+        let plain = object(&[(".modinfo", SHT_PROGBITS, b"name=a\0")]);
         // No section headers at all, as a stripped-down file may have.
         assert_eq!(section(&with(&plain, 0x28, &[0; 8]), b".modinfo"), Ok(None));
         // SHN_UNDEF for the table of names: no section is named anything.
@@ -318,7 +318,7 @@ mod tests {
     /// answer, never a panic.
     #[test]
     fn what_is_no_object_or_whose_sections_cannot_be_read_is_refused() {
-        let module = object(&[(".modinfo", PROGBITS, b"name=a\0")]);
+        let module = object(&[(".modinfo", SHT_PROGBITS, b"name=a\0")]);
         let first = headers(&module) + 64;
         for (binary, why) in [
             // A core dump, and a file of no type.
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn a_relocatable_object_s_sections_are_read_whole_with_their_fields_and_bytes() {
         let plain = bpf(&[
-            (".text", PROGBITS, b"\x95\0\0\0\0\0\0\0"),
+            (".text", SHT_PROGBITS, b"\x95\0\0\0\0\0\0\0"),
             (".bss", SHT_NOBITS, b"0123"),
         ]);
         let text = headers(&plain) + 64;
@@ -404,7 +404,7 @@ mod tests {
                 (&b""[..], 0, 0, 0, 0, Some(&b""[..])),
                 (
                     &b".text"[..],
-                    PROGBITS,
+                    SHT_PROGBITS,
                     6,
                     3,
                     2,
@@ -425,7 +425,7 @@ mod tests {
             sections[1],
             Section {
                 name: &b".text"[..],
-                kind: PROGBITS,
+                kind: SHT_PROGBITS,
                 flags: 6,
                 link: 3,
                 info: 2,
@@ -447,7 +447,7 @@ mod tests {
     /// answer, never a panic.
     #[test]
     fn what_is_no_relocatable_object_for_the_machine_is_refused_for_what_it_is() {
-        let object = bpf(&[(".text", PROGBITS, b"\x95\0\0\0\0\0\0\0")]);
+        let object = bpf(&[(".text", SHT_PROGBITS, b"\x95\0\0\0\0\0\0\0")]);
         let first = headers(&object) + 64;
         for (binary, why) in [
             (object[..3].to_vec(), Error::Short),
@@ -490,7 +490,7 @@ mod tests {
     /// byte, that name runs to the end of the table.
     #[test]
     fn a_name_without_its_nul_runs_to_the_end_of_its_table() {
-        let module = object(&[(".modinfo", PROGBITS, b"name=a\0")]);
+        let module = object(&[(".modinfo", SHT_PROGBITS, b"name=a\0")]);
         // The table of names is the last section: its bytes' last is the
         // NUL after `.shstrtab`.
         let table = headers(&module) + 2 * 64;
@@ -526,7 +526,7 @@ mod tests {
         program.file_type(2).statically_linked();
         for elf in [
             program.bytes(),
-            object(&[(".modinfo", PROGBITS, b"name=a\0")]),
+            object(&[(".modinfo", SHT_PROGBITS, b"name=a\0")]),
             bpf(&[]),
             MAGIC.to_vec(),
         ] {

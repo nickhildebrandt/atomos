@@ -85,6 +85,8 @@ atomos-cryptography = { workspace = true }
 atomos-test-harness = { workspace = true }
 # The program run, its bus, and every wait bounded (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `changed` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
 proptest = { workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }

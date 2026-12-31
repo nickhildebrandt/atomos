@@ -12,7 +12,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_power::poweroff::{Error, power_off};
-use atomos_testkit::bus::Scripted;
+use atomos_testkit_bus::bus::Scripted;
 
 use common::manager::{Answer, JOB, Manager, Silent};
 

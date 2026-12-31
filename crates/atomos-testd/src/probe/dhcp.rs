@@ -2582,9 +2582,12 @@ exec sleep 600
             let written = scratch.path().join("run");
             std::fs::create_dir(&written).expect("a directory for the scripts");
             for (name, script) in [("bound", super::BOUND), ("handed.sh", super::HANDED_TO)] {
-                atomos_testkit::executable::write(written.join(name), script, 0o755);
+                atomos_testkit_programs::executable::write(written.join(name), script, 0o755);
             }
-            let script = format!("{}\n{BESIDE_A_ROUTER}", atomos_testkit::oracle::laid_over());
+            let script = format!(
+                "{}\n{BESIDE_A_ROUTER}",
+                atomos_testkit_oracles::oracle::laid_over()
+            );
             let written = written.display().to_string();
             let mut held = atomos_testkit::run::Kept::started(
                 "unshare",

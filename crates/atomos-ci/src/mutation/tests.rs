@@ -436,7 +436,7 @@ fn committed(root: &Path, files: &[(&str, &str, bool)]) -> String {
         let path = root.join(path);
         std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
         if *program {
-            atomos_testkit::executable::write(&path, text, 0o755);
+            atomos_testkit_programs::executable::write(&path, text, 0o755);
         } else {
             std::fs::write(&path, text).expect("written");
         }
@@ -660,7 +660,7 @@ fn the_copies_runs_end_with_the_job() {
         assert!(result.is_err(), "{result:?}");
     }
     let programs = tempfile::tempdir().expect("a directory");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         programs.path().join("systemd-run"),
         "#!/bin/sh\nexec /bin/sleep 60\n",
         0o755,
@@ -1056,7 +1056,7 @@ fn one_commit_block() -> (
         ),
         ("systemd-run", "#!/bin/sh\nexit 1\n"),
     ] {
-        atomos_testkit::executable::write(programs.path().join(name), text, 0o755);
+        atomos_testkit_programs::executable::write(programs.path().join(name), text, 0o755);
     }
     // A cargo home of nothing, so that cargo finds the tests'
     // cargo-mutants on the way first.
@@ -1113,7 +1113,7 @@ fn a_commit_whose_run_came_to_nothing_fails_and_one_asked_to_end_is_cancelled() 
         "{log}"
     );
     // Asked to end while cargo-mutants runs.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         programs.path().join("systemd-run"),
         "#!/bin/sh\nexec /bin/sleep 60\n",
         0o755,
@@ -1139,7 +1139,7 @@ fn a_unit_s_verdict_is_kept_in_the_gate_s_record_and_taken_from_it() {
     // Every mutant caught, the record not there yet: written, its key
     // said nowhere.
     let noted = home.path().join("ran");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         programs.path().join("systemd-run"),
         format!(
             "#!/bin/sh\necho ran >> {}\noutput=\nwhile [ $# -gt 0 ]; do [ \"$1\" = --output ] && \

@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The pairwise variants ([`atomos_testkit::variants`]), booted (round 14's
+//! The pairwise variants ([`atomos_testkit_machines::variants`]), booted (round 14's
 //! A1): each configuration a build takes, written beside a vault that holds
 //! what it references, booted as `atomos test` boots a configuration, and
 //! held to every claim it makes, asked from inside and from every network.
 //!
 //! Each variant is a test of its own, named for it
 //! ([`common::variants::booted_by`]) and made from the rows as the program
-//! runs ([`atomos_testkit::variants::booted`]): a variant added or gone
+//! runs ([`atomos_testkit_machines::variants::booted`]): a variant added or gone
 //! changes the listing by itself, with no list kept by hand. The effect
 //! stage runs each as it runs every acceptance test -- as many at once as
 //! the machine has room for, each to its own deadline and judged against
@@ -22,7 +22,7 @@
 //!
 //! Each test runs on a thread named for it, as libtest runs a `#[test]`
 //! function: the workspace a QEMU test takes is named for its thread
-//! ([`atomos_testkit::qemu::workspace`]), and the effect stage runs a test
+//! ([`atomos_testkit_machines::qemu::workspace`]), and the effect stage runs a test
 //! alone, on the harness's own thread (`--test-threads=1`). A test that
 //! fails panics on that thread, so that its workspace, the machine's
 //! consoles and journals in it, is kept, and what it said is in the panic's
@@ -48,8 +48,8 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::qemu::workspace;
-use atomos_testkit::variants::{Booting, Variant, booted};
+use atomos_testkit_machines::qemu::workspace;
+use atomos_testkit_machines::variants::{Booting, Variant, booted};
 
 use acceptance::atomos_test::{atomos_test_told, release_tier};
 use acceptance::booted::tail;

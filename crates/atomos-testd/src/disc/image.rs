@@ -963,7 +963,7 @@ mod tests {
     /// oracles' environment (decision 0077); the test fails where it fails,
     /// with how it ended and what it said.
     fn seven_zip(arguments: &[&str], folder: &std::path::Path) -> Vec<u8> {
-        let output = atomos_testkit::run::pinned("7z")
+        let output = atomos_testkit_oracles::oracle::pinned("7z")
             .args(arguments)
             .current_dir(folder)
             .env("LC_ALL", "C.UTF-8")

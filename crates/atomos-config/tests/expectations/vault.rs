@@ -189,7 +189,7 @@ fn asked_on_the_line_decided(
     let directory = tempfile::tempdir().expect("a directory");
     let bin = directory.path().join("bin");
     std::fs::create_dir_all(&bin).expect("made");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         bin.join("systemctl"),
         format!(
             "#!/bin/sh\ntest \"$4\" = atomos-ask-password-serial.path || exit 3\n\
@@ -501,7 +501,7 @@ fn a_vault_not_opened_stops_nothing_below_it_and_falls_back_on_trial() {
             .map(|(property, value)| format!("{property}) echo '{value}';;"))
             .collect::<Vec<_>>()
             .join(" ");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("systemctl"),
             format!("#!/bin/sh\ncase \"$3\" in {answers} esac\n"),
             0o755,

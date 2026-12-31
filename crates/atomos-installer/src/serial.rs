@@ -891,7 +891,7 @@ mod tests {
         // A block device: the kernel's serial under its numbers, as udev
         // writes it, and a link of udev's that leads to it. Every machine
         // the tests run on has a block device the kernel names.
-        let disk = atomos_testkit::disks::a_disk_of_this_machine()
+        let disk = atomos_testkit_machines::disks::a_disk_of_this_machine()
             .expect("a block device of this machine, which every test machine has");
         let device = Found::at(&disk).expect("found");
         let crate::admission::Identity::Device(numbers) = device.identity() else {
@@ -1464,7 +1464,7 @@ mod tests {
         /// Verifies: M19.67, REQ-STORAGE-348. Technique: property. Oracle: reference (systemd 257.13 transcribed).
         #[test]
         fn what_serial_found_matches_is_what_the_reader_writes_into_the_record(
-            raw in atomos_testkit::disks::a_serial(),
+            raw in atomos_testkit_machines::disks::a_serial(),
             bus in proptest::sample::select(vec![
                 Bus::Virtio, Bus::Nvme, Bus::Sata, Bus::Scsi, Bus::Usb, Bus::Uas, Bus::Mmc,
             ]),
@@ -1520,7 +1520,7 @@ mod tests {
             devices: &devices,
         };
         // A block device of this machine, as every test machine has one.
-        let disk = atomos_testkit::disks::a_disk_of_this_machine()
+        let disk = atomos_testkit_machines::disks::a_disk_of_this_machine()
             .expect("a block device of this machine, which every test machine has");
         std::os::unix::fs::symlink(&disk, by_id.join("virtio-S1-part1")).expect("a link");
         let real = disk.canonicalize().expect("there");

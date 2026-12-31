@@ -1801,7 +1801,7 @@ fn fcitx5_started(
     profile: &str,
     lives: Timeout,
 ) -> std::process::Child {
-    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+    let environment = std::env::var_os(atomos_testkit_oracles::oracle::ENVIRONMENT)
         .map_or_else(PathBuf::new, PathBuf::from);
     assert!(
         environment.join("usr/bin/fcitx5").is_file(),
@@ -1813,7 +1813,7 @@ fn fcitx5_started(
     std::fs::write(home.join("config/fcitx5/profile"), profile).expect("its profile");
     let script = format!(
         "{}; exec fcitx5 --disable=all --enable=wayland,waylandim,keyboard",
-        atomos_testkit::oracle::laid_over()
+        atomos_testkit_oracles::oracle::laid_over()
     );
     // It runs within its category's bound, the namespaces' first process
     // ended with it.

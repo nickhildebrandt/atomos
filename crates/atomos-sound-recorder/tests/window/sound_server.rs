@@ -29,7 +29,7 @@ use atomos_desktop_testkit::picture;
 use atomos_microphones::Found;
 use atomos_sound_recorder::devices::{Devices, SESSION};
 use atomos_sound_recorder::window::Window;
-use atomos_testkit::bus::{CLOSED, SESSION_BUS};
+use atomos_testkit::run::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 use gstreamer::prelude::*;
 

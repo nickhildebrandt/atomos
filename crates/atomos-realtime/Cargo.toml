@@ -49,6 +49,12 @@ atomos-cryptography = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35), and the
 # files a judgment reads written under a test's own directory.
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# Debian's programs a test asks as its oracles: `dbus_daemon` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The grant's bounds and the rate held to any input (§7); the reader of a
 # process's limits is held to any input by the afl target
 # fuzz/targets/read_realtime_files.rs.

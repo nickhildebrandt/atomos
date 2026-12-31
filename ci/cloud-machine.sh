@@ -49,7 +49,7 @@ debian_13_image() {
 }
 
 # A port on the loopback for QEMU's forward, drawn as
-# atomos_testkit::listening::candidate draws one (CONTRIBUTING §5d rule 37):
+# atomos_testkit_network::listening::candidate draws one (CONTRIBUTING §5d rule 37):
 # at random among the unprivileged ports outside the kernel's own range
 # (ip_local_port_range), which no socket bound to port 0 and no outgoing
 # connection is given meanwhile, however long QEMU takes to bind it; among
@@ -80,7 +80,7 @@ candidate_port() {
 }
 
 # Whether process $1 and its children hold TCP port $2 of the loopback, as
-# atomos_testkit::listening proves a test's server's: they are in this
+# atomos_testkit_network::listening proves a test's server's: they are in this
 # script's network namespace, every socket listening on the port there that
 # takes a connection to 127.0.0.1 is one of their descriptors, and there is
 # one. A socket takes it bound to 127.0.0.1 or 0.0.0.0, to either mapped

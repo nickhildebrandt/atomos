@@ -317,7 +317,7 @@ fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<
     )
     .expect("the target");
 
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

@@ -14,7 +14,7 @@
 //!
 //! Its counter is the processor time of the one thread that searches
 //! (§5d rule 45), judged as every absolute budget is
-//! (`atomos_testkit::budget`): the least of nine runs alone on their core,
+//! (`atomos_testkit_programs::budget`): the least of nine runs alone on their core,
 //! strictly on the machine reserved for the budgets. Its breaker is in the
 //! test: a pass with work of twice the budget laid into its span is counted
 //! at twice the budget or more, and fails as the budget would.
@@ -23,8 +23,8 @@ use std::time::Duration;
 
 use atomos_find::{Case, Chunks, Finder, Pieces, Queries, Syntax, Wrap};
 use atomos_syscall_process::random::Seeded;
-use atomos_testkit::budget::held::{self, Count, Held};
-use atomos_testkit::budget::{Absolute, Broken, Statistic};
+use atomos_testkit_programs::budget::held::{self, Count, Held};
+use atomos_testkit_programs::budget::{Absolute, Broken, Statistic};
 
 /// The lines of the history.
 const LINES: usize = 1_000_000;

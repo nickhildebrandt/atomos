@@ -100,6 +100,13 @@ atomos-json = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # the publisher of feeds its fetches are held to.
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `listening` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `bound`, `published` (§5d rule
+# 3).
+atomos-testkit-servers = { workspace = true }
 # A reader's calls of `metrics`, as atomos-node makes them.
 atomos-varlink = { workspace = true }
 # Its readers held to any input (§7); the afl target is

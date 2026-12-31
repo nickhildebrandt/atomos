@@ -63,6 +63,13 @@ atomos-syscall-process = { workspace = true }
 # programs written by a process of their own (§5d rule 36), each run to a
 # deadline.
 atomos-testkit = { workspace = true }
+# The machines a test boots under QEMU: `evidence`, `measured` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `executable`, `told` (§5d
+# rule 3).
+atomos-testkit-programs = { workspace = true }
 # The run's jobserver, handed to a flakes round's `enter` open on exec, as
 # the job that starts the rounds holds it: the test program it becomes is to
 # inherit none of it.

@@ -32,8 +32,8 @@ use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::specified::UNKNOWN_METHOD;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
-use atomos_testkit::bus::{Client, Scripted};
 use atomos_testkit::run::Run;
+use atomos_testkit_bus::bus::{Client, Scripted};
 
 use common::bus::{Bus, PATIENCE, connected};
 
@@ -204,10 +204,10 @@ const DBUS_SEND_SAID: &str = "   byte 7
    ]
 ";
 
-/// `program`, Debian's pinned ([`atomos_testkit::oracle::words`]), to be
+/// `program`, Debian's pinned ([`atomos_testkit_oracles::oracle::words`]), to be
 /// given its arguments and run.
 fn pinned(program: &str) -> Run {
-    let words = atomos_testkit::oracle::words(program);
+    let words = atomos_testkit_oracles::oracle::words(program);
     Run::new(&words[0]).args(&words[1..])
 }
 

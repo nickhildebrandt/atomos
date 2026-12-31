@@ -7,9 +7,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_qemu::machine::{Forward, Network, StaticAddress};
-use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, plain};
+use atomos_testkit_network::listening::{self, Transport};
 
 use super::booted::tail;
 use super::vaulted::{PASSPHRASE, admitted};
@@ -103,7 +103,7 @@ pub(crate) const SSHD: u16 = 22;
 /// A machine `boot` starts on the user network it is handed -- one whose
 /// port of the loopback the hypervisor forwards to the machine's sshd --
 /// and that port, once QEMU's own socket listens on it
-/// (`atomos_testkit::listening`): a port found free can be another's by the
+/// (`atomos_testkit_network::listening`): a port found free can be another's by the
 /// time QEMU binds it, and QEMU then ends and is started again on another.
 pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
     with_ssh_forwarded_to(None, boot)

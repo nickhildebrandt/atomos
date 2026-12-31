@@ -23,8 +23,8 @@ use atomos_config::expectations::wire::Keeper;
 use atomos_config::schema::dyndns::Protocol;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::{service, tsig, update};
-use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::listening::{self, Transport};
 
 /// The daemon, as cargo built it for this test.
 const DAEMON: &str = env!("CARGO_BIN_EXE_atomos-testd");
@@ -64,7 +64,7 @@ impl Drop for Running {
 }
 
 /// `argv` started on a port of the loopback's, once one of its own sockets
-/// listens there (`atomos_testkit::listening`): the port, and what runs.
+/// listens there (`atomos_testkit_network::listening`): the port, and what runs.
 fn serving(argv: impl Fn(u16) -> Vec<String>) -> (u16, Running) {
     let (running, port) = listening::started(
         Transport::Tcp,
@@ -122,7 +122,7 @@ fn authority(at: &Path) -> std::path::PathBuf {
 /// `nsupdate`, over DNS over TLS to the primary by its name, the world's
 /// authority its one root, with the key `secret`, sending `commands`.
 fn nsupdate(port: u16, root: &Path, secret: &str, commands: &str) -> std::process::Output {
-    let mut child = atomos_testkit::run::pinned("nsupdate")
+    let mut child = atomos_testkit_oracles::oracle::pinned("nsupdate")
         .args([
             "-v",
             "-S",
@@ -195,7 +195,7 @@ fn the_provider_takes_what_nsupdate_and_the_program_sign_and_signs_its_answers()
     );
     assert_eq!(record(at), "203.0.113.7\n");
     // And asked by dig over TLS, the address it now holds.
-    let asked = atomos_testkit::run::pinned("dig")
+    let asked = atomos_testkit_oracles::oracle::pinned("dig")
         .args([
             "@127.0.0.1",
             "-p",

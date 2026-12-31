@@ -1372,7 +1372,7 @@ pub(crate) mod tests {
         if let Some(wwid) = wwid {
             put(root, &format!("{device}/wwid"), format!("{wwid}\n"));
         }
-        atomos_testkit::disks::queue(root, &block, queue.0, queue.1);
+        atomos_testkit_machines::disks::queue(root, &block, queue.0, queue.1);
         link(root, &block, &format!("sys/block/{name}"));
     }
 
@@ -1468,7 +1468,7 @@ pub(crate) mod tests {
         put(at, &format!("{namespace}/size"), "7814037168\n");
         put(at, &format!("{namespace}/removable"), "0\n");
         link(at, &controller, &format!("{namespace}/device"));
-        atomos_testkit::disks::queue(
+        atomos_testkit_machines::disks::queue(
             at,
             &namespace,
             (false, 4096, 4096),
@@ -1494,7 +1494,7 @@ pub(crate) mod tests {
         put(at, &format!("{fabric}/nvme1n1/size"), "7814037168\n");
         put(at, &format!("{fabric}/nvme1n1/removable"), "0\n");
         link(at, fabric, &format!("{fabric}/nvme1n1/device"));
-        atomos_testkit::disks::queue(
+        atomos_testkit_machines::disks::queue(
             at,
             &format!("{fabric}/nvme1n1"),
             (false, 512, 512),
@@ -1513,7 +1513,7 @@ pub(crate) mod tests {
         put(at, &format!("{vda}/size"), "7814037168\n");
         put(at, &format!("{vda}/removable"), "0\n");
         link(at, &format!("{virtio}/virtio2"), &format!("{vda}/device"));
-        atomos_testkit::disks::queue(at, &vda, (true, 512, 512), ("write back", "none"));
+        atomos_testkit_machines::disks::queue(at, &vda, (true, 512, 512), ("write back", "none"));
         link(at, &vda, "sys/block/vda");
         expected.push(Disk {
             controller: Some("0000:00:05.0".to_owned()),
@@ -1795,7 +1795,12 @@ pub(crate) mod tests {
         put(at, &format!("{head}/removable"), "0\n");
         put(at, &format!("{head}/nsid"), "1\n");
         link(at, subsystem, &format!("{head}/device"));
-        atomos_testkit::disks::queue(at, &head, (false, 512, 4096), ("write through", "none"));
+        atomos_testkit_machines::disks::queue(
+            at,
+            &head,
+            (false, 512, 4096),
+            ("write through", "none"),
+        );
         link(at, &head, "sys/block/nvme4n1");
         // One namespace reached by two controllers, without native multipath.
         for (number, address) in [(5, "0000:00:10.0"), (6, "0000:00:11.0")] {
@@ -1811,7 +1816,12 @@ pub(crate) mod tests {
             put(at, &format!("{namespace}/nsid"), "1\n");
             put(at, &format!("{namespace}/wwid"), "eui.0025388b91c0e1f2\n");
             link(at, &controller, &format!("{namespace}/device"));
-            atomos_testkit::disks::queue(at, &namespace, (false, 512, 512), ("write back", "none"));
+            atomos_testkit_machines::disks::queue(
+                at,
+                &namespace,
+                (false, 512, 512),
+                ("write back", "none"),
+            );
             link(at, &namespace, &format!("sys/block/nvme{number}n1"));
         }
         // A bay of an enclosure with no identifier, its slot not UTF-8.

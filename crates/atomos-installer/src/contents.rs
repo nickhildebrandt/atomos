@@ -576,7 +576,7 @@ pub(crate) mod tests {
     use atomos_image::gpt::{Guid, Kind, Partition, Table};
     use atomos_image::sector::Size;
     use atomos_image::signed_data::{Signatory, Vouching};
-    use atomos_testkit::secure_boot::{ANOTHER, DbKey, PROJECT};
+    use atomos_testkit_machines::secure_boot::{ANOTHER, DbKey, PROJECT};
     use proptest::prelude::*;
 
     use super::{Content, Holds, Member, SETTINGS_LONGEST, read};
@@ -594,9 +594,9 @@ pub(crate) mod tests {
     /// testkit's stub with the sixteen data directories a linker writes,
     /// the certificate table's among them, which a signature is named in.
     pub(crate) fn uki_of(version: &str, key: &DbKey) -> Vec<u8> {
-        let mut stub = atomos_testkit::uki::stub();
+        let mut stub = atomos_testkit_machines::uki::stub();
         stub[260..264].copy_from_slice(&16u32.to_le_bytes());
-        let release = atomos_testkit::uki::release_of(version);
+        let release = atomos_testkit_machines::uki::release_of(version);
         let (mut uki, opened) = atomos_image::uki::open(
             &stub,
             &[atomos_image::uki::Payload {
@@ -1119,7 +1119,7 @@ pub(crate) mod tests {
             ),
             in_linux(
                 "atomos_20270102t0000z.efi",
-                atomos_testkit::uki::of_version("20270102t0000z", "unsigned"),
+                atomos_testkit_machines::uki::of_version("20270102t0000z", "unsigned"),
             ),
             in_linux("atomos_not-a-uki.efi", b"MZ".to_vec()),
             in_linux("another.efi", uki_of("20270103t0000z", &PROJECT)),

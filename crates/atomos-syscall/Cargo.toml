@@ -65,6 +65,9 @@ atomos-test-harness = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `card`, `listening`, `udev` (§5d
+# rule 3).
+atomos-testkit-network = { workspace = true }
 # The kernel's own constants and structures, generated from its UAPI
 # headers by bindgen: what every constant and layout of libc's this crate
 # hands the kernel is held to (decision 0125) -- the PTP clock's requests

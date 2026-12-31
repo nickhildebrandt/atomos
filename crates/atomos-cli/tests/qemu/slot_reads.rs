@@ -42,11 +42,11 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{
-    Machine, described, described_with_a_harness_line, plain, user_network, workspace,
-};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    Machine, described, described_with_a_harness_line, plain, user_network, workspace,
+};
 
 use crate::acceptance::booted::{beside_its_own, judged_alone, pool_disks, pool_listed, tail};
 use crate::acceptance::building::{
@@ -461,7 +461,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
             .cards()
             .iter()
             .map(|(_, address, slot)| {
-                atomos_testkit::qemu::card(address, Some(*slot), user_network())
+                atomos_testkit_machines::qemu::card(address, Some(*slot), user_network())
             })
             .collect(),
         ..usual

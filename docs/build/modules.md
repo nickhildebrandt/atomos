@@ -226,7 +226,7 @@ reason, and the test holds that it writes nothing in every case it builds. The
 ## The configuration's variants
 
 The schema's blocks meet in pairwise variants (round 14, A1):
-`crates/atomos-testkit/src/variants.rs` makes each block a factor, with the
+`crates/atomos-testkit-machines/src/variants.rs` makes each block a factor, with the
 levels a configuration takes it at — left out, and one or two ways in — and
 writes rows that between them hold every pair of levels of every two factors:
 a couple of dozen configurations for some twenty factors, where every
@@ -254,7 +254,7 @@ level that leaves it a whole row with no pair apart, so it makes rows
 wherever some can hold every pair not apart. Pairs apart that leave a pair
 in no such row — most often two that imply a third — are the table's to
 mend, not the generator's to guess: the variant table names every such
-pair (`atomos_testkit::pairwise::Unfitted`), and each goes in its list of
+pair (`atomos_testkit_machines::pairwise::Unfitted`), and each goes in its list of
 pairs apart. A level brings what it names and no other
 level has to: a site the network it is reached from, a secret the vault it is
 in, a pool on a virtual machine its size. A level that acknowledges a warning
@@ -269,7 +269,7 @@ boots the variants as `atomos test` boots a configuration, beside a vault that
 holds what each references, every claim asked from inside and from every
 network. Each variant is a test of its own,
 `the_pairwise_variant_v7_holds_every_claim_it_makes`, made from the rows as
-the program runs (`atomos_testkit::variants::booted`), so that a variant added
+the program runs (`atomos_testkit_machines::variants::booted`), so that a variant added
 or gone changes the listing by itself: the effect stage runs them as it runs
 every acceptance test, as many at once as the machine has room for, each
 timed against its own runs, and a red names its variant. The release tier

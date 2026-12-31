@@ -660,7 +660,7 @@ mod tests {
         // looks for in the timer is what systemd shows back.
         for days in 1..=LONGEST_DAYS {
             let written = calendar(days);
-            let out = atomos_testkit::run::pinned("systemd-analyze")
+            let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
                 .args(["calendar", &written])
                 .output()
                 .expect("systemd-analyze runs");

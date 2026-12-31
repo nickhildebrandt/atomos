@@ -122,7 +122,7 @@ impl Client {
                 continue;
             };
             assert!(
-                atomos_testkit::peers::readable(&guard.connection_fd(), Timeout::Answer),
+                atomos_testkit_bus::peers::readable(&guard.connection_fd(), Timeout::Answer),
                 "{what} was not heard within {:?}; heard {:?}",
                 Timeout::Answer.duration(),
                 self.heard

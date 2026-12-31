@@ -544,7 +544,7 @@ mod tests {
     /// freeze or thaw where `refusing`.
     fn manager(bin: &Path, calls: &Path, running: &str, refusing: bool) -> Vec<(String, String)> {
         std::fs::create_dir_all(bin).expect("made");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             bin.join("systemctl"),
             format!(
                 "#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{}'\n\

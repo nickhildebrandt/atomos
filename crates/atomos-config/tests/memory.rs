@@ -424,7 +424,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     for (name, share) in names.iter().zip(said) {
         std::fs::write(at.join("said").join(name), bytes(share)).expect("written");
     }
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemctl"),
         format!(
             "#!/bin/sh\n[ \"$1 $2 $3 $5\" = \"show --value -p user-{uid}.slice\" ] || exit 9\ncat \"{}/said/$4\"\n",

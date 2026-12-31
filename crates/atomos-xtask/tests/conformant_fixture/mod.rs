@@ -226,7 +226,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     ("docs/database/review.md", "Holds DDS-001 and DAS-001.\n"),
     (
         "crates/atomos-modules/src/lib.rs",
-        "// SPDX-License-Identifier: Apache-2.0\n\n//! The modules.\n//!\n//! ```\n//! assert_eq!(atomos_modules::ssh::ID, \"ssh\");\n//! ```\n\n#![forbid(unsafe_code)]\n\npub mod ssh;\n",
+        "// SPDX-License-Identifier: Apache-2.0\n\n//! The modules.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n\npub mod ssh;\n",
     ),
     (
         "crates/atomos-modules/src/ssh.rs",
@@ -286,8 +286,10 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          | Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
          | crates/atomos-alpha/ | minor | CONTRIBUTING §5 | the library |\n\
          | crates/atomos-cli/ | minor | CONTRIBUTING §5 | the program |\n\
+         | crates/atomos-conformance/ | minor | CONTRIBUTING §5 | the rules |\n\
          | crates/atomos-epoch/ | minor | CONTRIBUTING §5 | the epochs |\n\
          | crates/atomos-hardware/ | minor | CONTRIBUTING §5 | the processor's level |\n\
+         | crates/atomos-programs/ | minor | CONTRIBUTING §5 | the programs |\n\
          | crates/atomos-secret/ | minor | CONTRIBUTING §5 | the secrets |\n\
          | crates/atomos-wayland/ | minor | CONTRIBUTING §5 | the protocol |\n\
          | crates/atomos-wayland-server/ | minor | CONTRIBUTING §5 | the server's wire |\n\
@@ -327,6 +329,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
             "| atomos-alpha | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-cli | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-config | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
+            "| atomos-conformance | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-desktop-kit | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-dyndns | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
             "| atomos-engine | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",

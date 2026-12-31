@@ -10,10 +10,10 @@ use atomos_journal::message::update::HARDWARE_RECORDED;
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
 use atomos_test_world::early::EarlyTasks;
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     self, Machine, Said, Transcript, booted_from, credential, described, workspace,
 };
-use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
 use crate::acceptance::building::{

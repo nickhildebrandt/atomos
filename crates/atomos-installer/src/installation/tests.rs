@@ -36,7 +36,7 @@ fn put(at: &Path, contents: &[u8]) {
 /// the one maker of a test's UKIs: one systemd-boot makes an entry of, as
 /// the disk's reader asks.
 fn uki(line: &str) -> Vec<u8> {
-    atomos_testkit::uki::of_version(VERSION, line)
+    atomos_testkit_machines::uki::of_version(VERSION, line)
 }
 
 /// A machine's kernel as it says the machine's hardware, under `root`:
@@ -72,7 +72,7 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
     put(&at("sys/block/vda/device/vendor"), b"0x1af4\n");
     put(&at("sys/block/vda/size"), b"134217728\n");
     put(&at("sys/block/vda/removable"), b"0\n");
-    atomos_testkit::disks::plain_queue(root, "sys/block/vda");
+    atomos_testkit_machines::disks::plain_queue(root, "sys/block/vda");
 }
 
 /// What every machine's processor answers here.
@@ -409,7 +409,7 @@ fn an_nvme_disk(root: &Path, bytes: u64, transport: &str) {
     );
     put(&disk.join("size"), format!("{}\n", bytes / 512).as_bytes());
     put(&disk.join("removable"), b"0\n");
-    atomos_testkit::disks::plain_queue(&disk, "");
+    atomos_testkit_machines::disks::plain_queue(&disk, "");
     link(&disk, root.join("sys/block/nvme0n1"));
 }
 

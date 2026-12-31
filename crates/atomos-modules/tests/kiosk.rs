@@ -903,9 +903,9 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
            esac\n\
          done\n\
          rm -rf \"$home\"\n",
-        laid = atomos_testkit::oracle::laid_over_with(&[layer.path()]),
+        laid = atomos_testkit_oracles::oracle::laid_over_with(&[layer.path()]),
         policy = at.display(),
-        flags = atomos_testkit::oracle::path("/etc/chromium.d").display(),
+        flags = atomos_testkit_oracles::oracle::path("/etc/chromium.d").display(),
     );
     let out = atomos_testkit::run::command("unshare")
         .args([

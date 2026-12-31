@@ -256,7 +256,7 @@ fn the_disk_beneath_the_root_is_held_though_it_is_removable_and_another_removabl
             ),
         ),
     ] {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             programs.join(program),
             format!("#!/bin/sh\n{body}\n"),
             0o755,

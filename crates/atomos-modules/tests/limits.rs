@@ -277,7 +277,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
         // machine's (decision 0077).
         let mut script = format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\nmount -t tmpfs tmpfs /run\nnft -f \"$1\"\n",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         );
         let asked = |id: &str, step: &str, command: &str| {
             format!(
@@ -594,14 +594,14 @@ fn a_source_flooding_an_opening_is_counted_once_its_namespaces_are_there_whateve
     };
     let held = common::oracle::scratch("atomos-limits-held");
     // Written by a process of its own (§5d rule 36).
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         held.path().join("unshare"),
         format!("#!/bin/sh\nsleep 1\nexec '{}' \"$@\"\n", found("unshare")),
         0o755,
     );
     // A server says `listening` in the file it is handed sixth, where it
     // is handed one, and takes nothing.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         held.path().join("python3"),
         format!(
             "#!/bin/sh\n\

@@ -29,8 +29,8 @@ use atomos_search::index::{Index, OwnGroup};
 use atomos_search::interface::{CATCH_UP, FILES, INDEX, NAME, PATH, TERMS};
 use atomos_search::names::Names;
 use atomos_search::{serving, store};
-use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
 
 use common::{opened, strings};
 

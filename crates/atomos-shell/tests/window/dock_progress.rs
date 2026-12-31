@@ -50,7 +50,8 @@ use atomos_shell::state::{Installed, State};
 use atomos_shell_model::dock::App;
 use atomos_testkit::run::Kept;
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::{executable, peers};
+use atomos_testkit_bus::peers;
+use atomos_testkit_programs::executable;
 
 use crate::{said, state, test};
 

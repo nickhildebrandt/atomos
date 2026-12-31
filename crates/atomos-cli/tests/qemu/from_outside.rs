@@ -6,8 +6,8 @@
 //! none of them, and the one atomos reads, the keyring's, still reaches it.
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, credential, described, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, booted_from, credential, described, workspace};
 
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start, reported, tail,

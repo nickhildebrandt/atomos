@@ -96,7 +96,7 @@ pub(crate) const OWNERS: &[(&str, &str, &[&str])] = &[
             "crates/atomos-cli/src/testing/admission.rs",
             "crates/atomos-hardware/src/free.rs",
             "crates/atomos-system-monitor-model/src/proc/cpu.rs",
-            "crates/atomos-testkit/src/budget/held.rs",
+            "crates/atomos-testkit-programs/src/budget/held.rs",
             "crates/atomos-wayland/src/clients/machine/mod.rs",
             "crates/atomos-wayland/src/clients/machine/processors.rs",
         ],

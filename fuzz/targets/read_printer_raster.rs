@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A stream of PWG Raster or Apple Raster as the IPP printer simulator's
-//! one reader reads it (`atomos_testkit::printer_raster`, roadmap
+//! one reader reads it (`atomos_testkit_servers::printer_raster`, roadmap
 //! M12.119): any bytes read or refused within a bound on what they decode
 //! to, never a panic; a stream read has every page's lines whole; each page
 //! of a type atomos writes is written again by `atomos-printer-raster`
@@ -17,7 +17,7 @@ use std::num::NonZeroU32;
 use atomos_printer_raster::{
     Encoding, Format, Halftone, Media, Page, Resolution, Source, Tone, Writer,
 };
-use atomos_testkit::printer_raster::{self, Header, read};
+use atomos_testkit_servers::printer_raster::{self, Header, read};
 
 /// The most bytes a stream may decode to: a mebibyte, which a page of
 /// one-bit black widens eightfold to the band it is written again from.

@@ -395,7 +395,7 @@ fn the_times_are_written_from_a_machine_s_history() {
             &place,
             "release",
             "atomos-cli/qemu",
-            "atomos-testkit/qemu",
+            "atomos-testkit-machines/qemu",
         ],
         b"",
         None,

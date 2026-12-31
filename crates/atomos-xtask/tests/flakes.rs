@@ -198,7 +198,11 @@ fn laid_out(directory: &Path, table: &[Fixture]) -> Vec<Unit> {
         .iter()
         .map(|(name, failed, more, _)| {
             let program = directory.join(name);
-            atomos_testkit::executable::write(&program, fixture(name, failed, more), 0o755);
+            atomos_testkit_programs::executable::write(
+                &program,
+                fixture(name, failed, more),
+                0o755,
+            );
             Unit {
                 program,
                 directory: directory.to_path_buf(),
@@ -502,7 +506,11 @@ fn no_program_starts_once_the_budget_is_spent() {
         .map(|index| {
             let name = format!("slow_{index}");
             let program = directory.join(&name);
-            atomos_testkit::executable::write(&program, fixture(&name, "false", "sleep 5"), 0o755);
+            atomos_testkit_programs::executable::write(
+                &program,
+                fixture(&name, "false", "sleep 5"),
+                0o755,
+            );
             Unit {
                 program,
                 directory: directory.clone(),
@@ -733,7 +741,7 @@ fn a_program_never_measured_waits_for_the_one_before_it_to_settle() {
 /// `status`: its unit.
 fn one(directory: &Path, name: &str, more: &str, status: u8) -> Unit {
     let program = directory.join(name);
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &program,
         format!("#!/bin/bash\nif [ \"$1\" = --list ]; then exit 0; fi\n{more}\nexit {status}\n"),
         0o755,
@@ -825,7 +833,7 @@ const PROBE: &str = "#!/bin/bash\n\
 fn a_program_starts_with_every_condition_of_its_round() {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     let probe = root.path().join("probe");
-    atomos_testkit::executable::write(&probe, PROBE, 0o755);
+    atomos_testkit_programs::executable::write(&probe, PROBE, 0o755);
     let said = Run::new(PROGRAM)
         .args([
             "flakes",
@@ -994,7 +1002,7 @@ const INHERITED: &str = "#!/bin/bash\n\
 fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
     let root = tempfile::tempdir().expect("a directory of the test's own");
     let probe = root.path().join("probe");
-    atomos_testkit::executable::write(&probe, INHERITED, 0o755);
+    atomos_testkit_programs::executable::write(&probe, INHERITED, 0o755);
     let path = root.path().join("log");
     let log = std::fs::File::create(&path).expect("made");
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
@@ -1065,8 +1073,8 @@ fn ran_git(root: &Path, arguments: &[&str]) {
 
 /// A checkout as the release VM's is: three commits on a branch that is
 /// neither `main` nor `develop`, detached at its last -- the crates'
-/// manifests, then a test added to `crates/atomos-alpha`, then one to
-/// `crates/atomos-beta` and a change of `ci/`.
+/// manifests, then a test added to its crate `atomos-alpha`, then one to
+/// its crate `atomos-beta` and a change of `ci/`.
 fn detached_checkout() -> tempfile::TempDir {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let root = directory.path();

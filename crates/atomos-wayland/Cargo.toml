@@ -79,6 +79,11 @@ thiserror = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `kernel_user`, `wire` (§5d
+# rule 3).
+atomos-testkit-programs = { workspace = true }
 # The client sides of xdg-shell, atomos_desktop_shell_v1, text-input-v3, the input
 # method, the virtual keyboard and the protocols the compositor serves
 # beyond them, for the tests' clients.

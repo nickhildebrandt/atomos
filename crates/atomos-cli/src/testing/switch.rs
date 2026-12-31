@@ -482,7 +482,7 @@ mod tests {
         // A run's directory under a deep cache, and a network of the longest
         // name a network has, a label's 63 bytes: every socket's path longer
         // than a socket's address holds.
-        let at = atomos_testkit::qemu::deeper_than_an_address(temporary.path());
+        let at = atomos_testkit::shallow::deeper_than_an_address(temporary.path());
         let at = at.as_path();
         let name = "l".repeat(63);
         let switch = clear(at, &name, 3).expect("a switch");

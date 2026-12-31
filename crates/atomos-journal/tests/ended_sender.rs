@@ -17,7 +17,7 @@
 //! (measurement 0431).
 //!
 //! Technique: fault injection of the race -- journald of Debian's systemd,
-//! held by the test kit's [`atomos_testkit::held_journald`], where the test
+//! held by the test kit's [`atomos_testkit_oracles::held_journald`], where the test
 //! and its senders are root as systemd is, while each
 //! sender says its line and ends, and let go after: what a loaded machine
 //! does by chance, every time. A datagram of the living test is the
@@ -34,9 +34,9 @@ use std::time::Duration;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal as _, Priority, STREAM, System, say};
-use atomos_testkit::held_journald::{Held, exported, field_of};
 use atomos_testkit::processes::Followed;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_oracles::held_journald::{Held, exported, field_of};
 
 /// The variable that makes this test's own run a sender that says its
 /// line by journald's socket, named in it, and ends.

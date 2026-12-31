@@ -4,7 +4,7 @@
 //! order a restore of a machine's pools, confirm it and mistype a moment,
 //! run in a copy of `examples/` -- the order is written beside a machine's
 //! keys, so not in the repository -- and held by the one rule of
-//! `atomos_testkit::transcript` to what each says; then the order it wrote,
+//! `atomos_testkit_programs::transcript` to what each says; then the order it wrote,
 //! as the build reads it; and a moment no backup can be at, refused in the
 //! command's own words.
 

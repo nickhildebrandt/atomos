@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::Transcript;
+use atomos_testkit_machines::qemu::Transcript;
 
 use super::{ON_THE_CONSOLE, as_root, reported, tail};
 

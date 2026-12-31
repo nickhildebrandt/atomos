@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The broker on a socket of the test's own: atomos-testkit's bus -- the
+//! The broker on a socket of the test's own: atomos-testkit-bus' bus -- the
 //! broker's event loop on a thread of the test's own, stopped when the
 //! test is done with it -- made with the options the broker's own tests
 //! hold it to.
@@ -13,7 +13,7 @@ use atomos_bus_policy::{Policy, Scope};
 use atomos_dbus::authentication::Guid;
 use atomos_testkit::timeout::Timeout;
 
-pub(crate) use atomos_testkit::bus::{Bus, listening};
+pub(crate) use atomos_testkit_bus::bus::{Bus, listening};
 
 /// How long an answer is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();

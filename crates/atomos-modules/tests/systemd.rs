@@ -1175,7 +1175,7 @@ fn systemd_reads(test: &str, services: &[Service]) -> (String, Vec<String>) {
     )
     .expect("the target is written");
 
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -1582,7 +1582,7 @@ fn systemd_reads_every_unit_shape_without_a_complaint() {
             file
         })
         .collect();
-    let argv = atomos_testkit::systemd::verify(&files);
+    let argv = atomos_testkit_oracles::systemd::verify(&files);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
@@ -2308,7 +2308,7 @@ fn systemd_reads_a_directory_in_memory_as_a_tmpfs_of_its_share() {
         "[Unit]\nWants=var-lib-atomos\\x2dkiosk.mount\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2385,7 +2385,7 @@ fn systemd_reads_a_mount_s_device_wait_as_counted_from_udev_s_coldplug() {
         "[Unit]\nWants=srv.mount systemd-udev-trigger.service\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2479,7 +2479,7 @@ fn systemd_requires_a_kept_place_s_dataset_of_the_service_that_names_it() {
         "[Unit]\nWants=kea-dhcp4-server.service\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2558,7 +2558,7 @@ fn systemd_starts_a_persistent_timer_only_after_the_mount_of_the_timers_records(
         "[Unit]\nWants=thing.timer\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -2605,7 +2605,7 @@ fn systemd_reads_a_change_as_it_was_written() {
     )
     .expect("the target");
 
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

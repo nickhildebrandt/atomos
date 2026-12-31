@@ -48,6 +48,8 @@ atomos-cryptography = { workspace = true }
 atomos-hexadecimal = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The reader of an object held to any input (§7); the afl target is
 # fuzz/targets/read_xdp_object.rs.
 proptest = { workspace = true }

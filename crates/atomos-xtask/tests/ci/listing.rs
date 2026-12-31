@@ -8,6 +8,8 @@
 
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::{evidence, measured};
+use atomos_testkit_oracles::oracle;
 
 use crate::common::Said;
 use crate::{Fixture, PROGRAM, TOOLS};
@@ -71,7 +73,7 @@ fn tests_to_run(program: &std::path::Path, asked: &[&str]) -> Said {
 fn a_stage_runs_no_ignored_test_by_its_name_and_the_measurements_stage_the_ignored_alone() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let program = directory.path().join("qemu-0123");
-    atomos_testkit::executable::write(&program, LISTING_PROGRAM, 0o755);
+    atomos_testkit_programs::executable::write(&program, LISTING_PROGRAM, 0o755);
 
     let said = tests_to_run(&program, &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
@@ -229,7 +231,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     package_in(directory.path());
     let program = directory.path().join("qemu-0123");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &program,
         format!(
             "#!/bin/sh\nprintf '%s\\n' \"$@\" \"${}\" >\"$0.asked\"\n\
@@ -240,10 +242,10 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
              printf '%s %s\\n' \"$CARGO_PKG_NAME\" \"$CARGO_MANIFEST_PATH\" >\"$0.cargo\"\n\
              echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
             atomos_testkit::case::VARIABLE,
-            atomos_testkit::oracle::ENVIRONMENT,
-            atomos_testkit::evidence::RECORDS,
+            oracle::ENVIRONMENT,
+            evidence::RECORDS,
             atomos_testkit::driver_run::VARIABLE,
-            atomos_testkit::measured::VARIABLE,
+            measured::VARIABLE,
         ),
         0o755,
     );
@@ -269,11 +271,11 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
             fixture
                 .command(&arguments)
                 .env("XDG_RUNTIME_DIR", directory.path())
-                .env(atomos_testkit::oracle::ENVIRONMENT, "/srv/oracles/cfb48654")
-                .env(atomos_testkit::evidence::RECORDS, "/run/ci/1-2/qemu")
+                .env(oracle::ENVIRONMENT, "/srv/oracles/cfb48654")
+                .env(evidence::RECORDS, "/run/ci/1-2/qemu")
                 .env(atomos_testkit::driver_run::VARIABLE, "/run/ci/1-2")
                 .env("ATOMOS_TIER", "release")
-                .env(atomos_testkit::measured::VARIABLE, "/run/ci/measured")
+                .env(measured::VARIABLE, "/run/ci/measured")
                 .env("ATOMOS_BLESS", "1")
                 .stdin(b"60\treal_world::asks\n")
                 .output()
@@ -434,7 +436,7 @@ fn a_run_s_scope_is_asked_for_by_the_driver_becoming_systemd_run() {
     let fixture = Fixture::new(TOOLS);
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let stand_in = directory.path().join("systemd-run");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         &stand_in,
         "#!/bin/sh\nprintf '%s\\n' \"$*\" \"broker=$ATOMOS_MEMORY_BROKER\"\nexec cat\n",
         0o755,

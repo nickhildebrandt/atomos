@@ -197,7 +197,7 @@ pub const INCOMPLETE: u8 = 4;
 /// system bus and the session bus, at an address where no socket can ever
 /// be, over whatever the shell's say: a path under `/dev/null`, a character
 /// device, under which nothing can be made, by root neither -- the address
-/// `atomos_testkit::bus::CLOSED` gives every program the testkit starts,
+/// `atomos_testkit::run::CLOSED` gives every program the testkit starts,
 /// said the same way. A test that asks the machine's systemd, another
 /// system service or the person's session services as an unprivileged user
 /// -- `systemctl start`, `busctl`, `systemd-run` without `--user`, libdbus,
@@ -2073,7 +2073,7 @@ pub(crate) fn placing(directory: &Path) -> [(String, String); 2] {
 }
 
 /// The record a test of a run keeps: its own timeline, in the directory of
-/// the run's records named after the test (atomos-testkit's evidence).
+/// the run's records named after the test (atomos-testkit-machines' evidence).
 pub(crate) const RECORDED: &str = "timeline.json";
 
 /// `cargo xtask job <stage>/<name> [<argument>...]`: the driver's own work

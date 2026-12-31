@@ -71,8 +71,8 @@ const PATTERNS: [&str; 9] = [
 ];
 
 /// `path` from the directory its crate is in: the crate's folder and the
-/// path within it -- `atomos-a/po/de.po` of `crates/atomos-a/po/de.po` and
-/// of `crates/desktop/apps/a/atomos-a/po/de.po` alike
+/// path within it -- `atomos-a/po/de.po` of the crate `atomos-a` directly
+/// under `crates/` and of `crates/desktop/apps/a/atomos-a/po/de.po` alike
 /// ([`crate::domains::in_crate`]); none for a path in no crate.
 fn from_crates_place(path: &str) -> Option<&str> {
     let krate = crate::domains::in_crate(path)?;

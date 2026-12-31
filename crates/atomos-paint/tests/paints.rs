@@ -21,7 +21,7 @@ use atomos_paint::list::paint::{Extend, Geometry, Gradient, Paint, Pattern, Shad
 use atomos_paint::list::stroke::{Cap, Join, Stroke};
 use atomos_paint::list::{DisplayList, FillRule, Item, Kind};
 use atomos_paint::raster::{Approximation, BLOCK, PATTERN_DEPTH, Precision, Request};
-use atomos_testkit::screen::{Picture, held_to};
+use atomos_testkit_machines::screen::{Picture, held_to};
 
 use common::{
     ample, drawn, filled, item, list, pixel, rasteriser, request, rgb, stroked, transforms,

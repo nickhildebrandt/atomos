@@ -10,7 +10,7 @@
 //! names: a build from a record takes its state from there, and a test that
 //! waited for an import of Debian's would test the import.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::its_steps_are_its_own;
 use crate::acceptance::building::{

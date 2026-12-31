@@ -1115,7 +1115,7 @@ fn systemd_verifies_the_consoles_unit_and_what_is_laid_over_the_rescue_modes_and
         ),
     )
     .expect("the drop-in");
-    let argv = atomos_testkit::systemd::verify(&paths);
+    let argv = atomos_testkit_oracles::systemd::verify(&paths);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

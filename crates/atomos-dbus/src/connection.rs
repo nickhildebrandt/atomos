@@ -1215,7 +1215,7 @@ mod tests {
         let directory =
             atomos_testkit::shallow::directory("dbus-full").expect("a directory of its own");
         let path = directory.path().join("bus");
-        let (_listener, _queued) = atomos_testkit::listening::full(&path);
+        let (_listener, _queued) = atomos_testkit_network::listening::full(&path);
         let within = Duration::from_millis(30);
         let mut told = Vec::new();
         let began = Instant::now();

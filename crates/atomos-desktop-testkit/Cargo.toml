@@ -96,6 +96,10 @@ atomos-test-harness = { workspace = true }
 # for its display and for its tests, the categories every test of atomos
 # waits by, never a literal (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `accepting` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
 # The test world: a compositor of the server library alone, which a
 # component of the shell is started on as its unit starts it (`world`; the
 # coordinator's ruling of 2026-12-28 03:48 on leakshell): never the
@@ -137,6 +141,9 @@ atomos-png = { workspace = true }
 # The memfd the test world's own test's client makes its pools' file of,
 # as a client does: the world takes only shared memory (tests/world.rs).
 atomos-syscall = { workspace = true }
+# Debian's programs the faces' and the Pango positions' tests ask as their
+# oracles, and the environment they lie in: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The test world's own test's client: the top bar's surfaces, its menu
 # and the shell's global, spoken on the wire (tests/world.rs).
 atomos-wayland-protocols = { features = ["client"], workspace = true }

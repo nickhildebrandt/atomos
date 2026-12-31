@@ -22,7 +22,7 @@ use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::client::ask;
 use atomos_signer::message;
 use atomos_signer::protocol::{Answer, BootStart, CheckpointHead, Curve, Operation, Pcrs, Request};
-use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
+use atomos_testkit_machines::tpm::{self, Emulator, PARENTS};
 use atomos_tpm::policy::{PolicyKey, policy_pcr};
 
 /// The unit the test's process stands in for, admitted to every operation:
@@ -54,7 +54,7 @@ impl Fixture {
         tpm.extend(7, b"secure boot, with the project's db");
         tpm.extend(11, b"the image");
         // The image's key and its signature, as atomos-init hands them on.
-        let image = PolicyKeyFile::made(directory.path(), "image");
+        let image = tpm::PolicyKey::made(directory.path(), "image");
         let key = PolicyKey::read(&std::fs::read(image.public()).expect("read")).expect("a key");
         let pcr_11 =
             atomos_cryptography::tpm::Tpm::open(atomos_cryptography::tpm::Device::Emulator {
@@ -87,7 +87,7 @@ impl Fixture {
     /// every connection: what is judged before the TPM is asked.
     fn without_a_tpm(admissions: Admissions) -> Self {
         let directory = atomos_testkit::shallow::directory("signer").expect("a directory");
-        let (refusing, at) = atomos_testkit::listening::refusing();
+        let (refusing, at) = atomos_testkit_network::listening::refusing();
         let root = directory.path().join("root");
         let handed = root.join("run/systemd");
         std::fs::create_dir_all(&handed).expect("a directory");

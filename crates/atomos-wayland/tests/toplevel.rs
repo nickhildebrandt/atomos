@@ -542,7 +542,7 @@ fn a_window_whose_objects_are_destroyed_leaves_nothing_of_it_held() {
     // Oracle: Rust's ownership -- nothing holds the surface's data, so it
     // is freed. The xdg_surface's data and its role state held each other,
     // and every window a client made stayed in the compositor's memory
-    // (found by atomos_testkit::retained under memcheck, 2026-12-24).
+    // (found by atomos_testkit_programs::retained under memcheck, 2026-12-24).
     let mut world = World::new();
     let (window, data) = shown_window(&mut world);
     window.toplevel.destroy();

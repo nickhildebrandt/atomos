@@ -116,7 +116,7 @@ fn namespaced(name: &str, inside: fn()) {
         .arg(format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin; set -e; {}; mount -t tmpfs tmpfs /run; \
              exec \"$0\" --exact {name} --ignored --nocapture --test-threads=1",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         ))
         .arg(std::env::current_exe().expect("the test's own binary"))
         .env(INSIDE, "1")
@@ -390,7 +390,7 @@ fn lease_of(output: Output) -> Lease {
 /// namespace, and holds it for as long as it runs.
 ///
 /// Each end transmits before anything is sent out of it
-/// (`atomos_testkit::card::transmitting`): `client`, brought up first, is
+/// (`atomos_testkit_network::card::transmitting`): `client`, brought up first, is
 /// the end whose queue the kernel's link watch gives, a moment after it
 /// says `IFF_RUNNING`, and the client's first discovery goes out of it;
 /// `server`, brought up second, has its queue at once, and its state up is
@@ -413,7 +413,7 @@ fn kea() -> Child {
         run("ip", &["link", "set", "lo", "up"]);
         run("ip", &["address", "add", "192.0.2.1/24", "dev", "server"]);
         run("ip", &["link", "set", "server", "up"]);
-        atomos_testkit::card::transmitting("server").unwrap_or_else(|error| {
+        atomos_testkit_network::card::transmitting("server").unwrap_or_else(|error| {
             panic!("Kea's card: {}", atomos_error::said(&error));
         });
         std::fs::write("/run/kea-dhcp4.conf", KEA).expect("Kea's configuration written");
@@ -453,7 +453,7 @@ fn kea() -> Child {
     );
     run("ip", &["link", "set", "client", "up"]);
     wired.send(()).expect("Kea's thread waits");
-    atomos_testkit::card::transmitting("client").unwrap_or_else(|error| {
+    atomos_testkit_network::card::transmitting("client").unwrap_or_else(|error| {
         panic!("the client's card: {}", atomos_error::said(&error));
     });
     let server = serving.join().expect("Kea started in its namespace");

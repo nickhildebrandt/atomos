@@ -1211,7 +1211,7 @@ mod tests {
         // again after its stop, and the state of `unreadable` cannot be
         // read; once `vanishing` has stopped, and once the state of
         // `fleeting` has been read, the manager's client is gone.
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemctl,
             format!(
                 "#!/bin/sh\ncase \"$XDG_RUNTIME_DIR $*\" in\n\
@@ -1248,7 +1248,7 @@ mod tests {
         // What changes the account: the options before the program left
         // out, as the test cannot change its own.
         let setpriv = at.join("setpriv");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &setpriv,
             "#!/bin/sh\nwhile case \"$1\" in --*) true;; *) false;; esac; do shift; done\n\
              exec \"$@\"\n",
@@ -1257,7 +1257,7 @@ mod tests {
         // The starter of transient units: the program after `--`, with the
         // variable `--setenv` names.
         let systemd_run = at.join("systemd-run");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &systemd_run,
             "#!/bin/sh\nwhile [ \"$1\" != -- ]; do\n\
              case \"$1\" in --setenv=*) export \"${1#--setenv=}\";; esac; shift\ndone\n\
@@ -1773,7 +1773,7 @@ mod tests {
         assert!(run(&failing, &[], "1").is_err_and(|why| why.contains("systemctl show failed")));
         // A manager that cannot say the target it starts into.
         let silent = machine_as(&at.path().join("silent"), ("x=1\\n", 0), "active");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &silent.systemctl,
             "#!/bin/sh\necho no manager >&2\nexit 1\n",
             0o755,
@@ -1921,7 +1921,7 @@ mod tests {
     /// -- `WAYLAND_DEBUG` is `client` -- then does `then`.
     fn app(at: &Path, name: &str, (first, said, then): (&str, &str, &str)) -> String {
         let path = at.join(name);
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &path,
             format!(
                 "#!/bin/sh\n{first}\nif [ \"$WAYLAND_DEBUG\" = client ]; then printf '%s' '{said}' >&2; fi\n{then}\n"

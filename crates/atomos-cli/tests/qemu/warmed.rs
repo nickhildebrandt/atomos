@@ -49,8 +49,8 @@ use std::path::{Path, PathBuf};
 
 use atomos_example_operation::Operation;
 use atomos_example_operation::operator::{self, Answer, Atomos, Said};
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{its_steps_are_its_own, shared_with_every_test};
 use crate::acceptance::building::its_vault_opens;

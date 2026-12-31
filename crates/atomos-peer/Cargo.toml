@@ -31,6 +31,8 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
 # The readers of a control group, a descriptor's information and logind's
 # record of a person held to any input (§7); the afl target is
 # fuzz/targets/read_wake_request.rs.

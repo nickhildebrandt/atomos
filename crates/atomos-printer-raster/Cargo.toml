@@ -27,6 +27,8 @@ atomos-syscall-process = { workspace = true }
 # of the tests is read back by; the goldens, the tier's case count and the
 # programs an oracle runs.
 atomos-testkit = { workspace = true }
+# The servers a test stands up on the loopback: `printer_raster` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # Random bands of each encoding, written and read back (section 7).
 proptest = { workspace = true }
 # Each stream an oracle hands a program of CUPS, in a directory of the

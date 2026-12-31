@@ -617,13 +617,22 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # `read-cost` reads it (`follow_wayland_log`): the test daemon's library,
 # which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
-# What two targets drive of the test kit (`drive_compositor`,
-# `hold_zfs_answers`), and a leak search and a list of open descriptors
-# memcheck answers, as what a program keeps of repeated work is judged by
-# them (`read_leak_search`, `read_open_descriptors`); and the oracle a
-# refusal is held to, that it says nothing it read (`read_canonical_json`,
-# `read_yaml`).
+# The oracle a refusal is held to, that it says nothing it read
+# (`read_canonical_json`, `read_yaml`): `withheld`.
 atomos-testkit = { path = "../crates/atomos-testkit" }
+# The db keys a project signs its UKIs with, which `admit_uki` admits
+# (`secure_boot`).
+atomos-testkit-machines = { path = "../crates/atomos-testkit-machines" }
+# What OpenZFS answered, which `hold_zfs_answers` holds a `zfs` to
+# (`zfs_answers`).
+atomos-testkit-oracles = { path = "../crates/atomos-testkit-oracles" }
+# What `drive_compositor` speaks of the Wayland wire, and a leak search
+# and a list of open descriptors memcheck answers, as what a program keeps
+# of repeated work is judged by them (`read_leak_search`,
+# `read_open_descriptors`).
+atomos-testkit-programs = { path = "../crates/atomos-testkit-programs" }
+# The servers a test stands up on the loopback: `printer_raster` (§5d rule 3).
+atomos-testkit-servers = { path = "../crates/atomos-testkit-servers" }
 # What the fetcher of the threat feeds reads (`read_threat_feeds`,
 # `read_networks`, `read_country_table`, `read_threat_collection`), and
 # Mozilla's Remote Settings changesets (`read_remote_settings_changeset`).

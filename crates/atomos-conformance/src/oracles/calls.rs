@@ -1108,7 +1108,7 @@ mod tests {
     fn reaches(index: &Index<'_>, from: &str) -> bool {
         let seed = index
             .item(
-                "atomos-testkit",
+                "atomos-testkit-oracles",
                 &["oracle".to_owned(), "ENVIRONMENT".to_owned()],
             )
             .expect("the seed");
@@ -1120,17 +1120,18 @@ mod tests {
             .any(|(at, item)| item.name == from && reached.contains_key(&at))
     }
 
-    /// The test kit's oracle module and its runner, as the cases need them.
+    /// The test kit's oracle module and its pinned starts, as the cases need
+    /// them.
     const KIT: [(&str, &str); 3] = [
         (
-            "crates/atomos-testkit/src/oracle.rs",
+            "crates/atomos-testkit-oracles/src/oracle.rs",
             "pub const ENVIRONMENT: &str = \"ATOMOS_ORACLES\";\n\
              pub fn words(program: &str) -> Vec<String> { held(std::env::var_os(ENVIRONMENT), program) }\n\
              fn held(named: Option<String>, program: &str) -> Vec<String> { vec![] }\n\
              pub fn plain(program: &str) -> Vec<String> { held(None, program) }\n",
         ),
         (
-            "crates/atomos-testkit/src/run.rs",
+            "crates/atomos-testkit-oracles/src/kept.rs",
             "pub fn pinned(program: &str) -> Command { started(crate::oracle::words(program)) }\n\
              fn started(words: Vec<String>) -> Command { command(\"x\") }\n\
              pub struct Kept;\nimpl Kept {\n    pub fn pinned(p: &str) -> Self { Self::of(pinned(p)) }\n    \
@@ -1138,7 +1139,7 @@ mod tests {
              fn go(&self) { let _ = super::oracle::words(\"x\"); }\n}\n",
         ),
         (
-            "crates/atomos-testkit/src/journal_files.rs",
+            "crates/atomos-testkit-oracles/src/journal_files.rs",
             "pub const ENVIRONMENT: [(&str, &str); 1] = [(\"TZ\", \"UTC\")];\n\
              pub fn zoned() -> usize { ENVIRONMENT.len() }\n",
         ),
@@ -1158,17 +1159,17 @@ mod tests {
         files.extend([
             (
                 "crates/atomos-a/tests/full.rs",
-                "fn by_path() { atomos_testkit::run::pinned(\"sh\"); }\n\
-                 fn by_kept() { let _ = atomos_testkit::run::Kept::pinned(\"sh\"); }\n\
-                 fn in_a_macro() { assert!(format!(\"{:?}\", atomos_testkit::oracle::words(\"sh\")).is_empty()); }\n\
+                "fn by_path() { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n\
+                 fn by_kept() { let _ = atomos_testkit_oracles::kept::Kept::pinned(\"sh\"); }\n\
+                 fn in_a_macro() { assert!(format!(\"{:?}\", atomos_testkit_oracles::oracle::words(\"sh\")).is_empty()); }\n\
                  fn of_another_crate() { std::env::var_os(\"ATOMOS_ORACLES\"); }\n\
-                 fn of_the_journal() { atomos_testkit::journal_files::zoned(); }\n\
+                 fn of_the_journal() { atomos_testkit_oracles::journal_files::zoned(); }\n\
                  fn on_another_value(kept: Kept) { kept.spawned(); }\n\
                  fn of_another_crate_s_type(kept: Kept) { kept.go(); }\n",
             ),
             (
                 "crates/atomos-a/tests/used.rs",
-                "use atomos_testkit::run::{pinned, Kept as Keeper};\nuse atomos_testkit::oracle::*;\n\
+                "use atomos_testkit_oracles::kept::{pinned, Kept as Keeper};\nuse atomos_testkit_oracles::oracle::*;\n\
                  mod common;\n\
                  fn by_use() { pinned(\"sh\"); }\n\
                  fn by_rename() { Keeper::pinned(\"sh\"); }\n\
@@ -1176,18 +1177,18 @@ mod tests {
                  fn by_constant() { let _ = ENVIRONMENT; }\n\
                  fn by_common() { common::oracle::asked(); }\n\
                  fn by_library() { atomos_a::ran(); }\n\
-                 struct Tpm;\nimpl Tpm {\n    fn ran(&self) { atomos_testkit::run::pinned(\"sh\"); }\n}\n\
+                 struct Tpm;\nimpl Tpm {\n    fn ran(&self) { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n}\n\
                  fn by_a_method_in_a_macro(tpm: Tpm) { assert!(tpm.ran() == ()); }\n",
             ),
             (
                 "crates/atomos-a/tests/common/oracle.rs",
-                "pub(crate) fn asked() { let _ = atomos_testkit::oracle::ENVIRONMENT; }\n",
+                "pub(crate) fn asked() { let _ = atomos_testkit_oracles::oracle::ENVIRONMENT; }\n",
             ),
             (
                 "crates/atomos-a/tests/renamed.rs",
-                "use atomos_testkit::run::pinned as started;\nuse atomos_testkit::{self as kit};\n\
+                "use atomos_testkit_oracles::kept::pinned as started;\nuse atomos_testkit_oracles::{self as kit};\n\
                  fn by_a_renamed_function() { started(\"sh\"); }\n\
-                 fn by_a_renamed_crate() { kit::run::pinned(\"sh\"); }\n",
+                 fn by_a_renamed_crate() { kit::kept::pinned(\"sh\"); }\n",
             ),
             (
                 "crates/atomos-a/src/lib.rs",
@@ -1199,7 +1200,7 @@ mod tests {
                 "crates/atomos-a/src/nested.rs",
                 "pub mod inner {\n    pub fn deeper() { Holder::held(); }\n    \
                  struct Holder;\n    impl Holder {\n        fn held() { Self::helper(); }\n        \
-                 fn helper() { atomos_testkit::run::pinned(\"sh\"); }\n    }\n}\n",
+                 fn helper() { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n    }\n}\n",
             ),
         ]);
         let tree = tree(&files);
@@ -1367,12 +1368,12 @@ mod tests {
         files.extend([
             (
                 "crates/atomos-a/tests/floor.rs",
-                "mod common;\nstruct Tpm;\nimpl Tpm {\n    fn ran(&self) { atomos_testkit::run::pinned(\"sh\"); }\n}\n\
+                "mod common;\nstruct Tpm;\nimpl Tpm {\n    fn ran(&self) { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n}\n\
                  fn by_own(tpm: Tpm) { tpm.ran(); }\nfn by_shared(index: Index) { index.fetched(); }\n",
             ),
             (
                 "crates/atomos-a/tests/ssh.rs",
-                "struct Reader;\nimpl Reader {\n    fn read(&self) { atomos_testkit::run::pinned(\"sh\"); }\n    \
+                "struct Reader;\nimpl Reader {\n    fn read(&self) { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n    \
                  fn fetched(&self) {}\n}\nfn by_its_own_reader(reader: Reader) { reader.read(); }\n",
             ),
             (
@@ -1383,12 +1384,12 @@ mod tests {
             ),
             (
                 "crates/atomos-a/tests/secure/keys.rs",
-                "pub(crate) fn signed() { let _ = atomos_testkit::oracle::ENVIRONMENT; }\n",
+                "pub(crate) fn signed() { let _ = atomos_testkit_oracles::oracle::ENVIRONMENT; }\n",
             ),
             (
                 "crates/atomos-a/tests/common/mod.rs",
                 "pub(crate) struct Index;\nimpl Index {\n    pub(crate) fn fetched(&self) { \
-                 atomos_testkit::oracle::words(\"x\"); }\n}\n",
+                 atomos_testkit_oracles::oracle::words(\"x\"); }\n}\n",
             ),
         ]);
         let tree = tree(&files);
@@ -1431,7 +1432,7 @@ mod tests {
     /// into its own target's test build alone, a program into itself.
     #[test]
     fn an_item_of_test_code_or_of_a_program_is_named_by_its_own_target_alone() {
-        let asks = "{ atomos_testkit::run::pinned(\"sh\"); }";
+        let asks = "{ atomos_testkit_oracles::kept::pinned(\"sh\"); }";
         let mut files: Vec<(String, String)> = KIT
             .iter()
             .map(|(path, text)| ((*path).to_owned(), (*text).to_owned()))
@@ -1528,7 +1529,7 @@ mod tests {
                  pub fn helped() { helper(); }\n\
                  pub fn probing(probe: &Probe) { probe.probed(); }\n\
                  #[cfg(test)]\nmod tests {\n    \
-                 pub fn helper() { atomos_testkit::run::pinned(\"sh\"); }\n    \
+                 pub fn helper() { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n    \
                  fn by_its_helper() { helper(); }\n}\n",
             ),
             (
@@ -1541,13 +1542,13 @@ mod tests {
                 "#[cfg(test)]\nmod tests {\n    pub(crate) struct Machine;\n    \
                  impl Machine {\n        \
                  pub(crate) fn holds(&self, program: &str) -> bool { Self::started(); true }\n        \
-                 pub(crate) fn started() { atomos_testkit::run::pinned(\"sh\"); }\n    }\n    \
+                 pub(crate) fn started() { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n    }\n    \
                  fn by_its_machine(machine: &Machine) { machine.holds(\"zfs\"); }\n}\n",
             ),
             (
                 "crates/atomos-a/src/probes.rs",
                 "pub struct Probe;\nimpl Probe {\n    \
-                 pub fn probed(&self) { atomos_testkit::run::pinned(\"sh\"); }\n}\n\
+                 pub fn probed(&self) { atomos_testkit_oracles::kept::pinned(\"sh\"); }\n}\n\
                  fn by_its_probe(probe: &Probe) { probe.probed(); }\n",
             ),
             (

@@ -241,8 +241,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_event_loop::{EventLoop, PostAction, RegistrationToken, TimeoutAction, Timer};
-    use atomos_testkit::bus::Scripted;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::bus::Scripted;
 
     use super::{Error, Source, Watch, Watched};
     use crate::connection::Connection;

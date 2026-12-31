@@ -13,7 +13,7 @@ use atomos_engine::contamination::{
     Contamination, ENVIRONMENT, INTERPRETER, LOADER, Own, contaminations,
 };
 use atomos_engine::requirement::unmet;
-use atomos_testkit::elf::Builder;
+use atomos_testkit_programs::elf::Builder;
 use proptest::prelude::*;
 
 /// Each package's name and version, borrowed as `unmet` takes them.

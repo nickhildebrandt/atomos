@@ -2012,7 +2012,7 @@ fn the_names_are_told_again_at_a_reload_of_unbound_s_and_never_while_nothing_cha
     let at = temporary.path();
     laid_out(&built.image, &["etc/atomos/", "usr/lib/atomos/"], at);
     std::fs::write(at.join("leases.csv"), hostile_leases("02:00:00:00:00:01")).expect("written");
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("unbound-control"),
         "#!/bin/sh\n[ \"$1\" = local_datas ] && echo told >> /run/told; cat > /dev/null\n",
         0o755,
@@ -2065,7 +2065,7 @@ fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named(
     let card = "02:00:00:00:00:01";
     std::fs::write(at.join("leases.csv"), hostile_leases(card)).expect("written");
     // Unbound's control program, standing in: what it is told, written down.
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("unbound-control"),
         "#!/bin/sh\necho \"$1\" >> /run/told; cat >> /run/told; echo end >> /run/told\n",
         0o755,

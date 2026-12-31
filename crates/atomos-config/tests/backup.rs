@@ -622,7 +622,7 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
              esac\n",
             asked = at.join("asked").display(),
         );
-        atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+        atomos_testkit_programs::executable::write(at.join("systemctl"), fake, 0o755);
         // The test daemon's cursor, taken before the start: recorded, and a
         // cursor answered.
         let daemon = format!(
@@ -631,7 +631,7 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
              echo 's=1;i=2'\n",
             asked = at.join("asked").display(),
         );
-        atomos_testkit::executable::write(at.join("atomos-testd"), daemon, 0o755);
+        atomos_testkit_programs::executable::write(at.join("atomos-testd"), daemon, 0o755);
         let out = atomos_testkit::run::command("/bin/sh")
             .args([
                 "-c",

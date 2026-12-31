@@ -22,8 +22,8 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{plain, workspace};
 
 use super::SAVED_CONFIGURATION;
 use super::trial::{

@@ -31,7 +31,7 @@ fn the_c_library_reads_back_the_host_id_atomos_init_writes() {
                 "-c",
                 &format!(
                     "{}; mount -t tmpfs none /etc && cp \"$1\" /etc/hostid && hostid",
-                    atomos_testkit::oracle::laid_over()
+                    atomos_testkit_oracles::oracle::laid_over()
                 ),
                 "sh",
             ])

@@ -689,7 +689,10 @@ mod tests {
                 written(at, &into.join(&name), Some(sector), (true, None)).expect("written");
             }
             assert!(
-                atomos_testkit::sparse::same_bytes(&elsewhere.join(&name), &at.join(&name)),
+                atomos_testkit_machines::sparse::same_bytes(
+                    &elsewhere.join(&name),
+                    &at.join(&name)
+                ),
                 "{name} written twice is two files"
             );
             let descriptor = format!("runner-{}.vmdk", sector.bytes());

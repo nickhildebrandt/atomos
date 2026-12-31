@@ -129,7 +129,7 @@ fn cabled_with(cards: &[&str]) {
     // what a test reads of the links after this is read once both ends
     // transmit, as the kernel announces it.
     for end in ["lan_a", "lan_a_peer"] {
-        atomos_testkit::card::transmitting(end).expect("the wire's end transmits");
+        atomos_testkit_network::card::transmitting(end).expect("the wire's end transmits");
     }
 }
 
@@ -1524,7 +1524,7 @@ impl Waiting for Plugging {
 fn udev_announces(card: &str) {
     let devpath = format!("DEVPATH=/devices/virtual/net/{card}");
     let interface = format!("INTERFACE={card}");
-    udev_sends(&atomos_testkit::udev::event(
+    udev_sends(&atomos_testkit_network::udev::event(
         NET,
         &[
             b"ACTION=add",
@@ -1561,7 +1561,7 @@ fn a_message_of_udev_s_that_cannot_be_read_is_warned_of_once_and_looked_again_fo
             let mut announcements = Announcements::open(0).expect("the announcements");
             // A key given twice, which udev never sends and libudev reads
             // as the last.
-            let repeated = atomos_testkit::udev::event(
+            let repeated = atomos_testkit_network::udev::event(
                 NET,
                 &[
                     b"ACTION=add",

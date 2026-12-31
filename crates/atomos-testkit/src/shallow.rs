@@ -13,7 +13,7 @@
 //! ## Why not under `CARGO_TARGET_TMPDIR`
 //!
 //! A socket's address holds 107 bytes
-//! ([`atomos_qemu::directory::ADDRESS_LENGTH`]). An integration
+//! ([`SocketAddrUnix::ADDRESS_LENGTH`]). An integration
 //! test's directory lies under `CARGO_TARGET_TMPDIR`, in the checkout's
 //! build directory, whose path is as long as the checkout's: four of
 //! `atomos-update`'s tests could not bind their sockets in the coverage
@@ -36,13 +36,12 @@
 //!
 //! A test that proves code reaching a socket in a directory deeper than an
 //! address holds -- rule 40's way, through the directory's descriptor --
-//! makes that directory deep on purpose instead
-//! ([`crate::qemu::deeper_than_an_address`]).
+//! makes that directory deep on purpose instead ([`deeper_than_an_address`]).
 
 use std::os::unix::fs::PermissionsExt as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use atomos_qemu::directory::ADDRESS_LENGTH;
+use atomos_syscall::net::SocketAddrUnix;
 
 /// The bytes a socket's name below a [`directory`] may take, its separator
 /// from the directory not counted. The longest a test gives a socket today
@@ -75,12 +74,13 @@ pub fn directory(topic: &str) -> Result<tempfile::TempDir, std::io::Error> {
 /// The system's temporary directory itself, which every test of the
 /// person's on the machine shares: for what they share, as the lock the
 /// tests run as a kernel user of their own take one at a time
-/// ([`crate::kernel_user`]).
+/// (`atomos_testkit_programs::kernel_user`).
 #[expect(
     clippy::disallowed_methods,
     reason = "the system's temporary directory, by the rule that names it (§5d rule 31)"
 )]
-pub(crate) fn temporary() -> std::path::PathBuf {
+#[must_use]
+pub fn temporary() -> std::path::PathBuf {
     tempfile::env::temp_dir()
 }
 
@@ -95,19 +95,35 @@ fn directory_in(base: &Path, topic: &str) -> Result<tempfile::TempDir, std::io::
         .permissions(std::fs::Permissions::from_mode(0o700))
         .tempdir_in(base)?;
     let length = made.path().as_os_str().len();
-    if length + "/".len() + ROOM > ADDRESS_LENGTH {
+    if length + "/".len() + ROOM > SocketAddrUnix::ADDRESS_LENGTH {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             format!(
                 "the test's directory {} is {length} bytes long, and a socket's name of {ROOM} \
-                 bytes below it would be longer than the {ADDRESS_LENGTH} bytes an address \
-                 holds: the temporary directory, {}, lies too deep (TMPDIR)",
+                 bytes below it would be longer than the {} bytes an address holds: the temporary \
+                 directory, {}, lies too deep (TMPDIR)",
                 made.path().display(),
+                SocketAddrUnix::ADDRESS_LENGTH,
                 base.display()
             ),
         ));
     }
     Ok(made)
+}
+
+/// A directory below `under`, made, whose path alone is longer than a
+/// socket's address holds wherever `under` lies: where a test proves a
+/// socket is reached by its name in its directory however deep that lies,
+/// as a run's directory under a deep cache (CONTRIBUTING §5d rule 40).
+///
+/// # Panics
+///
+/// Where it cannot be made.
+#[must_use]
+pub fn deeper_than_an_address(under: &Path) -> PathBuf {
+    let deep = under.join("a-directory-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
+    std::fs::create_dir_all(&deep).expect("a directory deeper than an address");
+    deep
 }
 
 #[cfg(test)]
@@ -117,9 +133,9 @@ mod tests {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
 
-    use atomos_qemu::directory::ADDRESS_LENGTH;
+    use atomos_syscall::net::SocketAddrUnix;
 
-    use super::{ROOM, directory, directory_in};
+    use super::{ROOM, deeper_than_an_address, directory, directory_in};
 
     /// A base of the test's own whose path is `length` bytes long, under
     /// `/tmp` so that it can be as short as the test needs whatever
@@ -137,7 +153,12 @@ mod tests {
     /// The deepest base a directory of `topic` leaves [`ROOM`] bytes below:
     /// `<base>/atomos-<topic>-XXXXXX/<name>`.
     fn deepest(topic: &str) -> usize {
-        ADDRESS_LENGTH - ROOM - "/".len() - "/atomos-".len() - topic.len() - "-XXXXXX".len()
+        SocketAddrUnix::ADDRESS_LENGTH
+            - ROOM
+            - "/".len()
+            - "/atomos-".len()
+            - topic.len()
+            - "-XXXXXX".len()
     }
 
     #[test]
@@ -164,7 +185,7 @@ mod tests {
             socket.strip_prefix(path).expect("below").as_os_str().len(),
             ROOM
         );
-        assert_eq!(socket.as_os_str().len(), ADDRESS_LENGTH);
+        assert_eq!(socket.as_os_str().len(), SocketAddrUnix::ADDRESS_LENGTH);
         // Bound and reached by its path, as another program would: the
         // longest address there is.
         let listening = UnixListener::bind(&socket).expect("bound by its path");
@@ -269,5 +290,22 @@ mod tests {
     )]
     fn an_empty_topic_is_refused() {
         let _made = directory("");
+    }
+
+    #[test]
+    fn a_directory_deeper_than_an_address_is_made_below_wherever_it_is_asked_for() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let deep = deeper_than_an_address(temporary.path());
+        assert!(deep.is_dir());
+        assert!(deep.starts_with(temporary.path()));
+        // Longer than an address holds even below the root.
+        assert!(
+            deeper_than_an_address(temporary.path())
+                .strip_prefix(temporary.path())
+                .expect("below it")
+                .as_os_str()
+                .len()
+                > SocketAddrUnix::ADDRESS_LENGTH
+        );
     }
 }

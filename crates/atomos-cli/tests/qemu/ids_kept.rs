@@ -8,8 +8,10 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, asked, booted_from, card, described, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    self, Machine, asked, booted_from, card, described, workspace,
+};
 
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,

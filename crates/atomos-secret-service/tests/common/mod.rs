@@ -22,10 +22,10 @@ use atomos_secret::{KEY, Key, SecretBox};
 use atomos_secret_service::service::{Caller, Outcome, Program, Service};
 use atomos_secret_service::store::{Sealed, Store};
 use atomos_secret_service::transfer::{Peer, byte_array, bytes_value};
-use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Configuration;
 
-pub(crate) use atomos_testkit::bus::Bus;
+pub(crate) use atomos_testkit_bus::bus::Bus;
 
 /// How long every answer on a bus, or of the provider, is waited for.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();

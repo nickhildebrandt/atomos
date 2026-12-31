@@ -26,7 +26,7 @@ use atomos_journal::message::test_setup::{
 use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_test_setup::{Failure, run};
-use atomos_testkit::tpm::{
+use atomos_testkit_machines::tpm::{
     Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_WRITE,
 };
 use atomos_tpm::device::Kept;

@@ -261,7 +261,7 @@ fn systemd_reads_each_line_as_the_reader_does() {
         ),
     )
     .expect("the target is written");
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

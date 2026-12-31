@@ -9,8 +9,8 @@
 //! fields the daemon reads to say what the manager said since a hold, as
 //! the image's systemd writes them.
 
-use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{plain, workspace};
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::login::{a_machine_to_log_in_to, logged_in_as};
@@ -185,7 +185,7 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
 /// kernel swapping to nothing -- the claim failing, and once mended, the
 /// swap back and the hold gone.
 fn the_swap_is_held_as_a_unit_of_atomos_s_is(
-    machine: &mut atomos_testkit::qemu::Machine,
+    machine: &mut atomos_testkit_machines::qemu::Machine,
     as_root: &dyn Fn(&str) -> String,
 ) {
     let patience = Timeout::Answer.duration();

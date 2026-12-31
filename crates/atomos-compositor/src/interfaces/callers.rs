@@ -438,7 +438,7 @@ mod tests {
     use atomos_peer::{Roots, UserUnit, group_of};
     use atomos_syscall::process::PidfdFlags;
     use atomos_syscall_process::process::Pid;
-    use atomos_testkit::peers::{own_uid, written};
+    use atomos_testkit_bus::peers::{own_uid, written};
 
     use super::{ALLOWED, Callers, Error, PORTAL, under_installed};
 

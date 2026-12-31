@@ -134,7 +134,7 @@ mod tests {
     use std::os::fd::OwnedFd;
     use std::os::unix::fs::MetadataExt as _;
 
-    use atomos_testkit::bus::Bus;
+    use atomos_testkit_bus::bus::Bus;
     use gio::prelude::*;
 
     use super::{Error, of, told};

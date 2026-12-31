@@ -20,7 +20,7 @@ use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{self, Tpm, Trial};
-use atomos_testkit::tpm::{Emulator, message};
+use atomos_testkit_machines::tpm::{Emulator, message};
 use atomos_tpm::Error;
 use atomos_tpm::policy::{Moment, SignedPolicy};
 use atomos_tpm::vault::{self, ATTRIBUTES, Sealed};
@@ -56,7 +56,7 @@ impl Installation {
     /// A machine whose TPM keeps systemd's storage parent, nothing measured.
     fn new(directory: &Path) -> Self {
         let tpm = Emulator::started(directory);
-        tpm.with_parent(atomos_testkit::tpm::PARENTS[0], directory);
+        tpm.with_parent(atomos_testkit_machines::tpm::PARENTS[0], directory);
         let image = ImageKey::made(directory, "image");
         Self {
             directory: directory.to_path_buf(),
@@ -314,7 +314,7 @@ fn the_moment_s_digest_is_the_tpm_s_own_for_any_pcr_7_and_reference() {
     use proptest::prelude::*;
     let directory = atomos_testkit::shallow::directory("tpm-vault-trial").expect("a directory");
     let emulator = Emulator::started(directory.path());
-    emulator.with_parent(atomos_testkit::tpm::PARENTS[1], directory.path());
+    emulator.with_parent(atomos_testkit_machines::tpm::PARENTS[1], directory.path());
     let key = ImageKey::made(directory.path(), "image").key();
     let mut tpm = opened(&emulator);
     let parent = parent_of(&mut tpm);
@@ -373,9 +373,9 @@ fn sealed_pair(sealed: &Sealed) -> tpm::KeyPair {
 fn what_is_not_this_tpm_s_seal_or_cannot_be_sealed_is_refused_by_its_kind() {
     let directory = atomos_testkit::shallow::directory("tpm-vault-refused").expect("a directory");
     let one = Emulator::started(&directory.path().join("one"));
-    one.with_parent(atomos_testkit::tpm::PARENTS[0], directory.path());
+    one.with_parent(atomos_testkit_machines::tpm::PARENTS[0], directory.path());
     let other = Emulator::started(&directory.path().join("other"));
-    other.with_parent(atomos_testkit::tpm::PARENTS[0], directory.path());
+    other.with_parent(atomos_testkit_machines::tpm::PARENTS[0], directory.path());
     let key = ImageKey::made(directory.path(), "image").key();
     let moment = Moment::new(key, [0; 32]);
     let mut tpm = opened(&one);

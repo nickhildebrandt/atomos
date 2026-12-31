@@ -192,7 +192,7 @@ fn a_stream_holds_as_many_pages_as_it_states() {
     let stream = unknown.finish().expect("the stream ends");
     let read = common::read(&stream);
     assert_eq!(read.pages.len(), 3);
-    let atomos_testkit::printer_raster::Header::Pwg(header) = &read.pages[0].header else {
+    let atomos_testkit_servers::printer_raster::Header::Pwg(header) = &read.pages[0].header else {
         panic!("a PWG header");
     };
     assert_eq!(header.total_pages, 0, "a count not known is 0");

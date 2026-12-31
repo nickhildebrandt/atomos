@@ -337,7 +337,7 @@ const ROWS: &[Row] = &[
         ),
         oracle: Tests(&["systemd_verifies_every_line_of_the_target"]),
         scenario: Not(
-            "atomos-testkit's atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system \
+            "atomos-testkit-machines' atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system \
              starts the UKI's Setup profile on OVMF with a software TPM; a built image started into \
              the target is roadmap M8.29's",
         ),

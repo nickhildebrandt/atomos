@@ -1859,7 +1859,7 @@ pub(crate) mod tests {
             std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
             std::fs::write(&program, b"").expect("the program");
         }
-        let out = atomos_testkit::run::pinned("systemd-analyze")
+        let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
             .args(["security", "--offline=true"])
             .arg(format!("--root={}", root.display()))
             .arg(file)

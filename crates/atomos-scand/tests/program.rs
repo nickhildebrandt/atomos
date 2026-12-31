@@ -18,8 +18,8 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_syscall::net::{AddressFamily, SocketType};
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Pid;
-use atomos_testkit::said_lines;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::said_lines;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 

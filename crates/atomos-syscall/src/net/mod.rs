@@ -1066,7 +1066,7 @@ mod tests {
         // listener's number is nobody's to say -- the kernel gave that
         // number with no look at IPv4's sockets, which another test's server
         // may hold (sockopt's tests, measurement 0123).
-        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let (_held, refusing) = atomos_testkit_network::listening::refusing();
         assert_eq!(
             super::connect(&unlistened, &refusing),
             Err(Errno::CONNREFUSED)

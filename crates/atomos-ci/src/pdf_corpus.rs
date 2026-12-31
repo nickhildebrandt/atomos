@@ -299,7 +299,7 @@ mod tests {
              exit \"$(cat {here}/exit)\"\n"
         );
         let path = directory.join("cargo");
-        atomos_testkit::executable::write(&path, script, 0o755);
+        atomos_testkit_programs::executable::write(&path, script, 0o755);
         std::fs::write(directory.join("exit"), "0").expect("written");
         Program::new(path)
     }

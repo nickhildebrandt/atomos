@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A bus of the test's own: atomos's own broker hosted by atomos-testkit,
-//! listening once it is started and reading nothing of the machine's; and
+//! A bus of the test's own: atomos's own broker hosted by
+//! atomos-testkit-bus, listening once it is started and reading nothing of the machine's; and
 //! a connection to it.
 
 use atomos_dbus::connection::{Connection, QUEUED_BYTES};
-use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Configuration;
 
-pub(crate) use atomos_testkit::bus::Bus;
+pub(crate) use atomos_testkit_bus::bus::Bus;
 
 /// A bus of a Bluetooth test's own, listening, with room for a flood of
 /// more than the client's connection keeps while a call waits: eight times

@@ -905,7 +905,7 @@ esac
         assert!(matches!(failure, Failure::NoRevision), "{}", said(&failure));
 
         committed(&root);
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             &cargo,
             "#!/bin/sh\necho 'error: no' >&2\nexit 1\n",
             0o755,
@@ -917,7 +917,7 @@ esac
             said(&failure)
         );
 
-        atomos_testkit::executable::write(&cargo, CARGO, 0o755);
+        atomos_testkit_programs::executable::write(&cargo, CARGO, 0o755);
         let status = |code: ExitCode| format!("{code:?}");
         let first = imported(&root, &results, cargo.as_os_str(), &output).expect("imported");
         assert_eq!(status(first), status(ExitCode::from(FOUND)));

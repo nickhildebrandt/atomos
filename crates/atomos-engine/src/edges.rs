@@ -727,7 +727,7 @@ impl Drawing<'_> {
 mod tests {
     use atomos_composition::{Builder, Composition, Tree};
     use atomos_modulekit::rootfs::Rootfs;
-    use atomos_testkit::elf::Builder as Object;
+    use atomos_testkit_programs::elf;
 
     use super::{Shebang, Undrawn, draw, started};
 
@@ -876,7 +876,7 @@ mod tests {
                 sonames.join(",")
             )
         };
-        let mut library = Object::new();
+        let mut library = elf::Builder::new();
         library
             .named(14, "libsystemd-shared-257.so")
             .named(1, "libc.so.6");
@@ -902,22 +902,22 @@ mod tests {
         reason = "a test lays a tree as the package manager does, systemd's directories open to it (ci/owners.tsv)"
     )]
     fn tree() -> Rootfs {
-        let mut program = Object::new();
+        let mut program = elf::Builder::new();
         program
             .interpreter("/lib64/ld-linux-x86-64.so.2")
             .named(1, "libsystemd-shared-257.so")
             .named(1, "libc.so.6");
-        let mut i386 = Object::new().bytes();
+        let mut i386 = elf::Builder::new().bytes();
         i386[4] = 1;
-        let mut big_endian = Object::new().bytes();
+        let mut big_endian = elf::Builder::new().bytes();
         big_endian[5] = 2;
-        let mut object = Object::new();
+        let mut object = elf::Builder::new();
         object.file_type(1);
-        let mut core = Object::new();
+        let mut core = elf::Builder::new();
         core.file_type(4);
-        let mut broken = Object::new().bytes();
+        let mut broken = elf::Builder::new().bytes();
         broken.truncate(0x50);
-        let mut badly_noted = Object::new();
+        let mut badly_noted = elf::Builder::new();
         badly_noted
             .named(1, "libc.so.6")
             .note(b"FDO", 0x407c_0c0a, b"not json\0");
@@ -1190,7 +1190,7 @@ mod tests {
         rootfs
             .write("/usr/lib/libnoted.so", &noted(), 0o644)
             .expect("written");
-        let mut alternatives = Object::new();
+        let mut alternatives = elf::Builder::new();
         for (keys, sonames) in [
             ("\"feature\":\"x\",", "[\"a.so.1\"]"),
             ("\"feature\":\"x\",", "[\"b.so.1\",\"b.so.0\"]"),

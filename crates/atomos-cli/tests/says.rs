@@ -5,7 +5,7 @@
 //! scripts a shell gets. Run through the built binary, because what is tested
 //! is what a person sees.
 //!
-//! Its network is one of its own (`atomos_testkit::network_namespace`,
+//! Its network is one of its own (`atomos_testkit_network::network_namespace`,
 //! CONTRIBUTING §5d rule 33), entered by `main` before any thread is made:
 //! the example's resolvers, which `atomos validate` asks, are stand-ins of
 //! the target's own there (`common::RESOLVERS`), and nothing past the
@@ -20,8 +20,8 @@ mod common;
 use std::process::ExitCode;
 use std::process::Output;
 
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::namespaces::Test;
 
 use common::Workspace;
 
@@ -998,7 +998,7 @@ fn a_rehearsed_pruning_says_what_it_would_take_and_writes_nothing() {
 }
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
+    atomos_testkit_network::network_namespace::run(&common::RESOLVERS, TESTS)
 }
 
 /// This target's tests, each named as its function is.

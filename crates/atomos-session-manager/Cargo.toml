@@ -48,6 +48,11 @@ thiserror = { workspace = true }
 # The test's two buses, atomos's own broker, and every wait of a test
 # bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `changed`, `peers` (§5d rule
+# 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The held inhibitions held to any sequence of asks (§7).
 proptest = { workspace = true }
 # The test's directory of processes, which places the caller in a unit,

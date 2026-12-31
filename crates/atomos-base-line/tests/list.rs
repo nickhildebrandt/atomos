@@ -262,7 +262,7 @@ fn planned_rows(list: &RecipeList) -> Vec<(&str, &str)> {
 /// reader. Oracle: its dynamic section, as written.
 #[test]
 fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
-    let mut program = atomos_testkit::elf::Builder::new();
+    let mut program = atomos_testkit_programs::elf::Builder::new();
     program
         .interpreter("/lib64/ld-linux-x86-64.so.2")
         .named(NEEDED, "libc.so.6")

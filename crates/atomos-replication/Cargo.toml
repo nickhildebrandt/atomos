@@ -30,6 +30,8 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# The deterministic simulation of atomos's distributed parts (§5d rule 3).
+atomos-testkit-simulation = { workspace = true }
 # Its decisions held to their laws over any input (§7); the afl target is
 # fuzz/targets/read_replication_generation.rs.
 proptest = { workspace = true }

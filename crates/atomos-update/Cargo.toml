@@ -117,6 +117,17 @@ atomos-json = { workspace = true }
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The machines a test boots under QEMU: `disks`, `secure_boot`, `tpm`, `uki`
+# (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# The networks and ports of a test's own: `accepting` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # A reader's calls of `brake metrics`, as atomos-node makes them.
 atomos-varlink = { workspace = true }
 # Its readers held to any input (§7).

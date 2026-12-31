@@ -27,8 +27,8 @@ use atomos_journal::Priority;
 use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
 use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
 use atomos_json::{Value, json};
-use atomos_testkit::published::Published;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::published::Published;
 use atomos_varlink::client::Client;
 use atomos_varlink::connection::Error as Broken;
 use atomos_varlink::message::{Call, Reply};
@@ -534,7 +534,7 @@ fn nobody_connecting_ends_the_program_after_the_idle_time() {
 /// The image's `varlinkctl` -- Debian's, pinned (decision 0077) -- with
 /// `arguments`: whether it succeeded, and what it printed and said.
 fn varlinkctl(arguments: &[&str]) -> (bool, String) {
-    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let pinned = atomos_testkit_oracles::oracle::words("varlinkctl");
     let output = atomos_testkit::run::Run::new(&pinned[0])
         .args(&pinned[1..])
         .args(arguments)

@@ -851,8 +851,8 @@ mod tests {
     use atomos_journal::message::reflect::{REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS};
     use atomos_journal::notify::Told;
     use atomos_journal::{Priority, Recording};
-    use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::network_namespace::isolated;
 
     use super::{HEARD, NETWORK, SENT};
     use crate::table::{Network, Table};

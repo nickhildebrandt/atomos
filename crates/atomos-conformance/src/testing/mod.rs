@@ -70,7 +70,7 @@ pub(crate) const BODIES: Rule = bodies::RULE;
 pub(crate) const GATES: Rule = gates::RULE;
 
 /// §5d rule 45: every absolute budget is judged through
-/// `atomos_testkit::budget::Absolute` and is a row of `ci/budgets.tsv`
+/// `atomos_testkit_programs::budget::Absolute` and is a row of `ci/budgets.tsv`
 /// that the judgement measures, which the `budgets` stage runs.
 pub(crate) const BUDGETS: Rule = budgets::RULE;
 

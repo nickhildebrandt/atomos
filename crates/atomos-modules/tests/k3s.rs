@@ -611,7 +611,7 @@ fn pods_judged_with_a_stand_in(program: &str, run: impl FnOnce(&str) -> String) 
         .unwrap_or_else(|| panic!("{program} is installed"));
     let held = common::oracle::scratch("atomos-k3s-held");
     // Written by a process of its own (§5d rule 36).
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         held.path().join(program),
         format!(
             "#!/bin/sh\n{}\n",

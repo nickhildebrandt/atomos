@@ -170,7 +170,7 @@ fn a_claim_out_of_its_time_reads_what_its_unended_start_waits_on() {
         std::fs::write(proc.join("uptime"), "100.00 90.00\n").expect("its clock");
         std::fs::write(proc.join("stat"), "cpu0 10000 0 0 0 0 0 0 0 0 0\n")
             .expect("its accounting");
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("systemd-run"),
             "#!/bin/sh\nexec sleep 5 2>/dev/null\n",
             0o755,
@@ -302,7 +302,7 @@ fn started_over(
     } else {
         format!("exit {ends}")
     };
-    atomos_testkit::executable::write(
+    atomos_testkit_programs::executable::write(
         at.join("systemd-run"),
         format!("#!/bin/sh\n{rewritten}{ending}\n"),
         0o755,

@@ -13,8 +13,8 @@ use atomos_journal::message::time::{
     JOURNAL_FILE_REMOVED, JOURNAL_KEPT, JOURNAL_UNREAD, RUNNING_BOOT_CLOCK_SET,
     RUNNING_BOOT_UNDATED,
 };
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use crate::acceptance::entries;
 use crate::acceptance::pooled::as_root;

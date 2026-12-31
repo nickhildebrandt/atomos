@@ -953,7 +953,7 @@ fn shipped_on_debian_s_stub() -> Vec<u8> {
     image
         .write(
             "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
-            &std::fs::read(atomos_testkit::oracle::path(DEBIAN_STUB)).expect("the stub"),
+            &std::fs::read(atomos_testkit_oracles::oracle::path(DEBIAN_STUB)).expect("the stub"),
             0o644,
         )
         .expect("the stub");
@@ -1044,7 +1044,7 @@ fn systemd_measure(
         std::fs::write(&path, bytes).expect("written");
         sections.push(format!("--{option}={}", path.display()));
     }
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd-measure")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd-measure")
         .arg(verb)
         .args(sections)
         .args(["--bank=sha256", "--json=short", "--phase=:"])
@@ -1150,7 +1150,7 @@ impl SoftwareTpm {
             .spawn()
             .expect("swtpm starts");
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        while !atomos_testkit::accepting::accepts(&socket) {
+        while !atomos_testkit_network::accepting::accepts(&socket) {
             assert!(std::time::Instant::now() < until, "swtpm did not listen");
             #[expect(
                 clippy::disallowed_methods,
@@ -1169,7 +1169,7 @@ impl SoftwareTpm {
 
     /// `pcr` extended with the SHA-256 of `event`, as a measurement is.
     fn extend(&self, pcr: u8, event: &[u8]) {
-        let out = atomos_testkit::run::pinned("tpm2_pcrextend")
+        let out = atomos_testkit_oracles::oracle::pinned("tpm2_pcrextend")
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
@@ -1190,7 +1190,7 @@ impl SoftwareTpm {
             .tempdir()
             .expect("a directory");
         let file = directory.path().join("value");
-        let out = atomos_testkit::run::pinned("tpm2_pcrread")
+        let out = atomos_testkit_oracles::oracle::pinned("tpm2_pcrread")
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!("sha256:{pcr}"))
             .arg("-o")
@@ -1205,7 +1205,7 @@ impl SoftwareTpm {
     /// test's own, beneath the pinned environment's -- which it is to be to
     /// work alone rather than ask the system's service.
     fn creds(&self, arguments: &[&str]) -> std::process::Output {
-        atomos_testkit::run::pinned("unshare")
+        atomos_testkit_oracles::oracle::pinned("unshare")
             .args(["-r", "systemd-creds"])
             .args(arguments)
             .arg(format!("--tpm2-device={}", self.device))
@@ -1394,11 +1394,11 @@ fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
 /// [`common::init`] built for measuring: a section of LLVM's counters, as
 /// `-C instrument-coverage` links a program.
 fn measured_init() -> Vec<u8> {
-    atomos_testkit::elf::Builder::new()
+    atomos_testkit_programs::elf::Builder::new()
         .statically_linked()
         .section(
             atomos_elf::COUNTERS,
-            atomos_testkit::elf::SHT_PROGBITS,
+            atomos_testkit_programs::elf::SHT_PROGBITS,
             &[0; 8],
         )
         .bytes()
@@ -1882,8 +1882,9 @@ fn a_sort_key_of_the_machine_s_name_would_start_a_machine_renamed_later_on_its_o
     let release =
         |name: &str, version: &str| format!("{}IMAGE_VERSION={version}\n", identity_of(name));
     let (running, newer) = ("20261228t2118z", "20261229t2352z");
-    let keyed =
-        |name: &str, version: &str| atomos_testkit::uki::with_release(&release(name, version), "");
+    let keyed = |name: &str, version: &str| {
+        atomos_testkit_machines::uki::with_release(&release(name, version), "")
+    };
     let menu = menu_of_an_update(
         (&keyed("laptop", running), running),
         (&keyed("qa-hp650g10", newer), newer),

@@ -36,6 +36,8 @@ atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The reference pictures of the ported upstream tests, read as PNG.
 png = { workspace = true }
 # Any bytes decoded without a panic, and the scaling's metamorphic relation (§7).

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The owner against the kernel, in a network of the test process's own,
-//! which it administers (`atomos_testkit::network_namespace::administered`):
+//! which it administers (`atomos_testkit_network::network_namespace::administered`):
 //! the table taken owned and persistent with every declared set, read back
 //! as declared; an allowed caller's element landing in its declared set and
 //! nowhere else; a refused request changing nothing; another socket --
@@ -24,10 +24,10 @@ use atomos_netlink::nftables::{NfTables, TableFamily, TableName, Tables};
 use atomos_netlink::{Heard, NLM_F_DUMP, Requests};
 use atomos_syscall::net::netlink::{NETFILTER, SocketAddrNetlink, Switch};
 use atomos_syscall::net::{RecvFlags, Waiting};
-use atomos_testkit::namespaces::Test;
+use atomos_testkit_network::namespaces::Test;
 
 fn main() -> ExitCode {
-    atomos_testkit::network_namespace::administered(&[
+    atomos_testkit_network::network_namespace::administered(&[
         Test {
             name: "the_owner_takes_its_table_owned_and_persistent_with_every_declared_set",
             body: the_owner_takes_its_table_owned_and_persistent_with_every_declared_set,

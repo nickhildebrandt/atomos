@@ -239,7 +239,7 @@ pub(super) fn outside(work: &Path) -> PathBuf {
     let outside = work.join("outside");
     std::fs::create_dir_all(&outside).expect("a directory outside");
     // Setuid, which a chown would take away.
-    atomos_testkit::executable::write(outside.join("precious"), b"stays", 0o4755);
+    atomos_testkit_programs::executable::write(outside.join("precious"), b"stays", 0o4755);
     outside
 }
 

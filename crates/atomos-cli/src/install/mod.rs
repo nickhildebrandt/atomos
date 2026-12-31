@@ -813,7 +813,11 @@ mod tests {
         assert!(super::signers_in(&certificate).is_none());
         std::fs::write(&certificate, "not a certificate").expect("written");
         assert!(super::signers_in(&certificate).is_none());
-        std::fs::write(&certificate, atomos_testkit::secure_boot::PROJECT.pem()).expect("written");
+        std::fs::write(
+            &certificate,
+            atomos_testkit_machines::secure_boot::PROJECT.pem(),
+        )
+        .expect("written");
         assert!(super::signers_in(&certificate).is_some());
     }
 
@@ -1311,7 +1315,7 @@ mod tests {
                 )
             })
         };
-        atomos_testkit::disks::disks_of_this_machine()
+        atomos_testkit_machines::disks::disks_of_this_machine()
             .find(|disk| unidentified(disk))
             .expect(
                 "a disk of this machine that shows no serial, which the refusal of root is \

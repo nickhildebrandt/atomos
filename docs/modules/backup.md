@@ -781,8 +781,8 @@ check refuses by its marker, and a plain send granted to the endpoint's
 account, which the claim then finds sent in the clear. Each kind of call
 the programs make of `zfs` is made in one sequence below a dataset of its own
 and held to what OpenZFS answered when it was recorded
-(`atomos_testkit::zfs_answers`, the calls as data and the recording; the
-testkit's test target `zfs_answers` makes them): of the model of `zfs` the
+(`atomos_testkit_oracles::zfs_answers`, the calls as data and the recording; the
+atomos-testkit-oracles' test target `zfs_answers` makes them): of the model of `zfs` the
 programs' own tests run against, on every host, and of the pooled machine's
 OpenZFS -- the same package and module as `keeper`'s, its pool made the same
 way -- to which the QEMU test

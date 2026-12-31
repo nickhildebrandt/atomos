@@ -20,8 +20,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use atomos_intrusion_rules::{Classifications, Context, Reading, Subject, Variables, rules};
-use atomos_testkit::budget::held::{self, Count};
-use atomos_testkit::budget::{Absolute, Statistic};
+use atomos_testkit_programs::budget::held::{self, Count};
+use atomos_testkit_programs::budget::{Absolute, Statistic};
 
 use common::et_open;
 
@@ -317,7 +317,7 @@ fn the_vendored_archive_is_the_pinned_one() {
 const READ: Duration = Duration::from_millis(4_300);
 
 /// The set's absolute budget, judged as every absolute budget is
-/// (`atomos_testkit::budget`, §5d rule 45): the least of nine reads alone
+/// (`atomos_testkit_programs::budget`, §5d rule 45): the least of nine reads alone
 /// on their core, of 27 at the most, and strictly on a machine reserved
 /// for the budgets.
 const READ_BUDGET: Absolute = Absolute {

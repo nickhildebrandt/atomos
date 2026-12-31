@@ -524,7 +524,7 @@ mod tests {
         );
         server.join().expect("the server ends");
         // A port held by nobody who listens: refused.
-        let (_held, at) = atomos_testkit::listening::refusing();
+        let (_held, at) = atomos_testkit_network::listening::refusing();
         let why = offered(at).expect_err("nobody answers");
         assert!(why.starts_with(&format!("{at}: ")), "{why}");
     }

@@ -26,8 +26,10 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
+    Machine, booted_from, described, plain, user_network, workspace,
+};
 
 use crate::acceptance;
 use crate::acceptance::booted::tail;
@@ -106,7 +108,7 @@ fn the_mode_s_words(said: &str) -> String {
 }
 
 /// The lines a console drew on `screen` down to the last it drew on.
-fn lines_drawn(screen: &atomos_testkit::screen::Picture) -> Vec<usize> {
+fn lines_drawn(screen: &atomos_testkit_machines::screen::Picture) -> Vec<usize> {
     let mut rows = screen.console_rows();
     rows.truncate(
         rows.iter()
@@ -123,7 +125,10 @@ fn lines_drawn(screen: &atomos_testkit::screen::Picture) -> Vec<usize> {
 /// console showing its cursor alone, the firmware's logo, or a text a
 /// character short is not. Each reading of its lines is said as it
 /// changes.
-fn the_words_on_the_screen(machine: &Machine, said: &str) -> atomos_testkit::screen::Picture {
+fn the_words_on_the_screen(
+    machine: &Machine,
+    said: &str,
+) -> atomos_testkit_machines::screen::Picture {
     let words = the_mode_s_words(said);
     let read = std::cell::RefCell::new(Vec::new());
     let screen = acceptance::desktop::first_screen_that(
@@ -140,7 +145,7 @@ fn the_words_on_the_screen(machine: &Machine, said: &str) -> atomos_testkit::scr
     );
     eprintln!(
         "the mode's words, cells lit line by line: {:?}, shown; the screen {:.4} black",
-        atomos_testkit::screen::console_rows_of(&words, screen.width),
+        atomos_testkit_machines::screen::console_rows_of(&words, screen.width),
         screen.share_of([0, 0, 0], 0)
     );
     screen
@@ -250,7 +255,7 @@ fn said_in_emergency_mode(machine: &Machine) -> String {
 fn enter_tried_again(
     machine: &Machine,
     before: &str,
-    screen: &atomos_testkit::screen::Picture,
+    screen: &atomos_testkit_machines::screen::Picture,
 ) -> String {
     let failed_before = times(before, FAILED_TO_MOUNT);
     assert!(failed_before >= 1, "{}", tail(before));

@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
 use atomos_monotonic::{Clock, Moved, Now};
 use atomos_syscall_process::Errno;
-use atomos_testkit::tpm::{
+use atomos_testkit_machines::tpm::{
     Emulator, Interposed, TPM_CC_GET_CAPABILITY, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ,
     TPM_CC_NV_READ_PUBLIC, TPM_CC_NV_WRITE, TPM_CC_PCR_EXTEND, TPM_CC_START_AUTH_SESSION,
     TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,

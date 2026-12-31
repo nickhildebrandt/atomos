@@ -848,7 +848,7 @@ mod tests {
         /// Verifies: M19.67, REQ-STORAGE-348. Technique: property. Oracle: invariant.
         #[test]
         fn what_any_rule_spells_is_a_spelled_serial_and_spelled_again_the_same(
-            read in atomos_testkit::disks::a_serial(),
+            read in atomos_testkit_machines::disks::a_serial(),
         ) {
             // Whatever bytes a disk answers with, each rule's spelling is
             // what a record and a settings file write (`is_spelled`), which

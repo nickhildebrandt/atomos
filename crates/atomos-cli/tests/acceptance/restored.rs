@@ -49,12 +49,12 @@ use atomos_config::schema::backup::{
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_qemu::machine::{self, Forward, Network};
-use atomos_testkit::listening::{self, Transport};
-use atomos_testkit::qemu::{
+use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{
     Machine, Said, Workspace, asked, bench, booted_from, card, credential, described, enclosing,
     plain,
 };
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::listening::{self, Transport};
 
 use super::booted::tail;
 use super::building::{
@@ -599,14 +599,14 @@ impl Site {
 
     /// The messages `unit` of `keeper` wrote to its journal in its start as
     /// it runs now, a line each, as the journal QEMU keeps of it holds them
-    /// ([`atomos_testkit::qemu::JOURNAL`]): looked at again each time QEMU
+    /// ([`atomos_testkit_machines::qemu::JOURNAL`]): looked at again each time QEMU
     /// writes to it, for a start's time at most, until `enough` holds of
     /// them -- the journal leaves the machine after the unit wrote it.
     pub(crate) fn hub_said(&self, unit: &str, enough: impl Fn(&str) -> bool) -> String {
-        let path = self.keeper_run.join(atomos_testkit::qemu::JOURNAL);
+        let path = self.keeper_run.join(atomos_testkit_machines::qemu::JOURNAL);
         let read = || -> String {
             let written = std::fs::read(&path).unwrap_or_default();
-            atomos_testkit::held_journald::exported(&String::from_utf8_lossy(&written))
+            atomos_testkit_oracles::held_journald::exported(&String::from_utf8_lossy(&written))
                 .iter()
                 .filter(|entry| {
                     entry

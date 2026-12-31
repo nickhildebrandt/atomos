@@ -11,8 +11,8 @@
 //! the UKI the machine started ([`atomos_update::release`]). Each boots a
 //! machine of `acceptance::slots`.
 
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 use atomos_update::release::{Stated, root_hash};
 use atomos_update::report::Boot;
 

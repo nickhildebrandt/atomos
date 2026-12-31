@@ -12,7 +12,7 @@ use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role,
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_image::admission::{self, Admitted, Refusal, SIGNERS, Unread};
 use atomos_image::signed_data::{Error, Signatory, Unvouched, Vouching};
-use atomos_testkit::secure_boot::{ANOTHER, DbKey, NEXT, PROJECT};
+use atomos_testkit_machines::secure_boot::{ANOTHER, DbKey, NEXT, PROJECT};
 
 /// A PE32+ image of `sections`, each its name and its bytes, in their order,
 /// with the sixteen data directories a linker writes, the certificate

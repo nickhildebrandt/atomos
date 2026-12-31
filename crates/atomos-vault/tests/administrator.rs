@@ -112,11 +112,11 @@ fn private(path: &Path, contents: &str) {
 /// environment's.
 fn started(program: &str) -> std::process::Command {
     if program == "git" {
-        let mut command = atomos_testkit::run::pinned("env");
+        let mut command = atomos_testkit_oracles::oracle::pinned("env");
         command.arg(program);
         command
     } else {
-        atomos_testkit::run::pinned(program)
+        atomos_testkit_oracles::oracle::pinned(program)
     }
 }
 
@@ -163,7 +163,7 @@ fn repository(at: &Path, key: &Path, passphrase: Option<&str>) -> PathBuf {
         assert!(ok, "git {arguments:?}: {said}");
     }
     if let Some(passphrase) = passphrase {
-        atomos_testkit::executable::write(
+        atomos_testkit_programs::executable::write(
             at.join("askpass"),
             format!("#!/bin/sh\necho '{passphrase}'\n"),
             0o700,

@@ -663,7 +663,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     );
     let asked = |line: &str| {
         std::fs::write(&file, line).expect("written");
-        let out = atomos_testkit::run::pinned(&argv[0])
+        let out = atomos_testkit_oracles::oracle::pinned(&argv[0])
             .args(&argv[1..3])
             .arg(&file)
             .args(&argv[4..])
@@ -706,7 +706,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     assert!(!held, "{said}");
     assert_eq!(said.lines().count(), KERNEL_COMMAND_LINE.len(), "{said}");
     std::fs::remove_file(&file).expect("removed");
-    let out = atomos_testkit::run::pinned(&argv[0])
+    let out = atomos_testkit_oracles::oracle::pinned(&argv[0])
         .args(&argv[1..3])
         .arg(&file)
         .args(&argv[4..])
@@ -733,7 +733,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
         .expect("a directory of the test's own");
     let root = directory.path();
     let asked = || {
-        let out = atomos_testkit::run::pinned(&argv[0])
+        let out = atomos_testkit_oracles::oracle::pinned(&argv[0])
             .args(&argv[1..4])
             .arg(root)
             .output()
@@ -902,7 +902,7 @@ fn pids_against(units: &[(&str, &str, &str, &str, &str)]) -> (bool, String) {
         }
     }
     fake.push_str("  *) echo \"unasked: $*\" >&2; exit 2 ;;\nesac\n");
-    atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+    atomos_testkit_programs::executable::write(at.join("systemctl"), fake, 0o755);
     // A link -- an alias, or a unit masked -- is no unit of its own: never
     // asked of, which this `systemctl` would refuse.
     std::os::unix::fs::symlink("/dev/null", written.join("masked.service")).expect("linked");
@@ -1115,7 +1115,7 @@ fn script_against(
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the call's own");
     for (name, text) in fakes {
-        atomos_testkit::executable::write(temporary.path().join(name), text, 0o755);
+        atomos_testkit_programs::executable::write(temporary.path().join(name), text, 0o755);
     }
     let mut command = atomos_testkit::run::command(&argv[0]);
     // The test daemon, where a test image has it, is a program of `fakes`.

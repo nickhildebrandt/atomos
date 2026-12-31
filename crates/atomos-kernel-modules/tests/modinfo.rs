@@ -7,7 +7,7 @@
 
 use atomos_kernel_modules::modinfo::{Modinfo, read};
 use atomos_kernel_modules::soft::Placement;
-use atomos_testkit::kernel_module::{linux_7_3_modinfo, object, object_with};
+use atomos_testkit_programs::kernel_module::{linux_7_3_modinfo, object, object_with};
 
 #[test]
 fn every_entry_a_module_says_of_itself_is_read_in_its_order() {
@@ -259,7 +259,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     // most of the 310 s to 358 s the test ran on a loaded machine (row 114
     // of the open reds).
     for batch in files.chunks(500) {
-        let out = atomos_testkit::run::pinned("/usr/sbin/modinfo")
+        let out = atomos_testkit_oracles::oracle::pinned("/usr/sbin/modinfo")
             .arg("-0")
             .args(batch)
             .output()

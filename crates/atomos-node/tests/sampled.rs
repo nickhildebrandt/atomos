@@ -22,8 +22,8 @@ use atomos_node::otlp::metrics::{self, Data, Number};
 use atomos_node::program::{Context, Https};
 use atomos_node::sampling::{self, Sampler};
 use atomos_node::settings::METRICS;
-use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::received::Received;
 use atomos_vault::authority::{Issued, Root};
 
 /// The provider the test reads.

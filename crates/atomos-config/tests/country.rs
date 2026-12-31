@@ -143,7 +143,7 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
 fn the_tzdata_tables_are_what_tzdata_says() {
     // Every name a zone or a link of tzdata.zi has, less zone1970.tab's zones, and
     // the release it is of.
-    let source = std::fs::read_to_string(atomos_testkit::oracle::path(
+    let source = std::fs::read_to_string(atomos_testkit_oracles::oracle::path(
         "/usr/share/zoneinfo/tzdata.zi",
     ))
     .expect("the pinned tzdata");
@@ -191,7 +191,7 @@ fn the_tzdata_tables_are_what_tzdata_says() {
             2,
         ),
     ] {
-        let theirs = std::fs::read_to_string(atomos_testkit::oracle::path(theirs))
+        let theirs = std::fs::read_to_string(atomos_testkit_oracles::oracle::path(theirs))
             .expect("the pinned tzdata");
         let rows = |text: &str| -> Vec<String> {
             text.lines()

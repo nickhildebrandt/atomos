@@ -15,7 +15,7 @@ mod common;
 use std::os::fd::AsFd as _;
 
 use atomos_syscall::net::UNREAD_DESCRIPTORS;
-use atomos_testkit::kernel_user;
+use atomos_testkit_programs::kernel_user;
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;

@@ -839,7 +839,7 @@ mod programs {
     /// program for x86-64 linked statically, as the one writer of a
     /// test's ELF files makes one.
     fn program() -> Vec<u8> {
-        atomos_testkit::elf::Builder::new()
+        atomos_testkit_programs::elf::Builder::new()
             .statically_linked()
             .bytes()
     }

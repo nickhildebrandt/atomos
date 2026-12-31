@@ -22,8 +22,8 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
-use atomos_testkit::qemu::{Machine, Transcript, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, Transcript, user_network, workspace};
 
 use crate::acceptance::booted::{it_handed_over, reported, tail};
 use crate::acceptance::building::{built_answering, enrolled_firmware, its_lock_list};

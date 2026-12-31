@@ -905,7 +905,7 @@ mod tests {
         put(
             root,
             &format!("/efi/EFI/Linux/{UKI}"),
-            &atomos_testkit::uki::with_release(release, "the running system"),
+            &atomos_testkit_machines::uki::with_release(release, "the running system"),
         );
     }
 
@@ -1035,7 +1035,10 @@ mod tests {
         variable(root, &format!("BootCurrent-{GLOBAL}"), &[3, 0]);
         variable(root, &format!("BootOrder-{GLOBAL}"), &[3, 0, 6, 0, 4, 0]);
         listed(root, "LoaderEntries", &LISTED);
-        running(root, &atomos_testkit::uki::release_of("20261222t0304z"));
+        running(
+            root,
+            &atomos_testkit_machines::uki::release_of("20261222t0304z"),
+        );
         put(root, "/efi/EFI/Linux/atomos_20261220t0053z.efi", b"MZ");
         put(root, "/proc/cmdline", b"lockdown=integrity roothash=aaaa\n");
         directory
@@ -1107,7 +1110,7 @@ mod tests {
             let written = std::fs::read(laptop.path().join("efi/loader/entries").join(ARMED))
                 .expect("written");
             let uki = |version: &str| {
-                atomos_testkit::uki::with_release(
+                atomos_testkit_machines::uki::with_release(
                     &format!("{release}IMAGE_VERSION={version}\n"),
                     version,
                 )

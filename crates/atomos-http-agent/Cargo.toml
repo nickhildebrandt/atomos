@@ -57,6 +57,8 @@ atomos-escl-simulator = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
+# The servers a test stands up on the loopback: `http` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
 # An interface of IPP over USB as a channel of whole packets: the link the
 # tests of the transport over links ask the simulated scanner through.
 atomos-usb = { workspace = true }

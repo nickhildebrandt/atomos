@@ -109,7 +109,7 @@ path = "src/main.rs"
 
 # The targets whose program asks the resolvers a configuration names, each
 # run in a network of its own: its `main` enters the network before any
-# thread is made (atomos_testkit::network_namespace) -- the documentation's
+# thread is made (atomos_testkit_network::network_namespace) -- the documentation's
 # transcripts, the command line's speech, `validate`, the pairwise variants
 # and the vault.
 [[test]]
@@ -133,7 +133,7 @@ harness = false
 name = "vault"
 
 # The pairwise variants booted, a test each, made from their rows as the
-# program runs (atomos_testkit::variants::booted): refused without `qemu`,
+# program runs (atomos_testkit_machines::variants::booted): refused without `qemu`,
 # never run as none.
 [[test]]
 harness = false
@@ -475,6 +475,26 @@ atomos-test-harness = { workspace = true }
 # blesses them, the one reading of `ATOMOS_BLESS` (§5d rule 32): a
 # development dependency only (§5d rule 3).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The machines a test boots under QEMU: `disks`, `evidence`, `measured`,
+# `programs`, `qemu`, `screen`, `secure_boot`, `sparse`, `steps_of_the_run`,
+# `timed`, `tpm`, `uki`, `variants`, `vbe` (§5d rule 3).
+atomos-testkit-machines = { workspace = true }
+# The networks and ports of a test's own: `line`, `listening`, `namespaces`,
+# `network_namespace` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `credentials`,
+# `held_journald`, `oracle`, `stepped`, `systemd` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
+# The programs a test writes, reads and measures: `elf`, `executable`,
+# `heard`, `linked`, `said_lines`, `transcript`, `wire` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
+# The servers a test stands up on the loopback: `published`, `received`,
+# `served` (§5d rule 3).
+atomos-testkit-servers = { workspace = true }
+# The deterministic simulation of atomos's distributed parts (§5d rule 3).
+atomos-testkit-simulation = { workspace = true }
 # The place a test's refusal names, its line and column, in the one place
 # type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }

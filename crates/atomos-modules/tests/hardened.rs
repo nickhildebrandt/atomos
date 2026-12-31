@@ -260,7 +260,7 @@ fn tree(unit: &str, drop_in: Option<&str>) -> tempfile::TempDir {
 /// (decision 0077) -- says of a unit in this tree: whether it is under the
 /// ceiling, the line with the score, and everything it said.
 fn analysed(root: &std::path::Path, unit: &str, ceiling: u32) -> (bool, String, String) {
-    let out = atomos_testkit::run::pinned("systemd-analyze")
+    let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
         .arg("security")
         .arg("--offline=true")
         .arg(format!("--root={}", root.display()))
@@ -412,7 +412,7 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
                 .expect("a directory of the test's own");
             let file = directory.path().join(unit);
             std::fs::write(&file, text).expect("written");
-            let out = atomos_testkit::run::pinned("systemd-analyze")
+            let out = atomos_testkit_oracles::oracle::pinned("systemd-analyze")
                 .args(["security", "--offline=true"])
                 .arg(format!("--threshold={SOUND_EXPOSURE}"))
                 .arg(&file)
@@ -1037,7 +1037,7 @@ fn systemd_verifies_the_resolver_s_unit() {
             .replace("=/usr/sbin/unbound-control reload", "=/usr/bin/env reload"),
     )
     .expect("the unit");
-    let argv = atomos_testkit::systemd::verify(&[&file]);
+    let argv = atomos_testkit_oracles::systemd::verify(&[&file]);
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()

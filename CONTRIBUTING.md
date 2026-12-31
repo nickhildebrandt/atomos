@@ -2290,7 +2290,14 @@ can test.
 | `atomos-cache` | The store a build keeps its results in, and what keeps it in bounds |
 | `atomos-oci` | Fetching container images by digest from their registries (Q-377), and the one fetch scheduler every file a build takes from the network goes through (PF-3): the one place with network load (§14). No image starts from a base image (Q-375, Q-400) |
 | `atomos-image` | squashfs, initramfs and UKI encoders |
-| `atomos-testkit` | Test harness, QEMU driver, the level hierarchy and the configuration's pairwise variants |
+| `atomos-testkit` | The test harness every test takes: a program run to its end within a timeout of its own time, the property tests' configuration and floats, and golden files compared or blessed |
+| `atomos-testkit-programs` | The test harness's programs: an executable a test puts in place, the ELF objects it writes and reads, what a program tells and says, what it keeps of repeated work and spends of its budget, and a page's transcript held to what it printed |
+| `atomos-testkit-machines` | The test harness's machines: an image booted under QEMU and what it said, its screen, its TPM, its evidence and its claims, and the configuration's pairwise variants |
+| `atomos-testkit-bus` | The test harness's buses: a D-Bus bus of a test's own on atomos's own broker, logind of a test's own, the files a service judges its callers by, and a change a stand-in tells |
+| `atomos-testkit-network` | The test harness's networks: a network namespace of a test's own and its cards, a server proven listening on a port of its own, a line to it metered and cut, and the kernel's socket diagnostics |
+| `atomos-testkit-servers` | The test harness's servers: the one HTTP server on the loopback and its configurations -- files hosted, a directory served, feeds published, telemetry received -- and the IPP printer and the dyndns2 provider a test stands up |
+| `atomos-testkit-oracles` | The test harness's oracles: Debian's pinned programs a test asks, PostgreSQL, dbus-daemon and journald of a test's own, and what systemd, journald and OpenZFS wrote and answered, recorded |
+| `atomos-testkit-simulation` | Deterministic simulation of atomos's own distributed parts for their tests: a tick clock, faults on a schedule a seed draws, and every failure replayed from its seed |
 | `atomos-init` | PID 1 inside the built image, and the ESP's machine ID, boot counts and sealed keys read and written in place through atomos-fat; and which interface of a USB device gets its driver, decided for PID 1 and atomos-hotplug alike (decision 0310) |
 | `atomos-pools` | The program every unit of a pool runs, the creating one among them (Q-370, decision 0054): each asks it for an act in one argument vector, done through ZFS's libraries (`atomos-zfs`) and never a shell, `zpool` or `zfs` -- the pool created at the machine's first start and its GUID kept, its import by that GUID from its members alone, the room its datasets keep, its keys, its scrub, its trim, the check of its health and of its room, and the ARC's most, a share of the machine's memory, written to OpenZFS at every start -- as `atomos-pools-model` decides; the one crate of the pools that links ZFS |
 | `atomos-pools-model` | What `atomos-pools` decides, without ZFS's libraries: the members of a pool the machine creates at its first start, found by the list on the ESP and their marks, on whatever carries their disks, looked at -- ZFS's labels, their checksums and whose pool they say, and the signatures of other formats -- what a creation cut short left cleared, the layout the pool is created with and the GUID it was created with kept on the ESP; the acts the pool's units ask for, read from their words, and what each makes of ZFS's answers; and the ARC's most, a share of the machine's memory (decision 0054, the program's half that links no ZFS, which the build, the installer and the engine link without the sysroot) |
@@ -4396,7 +4403,7 @@ inherited from the workspace, each by the crate it is:
   whether a program its preflight needs static names a loader, which
   takes no crate of the product into the driver (decision 0059); and the
   harness reads by it what a program is linked against, beside the one
-  writer of a test's ELF files it holds (`atomos_testkit::elf`). No
+  writer of a test's ELF files it holds (`atomos_testkit_programs::elf`). No
   `readelf` is asked (§3): a question about a binary is a function there.
 - `atomos-cache` depends on nothing of this project but
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
@@ -4788,7 +4795,7 @@ inherited from the workspace, each by the crate it is:
   answer with as usbfs does, and on `thiserror` for why a device could not
   be stood up. `atomos-escl-simulator` depends on it and on
   `atomos-cryptography`, for the fingerprint of a scanner's key, alone; the
-  testkit's IPP printer (`atomos_testkit::ipp`) is served by it too. Both
+  testkit's IPP printer (`atomos_testkit_servers::ipp`) is served by it too. Both
   are the world a device is, simulated (§7): test code, never shipped, and
   no crate of the product depends on them -- the scan's and the print's
   tests as a development dependency, and `atomos-testd`, in test images
@@ -4882,7 +4889,7 @@ inherited from the workspace, each by the crate it is:
   Apple Raster into any `Write` it is handed, band by band, and reads
   nothing, so that the print service writes a page as its tests do and a
   printer's own reader is no part of it. The one reader of the two
-  formats is the IPP printer simulator's, in `atomos-testkit`, written
+  formats is the IPP printer simulator's, in `atomos-testkit-servers`, written
   apart from the writer so that the two do not share a mistake (roadmap
   M12.119).
 - `atomos-intake` depends on `atomos-json` alone, the workspace's one JSON
@@ -5264,42 +5271,55 @@ inherited from the workspace, each by the crate it is:
   the open departure from §5's direction that roadmap M3.262 carries,
   until the records move into an interface crate both depend on. No image
   carries it.
-- `atomos-testkit` is the exception that proves it: **it
-  holds the harness** — the QEMU driver and the pieces it boots — so it may
-  depend on the crates it boots, `atomos-image` to build one and `atomos-init`
-  to put inside it, on `atomos-qemu`, which it boots them on, and on
-  `atomos-serving`, as whose accepting loop the directory it serves a guest
-  waits out a failure to accept. Today it links the hypervisor,
-  `atomos-elf`, the one reader of ELF, by which it reads what a program is
-  linked against and what the loader loads to start one, and the
-  serving loop's crate -- the image's crate only for its acceptance
-  tests --, and, for the D-Bus bus of a test's own, `atomos-bus`, the
-  broker it hosts, `atomos-bus-policy`, the policy that broker judges by, and
-  `atomos-dbus`, its client, and, for the stand-in resolvers of a network of a test's own,
-  `atomos-dns`, DNS's wire format (decision 0271), for the IPP printer a
+- The test kit's harness crates are the exception that proves it: **they
+  hold the harness**, and each may depend on what its job needs. The core,
+  `atomos-testkit`, which every test takes, depends on `atomos-error`,
+  `atomos-diff`, `atomos-journal`, `atomos-event-loop`, `atomos-syscall`
+  and `atomos-syscall-process` alone (§5d rule 3, REQ-DEP-287), so that a
+  test that takes it builds nothing of the product for it.
+  `atomos-testkit-machines` holds the QEMU driver and the pieces it boots,
+  so it may depend on the crates it boots, `atomos-image` to build one and
+  `atomos-init` to put inside it -- the image's crate only for its
+  acceptance tests --, on `atomos-qemu`, which it boots them on, and, for a
+  QEMU test's evidence, on `atomos-output`, the one writer of a timeline,
+  and `atomos-secret-patterns`, the secrets scan, the one redaction of
+  evidence -- a leaf on `memchr` and, by its feature `scan`, `regex`,
+  never the repository's rules, which every crate's tests would reach
+  through it. `atomos-testkit-programs`
+  links `atomos-elf`, the one reader of ELF, by which it reads what a
+  program is linked against and what the loader loads to start one.
+  `atomos-testkit-bus` links, for the D-Bus bus of a test's own,
+  `atomos-bus`, the broker it hosts, `atomos-bus-policy`, the policy that
+  broker judges by, and `atomos-dbus`, its client, and the networks' crate
+  for the one entry of a test process's namespaces. `atomos-testkit-network`
+  links, for the stand-in resolvers of a network of a test's own,
+  `atomos-dns`, DNS's wire format (decision 0271), and asks the kernel's
+  socket diagnostics through `atomos-netlink`, the one reading of netlink
+  (decision 0312), and a Unix socket deeper than an address holds through
+  its directory's descriptor, `atomos-qemu`'s, and keeps a server's port
+  while it is away by `atomos-device-simulator`'s port module.
+  `atomos-testkit-servers` links, for the IPP printer a
   test stands up, `atomos-device-simulator`, the one server of a simulated
   device (decision 0224), for the heads its servers read and write,
-  `atomos-http` (decision 0336), and, for a QEMU test's evidence,
-  `atomos-output`, the one writer of a timeline, and
-  `atomos-secret-patterns`, the secrets scan, the one redaction of evidence
-  -- a leaf on `memchr` and, by its feature `scan`, `regex`, never the
-  repository's rules, which every crate's tests would reach through it; the table in `ci/dependency-direction.tsv` permits those edges alone: one to
-  `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
-  too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
-  0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
-  writer (decision 0135). It asks the kernel's socket diagnostics through
-  `atomos-netlink`, the one reading of netlink (decision 0312). A
+  `atomos-http` (decision 0336), and `atomos-serving`, as whose accepting
+  loop the directory it serves a guest waits out a failure to accept; the
+  publisher a scan's tests fetch their feeds from is its too, and links what
+  it publishes by: `atomos-cryptography`'s TLS (decision 0074) and
+  `atomos-archive`'s ZIP writer, OSV's archive written by the one writer
+  (decision 0135). The PostgreSQL the pooler's and `atomos-db`'s tests
+  share is `atomos-testkit-oracles'`, and its connection reads the server's
+  protocol by `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). A
   simulation's failing seed is named with the commit the test was built
-  from, as every program says it: `atomos-version` (decision 0068, roadmap
-  M0.139). The PostgreSQL the pooler's and `atomos-db`'s tests share is
-  the harness's, and its connection reads the server's protocol by
-  `atomos-pgwire`, the pooler's codec (decision 0158; M5.29). It is never linked
-  the other way: no crate depends on it but as a development dependency,
-  except `atomos-desktop-testkit`, a harness built on it for the timeouts
-  every test of atomos waits by, itself a development dependency alone
-  (§5d rule 3). An acceptance test lives with the crate whose output it
-  boots: `atomos-cli`'s builds the example configurations through the program
-  and boots them with the harness.
+  from, as every program says it: `atomos-testkit-simulation` links
+  `atomos-version` (decision 0068, roadmap M0.139). The table in
+  `ci/dependency-direction.tsv` permits those edges alone: one to
+  `atomos-init` is added there when it is made. They are never linked the
+  other way: no crate depends on one but as a development dependency,
+  except another harness crate -- `atomos-desktop-testkit`, a harness built
+  on the core for the timeouts every test of atomos waits by, itself a
+  development dependency alone (§5d rule 3). An acceptance test lives with
+  the crate whose output it boots: `atomos-cli`'s builds the example
+  configurations through the program and boots them with the harness.
 - **The atomos Desktop's crates** (decision 0103; [the desktop's
   rulebook](docs/desktop/rules.md)) are a family of their own, and nothing
   of the rest of atomos depends on any of them. An app is two crates: its
@@ -5463,8 +5483,8 @@ inherited from the workspace, each by the crate it is:
   program's words with libtest's grammar, on `atomos-output`, through which
   it says the run in the one colour policy, and on `atomos-version`, whose
   line it says to `--version`, and on nothing else of this project. It is
-  harness: a development dependency, or a dependency of the harness crates
-  `atomos-testkit` and `atomos-desktop-testkit` (§5d rule 3).
+  harness: a development dependency, or a dependency of a harness crate
+  (§5d rule 3).
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -5509,8 +5529,10 @@ inherited from the workspace, each by the crate it is:
   checks find, on `atomos-palette`, whose accents it measures as drawn
   and holds to libadwaita's, on `atomos-journal`, whose process's journal
   it gives a place of its own and keeps each entry of for a window test to
-  wait for, and on `atomos-testkit`, whose timeouts it
-  waits by. Every
+  wait for, on `atomos-testkit`, whose timeouts it
+  waits by, on `atomos-testkit-bus`, whose bus of a test's own its display
+  gives a program, and on `atomos-testkit-network`, by which it asks whether
+  a program it started accepts on its socket. Every
   app's tests make its conformance check, which the `lint` stage's rule of
   the desktop's rulebook §23 enforces. The check holds each app to D-Bus activation, the one way the
   desktop launches an app (decisions 0238 and 0239): its entry says
@@ -5615,7 +5637,7 @@ each needs, and a program no root reaches yet declares
 the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
-names one built for no test (`atomos_testkit::measured::program`). A tool a
+names one built for no test (`atomos_testkit_machines::measured::program`). A tool a
 machine's test puts on its machine (the hardware test harness) is in the
 table the same way, apart from the programs and with no role
 (`atomos_programs::TESTED_TOOLS`), and built and taken as they are, never
@@ -6130,12 +6152,33 @@ rule.
    their declarations and refuses a branch with a crate that declares none.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
-   product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
-   on `atomos-testkit` -- a harness may depend on the harness, whose
+   product's. It holds what every test takes -- a program run to its end
+   within a timeout, the property tests' configuration, golden files -- and
+   depends on no crate of the workspace but `atomos-error`, `atomos-diff`,
+   `atomos-syscall`, `atomos-syscall-process` and `atomos-journal`, whose
+   events a golden file written says (decision 0023 as amended
+   2026-12-28), with the two the journal is written on, `atomos-programs`
+   and `atomos-namespace`, and `atomos-event-loop`, whose one watch of the
+   file system a state a test waits for is looked at again by (roadmap
+   M22.622), with the two it is written on, `atomos-monotonic` and
+   `atomos-mounts`. The harness's jobs beyond
+   that are crates of their own, `atomos-testkit-<job>`, each named for what
+   it holds and built on `atomos-testkit` where it runs a program or waits
+   -- a harness may depend on the harness: its programs (`atomos-testkit-programs`), machines
+   (`atomos-testkit-machines`), buses (`atomos-testkit-bus`), networks
+   (`atomos-testkit-network`), servers (`atomos-testkit-servers`), oracles
+   (`atomos-testkit-oracles`) and simulation (`atomos-testkit-simulation`),
+   so that a change to one job retests the crates whose tests use it and
+   not the workspace (study qualityconcept, B2). A crate names the harness
+   crates its tests use, each a development dependency of its own; what a
+   job needs of a program `run` starts is registered by the job's crate as
+   the core's observer of every run (`atomos_testkit::observed::Observer`,
+   registered by `observed::observed_by`), never named by `run`. `atomos-desktop-testkit`
+   is the atomos Desktop's harness, built on `atomos-testkit` -- whose
    timeouts it waits by (rule 35) -- and only ever a development dependency
    too (decision 0104). `atomos-test-harness`, the runner of the targets of
    `harness = false` (roadmap M3.224), is harness too: a development
-   dependency, or a dependency of those two. So is `atomos-cyclonedx`, the check of a bill of
+   dependency, or a dependency of a harness crate. So is `atomos-cyclonedx`, the check of a bill of
    materials against CycloneDX's own schema (decision 0119), and so is
    `atomos-report-oracles`, the check of `atomos test`'s reports against
    their formats' own specifications (decision 0277 §6).
@@ -6151,9 +6194,13 @@ rule.
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; its direction table
-(`ci/dependency-direction.tsv`) names `atomos-testkit` for no crate but
-`atomos-desktop-testkit`, and `atomos-desktop-testkit` for none, so that
-it fails either harness anywhere else but under `[dev-dependencies]`; its
+(`ci/dependency-direction.tsv`) names `atomos-testkit` and the
+`atomos-testkit-<job>` crates for no crate but the harness's own, and
+`atomos-desktop-testkit` for none, so that it fails every harness crate
+anywhere else but under `[dev-dependencies]`; its graph job holds, on
+what Cargo resolved with every feature on, that the core builds in no
+member but those seven (REQ-DEP-287), so that a test that takes the core
+alone builds nothing more of the product for it; its
 manifest check fails a table of dependencies out of the order of their
 names.
 These are the deps stage's rules C-DEPS-2 and C-MANIFEST-1 (`atomos-conformance`,
@@ -6399,6 +6446,24 @@ grammars: for the Wayland scanner, its reader's table of libwayland's
 rules (`atomos-wayland-scanner`'s `tests/reader.rs`, M22.74); for every
 other reader, review: until M0.2 (01-standardsregistry).
 
+55. **A crate living text names is a crate of ours, by the name it has.**
+    Living text is what is read as the repository says it today: the
+    comments of Rust, documentation comments among them; the comments of a
+    manifest, a script, a table and YAML, a line each begun by `#`; every
+    page of Markdown; and everything under `manual/`. Two written forms
+    name a crate there: a path through `crates/atomos-<word>`, and a Rust
+    path, `atomos_<word>::`, the crate's name with `_` for `-`. The name so
+    written is a member of the workspace or of the fuzz targets'; a name
+    that ends in `-` or `_` (`crates/atomos-<name>`,
+    `atomos_testkit_<job>::`), or that runs on into a word, is a pattern,
+    not a name, and a fixture's crate is said by its name alone (the crate
+    `atomos-a`). A record -- a
+    decision, a measurement, the planning documents and `QUESTIONS.md` --
+    keeps the names it was written with (§8): a crate removed or renamed
+    is named by its old name in no living text, and in each record as that
+    was written. Enforcement: the `deps` stage's graph job holds every such
+    name to the members Cargo says, positively (REQ-DEP-288).
+
 ### Writing
 
 22. **A library's error is a type of its own crate** (C-ERROR-4, C-ERROR-5), made with `thiserror`,
@@ -6456,7 +6521,7 @@ other reader, review: until M0.2 (01-standardsregistry).
     rather than to a journal, and has no other form: no free text, no
     constructor of its own (decision 0256 as amended 2026-12-28); a test
     hears them through its capture (rule 43) and matches them by message
-    (`atomos_testkit::heard::Heard::of`).
+    (`atomos_testkit_programs::heard::Heard::of`).
     A test reads what a program said through the journal's one recording:
     a program that hands its journal through its code is handed, by a test
     that reads its entries, an `atomos_journal::Recording`, which keeps each
@@ -6590,7 +6655,8 @@ again to write it (`atomos_syscall_process::file::openat2`,
     never `super::*`.
 30. **A helper two test files of one crate need** (C-TESTCODE-3) is in `tests/common/`, a
     topic a file of its own there. A helper two crates' tests need is in
-    `atomos-testkit`, unless the testkit depends on the crate. A program
+    the test kit -- `atomos-testkit`, or the harness crate of its job
+    (rule 3) --, unless that crate depends on the crate. A program
     a test builds with `rustc` is one whole file in the crate's
     `tests/programs/`, which no module takes in and a test names by its
     path; its `main` is no helper, its other items are. **A test's
@@ -6633,7 +6699,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     harness's home (the release host's do, on purpose; 2026-12-27). Where
     the code reaches a socket in a directory deeper than an address holds,
     rule 40's way, the test makes it deep on purpose
-    (`atomos_testkit::qemu::deeper_than_an_address`).
+    (`atomos_testkit::shallow::deeper_than_an_address`).
     No socket's address depends on where the checkout lies: the coverage
     stage builds its tests -- all of them but the property tests, the
     oracles and the QEMU tests -- in a directory deeper than an address
@@ -6642,7 +6708,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     holds its copies' homes and temporary files, is a short one of its own
     under `/var/tmp`, never in the build directory (its copies of the
     workspace are clones under `target/mutation-copies`). A QEMU test's directory is
-    `atomos_testkit::qemu::workspace()`, under `/var/tmp`, named by the test
+    `atomos_testkit_machines::qemu::workspace()`, under `/var/tmp`, named by the test
     itself -- digits of its checkout, and of the source file that asks, its
     test program and its own name, never a name its author chose -- so that
     no two tests share one (two named alike built into one, 2026-12-22),
@@ -6650,7 +6716,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     one either; a test of several machines gives each a directory of the
     workspace (`Workspace::directory`). A failed test's workspace is kept,
     and the file beside it, `<directory>.test`, names the test. Passed or
-    failed, the test keeps its record (`atomos_testkit::evidence`): its
+    failed, the test keeps its record (`atomos_testkit_machines::evidence`): its
     phases' times and its machines' consoles, bounded and with every secret
     withheld, in the run's evidence; what the harness cannot tell is a
     phase a test marks itself, `evidence::phase`. A QEMU test takes its
@@ -6663,7 +6729,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     and starts it anew, and a test that acted before would fail as if the
     session were at fault (roadmap M0.455). The wait is
     `Machine::claims_told`, which fails naming that claim and answers
-    `atomos_testkit::qemu::ClaimsTold`, a proof nothing else makes; every
+    `atomos_testkit_machines::qemu::ClaimsTold`, a proof nothing else makes; every
     session value the desktop's and the kiosks' constructors hand out
     (`DesktopMachine`, `alarms::Desktop`, `realtime::Seated`,
     `OneProgram`, `session_scope::Kiosk`) holds one. A test that watches
@@ -6772,7 +6838,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     a file the feature's rule below reads, a crate's `tests/` but its
     goldens. The
     check reads libtest's attributes; a `harness = false` target's
-    `with_ignored_flag`, and so `atomos_testkit::budget::trial`, it does
+    `with_ignored_flag`, and so `atomos_testkit_programs::budget::trial`, it does
     not read yet (roadmap M0.309). **A test that needs something outside
     the machine** is behind the feature named for it — `network`,
     `qemu`, `kms` — once per file with `#![cfg(feature = "…")]`, or by
@@ -6799,7 +6865,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     the world by itself** -- `atomos validate` asks every resolver a
     configuration names whether it answers -- runs in a network of its
     own: its target is `harness = false`, and its `main` is
-    `atomos_testkit::network_namespace::run`, which enters a user and a
+    `atomos_testkit_network::network_namespace::run`, which enters a user and a
     network namespace before any thread is made, the loopback alone, with
     the testkit's stand-ins answering at the addresses the program asks
     and no route beyond them. The program's own probe runs and always
@@ -6825,7 +6891,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `ci/machine-bound.tsv` with why, and runs there alone where a step
     asks for it. **What a test sends, serves or sets beside its oracle is
     Rust's** (roadmap M0.247): a stand-in server -- the testkit's devices
-    and its dyndns2 provider, `atomos_testkit::dyndns2` --, a file's
+    and its dyndns2 provider, `atomos_testkit_servers::dyndns2` --, a file's
     extended attributes by atomos-syscall, a library's answer by its safe
     binding in the tree, an address a job is told read from what it says.
     Python runs in a test where Python itself is the oracle -- Jinja2
@@ -6954,7 +7020,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     thread, as a traced helper on the tracer's listener -- is as strict as
     the clock.
 36. **A file a test starts is written by a process of its own** --
-    `atomos_testkit::executable::write` -- never through a descriptor of the
+    `atomos_testkit_programs::executable::write` -- never through a descriptor of the
     test process; so is a file the test hands a program to start. Every
     program another test thread starts is a fork that carries a copy of each
     open descriptor until it executes, and a file held open for writing
@@ -6985,13 +7051,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     oracles of `atomos-modules/tests/networks.rs`. A server in the test's
     own namespace that must be told its port -- `sshd`, Unbound, busybox's
     `httpd`, QEMU's forwarded ports -- is started by
-    `atomos_testkit::listening::started`, which holds for any server: it
+    `atomos_testkit_network::listening::started`, which holds for any server: it
     hands the server a candidate, told `127.0.0.1`, and returns once the
     kernel says, at one look, that the server is in the test's network
     namespace, that every socket on the port that takes what a client sends
     to `127.0.0.1` is one of the server's own descriptors, and that there
     is one -- read from the kernel's socket diagnostics
-    (`atomos_testkit::sockets`), which list every socket bound there for the
+    (`atomos_testkit_network::sockets`), which list every socket bound there for the
     whole of the look and say whether an IPv6 socket takes IPv4, where the
     tables under `/proc/net` skip a row now and then and cannot say it: a
     system service's IPv6-only socket on the same port number was taken for
@@ -7023,7 +7089,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     port a protocol fixes -- a device that sends from its group's port, a
     client that hears on it, a socket at a group's address or at every
     address that `SO_REUSEADDR` lets another share -- runs
-    `atomos_testkit::network_namespace::isolated`: the test's binary run
+    `atomos_testkit_network::network_namespace::isolated`: the test's binary run
     again for that test alone in a network namespace of its own, the
     loopback up, the test's user mapped to itself and every capability
     given up, where the protocol's own port is the test's at every address
@@ -7049,10 +7115,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     HTTP server (`away`, `back`) listen, binds a socket beside the listener
     before it goes and holds the port, refusing, until the test lets it go
     or a listener takes it back; a port the kernel picked can be kept so,
-    one a server was told cannot. It lives in the device simulator, not in
-    atomos-testkit beside `listening`, because testkit depends on the
-    device simulator for its IPP printer and the device simulator's servers
-    keep their ports by it: a module of testkit's would make a cycle. The
+    one a server was told cannot. It lives in the device simulator, whose
+    servers keep their ports by it; it was written there, not beside
+    `listening`, while one test kit crate held both `listening` and the IPP
+    printer the device simulator serves, and a module of that crate's would
+    have made a cycle. The
     kept socket sets no `SO_REUSEADDR`, so that no listener that sets it --
     the standard library's does -- shares the port while it is kept. A port given up may be given to the next socket that binds port
     0 -- a scanner gone was answered by another test's in 5 of 735 runs
@@ -7127,7 +7194,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     byte more refused, and the time the whole body is given -- and its body
     read from the `Answer` within it, whole or as it arrives, a failure
     said as an `Unread` that names which bound it passed; a fetcher's test
-    of its bound has one shape, `atomos_testkit::bound::holds`; the
+    of its bound has one shape, `atomos_testkit_servers::bound::holds`; the
     body beneath it, `Incoming`, is read by atomos-http's client machine
     alone, within the time the bound gives it.
 39. **An error reported to a person or a test, or made text, is said
@@ -7215,11 +7282,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     build sandbox's, the configuration journal's, the pools' record's, the
     advisory snapshot's refresh's. A test asserts what a
     close does on the process's own descriptors
-    (`atomos_testkit::sockets::descriptors`), or waits for the event the last
+    (`atomos_testkit_network::sockets::descriptors`), or waits for the event the last
     reference sends -- the peer's end of file, a lock taken -- never on the
     kernel's word on the file the moment the close returned; and the
     connections a client holds are counted by its descriptors
-    (`atomos_testkit::hosted`, Q-536). Two tests failed so, a run in
+    (`atomos_testkit_servers::hosted`, Q-536). Two tests failed so, a run in
     hundreds, in three lanes' gates on 2026-12-20.
 43. **A test knows what is its own by how it came to be, never by what
     it carries.** A build machine runs several gates at once, each the
@@ -7254,7 +7321,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     (2026-12-21).
     A line of the log is a test's own the same way: a test hears what its
     code says (`atomos_journal::event`) through a capture it opens
-    (`atomos_testkit::heard::listen`), the one capture -- beside the event
+    (`atomos_testkit_programs::heard::listen`), the one capture -- beside the event
     module's own tests and the display's binding, nothing sets a thread's
     listener (`ci/owners.tsv`) -- which hears what is
     said on its thread and on the threads that thread's listener is handed
@@ -7285,9 +7352,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     second locker given 300 ms had not asked yet under four test threads a
     processor. A server a test starts is ready when it says so -- a
     unit's `READY=1` -- or listens before it is handed over -- the test's
-    bus (`atomos_testkit::bus`), bound and listening before its loop runs --
+    bus (`atomos_testkit_bus::bus`), bound and listening before its loop runs --
     or, where it says nothing, when the kernel accepts a connection to it
-    (`atomos_testkit::accepting::accepts`), never when its socket's file is
+    (`atomos_testkit_network::accepting::accepts`), never when its socket's file is
     there: the file is made at `bind(2)`, and a client before `listen(2)` is
     refused, as the keyring's tests were under load. A GLib program a test
     starts is called on the bus only once it has said it is there -- a
@@ -7336,14 +7403,14 @@ again to write it (`atomos_syscall_process::file::openat2`,
     test's start and end beside its run, so that a crash names the test it
     ended and the run prints `FAILED:` with its name. A frame a test sends
     out of a network card it brought up leaves only once the card transmits
-    (`atomos_testkit::card::transmitting`, the one rule of
+    (`atomos_testkit_network::card::transmitting`, the one rule of
     `atomos_netlink::route::KernelLink::transmits`, REQ-NETLINK-9), never as
     soon as it says `IFF_RUNNING`: a wire's end brought up first is given
     the queue its frames leave by when the kernel's link watch writes its
     state, a moment after it reads as running, and a frame sent before is
     dropped while its send succeeds. A script whose wires are in the test's
     own network asks for its cards on a line of its own
-    (`echo 'transmitting: a b'; read -r _`, `atomos_testkit::card::scripted`).
+    (`echo 'transmitting: a b'; read -r _`, `atomos_testkit_network::card::scripted`).
     The `flakes` stage of stage 3 runs the tests under varied threads,
     zones, umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
@@ -7352,7 +7419,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `std::thread::sleep`, `sleep_until` and `park_timeout` in every crate,
     so a wait is written on its event -- a channel's `recv_timeout`, a
     process's end on its pidfd (`atomos_testkit::processes::ended_within`),
-    a program's word on a named pipe (`atomos_testkit::told`), a state of
+    a program's word on a named pipe (`atomos_testkit_programs::told`), a state of
     the file system as inotify says its directory changed
     (`atomos_testkit::watched`), a server's readiness, a GLib main context
     blocked in `iteration(true)` (`atomos_desktop_testkit::wait`). A window
@@ -7450,7 +7517,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     1.6 to 1.85 times it on a loaded machine, and counts taken on
     different processors meet different episodes of the load (measurement
     0343, item 8). The test runs whole in a process started by a thread
-    held there (`atomos_testkit::budget::held::done_on`), whose threads
+    held there (`atomos_testkit_programs::budget::held::done_on`), whose threads
     and helpers inherit the hold -- a thread held while it runs holds no
     helper, which the launcher's own thread starts -- and asserts each
     process it counts held there (measurement 0427). A budget of
@@ -7459,7 +7526,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     for coverage, whose every counter is processor time of its own: what the
     budget counts there is the measurement's work beside the code's. It is
     ignored there by rule 33's one form, or, as the trial of a `harness =
-    false` target, by `atomos_testkit::budget::trial`, so that the run lists
+    false` target, by `atomos_testkit_programs::budget::trial`, so that the run lists
     it as ignored rather than passed; the code's lines are covered by the
     tests of its behaviour. An absolute budget -- a cost the code is held
     to in nanoseconds of processor time, not a share of a reference beside
@@ -7467,7 +7534,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     hardware thread of its core by a third and the cache and memory all
     processors share by a fifth to nearly a half, which no count of the
     kernel's says (flakemends, 2026-12-25). So every absolute budget is
-    judged through the one judgement, `atomos_testkit::budget::Absolute`:
+    judged through the one judgement, `atomos_testkit_programs::budget::Absolute`:
     each run the test program run again for the one test, a process of
     its own held to one processor with every thread and helper it starts,
     and its statistic -- the least, or the percentile its source names -- taken
@@ -7516,7 +7583,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     --count-validate`, judged in the `bench` stage), and the absolute
     budgets. An absolute budget's row is a cpu gate whose
     instrument is the judgement,
-    `crates/atomos-testkit/src/budget/mod.rs::judged_where`, and whose
+    `crates/atomos-testkit-programs/src/budget/mod.rs::judged_where`, and whose
     scope is its test, `test:<crate>/<target>/<test>` -- the target as
     cargo names it, `test/<name>` or `lib/<name>`, the test as its program
     lists it --, and the `budgets` stage runs the test of each such row,
@@ -7847,7 +7914,7 @@ machine's is not; all but the machine-bound ones (`ci/machine-bound.tsv`)
 run in a user and a network namespace of their own that end with the
 test program, not with each of its tests (`atomos_ci::programs::network`);
 and what a test makes inside a machine it boots goes with the machine,
-which it holds as an `atomos_testkit::qemu::Machine` whose drop stops
+which it holds as an `atomos_testkit_machines::qemu::Machine` whose drop stops
 it and its TPM, through a failed assertion too. A
 control group is not held so: a test can make one in the tree its user
 is delegated, and review alone would see it left. On 2026-12-24 no test
@@ -9322,7 +9389,7 @@ lays them out, and fails where it cannot. **The list, its lock and its
 groups say one thing** (C-ORACLES-1, C-ORACLES-2): every package
 `ci/oracles/packages` names is pinned in `ci/oracles/packages.lock`, which
 only `cargo xtask oracles pin` writes; and an oracle test that reaches
-`atomos_testkit::oracle::ENVIRONMENT` -- through `run::pinned` or any helper
+`atomos_testkit_oracles::oracle::ENVIRONMENT` -- through `oracle::pinned` or any helper
 of its crate or the test kit, as the `lint` stage reads the call graph of
 the crates' syntax trees -- is run only by groups of `ci/oracles.tsv` whose
 programs say `pinned`, and every such group runs one. Every test that
@@ -9342,20 +9409,20 @@ so such a package stays pinned and laid out, work spent and never a
 program missing, until the pin runs again or `cargo xtask oracles lay`
 checks the roots from the packages it holds (roadmap M0.462).
 What a test lays above them goes
-into the same overlay, one a directory (`atomos_testkit::oracle::laid_over_with`):
+into the same overlay, one a directory (`atomos_testkit_oracles::oracle::laid_over_with`):
 an overlay over theirs is refused past the kernel's stacking depth, which a
 machine whose root is an overlay reaches at once. **A daemon an oracle starts
 runs in its unit's sandbox as far as a kernel's filter can say it**: the
 address families its unit's `RestrictAddressFamilies=` allows, read from the
 unit the build wrote and installed as the seccomp filter systemd installs
-(`atomos_testkit::oracle::confined`) -- a family a unit leaves out otherwise
+(`atomos_testkit_oracles::oracle::confined`) -- a family a unit leaves out otherwise
 fails the first machine booted, as it failed Unbound's `getifaddrs` on every
 router at stage 3.
 
 **An oracle judges atomos's files, and nothing the machine running it
 configured for itself.** What it reads of that machine is decided by origin,
 never by a list of names. `systemd-analyze verify` is asked through
-`atomos_testkit::systemd::verify`. That looks units up in the directories
+`atomos_testkit_oracles::systemd::verify`. That looks units up in the directories
 of the units the test hands and in the vendor directory,
 `/usr/lib/systemd/system`. It never looks in the machine's `/etc/systemd`
 or `/run/systemd`, the local configuration where its administrator, or a
@@ -9452,7 +9519,7 @@ where their writer marks them.
 - **Pairwise testing** of configuration combinations instead of true
   permutations. A module with eight switches has 256 permutations and a handful
   of pairwise cases, and pairwise finds nearly every real interaction. This is a
-  tool in `atomos-testkit`, not handwork per module.
+  tool in `atomos-testkit-machines`, not handwork per module.
 - **Exhaustive validation tests.** Bad input is mandatory, not optional:
   missing fields, wrong types, contradictory settings, boundary values.
 - **Exhaustion attacks are a kind of test of their own** ([decision
@@ -9520,7 +9587,7 @@ where their writer marks them.
   a daemon, a service of a person's session, the compositor, the shell's
   components, every app -- is held, for each unit of its work (a request,
   a connection, a reconnect, a reload, a window opened and closed, a page
-  shown, a device plugged), by a test of `atomos_testkit::retained`: the
+  shown, a device plugged), by a test of `atomos_testkit_programs::retained`: the
   program as it ships, started under Valgrind's memcheck, the work done a
   warm-up's worth -- eight times at the least -- and then in sixteen
   rounds of sixteen, the whole heap searched after each. A place of
@@ -9926,7 +9993,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   model of the world that is the oracle: each run's history held to the
   properties the decision states, and every rule taken away shown to break
   the property it protects (a mutant each). Time, faults and seeds are
-  `atomos_testkit::simulation`'s, never a model's own: a tick clock, each
+  `atomos_testkit_simulation`'s, never a model's own: a tick clock, each
   member's clock at its rate and stepped ahead or back; faults of the
   model's kinds on one member or a partition's side, from a tick until a
   tick or for good; every single fault and every pair on a coarse grid
@@ -10191,7 +10258,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
 - **What only a running machine can answer is asked of one**, booted in QEMU:
   an acceptance test, never a test of the build machine.
 - **Every test that speaks D-Bus speaks it on a bus of its own**, one per
-  test (the owner, 2026-12-22): `atomos_testkit::bus::Bus`, atomos's own
+  test (the owner, 2026-12-22): `atomos_testkit_bus::bus::Bus`, atomos's own
   broker -- the one the images run (roadmap M22.39), so that a test meets
   the bus atomos ships and finds its errors -- its loop a thread of the
   test's process, gone with it however it ends. Its configuration says
@@ -10211,17 +10278,17 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests,
   and, while the images run it (until roadmap M22.39), the reader a bus
   policy file an image ships is held on, by one helper,
-  `atomos_testkit::dbus_daemon` (Debian's `system.conf` and the policy as
+  `atomos_testkit_oracles::dbus_daemon` (Debian's `system.conf` and the policy as
   its `system.d`): `atomos-bus` reads no policy file before M22.37, and
   generated configuration is checked by the program that reads it
   (`atomos-realtime`'s grant, the drivers module's
   `atomos-bluetoothd.conf`; amended 2026-12-24, displaybushooks).
 - **What stands on that bus is the testkit's**: a service the test
-  stands in for is one `atomos_testkit::bus::Service` -- a connection that
+  stands in for is one `atomos_testkit_bus::bus::Service` -- a connection that
   owns the service's names, waiting its turn in the bus's queue where the
   last stand-in still holds one, answers each call by the test's answerer,
   keeps every call and sends what the test hands it; logind is
-  `atomos_testkit::logind`'s, which answers as systemd 257's logind does
+  `atomos_testkit_bus::logind`'s, which answers as systemd 257's logind does
   over a machine the test describes, its members held to
   `org.freedesktop.login1(5)` of the pinned systemd by an oracle. Where
   it departs from logind, its module says so: its callers are one user,
@@ -10236,7 +10303,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   the order that once gave the compositor a device logind had already
   given, by chance (`DeviceIsTaken`, 168 runs in 20,000). A client's
   refusals of what no bus would send are reached on an
-  `atomos_testkit::bus::Scripted` bus, atomos-dbus's own server side,
+  `atomos_testkit_bus::bus::Scripted` bus, atomos-dbus's own server side,
   whose every byte the test writes. A new stand-in is written on them,
   never as a loop or a scripted bus of a crate's own; those older than
   them move onto them (roadmap M0.248 names what is left).
@@ -10245,7 +10312,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   program whose environment the test writes whole -- is the one way a
   test makes a program's command, and the testkit's own `Run`,
   `orphanless`, `Kept`, a test's own binary, QEMU and the TPM are made by
-  it. It gives the program both buses at `atomos_testkit::bus::CLOSED`, a
+  it. It gives the program both buses at `atomos_testkit::run::CLOSED`, a
   path under `/dev/null` where no socket can ever be, and its state
   directory (`XDG_STATE_HOME`) at `atomos_testkit::run::NO_STATE`, a path
   under `/dev/null` where no directory can ever be made, whatever the
@@ -10259,7 +10326,7 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   `clippy.toml`, run by every clippy stage): a product's one way to start
   a program -- the CI's driver, the engine's sandbox, `atomos test`'s
   machine, the in-image daemon -- says why in an `expect`. A program the
-  testkit started marks its environment (`bus::GIVEN`): its buses and its
+  testkit started marks its environment (`run::GIVEN`): its buses and its
   state directory are the testkit's, and a program it starts in turn is
   given the same -- a window test's second instance of its app the
   display's bus and state.
@@ -10765,7 +10832,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | `boundary` | 5.2.3 | each boundary of an ordered domain and the value beyond it; for critical requirements the value before it too |
    | `decision-table` | 5.2.6, 5.2.7 | every rule of the table; for critical requirements an MC/DC set among them (rule 12) |
    | `state-transition` | 5.2.8 | every transition; for critical requirements every event refused in every state, and every pair of consecutive transitions |
-   | `combinatorial` | 5.2.5 | every pair of values of the interacting parameters (`atomos_testkit::pairwise`); every triple for critical requirements |
+   | `combinatorial` | 5.2.5 | every pair of values of the interacting parameters (`atomos_testkit_machines::pairwise`); every triple for critical requirements |
    | `syntax` | 5.2.4 | every production of the grammar, and each mutated once |
    | `scenario` | 5.2.9 | every step of a use case or workload, its alternatives and its exceptions |
    | `property` | 5.2.10 | inputs drawn from a generator that reaches every partition, held to an invariant |
@@ -11285,7 +11352,7 @@ the brain; §8a binds the manual.
   attached, a hundred columns wide, every border in full; only a value in
   it is left open. The notation's markers and its reading into commands,
   statuses and output are `atomos_terminal_text::transcript`'s; the rule
-  has one implementation, `atomos_testkit::transcript`, and the tests one
+  has one implementation, `atomos_testkit_programs::transcript`, and the tests one
   reader of a page's transcript, `atomos-cli`'s
   `tests/common/transcript.rs`, for `tests/documented.rs` and
   `tests/manual.rs` both (decision 0087).
@@ -12400,7 +12467,7 @@ than after a QEMU boot, and the tiers that run each:
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7), but for the one §5d rule 33 names, which the `mechanism` stage runs as a gate. What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `mutation` | the mutants of the core (`ci/core-paths.tsv`): in the feature tier of the lines each commit since the block's base changed, and of the change not yet committed, each judged on its own tree and within 90 minutes, two units at once where the memory holds them, a unit whose verdict the gate's own record holds at the key of its change, of the trees that change's crates build from, of the files that decide the build and of the arguments it is run with taken as judged, no key ever said; in the release tier all of them; a survivor fails it, named by its file, line, column and change (docs/ci.md, "Mutation") | feature, release |
-| `budgets` | every absolute performance budget of `ci/budgets.tsv` -- each row the judgement of `atomos_testkit::budget::Absolute` measures, its scope the test -- judged on a machine reserved for it (§5d rule 45, roadmap M0.469): the tier's last stage, its one job alone -- started once every job before it has ended, none beside it -- begun once the machine's processors are a hundredth busy at the most over ten seconds, and red, naming the ten busiest processes, where that does not come within ten minutes; the test programs built as the flakes stage built them, and each test run by itself with `ATOMOS_RESERVED_MACHINE=1`, the machine quiet again before each, under which too few runs alone on their core fail its budget; a test not run fails it, and the whole ends within twenty minutes; what became of each budget kept in the machine's history (`budgets-judged.tsv`) and read back, a pass the record does not bear out failing it, the check the daily job `budgets-judged` makes too (roadmap M0.503) | release |
+| `budgets` | every absolute performance budget of `ci/budgets.tsv` -- each row the judgement of `atomos_testkit_programs::budget::Absolute` measures, its scope the test -- judged on a machine reserved for it (§5d rule 45, roadmap M0.469): the tier's last stage, its one job alone -- started once every job before it has ended, none beside it -- begun once the machine's processors are a hundredth busy at the most over ten seconds, and red, naming the ten busiest processes, where that does not come within ten minutes; the test programs built as the flakes stage built them, and each test run by itself with `ATOMOS_RESERVED_MACHINE=1`, the machine quiet again before each, under which too few runs alone on their core fail its budget; a test not run fails it, and the whole ends within twenty minutes; what became of each budget kept in the machine's history (`budgets-judged.tsv`) and read back, a pass the record does not bear out failing it, the check the daily job `budgets-judged` makes too (roadmap M0.503) | release |
 | `fuzz` | in no tier: the server runs it around the clock, by name -- the fuzz targets' campaigns | -- |
 | `candidate` | in no tier: a gate VM runs it by name while the toolchain snapshot records the candidate of Rust's next release -- the candidate installed in a toolchain home of its own, held to its record, and the feature tier run under it (below) | -- |
 | `sanitizers` | in no tier: the router's VM runs it once a day, by name -- under AddressSanitizer the tests of every crate with `unsafe` or a foreign library and every fuzz target over its corpus, under ThreadSanitizer the tests of the crates with `unsafe` (§2's admitted targets and their limits) | -- |
@@ -12795,7 +12862,7 @@ The machines `atomos test` boots are its own program's, and run with its
 builds. The disks are not weighed: the user's service manager is delegated
 no `io` controller on Debian 13, and the build machines' disks run without
 a scheduler that honours a weight. A point of a boot is waited for by
-`atomos_testkit::timed::reached` and its time read by the kernel's clock on
+`atomos_testkit_machines::timed::reached` and its time read by the kernel's clock on
 the console, said in the run's log and judged by nothing; the wait ends
 only a boot that hangs, at its liveness bound (`Timeout::Boot`), which
 says the whole console -- the journal on it -- its slowest stretch, the
@@ -13482,12 +13549,12 @@ unit, the flakes stage's scope in `app.slice`, a terminal's shell each
 place it elsewhere, and a service that tells its callers by their groups
 (R22.35, decision 0227) rightly tells them apart. A target whose tests
 start such a program and call it from their own process has
-`atomos_testkit::peers::run_rooted` as its `main`, which gives the process
+`atomos_testkit_bus::peers::run_rooted` as its `main`, which gives the process
 a control group namespace of its own rooted at its own group: the program
 reads every process of the test's at the root, the host, under every
 runner (notifysender, 2026-12-28: seven tests of the notification daemon
 refused in the flakes stage alone); a test of another place writes the
-process files the service reads (`atomos_testkit::peers::placed`). The
+process files the service reads (`atomos_testkit_bus::peers::placed`). The
 flakes stage, whose job runs in such a scope, finds a target that holds
 by its runner's place: it is refused there and passes in a gate's unit.
 
@@ -17674,7 +17741,7 @@ entries and no others -- the sixteenth's none since its start of the
 greeter ended (block greeterunit), the nineteenth's two files come
 with the blocks that write them, and the twenty-first's one with
 04-commanddispatch -- and more that are test
-environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
+environment, never on a build path: `atomos-testkit-machines/src/qemu/mod.rs` starts QEMU for the
 acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each

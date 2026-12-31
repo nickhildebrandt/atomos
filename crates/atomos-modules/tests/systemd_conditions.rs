@@ -216,7 +216,7 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
     )
     .expect("the target");
 
-    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
+    let out = atomos_testkit_oracles::oracle::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",

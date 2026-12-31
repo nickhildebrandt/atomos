@@ -789,7 +789,7 @@ mod tests {
     use atomos_feeds::fetch;
     use atomos_feeds::name::{self, Name};
     use atomos_output::{Output, Summary};
-    use atomos_testkit::published::{Document, Published};
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{
         Asking, Heard, Reply, Settled, Standing, Verdict, Version, explained, feed_said,
@@ -1672,7 +1672,7 @@ mod tests {
         assert_eq!((asking.url)(Feed::Feodo, "", 0), Feed::Feodo.urls("", 0));
         // A port of the loopback held, that nobody answers on: the kernel
         // says so at once, and nothing leaves the machine.
-        let (_held, gone) = atomos_testkit::listening::refusing_datagrams();
+        let (_held, gone) = atomos_testkit_network::listening::refusing_datagrams();
         let Err(asked::Error::Unanswered { server, .. }) =
             (asking.resolver)(gone, &named("c2.example.net"), Kind::A)
         else {

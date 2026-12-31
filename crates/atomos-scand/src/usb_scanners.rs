@@ -457,8 +457,8 @@ mod tests {
     use atomos_syscall::seccomp::SystemCall;
     use atomos_syscall_process::Errno;
     use atomos_testkit::blocked::Task;
-    use atomos_testkit::changed::Changed;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_bus::changed::Changed;
 
     use super::{Claim, Claimed, LET_GO_WITHIN, PROBED_WITHIN, UsbScanners, out_of_time};
     use crate::usb::{Attached, Attachment, Listed};

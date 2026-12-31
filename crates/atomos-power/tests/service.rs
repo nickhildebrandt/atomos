@@ -34,8 +34,8 @@ use atomos_power::interface::{LONGEST, NOT_HELD, NOT_OFFERED};
 use atomos_power::program::{Error, Kernel, Pace, Places, SOCKET, names_a_supply, serve};
 use atomos_power::server::{PER_USER, reserving};
 use atomos_syscall::net::netlink::uevent::Announcement;
-use atomos_testkit::peers::Written;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::peers::Written;
 use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
 use tempfile::TempDir;
@@ -102,7 +102,7 @@ fn roots(root: &Path) -> atomos_peer::Roots {
 /// Where the machine at `root` keeps logind's records and the control
 /// groups, made where they are not there.
 fn written(root: &Path) -> Written {
-    atomos_testkit::peers::written(&root.join("peers"), (0, 0), &[], None)
+    atomos_testkit_bus::peers::written(&root.join("peers"), (0, 0), &[], None)
 }
 
 /// logind's record of the person's desktop session `c1` on the first seat,
@@ -125,10 +125,10 @@ fn moved(root: &Path, group: &str) {
     for scope in ["c1", "c4"] {
         let path = format!("/user.slice/user-{}.slice/session-{scope}.scope", uid(root));
         if written.groups.join(path.trim_start_matches('/')).exists() {
-            atomos_testkit::peers::listed(&written, &path, &[]);
+            atomos_testkit_bus::peers::listed(&written, &path, &[]);
         }
     }
-    atomos_testkit::peers::listed(&written, group, &[pid]);
+    atomos_testkit_bus::peers::listed(&written, group, &[pid]);
 }
 
 /// The user the test runs as.
@@ -203,7 +203,7 @@ fn supervised(
         "STATE=active\nDISPLAY=c1\n",
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    atomos_testkit::peers::session(
+    atomos_testkit_bus::peers::session(
         &peers,
         "c1",
         user,
@@ -655,7 +655,7 @@ fn a_caller_not_in_front_of_the_machine_may_read_and_not_change() {
     let service = started(common::intel_laptop, Timeout::Answer.duration());
     let user = uid(service.root.path());
     // The person's session switched away from: another is in front.
-    atomos_testkit::peers::session(
+    atomos_testkit_bus::peers::session(
         &written(service.root.path()),
         "c1",
         user,
@@ -733,7 +733,7 @@ fn the_person_s_session_from_afar_and_a_job_of_cron_s_are_refused_a_change() {
     let mut client = service.client();
     let mut chosen = "balanced";
     for (place, admitted) in places {
-        atomos_testkit::peers::session(&written(root), "c4", user, ssh, &[]);
+        atomos_testkit_bus::peers::session(&written(root), "c4", user, ssh, &[]);
         moved(root, &place);
         let wanted = if chosen == "performance" {
             "power-saver"
@@ -759,7 +759,7 @@ fn the_person_s_session_from_afar_and_a_job_of_cron_s_are_refused_a_change() {
             chosen,
             "{place}"
         );
-        atomos_testkit::peers::listed(&written(root), &place, &[]);
+        atomos_testkit_bus::peers::listed(&written(root), &place, &[]);
     }
     let (_, journal) = service.stopped();
     if user != 0 {
@@ -797,7 +797,7 @@ fn the_person_in_front_of_any_seat_changes_and_one_behind_at_either_does_not() {
     let root = service.root.path();
     let user = uid(root);
     // Another person in front of the first seat.
-    atomos_testkit::peers::session(
+    atomos_testkit_bus::peers::session(
         &written(root),
         "c2",
         user.wrapping_add(1),
@@ -813,7 +813,7 @@ fn the_person_in_front_of_any_seat_changes_and_one_behind_at_either_does_not() {
     let mut client = service.client();
     let mut chosen = "balanced";
     for (seat, held, admitted) in seats {
-        atomos_testkit::peers::session(
+        atomos_testkit_bus::peers::session(
             &written(root),
             "c1",
             user,
@@ -1806,14 +1806,14 @@ fn a_setting_not_taken_is_written_again_ever_later_until_it_is() {
 }
 
 /// The variable that makes this test binary a run that connects to the
-/// service and hands its connection over (`atomos_testkit::peers`).
+/// service and hands its connection over (`atomos_testkit_bus::peers`).
 const HANDING: &str = "ATOMOS_POWER_TEST_HANDING";
 
 /// The run's part: connect as its variable says, hand the connection over,
 /// and end.
 #[test]
 fn a_run_hands_its_connection_over_where_its_variable_says() {
-    atomos_testkit::peers::hand_over_where_asked(HANDING);
+    atomos_testkit_bus::peers::hand_over_where_asked(HANDING);
 }
 
 /// Verifies: REQ-PERM-169. Technique: partition. Oracle: observation.
@@ -1829,7 +1829,7 @@ fn a_connection_whose_process_ended_reads_and_changes_nothing() {
     let service = started(common::intel_laptop, Timeout::Answer.duration());
     let at = atomos_testkit::shallow::directory("power-handing")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let (stream, _) = atomos_testkit::peers::handed_over(
+    let (stream, _) = atomos_testkit_bus::peers::handed_over(
         (
             "a_run_hands_its_connection_over_where_its_variable_says",
             HANDING,

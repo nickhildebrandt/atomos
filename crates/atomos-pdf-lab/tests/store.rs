@@ -17,7 +17,7 @@ use std::time::Duration;
 use atomos_oci::fetch::Settings;
 use atomos_pdf_lab::manifest::{Digest, Entry, Gate};
 use atomos_pdf_lab::store::{Error, LAY, Lacking, Laid, Progress, SAID_EVERY, Store, VARIABLE};
-use atomos_testkit::hosted::{Fault, Hosted};
+use atomos_testkit_servers::hosted::{Fault, Hosted};
 
 use common::{corrupted_zip, directory, gzip, scheduler, tar, zip};
 

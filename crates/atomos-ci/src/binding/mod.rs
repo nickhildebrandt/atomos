@@ -2185,7 +2185,7 @@ mod tests {
         /// A shell script `text` at `name`, as a program.
         fn program(&self, name: &str, text: &str) -> Program {
             let path = self.directory.path().join(name);
-            atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{text}"), 0o755);
+            atomos_testkit_programs::executable::write(&path, format!("#!/bin/sh\n{text}"), 0o755);
             Program::new(path)
         }
 

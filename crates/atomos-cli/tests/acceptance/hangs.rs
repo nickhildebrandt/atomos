@@ -19,8 +19,8 @@ use atomos_journal::message::desktop::{
     ANSWERED, APP_ID, AWAITED, HANDLER, MAIN_LOOP_DID_NOT_ANSWER, SYSTEM_CALL, UNANSWERED,
     UNANSWERED_LONG, UNANSWERED_MS, VISIBLE, WAIT_CHANNEL,
 };
-use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::Machine;
 
 use super::desktop::{SCREEN, as_ada, every_app_stopped, first_screen_that};
 use super::desktop_apps::{every_app_opened, focused_by_the_person, opened};
@@ -310,7 +310,7 @@ impl Given {
 
     /// Gives it on `machine`.
     fn give(self, machine: &Machine) {
-        use atomos_testkit::screen::{Button, click};
+        use atomos_testkit_machines::screen::{Button, click};
 
         let given = match self {
             Self::Key => machine.press(&[KEY]),

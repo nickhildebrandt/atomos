@@ -926,7 +926,7 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         // A result kept whole that is no layer: read, and built again.
@@ -1045,7 +1045,7 @@ mod tests {
         // and a build that fails. Oracle: `recipe`'s documentation and the
         // lines docs/build/cache.md shows a build saying of its recipes.
         use atomos_modulekit::facility::Made;
-        let log = atomos_testkit::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
         let result = || {

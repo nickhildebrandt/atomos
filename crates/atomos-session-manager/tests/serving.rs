@@ -26,9 +26,9 @@ use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
 use atomos_syscall::net::SendFlags;
-use atomos_testkit::bus::{Bus, Client, Configuration, Scripted};
-use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::{Bus, Client, Configuration, Scripted};
+use atomos_testkit_bus::changed::Changed;
 
 use common::{INHIBITION, Journal, LOGOUT, Said, Session, awaited_let_go, refused, value};
 

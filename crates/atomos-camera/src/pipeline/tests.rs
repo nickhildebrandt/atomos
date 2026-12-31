@@ -1702,7 +1702,7 @@ fn way_through(format: &str) -> (Duration, bool) {
         entering
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .replace(atomos_testkit::budget::held::thread_time());
+            .replace(atomos_testkit_programs::budget::held::thread_time());
         gstreamer::PadProbeReturn::Ok
     });
     let reached = Arc::clone(&times);
@@ -1715,7 +1715,7 @@ fn way_through(format: &str) -> (Duration, bool) {
             reached
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(atomos_testkit::budget::held::thread_time().saturating_sub(start));
+                .push(atomos_testkit_programs::budget::held::thread_time().saturating_sub(start));
         }
         gstreamer::PadProbeReturn::Ok
     });
@@ -1762,7 +1762,7 @@ fn way_through(format: &str) -> (Duration, bool) {
 /// takes: a USB camera's 1080 lines of YUY2 converted to `BGRx` in
 /// less than a frame's period at 30 frames a second, so that the
 /// viewfinder keeps the camera's rate. An absolute budget, judged as
-/// every one is (`atomos_testkit::budget`, §5d rule 45): each run the
+/// every one is (`atomos_testkit_programs::budget`, §5d rule 45): each run the
 /// median processor time of 60 frames on the one streaming thread, in a
 /// process of its own held to one processor, its streaming threads
 /// with it, and the least of nine runs alone on their core decides,
@@ -1774,8 +1774,8 @@ fn way_through(format: &str) -> (Duration, bool) {
     ignore = "a performance budget: judged in a build not measured for coverage"
 )]
 fn the_processor_converts_a_1080p_frame_within_a_frame_s_period() {
-    use atomos_testkit::budget::held::{self, Count};
-    use atomos_testkit::budget::{Absolute, Statistic};
+    use atomos_testkit_programs::budget::held::{self, Count};
+    use atomos_testkit_programs::budget::{Absolute, Statistic};
     /// A frame's period at 30 frames a second, to the millisecond below.
     const CONVERSION: Absolute = Absolute {
         test: "pipeline::tests::the_processor_converts_a_1080p_frame_within_a_frame_s_period",

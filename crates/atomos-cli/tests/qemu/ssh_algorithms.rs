@@ -3,7 +3,7 @@
 //! The SSH algorithms a running machine agrees: the cryptography register's
 //! lists, each whole, and nothing else (roadmap M4.24).
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::login::{a_machine_to_log_in_to, client_options, logged_in_as};
 

@@ -55,6 +55,10 @@ atomos-syscall = { workspace = true }
 # How long an oracle test waits for Kea's answer: the harness's categories
 # (§7), and Debian's pinned Kea laid over the machine's own (decision 0077).
 atomos-testkit = { workspace = true }
+# The networks and ports of a test's own: `card` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# Debian's programs a test asks as its oracles: `oracle` (§5d rule 3).
+atomos-testkit-oracles = { workspace = true }
 # The codec and the client held to their laws over any input (§7); the afl
 # targets are fuzz/targets/read_dhcp4_*.rs and drive_dhcp4_client.rs.
 proptest = { workspace = true }

@@ -357,7 +357,7 @@ fn token(after: &str) -> Option<(&'static str, usize)> {
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_testkit::elf::Builder;
+    use atomos_testkit_programs::elf::Builder;
 
     use super::{Closure, Loaded, Loader, Unmet, closure};
     use crate::{Error, read};

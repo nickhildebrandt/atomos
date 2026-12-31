@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_keyring::sealed::{Places, Unopened, Unwrapped, opened};
-use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
+use atomos_testkit_machines::tpm::{self, Emulator, PARENTS};
 use atomos_tpm::policy::{Moment, PolicyKey, policy_pcr};
 use atomos_tpm::vault::{self, Lack};
 
@@ -43,7 +43,7 @@ fn beside(place: &Path, master: &atomos_vault::MasterWrap) {
 struct Machine {
     directory: PathBuf,
     tpm: Emulator,
-    image: PolicyKeyFile,
+    image: tpm::PolicyKey,
 }
 
 impl Machine {
@@ -57,7 +57,7 @@ impl Machine {
         Self {
             directory: directory.to_path_buf(),
             tpm,
-            image: PolicyKeyFile::made(directory, "image"),
+            image: tpm::PolicyKey::made(directory, "image"),
         }
     }
 

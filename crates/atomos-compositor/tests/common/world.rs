@@ -628,7 +628,7 @@ impl<S: Screen> World<S> {
     /// and the unit's group made there.
     pub(crate) fn place(&self, pid: u32, unit: &str) {
         let group = atomos_peer::group_of(
-            atomos_testkit::peers::own_uid(),
+            atomos_testkit_bus::peers::own_uid(),
             &atomos_peer::UserUnit {
                 slice: atomos_peer::unit::APP_SLICE,
                 name: unit,
@@ -636,7 +636,7 @@ impl<S: Screen> World<S> {
         );
         std::fs::create_dir_all(self.places.path().join(group.trim_start_matches('/')))
             .expect("the unit's group");
-        atomos_testkit::peers::placed(self.places.path(), pid, &group);
+        atomos_testkit_bus::peers::placed(self.places.path(), pid, &group);
     }
 
     /// A client on `stream`, which the session already serves, introduced.

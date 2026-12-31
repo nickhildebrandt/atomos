@@ -1597,7 +1597,7 @@ mod tests {
         std::fs::write(random, "fab35aa1-059f-4d78-8b8d-5abf2eddb9bc\n").expect("written");
         let journal = machine.path(&format!("{}/0fec05e2f2524efb82411d5b5587b4a5", JOURNALS[1]));
         std::fs::create_dir_all(&journal).expect("made");
-        let written = atomos_testkit::journal_files::ARCHIVED;
+        let written = atomos_testkit_oracles::journal_files::ARCHIVED;
         std::fs::write(journal.join("system.journal"), written).expect("written");
         // Nothing is waited for: the journal read once.
         let bound = Duration::ZERO;

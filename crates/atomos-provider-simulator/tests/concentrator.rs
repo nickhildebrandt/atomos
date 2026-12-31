@@ -145,7 +145,7 @@ impl Place {
             .prefix(&format!("atomos-pppoe-{name}-"))
             .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a directory");
-        let deep = atomos_testkit::qemu::deeper_than_an_address(directory.path());
+        let deep = atomos_testkit::shallow::deeper_than_an_address(directory.path());
         Self {
             open: Directory::open(&deep).expect("the directory opened"),
             _directory: directory,

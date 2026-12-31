@@ -52,6 +52,8 @@ atomos-zfs-model = { workspace = true }
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 
 [lints]
 workspace = true

@@ -24,6 +24,10 @@ atomos-hexadecimal = { workspace = true }
 # The test daemon's and the clock's ports and the firmware's files, named
 # from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The longest path a Unix socket's address takes, the one bound a
+# machine's sockets are held to (`directory`): the kernel's, as the one
+# layer over its system calls says it.
+atomos-syscall = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }

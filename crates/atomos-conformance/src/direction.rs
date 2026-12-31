@@ -38,7 +38,8 @@ const LINKS: &str = "links:";
 /// The crate a build script alone links.
 const BUILD_ONLY: &str = "atomos-revision";
 
-/// The harness, which a development dependency alone names.
+/// The harness, which a development dependency alone names: the test
+/// kit's core and each of its jobs' crates, named after it (§5d rule 3).
 const HARNESS: &str = "atomos-testkit";
 
 /// Each crate that binds a C library one program alone links, and that
@@ -174,7 +175,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
             if allowed.iter().any(|allowed| allowed == linked) {
                 continue;
             }
-            let remedy = if linked == HARNESS {
+            let remedy = if linked
+                .strip_prefix(HARNESS)
+                .is_some_and(|job| job.is_empty() || job.starts_with('-'))
+            {
                 "list it under [dev-dependencies]: the harness is in no build (§5d rule 3), and \
                  what the product needs from it moves into the product"
             } else {
@@ -321,19 +325,23 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "the harness and the revision linked by a build",
+            name: "the harness, a job's harness crate and the revision linked by a build",
             files: &[
                 (
                     ROOT,
-                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-testkit\", \"crates/atomos-revision\"]\n",
+                    "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-testkit\", \"crates/atomos-testkit-bus\", \"crates/atomos-revision\"]\n",
                 ),
                 (
                     "crates/atomos-a/Cargo.toml",
-                    "[package]\nname = \"atomos-a\"\n[dependencies]\natomos-testkit = \"0\"\natomos-revision = \"0\"\n",
+                    "[package]\nname = \"atomos-a\"\n[dependencies]\natomos-testkit = \"0\"\natomos-testkit-bus = \"0\"\natomos-revision = \"0\"\n",
                 ),
                 (
                     "crates/atomos-testkit/Cargo.toml",
                     "[package]\nname = \"atomos-testkit\"\n",
+                ),
+                (
+                    "crates/atomos-testkit-bus/Cargo.toml",
+                    "[package]\nname = \"atomos-testkit-bus\"\n",
                 ),
                 (
                     "crates/atomos-revision/Cargo.toml",
@@ -342,7 +350,8 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     TABLE,
                     "# kind: data\n# columns:\tcrate\t[links:]\twhy\n\
-                     atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\natomos-revision\twhy\n",
+                     atomos-a\tlinks: atomos-revision\twhy\natomos-testkit\twhy\n\
+                     atomos-testkit-bus\twhy\natomos-revision\twhy\n",
                 ),
             ],
             links: &[],
@@ -488,7 +497,7 @@ mod tests {
         );
         assert_eq!(said(3), said(2));
         let harness = said(4);
-        assert_eq!(harness.len(), 2, "{harness:?}");
+        assert_eq!(harness.len(), 3, "{harness:?}");
         assert!(harness[0].contains(
             "depends on atomos-revision under [dependencies], and atomos-revision is only ever a \
              build dependency"
@@ -496,6 +505,10 @@ mod tests {
         assert!(harness[1].contains(
             "atomos-a depends on atomos-testkit, which §5 does not permit (a normal dependency): \
              list it under [dev-dependencies]"
+        ));
+        assert!(harness[2].contains(
+            "atomos-a depends on atomos-testkit-bus, which §5 does not permit (a normal \
+             dependency): list it under [dev-dependencies]"
         ));
         assert_eq!(
             said(5),

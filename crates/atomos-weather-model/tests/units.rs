@@ -80,7 +80,7 @@ fn measurement(directory: &Path, name: &str, depth: usize) -> Option<u8> {
 fn every_locale_measures_as_glibc_s_tables_say() {
     // glibc's locale sources as an image installs them: Debian's locales,
     // pinned (decision 0077).
-    let directory = atomos_testkit::oracle::path("/usr/share/i18n/locales");
+    let directory = atomos_testkit_oracles::oracle::path("/usr/share/i18n/locales");
     let mut names: Vec<String> = std::fs::read_dir(&directory)
         .expect("glibc's locale sources (Debian's locales)")
         .map(|entry| {

@@ -27,8 +27,8 @@ use atomos_modules::fonts::{
     ARABIC, DIRECTORY, DOCUMENT_FACES, FACES, Face, HAN, INTERFACE, MONOSPACE, ORDER,
 };
 use atomos_statistics::{BudgetSequence, Level, QuantileSequence, Sample, Standing};
-use atomos_testkit::qemu::PoweredOn;
-use atomos_testkit::screen::{Picture, Region};
+use atomos_testkit_machines::qemu::PoweredOn;
+use atomos_testkit_machines::screen::{Picture, Region};
 
 use super::desktop::{
     DesktopMachine, a_desktop_built_in, a_desktop_started, as_ada, every_app_stopped,
@@ -735,7 +735,7 @@ fn colour_at(picture: &Picture, x: usize, y: usize) -> [u8; 3] {
 /// left a character of undrawn before its faces
 /// ([`every_catalogue_is_drawn_without_a_missing_glyph`]).
 pub(crate) fn a_page_of_every_script_is_drawn_by_chromium(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     (key, root): (&Path, &Path),
     undrawn: &BTreeSet<String>,
@@ -924,7 +924,7 @@ pub(crate) const HAN_LOCALES: [&str; 5] = [
 /// started for it with nothing of an earlier start kept, asked by its bus
 /// name as Files asks it, and stopped after.
 fn in_the_text_editor(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     key: &Path,
     what: &str,
@@ -1121,7 +1121,7 @@ fn coloured_ink(drawn: &Picture, empty: &Picture) -> Vec<(usize, usize)> {
 /// pictures without the faces and with them of the first document are
 /// returned for the reader.
 pub(crate) fn a_page_of_every_script_is_drawn_by_the_text_editor(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) -> (PathBuf, PathBuf) {
@@ -1247,7 +1247,7 @@ fn ink_of(drawn: &Picture, empty: &Picture, rows: (usize, usize)) -> Option<Pict
 /// the ink and the kept picture, for
 /// [`han_is_drawn_in_each_region_s_forms`].
 pub(crate) fn han_drawn_by_the_text_editor(
-    machine: &atomos_testkit::qemu::Machine,
+    machine: &atomos_testkit_machines::qemu::Machine,
     port: u16,
     key: &Path,
     locale: &str,
@@ -1685,7 +1685,7 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use atomos_statistics::Standing;
-    use atomos_testkit::screen::Picture;
+    use atomos_testkit_machines::screen::Picture;
 
     use super::{
         Listed, against_the_bound, catalogue_directory, coloured_ink, faces_listed, ink_between,

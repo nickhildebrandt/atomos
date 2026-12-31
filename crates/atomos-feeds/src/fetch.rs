@@ -297,8 +297,8 @@ pub fn unpacked(packed: &[u8]) -> Result<String, Unpacking> {
 mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
-    use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_servers::published::{Document, Published};
 
     use super::{Answer, Error, LONGEST_WAIT, PATIENCE, Paged, Unpacking, fetched, page, unpacked};
     use crate::collection::{self, HEAVIEST_PAGE};
@@ -544,14 +544,14 @@ mod tests {
     }
 
     /// Boundary, in the one shape of a fetcher's body bound
-    /// (`atomos_testkit::bound`): a version as heavy as a version may weigh
+    /// (`atomos_testkit_servers::bound`): a version as heavy as a version may weigh
     /// ([`HEAVIEST`]) is read whole, and one a byte heavier is refused for
     /// its weight, as the publisher's. Oracle: the bound the module states.
     #[test]
     fn a_version_is_read_to_its_weight_and_one_a_byte_heavier_refused() {
         let published = Published::start();
         let client = client(&published);
-        let read = atomos_testkit::bound::holds(
+        let read = atomos_testkit_servers::bound::holds(
             HEAVIEST,
             |weight| {
                 published.publish(
@@ -579,7 +579,7 @@ mod tests {
     }
 
     /// Boundary, in the one shape of a fetcher's body bound
-    /// (`atomos_testkit::bound`): a page of the collection as heavy as a
+    /// (`atomos_testkit_servers::bound`): a page of the collection as heavy as a
     /// page may weigh ([`HEAVIEST_PAGE`]) is read whole, and one a byte
     /// heavier is refused for its weight, as the server's. Oracle: the
     /// bound the collection's module states.
@@ -595,7 +595,7 @@ mod tests {
         let path = objects
             .strip_prefix(&published.url(""))
             .expect("the publisher's address");
-        let read = atomos_testkit::bound::holds(
+        let read = atomos_testkit_servers::bound::holds(
             HEAVIEST_PAGE,
             |weight| {
                 published.publish(
@@ -680,7 +680,7 @@ mod tests {
     fn a_publisher_that_cannot_be_connected_to_was_not_reached() {
         // A port held and never listening: the connection is refused at
         // once.
-        let (_held, closed) = atomos_testkit::listening::refusing();
+        let (_held, closed) = atomos_testkit_network::listening::refusing();
         let url = format!("https://{closed}/list.txt");
         let error = fetched(&client(&Published::start()), Feed::Feodo, &url, "", None, 0)
             .expect_err("not reached");

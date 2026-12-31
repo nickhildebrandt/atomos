@@ -106,7 +106,7 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
     // may be part of.
     // The job as a run starts it, told the run it is a job of.
     let run = fixture.directory.path().join("run");
-    atomos_testkit::told::pipe(&waiting);
+    atomos_testkit_programs::told::pipe(&waiting);
     let replay = signalled(
         &fixture,
         &["job", "replay/corpus"],
@@ -124,7 +124,7 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
         ],
         &said,
     );
-    let target = atomos_testkit::told::told("the target waits", &waiting, Timeout::Start);
+    let target = atomos_testkit_programs::told::told("the target waits", &waiting, Timeout::Start);
     let target = target.trim();
     let asked = Instant::now();
     send("-TERM", &replay.id().to_string());

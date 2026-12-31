@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! `atomos-notifications` as a program, on a bus of the test's own --
-//! atomos's own broker as a person's session bus (`atomos_testkit::bus`),
+//! atomos's own broker as a person's session bus (`atomos_testkit_bus::bus`),
 //! which activates nothing -- and a state
 //! directory of the test's own: it serves, keeps what it holds across a
 //! restart, writes a burst within a second and twice at the most, writes
@@ -12,7 +12,7 @@
 //!
 //! The daemon tells a notification's sender by its group under the
 //! machine's `/proc`, and the sender is the test's own process: so the
-//! target's `main` is `atomos_testkit::peers::run_rooted`, which gives the
+//! target's `main` is `atomos_testkit_bus::peers::run_rooted`, which gives the
 //! process a control group namespace of its own, and the daemon reads the
 //! test at its root -- outside every person's service manager, the host
 //! -- wherever the test's runner placed it. Where the runner stands is no
@@ -44,17 +44,17 @@ use atomos_notifications::pacing::{INTERVAL, TURN};
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::bus::Bus;
-use atomos_testkit::namespaces::Test;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_bus::bus::Bus;
+use atomos_testkit_network::namespaces::Test;
 
 use common::TOKEN;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-notifications");
 
 fn main() -> ExitCode {
-    atomos_testkit::peers::run_rooted(TESTS)
+    atomos_testkit_bus::peers::run_rooted(TESTS)
 }
 
 /// This target's tests, each named as its function is.
@@ -201,7 +201,7 @@ impl Daemon {
             command.env("HOME", home);
         }
         let mut child = command
-            .env(atomos_testkit::bus::SESSION_BUS, bus.address())
+            .env(atomos_testkit::run::SESSION_BUS, bus.address())
             .env("XDG_STATE_HOME", state)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -839,7 +839,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
     // or relative alike (the XDG Base Directory Specification).
     for (state, home) in [(None, None), (Some("state"), Some("home"))] {
         let mut run =
-            Run::new(PROGRAM).env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED);
+            Run::new(PROGRAM).env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::run::CLOSED);
         run = match state {
             Some(state) => run.env("XDG_STATE_HOME", state),
             None => run.env_remove("XDG_STATE_HOME"),
@@ -861,7 +861,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
     // A bus that is not there: the client's failure, said whole.
     let home = tempfile::tempdir().expect("a home");
     let gone = Run::new(PROGRAM)
-        .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED)
+        .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::run::CLOSED)
         .env_remove("XDG_STATE_HOME")
         .env("HOME", home.path())
         .output()
@@ -901,7 +901,7 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 
 fn it_links_debian_s_c_library_alone() {
     // No GLib and no libdbus: the bus through atomos-dbus (decision 0150).
-    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
+    let linked = atomos_testkit_programs::linked::read(PROGRAM).expect("the program");
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     assert_eq!(linked.libraries, ["libc.so.6", "libgcc_s.so.1"]);
 }

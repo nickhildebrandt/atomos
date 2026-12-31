@@ -12,8 +12,8 @@
 
 use std::time::Duration;
 
-use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::{Machine, workspace};
 
 use crate::acceptance::booted::{it_handed_over, tail};
 use crate::acceptance::building::{enrolled_firmware, wire};

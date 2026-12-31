@@ -114,8 +114,8 @@ mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4, TcpListener};
     use std::time::Duration;
 
-    use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
+    use atomos_testkit_network::network_namespace::isolated;
 
     /// A world on the loopback that takes one connection, and where it is:
     /// what the connection said, read to its end, is what the thread gives

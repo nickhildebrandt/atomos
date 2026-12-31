@@ -27,7 +27,7 @@ use atomos_image::floor::{Floor, count};
 use atomos_ledger::anchor::{Anchor as _, Asked, Reading};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
-use atomos_testkit::tpm::{
+use atomos_testkit_machines::tpm::{
     Emulator, Interposed, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC, TPM_CC_NV_WRITE,
     TPM_RC_FAILURE,
 };
@@ -72,7 +72,7 @@ impl SoftwareTpm {
             .spawn()
             .expect("swtpm starts");
         let until = std::time::Instant::now() + Timeout::Start.duration();
-        while !atomos_testkit::accepting::accepts(&socket) {
+        while !atomos_testkit_network::accepting::accepts(&socket) {
             assert!(std::time::Instant::now() < until, "swtpm did not listen");
             #[expect(
                 clippy::disallowed_methods,
@@ -92,7 +92,7 @@ impl SoftwareTpm {
     /// `commands` run by the image's `sh`, as the unit runs them, told this
     /// TPM: every program they start the image's (decision 0077).
     fn shell_ran(&self, commands: &str) -> Output {
-        atomos_testkit::run::pinned("sh")
+        atomos_testkit_oracles::oracle::pinned("sh")
             .args(["-c", commands])
             .env("TPM2TOOLS_TCTI", &self.device)
             .output()
@@ -768,7 +768,7 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
         "the TPM's clock moved on: {then:?} then {now:?}"
     );
     // The TPM out of reach: the boot alone, and the unit never fails.
-    let out = atomos_testkit::run::pinned("sh")
+    let out = atomos_testkit_oracles::oracle::pinned("sh")
         .args([
             "-c",
             &atomos_brake::clock::sense_commands(&left.display().to_string(), BOOT),

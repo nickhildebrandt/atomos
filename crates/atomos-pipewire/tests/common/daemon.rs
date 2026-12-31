@@ -186,11 +186,11 @@ impl Daemon {
     /// Waits until both of the daemon's sockets accept, an answer's
     /// timeout at most, saying the daemon's log where they do not: the
     /// kernel says nothing when a socket starts to listen
-    /// (`atomos_testkit::accepting`), so whether it accepts is asked again.
+    /// (`atomos_testkit_network::accepting`), so whether it accepts is asked again.
     fn listening(&self) {
         let deadline = Instant::now() + Timeout::Answer.duration();
-        while !(atomos_testkit::accepting::accepts(&self.socket(RESTRICTED))
-            && atomos_testkit::accepting::accepts(&self.socket(MANAGER)))
+        while !(atomos_testkit_network::accepting::accepts(&self.socket(RESTRICTED))
+            && atomos_testkit_network::accepting::accepts(&self.socket(MANAGER)))
         {
             assert!(
                 Instant::now() < deadline,

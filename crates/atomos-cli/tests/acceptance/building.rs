@@ -6,10 +6,10 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::Network;
-use atomos_testkit::evidence::{Phase, phase};
-use atomos_testkit::qemu::Firmware;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::evidence::{Phase, phase};
+use atomos_testkit_machines::qemu::Firmware;
 
 use super::atomos_test::{its_steps_are_shared, shared_with_every_test, steps_of_the_run};
 use super::record::{
@@ -140,14 +140,14 @@ const FLAGSHIP: &str = "../../examples/office";
 /// One of the programs that run on the target, built the way it ships: a
 /// release build, linked dynamically against Debian's libraries (decision
 /// 0039) -- in a measured run, built so for measuring
-/// ([`atomos_testkit::measured::program`], which names one the effect stage
+/// ([`atomos_testkit_machines::measured::program`], which names one the effect stage
 /// builds for no test).
 ///
 /// Built by the `effect` stage before the tests run, not from inside one: a
 /// `cargo build` nested in a `cargo test` waits on the outer run's lock on the
 /// target directory.
 pub(crate) fn shipped(program: &str) -> PathBuf {
-    atomos_testkit::measured::program(program)
+    atomos_testkit_machines::measured::program(program)
 }
 
 /// The flagship's project in `at` ([`flagship_in`]), its machines' files as
@@ -267,7 +267,7 @@ pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
 /// for atomos Setup sealed its vault once and started it again: the start
 /// that is held to its claims. Its daemon's lines of that start are its
 /// transcript's from a length taken before it began
-/// ([`atomos_testkit::qemu::Transcript::since`]).
+/// ([`atomos_testkit_machines::qemu::Transcript::since`]).
 pub(crate) fn after_sealing(said: &str) -> &str {
     let installed = atomos_test_image::fitting::setup_installed();
     assert!(
@@ -1213,7 +1213,7 @@ pub(crate) fn on_what_it_needs(
             .and_then(|file| file.set_len(floor.nvme))
             .expect("a sparse disk for its floor");
         let n = held.disks.len();
-        held.disks.push(atomos_testkit::qemu::beside(
+        held.disks.push(atomos_testkit_machines::qemu::beside(
             &disk,
             atomos_qemu::machine::Bus::Nvme,
             n,
@@ -1327,7 +1327,7 @@ pub(crate) fn around_in(
     starting: Starting<'_>,
 ) {
     // The test's own installation, a phase of its record as `atomos
-    // install` is (atomos_testkit::evidence).
+    // install` is (atomos_testkit_machines::evidence).
     let _installing = phase(Phase::Install, "the disk laid out around the image");
     match starting {
         Starting::Disk(image) => {

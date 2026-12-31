@@ -31,13 +31,13 @@ crates/atomos-testd/src/dns.rs	std::net::TcpListener::incoming	owner: 06-serving
 crates/atomos-testd/src/probe/clock.rs	std::net::TcpListener::incoming,std::os::unix::net::UnixListener::accept,std::os::unix::net::UnixListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the clock probe's servers, accepted by loops of their own
 crates/atomos-testd/src/probe/crossing.rs	std::net::TcpListener::incoming	owner: 08-onebackoff	until: 2027-03-26	row: M4.264	the crossing probe's server, its pause a sleep
 crates/atomos-testd/src/provider.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 08-onebackoff	until: 2027-03-26	row: M4.264	testd's provider servers, accepted by loops of their own
-crates/atomos-testkit/src/bus/scripted.rs	std::os::unix::net::UnixListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the scripted bus's socket, accepted by a loop of its own
-crates/atomos-testkit/src/http.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the test HTTP server, served by atomos-serving's Serving with a sleep for its pause
-crates/atomos-testkit/src/line.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the cut line's proxy, accepted by a loop of its own
-crates/atomos-testkit/src/network_namespace.rs	std::net::TcpListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the network namespace's server, accepted by a thread of its own
-crates/atomos-testkit/src/peers.rs	std::os::unix::net::UnixListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the peers' sockets, accepted by threads of their own
-crates/atomos-testkit/src/prefaced.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the prefaced server, accepted by a loop of its own
-crates/atomos-testkit/src/tpm.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the simulated TPM's ports, accepted by loops of their own
+crates/atomos-testkit-bus/src/bus/scripted.rs	std::os::unix::net::UnixListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the scripted bus's socket, accepted by a loop of its own
+crates/atomos-testkit-servers/src/http.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the test HTTP server, served by atomos-serving's Serving with a sleep for its pause
+crates/atomos-testkit-network/src/line.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the cut line's proxy, accepted by a loop of its own
+crates/atomos-testkit-network/src/network_namespace.rs	std::net::TcpListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the network namespace's server, accepted by a thread of its own
+crates/atomos-testkit-bus/src/peers.rs	std::os::unix::net::UnixListener::accept	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the peers' sockets, accepted by threads of their own
+crates/atomos-testkit-network/src/prefaced.rs	std::net::TcpListener::accept,std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the prefaced server, accepted by a loop of its own
+crates/atomos-testkit-machines/src/tpm.rs	std::net::TcpListener::incoming	owner: 06-servingusers6	until: 2027-03-26	row: M4.263	the simulated TPM's ports, accepted by loops of their own
 crates/atomos-time/src/program.rs	atomos_syscall::net::accept	owner: 05-servingusers5	until: 2027-03-26	row: M22.108	atomos-time's steering socket, accepted by a loop of its own
 crates/atomos-time/src/serve.rs	std::net::TcpListener::accept	owner: 05-servingusers5	until: 2027-03-26	row: M22.108	atomos-time's key-exchange server, accepted by a thread that sleeps after a failure
 crates/atomos-wake/src/serving.rs	atomos_syscall::net::accept	owner: 03-servingusers3	until: 2027-03-26	row: M4.261	wake's socket, accepted by a hand loop over atomos-serving's Failures

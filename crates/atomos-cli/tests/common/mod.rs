@@ -19,13 +19,13 @@ pub(crate) mod vault;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::Path;
 
-use atomos_testkit::network_namespace::Resolver;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_network::network_namespace::Resolver;
 
 /// The resolvers of the network of a target's own whose program asks the
 /// resolvers its configuration names (CONTRIBUTING §5d rule 33,
-/// `atomos_testkit::network_namespace`): those the documentation's and the
+/// `atomos_testkit_network::network_namespace`): those the documentation's and the
 /// examples' configurations name, each answering -- Quad9's two, which the
 /// examples and the tests' own name, and the two the reference project's
 /// gateway names (`docs/schema/reference/reference.atomos.yaml`, `dns`);
@@ -408,7 +408,7 @@ pub(crate) fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
 /// files makes one -- as far as a build that stops before it runs one reads
 /// it.
 pub(crate) fn a_static_program() -> Vec<u8> {
-    atomos_testkit::elf::Builder::new()
+    atomos_testkit_programs::elf::Builder::new()
         .file_type(2)
         .statically_linked()
         .bytes()
@@ -417,7 +417,7 @@ pub(crate) fn a_static_program() -> Vec<u8> {
 /// A directory of atomos's programs in `at`, as `--programs` names one,
 /// each of `names` in it the smallest program the build takes
 /// ([`a_static_program`]), laid as every test lays one
-/// ([`atomos_testkit::programs::laid`]): for a build that stops before it
+/// ([`atomos_testkit_machines::programs::laid`]): for a build that stops before it
 /// runs one. Named by what it holds ([`stand_ins_named`]), and laid once: a
 /// test that builds again in `at` with the same programs is handed the same
 /// directory.
@@ -426,7 +426,7 @@ pub(crate) fn stand_ins(at: &Path, names: &[&str]) -> String {
     std::fs::write(&program, a_static_program()).expect("a program");
     let directory = at.join(stand_ins_named(names));
     if !directory.is_dir() {
-        let _ = atomos_testkit::programs::laid(
+        let _ = atomos_testkit_machines::programs::laid(
             &directory,
             names.iter().map(|name| (*name, program.as_path())),
         );

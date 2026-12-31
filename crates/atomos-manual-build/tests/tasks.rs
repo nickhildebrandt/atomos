@@ -256,7 +256,7 @@ fn the_oracles_are_laid_out_from_the_machine_s_mirror_and_the_path_said() {
     std::fs::create_dir(&pool).expect("made");
     let deb = std::fs::read(GREETING).expect("the test archive's package");
     std::fs::write(pool.join("greeting.deb"), &deb).expect("written");
-    let server = atomos_testkit::served::Served::start(&pool);
+    let server = atomos_testkit_servers::served::Served::start(&pool);
     // The served pool is the build machine's mirror of Debian's archive.
     let mirror = format!("debian=http://{}", server.address());
     let at = |name: &str| format!("debian/{name}");

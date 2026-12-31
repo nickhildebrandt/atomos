@@ -1173,8 +1173,8 @@ fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_n
     for place in [&sealed, &opened, &elsewhere] {
         fs::create_dir_all(place).expect("made");
     }
-    let tpm = atomos_testkit::qemu::manufactured(&directory.path().join("tpm"));
-    let other = atomos_testkit::qemu::manufactured(&directory.path().join("other-tpm"));
+    let tpm = atomos_testkit_machines::qemu::manufactured(&directory.path().join("tpm"));
+    let other = atomos_testkit_machines::qemu::manufactured(&directory.path().join("other-tpm"));
     let creds = |(directory, by): (&Path, String), arguments: &[&str]| {
         // systemd-creds seals and opens with the TPM alone as root, which a
         // user namespace of the test's own makes it, and asks no service.
@@ -1192,7 +1192,7 @@ fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_n
         )
     };
     {
-        let _served = atomos_testkit::qemu::Served::of(&tpm);
+        let _served = atomos_testkit_machines::qemu::Served::of(&tpm);
         for half in HALVES {
             let cred = sealed.join(half.credential);
             let (done, said) = creds(
@@ -1220,7 +1220,7 @@ fn a_key_sealed_to_one_tpm_signs_where_that_tpm_opens_it_and_another_tpm_opens_n
         }
     }
     {
-        let _served = atomos_testkit::qemu::Served::of(&other);
+        let _served = atomos_testkit_machines::qemu::Served::of(&other);
         for half in HALVES {
             let (done, _) = creds(
                 (other.directory(), other.served_by()),

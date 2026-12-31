@@ -16,7 +16,7 @@ one run and thrown away with it, never in the build, never on a build
 machine's own system and never on an image.
 
 There is one definition of that guest,
-`crates/atomos-testkit/data/selinux-oracle/guest.sh`, and every job that
+`crates/atomos-testkit-oracles/data/selinux-oracle/guest.sh`, and every job that
 asks the oracle uses it: the print of every test model that is a whole
 policy (03-cilparse), the base compiled while atomos's compiler cannot yet
 (04-selinuxbase1), the resolution's, the binary's and MLS's comparisons
@@ -80,7 +80,7 @@ On a build VM, from the synced block (`vm-run.sh` runs a command there;
 the cases are a directory of the tree or one the command makes there):
 
     ~/tcc/atomos-coordination/vm-run.sh <worktree> -- \
-        bash crates/atomos-testkit/data/selinux-oracle/guest.sh <cases> <answers>
+        bash crates/atomos-testkit-oracles/data/selinux-oracle/guest.sh <cases> <answers>
 
 and the answers brought home (`tar`, `gzip` and `base64` between two
 marker lines, as every result of a VM run is). The guest needs the VM's

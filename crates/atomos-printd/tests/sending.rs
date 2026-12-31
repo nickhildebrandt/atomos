@@ -18,8 +18,8 @@ use std::time::Duration;
 use atomos_dns::name::Name;
 use atomos_ipp::message::{Attribute, Value};
 use atomos_printd::jobs::{Patience, State, Wait};
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_servers::ipp::{self, Device, Faults};
 
 use common::{OFFICE, PAGE, QUICK, Served, alice, instance, job_id, print_job, request};
 
@@ -56,7 +56,7 @@ fn aborted(served: &Served, id: i32) -> String {
 /// reason.
 #[test]
 fn a_waiting_job_whose_printer_left_the_directory_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), busy(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let created = job_id(&served.ask(
         &alice(),
@@ -81,7 +81,7 @@ fn a_waiting_job_whose_printer_left_the_directory_is_aborted() {
 /// reason.
 #[test]
 fn a_waiting_job_whose_document_is_gone_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), busy(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     waiting(&served, id);
@@ -96,7 +96,7 @@ fn a_waiting_job_whose_document_is_gone_is_aborted() {
 /// key replaced. Oracle: the outcome's reason, and the simulator's jobs.
 #[test]
 fn a_waiting_job_whose_printer_now_shows_another_key_is_aborted() {
-    let mut simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let mut simulated = ipp::Printer::start_tls(Device::office(), busy(), "localhost");
     let served = Served::office(&simulated, QUICK);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     waiting(&served, id);
@@ -115,7 +115,7 @@ fn a_waiting_job_whose_printer_now_shows_another_key_is_aborted() {
 /// outcome's reason.
 #[test]
 fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), busy(), "localhost");
     // What a browse found is taken anew at each look.
     let patience = Patience {
         fresh: Duration::ZERO,
@@ -140,7 +140,7 @@ fn a_waiting_job_whose_printer_now_speaks_no_tls_is_aborted() {
 /// (unreachable) -> aborted. Oracle: the outcome's reason.
 #[test]
 fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
-    let simulated = simulator::Printer::start_tls(Device::office(), busy(), "localhost");
+    let simulated = ipp::Printer::start_tls(Device::office(), busy(), "localhost");
     let patience = Patience {
         busy: Duration::from_millis(300),
         ..QUICK
@@ -162,7 +162,7 @@ fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
 /// simulator's jobs.
 #[test]
 fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
-    let simulated = simulator::Printer::start_tls(
+    let simulated = ipp::Printer::start_tls(
         Device::office(),
         Faults {
             not_ipp: true,
@@ -190,7 +190,7 @@ fn a_job_for_a_printer_that_answers_no_ipp_is_aborted() {
 /// printing -> unfollowed. Oracle: the outcomes.
 #[test]
 fn a_job_its_printer_keeps_is_followed_until_cancelled_there_or_left_to_it() {
-    let simulated = simulator::Printer::start_tls(
+    let simulated = ipp::Printer::start_tls(
         Device::office(),
         Faults {
             printing: true,
@@ -224,7 +224,7 @@ fn a_job_its_printer_keeps_is_followed_until_cancelled_there_or_left_to_it() {
 #[test]
 fn a_printing_job_cancelled_once_its_printer_left_the_directory_is_cancelled_here() {
     // A printer that keeps its jobs printing.
-    let simulated = simulator::Printer::start_tls(
+    let simulated = ipp::Printer::start_tls(
         Device::office(),
         Faults {
             printing: true,
@@ -268,7 +268,7 @@ fn a_printing_job_cancelled_once_its_printer_left_the_directory_is_cancelled_her
 /// second queued. Oracle: the order the simulator took them in.
 #[test]
 fn jobs_are_sent_in_the_order_they_came_however_long_the_first_waits() {
-    let simulated = simulator::Printer::start_tls(
+    let simulated = ipp::Printer::start_tls(
         Device::office(),
         Faults {
             busy_before_job: 1,

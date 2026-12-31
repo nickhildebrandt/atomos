@@ -249,7 +249,7 @@ pub(crate) fn feeds_kept(
 ) -> (std::path::PathBuf, std::path::PathBuf) {
     use atomos_scan::fetch::{Keeper, Taking};
     use atomos_scan::scanning;
-    use atomos_testkit::published::{Published, YEARS};
+    use atomos_testkit_servers::published::{Published, YEARS};
 
     let published =
         Published::feeds(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-scan/data/feeds"));
@@ -268,7 +268,7 @@ pub(crate) fn feeds_kept(
             nvd: published.url("/nvd"),
             kev: published.url("/kev.json"),
             epss: published.url("/epss/current.csv.gz"),
-            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+            chromiumdash: published.url(atomos_testkit_servers::published::CHROMIUMDASH),
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -538,7 +538,8 @@ const PROGRAMS: &str = "usr/lib/atomos";
 /// `release_lay`), each a crate of crates.io at its version, with its
 /// SHA-256 and scope -- and says nothing of crates not known.
 fn built_from_the_list_beside_it(component: &atomos_json::Value, name: &str) {
-    let list = atomos_engine::sbom::crates::list(&atomos_testkit::measured::programs(), name);
+    let list =
+        atomos_engine::sbom::crates::list(&atomos_testkit_machines::measured::programs(), name);
     let text = std::fs::read_to_string(&list).unwrap_or_else(|error| {
         panic!(
             "{}: {}. The effect stage writes it; running this test by hand needs\n  \

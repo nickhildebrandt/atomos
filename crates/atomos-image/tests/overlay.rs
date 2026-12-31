@@ -18,7 +18,7 @@ use atomos_image::read::{self, Format};
 use atomos_image::sector::Size;
 use atomos_image::sparse::Disk;
 use atomos_image::{qcow2, raw};
-use atomos_testkit::uki::of_version;
+use atomos_testkit_machines::uki::of_version;
 
 use common::{guid, qemu_img};
 
@@ -35,7 +35,7 @@ const UPDATE: &str = "20261214t0900z";
 const BUILT: &str = "20261209t0130z";
 
 /// The test's UKI: one of the update's version, as a test's image of it
-/// says its version ([`atomos_testkit::uki`]), and enough after it to cross
+/// says its version ([`atomos_testkit_machines::uki`]), and enough after it to cross
 /// clusters.
 fn test_uki() -> Vec<u8> {
     let long: String = (0..300_000u32)

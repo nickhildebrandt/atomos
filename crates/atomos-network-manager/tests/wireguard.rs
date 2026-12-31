@@ -266,7 +266,7 @@ fn a_device_not_there_or_of_another_kind_is_refused() {
 /// `wg` -- Debian's, pinned (decision 0077) -- run in this test's network
 /// namespace with the rights over it this test has: the environment laid
 /// over `/usr` and `/etc` in a mount namespace of its own. A user namespace
-/// of its own, which `run::pinned` starts a program in, holds no right over
+/// of its own, which `oracle::pinned` starts a program in, holds no right over
 /// a network namespace it does not own, where `wg` is refused (`EPERM`).
 fn wg() -> std::process::Command {
     let mut wg = atomos_testkit::run::command("unshare");
@@ -276,7 +276,7 @@ fn wg() -> std::process::Command {
         "-c",
         &format!(
             "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\nexec wg \"$@\"",
-            atomos_testkit::oracle::laid_over()
+            atomos_testkit_oracles::oracle::laid_over()
         ),
         "sh",
     ]);

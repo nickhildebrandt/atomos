@@ -673,8 +673,8 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             let fixture = Self {
                 directory: tempfile::tempdir().expect("a directory of the test's own"),
             };
-            atomos_testkit::executable::write(fixture.path("rustup"), RUSTUP, 0o755);
-            atomos_testkit::executable::write(fixture.path("driver"), DRIVER, 0o755);
+            atomos_testkit_programs::executable::write(fixture.path("rustup"), RUSTUP, 0o755);
+            atomos_testkit_programs::executable::write(fixture.path("driver"), DRIVER, 0o755);
             fixture.write(
                 "root/rust-toolchain.toml",
                 "[toolchain]\nchannel = \"1.100.1\"\ncomponents = [\"rustfmt\", \"rust-src\"]\n",

@@ -20,9 +20,12 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# The one way a test starts a program, the pinned oracles of decision 0077
-# among them: mtools and fsck.fat, which read what this writes.
+# The configuration every property test runs by, and a golden image held
+# to its file.
 atomos-testkit = { workspace = true }
+# The pinned oracles of decision 0077 (§5d rule 3): mtools and fsck.fat,
+# which read what this writes.
+atomos-testkit-oracles = { workspace = true }
 proptest = { workspace = true }
 # A test's file, removed when the test ends (§5d rule 31, decision 0052).
 tempfile = { workspace = true }

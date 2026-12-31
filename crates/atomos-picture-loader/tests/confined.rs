@@ -61,11 +61,11 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_test_harness::{Failed, Threads, Trial};
-use atomos_testkit::budget::held::{self, Count, Held, Measure};
-use atomos_testkit::budget::{self, Absolute, Statistic};
 use atomos_testkit::golden::Judged;
 use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_programs::budget::held::{self, Count, Held, Measure};
+use atomos_testkit_programs::budget::{self, Absolute, Statistic};
 use moxcms::ColorProfile;
 
 use common::{difference, frames, images};
@@ -100,7 +100,7 @@ const BUDGET_NANOSECONDS: u64 = if cfg!(debug_assertions) {
 };
 
 /// The first frame's absolute budget, judged as every absolute budget is
-/// (`atomos_testkit::budget`, §5d rule 45): by the least of nine runs alone
+/// (`atomos_testkit_programs::budget`, §5d rule 45): by the least of nine runs alone
 /// on their core, of 27 at the most -- three for each it judges, so that a
 /// machine whose cores are shared two runs in three still gives nine alone
 /// -- and strictly on a machine reserved for the budgets.
@@ -185,7 +185,7 @@ fn main() -> ExitCode {
             "a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one",
             a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one,
         ),
-        atomos_testkit::budget::trial(
+        atomos_testkit_programs::budget::trial(
             "the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget",
             the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget,
         ),
@@ -1194,7 +1194,7 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
     let (picture, _) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
     let script = |name: &str, body: &str| {
         let path = directory.path().join(name);
-        atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
+        atomos_testkit_programs::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
         path
     };
     let silent = script("silent", "exec sleep 60");
@@ -1358,7 +1358,7 @@ fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), F
     // Built for coverage, the helper counts every region it runs through:
     // what its time measures there is the counting, so the budget is a
     // trial judged in every other build and ignored there
-    // (atomos_testkit::budget). Its decodes are not made there either:
+    // (atomos_testkit_programs::budget). Its decodes are not made there either:
     // counted, they only use up the helper's processor time, which its
     // limit holds in every build.
     let since = held::counts();
@@ -1400,7 +1400,7 @@ impl Measure for Run {
 }
 
 /// One run, in a process of its own held to one processor
-/// (`atomos_testkit::budget::held`): the helper's first frame of `picture`
+/// (`atomos_testkit_programs::budget::held`): the helper's first frame of `picture`
 /// -- the helper inherits the hold, its threads with it -- and the same
 /// decode and resize in this thread.
 ///
@@ -1499,7 +1499,7 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
         alone,
     };
     // The absolute budget is judged by the shared judgement, on the runs
-    // alone (atomos_testkit::budget, whose tests hold its verdicts); the
+    // alone (atomos_testkit_programs::budget, whose tests hold its verdicts); the
     // overhead beside it, on every run. Nine runs never decide a median:
     // each is said undecided, judged by its point.
     let within = vec![run(BUDGET_NANOSECONDS, OVERHEAD_PERCENT, true); FIRST_FRAME.count.alone];
@@ -1559,7 +1559,7 @@ fn the_budget_says_whether_it_judged_its_absolute_number() -> Result<(), Failed>
 }
 
 /// The processor time this thread has used, in nanoseconds, by its own
-/// clock (`atomos_testkit::budget::held::thread_time`): its `schedstat`
+/// clock (`atomos_testkit_programs::budget::held::thread_time`): its `schedstat`
 /// says a running thread's time only to its last tick or switch.
 fn thread_nanoseconds() -> u64 {
     u64::try_from(held::thread_time().as_nanos()).unwrap_or(u64::MAX)

@@ -351,7 +351,7 @@ mod tests {
     fn a_written_output_is_said_and_a_refused_one_panics_with_the_remedy() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("case.txt");
-        let log = crate::heard::listen();
+        let log = atomos_testkit_programs::heard::listen();
         let written = held_in(Mode::Bless, &path, b"one\n", |_| None);
         assert_eq!(
             written.to_string(),
@@ -359,7 +359,7 @@ mod tests {
         );
         assert_eq!(
             log.said(),
-            [crate::heard::Line {
+            [atomos_testkit_programs::heard::Line {
                 priority: atomos_journal::Priority::Info,
                 identity: Some(&atomos_journal::message::test_kit::GOLDEN_WRITTEN),
                 text: written.to_string(),

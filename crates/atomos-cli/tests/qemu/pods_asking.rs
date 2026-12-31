@@ -4,7 +4,7 @@
 //! member that asks its resolvers over TLS through a resolver of its own: a
 //! cluster of one behind somebody else's router.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::atomos_test::{THE_FLAGSHIP_ATTACKS, atomos_test_told, broken_and_mended};
 use crate::acceptance::building::{PinnedDownload, pinned_in_its_project};

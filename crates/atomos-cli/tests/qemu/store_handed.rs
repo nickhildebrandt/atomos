@@ -32,8 +32,8 @@ use atomos_journal::message::login::{
     LOGIN_STORE_KEY_RESEALED,
 };
 use atomos_login::server::{NOT_HANDED, PREVIOUS, PREVIOUS_WRONG, stays_locked};
-use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
+use atomos_testkit_machines::qemu::workspace;
 
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
 
@@ -284,7 +284,7 @@ fn store_lockout_counter(at: &Path) -> u32 {
         let entry = entry.expect("an entry");
         std::fs::copy(entry.path(), copy.join(entry.file_name())).expect("copied");
     }
-    let emulator = atomos_testkit::tpm::Emulator::on(copy.clone());
+    let emulator = atomos_testkit_machines::tpm::Emulator::on(copy.clone());
     let said = emulator.asked("tpm2_getcap", &["properties-variable"]);
     drop(emulator);
     std::fs::remove_dir_all(&copy).expect("the copy removed");

@@ -1887,7 +1887,7 @@ fn asked_length() -> usize {
 /// The image's `varlinkctl` -- Debian's, pinned (decision 0077) -- with
 /// `arguments`, and what it printed.
 fn varlinkctl(arguments: &[&str]) -> String {
-    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let pinned = atomos_testkit_oracles::oracle::words("varlinkctl");
     let output = Run::new(&pinned[0])
         .args(&pinned[1..])
         .args(arguments)
@@ -2047,14 +2047,14 @@ fn systemd_s_varlinkctl_reads_a_snapshot_at_its_bound() {
 }
 
 /// The variable that makes this test binary a run that connects to the
-/// socket and hands its connection over (`atomos_testkit::peers`).
+/// socket and hands its connection over (`atomos_testkit_bus::peers`).
 const HANDING: &str = "ATOMOS_NETWORK_MANAGER_TEST_HANDING";
 
 /// The run's part: connect as its variable says, hand the connection over,
 /// and end.
 #[test]
 fn a_run_hands_its_connection_over_where_its_variable_says() {
-    atomos_testkit::peers::hand_over_where_asked(HANDING);
+    atomos_testkit_bus::peers::hand_over_where_asked(HANDING);
 }
 
 // Requirement: decision 0136 point 6 -- a caller is the user the kernel
@@ -2067,7 +2067,7 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
 fn a_connection_whose_process_ended_before_it_was_taken_is_its_user_s() {
     let mut socket = Socket::of(READER);
     let at = atomos_testkit::shallow::directory("nm-handing").expect("a directory");
-    let (stream, _) = atomos_testkit::peers::handed_over(
+    let (stream, _) = atomos_testkit_bus::peers::handed_over(
         (
             "a_run_hands_its_connection_over_where_its_variable_says",
             HANDING,

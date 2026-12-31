@@ -30,7 +30,7 @@ version = "9f080c5995282071e9c42c5e1e44ff40330c0cde"
 # The target `program`'s test process runs in a control group namespace of
 # its own, so that the daemon it starts tells it as the host wherever the
 # runner placed it: its `main` enters it before any thread is made
-# (atomos_testkit::peers::run_rooted).
+# (atomos_testkit_bus::peers::run_rooted).
 [[test]]
 harness = false
 name = "program"
@@ -72,6 +72,12 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `peers` (§5d rule 3).
+atomos-testkit-bus = { workspace = true }
+# The networks and ports of a test's own: `namespaces` (§5d rule 3).
+atomos-testkit-network = { workspace = true }
+# The programs a test writes, reads and measures: `linked` (§5d rule 3).
+atomos-testkit-programs = { workspace = true }
 # The pair test's compositor: the reference compositor, which grants an
 # activation token for its latest serial alone (`harness`).
 atomos-wayland = { features = ["harness"], workspace = true }

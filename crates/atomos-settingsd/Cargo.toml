@@ -111,6 +111,12 @@ atomos-power = { workspace = true }
 atomos-test-harness = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
+# The buses and sessions of a test's own: `bus`, `logind`, `peers` (§5d rule
+# 3).
+atomos-testkit-bus = { workspace = true }
+# The programs a test writes, reads and measures: `linked`, `said_lines` (§5d
+# rule 3).
+atomos-testkit-programs = { workspace = true }
 # The compositor a test plays, serving ext-idle-notify-v1's generated
 # server side.
 atomos-wayland-protocols = { features = ["server"], workspace = true }

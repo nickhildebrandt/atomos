@@ -87,7 +87,7 @@ pub(super) fn a_recipe_is_built_behind_the_trait(work: &Path) {
         source: "source.c",
         object: "object.o",
     };
-    let log = atomos_testkit::heard::listen();
+    let log = atomos_testkit_programs::heard::listen();
     let built = recipe
         .build(facility, &over)
         .unwrap_or_else(|refusal| panic!("{}", refusal.0));
