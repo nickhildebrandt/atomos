@@ -51,6 +51,7 @@ pub mod document_scanner;
 pub mod document_store;
 pub mod exchange_rates;
 pub mod files;
+pub mod firewall;
 pub mod forecasts;
 pub mod greeter;
 pub mod gstreamer;
@@ -257,6 +258,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-files",
         messages: files::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-firewall",
+        messages: firewall::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {
