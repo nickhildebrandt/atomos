@@ -109,6 +109,13 @@ pub struct Manifest {
     /// holds, with the documents its supplier attached to it (roadmap
     /// M4.105).
     pub copied: Vec<Copied>,
+    /// What the build downloaded and laid into the image as it is, in the
+    /// plan's order: each by its place, the SHA-256 it was pinned to and
+    /// the finished tree holds there, the release and the package URL its
+    /// module names, and -- for a Go program -- the modules its own build
+    /// information names (decision 0047; roadmap M4.82, M15.69).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub downloaded: Vec<Downloaded>,
     /// The documents the build wrote beside the image -- its bill of
     /// materials -- each by the SHA-256 of its bytes: a document is read as
     /// atomos's only where the record of the build that wrote it names it
@@ -631,6 +638,98 @@ pub struct Copied {
     pub documents: Vec<Attached>,
 }
 
+/// A file the build downloaded from its publisher and laid into the image
+/// as it is, or a file of a downloaded archive it laid
+/// (`atomos_modulekit::download`), as the finished tree holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Downloaded {
+    /// The name it is pinned under in the lock list: the archive's, for a
+    /// file of one.
+    pub name: String,
+    /// Its place in the image.
+    pub path: String,
+    /// Its name in the archive it is a file of, as the archive spells it,
+    /// where it is one: none for a download laid whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry: Option<String>,
+    /// The SHA-256 of the bytes the image holds there, which are the bytes
+    /// it was pinned to -- a file of an archive's own, as its module pins
+    /// it.
+    pub sha256: String,
+    /// The address it was fetched from, as its pin names it.
+    pub url: String,
+    /// The address as its module wrote it, the month's placeholder
+    /// unexpanded.
+    pub template: String,
+    /// Its version: the release its module names, or the month its address
+    /// names; none where neither says one.
+    pub version: Option<String>,
+    /// Its package URL: its publisher's at its version, or a generic
+    /// package of its name, version, SHA-256 and address where its
+    /// publisher has none -- for a file of an archive, the archive's, the
+    /// file its subpath.
+    pub purl: String,
+    /// Whether it is a program -- an ELF file -- or data.
+    pub program: bool,
+    /// What it carries that no reader of the build opens, as its module
+    /// says it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub carried: Option<String>,
+    /// What its own build information says it is built from, for a Go
+    /// program: none for any other file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go: Option<GoProgram>,
+}
+
+/// What a Go program's build information names it built from, as the go
+/// command embedded it (`atomos_elf::go_build`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GoProgram {
+    /// The Go that built it, as it names itself: `go1.26.12`.
+    pub go: String,
+    /// The program's main module, where it was built in one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main: Option<GoModule>,
+    /// Every other module it links, in the order it names them.
+    pub modules: Vec<GoModule>,
+}
+
+/// A Go module a program links.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GoModule {
+    /// Its path, as the program requires it.
+    pub path: String,
+    /// The version required.
+    pub version: String,
+    /// What replaces it, where `go.mod` says something does: another
+    /// module, or a directory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced_by: Option<GoReplacement>,
+}
+
+/// What replaces a Go module a program requires.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GoReplacement {
+    /// The module's path, or the directory's.
+    pub path: String,
+    /// The module's version: none for a directory.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
+}
+
+impl GoModule {
+    /// The module whose code the program holds: the replacement's path and
+    /// version where one replaces it -- a directory's path and none -- and
+    /// else its own.
+    #[must_use]
+    pub fn linked(&self) -> (&str, Option<&str>) {
+        match &self.replaced_by {
+            Some(replacement) => (replacement.path.as_str(), replacement.version.as_deref()),
+            None => (self.path.as_str(), Some(self.version.as_str())),
+        }
+    }
+}
+
 /// A security document attached to a copy (decision 0281, R3).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Attached {
@@ -803,6 +902,7 @@ impl Manifest {
             laid: Vec::new(),
             accounts: Accounts::default(),
             copied: Vec::new(),
+            downloaded: Vec::new(),
             documents: Vec::new(),
             warnings: Vec::new(),
             requirements: needed(config, uki),

@@ -28,6 +28,19 @@
 //! into the bill, which holds what atomos measured alone (decision 0281, R7;
 //! roadmap M4.105).
 //!
+//! What a step downloaded and laid into the image as it is is a component
+//! too (decision 0047; roadmap M4.82, M15.69): by its name, its version and
+//! its publisher's package URL -- a generic one of its SHA-256 and address
+//! where the publisher has none --, the SHA-256 the image holds at its place
+//! and where it was published; a program of data. A Go program names within
+//! it the Go that built it, as `pkg:golang/stdlib`, and every module its own
+//! build information names as `pkg:golang/<module>@<version>` -- the module
+//! whose code it holds, a replacement's in the place of the module it
+//! replaces, the module replaced said beside it ([`REPLACES`], or
+//! [`DIRECTORY`] for a directory) -- so that the advisory step holds each to
+//! the Go ecosystem's records; and what it carries that no reader opens is
+//! said beside it ([`CARRIED`]), not left out unsaid.
+//!
 //! The same image and the same documents it refers to give the same
 //! document: the serial number is made from the image's own hash and the
 //! digests of the documents it refers to (decision 0046 as decision 0281
@@ -39,9 +52,11 @@ use atomos_cyclonedx_form::{
     Algorithm, Component, DataFlow, Dependency, Document, Entity, ExternalReference, Flow, Formula,
     Hash, Kind, Lifecycle, Metadata, Pedigree, Property, Scope, Service, Tools,
 };
-use atomos_security_documents::cyclonedx::{CRATES, PART, PORT, RELATION, Relation, UNKNOWN};
+use atomos_security_documents::cyclonedx::{
+    CARRIED, CRATES, DIRECTORY, PART, PORT, RELATION, REPLACES, Relation, UNKNOWN,
+};
 
-use crate::manifest::{self, Copied, Laid, Manifest};
+use crate::manifest::{self, Copied, Downloaded, Laid, Manifest};
 
 /// The `bom-ref` of the image, which the document describes.
 const IMAGE: &str = "image";
@@ -119,6 +134,11 @@ pub fn cyclonedx(record: &Manifest) -> String {
     }
     for (number, copied) in record.copied.iter().enumerate() {
         let component = copy(number, copied);
+        contained.extend(component.reference.clone());
+        components.push(component);
+    }
+    for (number, downloaded) in record.downloaded.iter().enumerate() {
+        let component = download(number, downloaded);
         contained.extend(component.reference.clone());
         components.push(component);
     }
@@ -399,6 +419,82 @@ fn copy(number: usize, copied: &Copied) -> Component {
     }
 }
 
+/// What a step downloaded and laid (roadmap M15.69): an application of
+/// its name, version, package URL and the SHA-256 the image holds at its
+/// place, or data, with where its publisher published it, what it carries
+/// unread, and -- a Go program -- its Go and its modules within it
+/// ([`go_components`]).
+fn download(number: usize, downloaded: &Downloaded) -> Component {
+    let kind = if downloaded.program {
+        Kind::Application
+    } else {
+        Kind::Data
+    };
+    let carried = downloaded
+        .carried
+        .iter()
+        .map(|carried| Property::new(CARRIED, carried.clone()));
+    Component {
+        reference: Some(format!(
+            "download-{number}-{}",
+            identifier(&downloaded.name)
+        )),
+        version: downloaded.version.clone(),
+        hashes: sha256(&downloaded.sha256),
+        purl: Some(downloaded.purl.clone()),
+        external_references: vec![ExternalReference {
+            kind: "distribution".to_owned(),
+            url: downloaded.url.clone(),
+            hashes: Vec::new(),
+        }],
+        properties: std::iter::once(Property::new(PATH, downloaded.path.clone()))
+            .chain(carried)
+            .collect(),
+        components: downloaded.go.iter().flat_map(go_components).collect(),
+        ..Component::new(kind, downloaded.name.clone())
+    }
+}
+
+/// A Go program's Go and modules, as components within it: the standard
+/// library at the Go that built it, the main module, and every module it
+/// links -- each as the module whose code it holds, at its version, a
+/// module replaced by another named by the module it requires and said
+/// replaced ([`REPLACES`]), one replaced by a directory of no version and
+/// said so ([`DIRECTORY`]); a version Go writes for a module built from its
+/// own checkout, `(devel)`, is none.
+fn go_components(go: &manifest::GoProgram) -> Vec<Component> {
+    let library = Component {
+        version: Some(go.go.clone()),
+        purl: Some(format!("pkg:golang/stdlib@{}", encoded(&go.go))),
+        ..Component::new(Kind::Library, "stdlib")
+    };
+    let module = |module: &manifest::GoModule| {
+        let (path, version) = module.linked();
+        let version = version.filter(|version| *version != "(devel)");
+        let (named, property) = match (&module.replaced_by, version) {
+            (Some(_), Some(_)) if path != module.path => {
+                (path, Some(Property::new(REPLACES, module.path.clone())))
+            }
+            (Some(directory), None) => (
+                module.path.as_str(),
+                Some(Property::new(DIRECTORY, directory.path.clone())),
+            ),
+            _ => (path, None),
+        };
+        let at = version.map_or_else(String::new, |version| format!("@{}", encoded(version)));
+        Component {
+            version: version.map(str::to_owned),
+            purl: Some(format!("pkg:golang/{}{at}", reference_of(named))),
+            properties: property.into_iter().collect(),
+            ..Component::new(Kind::Library, module.path.clone())
+        }
+    };
+    std::iter::once(library)
+        .chain(go.main.iter().map(module))
+        .chain(go.modules.iter().map(module))
+        .collect()
+}
+
 /// The digests of every document the bill refers to, as its serial number
 /// is made from them ([`serial_number`]): those attached to the copies, each
 /// once, in order.
@@ -574,7 +670,7 @@ fn identifier(name: &str) -> String {
 /// A component of a package URL: RFC 3986's unreserved characters as they
 /// are, and every other byte as `%XX` by the one encoder (decision 0366)
 /// -- an epoch's `:` and a version's `+` included.
-fn encoded(text: &str) -> String {
+pub(crate) fn encoded(text: &str) -> String {
     atomos_uri::percent::write(text.as_bytes(), atomos_uri::percent::UNRESERVED)
 }
 

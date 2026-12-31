@@ -160,27 +160,38 @@ impl Status {
     }
 }
 
-/// The package a vulnerability affects: a source package, as its
-/// ecosystem files vulnerabilities against it.
+/// The package a vulnerability affects: a source package, a crate or a
+/// module of Go's, as its ecosystem files vulnerabilities against it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct Affected {
-    /// Its ecosystem, as OSV names it: `Debian:13`.
+    /// Its ecosystem, as OSV names it: `Debian:13`, `crates.io`, `Go`.
     pub ecosystem: String,
-    /// Its name: the source package's.
+    /// Its name: the source package's, the crate's, or the module's path.
     pub name: String,
     /// The version the image holds: the source package's, or the upstream
-    /// release's where [`Affected::upstream`] names one.
+    /// release's where [`Affected::upstream`] names one; of a module of
+    /// Go's, the version its programs link, as Go writes it -- the fork's
+    /// where [`Affected::fork`] names one.
     pub version: String,
     /// The upstream project, where the image holds its release in a
     /// package atomos built rather than the source package itself
     /// (`OpenZFS`, matched as `zfs-linux`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upstream: Option<String>,
+    /// Of a module of Go's, the fork its programs link in its place, by its
+    /// module path, where they link one: held to the module's records as
+    /// the table of forks maps its version to the module's
+    /// (`crate::forks`) -- `github.com/k3s-io/containerd/v2` at
+    /// `v2.3.8-k3s1`, matched as `github.com/containerd/containerd/v2` at
+    /// `2.3.8`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fork: Option<String>,
     /// The image's packages built from it.
     pub binaries: BTreeSet<String>,
     /// The image's packages that carry its code built in (`Built-Using`):
     /// a signed kernel carries `linux`'s. Of a crate, the programs atomos
-    /// measured built from it.
+    /// measured built from it; of a module of Go's, the programs its bill
+    /// names it linked into.
     pub carried_by: BTreeSet<String>,
     /// Of a crate, the suppliers' documents that declare a copy holds it,
     /// each by the copy and the document's SHA-256 -- what a supplier
@@ -292,7 +303,7 @@ pub struct Debian {
 
 /// What the advisories of a language's ecosystem say of a vulnerability
 /// beyond NVD: OSV's records of `crates.io`, RustSec's, GitHub's and
-/// OpenSSF's.
+/// OpenSSF's, and of `Go`, Go's and GitHub's.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct Advisory {
     /// GitHub's assessment of it, where a record of GitHub's gives a CVSS
@@ -398,7 +409,7 @@ pub struct Vulnerability {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debian: Option<Debian>,
     /// What the advisories of a language's ecosystem say of it, for a
-    /// crate's.
+    /// crate's or a module of Go's.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub advisory: Option<Advisory>,
     /// What it is.
@@ -747,6 +758,7 @@ pub(crate) mod tests {
                 name: "openssh".to_owned(),
                 version: "1:9.2p1-2".to_owned(),
                 upstream: None,
+                fork: None,
                 binaries: ["openssh-server".to_owned()].into(),
                 carried_by: BTreeSet::new(),
                 declared_by: std::collections::BTreeSet::new(),

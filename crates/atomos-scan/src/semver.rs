@@ -2,9 +2,9 @@
 
 //! The order of Semantic Versioning 2.0.0 (`https://semver.org/`, its
 //! precedence, paragraph 11): the order crates.io's versions are in, and
-//! the one OSV's `SEMVER` ranges -- and its `ECOSYSTEM` ranges of
-//! `crates.io`, whose versions are cargo's, semantic ones -- are evaluated
-//! by.
+//! Go's modules' -- written by OSV without Go's leading `v` -- and the one
+//! OSV's `SEMVER` ranges -- and its `ECOSYSTEM` ranges of `crates.io`,
+//! whose versions are cargo's, semantic ones -- are evaluated by.
 //!
 //! A version is compared by its core, `major.minor.patch`, each a number;
 //! then a version with a pre-release (`-rc.1`) comes before the same core

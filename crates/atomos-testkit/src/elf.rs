@@ -54,7 +54,7 @@ pub struct Builder {
     strings: Vec<u8>,
     dynamic: Vec<(u64, u64)>,
     blobs: Vec<u8>,
-    segments: Vec<(u32, u64, u64, u64)>,
+    segments: Vec<(u32, u32, u64, u64, u64)>,
     sections: Vec<(String, u32, Vec<u8>)>,
     extended: bool,
 }
@@ -128,9 +128,22 @@ impl Builder {
     }
 
     /// A program header of the type `kind` over `size` bytes at `address`,
-    /// aligned to `align`.
+    /// aligned to `align`, of no flags.
     pub fn segment(&mut self, kind: u32, address: u64, size: u64, align: u64) -> &mut Self {
-        self.segments.push((kind, address, size, align));
+        self.flagged_segment(kind, 0, address, size, align)
+    }
+
+    /// A program header as [`Self::segment`] adds one, with the flags the
+    /// loader maps it by, `flags`: `PF_X` (1), `PF_W` (2) and `PF_R` (4).
+    pub fn flagged_segment(
+        &mut self,
+        kind: u32,
+        flags: u32,
+        address: u64,
+        size: u64,
+        align: u64,
+    ) -> &mut Self {
+        self.segments.push((kind, flags, address, size, align));
         self
     }
 
@@ -185,6 +198,34 @@ impl Builder {
     pub fn section(&mut self, name: &str, kind: u32, bytes: &[u8]) -> &mut Self {
         self.sections.push((name.to_owned(), kind, bytes.to_vec()));
         self
+    }
+
+    /// The section `.go.buildinfo` of a Go program built by the Go `go`
+    /// names (`go1.26.12`), whose module information is `modules` -- the
+    /// lines `path`, `mod`, `dep`, `=>` and `build`, as Go writes them --
+    /// laid out as Go's linker lays it out since Go 1.18
+    /// (`cmd/link/internal/ld`, `debug/buildinfo`): Go's magic, the size of
+    /// a pointer and the flag of strings written inline, padded to 32
+    /// bytes, then each string after its length as a uvarint -- the
+    /// module information between Go's two sentinels of 16 bytes.
+    pub fn go_build_information(&mut self, go: &str, modules: &str) -> &mut Self {
+        /// What Go writes before the module information.
+        const START: &[u8] = b"0w\xaf\x0c\x92t\x08\x02A\xe1\xc1\x07\xe6\xd6\x18\xe6";
+        /// What Go writes after it.
+        const END: &[u8] = b"\xf92C1\x86\x18 r\x00\x82B\x10A\x16\xd8\xf2";
+        let mut section = b"\xff Go buildinf:".to_vec();
+        section.extend([8, 2]);
+        section.resize(32, 0);
+        for string in [go.as_bytes(), &[START, modules.as_bytes(), END].concat()] {
+            let mut length = string.len();
+            while length >= 0x80 {
+                section.push(u8::try_from(length & 0x7f).unwrap_or_default() | 0x80);
+                length >>= 7;
+            }
+            section.push(u8::try_from(length).unwrap_or_default());
+            section.extend_from_slice(string);
+        }
+        self.section(".go.buildinfo", SHT_PROGBITS, &section)
     }
 
     /// Its sections numbered as those of an object of more than 65,279
@@ -242,11 +283,14 @@ impl Builder {
                 .flat_map(|(tag, value)| [tag.to_le_bytes(), value.to_le_bytes()].concat())
                 .collect();
             let dynamic = built.blob(&section);
-            headers.push((2, dynamic, section.len() as u64, 8));
+            headers.push((2, 0, dynamic, section.len() as u64, 8));
         }
         let sections = built.lay_sections(&self.sections);
         if self.linking != Linking::Relocatable {
-            headers.insert(0, (1, self.base, DATA + built.blobs.len() as u64, 0x1000));
+            headers.insert(
+                0,
+                (1, 0, self.base, DATA + built.blobs.len() as u64, 0x1000),
+            );
             headers.extend(built.segments.iter().copied());
         }
         let mut out = vec![0u8; usize::try_from(DATA).unwrap_or(0)];
@@ -260,9 +304,10 @@ impl Builder {
             out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
         }
         out[0x38..0x3a].copy_from_slice(&u16::try_from(headers.len()).unwrap_or(0).to_le_bytes());
-        for (index, (kind, address, size, align)) in headers.iter().enumerate() {
+        for (index, (kind, flags, address, size, align)) in headers.iter().enumerate() {
             let at = 0x40 + index * 56;
             out[at..at + 4].copy_from_slice(&kind.to_le_bytes());
+            out[at + 4..at + 8].copy_from_slice(&flags.to_le_bytes());
             let offset = address
                 .checked_sub(self.base)
                 .expect("a segment at or above the address the object is loaded at");
@@ -812,6 +857,17 @@ mod tests {
             2,
             "and the dynamic one"
         );
+        let flagged = Builder::new()
+            .file_type(2)
+            .statically_linked()
+            .flagged_segment(1, 6, 0x400, 8, 0x1000)
+            .bytes();
+        assert_eq!(
+            half(&flagged, 0x40 + 4),
+            0,
+            "the loaded segment of no flags"
+        );
+        assert_eq!(half(&flagged, 0x40 + 56 + 4), 6, "the flags given");
         let mut extended = Builder::relocatable();
         extended
             .section(".modinfo", SHT_PROGBITS, b"")
@@ -923,6 +979,34 @@ mod tests {
         }
         eight.extend_from_slice(b"XY\0\0abc\0\0\0\0\0");
         assert_eq!(super::note(b"XY", 1, b"abc", 8), eight);
+    }
+
+    /// Verifies: Go's build information is laid out as Go's linker lays it
+    /// out. Technique: partition -- a release's string, shorter than 128
+    /// bytes, its length one byte; module lines past 128, theirs two.
+    /// Oracle: Go's `debug/buildinfo`, by hand: the magic, the size of a
+    /// pointer and the flag of the inline form in 32 bytes, then each
+    /// string after its length as a uvarint, the lines between Go's
+    /// sentinels.
+    #[test]
+    fn go_s_build_information_is_its_header_and_each_string_after_its_length() {
+        let lines = format!("path\texample.org/{}\n", "a".repeat(200));
+        let mut fixture = Builder::new();
+        fixture.go_build_information("go1.26.12", &lines);
+        let (name, kind, section) = fixture.sections.last().expect("a section");
+        assert_eq!((name.as_str(), *kind), (".go.buildinfo", SHT_PROGBITS));
+        let mut expected = b"\xff Go buildinf:\x08\x02".to_vec();
+        expected.resize(32, 0);
+        expected.push(9);
+        expected.extend_from_slice(b"go1.26.12");
+        let framed = 16 + lines.len() + 16;
+        assert!((0x80..0x4000).contains(&framed));
+        expected.push(u8::try_from(framed & 0x7f).expect("seven bits") | 0x80);
+        expected.push(u8::try_from(framed >> 7).expect("seven bits"));
+        expected.extend_from_slice(b"0w\xaf\x0c\x92t\x08\x02A\xe1\xc1\x07\xe6\xd6\x18\xe6");
+        expected.extend_from_slice(lines.as_bytes());
+        expected.extend_from_slice(b"\xf92C1\x86\x18 r\x00\x82B\x10A\x16\xd8\xf2");
+        assert_eq!(section, &expected);
     }
 
     /// Verifies: a version's definition and requirement carry its name's

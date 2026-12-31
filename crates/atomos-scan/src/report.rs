@@ -87,13 +87,17 @@ pub struct Assessed {
     /// The crates of `crates.io` its programs are built from, at each
     /// version.
     pub crates: usize,
+    /// The modules of Go's the programs it downloaded link, at each version
+    /// linked -- Go's standard library among them -- held to OSV's records
+    /// of `Go`.
+    pub go_modules: usize,
 }
 
 impl Assessed {
     /// Whether nothing was.
     #[must_use]
     pub fn none(self) -> bool {
-        self.source_packages == 0 && self.crates == 0
+        self.source_packages == 0 && self.crates == 0 && self.go_modules == 0
     }
 }
 
@@ -225,6 +229,7 @@ mod tests {
                 name: "openssh".to_owned(),
                 version: "1".to_owned(),
                 upstream: None,
+                fork: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
                 declared_by: std::collections::BTreeSet::new(),
@@ -322,6 +327,7 @@ mod tests {
                     assessed: Assessed {
                         source_packages: 1,
                         crates: 2,
+                        go_modules: 3,
                     },
                     counts: Counts::of(&vulnerabilities),
                     vulnerabilities,
@@ -436,13 +442,13 @@ mod tests {
         assert_eq!(result["images"][0]["unassessed"][0]["reason"], "no_feed");
         assert_eq!(
             result["images"][0]["assessed"],
-            atomos_json::json!({"source_packages": 1, "crates": 2})
+            atomos_json::json!({"source_packages": 1, "crates": 2, "go_modules": 3})
         );
         assert_eq!(
             result["images"][1],
             atomos_json::json!({
                 "bill_of_materials": "empty.cdx.json",
-                "assessed": {"source_packages": 0, "crates": 0},
+                "assessed": {"source_packages": 0, "crates": 0, "go_modules": 0},
                 "counts": {"critical": 0, "high": 0, "medium": 0, "low": 0, "negligible": 0,
                            "unknown": 0, "urgent": 0},
                 "vulnerabilities": [], "maintenance": [], "unassessed": [], "browsers": []

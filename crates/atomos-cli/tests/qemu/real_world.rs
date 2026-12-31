@@ -136,6 +136,10 @@ fn a_build_pins_this_month_of_db_ip_s_countries() {
         template: atomos_feeds::floor::TEMPLATE,
         most: atomos_feeds::floor::MOST,
         sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
     };
     assert!(
         wanted.admits(&pin.url) && pin.size <= wanted.most,

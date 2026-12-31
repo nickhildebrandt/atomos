@@ -238,7 +238,7 @@ impl Legacy for Threats {
         // The month of DB-IP's the image carries as the countries' floor,
         // pinned in the lock list (decision 0092).
         if !fetched.countries.is_empty() {
-            step = step.downloading(FLOOR);
+            step = step.laying(FLOOR, packed_floor(), 0o644);
         }
         if let Some(key) = resolved
             .iter()
@@ -763,7 +763,19 @@ const FLOOR: Wanted = Wanted {
     template: floor::TEMPLATE,
     most: floor::MOST,
     sha256: None,
+    version: None,
+    purl: None,
+    carried: None,
+    module: None,
 };
+
+/// Where the month of DB-IP's is laid as published: the floor's packed
+/// file, as the feeds' kept files are named ([`atomos_feeds::kept::packed_file`]).
+fn packed_floor() -> String {
+    atomos_feeds::kept::packed_file(std::path::Path::new(floor::DIRECTORY), Feed::Countries)
+        .display()
+        .to_string()
+}
 
 /// The month of DB-IP's `step` was pinned to, laid down as the image's
 /// floor -- as published, what is known of it, and the transaction that
@@ -791,7 +803,9 @@ fn floored(
             ),
         })?;
     let refused = |refusal| Error::download(ID, floor::NAME, refusal);
-    let packed = build.downloaded(floor::NAME).map_err(refused)?;
+    // Laid as published by the one call that lays a download, a component
+    // of the image's bill; what is made of it read from what was laid.
+    let packed = build.lay(step, floor::NAME)?;
     let unusable = |error: floor::Unusable| {
         refused(atomos_modulekit::sandbox::Refusal(format!(
             "{url} is no floor of the countries: {}",
@@ -802,10 +816,6 @@ fn floored(
     let sets = floor::sets(&read.table, narrowings).map_err(unusable)?;
     let directory = std::path::Path::new(floor::DIRECTORY);
     for (path, contents) in [
-        (
-            atomos_feeds::kept::packed_file(directory, Feed::Countries),
-            packed,
-        ),
         (
             atomos_feeds::kept::kept_file(directory, Feed::Countries),
             read.kept.to_string().into_bytes(),

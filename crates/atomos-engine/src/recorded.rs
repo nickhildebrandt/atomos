@@ -130,6 +130,9 @@ struct Whole {
     _accounts: IgnoredAny,
     #[serde(rename = "copied")]
     _copied: IgnoredAny,
+    // Written only where the build laid a download (`skip_serializing_if`).
+    #[serde(default, rename = "downloaded")]
+    _downloaded: Option<IgnoredAny>,
     #[serde(rename = "documents")]
     _documents: IgnoredAny,
     #[serde(rename = "warnings")]
@@ -962,10 +965,38 @@ mod tests {
         }
     }
 
+    /// What a build that laid one download, a Go program, names of it.
+    fn a_download() -> crate::manifest::Downloaded {
+        crate::manifest::Downloaded {
+            name: "k3s".to_owned(),
+            path: "/usr/bin/k3s".to_owned(),
+            entry: None,
+            sha256: "0a".repeat(32),
+            url: "https://example.org/k3s".to_owned(),
+            template: "https://example.org/k3s".to_owned(),
+            version: Some("v1.37.4+k3s1".to_owned()),
+            purl: "pkg:github/k3s-io/k3s@v1.37.4%2Bk3s1".to_owned(),
+            program: true,
+            carried: Some("its server: carried, not inventoried (M24.74)".to_owned()),
+            go: Some(crate::manifest::GoProgram {
+                go: "go1.26.12".to_owned(),
+                main: None,
+                modules: vec![crate::manifest::GoModule {
+                    path: "golang.org/x/sys".to_owned(),
+                    version: "v0.50.0".to_owned(),
+                    replaced_by: Some(crate::manifest::GoReplacement {
+                        path: "golang.org/x/sys".to_owned(),
+                        version: Some("v0.47.0".to_owned()),
+                    }),
+                }],
+            }),
+        }
+    }
+
     /// The seeds of the fuzz target `read_build_record`, each by its file's
     /// name and its text as [`written`] writes it; the dirty one's commit
     /// `dirty`.
-    fn seeds(dirty: &str) -> [(&'static str, String); 8] {
+    fn seeds(dirty: &str) -> [(&'static str, String); 9] {
         [
             (
                 "record.json",
@@ -1014,6 +1045,12 @@ mod tests {
                 }),
             ),
             (
+                "downloaded.json",
+                written(|value| {
+                    value["downloaded"] = atomos_json::to_value([a_download()]).expect("JSON");
+                }),
+            ),
+            (
                 "nothing-installed.json",
                 written(|value| {
                     value["archive"] = atomos_json::Value::Null;
@@ -1052,7 +1089,8 @@ mod tests {
     /// a program into each part and a tree (what the reader of what an image
     /// carries reads, decision 0318), the one that copied a file with its
     /// supplier's documents and a tree and names the bill it wrote (what
-    /// [`crate::manifest::bills_written`] reads, roadmap M4.105) and the one that
+    /// [`crate::manifest::bills_written`] reads, roadmap M4.105), the one that
+    /// laid a download, a Go program (roadmap M15.69), and the one that
     /// installed nothing are taken, the dirty one by its own mark; the one
     /// by another atomos is refused for its version, the one by another
     /// compiler for that, and the one whose release files do not make its
@@ -1076,6 +1114,7 @@ mod tests {
             ("record.json", BUILDER),
             ("laid.json", BUILDER),
             ("copied.json", BUILDER),
+            ("downloaded.json", BUILDER),
             ("nothing-installed.json", BUILDER),
             ("dirty.json", dirty.as_str()),
         ] {
@@ -1089,6 +1128,10 @@ mod tests {
             ),
             (Some(vec!["09".repeat(32)]), Some(Vec::new())),
             "the bill the build wrote read by its digest, and none of a record naming none"
+        );
+        assert!(
+            Recorded::earlier(seed("downloaded.json")).is_some(),
+            "a record that laid a download is the build before the next"
         );
         let nothing = Recorded::read(seed("nothing-installed.json"), &builder(Some(BUILDER)))
             .unwrap_or_else(|refusal| panic!("{}", refusal.0));

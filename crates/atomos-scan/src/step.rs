@@ -277,15 +277,29 @@ fn facts(vulnerability: &Vulnerability) -> String {
     )
 }
 
-/// The package of `vulnerability` at its version, as a finding says it.
+/// The package of `vulnerability` at its version, as a finding says it: a
+/// crate as a crate, a module of Go's as one -- Go's standard library by
+/// its name, a fork linked in a module's place by the fork's path beside
+/// the module's.
 fn package(vulnerability: &Vulnerability) -> String {
+    use atomos_security_documents::osv;
     let package = &vulnerability.package;
-    match &package.upstream {
-        Some(project) => format!("{} ({project} {})", package.name, package.version),
-        None if package.ecosystem == atomos_security_documents::osv::CRATES_IO => {
+    match (&package.upstream, &package.fork) {
+        (Some(project), _) => format!("{} ({project} {})", package.name, package.version),
+        (None, _) if package.ecosystem == osv::CRATES_IO => {
             format!("the crate {} {}", package.name, package.version)
         }
-        None => format!("{} {}", package.name, package.version),
+        (None, Some(fork)) if package.ecosystem == osv::GO => format!(
+            "the Go module {}, linked as its fork {fork} {}",
+            package.name, package.version
+        ),
+        (None, None) if package.ecosystem == osv::GO && package.name == crate::golang::STDLIB => {
+            format!("Go's standard library {}", package.version)
+        }
+        (None, None) if package.ecosystem == osv::GO => {
+            format!("the Go module {} {}", package.name, package.version)
+        }
+        (None, _) => format!("{} {}", package.name, package.version),
     }
 }
 
@@ -570,6 +584,7 @@ mod tests {
             name: "evil".to_owned(),
             version: "0.1.0".to_owned(),
             upstream: None,
+            fork: None,
             binaries: BTreeSet::new(),
             carried_by: BTreeSet::new(),
             declared_by: std::collections::BTreeSet::new(),
@@ -710,6 +725,7 @@ mod tests {
                 name: "old".to_owned(),
                 version: "1.0.0".to_owned(),
                 upstream: None,
+                fork: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
                 declared_by: std::collections::BTreeSet::new(),
@@ -796,6 +812,81 @@ mod tests {
     }
 
     #[test]
+    fn a_go_module_s_finding_names_the_module_the_fork_linked_and_the_standard_library() {
+        // Requirement: a finding of a module of Go's is named as a crate's
+        // is -- the module and the version its programs link, a fork linked
+        // in its place beside it, Go's standard library by its name -- its
+        // subject the module and that version (roadmap M4.82). Technique:
+        // equivalence partitioning over the kinds of module. Oracle: the
+        // words, written by hand.
+        let go = |name: &str, version: &str, fork: Option<&str>| {
+            let mut found = vulnerability("GO-2026-1", Rating::Critical, Status::Fixable);
+            found.package = Affected {
+                ecosystem: "Go".to_owned(),
+                name: name.to_owned(),
+                version: version.to_owned(),
+                upstream: None,
+                fork: fork.map(str::to_owned),
+                binaries: BTreeSet::new(),
+                carried_by: BTreeSet::from(["k3s".to_owned()]),
+                declared_by: BTreeSet::new(),
+            };
+            found.fixed = Some("2.3.9".to_owned());
+            found
+        };
+        let found = raised(
+            &image(
+                vec![
+                    go(
+                        "github.com/containerd/containerd/v2",
+                        "v2.3.8-k3s1",
+                        Some("github.com/k3s-io/containerd/v2"),
+                    ),
+                    go("stdlib", "go1.26.12", None),
+                    go("golang.org/x/net", "v0.60.0", None),
+                ],
+                Vec::new(),
+            ),
+            Weighing::UNKNOWN,
+            &[],
+        );
+        let said: Vec<(&str, Option<&str>, &str)> = found
+            .iter()
+            .map(|warning| {
+                (
+                    warning.id(),
+                    warning.subject.as_deref(),
+                    warning.text.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (
+                    "vulnerable-package",
+                    Some("github.com/containerd/containerd/v2 v2.3.8-k3s1"),
+                    "gw: GO-2026-1 of the Go module github.com/containerd/containerd/v2, linked as \
+                     its fork github.com/k3s-io/containerd/v2 v2.3.8-k3s1, rated critical by its \
+                     sources: 2.3.9 mends it"
+                ),
+                (
+                    "vulnerable-package",
+                    Some("stdlib go1.26.12"),
+                    "gw: GO-2026-1 of Go's standard library go1.26.12, rated critical by its \
+                     sources: 2.3.9 mends it"
+                ),
+                (
+                    "vulnerable-package",
+                    Some("golang.org/x/net v0.60.0"),
+                    "gw: GO-2026-1 of the Go module golang.org/x/net v0.60.0, rated critical by \
+                     its sources: 2.3.9 mends it"
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn one_hint_a_package_of_no_version_and_a_crate_beyond_no_version_are_said_alike() {
         // Requirement: the hints are said once for the image, in the number
         // there is (Q-479's info); a hand list's package is said whether or
@@ -810,6 +901,7 @@ mod tests {
                 name: "gone".to_owned(),
                 version: "0.1.0".to_owned(),
                 upstream: None,
+                fork: None,
                 binaries: BTreeSet::new(),
                 carried_by: BTreeSet::new(),
                 declared_by: std::collections::BTreeSet::new(),

@@ -353,6 +353,108 @@
           "value": "/usr/lib/atomos/xdp/ingress.o"
         }
       ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "download-0-k3s",
+      "name": "k3s",
+      "version": "v1.37.4+k3s1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1b1"
+        }
+      ],
+      "purl": "pkg:github/k3s-io/k3s@v1.37.4%2Bk3s1",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://github.com/k3s-io/k3s/releases/download/v1.37.4+k3s1/k3s"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:path",
+          "value": "/usr/bin/k3s"
+        },
+        {
+          "name": "atomos:carried",
+          "value": "runc, the containerd shim and the CNI plugins: carried, not inventoried (M24.74)"
+        }
+      ],
+      "components": [
+        {
+          "type": "library",
+          "name": "stdlib",
+          "version": "go1.26.12",
+          "purl": "pkg:golang/stdlib@go1.26.12"
+        },
+        {
+          "type": "library",
+          "name": "github.com/k3s-io/k3s",
+          "purl": "pkg:golang/github.com/k3s-io/k3s"
+        },
+        {
+          "type": "library",
+          "name": "github.com/containerd/containerd/v2",
+          "version": "v2.3.8-k3s1",
+          "purl": "pkg:golang/github.com/k3s-io/containerd/v2@v2.3.8-k3s1",
+          "properties": [
+            {
+              "name": "atomos:replaces",
+              "value": "github.com/containerd/containerd/v2"
+            }
+          ]
+        },
+        {
+          "type": "library",
+          "name": "github.com/containerd/go-runc",
+          "version": "v1.1.0",
+          "purl": "pkg:golang/github.com/containerd/go-runc@v1.1.0"
+        },
+        {
+          "type": "library",
+          "name": "github.com/Microsoft/hcsshim",
+          "version": "v0.15.0-rc.1",
+          "purl": "pkg:golang/github.com/Microsoft/hcsshim@v0.15.0-rc.1"
+        },
+        {
+          "type": "library",
+          "name": "example.org/local",
+          "purl": "pkg:golang/example.org/local",
+          "properties": [
+            {
+              "name": "atomos:directory",
+              "value": "../local"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "data",
+      "bom-ref": "download-1-dbip-country-lite",
+      "name": "dbip-country-lite",
+      "version": "2026-11",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+        }
+      ],
+      "purl": "pkg:generic/dbip-country-lite@2026-11?checksum=sha256%3Ab2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2&download_url=https%3A%2F%2Fdownload.db-ip.com%2Ffree%2Fdbip-country-lite-2026-11.csv.gz",
+      "externalReferences": [
+        {
+          "type": "distribution",
+          "url": "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz"
+        }
+      ],
+      "properties": [
+        {
+          "name": "atomos:path",
+          "value": "/usr/share/atomos-feeds/countries.gz"
+        }
+      ]
     }
   ],
   "services": [
@@ -546,7 +648,9 @@
         "laid-program-atomos-keyring",
         "laid-tree-atomos-manual",
         "laid-program-atomos-ingress",
-        "laid-object-atomos-ingress"
+        "laid-object-atomos-ingress",
+        "download-0-k3s",
+        "download-1-dbip-country-lite"
       ]
     },
     {

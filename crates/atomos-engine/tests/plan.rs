@@ -271,6 +271,10 @@ const A_FILE: atomos_modulekit::download::Wanted = atomos_modulekit::download::W
     template: "https://example.org/a-file",
     most: 1024,
     sha256: None,
+    version: None,
+    purl: None,
+    carried: None,
+    module: None,
 };
 
 /// A module that plans one step reading `./motd` and downloading
@@ -297,7 +301,7 @@ impl Legacy for AskingsCounted {
                 atomos_modulekit::limit::Limit::minutes(1),
             )
             .reading(Need::file("./motd"))
-            .downloading(A_FILE),
+            .laying(A_FILE, "/srv/a-file", 0o644),
         ])
     }
 

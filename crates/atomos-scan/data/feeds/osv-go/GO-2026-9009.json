@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.3.1",
+  "id": "GO-2026-9009",
+  "modified": "2024-06-01T00:00:00Z",
+  "published": "2024-06-01T00:00:00Z",
+  "aliases": ["CVE-2026-9009"],
+  "summary": "A planted fault of k3s itself, fixed in 1.37.5",
+  "details": "Planted for atomos's tests in the form of Go's vulnerability database's records: no record of Go's.",
+  "affected": [
+    {
+      "package": {"name": "github.com/k3s-io/k3s", "ecosystem": "Go"},
+      "ranges": [{"type": "SEMVER", "events": [{"introduced": "0"}, {"fixed": "1.37.5"}]}]
+    }
+  ]
+}

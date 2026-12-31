@@ -340,7 +340,7 @@ impl Error {
     }
 
     /// A download that could not be had, by its name: what
-    /// [`crate::build::Build::downloaded`] refused.
+    /// [`crate::build::Build::lay`] was refused.
     pub fn download(
         module: ModuleId,
         name: impl Into<String>,

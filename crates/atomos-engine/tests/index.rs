@@ -274,6 +274,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             laid: Vec::new(),
             accounts: atomos_engine::manifest::Accounts::default(),
             copied: Vec::new(),
+            downloaded: Vec::new(),
             documents: Vec::new(),
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
@@ -466,6 +467,253 @@ fn laid_by_atomos() -> Vec<atomos_engine::manifest::Laid> {
             crates: None,
         },
     ]
+}
+
+/// What the build downloaded and laid, as the record names it: k3s's
+/// release, a Go program whose build information names its Go, a main
+/// module of no version, containerd's fork in containerd's place, a module
+/// replaced by a directory and one taken as required; DB-IP's list of a
+/// month, data of no package URL of its publisher's; and a face, a file of
+/// its project's release archive.
+fn downloaded_by_the_build() -> Vec<atomos_engine::manifest::Downloaded> {
+    use atomos_engine::manifest::{Downloaded, GoModule, GoProgram, GoReplacement};
+    let module = |path: &str, version: &str, replaced_by: Option<(&str, Option<&str>)>| GoModule {
+        path: path.to_owned(),
+        version: version.to_owned(),
+        replaced_by: replaced_by.map(|(path, version)| GoReplacement {
+            path: path.to_owned(),
+            version: version.map(str::to_owned),
+        }),
+    };
+    vec![
+        Downloaded {
+            name: "k3s".to_owned(),
+            path: "/usr/bin/k3s".to_owned(),
+            entry: None,
+            sha256: "b1".repeat(32),
+            url: "https://github.com/k3s-io/k3s/releases/download/v1.37.4+k3s1/k3s".to_owned(),
+            template: "https://github.com/k3s-io/k3s/releases/download/v1.37.4+k3s1/k3s".to_owned(),
+            version: Some("v1.37.4+k3s1".to_owned()),
+            purl: "pkg:github/k3s-io/k3s@v1.37.4%2Bk3s1".to_owned(),
+            program: true,
+            carried: Some(
+                "runc, the containerd shim and the CNI plugins: carried, not inventoried (M24.74)"
+                    .to_owned(),
+            ),
+            go: Some(GoProgram {
+                go: "go1.26.12".to_owned(),
+                main: Some(module("github.com/k3s-io/k3s", "(devel)", None)),
+                modules: vec![
+                    module(
+                        "github.com/containerd/containerd/v2",
+                        "v2.4.2",
+                        Some(("github.com/k3s-io/containerd/v2", Some("v2.3.8-k3s1"))),
+                    ),
+                    module("github.com/containerd/go-runc", "v1.1.0", None),
+                    module(
+                        "github.com/Microsoft/hcsshim",
+                        "v0.15.0",
+                        Some(("github.com/Microsoft/hcsshim", Some("v0.15.0-rc.1"))),
+                    ),
+                    module("example.org/local", "v0.0.0", Some(("../local", None))),
+                ],
+            }),
+        },
+        Downloaded {
+            name: "dbip-country-lite".to_owned(),
+            path: "/usr/share/atomos-feeds/countries.gz".to_owned(),
+            entry: None,
+            sha256: "b2".repeat(32),
+            url: "https://download.db-ip.com/free/dbip-country-lite-2026-11.csv.gz".to_owned(),
+            template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz".to_owned(),
+            version: Some("2026-11".to_owned()),
+            purl: format!(
+                "pkg:generic/dbip-country-lite@2026-11?checksum=sha256%3A{}&download_url=\
+                 https%3A%2F%2Fdownload.db-ip.com%2Ffree%2Fdbip-country-lite-2026-11.csv.gz",
+                "b2".repeat(32)
+            ),
+            program: false,
+            carried: None,
+            go: None,
+        },
+        Downloaded {
+            name: "noto-sans-cjk".to_owned(),
+            path: "/usr/share/fonts/noto/NotoSansCJK-VF.otf.ttc".to_owned(),
+            entry: Some("Variable/OTC/NotoSansCJK-VF.otf.ttc".to_owned()),
+            sha256: "b3".repeat(32),
+            url: CJK_ARCHIVE.to_owned(),
+            template: CJK_ARCHIVE.to_owned(),
+            version: Some("Sans2.004".to_owned()),
+            purl: format!(
+                "pkg:generic/noto-sans-cjk@Sans2.004?checksum=sha256%3A{}&download_url=\
+                 https%3A%2F%2Fgithub.com%2Fnotofonts%2Fnoto-cjk%2Freleases%2Fdownload%2F\
+                 Sans2.004%2F01_NotoSansCJK-OTF-VF.zip#Variable/OTC/NotoSansCJK-VF.otf.ttc",
+                "b4".repeat(32)
+            ),
+            program: false,
+            carried: None,
+            go: None,
+        },
+    ]
+}
+
+/// The archive Noto Sans CJK's project releases its collection in.
+const CJK_ARCHIVE: &str =
+    "https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip";
+
+/// The value of the property `name` of `component`.
+fn property(
+    component: &atomos_security_documents::cyclonedx::Component,
+    name: &str,
+) -> Option<String> {
+    component
+        .properties
+        .iter()
+        .find(|property| property.name == name)
+        .and_then(|property| property.value.clone())
+}
+
+/// Each of `components` within the component `program`: its name, its
+/// version, and its package URL's type and path.
+fn within<'a>(
+    components: &'a [atomos_security_documents::cyclonedx::Component],
+    program: &str,
+) -> Vec<(&'a str, Option<&'a str>, String)> {
+    components
+        .iter()
+        .filter(|component| component.within.as_deref() == Some(program))
+        .map(|component| {
+            let purl = component.purl.as_ref().expect("a package URL");
+            let mut path = purl.namespace.clone();
+            path.push(purl.name.clone());
+            (
+                component.name.as_str(),
+                component.version.as_deref(),
+                format!("{} {}", purl.kind, path.join("/")),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_downloaded_program_and_its_go_modules_are_components_of_the_bill() {
+    // Requirement: what the build downloaded and laid is a component of the
+    // image's bill, by its release, package URL, place and SHA-256, and a
+    // Go program's Go and modules are components within it, a replacement
+    // named by the module it replaces (REQ-SEC-281). Technique: example of
+    // each kind of module line, read back by the product's one reader of
+    // CycloneDX. Oracle: purl-spec's `golang` and `generic` types, and the
+    // record given.
+    let mut record = record();
+    record.downloaded = downloaded_by_the_build();
+    let written = atomos_engine::sbom::cyclonedx(&record);
+    let read = atomos_security_documents::cyclonedx::read(written.as_bytes())
+        .and_then(|unattributed| {
+            unattributed.attributed(atomos_security_documents::evidence::Writer::Atomos)
+        })
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let named = |name: &str| {
+        read.components
+            .iter()
+            .find(|component| component.name == name)
+            .unwrap_or_else(|| panic!("{name} is no component"))
+    };
+    let k3s = named("k3s");
+    assert_eq!(k3s.version.as_deref(), Some("v1.37.4+k3s1"));
+    assert_eq!(k3s.sha256(), Some("b1".repeat(32).as_str()));
+    let purl = k3s.purl.as_ref().expect("a package URL");
+    assert_eq!((purl.kind.as_str(), purl.name.as_str()), ("github", "k3s"));
+    assert_eq!(
+        property(k3s, "atomos:path").as_deref(),
+        Some("/usr/bin/k3s")
+    );
+    assert!(property(k3s, "atomos:carried").is_some_and(|carried| carried.contains("M24.74")));
+    // Within it: its Go, its main module, and each module it links.
+    assert_eq!(
+        within(&read.components, "k3s"),
+        [
+            ("stdlib", Some("go1.26.12"), "golang stdlib".to_owned()),
+            (
+                "github.com/k3s-io/k3s",
+                None,
+                "golang github.com/k3s-io/k3s".to_owned()
+            ),
+            (
+                "github.com/containerd/containerd/v2",
+                Some("v2.3.8-k3s1"),
+                "golang github.com/k3s-io/containerd/v2".to_owned()
+            ),
+            (
+                "github.com/containerd/go-runc",
+                Some("v1.1.0"),
+                "golang github.com/containerd/go-runc".to_owned()
+            ),
+            (
+                "github.com/Microsoft/hcsshim",
+                Some("v0.15.0-rc.1"),
+                "golang github.com/Microsoft/hcsshim".to_owned()
+            ),
+            (
+                "example.org/local",
+                None,
+                "golang example.org/local".to_owned()
+            ),
+        ]
+    );
+    let fork = named("github.com/containerd/containerd/v2");
+    assert_eq!(
+        property(fork, atomos_security_documents::cyclonedx::REPLACES).as_deref(),
+        Some("github.com/containerd/containerd/v2")
+    );
+    // Replaced at another version by the same module: no replacement said.
+    assert_eq!(
+        property(
+            named("github.com/Microsoft/hcsshim"),
+            atomos_security_documents::cyclonedx::REPLACES
+        ),
+        None
+    );
+    assert_eq!(
+        property(
+            named("example.org/local"),
+            atomos_security_documents::cyclonedx::DIRECTORY
+        )
+        .as_deref(),
+        Some("../local")
+    );
+    // The list is data, a generic package of its month.
+    let list = named("dbip-country-lite");
+    assert_eq!(list.kind, atomos_cyclonedx_form::Kind::Data);
+    assert_eq!(list.version.as_deref(), Some("2026-11"));
+    assert_eq!(
+        list.purl.as_ref().map(|purl| purl.kind.as_str()),
+        Some("generic")
+    );
+    // The face is the file laid, by its own SHA-256 and place, a file of
+    // the archive its package URL names by the archive's checksum and
+    // address.
+    let face = named("noto-sans-cjk");
+    assert_eq!(face.kind, atomos_cyclonedx_form::Kind::Data);
+    assert_eq!(face.sha256(), Some("b3".repeat(32).as_str()));
+    assert_eq!(
+        property(face, "atomos:path").as_deref(),
+        Some("/usr/share/fonts/noto/NotoSansCJK-VF.otf.ttc")
+    );
+    let purl = face.purl.as_ref().expect("a package URL");
+    assert_eq!(
+        purl.subpath.as_deref(),
+        Some("Variable/OTC/NotoSansCJK-VF.otf.ttc")
+    );
+    assert_eq!(
+        (
+            purl.qualifiers.get("checksum").map(String::as_str),
+            purl.qualifiers.get("download_url").map(String::as_str)
+        ),
+        (
+            Some(format!("sha256:{}", "b4".repeat(32)).as_str()),
+            Some(CJK_ARCHIVE)
+        )
+    );
 }
 
 #[test]
@@ -1419,6 +1667,7 @@ fn the_sbom_of_a_whole_record_is_its_golden() {
     // before M4.242, read in review).
     let mut record = record();
     record.laid = laid_by_atomos();
+    record.downloaded = downloaded_by_the_build();
     record.packages.push(tooling("dpkg"));
     record.tooling.removed = vec!["dpkg".to_owned()];
     let path: std::path::PathBuf = [
@@ -1472,6 +1721,7 @@ fn the_sbom_is_valid_cyclonedx() {
     // taken out as what formed the image.
     record.laid = laid_by_atomos();
     record.copied = copies();
+    record.downloaded = downloaded_by_the_build();
     record.packages.push(tooling("dpkg"));
     record.tooling.removed = vec!["dpkg".to_owned()];
     let whole: atomos_json::Value =

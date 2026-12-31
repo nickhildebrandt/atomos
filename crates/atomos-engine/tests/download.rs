@@ -36,8 +36,9 @@ use atomos_testkit::timeout::Timeout;
 /// Where the step writes what it was given.
 const PLACED: &str = "/usr/share/geography/countries.csv.gz";
 
-/// A module whose one step downloads `wanted`, asks the build for the
-/// download `asks`, and writes what it was given into the image.
+/// A module whose one step lays `wanted` at [`PLACED`] and asks the build
+/// to lay the download `asks` there -- another name, from a step of its
+/// own making, the engine refuses.
 struct Geography {
     wanted: Wanted,
     asks: &'static str,
@@ -67,25 +68,25 @@ impl Legacy for Geography {
             )
             .reads_nothing()
             .writes(Place::path(PLACED))
-            .downloading(self.wanted),
+            .laying(self.wanted, PLACED, 0o644),
         ])
     }
 
-    fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
-        let bytes = build.downloaded(self.asks).map_err(|refusal| {
-            ModuleError::download(
-                atomos_modulekit::module::ModuleId::new("geography"),
-                self.asks,
-                refusal,
-            )
-        })?;
-        build.image.write(PLACED, &bytes, 0o644).map_err(|source| {
-            ModuleError::tree(
-                atomos_modulekit::module::ModuleId::new("geography"),
-                "placing the countries",
-                source,
-            )
-        })
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
+        if self.asks == self.wanted.name {
+            return build.lay(step, self.asks).map(drop);
+        }
+        // A module that says it lays what its step never downloads: the
+        // engine gives a step what it planned and nothing else.
+        let unplanned = step.clone().laying(
+            Wanted {
+                name: self.asks,
+                ..self.wanted
+            },
+            PLACED,
+            0o644,
+        );
+        build.lay(&unplanned, self.asks).map(drop)
     }
 }
 
@@ -97,6 +98,10 @@ fn countries(published: &Published, most: u64) -> Wanted {
         template: String::leak(published.url("/free/dbip-country-lite-{month}.csv.gz")),
         most,
         sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
     }
 }
 
@@ -607,6 +612,10 @@ fn a_download_whose_address_names_no_month_is_fetched_at_that_address_alone() {
         template: String::leak(published.url("/asn.csv")),
         most: 16,
         sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
     };
     let (_, plan) = planned(wanted, wanted.name);
     let fetch = from(&published);
@@ -658,6 +667,10 @@ fn a_release_its_module_pins_is_fetched_and_locked_at_that_sha_256_alone() {
         template: String::leak(published.url(path)),
         most: 16,
         sha256: Some(reviewed),
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
     };
     let (_, plan) = planned(wanted, wanted.name);
     let fetch = from(&published);
@@ -807,6 +820,10 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
         template: String::leak(format!("https://{at}/dbip-country-lite-{{month}}.csv.gz")),
         most: 1 << 20,
         sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
     };
     let registry = common::registry(
         vec![Box::new(Geography {
@@ -979,7 +996,7 @@ fn a_step_is_given_its_download_from_the_store_or_fetched_again_and_held_to_its_
         Err(
             "step 1 of 1, \"Place the countries\": geography: the download dbip-city-lite: the \
              step downloads nothing named dbip-city-lite: what a step downloads it says \
-             (`Step::downloading`), and it is given nothing else"
+             (`Step::laying`), and it is given nothing else"
                 .to_owned()
         )
     );
@@ -1118,7 +1135,7 @@ impl Legacy for Wanting {
                 .reads_nothing()
                 .writes(Place::path(PLACED))
                 .with("summary", summary)
-                .downloading(*wanted)
+                .laying(*wanted, PLACED, 0o644)
             })
             .collect())
     }
@@ -1141,6 +1158,10 @@ fn a_download_named_or_addressed_amiss_or_one_name_for_two_files_is_refused_by_t
         template: "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz",
         most: 1 << 20,
         sha256: None,
+        version: None,
+        purl: None,
+        carried: None,
+        module: None,
     };
     assert_eq!(
         refused(vec![countries, countries]),
@@ -1490,20 +1511,14 @@ mod archives {
                 Step::new(ModuleId::new("faces"), "Lay a face", Limit::minutes(1))
                     .reads_nothing()
                     .writes(Place::path(LAID))
-                    .downloading(self.wanted),
+                    .laying_entry(self.wanted, self.entry, LAID, 0o644),
             ])
         }
 
-        fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
-            let bytes = build
-                .entry(self.wanted.name, &self.entry)
-                .map_err(|refusal| {
-                    ModuleError::download(ModuleId::new("faces"), self.wanted.name, refusal)
-                })?;
+        fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), ModuleError> {
             build
-                .image
-                .write(LAID, &bytes, 0o644)
-                .map_err(|source| ModuleError::tree(ModuleId::new("faces"), "laying it", source))
+                .lay_entry(step, self.wanted.name, &self.entry)
+                .map(drop)
         }
     }
 
@@ -1567,6 +1582,10 @@ mod archives {
             template: url,
             most: archive.len() as u64,
             sha256: Some(String::leak(pin.sha256.clone())),
+            version: None,
+            purl: None,
+            carried: None,
+            module: None,
         };
         let faces = || Faces {
             wanted,

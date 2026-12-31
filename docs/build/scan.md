@@ -31,9 +31,12 @@ archive.
 A package the bill names no source of is not guessed at: its binary name is
 often not its source's. It is listed as **not assessed**, with why -- and so
 is a component of a kind no feed covers yet: a container's package, a
-firmware, a crate of a registry other than `crates.io` (roadmap M4.82,
-which takes in M4.4 under [decision
-0162](../decisions/0162-one-software-advisory-step.md)).
+firmware, a crate of a registry other than `crates.io`, a program
+downloaded whole (`pkg:github/...`), whose Go modules the scan holds as
+[below](#a-go-module) (roadmap M4.82, which takes in M4.4 under [decision
+0162](../decisions/0162-one-software-advisory-step.md)). Data a program
+downloads (`pkg:generic/...` of the type `data`), and a file, are no
+software of their own: nothing to assess, and not listed.
 
 **What atomos laid itself** -- its programs and trees -- is atomos, the
 release that built the image, and named by no package URL; a feed could
@@ -116,6 +119,79 @@ crates are all of `crates.io` -- so scans to a verdict again (exit 0, or 4
 on a finding that holds it back), as it did before its crates were named
 ([decisions 0075](../decisions/0075-the-vulnerability-scan.md) and 0162).
 
+### A Go module
+
+A program atomos downloads that is written in Go -- k3s -- is no package of
+any feed's, but the bill names, nested in it, what its build information
+says it links: Go's standard library (`pkg:golang/stdlib@go1.26.12`) and
+every module (`pkg:golang/<path>@<version>`), each named by the module the
+program requires and its package URL by the code it links at the version
+linked. Each is held to OSV's records of `Go` -- Go's vulnerability
+database's (`GO-...`) and GitHub's -- at each version the image holds, once
+however many programs link it, a finding naming those programs as what
+carries it (`carried_by`). OSV's archive of the ecosystem is `Go/all.zip`,
+read by the one reader of OSV's archives, the feed `osv-go`, taken on every
+scan as the crates' is. Its ranges are evaluated as a crate's, in SemVer
+2.0.0's order, without Go's leading `v` as OSV writes Go's versions (a
+pseudo-version is a pre-release, `+incompatible` build metadata of no
+weight); one vulnerability is one finding, by its CVE, else Go's name, else
+GitHub's. The standard library is held at the release of Go's the program
+was built with, as OSV names Go's releases: `go1.26.12` is `1.26.12`,
+`go1.22` `1.22.0`, `go1.23rc1` `1.23.0-rc.1`, the experiments a toolchain
+was built with (`go1.26.12 X:boringcrypto`) no part of it.
+
+What a program unpacks at its start is not read: k3s's download is its
+launcher (`cmd/k3s`), whose build information names a handful of modules,
+and its server -- containerd, Kubernetes and etcd linked in it -- runc and
+the CNI plugins lie in its data archive. The bill says so beside it
+(`atomos:carried`, "carried, not inventoried (M24.74)"), and the scan holds
+none of them to a record until each is built from a recipe with its record
+(roadmap M24.74): it says the bill's words in the member's not-assessed
+line, and that gap alone keeps a member's verdict incomplete. The download
+itself, `pkg:github/k3s-io/k3s`, is of no feed; it is assessed through the
+modules its build information names, k3s's own main module among them,
+which the bill names at the release its module pins (`Wanted::module`,
+`pkg:golang/github.com/k3s-io/k3s@v1.37.4%2Bk3s1`) where the build
+information says `(devel)`: Go's records of k3s itself reach it. A
+downloaded program whose modules the bill does not name is of no feed, said
+as such.
+
+**A replacement is held as what is linked.** Where a program links another
+version of a module in its place, the module is held at the version linked
+(`github.com/cilium/ebpf v0.17.3 => v0.12.3` is 0.12.3). Where it links a
+**fork** -- another module, by a path of its own, which the bill says it
+replaces (`atomos:replaces`) -- the fork is held to its upstream's records
+only as the table of forks maps it (`atomos_scan::forks::FORKS`), each
+entry naming the fork's path, its upstream's, how its versions stand to the
+upstream's and why. A fork's version is no version of the upstream's: k3s's
+containerd `v2.3.8-k3s1` is containerd's 2.3.8 with k3s's patches, and as a
+SemVer pre-release it comes before 2.3.8, so a fault fixed in 2.3.8 would
+be found in it, a fault fixed in 2.3.9 rightly so; by the table it is held
+as 2.3.8. The finding names the module, the version linked and the fork
+(`fork`), and the version that fixes it as the upstream's record writes it:
+
+| Fork | Upstream | Versions |
+| --- | --- | --- |
+| `github.com/k3s-io/containerd/v2` | `github.com/containerd/containerd/v2` | `v2.3.8-k3s1` is `2.3.8` |
+| `github.com/k3s-io/kubernetes` | `k8s.io/kubernetes` | `v1.37.4-k3s1` is `1.37.4` |
+| `github.com/k3s-io/kubernetes/staging/src/k8s.io/<module>` | `k8s.io/<module>` | Kubernetes' `v1.37.4-k3s1` is the module's `0.37.4` |
+| `github.com/k3s-io/etcd/<module>` | `go.etcd.io/etcd/<module>` | `v3.7.4-k3s1` is `3.7.4` |
+| `github.com/k3s-io/kube-router/v2` | `github.com/cloudnativelabs/kube-router/v2` | `-k3s<N>` taken off |
+| `github.com/k3s-io/cri-tools` | `sigs.k8s.io/cri-tools` | `-k3s<N>` taken off |
+| `github.com/k3s-io/klog/v2` | `k8s.io/klog/v2` | `-k3s<N>` taken off |
+| `github.com/k3s-io/cadvisor/lib` | `github.com/google/cadvisor/lib` | `-k3s<N>` taken off |
+
+A fork no entry names, one at a version its entry's rule does not map, or
+one the table holds a fork of another module than the one required is not
+assessed (`fork`), never matched under the upstream's name by likeness. A
+module a directory of the program's own source replaces
+(`atomos:directory`), and one named with no version -- the main module of a
+program built from its own tree, `(devel)` -- are not assessed either
+(`no_version`). What is held is the module, as OSV's ranges speak of it:
+which of its packages a program imports, which Go's records name beside
+their ranges, no bill says, so a finding stands for every program that
+links the module.
+
 ### A package atomos built
 
 A package atomos built itself (`pkg:deb/atomos/...`, Q-084) -- today
@@ -152,6 +228,7 @@ built from, or one of no upstream the scan knows, is not assessed.
 | --- | --- |
 | Debian's security tracker | For the image's release, trixie: each issue of each source, resolved at a version (fixable above it, not there at it or below, never there at `0`), open, or not yet looked at; its urgency, its scope, and why Debian plans no advisory. **It decides** |
 | OSV, its archive of `crates.io` | RustSec's, GitHub's and OpenSSF's records of the crates the image holds, evaluated in SemVer's order: each vulnerability one finding, by its CVE, else RustSec's name; withdrawn records passed over, informational advisories but `unsound` said as maintenance (above). GitHub's CVSS vector, scored, rates a finding NVD has no CVSS of; its rating of no vector ranks one |
+| OSV, its archive of `Go` | Go's and GitHub's records of the Go modules and the standard library the image's downloaded programs link, evaluated in SemVer's order as a crate's, a fork through the table of forks (above): each vulnerability one finding, by its CVE, else Go's name, else GitHub's |
 | OSV, its archive of Debian | The records of the image's release, `Debian:13`, of OSV's one archive of every Debian release's (`Debian/all.zip`, below): each record's versions and ranges for that release alone, by the OSV schema's rules and dpkg's order of versions -- for an issue the tracker does not assess for that package. A record is taken as the CVE it is about: Debian's advisory (`DSA-5724-1`) and OSV's record of the tracker's (`DEBIAN-CVE-2024-6387`) name theirs as `upstream`, so that each is one finding with the tracker's, never one more. Where OSV says the version held is affected too, it is named as a source beside the tracker; its advisories are the finding's `aliases` |
 | NVD | Each CVE's CVSS assessments: of the newest CVSS version any is made in, NVD's own, else the numbering authority's. Only the years the findings name are fetched; NVD's first feed, of 2002, holds the CVEs of 1999 to 2001 too |
 | CISA's KEV | Whether, and since when, a CVE is known to be exploited in the wild |
@@ -496,7 +573,7 @@ decision 0066 sets it (amended 2026-12-24, D-20261222-2056-2, and
 2026-12-28), but where atomos approves less for a feed's host (URLhaus's
 API, X25519 alone, 0066's amendment of 2026-12-29); every feed's publisher
 spoke TLS 1.3 when measured on 2026-12-24 -- and asked first whether it
-changed since it was kept, by its entity tag and its date. None of the five is signed by its publisher, so the
+changed since it was kept, by its entity tag and its date. None of them is signed by its publisher, so the
 scan holds what it can: NVD's feed to the size and SHA-256 its `.meta` file
 says -- asked for once more where the two disagree, since NVD may change
 both between the two requests -- and every feed to its own SHA-256, under
@@ -553,6 +630,7 @@ its freshness lifetime:
 | Debian's tracker | its `Last-Modified`, as a fetch here received it: the export says no date of its own | 2 days |
 | OSV's archive of Debian | the newest `modified` of the release's records, wanted or not | 2 days |
 | OSV's archive of `crates.io` | the newest `modified` of its records, wanted or not | 10 days |
+| OSV's archive of `Go` | the newest `modified` of its records, wanted or not | 7 days |
 | CISA's KEV | its `dateReleased` | 21 days |
 | FIRST's EPSS | the `score_date` its first line names | 2 days |
 | Google's listing of Chromium's releases | the newest release it lists | 28 days |
@@ -573,7 +651,11 @@ last of them -- so ten days ([measurement
 releases Chromium for Linux at least every 22 days since 2023-09, 19 in
 the two years to 2026-12-28 -- around the turn of the year -- so four
 weeks ([measurement
-0479](../measurements/0479-how-often-google-releases-chromium.md)). A feed past its lifetime, or one
+0479](../measurements/0479-how-often-google-releases-chromium.md)). OSV's
+records of `Go` went at most 5.7 days without one published or modified in
+the two years to 2026-12-30, 3.8 in the last of them, so a week
+([measurement 0567](../measurements/0567-how-current-osv-s-go-is.md)). A
+feed past its lifetime, or one
 whose content says no credible moment -- an archive with no record of the
 release, an export without a `Last-Modified`, a moment more than an hour
 past this machine's clock -- holds the scan to no verdict, each said by
@@ -613,20 +695,20 @@ each by `feed`, `url`, `sha256`, `size`, `fetched`, the `modified` and
 `entity_tag` its publisher said, and `dated`, the moment its content is of
 as this machine knows it -- and each of the `images`: its
 `bill_of_materials`, the `image` and its `sha256`, the `release`, how many
-`source_packages` and `crates` were `assessed`, the `counts` of each rating and of those
+`source_packages`, `crates` and `go_modules` were `assessed`, the `counts` of each rating and of those
 that are urgent (`urgent`), the `vulnerabilities`, the `maintenance`
 -- each advisory of its crates that is no vulnerability: its `id`,
 `aliases`, `package`, RustSec's kind of it (`informational`:
 `unmaintained`, `notice`), `status`, `fixed`, the `rating` a mirror of
 GitHub's gives it, `description` and `sources` -- and what is
 `unassessed` -- each `component` with its `reason` (`no_source`,
-`no_version`, `no_feed`, `unknown_upstream`, `unknown_crates`) and `why` -- and its `browsers`: each its `browser`, `package`, `version`, Google's `channel`, its `newest` release (`version`, `day`), the day the listing is `of`, and where it is `behind`, the first release it lacks (`since`), the `days`, whether they are `at_least` that, how many `releases` and `milestones`, the day it was `due`, the `urgent` findings that make it due at once, and its `level`. A vulnerability is:
+`no_version`, `no_feed`, `unknown_upstream`, `unknown_crates`, `fork`) and `why` -- and its `browsers`: each its `browser`, `package`, `version`, Google's `channel`, its `newest` release (`version`, `day`), the day the listing is `of`, and where it is `behind`, the first release it lacks (`since`), the `days`, whether they are `at_least` that, how many `releases` and `milestones`, the day it was `due`, the `urgent` findings that make it due at once, and its `level`. A vulnerability is:
 
 | Member | |
 | --- | --- |
-| `id` | Its CVE, else RustSec's name, else GitHub's, else OSV's record's |
-| `aliases` | Debian's, RustSec's, GitHub's and OpenSSF's advisories and other names of it |
-| `package` | The source package or the crate: its `ecosystem` (OSV's name, `Debian:13`, `crates.io`), `name`, `version`, `binaries` and `carried_by` -- for a crate, the programs atomos measured built from it; `declared_by`, for a crate a copy's supplier declares, each declaration apart by its copy (`subject`) and the SHA-256 of the document (`document`) -- what a supplier declared, never what atomos measured, a crate both holds naming both; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
+| `id` | Its CVE, else RustSec's or Go's name, else GitHub's, else OSV's record's |
+| `aliases` | Debian's, RustSec's, Go's, GitHub's and OpenSSF's advisories and other names of it |
+| `package` | The source package, the crate or the Go module: its `ecosystem` (OSV's name, `Debian:13`, `crates.io`, `Go`), `name`, `version`, `binaries` and `carried_by` -- for a crate, the programs atomos measured built from it; for a Go module, the programs that link it, its `version` the one they link and `fork` the fork they link in its place, where they link one; `declared_by`, for a crate a copy's supplier declares, each declaration apart by its copy (`subject`) and the SHA-256 of the document (`document`) -- what a supplier declared, never what atomos measured, a crate both holds naming both; and `upstream`, the project, where the image holds an upstream release in a package atomos built (`OpenZFS`), its `version` then upstream's |
 | `status` | `fixable`, `unfixed` or `undetermined` |
 | `fixed` | The version that fixes it, where one does: for an upstream release, the release |
 | `rating` | `critical`, `high`, `medium`, `low`, `negligible` or `unknown`, as its sources say it |
@@ -634,7 +716,7 @@ GitHub's gives it, `description` and `sources` -- and what is
 | `exploited` | Since when CISA knows it exploited (`added`), the `due` date it set agencies, and whether ransomware used it |
 | `epss` | Its `probability` and `percentile` |
 | `debian` | Debian's `urgency`, `scope` and `no_advisory` |
-| `advisory` | For a crate: GitHub's `cvss` -- `version`, `vector`, `score` (of 4.0, of every metric the vector gives), and the record it is of as its `source` -- where a record of GitHub's gives a vector, its `rating` where one gives one, and whether it is `malicious` or `unsound` |
+| `advisory` | For a crate or a Go module: GitHub's `cvss` -- `version`, `vector`, `score` (of 4.0, of every metric the vector gives), and the record it is of as its `source` -- where a record of GitHub's gives a vector, its `rating` where one gives one, and whether it is `malicious` or `unsound` |
 | `description` | What it is |
 | `sources` | The feeds that said the version held is affected |
 
