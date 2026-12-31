@@ -31,6 +31,11 @@
 //!
 //! [`loader::source`]: crate::xdp::loader::source
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "the one watch of Kea's state directory, the ingress program's alone, granted until 04-servingusers4 takes it onto atomos-event-loop's FileWatch (ci/owners.tsv, roadmap M22.622)"
+)]
+
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
