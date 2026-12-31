@@ -10,10 +10,13 @@
 
 mod create;
 mod datasets;
+mod founding;
 mod import;
 mod keys;
 mod upkeep;
 mod vault;
+
+use std::path::Path;
 
 use atomos_pools_model::Machine;
 use atomos_pools_model::acts::{Act, Told};
@@ -43,9 +46,16 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             headroom,
             root,
             plain,
+            apart,
+            things,
         } => opened().and_then(|zfs| {
             let imported = (pool.as_str(), *external, *headroom);
-            import::imported(&zfs, machine, imported, (root, plain), &mut told)
+            let given = (
+                root.as_slice(),
+                (plain.as_slice(), apart.as_slice()),
+                things.as_slice(),
+            );
+            import::imported(&zfs, machine, imported, given, &mut told)
         }),
         Act::Reserve {
             pool,
@@ -74,9 +84,10 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
             encryption,
             datasets,
             restored,
+            things,
         } => opened().and_then(|zfs| {
             let keyed = (pool.as_str(), *encryption, *restored);
-            keys::loaded(&zfs, keyed, datasets, &mut told)
+            keys::loaded(&zfs, keyed, (datasets, things), &mut told)
         }),
         Act::Scrub(pool) => opened().and_then(|zfs| upkeep::scrubbed(&zfs, pool, &mut told)),
         Act::Trim(pool) => opened().and_then(|zfs| upkeep::trimmed(&zfs, pool, &mut told)),
@@ -87,6 +98,13 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         Act::Vault { pool, dataset } => {
             opened().map(|zfs| vault::told(&zfs, (pool, dataset), &mut told))
         }
+        Act::Founding {
+            pool,
+            dataset,
+            member,
+        } => opened().and_then(|zfs| {
+            founding::answered(&zfs, (pool, dataset), Path::new(member), &mut told)
+        }),
         // Read from the facts the acts left: no ZFS, and no root.
         Act::Lost(pool) => {
             datasets::lost(pool, &mut told);

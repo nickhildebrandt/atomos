@@ -2294,3 +2294,76 @@ fn a_desktop_s_halting_consoles_are_enforced_and_claimed_only_where_a_running_ma
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(enforced_on(&none), Vec::<String>::new());
 }
+
+/// Verifies: M4.9, D-20261230-0038-3. Technique: scenario -- a member of
+/// the acceptance tests' cluster. Oracle: specification (`systemd.unit(5)`:
+/// an instance of a template, started for a connection its socket accepts,
+/// is loaded from the template; the coordinator's note coretech-r96 A-1).
+///
+/// On a member the founding's template is enforced, by its file: its
+/// profile, of its name, is claimed enforced and taken away with no unit
+/// stopped -- an instance runs for a connection alone -- and mended by the
+/// one loader of every enforced profile alone; its order after that loader
+/// is asked of an instance systemd loads for the question and broken by a
+/// copy of the template; the one loader is held under its ceiling.
+#[test]
+fn the_founding_s_template_is_enforced_by_its_file_on_every_member() {
+    use atomos_config::expectations::{UnitHolding, derive, enforced_on, holding};
+    let member = super::common::configurations()
+        .into_iter()
+        .map(|(_, config)| config)
+        .find(|config| config.cluster.is_some())
+        .expect("the acceptance tests' cluster");
+    assert!(
+        enforced_on(&member)
+            .iter()
+            .any(|unit| unit == "atomos-cluster-founding@.service")
+    );
+    let expectations = derive(&member);
+    let enforced = claim(
+        &expectations,
+        "hardening:apparmor/enforced/atomos-cluster-founding",
+    );
+    assert_eq!(
+        enforced.breaker,
+        Breaker::Commands {
+            breaks: "printf %s atomos-cluster-founding > /sys/kernel/security/apparmor/.remove"
+                .to_owned(),
+            mends: "systemctl restart atomos-apparmor-profiles.service".to_owned(),
+        }
+    );
+    let ordered = claim(
+        &expectations,
+        "hardening:apparmor/loaded_before/atomos-cluster-founding@.service",
+    );
+    assert_eq!(
+        ordered.check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=After",
+                "atomos-cluster-founding@asked.service"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "atomos-apparmor-profiles.service".to_owned(),
+        }
+    );
+    let Breaker::Commands { breaks, mends } = &ordered.breaker else {
+        panic!("broken by commands: {:?}", ordered.breaker);
+    };
+    assert!(
+        breaks.contains("/etc/systemd/system/atomos-cluster-founding@.service > "),
+        "{breaks}"
+    );
+    assert_eq!(
+        mends,
+        "rm /run/systemd/system.control/atomos-cluster-founding@.service && systemctl \
+         daemon-reload"
+    );
+    assert_eq!(
+        holding(&member, "atomos-apparmor-profiles.service"),
+        UnitHolding::Claimed
+    );
+}

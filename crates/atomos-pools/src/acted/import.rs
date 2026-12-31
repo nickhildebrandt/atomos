@@ -48,10 +48,20 @@ const IMPORTED: &[(&str, &str)] = &[("cachefile", "none")];
 /// (devtmpfs), before it announces the device and before udev names it.
 const DEVICES: &str = "/dev";
 
+/// What an import gives its pool: its root dataset's properties, each a
+/// name and its value; its plain datasets and those of them made apart;
+/// and the things planned with them.
+type Imported<'a> = (
+    &'a [(String, String)],
+    (&'a [Named], &'a [String]),
+    &'a [String],
+);
+
 /// The pool `pool` imported, `external` whether its members may be on a
 /// disk anybody can take out, its root dataset given `root`'s properties
-/// and each of `plain` given to it as its record says -- and its headroom,
-/// of `share`, where the record plans it or had it.
+/// and each of `plain` given to it as its record says -- those of `apart`
+/// made apart ([`Made::Apart`]), each of `things` planned with its dataset
+/// -- and its headroom, of `share`, where the record plans it or had it.
 ///
 /// # Errors
 ///
@@ -60,7 +70,7 @@ pub(super) fn imported(
     zfs: &Zfs,
     machine: &Machine,
     (pool, external, share): (&str, bool, Share),
-    (root, plain): (&[(String, String)], &[Named]),
+    (root, (plain, apart), things): Imported<'_>,
     told: &mut Told,
 ) -> Result<(), String> {
     let (guid, _) =
@@ -106,7 +116,7 @@ pub(super) fn imported(
     } else {
         None
     };
-    super::datasets::given(zfs, (pool, None, made), &named, told);
+    super::datasets::given(zfs, (pool, None, made), (&named, apart, things), told);
     if let (Some(Stage::Planned), Some((_, Made::Refreservation(bytes)))) = (planned, made) {
         reserved(zfs, &headroom, bytes)?;
     }

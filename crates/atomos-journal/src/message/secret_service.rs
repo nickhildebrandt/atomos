@@ -50,6 +50,26 @@ messages! {
         finding: None,
     };
 
+    /// The person's store is gone and its key is there: lost, never made
+    /// again empty.
+    SECRET_STORE_LOST = Message {
+        id: 0xffc5_10f4_3743_41b6_ac8b_1c02_cf11_1eef,
+        name: "secret-store-lost",
+        subject: "The person's secret store is lost",
+        explanation: "The key the person's secret store is sealed under is \
+                      there, and the store is not: the store is written with \
+                      its key at the person's first start, so what the person \
+                      kept in it -- passwords, keys, tokens -- is lost, or \
+                      was taken away. No store is made again, empty, in its \
+                      place: the provider does not start, and no program of \
+                      the session can keep or read a secret until the store \
+                      is back.",
+        remedy: "Put the store back from the person's backups, the file \
+                 secrets beside its key in the provider's directory, and log \
+                 in again.",
+        finding: None,
+    };
+
     /// The provider serves the person's secrets.
     SECRET_SERVICE_SERVING = Message {
         id: 0x5b47_7ea4_6963_4d02_8667_2843_bea1_3922,

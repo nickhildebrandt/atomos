@@ -62,14 +62,15 @@ use super::building::{
     the_keys_of,
 };
 use super::kept::machine_own;
-use super::login::handed_as;
+use super::login::{handed_as, logged_in_as};
 use super::pooled::as_root;
 use super::projects::BACKED_UP;
 use super::slots::{Publishing, publishable, starting};
 use super::vaulted::admitted;
-use crate::common::administrator::acknowledging;
+use crate::common::administrator::{Acknowledged, acknowledging};
 use crate::common::fixtures::{
-    ROOT_READS_FILES, backed_up_administered, files_administered, keeper_opened_by_its_hypervisor,
+    ROOT_READS_FILES, backed_up_administered, edited, files_administered,
+    keeper_opened_by_its_hypervisor,
 };
 
 /// The machine a restore is ordered for, as its project names it.
@@ -82,7 +83,7 @@ const KEEPER: &str = "keeper";
 pub(crate) const POOL: &str = "data";
 
 /// The dataset of [`POOL`] the witness lies in, and where it is mounted.
-const DATASET: (&str, &str) = ("data/srv", "/srv");
+pub(crate) const DATASET: (&str, &str) = ("data/srv", "/srv");
 
 /// The witness: a file of the dataset a restore puts back, written by root
 /// before the backup is taken and changed after it.
@@ -106,6 +107,9 @@ pub(crate) const CHANGED_WITNESS: &str = "as it was changed since";
 /// its file names `lab` by, and on the network it is administered on, in
 /// the slot that names that.
 const KEEPER_CARD: &str = "52:54:00:00:0b:02";
+/// `keeper`'s card on the network it is administered on, where a test
+/// reaches the hub as root ([`Hub::Reached`]), in the slot that names it.
+const KEEPER_ADMINISTERED_CARD: (&str, u8) = ("52:54:00:00:0b:03", 0x11);
 const FILES_LAB_CARD: (&str, u8) = ("52:54:00:00:0b:14", 0x10);
 const FILES_ADMINISTERED_CARD: (&str, u8) = ("52:54:00:00:0b:15", 0x11);
 
@@ -124,6 +128,9 @@ const FIRST_VERSION_BACK: u64 = 10;
 pub(crate) struct Site {
     /// The test's own directory, every build and run below it.
     at: PathBuf,
+    /// Whether root reaches the hub too, and where: its SSH's port of the
+    /// loopback as it runs now.
+    hub: Hub,
     /// The project, copied with its vault made and `files` administered.
     project: PathBuf,
     /// The hub.
@@ -139,6 +146,20 @@ pub(crate) struct Site {
     first_moment: SystemTime,
     /// How many times `files` was built again since, each for an order.
     rebuilt: u64,
+}
+
+/// Whether a test reaches the hub, `keeper`, as root: never, as the
+/// restore's tests read nothing of it beside what its units say; or over
+/// SSH on the network it is administered on, by the key its build made, at
+/// a port of the loopback QEMU forwards -- what a test of what the hub
+/// holds reads and changes it by (the owner's D-20261225-0413-3, roadmap
+/// M19.73).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hub {
+    /// Not reached.
+    Unreached,
+    /// Reached as root at this port.
+    Reached(u16),
 }
 
 /// `files`, running: its machine, the ports of the loopback its SSH and its
@@ -163,19 +184,25 @@ pub(crate) struct Ordered {
 
 /// The project in `at/project`: the backed-up fixture, `files` administered
 /// on a network of its own and both machines' vaults opened by their
-/// hypervisor -- and then its vault made of the machines as they are built,
-/// the acceptance tests' administrator admitted, who publishes the versions
-/// of `files`, and what root reaching `files` raises acknowledged.
-fn the_project(at: &Path) -> PathBuf {
+/// hypervisor -- `keeper` administered there too where `reached` -- and
+/// then its vault made of the machines as they are built, the acceptance
+/// tests' administrator admitted, who publishes the versions of `files`,
+/// and what root reaching either raises acknowledged.
+fn the_project(at: &Path, reached: bool) -> PathBuf {
     let project = at.join("project");
     std::fs::create_dir_all(&project).expect("a directory for the project");
+    let keeper: fn(&str) -> String = if reached {
+        keeper_administered
+    } else {
+        keeper_opened_by_its_hypervisor
+    };
     for (file, changed) in [
         (
             atomos_config::project::FILE,
             backed_up_administered as fn(&str) -> String,
         ),
         ("files.atomos.yaml", files_administered),
-        ("keeper.atomos.yaml", keeper_opened_by_its_hypervisor),
+        ("keeper.atomos.yaml", keeper),
     ] {
         let text =
             std::fs::read_to_string(Path::new(BACKED_UP).join(file)).expect("the fixture's file");
@@ -183,8 +210,37 @@ fn the_project(at: &Path) -> PathBuf {
     }
     admitted(project.as_os_str());
     acknowledging(&project, "files.atomos.yaml", ROOT_READS_FILES);
+    if reached {
+        acknowledging(&project, "keeper.atomos.yaml", ROOT_READS_THE_HUB);
+    }
     project
 }
+
+/// The backed-up project's hub, its vault opened by its hypervisor
+/// ([`keeper_opened_by_its_hypervisor`]), on the network it is administered
+/// on as well, where root reaches it over SSH by a key its build makes:
+/// what a test of what the hub holds reads and changes it by. Its versions
+/// still reach it from `lab`.
+fn keeper_administered(fixture: &str) -> String {
+    let wired = edited(
+        &keeper_opened_by_its_hypervisor(fixture),
+        "    tagged: false\n\npools:\n",
+        "    tagged: false\n  - network: admin\n    socket: pci-0000:00:11.0\n    tagged: \
+         false\n\npools:\n",
+    );
+    edited(
+        &wired,
+        "updates:\n  reachable_from: [lab]\n",
+        "updates:\n  reachable_from: [lab]\nssh:\n  reachable_from: [admin]\n  users:\n    - \
+         user: root\n      keys: [generate]\n",
+    )
+}
+
+/// What [`keeper_administered`] raises, and why its test builds it anyway.
+const ROOT_READS_THE_HUB: &[Acknowledged] = &[Acknowledged {
+    warning: "root-over-ssh",
+    because: "the test reads and changes what the hub holds as root, with the key its build made",
+}];
 
 /// The machine `name` of `project` built for a test in `at`: the test image
 /// of it, signed as its build was, and an overlay of the disk its installer
@@ -236,13 +292,16 @@ fn end(wires: &Path, own: &str, other: &str) -> Network {
 /// hypervisor hands it ([`keeper_opened_by_its_hypervisor`]): its real-time
 /// clock at `clock` where one is given, and the hypervisor hidden where
 /// `hidden` -- no clock of the hypervisor's to set it by, and no time server
-/// on the wire.
+/// on the wire. Where `reached`, its card on the network it is administered
+/// on too -- QEMU's, its SSH forwarded from a port of the loopback, proven
+/// QEMU's by [`listening::started`] -- and that port.
 fn keeper_started(
     (at, run): (&Path, &Path),
     wires: &Path,
     (vault, own): (&str, &str),
     (clock, hidden): (Option<&machine::Moment>, bool),
-) -> Machine {
+    reached: bool,
+) -> (Machine, Hub) {
     std::fs::create_dir_all(run).expect("a directory for the run");
     // A start before this one bound the hub's end of the wire: its file goes
     // with it, by its name.
@@ -250,31 +309,64 @@ fn keeper_started(
     if own_end.exists() {
         std::fs::remove_file(&own_end).expect("the end of the start before");
     }
-    Machine::start(
-        &enrolled_firmware(&at.join("keys"), run),
-        run,
-        &machine::Machine {
-            memory: machine::mebibytes(MEMORY),
-            clock: clock.cloned(),
-            identity: if hidden {
-                bench(run)
-            } else {
-                described(run).identity
-            },
-            disks: vec![booted_from(&started_from(at))],
-            cards: vec![card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES))],
-            // Beside its passphrase, the image's key the stand-in for atomos
-            // Setup installs its vault with at the first start
-            // (D-20261224-0120).
-            credentials: vec![
-                credential("atomos.vault", own),
-                setup_credential(at, vault, own),
+    let start = |administered: Option<u16>| {
+        let wire = card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES));
+        let cards = match administered {
+            Some(ssh) => vec![
+                wire,
+                card(
+                    KEEPER_ADMINISTERED_CARD.0,
+                    Some(KEEPER_ADMINISTERED_CARD.1),
+                    Network::User {
+                        forwards: vec![Forward {
+                            host: ssh,
+                            guest: 22,
+                        }],
+                        address: None,
+                    },
+                ),
             ],
-            ports: vec![asked(run)],
-            directory: enclosing(&[at, run, wires]),
-            ..described(run)
-        },
+            None => vec![wire],
+        };
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), run),
+            run,
+            &machine::Machine {
+                memory: machine::mebibytes(MEMORY),
+                clock: clock.cloned(),
+                identity: if hidden {
+                    bench(run)
+                } else {
+                    described(run).identity
+                },
+                disks: vec![booted_from(&started_from(at))],
+                cards,
+                // Beside its passphrase, the image's key the stand-in for
+                // atomos Setup installs its vault with at the first start
+                // (D-20261224-0120).
+                credentials: vec![
+                    credential("atomos.vault", own),
+                    setup_credential(at, vault, own),
+                ],
+                ports: vec![asked(run)],
+                directory: enclosing(&[at, run, wires]),
+                ..described(run)
+            },
+        )
+    };
+    if !reached {
+        return (start(None), Hub::Unreached);
+    }
+    // Its SSH's port drawn and proven held by QEMU, started again on the
+    // next candidate where QEMU does not hold it (CONTRIBUTING.md §5d rule
+    // 37).
+    let (machine, ssh) = listening::started(
+        Transport::Tcp,
+        |ssh| Ok::<_, std::io::Error>(start(Some(ssh))),
+        Machine::pid,
     )
+    .expect("QEMU forwards a port of its own to the hub's SSH");
+    (machine, Hub::Reached(ssh))
 }
 
 /// `keeper` once its daemon has said its first round's summary: it reads what
@@ -501,8 +593,14 @@ impl Site {
     /// hub asked to pull it. The site, and the moment of that snapshot,
     /// which the hub holds.
     pub(crate) fn backed_up(workspace: &Workspace) -> (Self, String) {
+        Self::backed_up_reaching(workspace, false)
+    }
+
+    /// [`Site::backed_up`], root reaching the hub as well where `reached`
+    /// ([`Hub::Reached`], [`Site::hub_root`]).
+    pub(crate) fn backed_up_reaching(workspace: &Workspace, reached: bool) -> (Self, String) {
         let at = workspace.directory("site");
-        let project = the_project(&at);
+        let project = the_project(&at, reached);
         let keeper_at = at.join(KEEPER);
         let first = at.join("first");
         versioned(&project, KEEPER, &keeper_at, None);
@@ -516,11 +614,12 @@ impl Site {
         let wires = at.join("wires");
         std::fs::create_dir_all(&wires).expect("a directory for the wire");
         let (keeper_s, keeper_s_own) = machine_own(&project, KEEPER);
-        let mut keeper = keeper_started(
+        let (mut keeper, hub) = keeper_started(
             (&keeper_at, &keeper_at),
             &wires,
             (&keeper_s, &keeper_s_own),
             (None, false),
+            reached,
         );
         let run = at.join("files-1");
         let (files_s, files_s_own) = machine_own(&project, FILES);
@@ -539,6 +638,7 @@ impl Site {
         });
         let mut site = Self {
             at,
+            hub,
             project,
             keeper,
             keeper_run: keeper_at,
@@ -572,14 +672,45 @@ impl Site {
         let at = self.at.join(KEEPER);
         let run = at.join(name);
         let (vault, own) = machine_own(&self.project, KEEPER);
-        self.keeper = keeper_started(
+        (self.keeper, self.hub) = keeper_started(
             (&at, &run),
             &self.at.join("wires"),
             (&vault, &own),
             (clock, hidden),
+            self.hub != Hub::Unreached,
         );
         self.keeper_run = run;
         rounded(&mut self.keeper);
+    }
+
+    /// What `script` says, run by root on `keeper`, its key the one its
+    /// build made: for a site built [`Site::backed_up_reaching`] the hub.
+    ///
+    /// # Panics
+    ///
+    /// For a site whose hub root does not reach, or a script that did not
+    /// run.
+    pub(crate) fn hub_root(&self, script: &str) -> String {
+        let Hub::Reached(port) = self.hub else {
+            panic!("root does not reach {KEEPER} on this site: built without reaching it")
+        };
+        as_root(port, &self.at.join(KEEPER).join("keys/ssh-root"), script)
+    }
+
+    /// Whether `script`, run by root on `keeper`, ended 0: what it said, and
+    /// that. A script that may fail -- a unit started that is to fail --
+    /// is asked through this, never through [`Site::hub_root`], which holds
+    /// every script to its success.
+    pub(crate) fn hub_root_ended(&self, script: &str) -> (bool, String) {
+        let Hub::Reached(port) = self.hub else {
+            panic!("root does not reach {KEEPER} on this site: built without reaching it")
+        };
+        logged_in_as(
+            "root",
+            port,
+            &self.at.join(KEEPER).join("keys/ssh-root"),
+            script,
+        )
     }
 
     /// The messages `unit` of `keeper` wrote to its journal in its start as

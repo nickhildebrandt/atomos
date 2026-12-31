@@ -1156,7 +1156,7 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             if profiles.is_empty() {
                 continue;
             }
-            let profile = unit.trim_end_matches(".service");
+            let profile = atomos_config::expectations::enforced_profile(unit);
             assert_eq!(profiles, [profile], "{example}: {unit}");
             for directive in ["Wants", "After"] {
                 assert!(
@@ -1182,7 +1182,12 @@ fn the_units_an_image_enforces_are_the_claims_and_each_is_loaded_first() {
             let loading = built.text(&format!("/etc/systemd/system/{loader}"));
             let profiles: Vec<String> = attached
                 .iter()
-                .map(|unit| format!("/etc/apparmor.d/{}", unit.trim_end_matches(".service")))
+                .map(|unit| {
+                    format!(
+                        "/etc/apparmor.d/{}",
+                        atomos_config::expectations::enforced_profile(unit)
+                    )
+                })
                 .collect();
             assert_eq!(
                 loading
