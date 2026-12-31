@@ -208,6 +208,7 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service atomos-device-vault-record.service
 After=atomos-keyring.service atomos-vault-opened.service atomos-device-vault-record.service
 ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-profile@atomos-device-vault-kept.service
 After=atomos-profile@atomos-device-vault-kept.service
 
@@ -280,6 +281,7 @@ Requires=atomos-vault-opened.service
 Wants=atomos-keyring.service
 After=atomos-keyring.service atomos-vault-opened.service
 ConditionPathExists=/run/atomos-keyring/give
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 Requires=atomos-profile@atomos-device-vault-record.service
 After=atomos-profile@atomos-device-vault-record.service
 
@@ -351,6 +353,7 @@ Conflicts=shutdown.target
 Wants=systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
 After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service systemd-pcrmachine.service systemd-pcrfs-root.service systemd-tmpfiles-setup.service var-lib-atomos\x2dkeyring-vault.mount
 Before=sysinit.target shutdown.target
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=notify
@@ -543,6 +546,7 @@ StartLimitIntervalSec=infinity
 StartLimitBurst=1
 Wants=atomos-keyring.service
 After=atomos-keyring.service
+ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
 
 [Service]
 Type=oneshot

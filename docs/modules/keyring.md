@@ -54,6 +54,21 @@ and the engine holds no unit text of them:
 | `atomos-ask-password-serial.service` | Where a person types the passphrase: systemd's `systemd-tty-ask-password-agent --query --console=/dev/ttyS0`, which answers the questions there are and ends -- not one watching the whole uptime (archreview-r21) -- started by `atomos-ask-password-serial.path` while `/run/systemd/ask-password` holds a question (`DirectoryNotEmpty=`), as systemd starts its own wall agent; the path unit wanted by the keyring, where `/dev/ttyS0` is there and the kernel's console is not it (`ConditionKernelCommandLine=!console=ttyS0`), its conditions the path unit's, as a service skipped by its own would be started again at once. A question answered on the console is taken back, and the agent stops asking for it. Root's (`Root::PasswordAgent`), the serial line its one device, local sockets alone, among the machine's processes as it asks whether the process behind a question is still there; wanting and after the console's keymap, as every reader of a question is. Of `/run` one of its own: the password agents' directory alone, read-only -- the questions, and the sockets they name beside them; a user namespace of its own |
 | `systemd-ask-password-console.service.d/20-atomos-keymap-atomos-keyring.conf`, and `20-atomos-keymap-atomos-early-unlock.conf` where the first pool is encrypted | Where a person types the passphrase: systemd's console agent wanting and after the console's keymap, laid by the unit builder with each unit that asks, one each, so that no two modules that ask write one file |
 
+Nothing of the vault starts in atomos Setup, which runs no keyring and no
+vault ([decision 0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md)
+point 4), nor the early unit, a unit of the pool's (Q-370): the keyring's
+unit, the vault's gate, both device vault units, the early unit and the
+serial agent's path unit each carry
+`ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`, which skips
+them there ([setup](setup.md#what-does-not-start-in-setup)), all from one
+place of the module. Each needs it of its own: an encrypted pool's units,
+which Setup's local filesystems pull in, require the early unit and the
+vault's gate, which wants the keyring -- and the early unit is bound to the
+keyring where it hands the unlock key on -- and systemd starts what a unit
+requires, wants or is bound to even where that unit's own condition skips
+it (systemd.unit(5), Conditions). Without its own, the early unit finds no
+seal it opens in Setup and halts Setup's start.
+
 Where the TPM opens the vault
 ([decision 0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md)
 as amended 2026-12-23), the keyring's unit and the early unit each open the
@@ -130,6 +145,7 @@ before it starts ([hardening](hardening.md#enforced-profiles)).
 | `where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_for_it` | The device vault's mount wanted and waited for, never required; one `ReadWritePaths=` line |
 | `the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems` | The early unit's `zfs get` before its start, `/dev/zfs` its one device, a minute for the hypervisor and none for a person, no `[Install]` |
 | `a_passphrase_is_asked_on_the_serial_line_while_a_question_is_there` | The serial agent's `--query`, `/dev/ttyS0` its device, no `[Install]` and no condition of its own; its path unit's `DirectoryNotEmpty=` on the questions' directory, the two conditions, wanted by the keyring; neither where the hypervisor hands the passphrase over |
+| `nothing_of_the_vault_starts_in_atomos_setup` | For every way, the keyring's, the vault's gate's, both device vault units and the early unit each carry `ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`; so does the serial agent's path unit, beside its two conditions (decision 0260 point 4) |
 | `the_vault_s_gate_looks_once_the_keyring_started_and_declares_the_machine_s_cause` | The gate's unit for each way, `SuccessExitStatus=69`, once a boot, and its one link `multi-user.target`'s |
 | `the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid` | The TPM's way plans the two steps every way plans, the TPM's stack among the libraries, and no step that seals; the barrier laid where the TPM opens the vault and not where a person types |
 | `the_keyring_the_tpm_opens_the_vault_for_runs_in_the_moment_with_the_tpm_alone` | The keyring's unit for the TPM's way: no default dependencies, before `sysinit.target`, after systemd's early TPM units, `/dev/tpmrm0` its one device and `tss` its group |
@@ -160,6 +176,12 @@ one is in `keyring::LINKS` or the C library's own, which every image has. The
   signed PCR 11 holds only until `sysinit` is measured; a dependency that
   orders the keyring after `sysinit.target` -- a default dependency, a unit
   it waits for that starts later -- leaves the seal shut at every start.
+
+- **A unit skipped by its condition still pulls its dependencies in.** In
+  atomos Setup the pool's units are skipped, but what they require, want or
+  are bound to is started unless it is skipped itself: every unit of the
+  vault's carries the condition that keeps it out of Setup, never only the
+  units that pull it in.
 
 ## Example
 
