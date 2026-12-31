@@ -66,7 +66,7 @@ use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
-    SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_SERVING,
+    SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED, SECRET_SERVICE_SERVING, SECRET_STORE_LOST,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority, Said};
@@ -76,7 +76,7 @@ use atomos_serving::{Caps, Place, Served, Serving};
 use atomos_syscall_process::kept::Directory;
 
 use crate::service::{Caller, Outcome, Program, Service};
-use crate::store::{self, Store};
+use crate::store;
 use crate::transfer::Peer;
 use crate::unlock;
 
@@ -329,6 +329,12 @@ pub fn serve(
         Error::Gone(_) | Error::Unwaited(_) | Error::Loop(_) | Error::Ended
     ) {
         &SECRET_SERVICE_ENDED
+    } else if matches!(
+        why,
+        Error::Key(unlock::Error::Store(store::Error::Lost { .. }))
+    ) {
+        // What the person kept is lost: said as such, never an empty store.
+        &SECRET_STORE_LOST
     } else {
         &SECRET_SERVICE_NOT_STARTED
     };
@@ -386,8 +392,7 @@ fn serving(
         .map_err(std::io::Error::from)
         .map_err(Error::Undumpable)?;
     let kept = made(&places.data)?;
-    let key = unlock::kept(&kept)?;
-    let store = Store::open(&places.data, &key, now())?;
+    let (key, store) = unlock::kept(&kept, &places.data, now())?;
     let mut bus = Connection::open(&places.bus, PATIENCE).map_err(|source| Error::Unreached {
         address: places.bus.clone(),
         source,

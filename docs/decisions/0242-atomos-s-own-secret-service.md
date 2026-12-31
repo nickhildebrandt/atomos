@@ -189,9 +189,16 @@ Three facts shape the design:
    it). The login daemon exists (M22.16) but hands over no key yet; until
    it does, a stand-in sits behind the same function (`unlock::kept`): a
    random 32-byte key in the file `key` beside the store, `0600`, made at
-   the first start -- written whole to `key.new`, synced, linked as `key`
-   (never replacing one) and the directory synced, so that no start leaves
-   a key file short of a key. **The stand-in protects the store only as
+   the first start *(amended 2026-12-30, the owner's D-20261225-0413-3,
+   M19.73)* in one act with the person's first store: the key laid whole
+   as `key.first`, the first store sealed under it and written whole
+   beside it, never over one there, and only then the key named `key` --
+   each by the one replacement and the one move (CONTRIBUTING §5d rule
+   52), never replacing a key or a store -- and the directory synced, so
+   that no start leaves a key file short of a key, nor a key without its
+   store: a start cut between is finished by the next. A key there whose
+   store is not is a store lost, said (`secret-store-lost`) and never made
+   again empty; a store there that no key opens stays shut. **The stand-in protects the store only as
    far as the disk beneath it is encrypted**: anyone who reads the
    person's files reads the key with the store.
 

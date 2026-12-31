@@ -14,8 +14,9 @@
 //!   watched for a network that overlaps what a tunnel of the project
 //!   carries ([`crate::overlap::program`]);
 //! - `cluster-authorities`, `cluster-join founder|member [ADDRESS]...`,
-//!   `cluster-pods RANGE SECONDS`: what a member of a site's cluster does
-//!   around k3s's start ([`crate::cluster`], [`crate::pods`]).
+//!   `cluster-founded`, `cluster-pods RANGE SECONDS`: what a member of a
+//!   site's cluster does around k3s's start ([`crate::cluster`],
+//!   [`crate::pods`]).
 //!
 //! [`role`] reads an invocation of the tree as the [`Role`] the program
 //! runs.
@@ -46,8 +47,8 @@ static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 static ROOT: Command = Command {
     description: "The agent every machine runs: it ships the machine's journal and the metrics \
                   of atomos's own programs, and on a member of a site's cluster lays the \
-                  cluster's authorities down, says how k3s joins and the addresses its pods \
-                  send from. Its units start each command; what it says goes to the journal.",
+                  cluster's authorities down, says how k3s joins, tells its pool's record that \
+                  etcd is up and says the addresses its pods send from. Its units start each command; what it says goes to the journal.",
     commands: &[
         &SHIP_JOURNAL,
         &SHIP_METRICS,
@@ -55,6 +56,7 @@ static ROOT: Command = Command {
         &OBSERVE_OVERLAP,
         &CLUSTER_AUTHORITIES,
         &CLUSTER_JOIN,
+        &CLUSTER_FOUNDED,
         &CLUSTER_PODS,
     ],
     exits: &EXITS,
@@ -158,6 +160,15 @@ pub static CLUSTER_JOIN: Command = Command {
     ..Command::named("cluster-join", "Say how k3s joins the cluster")
 };
 
+/// `cluster-founded`.
+pub static CLUSTER_FOUNDED: Command = Command {
+    description: "Tells the record of this member's pool, by the pools' act on its founding \
+                  socket, that k3s's etcd is up, once k3s's start has ended: the cluster's \
+                  founding kept once, so that etcd's data lost are never founded anew.",
+    exits: &EXITS,
+    ..Command::named("cluster-founded", "Tell the pool's record that etcd is up")
+};
+
 impl FromArgument for Network {
     fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
         Self::read(&String::from_argument(word)?)
@@ -204,6 +215,8 @@ pub enum Role {
     ClusterAuthorities,
     /// `cluster-join`: what it is told.
     ClusterJoin(Told),
+    /// `cluster-founded`.
+    ClusterFounded,
     /// `cluster-pods`: the pods' range, and how long flannel is waited for.
     ClusterPods(Network, Duration),
 }
@@ -230,6 +243,8 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
             founder: standing == Standing::Founder,
             others: invocation.operand::<String>(1).ok()?,
         }))
+    } else if std::ptr::eq(command, &raw const CLUSTER_FOUNDED) {
+        Some(Role::ClusterFounded)
     } else if std::ptr::eq(command, &raw const CLUSTER_PODS) {
         let range = invocation.operand::<Network>(0).ok()?.into_iter().next()?;
         let seconds = invocation.operand::<u64>(1).ok()?.into_iter().next()?;
@@ -273,7 +288,7 @@ mod tests {
     fn every_command_is_reached_with_its_operands() {
         let others = |words: &[&str]| words.iter().map(|word| (*word).to_owned()).collect();
         let range = |text| Network::read(text).unwrap_or_else(|| panic!("{text}"));
-        let cases: [(&[&str], Role); 9] = [
+        let cases: [(&[&str], Role); 10] = [
             (&["ship-journal"], Role::ShipJournal),
             (&["ship-metrics"], Role::ShipMetrics),
             (&["observe-isolation"], Role::ObserveIsolation),
@@ -293,6 +308,7 @@ mod tests {
                     others: Vec::new(),
                 }),
             ),
+            (&["cluster-founded"], Role::ClusterFounded),
             (
                 &["cluster-pods", "10.42.0.0/16", "120"],
                 Role::ClusterPods(range("10.42.0.0/16"), Duration::from_secs(120)),
@@ -314,7 +330,7 @@ mod tests {
     /// as `atomos-arguments` words them).
     #[test]
     fn every_wrong_command_line_is_refused_in_gnu_s_words() {
-        let cases: [(&[&str], &str); 14] = [
+        let cases: [(&[&str], &str); 15] = [
             (&[], "missing command"),
             (&["upload"], "unknown command 'upload'"),
             (
@@ -325,6 +341,7 @@ mod tests {
             (&["observe-isolation", "now"], "extra operand 'now'"),
             (&["observe-overlap", "now"], "extra operand 'now'"),
             (&["cluster-authorities", "now"], "extra operand 'now'"),
+            (&["cluster-founded", "now"], "extra operand 'now'"),
             (&["cluster-join"], "missing standing operand"),
             (
                 &["cluster-join", "leader"],

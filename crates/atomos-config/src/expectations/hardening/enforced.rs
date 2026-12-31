@@ -25,6 +25,10 @@ const CONTROL: &str = "/run/systemd/system.control";
 /// extends PCR 11 by its phase word.
 const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
 
+/// The units a connection starts, which answer it and end: the founding's
+/// answers on a cluster's member. A start of its own would answer nobody.
+const STARTED_BY_A_CONNECTION: [&str; 1] = [crate::project::FOUNDING_UNIT];
+
 /// The claims of each unit whose profile is enforced on a machine of
 /// `config` ([`super::ENFORCED`], roadmap M4.9; the coordinator's ruling of
 /// 2026-12-29 09:55): its profile loaded and enforcing, and the unit
@@ -58,6 +62,10 @@ const ONCE_A_BOOT: [&str; 1] = [crate::schema::vault::BARRIER_UNIT];
 ///   what confines it is loaded), as systemd holds it; broken by a copy of
 ///   the unit without that order laid above the image's.
 ///
+/// A unit a connection starts ([`STARTED_BY_A_CONNECTION`]) has its
+/// profile taken away with no unit stopped, and mended by the one loader
+/// alone: the next connection starts it under the profile again.
+///
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Class P.
 pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
     let mut out = Vec::new();
@@ -71,8 +79,11 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         // barrier before the pools measures its phase word into PCR 11, and
         // a second measurement would move the PCR past every phase signed
         // after it (decision 0065 as amended 2026-12-29). Its profile is
-        // taken away and loaded again alone.
-        let (breaks, mends) = if ONCE_A_BOOT.contains(&unit.as_str()) {
+        // taken away and loaded again alone, as the profile of a unit a
+        // connection starts is, which nothing else starts or stops.
+        let (breaks, mends) = if ONCE_A_BOOT.contains(&unit.as_str())
+            || STARTED_BY_A_CONNECTION.contains(&unit.as_str())
+        {
             (
                 format!("printf %s {profile} > {POLICY_REMOVE}"),
                 format!("systemctl restart {loader}"),

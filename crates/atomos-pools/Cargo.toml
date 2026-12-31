@@ -32,6 +32,9 @@ atomos-pools-model = { workspace = true }
 # program into memory that is wiped as it goes (decision 0031), and handed
 # to ZFS from there.
 atomos-secret = { workspace = true }
+# The founding's connection, taken from the socket systemd hands the act by
+# the one accept (decision 0381).
+atomos-serving = { workspace = true }
 # The calls that watch /dev for the disks the import waits on, told by
 # inotify.
 atomos-syscall = { workspace = true }

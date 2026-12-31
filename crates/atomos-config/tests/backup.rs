@@ -123,9 +123,22 @@ fn a_pool_that_holds_the_backups_makes_its_machine_the_hub_that_pulls_its_site()
             address: "192.168.10.20".to_owned(),
             network: "lan".to_owned(),
             pools: vec!["data".to_owned()],
+            // Each dataset its backup takes, from its own configuration.
+            datasets: machine_named(&machines, "files")
+                .backed_up("data")
+                .into_iter()
+                .map(|(name, _)| format!("data/{name}"))
+                .collect(),
             host_key: None,
             key: None,
         }]
+    );
+    assert!(
+        holding.sources[0]
+            .datasets
+            .contains(&"data/atomos-journal".to_owned()),
+        "{:?}",
+        holding.sources[0].datasets
     );
     assert!(
         machine_named(&machines, "desks").backup.is_none(),
