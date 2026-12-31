@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	05352b9ae6d4814c
+inputs	b4259f9d66921b23
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -21,6 +21,8 @@ workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
 workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
+workspace	atomos-app-id 0.1.0	-
+workspace	atomos-app-profile 0.1.0	-
 workspace	atomos-append 0.1.0	-
 workspace	atomos-archive 0.1.0	-
 workspace	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -101,6 +103,7 @@ workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-document-store 0.1.0	-
+workspace	atomos-drafts 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecmascript-pattern 0.1.0	-
@@ -244,6 +247,7 @@ workspace	atomos-pools 0.1.0	-
 workspace	atomos-pools-model 0.1.0	-
 workspace	atomos-port-access 0.1.0	-
 workspace	atomos-portal 0.1.0	-
+workspace	atomos-portal-interface 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
 workspace	atomos-printd 0.1.0	-
@@ -257,6 +261,7 @@ workspace	atomos-publicsuffix 0.1.0	-
 workspace	atomos-pulseaudio 0.1.0	-
 workspace	atomos-qemu 0.1.0	-
 workspace	atomos-qr 0.1.0	-
+workspace	atomos-quantity-notation 0.1.0	-
 workspace	atomos-quic 0.1.0	-
 workspace	atomos-reactor 0.1.0	-
 workspace	atomos-realtime 0.1.0	-
@@ -710,6 +715,8 @@ workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
+workspace-tests	atomos-app-id 0.1.0	-
+workspace-tests	atomos-app-profile 0.1.0	-
 workspace-tests	atomos-append 0.1.0	-
 workspace-tests	atomos-archive 0.1.0	-
 workspace-tests	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -790,6 +797,7 @@ workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-document-store 0.1.0	-
+workspace-tests	atomos-drafts 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecmascript-pattern 0.1.0	-
@@ -933,6 +941,7 @@ workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-pools-model 0.1.0	-
 workspace-tests	atomos-port-access 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
+workspace-tests	atomos-portal-interface 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
@@ -946,6 +955,7 @@ workspace-tests	atomos-publicsuffix 0.1.0	-
 workspace-tests	atomos-pulseaudio 0.1.0	-
 workspace-tests	atomos-qemu 0.1.0	-
 workspace-tests	atomos-qr 0.1.0	-
+workspace-tests	atomos-quantity-notation 0.1.0	-
 workspace-tests	atomos-quic 0.1.0	-
 workspace-tests	atomos-reactor 0.1.0	-
 workspace-tests	atomos-realtime 0.1.0	-
@@ -1178,6 +1188,7 @@ workspace-tests	gtk4-sys 0.11.5	v4_10,v4_12,v4_14,v4_16,v4_18,v4_2,v4_4,v4_6,v4_
 workspace-tests	guillotiere 0.7.0	-
 workspace-tests	handlebars 6.4.4	default
 workspace-tests	harfrust 0.16.2	default,std
+workspace-tests	hashbrown 0.17.2	-
 workspace-tests	hashbrown 0.17.2	default-hasher
 workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
@@ -1401,6 +1412,8 @@ release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
+release	atomos-app-id 0.1.0	-
+release	atomos-app-profile 0.1.0	-
 release	atomos-append 0.1.0	-
 release	atomos-archive 0.1.0	-
 release	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -1410,6 +1423,7 @@ release	atomos-archive-manager-model 0.1.0	-
 release	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
+release	atomos-arguments 0.1.0	-
 release	atomos-attestation 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
 release	atomos-base-line 0.1.0	-
@@ -1423,6 +1437,7 @@ release	atomos-calculator-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
 release	atomos-cargo-workspace 0.1.0	-
 release	atomos-catalogue 0.1.0	-
+release	atomos-cbor 0.1.0	-
 release	atomos-cddl 0.1.0	-
 release	atomos-checksum 0.1.0	-
 release	atomos-cli 0.1.0	-
@@ -1459,6 +1474,7 @@ release	atomos-directories 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
 release	atomos-doc-model 0.1.0	-
+release	atomos-drafts 0.1.0	-
 release	atomos-dyndns 0.1.0	-
 release	atomos-dyndns-interface 0.1.0	-
 release	atomos-ecosystem 0.1.0	-
@@ -1566,6 +1582,7 @@ release	atomos-provider-simulator 0.1.0	-
 release	atomos-publicsuffix 0.1.0	-
 release	atomos-pulseaudio 0.1.0	-
 release	atomos-qemu 0.1.0	-
+release	atomos-quantity-notation 0.1.0	-
 release	atomos-realtime 0.1.0	-
 release	atomos-recipe 0.1.0	-
 release	atomos-recipe-runner 0.1.0	-
@@ -1922,11 +1939,14 @@ atomos-cli	aho-corasick 1.1.5	perf-literal,std
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
+atomos-cli	atomos-app-id 0.1.0	-
+atomos-cli	atomos-app-profile 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
 atomos-cli	atomos-archive-encoder 0.1.0	deflate,xz,zstd
 atomos-cli	atomos-archive-methods 0.1.0	bzip2,deflate,xz,zstd
 atomos-cli	atomos-archive-read 0.1.0	-
+atomos-cli	atomos-arguments 0.1.0	-
 atomos-cli	atomos-attestation 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
@@ -2026,6 +2046,7 @@ atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
+atomos-cli	atomos-quantity-notation 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
 atomos-cli	atomos-recipe-runner 0.1.0	-
@@ -2178,11 +2199,14 @@ atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	atomos-accounts 0.1.0	-
+atomos-manual-build	atomos-app-id 0.1.0	-
+atomos-manual-build	atomos-app-profile 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
 atomos-manual-build	atomos-archive-encoder 0.1.0	brotli,deflate,xz,zstd
 atomos-manual-build	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 atomos-manual-build	atomos-archive-read 0.1.0	-
+atomos-manual-build	atomos-arguments 0.1.0	-
 atomos-manual-build	atomos-attestation 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-base-line 0.1.0	-
@@ -2297,6 +2321,7 @@ atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
+atomos-manual-build	atomos-quantity-notation 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
 atomos-manual-build	atomos-recipe-runner 0.1.0	-

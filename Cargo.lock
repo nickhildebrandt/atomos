@@ -4523,6 +4523,7 @@ dependencies = [
  "atomos-textdomain",
  "proptest",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]

@@ -27,7 +27,7 @@ $ atomos __complete -- "install" "-"
 words
 --settings=	the machine's settings file
 --format=	how the answer is written
---cache-size=	how much the cache may hold, in mebibytes
+--cache-size=	how much the cache may hold, a size such as 80GiB
 --programs=	where the image programs are
 --beside	install beside another system
 --disk=	the disk to write

@@ -8,8 +8,8 @@ Mandatory arguments to long options are mandatory for short options too.
   -s, --settings=FILE         the machine's settings file
       --format=FORMAT         how the answer is written; FORMAT is 'text' or
                               'json' (also 'javascript')
-      --cache-size=SIZE       how much the cache may hold, in mebibytes
-                              (default: 4096) [environment: ATOMOS_CACHE_SIZE]
+      --cache-size=SIZE       how much the cache may hold, a size such as 80GiB
+                              (default: 80GiB) [environment: ATOMOS_CACHE_SIZE]
       --beside                install beside another system
       --disk=DISK             the disk to write
   -c[LEVEL]                   compress, at LEVEL
