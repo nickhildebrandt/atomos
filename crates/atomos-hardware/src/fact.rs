@@ -27,9 +27,9 @@
 //!   the state its reader read it in, and refuses any line that is not.
 //!
 //! [`crate::inventory::Inventory::default`] is a machine of nothing, as
-//! tests build one: it says every capability known absent and asserts no
-//! other fact -- its flaws are not reported -- and nothing outside tests
-//! takes it.
+//! tests build one: it says every capability known absent and no way to
+//! encrypt memory offered, and asserts no other fact -- its flaws are not
+//! reported -- and nothing outside tests takes it.
 
 use serde::{Serialize, Serializer};
 
