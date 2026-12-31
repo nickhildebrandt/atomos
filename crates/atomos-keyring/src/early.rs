@@ -6,7 +6,8 @@
 //!
 //! `atomos-keyring early <way>` is a unit of its own,
 //! `atomos-early-unlock.service`, and runs before the local filesystems are
-//! mounted: it opens the vault the image carries the way the vault opens --
+//! mounted -- where the TPM opens the vault, before any pool is read: it
+//! opens the vault the image carries the way the vault opens --
 //! with the unlock key it opens from the TPM's seal itself (decision 0258
 //! as amended 2026-12-23), or with the passphrase asked of a
 //! person or handed over by the hypervisor -- derives the early key from
@@ -18,11 +19,18 @@
 //!   `LoadCredential=key:/run/atomos-early/give`: the early key, as a
 //!   credential, in that unit's memory alone -- the same key at every start,
 //!   which it makes the datasets with where they are not there yet (Q-370);
-//! - **the keyring**, once it starts to open the vault: the device's key a
-//!   passphrase reached -- a person's, who types it once, or the one the
-//!   hypervisor handed over -- so that the start derives it once
-//!   ([`fetch`]). Where the TPM opens the vault, the keyring opens its
-//!   seal itself, in its own unit, as this unit does: nothing is handed on.
+//! - **the keyring**, once it starts to open the vault: the device's key
+//!   that opened it ([`fetch`]) -- the one a passphrase reached, a person's,
+//!   who types it once, or the one the hypervisor handed over, so that the
+//!   start derives it once; or the one this unit opened from the TPM's
+//!   seal before any pool was read, so that the keyring, which starts once
+//!   the pool is imported, never needs the seal after the moment it opens
+//!   in is over (roadmap M4.60).
+//!
+//! Where the TPM opens the vault of a machine whose pool is not encrypted,
+//! the unit gives the keyring alone: it is there to open the seal before
+//! any pool is read, and derives no early key
+//! (`atomos-keyring early tpm without-early-key`).
 //!
 //! Nothing of the early key is kept anywhere: the pool holds no line of it,
 //! and what anyone holding the disk writes reaches no derivation.
@@ -30,17 +38,26 @@
 //! Each is given once, to the unit the kernel says is on the other end --
 //! the process named by its pidfd, in a unit of the system's manager, still
 //! there after (`atomos-peer`, decision 0216), never what it says it is --
-//! and the process ends when both have been, or once [`PATIENCE`] has
-//! passed: an unlock key held for nobody is held for no longer than that.
+//! and the process ends when the keyring has taken the unlock key, or when
+//! systemd stops it: no clock ends it (the coordinator's ruling of
+//! 2026-12-30 on block earlywindow). The unit is bound to the keyring's
+//! (`BindsTo=`): a keyring that ends in failure or is stopped stops this
+//! unit, the unlock key with it, at once -- an unlock key opened once a
+//! start is never given up by a timer while the keyring may still come for
+//! it, however slowly a first start creates and imports its pools. The
+//! keyring starts after `systemd-tmpfiles-setup.service`, so after the
+//! local filesystems, and the device vault's mount among them waits for
+//! the early key: an early key still held when the keyring takes the
+//! unlock key is asked for by nobody, and given to nobody then.
 
 use std::io::Write as _;
 use std::os::linux::net::SocketAddrExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_event_loop::{EventLoop, Stop, TimeoutAction, Timer};
+use atomos_event_loop::EventLoop;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
@@ -63,25 +80,6 @@ pub const KEY: &str = "key";
 
 /// The unit that opens the vault, which is given the unlock key.
 pub const KEYRING_UNIT: &str = "atomos-keyring.service";
-
-/// How long the early unit gives what it holds once it is open: the early
-/// key to the unit that loads it, which starts as soon as the pool is
-/// imported, and the unlock key to the keyring; five minutes leave a slow
-/// machine its room, and a keyring that comes later asks the person again
-/// -- or, on the hypervisor's way, opens the vault from its own credential.
-pub const PATIENCE: Duration = Duration::from_mins(5);
-
-/// How long the unlock key is held for the keyring once the early key is
-/// given, at most: the keyring starts once the machine's basic services and
-/// its vault's mount have, 2.3 s after the early unit was ready on a QEMU
-/// machine of the tests (the encrypted pool's console, 2026-12-26), so a
-/// minute leaves a slow machine twenty-five times that. The key is held for
-/// as short as the keyring needs: a keyring that fails or is stopped ends
-/// the early unit at once, bound to it (`BindsTo=`), and this bound is the
-/// last line for the ways systemd says nothing of -- a keyring whose start
-/// never comes, a dependency of its failed, or one that runs and does not
-/// ask; a slower one opens the vault the way it opens without the key.
-pub const HELD_FOR_THE_KEYRING: Duration = Duration::from_mins(1);
 
 /// How long a read of one connection may wait, which no signal ends sooner:
 /// whoever asks reads at once.
@@ -147,8 +145,8 @@ pub enum Unopened {
 pub struct Giving {
     /// The early key, for [`KEY_UNIT`].
     pub key: Option<EarlyKey>,
-    /// The device's key a passphrase reached, for [`KEYRING_UNIT`] -- none where
-    /// the keyring takes it from the TPM's unit itself.
+    /// The device's key that opened the vault, for [`KEYRING_UNIT`] -- none
+    /// once the keyring has taken it.
     pub unlock: Option<UnlockKey>,
     /// The user systemd and the keyring ask as: root -- or, where a test is
     /// the one asking, the test's.
@@ -167,30 +165,28 @@ impl Giving {
         self.key.is_none() && self.unlock.is_none()
     }
 
-    /// What it still holds, the first of what it gives, as it is said: the
-    /// early key, then the unlock key.
-    fn first_held(&self) -> &'static str {
-        if self.key.is_some() {
-            "the early key"
-        } else {
-            "the unlock key"
-        }
+    /// Whether the early key is held for nobody once a give took what it
+    /// held before as `unlock_held`: the keyring took the unlock key just
+    /// now, and it starts after the local filesystems, the device vault's
+    /// mount among them, which waits for the early key -- so nobody asks
+    /// for it after.
+    fn early_key_outlived(&self, unlock_held: bool) -> bool {
+        unlock_held && self.unlock.is_none() && self.key.is_some()
     }
 }
 
 /// Answers whoever connects to `listener` until everything `giving` holds
-/// has been given, or until `until` -- whichever comes first: what was not
-/// given by then is said, and wiped with `giving`. What it gives is said in
-/// `journal` as an audit record, and a connection given nothing as a
-/// warning.
+/// has been given, or until the keyring has taken the unlock key -- an
+/// early key left then is said, and wiped with `giving`. No clock ends it:
+/// systemd stops it where the keyring's unit ends without taking the key
+/// (`BindsTo=`). What it gives is said in `journal` as an audit record, and
+/// a connection given nothing as a warning.
 ///
-/// The socket is waited on by a loop of the calling thread's own, whose
-/// sources are its accepting ([`Accepting`]) -- a connection that could
-/// not be accepted waited out by the loop's timer, and said, as
-/// [`atomos_serving::accepting`] has it -- and the deadline, a timer of
-/// the same loop: one of its own for each time a give brings it nearer
-/// (`held_until`), the nearest firing first. What the loop's sources say
-/// is said in `journal` between its turns.
+/// The socket is waited on by a loop of the calling thread's own, whose one
+/// source is its accepting ([`Accepting`]): a connection that could not be
+/// accepted is waited out by the loop's timer, and said, as
+/// [`atomos_serving::accepting`] has it. What the source says is said in
+/// `journal` between the loop's turns.
 ///
 /// # Errors
 ///
@@ -200,11 +196,10 @@ impl Giving {
 pub fn serve(
     listener: &UnixListener,
     giving: Giving,
-    until: Instant,
     journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
     // A socket that does not listen is refused at every accept(2), each a
-    // failure the loop would wait out to the deadline: said at once.
+    // failure the loop would wait out for ever: said at once.
     if !atomos_syscall::net::sockopt::socket_is_listening(listener)? {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -215,40 +210,15 @@ pub fn serve(
     accepting.set_nonblocking(true)?;
     let mut held = Held {
         giving,
-        until,
-        failed: None,
         saying: Vec::new(),
     };
     let mut event_loop = EventLoop::<Held>::new().map_err(std::io::Error::other)?;
-    let handle = event_loop.handle();
-    let stop = event_loop.stop();
-    handle
-        .insert_source(Timer::from_duration(left(until)), passed(stop.clone()))
-        .map_err(std::io::Error::other)?;
-    let deadlines = handle.clone();
-    handle
+    event_loop
+        .handle()
         .insert_source(
             Accepting::new(accepting, SOCKET),
-            move |accepted, held: &mut Held| match accepted {
-                Accepted::Connection(stream) => match answered(stream, &mut held.giving) {
-                    Ok(said) => {
-                        held.saying.push(Saying::Given(said));
-                        let until = held_until(held.until, &held.giving, Instant::now());
-                        if until < held.until {
-                            held.until = until;
-                            let nearer = Timer::from_duration(left(until));
-                            held.failed =
-                                deadlines.insert_source(nearer, passed(stop.clone())).err();
-                        }
-                    }
-                    // Closed with nothing written: nothing given, never
-                    // somebody else's.
-                    Err(why) => held.saying.push(Saying::Said((
-                        Priority::Warning,
-                        &KEYRING_EARLY_REFUSED,
-                        format!("nothing was given: {}", atomos_error::said(&why)),
-                    ))),
-                },
+            |accepted, held: &mut Held| match accepted {
+                Accepted::Connection(stream) => held.answered(stream),
                 Accepted::Resumed(said)
                 | Accepted::Shut(said)
                 | Accepted::Refused {
@@ -262,25 +232,20 @@ pub fn serve(
     let stopping = event_loop.stop();
     let ran = event_loop.run(&mut held, |held| {
         held.said_in(journal);
-        // Everything given, or a deadline that could not be kept: the loop
-        // ends before it waits again.
-        if held.giving.is_done() || held.failed.is_some() {
+        // Everything given, or wiped: the loop ends before it waits again.
+        if held.giving.is_done() {
             stopping.stop();
         }
         None
     });
     held.said_in(journal);
-    ran.map_err(std::io::Error::other)?;
-    held.failed.map(std::io::Error::other).map_or(Ok(()), Err)
+    ran.map_err(std::io::Error::other)
 }
 
-/// What the early unit's loop holds: what is still to give, until when,
-/// why a nearer deadline could not be kept, where it could not, and what
-/// its sources said since the journal last heard them.
+/// What the early unit's loop holds: what is still to give, and what its
+/// source said since the journal last heard it.
 struct Held {
     giving: Giving,
-    until: Instant,
-    failed: Option<atomos_event_loop::Error>,
     saying: Vec<Saying>,
 }
 
@@ -293,7 +258,36 @@ enum Saying {
 }
 
 impl Held {
-    /// What the sources said, said in `journal`, in their order.
+    /// The connection `stream` answered: given its share, or nothing. Where
+    /// the keyring took the unlock key and the early key is left, nobody
+    /// asks for that after: it is said, and wiped, which ends the loop.
+    fn answered(&mut self, stream: UnixStream) {
+        let unlock_held = self.giving.unlock.is_some();
+        match answered(stream, &mut self.giving) {
+            Ok(said) => {
+                self.saying.push(Saying::Given(said));
+                if self.giving.early_key_outlived(unlock_held) {
+                    self.giving.key = None;
+                    self.saying.push(Saying::Said((
+                        Priority::Warning,
+                        &KEYRING_EARLY_NOT_ASKED_FOR,
+                        "the early key was not asked for before the keyring took the unlock key, \
+                         and is given to nobody now"
+                            .to_owned(),
+                    )));
+                }
+            }
+            // Closed with nothing written: nothing given, never somebody
+            // else's.
+            Err(why) => self.saying.push(Saying::Said((
+                Priority::Warning,
+                &KEYRING_EARLY_REFUSED,
+                format!("nothing was given: {}", atomos_error::said(&why)),
+            ))),
+        }
+    }
+
+    /// What the source said, said in `journal`, in its order.
     fn said_in(&mut self, journal: &mut dyn Journal) {
         for saying in self.saying.drain(..) {
             match saying {
@@ -302,47 +296,6 @@ impl Held {
                 Saying::Said((priority, message, line)) => journal.say(priority, message, line),
             }
         }
-    }
-}
-
-/// How long is left until `until`: nothing where it is past.
-fn left(until: Instant) -> Duration {
-    until.saturating_duration_since(Instant::now())
-}
-
-/// What a deadline does once it passes, the loop's run ended by `stop`:
-/// what is still held is said to be given to nobody.
-fn passed(stop: Stop) -> impl FnMut(Instant, &mut Held) -> TimeoutAction {
-    move |_, held| {
-        // A give of the same turn may have given the rest.
-        if !held.giving.is_done() {
-            let within = if held.giving.key.is_some() {
-                PATIENCE
-            } else {
-                HELD_FOR_THE_KEYRING
-            };
-            held.saying.push(Saying::Said((
-                Priority::Warning,
-                &KEYRING_EARLY_NOT_ASKED_FOR,
-                format!(
-                    "{} was not asked for within {} seconds, and is given to nobody now",
-                    held.giving.first_held(),
-                    within.as_secs()
-                ),
-            )));
-        }
-        stop.stop();
-        TimeoutAction::Drop
-    }
-}
-
-/// Until when what is left of `giving` is held, from `until`, at `now`: the
-/// unlock key alone, the early key given, [`HELD_FOR_THE_KEYRING`] at most.
-fn held_until(until: Instant, giving: &Giving, now: Instant) -> Instant {
-    if giving.key.is_none() && giving.unlock.is_some() {
-        until.min(now + HELD_FOR_THE_KEYRING)
-    } else {
-        until
     }
 }
 
@@ -525,9 +478,9 @@ impl Share {
 }
 
 /// The unlock key the early unit at `socket` holds for the keyring, where
-/// there is one: none where nothing answers there -- no early key on this
-/// machine, or its patience ran out -- or where what it gives is no unlock
-/// key.
+/// there is one: none where nothing answers there -- no early unit on this
+/// machine, or one that did not open the vault -- or where what it gives is
+/// no unlock key.
 #[must_use]
 pub fn fetch(socket: &Path) -> Option<UnlockKey> {
     let mut stream = Uninterrupted::new(UnixStream::connect(socket).ok()?, READ_AT_ONCE);
@@ -543,11 +496,11 @@ mod tests {
     use std::fs::File;
     use std::os::unix::net::UnixListener;
     use std::sync::mpsc;
-    use std::time::Instant;
 
     use atomos_journal::message::journal::ACCEPTING_AGAIN;
     use atomos_journal::message::keyring::{
-        KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_PASSPHRASE_REFUSED,
+        KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
+        KEYRING_PASSPHRASE_REFUSED,
     };
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_secret::SecretBox;
@@ -555,10 +508,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::UnlockKey;
 
-    use super::{
-        Giving, HELD_FOR_THE_KEYRING, KEYRING_UNIT, PATIENCE, SOCKET, Unopened, answered, fetch,
-        held_until, opened, serve,
-    };
+    use super::{Giving, KEYRING_UNIT, SOCKET, Unopened, answered, fetch, opened, serve};
     use crate::wrapped::Kept;
 
     fn phrase(text: &str) -> SecretBox<str> {
@@ -658,8 +608,7 @@ mod tests {
             user: atomos_syscall::process::getuid().as_raw(),
             processes: processes.clone(),
         };
-        let until = Instant::now() + Timeout::Answer.duration();
-        let served = std::thread::spawn(move || serve(&listener, giving, until, &mut journal));
+        let served = std::thread::spawn(move || serve(&listener, giving, &mut journal));
         // A process in no unit is given nothing: the unit's loop runs.
         assert!(fetch(&socket).is_none());
         atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
@@ -763,13 +712,72 @@ mod tests {
         drop(held);
     }
 
-    /// Requirement: what the early unit holds past its deadline is said to
-    /// be given to nobody, the first of it named, and the unit ends without
-    /// a connection. Technique: equivalence, each of what it gives alone
-    /// and both. Oracle: the module's words.
+    /// Requirement: the coordinator's ruling of 2026-12-30 on block
+    /// earlywindow -- the unlock key is held until the keyring takes it, by
+    /// no clock: whoever else asks is given nothing and the unit holds on;
+    /// once the keyring has taken it, an early key nobody asked for is said
+    /// given to nobody, wiped, and the unit ends. Technique: state
+    /// transition over the askers, on the unit's own socket. Oracle: the
+    /// module's words, and the unit's end with nothing left to give.
     #[test]
-    fn what_is_given_to_nobody_once_the_patience_is_spent_is_named_first_held_first() {
+    fn the_unlock_key_is_held_until_the_keyring_takes_it_and_an_early_key_left_is_given_to_nobody()
+    {
         let (mut journal, heard) = heard();
+        let written = vault("right");
+        let directory = atomos_testkit::shallow::directory("early").expect("a directory");
+        let socket = directory.path().join("give");
+        let processes = directory.path().join("proc");
+        let pid = std::process::id();
+        atomos_testkit::peers::placed(&processes, pid, "/system.slice");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let giving = Giving {
+            key: Some(
+                atomos_vault::Vault::open(&written, &phrase("right"))
+                    .and_then(|vault| vault.early_key())
+                    .expect("a key"),
+            ),
+            unlock: Some(UnlockKey::unsealed(&[7; 32]).expect("32 bytes")),
+            user: atomos_syscall::process::getuid().as_raw(),
+            processes: processes.clone(),
+        };
+        let served = std::thread::spawn(move || serve(&listener, giving, &mut journal));
+        // A process in no unit, three times: given nothing, and the unit
+        // holds on.
+        for _ in 0..3 {
+            assert!(fetch(&socket).is_none());
+        }
+        // The keyring: given the unlock key, which ends the unit.
+        atomos_testkit::peers::placed(&processes, pid, &format!("/system.slice/{KEYRING_UNIT}"));
+        let given = fetch(&socket).expect("the unlock key given");
+        assert_eq!(given.expose_secret().as_slice(), &[7; 32][..]);
+        served.join().expect("served").expect("ended");
+        let said: Vec<(Priority, Option<&str>)> = heard
+            .try_iter()
+            .map(|entry| (entry.priority, entry.message.map(|message| message.name)))
+            .collect();
+        assert_eq!(
+            said,
+            [
+                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.name)),
+                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.name)),
+                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.name)),
+                (Priority::Info, Some(KEYRING_EARLY_GIVEN.name)),
+                (Priority::Warning, Some(KEYRING_EARLY_NOT_ASKED_FOR.name)),
+            ]
+        );
+        // Nobody answers there any more.
+        assert!(fetch(&socket).is_none());
+    }
+
+    /// Requirement: the keyring starts after the local filesystems, the
+    /// device vault's mount among them, which waits for the early key, so
+    /// an early key still held at the moment the
+    /// keyring takes the unlock key is asked for by nobody, and given to
+    /// nobody then. Technique: decision table over what was held before a
+    /// give and what is held after. Oracle: outlived exactly where the give
+    /// took the unlock key and the early key is left.
+    #[test]
+    fn an_early_key_is_outlived_only_where_the_keyring_just_took_the_unlock_key() {
         let written = vault("right");
         let giving = |key: bool, unlock: bool| Giving {
             key: key.then(|| {
@@ -783,66 +791,23 @@ mod tests {
             user: u32::MAX,
             processes: std::path::PathBuf::from("/nonexistent"),
         };
-        let directory = atomos_testkit::shallow::directory("early").expect("a directory");
-        let listener = UnixListener::bind(directory.path().join("give")).expect("bound");
-        for (held, named, within) in [
-            ((true, false), "the early key", PATIENCE),
-            ((false, true), "the unlock key", HELD_FOR_THE_KEYRING),
-            ((true, true), "the early key", PATIENCE),
+        for (held_before, (key, unlock), outlived) in [
+            // The keyring took the unlock key, the early key left: outlived.
+            (true, (true, false), true),
+            // The early key was taken, or nothing: not.
+            (true, (false, true), false),
+            (true, (true, true), false),
+            (true, (false, false), false),
+            // No unlock key held for the keyring before: no take of it.
+            (false, (true, false), false),
+            (false, (false, false), false),
         ] {
-            let giving = giving(held.0, held.1);
-            assert_eq!(giving.first_held(), named);
-            serve(&listener, giving, Instant::now(), &mut journal).expect("ended");
-            let said: Vec<(Priority, Option<&str>, String)> = heard
-                .try_iter()
-                .map(|entry| {
-                    (
-                        entry.priority,
-                        entry.message.map(|message| message.name),
-                        entry.text,
-                    )
-                })
-                .collect();
             assert_eq!(
-                said,
-                [(
-                    Priority::Warning,
-                    Some(KEYRING_EARLY_NOT_ASKED_FOR.name),
-                    format!(
-                        "{named} was not asked for within {} seconds, and is given to nobody now",
-                        within.as_secs()
-                    )
-                )]
+                giving(key, unlock).early_key_outlived(held_before),
+                outlived,
+                "{held_before} {key} {unlock}"
             );
         }
-    }
-
-    #[test]
-    fn the_unlock_key_alone_is_held_a_minute_at_most_once_the_early_key_is_given() {
-        // Decision 0258 as amended 2026-12-23: what the early unit holds for
-        // the keyring is held no longer than the keyring needs to take it --
-        // while the early key is still to give, the unit's own deadline; the
-        // early key given, a minute from then at most, never later than the
-        // deadline; nothing left, nothing held.
-        let opened = atomos_vault::Vault::open(&vault("p"), &phrase("p")).expect("a vault");
-        let unlock = || atomos_vault::UnlockKey::unsealed(&[7; 32]).expect("32 bytes");
-        let giving = |key: bool, held: bool| Giving {
-            key: key.then(|| opened.early_key().expect("a key")),
-            unlock: held.then(unlock),
-            user: u32::MAX,
-            processes: std::path::PathBuf::from("/nonexistent"),
-        };
-        let now = std::time::Instant::now();
-        let late = now + 5 * HELD_FOR_THE_KEYRING;
-        let soon = now + HELD_FOR_THE_KEYRING / 2;
-        assert_eq!(held_until(late, &giving(true, true), now), late);
-        assert_eq!(
-            held_until(late, &giving(false, true), now),
-            now + HELD_FOR_THE_KEYRING
-        );
-        assert_eq!(held_until(soon, &giving(false, true), now), soon);
-        assert_eq!(held_until(late, &giving(false, false), now), late);
-        assert_eq!(HELD_FOR_THE_KEYRING.as_secs(), 60);
     }
 
     /// The boot set of a device of the image `written` -- whose passphrase

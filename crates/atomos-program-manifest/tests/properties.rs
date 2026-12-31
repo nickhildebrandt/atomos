@@ -399,6 +399,9 @@ proptest! {
                         prop_assert_eq!(at, "/tmp/*/");
                     }
                     Rule::TraceRead => prop_assert!(others, "{:?}", program.user),
+                    // Only where its manifest says it reaches what no mount
+                    // of its namespace holds.
+                    Rule::Disconnected => prop_assert!(program.disconnected.is_some()),
                     Rule::Capability(_)
                     | Rule::ReadBy
                     | Rule::SignalFromItsManager
