@@ -89,10 +89,20 @@ program's run on its own stack.
   object's members kept in the order read.
 - **Numbers.** jaq-json's numbers are a machine integer, a big integer, a
   double or a decimal kept as its text; atomos's are a machine integer of
-  64 bits and a double. Integers beyond 64 bits, and numbers written back
-  as their literal text, wait for atomos-json's `Written` (05-jsonwritten);
-  until then `jq` builds no order-keeping tree or big-integer number of its
-  own beyond what is said here. NaN is written `null` and an infinity the
+  64 bits, a double, and a number as written (roadmap M24.46): one read
+  that no integer of 64 bits and no double holds -- an integer beyond 64 bits, more digits than a
+  double keeps, `1e400` -- handed over as its text by atomos-json's one
+  reader (`Deserializer::numbers_as_written`) up to 4,096 bytes, and kept
+  so, no big integer of its own. Every number is given back as it was
+  read unless a filter computes with it: such a number is written in jq's
+  form of a number it read (decNumber's to-scientific-string, `1e400` as
+  `1E+400`), compared and sorted by the value it is, exactly, as jq 1.7.1
+  compares the numbers it reads; computing with it -- arithmetic, `length`,
+  `floor` and every function of doubles -- takes the double nearest it, as
+  jq does, an infinity past the largest double (written as the largest),
+  and a minus before it keeps it as written with its sign turned. A number
+  a double holds -- the shortest text of the double is the same number --
+  is read as that double. NaN is written `null` and an infinity the
   largest finite double of its sign, as jq writes them, not as jaq does.
 - **Objects.** jaq-json's objects are `indexmap`'s maps under foldhash;
   no decision names either, so an object is the crate's own ordered map
@@ -149,10 +159,20 @@ otherwise than jq 1.7.1, or does not yet what it does:
 - a fractional slice start below zero is cut toward zero before the
   array's length is added (`.[-1.5:]` of four items is `.[-1:]`), where
   jq adds the length first (`.[2:]`);
-- integers beyond 64 bits are read as doubles, and a number is written
-  from its value, not its literal text: a double that is a whole number
-  is written `3.0` where jq writes `3`, `-0` is written `-0.0`, and `1e3`
-  `1000.0` where jq 1.7.1 writes its literal `1E+3`;
+- a number an integer of 64 bits or a double holds is written from its
+  value, not its literal text, where jq 1.7.1 keeps every number's text:
+  a double that is a whole number is written `3.0` where jq writes `3`,
+  `-0` is written `-0.0`, and `1e3` `1000.0` where jq 1.7.1 writes its
+  literal `1E+3`; a double computed is written in its shortest digits,
+  `1.8446744073709552e+19` where jq writes `18446744073709552000`;
+- a number as written compares with a double by the values both are,
+  exactly, where jq compares the two as doubles: `. == (. + 0)` of
+  `18446744073709551615` is `false` here and `true` in jq 1.7.1, as an
+  order of numbers that is not transitive lets Rust's sort panic;
+- a minus before a number as written keeps it as written, its sign
+  turned, where jq 1.7.1 computes a double (`-.` of `18446744073709551615`
+  is `-18446744073709551615` here, `-18446744073709552000` there), so that
+  `-9223372036854775809` in a filter is the number written;
 - the sum, difference and product of two integers are an integer while
   64 bits hold it, as in jaq, where jq 1.7.1 computes them as doubles: `9007199254740992 + 1` is `9007199254740993`, where jq gives
   `9007199254740992`; two numbers compare by the values they are, an
@@ -330,7 +350,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `jaq-json:src/defs.jq` -> `src/value/mod.rs` -- the values' definitions in the language, compiled in from `data/value.jq`: a definition in jq is data the crate compiles, kept beside the sources
 - `jaq-json:src/funs.rs` -> `src/value/natives.rs` -- the values' natives; no `tobytes`: the values hold no byte strings
 - `jaq-json:src/lib.rs` -> `src/value/mod.rs` -- the value and its operations; no byte strings, no non-string keys: a value is JSON's, read and written by atomos-json (D-20261223-0309)
-- `jaq-json:src/num.rs` -> `src/value/number.rs` -- a 64-bit integer or a double; no big integers or decimals: atomos-json reads a number so, until it keeps a number's literal text
+- `jaq-json:src/num.rs` -> `src/value/number.rs` -- a 64-bit integer, a double, or a number as written (jaq's decimal kept as its text, written in jq's form and compared by its value exactly); no big integers: atomos-json hands a number no integer of 64 bits and no double holds as its text, and every other operation is a double's in jq
 - `jaq-json:src/serde.rs` -> `src/value/serde.rs` -- the value read and written through serde, NaN and infinities as jq writes them: atomos-json is atomos's one reader and writer of JSON, and jq's output is the reference
 - `jaq-std:src/defs.jq` -> `src/library/mod.rs` -- the library's definitions, compiled in from `data/library.jq`; no regular expressions; `@csv`, `@tsv`, `IN`, `INDEX`, `tostream`, `fromstream` and `truncate_stream` written for atomos from jq's manual: the regular expressions wait for the adopted regular-expression stack (roadmap M24.36), and jq has what jaq lacks
 - `jaq-std:src/input.rs` -> `src/library/input.rs` -- `input` and `inputs`; `input` with no input left raises an error: jq raises one, where jaq's gives nothing
