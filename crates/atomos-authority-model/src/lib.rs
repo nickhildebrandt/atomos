@@ -8,15 +8,17 @@
 //!
 //! - [`action`]: an action's identifier, its implicit authorisations and
 //!   texts;
+//! - [`bus`]: the authority's name on the system bus and the bus's
+//!   policy of it, which the program and the build share;
 //! - [`policy`]: a package's actions' file, read at build;
-//! - [`table`]: the image's actions, the administrators' accounts and the rules,
+//! - [`table`]: the image's actions and the rules,
 //!   compiled at build into the one table the authority reads at its start
 //!   -- no XML is parsed at run time;
 //! - [`script`]: a package's rules file, read at build and translated
 //!   where it is one of the declarative forms, refused otherwise;
-//! - [`rights`]: the actions that grant root, which only the project's
-//!   administrators holding `full` on the machine become (the owner,
-//!   2026-12-23 08:18), and the rules decided elsewhere;
+//! - [`rights`]: the actions that grant root, which nobody becomes
+//!   through the authority until the certificate check at the screen
+//!   stands (D-20261231-0133), and the rules decided elsewhere;
 //! - [`subject`]: a subject and its details as a caller hands them over
 //!   the bus, read bounded into what the kernel is then asked;
 //! - [`decide`]: who may check for whom, the decision -- every failure a
@@ -34,6 +36,7 @@
 #![forbid(unsafe_code)]
 
 pub mod action;
+pub mod bus;
 pub mod decide;
 pub mod policy;
 pub mod rights;

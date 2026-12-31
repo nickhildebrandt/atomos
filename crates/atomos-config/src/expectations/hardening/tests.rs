@@ -10,9 +10,9 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin,
-    Outcome, UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on,
-    pattern_matches, scan_service, setting_claimed, under_its_ceiling,
+    A_32_BIT_PROGRAM, AUTHORITY_UNIT, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT,
+    KernelSetting, Origin, Outcome, UNPROFILED, confined_daemons, confinement_of, enforced_among,
+    enforced_on, pattern_matches, scan_service, setting_claimed, under_its_ceiling,
 };
 use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
 
@@ -438,12 +438,13 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         "vault:\n  unlock: passphrase\n{}",
         pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
-    // The status agent every machine runs is enforced (decision 0302).
+    // The status agent every machine runs is enforced (decision 0302), and
+    // atomos's own authority on each.
     for (source, count) in [
-        ("sleep: never\n", 1),
-        ("", 2),
-        (pooled, 4),
-        (kept.as_str(), 7),
+        ("sleep: never\n", 2),
+        ("", 3),
+        (pooled, 5),
+        (kept.as_str(), 8),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
@@ -470,6 +471,7 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
     assert_eq!(
         enforced,
         [
+            AUTHORITY_UNIT,
             crate::schema::telemetry::STATUS_UNIT,
             crate::schema::update::RESTARTER
         ]
