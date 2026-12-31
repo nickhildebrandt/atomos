@@ -178,8 +178,7 @@ A machine lost without warning -- its power gone, its disks failed, its
 network cut -- is no planned move, and nothing moves by itself:
 
 - **The workload waits.** It is away until its machine returns, which then
-  starts it where it was. atomos says so openly in `atomos status` and
-  in the alert it raises.
+  starts it where it was. atomos says so openly in the alert it raises.
 - **One administrator decides.** An administrator who holds `full`
   declares the machine out of service and starts the workload from a copy.
   Before anything happens, the preview shows each copy's age against the
