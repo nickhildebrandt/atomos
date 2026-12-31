@@ -1175,7 +1175,7 @@ pub fn bootable(
 /// initramfs of `booted`, and every image's two profiles (decision 0260):
 /// the system's, with PCR 11 as the stub will measure the image started in
 /// it signed with `policy`, in `.pcrsig`, and atomos Setup's, its command
-/// line `setup` ([`setup_line`]) alone ([`setup_sections`]). With a policy,
+/// line `setup` ([`setup_line`]) alone, in its own section. With a policy,
 /// laid out twice, the second time with the signature: `.pcrsig` is the one section
 /// the stub does not measure, so what was signed is what the image with it
 /// measures (decision 0065). Without one, neither section: what a test
