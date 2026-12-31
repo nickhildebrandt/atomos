@@ -46,6 +46,7 @@ fn https_client(within: Duration, pem: &str) -> atomos_https::Client {
     atomos_https::Client::trusting_only(
         atomos_http_agent::policy::REGISTRY.within(within),
         pem,
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client")
@@ -259,6 +260,7 @@ fn server_and_client() -> (Arc<Server>, Client) {
     let server = Server::self_certified(HOST).expect("a server");
     let client = Client::trusting_only(
         server.certificate().as_bytes(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .expect("a client");

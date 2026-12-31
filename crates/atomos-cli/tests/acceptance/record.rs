@@ -257,6 +257,7 @@ pub(crate) fn feeds_kept(
     let client = atomos_https::Client::trusting_only(
         atomos_http_agent::policy::SCAN,
         published.pem(),
+        atomos_cryptography::tls::revocation::Authority::Project,
         Checked::Not(Unchecked::TestAuthority),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))

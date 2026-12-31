@@ -990,7 +990,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
-    use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+    use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
     use atomos_testkit::published::{Document, Published};
 
     use super::{
@@ -1048,6 +1048,7 @@ mod tests {
                         Origin::Publishers => atomos_https::Client::trusting_only(
                             atomos_http_agent::policy::PROGRAM_DATA,
                             &pem,
+                            Authority::Project,
                             Checked::Not(Unchecked::TestAuthority),
                         )
                         .expect("a client")
@@ -1055,6 +1056,7 @@ mod tests {
                         Origin::Router(address) => atomos_https::Client::trusting_only(
                             atomos_http_agent::policy::ROUTED_DATA,
                             &pem,
+                            Authority::Project,
                             Checked::Not(Unchecked::TestAuthority),
                         )
                         .expect("a client")
