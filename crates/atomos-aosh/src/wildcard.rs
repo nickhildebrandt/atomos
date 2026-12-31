@@ -13,7 +13,12 @@
 //! wants every path a pattern names, completion every name a partial word
 //! may become.
 
-use std::{borrow::Cow, cell::LazyCell, cmp::Ordering};
+use std::{
+    borrow::Cow,
+    cell::{Cell, LazyCell, RefCell},
+    cmp::Ordering,
+    collections::HashMap,
+};
 
 use atomos_aosh_common::{UnescapeFlags, UnescapeStringStyle, unescape_string};
 use atomos_aosh_fallback::wcscasecmp;
@@ -88,14 +93,31 @@ struct WcCompletePack<'orig, 'f> {
     orig: &'orig wstr,
     desc_func: Option<&'f dyn Fn(&wstr) -> WString>,
     expand_flags: ExpandFlags,
+    /// The flags the completion began with; within it, a case-insensitive
+    /// literal changes them to replace the token.
+    flags: CompleteFlags,
+    /// What each place tried gave. A place is a suffix of the string and
+    /// one of the wildcard, by their lengths, and whether a literal matched
+    /// ignoring case on the way to it; it gives the same whatever way the
+    /// walk reached it, so it is tried once and its completions added once:
+    /// the walk tries each place at most once, where every `*` trying every
+    /// split again took exponential time (security review S2's S2-17:
+    /// `*a*a*a*b` against a name of 200 characters took more than 20 s).
+    tried: RefCell<HashMap<(usize, usize, bool), Tried>>,
+    /// How many exact or prefix matches of the same case the walk has
+    /// reached, a place tried before counting its own again: the minimal
+    /// match a `*` stops at (fish-shell issue 929).
+    prefix_matches: Cell<usize>,
 }
 
-/// Whether a completion added at `first` or later is an exact or prefix
-/// match of the same case: the minimal match a `*` stops at (fish-shell issue 929).
-fn has_prefix_match(comps: &CompletionReceiver, first: usize) -> bool {
-    comps[first..].iter().any(|c| {
-        c.r#match.is_exact_or_prefix() && c.r#match.case_fold == CaseSensitivity::Sensitive
-    })
+/// What a place of a wildcard completion gave.
+#[derive(Clone, Copy)]
+enum Tried {
+    /// It matched nothing.
+    NoMatch,
+    /// It matched, and reached `prefix_matches` matches of the same case
+    /// that are exact or a prefix.
+    Match { prefix_matches: usize },
 }
 
 /// Matches the string against the wildcard, and if the wildcard is a possible completion of the
@@ -122,6 +144,40 @@ fn wildcard_complete_internal(
         return WildcardResult::NoMatch;
     }
 
+    let place = (s.len(), wc.len(), flags != params.flags);
+    let tried = params.tried.borrow().get(&place).copied();
+    match tried {
+        Some(Tried::NoMatch) => return WildcardResult::NoMatch,
+        Some(Tried::Match { prefix_matches }) => {
+            params
+                .prefix_matches
+                .set(params.prefix_matches.get() + prefix_matches);
+            return WildcardResult::Match;
+        }
+        None => {}
+    }
+    let before = params.prefix_matches.get();
+    let result = wildcard_complete_at(s, wc, params, flags, out);
+    let tried = match result {
+        WildcardResult::NoMatch => Tried::NoMatch,
+        WildcardResult::Match => Tried::Match {
+            prefix_matches: params.prefix_matches.get() - before,
+        },
+        WildcardResult::Cancel | WildcardResult::Overflow => return result,
+    };
+    params.tried.borrow_mut().insert(place, tried);
+    result
+}
+
+/// [`wildcard_complete_internal`] past its hidden file's check and its
+/// memory of the places tried.
+fn wildcard_complete_at(
+    s: &wstr,
+    wc: &wstr,
+    params: &WcCompletePack,
+    flags: CompleteFlags,
+    out: Option<&mut CompletionReceiver>,
+) -> WildcardResult {
     // Locate the next wildcard character and its position, e.g. ANY_CHAR or ANY_STRING.
     let next_wildcard = wc
         .chars()
@@ -203,6 +259,9 @@ fn add_completion(
         params.desc_func,
     );
 
+    if m.is_exact_or_prefix() && m.case_fold == CaseSensitivity::Sensitive {
+        params.prefix_matches.set(params.prefix_matches.get() + 1);
+    }
     // Note: out_completion may be empty if the completion really is empty, e.g. tab-completing
     // 'foo' when a file 'foo' exists.
     if out
@@ -285,7 +344,7 @@ fn complete_any_string(
     // string, such that the wildcard produces the "minimal match.".
     let mut has_match = false;
     for i in 0..s.len() {
-        let before_count = out.as_ref().map_or(0, |o| o.len());
+        let before_count = params.prefix_matches.get();
         let submatch_res = wildcard_complete_internal(
             s.slice_from(i),
             wc.slice_from(1),
@@ -301,11 +360,7 @@ fn complete_any_string(
                 has_match = true;
                 // If out is NULL, we don't care about the actual matches. If out is not
                 // NULL but we have a prefix match, stop there.
-                let Some(out) = out.as_mut() else {
-                    return WildcardResult::Match;
-                };
-
-                if has_prefix_match(out, before_count) {
+                if out.is_none() || params.prefix_matches.get() > before_count {
                     return WildcardResult::Match;
                 }
             }
@@ -342,6 +397,9 @@ pub fn wildcard_complete(
         orig: s,
         desc_func,
         expand_flags,
+        flags,
+        tried: RefCell::new(HashMap::new()),
+        prefix_matches: Cell::new(0),
     };
 
     wildcard_complete_internal(s, wc, &params, flags, out, true)
@@ -485,7 +543,7 @@ mod expander {
         wutil::{
             DevInode,
             dir_iter::{DirEntry, DirIter},
-            normalise_path, waccess,
+            lwstat, normalise_path, waccess,
         },
     };
 
@@ -787,6 +845,21 @@ mod expander {
                 if !entry.is_dir() {
                     continue;
                 }
+                // `**` lists a symbolically linked directory by its name (the last segment
+                // matches it) but does not descend into it, as bash's `globstar` does since
+                // 4.3: a link anyone can make no longer multiplies the walk, nor leads a
+                // recursive glob out of the tree it was given (security review S2's S2-05;
+                // the coordinator's answer to S2's Q1, 2026-12-31). A link the pattern names
+                // itself is a literal segment, followed as written.
+                if wc_segment.contains(ANY_STRING_RECURSIVE) && self.is_link(base_dir, entry) {
+                    // `**/` lists the directories below by name, a link among them, which
+                    // it names without going into it (where it completes, it lists what
+                    // each directory holds, so a link adds nothing).
+                    if wc_remainder.is_empty() && !self.flags.for_completions {
+                        self.add_expansion_result(base_dir.to_owned() + entry.name() + L!("/"));
+                    }
+                    continue;
+                }
 
                 // Fast path: If this entry can't be a link (we know via d_type),
                 // we don't need to protect against symlink loops.
@@ -1084,6 +1157,17 @@ mod expander {
         /// Open `base_dir` relative to the working directory, with its `.` and `..` entries where
         /// `dotdot` is set.
         fn open_dir(&self, base_dir: &wstr, dotdot: bool) -> Result<DirIter, std::io::Error> {
+            let path = self.directory_path(base_dir);
+            if dotdot {
+                DirIter::new_with_dots(&path)
+            } else {
+                DirIter::new(&path)
+            }
+        }
+
+        /// The path the directory `base_dir` is opened at: below the working directory, and
+        /// for `cd`'s argument a logical path.
+        fn directory_path(&self, base_dir: &wstr) -> WString {
             let mut path = self.working_directory.to_owned();
             append_path_component(&mut path, base_dir);
             if self.flags.is_cd_argument() {
@@ -1091,11 +1175,17 @@ mod expander {
                 // for example, cd ../<tab> should complete "without resolving symlinks".
                 path = normalise_path(&path, true);
             }
+            path
+        }
 
-            if dotdot {
-                DirIter::new_with_dots(&path)
-            } else {
-                DirIter::new(&path)
+        /// Whether `entry` of the directory `base_dir` is a symbolic link: none where the type
+        /// the directory gave rules a link out, else as `lstat` finds it now; an entry gone by
+        /// then counts as one, so that nothing unknown is descended into.
+        fn is_link(&self, base_dir: &wstr, entry: &DirEntry) -> bool {
+            entry.is_possible_link() != Some(false) && {
+                let mut path = self.directory_path(base_dir);
+                append_path_component(&mut path, entry.name());
+                lwstat(&path).map_or(true, |metadata| metadata.is_symlink())
             }
         }
     }
@@ -1641,6 +1731,182 @@ mod tests {
             wildcard_expand_string(L!("a\0"), &working_directory, plain, || false, &mut out);
         assert_eq!(result, WildcardResult::NoMatch);
         assert_eq!(out.len(), 0);
+    }
+
+    /// Verifies: REQ-SHELL-504 (S2-17, its reproduction: probe 6, E-F8,
+    /// `*a*a*a*b` against a name of 200 characters took more than 20 s).
+    /// Technique: boundary (ten `*` against 200 characters, matching
+    /// nothing and matching at the end). Oracle: specification (a token
+    /// completes a name where its wildcards match a prefix of the name).
+    #[test]
+    fn many_stars_complete_a_long_name_in_polynomial_time() {
+        let stars = "*a".repeat(10) + "*b";
+        let long = "a".repeat(200);
+        let (result, completions) = complete(&long, &stars, ExpandFlags::default());
+        assert_eq!(result, WildcardResult::NoMatch);
+        assert_eq!(completions.len(), 0);
+        let (result, completions) = complete(&format!("{long}b"), &stars, ExpandFlags::default());
+        assert_eq!(result, WildcardResult::Match);
+        assert_eq!(completions.len(), 1);
+    }
+
+    /// Verifies: REQ-SHELL-504 (S2-17, matching places: the name's last
+    /// letter matches the token's ignoring case alone, which stops no `*`,
+    /// so every split of the ten `*` reaches a match). Technique: boundary
+    /// (ten `*` against 201 characters, room for a million completions; as
+    /// written and fuzzily). Oracle: specification (each place's completion
+    /// is added once: as written the one place that matches, fuzzily no
+    /// more completions than places of the name).
+    #[test]
+    fn many_stars_matching_a_long_name_add_each_place_once() {
+        let stars = internal(&("*a".repeat(10) + "*b"));
+        let name = WString::from("a".repeat(200) + "B");
+        for (fuzzy_match, most) in [(false, 1), (true, name.len())] {
+            let mut out = CompletionReceiver::new(1 << 20);
+            let result = wildcard_complete(
+                &name,
+                &stars,
+                None,
+                Some(&mut out),
+                ExpandFlags {
+                    fuzzy_match,
+                    ..ExpandFlags::default()
+                },
+                CompleteFlags::default(),
+            );
+            assert_eq!(result, WildcardResult::Match, "{fuzzy_match}");
+            let completions = out.take();
+            assert!(
+                (1..=most).contains(&completions.len()),
+                "{fuzzy_match}: {}",
+                completions.len()
+            );
+        }
+    }
+
+    /// `pattern` expanded in `root`, cancelled where `cancel` says so from
+    /// its `count`th poll on: how it ended, the paths relative to `root`,
+    /// sorted, and the polls, one for each directory entry the walk read
+    /// and each directory it went into.
+    fn walked(
+        root: &atomos_aosh_tempfile::TempDir,
+        pattern: &str,
+        cancel_from: usize,
+    ) -> (WildcardResult, Vec<String>, usize) {
+        let working_directory = WString::from(format!("{}/", root.path().to_str().unwrap()));
+        let mut polls = 0;
+        let mut out = CompletionReceiver::new(4096);
+        let result = wildcard_expand_string(
+            &internal(pattern),
+            &working_directory,
+            ExpandFlags::default(),
+            || {
+                polls += 1;
+                polls >= cancel_from
+            },
+            &mut out,
+        );
+        let mut paths: Vec<String> = texts(&out.take()).iter().map(ToString::to_string).collect();
+        paths.sort();
+        (result, paths, polls)
+    }
+
+    /// S2-05's tree: `depth` levels, each a directory `d` and a link `s`
+    /// to it beside it, `d/` holding the next level.
+    fn linked_levels(depth: usize) -> atomos_aosh_tempfile::TempDir {
+        let root = atomos_aosh_tempfile::new_dir().unwrap();
+        let mut level = root.path().clone();
+        for _ in 0..depth {
+            std::fs::create_dir(level.join("d")).unwrap();
+            symlink("d", level.join("s")).unwrap();
+            level.push("d");
+        }
+        root
+    }
+
+    /// Verifies: REQ-SHELL-503 (S2-05, its reproduction: probe 4, E-F3, 2^depth
+    /// paths walked for `**/nomatch`). Technique: boundary (16 levels: 65,536
+    /// paths through the links). Oracle: specification (bash's `globstar`,
+    /// the coordinator's answer to S2's Q1: `**` does not descend into a
+    /// linked directory); the walk's work counted by its polls.
+    #[test]
+    fn a_recursive_wildcard_walks_no_linked_directory() {
+        let polls_at = |depth: usize| {
+            let root = linked_levels(depth);
+            let (result, paths, polls) = walked(&root, "**/nomatch", usize::MAX);
+            assert_eq!(result, WildcardResult::NoMatch);
+            assert_eq!(paths, Vec::<String>::new());
+            polls
+        };
+        let (half, whole) = (polls_at(8), polls_at(16));
+        // Twice the levels, twice the work (and its start): linear in the
+        // depth, where each link walked doubled it per level, 256 times over
+        // these eight levels more.
+        assert!(
+            whole <= 2 * half + 16,
+            "{half} polls for 8 levels, {whole} for 16"
+        );
+    }
+
+    /// Verifies: REQ-SHELL-503 (S2-05). Technique: partition (a link under
+    /// `**` and `**/`, one level down too, the link named in the pattern, a
+    /// link under `*`). Oracle: specification (the coordinator's answer to
+    /// S2's Q1: `**` lists a linked directory by its name and does not
+    /// descend into it, as directories alone too; a link the pattern names
+    /// is followed as written; `*` is unchanged).
+    #[test]
+    fn a_linked_directory_is_listed_by_name_and_followed_only_where_named() {
+        let root = tree(
+            &["real/", "real/file", "real/inner/"],
+            &[("link", "real"), ("real/back", "..")],
+        );
+        let (_, paths, _) = walked(&root, "**", usize::MAX);
+        assert_eq!(
+            paths,
+            ["link", "real", "real/back", "real/file", "real/inner"]
+        );
+        // Written from the root: a directory `**/` lists is asked after by its
+        // path as written, which the process's working directory reads.
+        let absolute = format!("{}/", root.path().to_str().unwrap());
+        let (_, paths, _) = walked(&root, &format!("{absolute}**/"), usize::MAX);
+        let paths: Vec<&str> = paths
+            .iter()
+            .filter_map(|path| path.strip_prefix(&absolute))
+            .collect();
+        // The root itself first: `**` matches no directory as well.
+        assert_eq!(paths, ["", "link/", "real/", "real/back/", "real/inner/"]);
+        let (_, paths, _) = walked(&root, "**/file", usize::MAX);
+        assert_eq!(paths, ["real/file"]);
+        // The named link is followed; the link within it is listed, not
+        // descended into, as anywhere else.
+        let (_, paths, _) = walked(&root, "link/**", usize::MAX);
+        assert_eq!(paths, ["link/back", "link/file", "link/inner"]);
+        let (_, paths, _) = walked(&root, "*/file", usize::MAX);
+        assert_eq!(paths, ["link/file", "real/file"]);
+    }
+
+    /// Verifies: REQ-SHELL-503 (S2-05). Technique: state-transition (a cancel
+    /// at the walk's 50th poll, 12 levels deep). Oracle: specification
+    /// (a cancelled expansion ends with `WildcardResult::Cancel`; Ctrl-C ends
+    /// a walk at any depth); the whole walk's polls the measure.
+    #[test]
+    fn a_recursive_walk_ends_at_its_cancel_at_any_depth() {
+        // Twelve levels, each with twenty files beside the next level.
+        let mut entries = vec![];
+        let mut level = String::new();
+        for name in ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"] {
+            level.push_str(name);
+            level.push('/');
+            entries.push(level.clone());
+            entries.extend((0..20).map(|file| format!("{level}file{file}")));
+        }
+        let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
+        let root = tree(&entries, &[]);
+        let (result, _, whole) = walked(&root, "**/nomatch", usize::MAX);
+        assert_eq!(result, WildcardResult::NoMatch);
+        let (result, _, polls) = walked(&root, "**/nomatch", 50);
+        assert_eq!(result, WildcardResult::Cancel);
+        assert!(polls < whole, "{polls} polls of the whole walk's {whole}");
     }
 
     /// Verifies: REQ-SHELL-48. Technique: partition. Oracle: specification.
