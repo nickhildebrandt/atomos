@@ -43,7 +43,17 @@ const KEY: &str = "1";
 const STARVED: &str = "1%";
 
 /// The words an app's main loop names its work by.
-const HANDLERS: &[&str] = &["key", "button", "scroll", "touch", "frame", "worker-report"];
+const HANDLERS: &[&str] = &[
+    "key",
+    "button",
+    "scroll",
+    "touch",
+    "frame",
+    "worker-report",
+    "timer",
+    "task",
+    "flush",
+];
 
 /// The fields of ours a compositor's entry holds, and nothing else of ours:
 /// no title, no contents, no key.

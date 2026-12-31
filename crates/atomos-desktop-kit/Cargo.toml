@@ -115,12 +115,12 @@ atomos-layout = { workspace = true }
 # name: the desktop's one folding, word starts and score; and the desktop's
 # one order of names, which a list's sorter of names orders by (decision 0205).
 atomos-matching = { workspace = true }
+# The one reading of now (§5d rule 28), the machine's clock the watchdog
+# reckons a wait's age on.
+atomos-monotonic = { workspace = true }
 # The desktop's one motion: its duration, its pulse and its two curves,
 # which the kit gives libadwaita's animations (decision 0257).
 atomos-motion = { workspace = true }
-# The kernel's mount table by its one reader, whose file system types name
-# the file system a hung main thread's file lies on (R16.5).
-atomos-mounts = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
 # The desktop's label colours, which the kit draws as libadwaita's accent
@@ -133,15 +133,17 @@ atomos-programs = { workspace = true }
 # gives every app in the locale's numbers, and whose domain it binds
 # beside the app's (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
-# What the main thread waits in, and its ID, which the watchdog reads from
-# the kernel; the system calls named by the kernel's one table of them.
+# The main thread's ID, which the watchdog reads what it waits in by.
 atomos-syscall = { workspace = true }
-atomos-syscall-process = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
 # (decision 0120).
 atomos-textdomain = { workspace = true }
 # The version and commit the about dialog shows (decision 0068).
 atomos-version = { workspace = true }
+# The watchdog of the main loop (R16.5), the one the user interface
+# library's loop marks too, which the kit marks through GTK's hooks until
+# its apps leave GTK.
+atomos-watchdog = { workspace = true }
 # The mark of a copied secret, the one constant the compositor reads it
 # by (decision 0303, item 7); no client or server side of the protocols,
 # but `wayland-backend` (and `wayland-sys` under it) comes with it.
@@ -160,6 +162,9 @@ thiserror = { workspace = true }
 atomos-activation = { workspace = true }
 # The headless display the kit's own tests draw on (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The workspace's one seeded generator, which shuffles the names the
+# sorter's measurement orders.
+atomos-syscall-process = { workspace = true }
 # How long a test waits for the main loop: the categories every test of
 # atomos waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
