@@ -87,6 +87,7 @@ pub use desktop::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,
 };
+pub use dns::{NameFrom, RecordKind};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
@@ -143,6 +144,7 @@ pub use system::{
     CONSOLE_STOPPED_WITH_THE_MACHINE, SLEEP_CONFIGURATION, SLEEP_LOGIND, SLEEP_RESIDENT_UNIT,
     UPDATED_IN_THE_BUILD,
 };
+pub use time::{Speaks, TlsFrom};
 pub use unit_baseline::baseline_as_systemd_shows;
 
 /// How much a check proves (§7).
@@ -1049,6 +1051,69 @@ pub enum Check {
         /// Whether they are to be the ones that answer -- else to be closed.
         answered: bool,
     },
+    /// The IP protocols that answer at this machine's address on `network`,
+    /// asked from that network by nmap's scan of every protocol (`-sO`), are
+    /// `protocols` and no others -- TCP and UDP left to the scans of their
+    /// ports ([`Check::Exposed`]), which ask them as their own protocols
+    /// are asked. A protocol answers where anything comes back for it: an
+    /// answer in its own protocol, or an ICMP unreachable that says the
+    /// machine is there to refuse it. By IANA's protocol numbers (TR-03148-P
+    /// TP.A.2.2, TP.B.2.3, TP.B.8.2).
+    ///
+    /// Asked as the internet asks, by scanning: what answers at the
+    /// internet layer is what the kernel and the ruleset together send, and
+    /// no file says it.
+    ProtocolsAnswer {
+        /// The network asked from, and the one whose address is asked.
+        network: String,
+        /// The protocols that are to answer, by number, ascending.
+        protocols: Vec<u8>,
+    },
+    /// The machine's resolver at its address on `on`, asked from `network`
+    /// by `dig` with DNSSEC's bit (RFC 3225) for `name`'s records of `kind`,
+    /// answers them with the signature over them beside them and marks the
+    /// answer authenticated (AD, RFC 4035 section 3.2.3): what a client that
+    /// validates nothing itself takes from the resolver it is given
+    /// (TR-03148-P TP.G.4.1 for an address, TP.G.5.1 for DANE's TLSA).
+    ///
+    /// Asked as a client on the network asks: whether the resolver passes
+    /// the signatures on, and vouches for what it checked, is what a client
+    /// meets, and nothing the resolver's own configuration says.
+    Authenticated {
+        /// The network it is asked from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The name asked.
+        name: String,
+        /// The type of its records asked.
+        kind: RecordKind,
+    },
+    /// The questions the machine's resolver sends in the clear for names
+    /// it was never asked before, `asked` of them asked by a client on
+    /// `network` of its address on `on` beneath `zone` -- a zone the world
+    /// delegates unsigned, whose absent names no signed denial proves (RFC
+    /// 8198) -- reach the world, which notes each one's source port and ID,
+    /// with IDs and ports drawn as RFC 5452 asks: distinct, the ports spread
+    /// over `ports`, the range the resolver may draw them from, and no step
+    /// between consecutive ones repeated ([`atomos_dns::forgery::judged`];
+    /// TR-03148-P TP.G.3.1).
+    ///
+    /// Asked of the world the questions arrive at: what a forger off the
+    /// path has to guess is what leaves the machine, and no setting says
+    /// how well a resolver draws.
+    Unpredictable {
+        /// The network the client asks from.
+        network: String,
+        /// The network whose address of this machine is asked.
+        on: String,
+        /// The zone beneath which the names are asked.
+        zone: String,
+        /// How many names are asked.
+        asked: u16,
+        /// The source ports the resolver may draw from.
+        ports: std::ops::RangeInclusive<u16>,
+    },
     /// A TCP port at this machine's address on `on`, asked from `network`,
     /// speaks TLS -- whatever its certificate -- or, where not `answered`,
     /// answers in the clear.
@@ -1626,55 +1691,6 @@ pub struct Translated {
     pub sha256: String,
 }
 
-/// A TLS server, asked from a network as a client meets it: what
-/// [`Check::TlsAudited`] asks of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TlsFrom {
-    /// The logical network to ask from.
-    pub network: String,
-    /// The network whose address of this machine is asked.
-    pub on: String,
-    /// The name its certificate is to be for, which the client names.
-    pub name: String,
-    /// The port it is asked on.
-    pub port: u16,
-    /// What it speaks once the handshake is made.
-    pub speaks: Speaks,
-    /// Whether the project declares an exception for the name
-    /// (`cryptographic_exceptions`, `served:`), which lets a client of a
-    /// classical key agreement in (D-20261227-2253-12): the server reads it
-    /// from its machine's file, and the auditor, on a machine of its own, is
-    /// told it here.
-    pub excepted: bool,
-}
-
-/// What a TLS server speaks once its handshake is made, which decides how a
-/// client meets it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Speaks {
-    /// The keys of a clock: the NTS key exchange of `atomos-time serve`
-    /// (RFC 8915), met by its handshake alone -- ALPN `ntske/1`, without
-    /// which it answers no client -- its key agreed as every TLS server's of
-    /// the machine's, in the hybrid where the client offers it (decision
-    /// 0066).
-    Nts,
-    /// The router's resolver over TLS on port 853 (Q-634, RFC 7858), served
-    /// by `atomos-resolver-tls`: met as its clients meet it, `dot` offered by
-    /// ALPN, its key agreed as every TLS server's of the machine's.
-    Dot,
-}
-
-impl Speaks {
-    /// How the wire writes it: `nts`, `dot`.
-    #[must_use]
-    pub fn written(self) -> &'static str {
-        match self {
-            Self::Nts => "nts",
-            Self::Dot => "dot",
-        }
-    }
-}
-
 /// The network whose Kea [`Check::DhcpRestarted`] keeps trying its sockets.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Beside {
@@ -1715,25 +1731,6 @@ impl Flood {
             Self::DoubleTagged => "double-tagged",
         }
     }
-}
-
-/// A name, asked from a network of this machine's resolver as a client
-/// asks: what [`Check::Resolves`] asks of it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct NameFrom {
-    /// The network it is asked from.
-    pub network: String,
-    /// The network whose address of this machine is asked.
-    pub on: String,
-    /// The name.
-    pub name: String,
-    /// An address it is to be answered with, among any others.
-    pub address: Option<String>,
-    /// Whether the answer is to be authenticated.
-    pub dnssec: bool,
-    /// Whether it is to resolve: answered with an address, or `address`
-    /// among them -- else answered with no address, or not `address`.
-    pub answered: bool,
 }
 
 /// A page, asked from a network as a browser asks it: what [`Check::Page`]

@@ -129,6 +129,7 @@ fn reachable(check: &Check) -> &'static [Outcome] {
         Check::Attack { .. }
         | Check::PortReachableFrom { .. }
         | Check::PortNotReachableFrom { .. }
+        | Check::ProtocolsAnswer { .. }
         | Check::RoutesFrom { .. }
         | Check::ForwardsPort { .. }
         | Check::EchoAnswered { .. }
@@ -143,6 +144,8 @@ fn reachable(check: &Check) -> &'static [Outcome] {
         | Check::AnsweredAfar { .. }
         | Check::Proven { .. }
         | Check::Resolves { .. }
+        | Check::Authenticated { .. }
+        | Check::Unpredictable { .. }
         | Check::Page { .. }
         | Check::Certified { .. }
         | Check::Logged { .. }
