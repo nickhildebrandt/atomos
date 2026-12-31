@@ -10,9 +10,8 @@ description = "GNU GMP, MPFR and MPC, Debian's, behind a safe interface: exact i
 
 [package.metadata.atomos]
 # Adopted from rug for the Calculator, its one user (decision 0131): a part
-# of the Calculator, named for it (repo-standards §3.3).
+# of the Calculator.
 domain = "desktop/apps/calculator"
-renamed = "atomos-calculator-multiprecision"
 
 [package.metadata.atomos.origin]
 kind = "adopted"

@@ -10,10 +10,8 @@ description = "The desktop shell's engine, without a screen: gnome-shell's top b
 
 [package.metadata.atomos]
 # GPL: the shell's model, whose items its providers' interface carries; it
-# stays with the shell (decision 0103). Its name from the repository's
-# move says the desktop shell (roadmap M22.262).
+# stays with the shell (decision 0103).
 domain = "desktop/session/shell"
-renamed = "atomos-desktop-shell-model"
 
 [package.metadata.atomos.origin]
 kind = "ported"
