@@ -905,7 +905,8 @@ mod tests {
         // record lists by its identifiers.
         let recorded = atomos_hardware::inventory::read(
             "memory 2147483648\ncores 2\ncapabilities none\ncapabilities-not-known none\n\
-             secure-boot absent\nflaws known\ngraphics 0000:01:00.0 10de:2520\n",
+             secure-boot absent\nflaws known\nmemory-encryption known none\n\
+             kernel-sme known not-offered\ngraphics 0000:01:00.0 10de:2520\n",
         )
         .expect("a record");
         let refused = judged_on(
