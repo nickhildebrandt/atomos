@@ -20,12 +20,15 @@
 //!
 //! Its parts: `clock`, the controller's word handed to the steerer, the
 //! clock found set or raised at the start, the time saved and the word to
-//! stop; `guest`, the hypervisor's clock as a source; `recorded`, the
-//! status record filled and written; [`routes`], the kernel's word that a
-//! route came.
+//! stop; `guest`, the hypervisor's clock as a source; [`looked`], the daily
+//! look at the project's resolvers over TLS, which says ahead of the day
+//! their router's certificate ends and why no name is answered after it
+//! (decision 0392); `recorded`, the status record filled and written;
+//! [`routes`], the kernel's word that a route came.
 
 mod clock;
 mod guest;
+pub mod looked;
 mod recorded;
 pub mod routes;
 
@@ -342,6 +345,9 @@ pub struct Synchroniser {
     /// where the configuration names them ([`Self::names_over_tls`]); the
     /// machine's, `resolvers`, elsewhere.
     over_tls: Option<Arc<lookup::OverTls>>,
+    /// The daily look at those resolvers ([`looked`]): when the next is
+    /// due, and each one's last good look, kept in memory alone.
+    looks: looked::Looks,
 }
 
 /// The resolvers a server's name is asked of, as they stand when it is
@@ -459,6 +465,7 @@ impl Synchroniser {
             renewal: None,
             routed: None,
             over_tls: None,
+            looks: looked::Looks::new(started),
         }
     }
 
@@ -468,17 +475,18 @@ impl Synchroniser {
     /// dates while the clock is not set and by the clock once it is. A
     /// resolver that does not answer fails the key exchange it was asked
     /// for, which is said and asked again after its wait, as every failed
-    /// one is.
+    /// one is. The same resolvers are looked at once a day ([`looked`]).
     pub fn names_over_tls(&mut self, over: lookup::OverTls) {
         self.over_tls = Some(Arc::new(over));
     }
 
     /// One round: the key exchanges due started and those done taken in,
-    /// the hypervisor read where due -- and where that found that nothing
-    /// can set the clock, the waiters told at once -- the timers run, the
-    /// sockets -- and what tells of the hypervisor's clock while it is
-    /// awaited -- waited on for at most `longest`, what came read, and the
-    /// record written.
+    /// the daily look at the project's resolvers begun where due and one
+    /// done taken in ([`looked`]), the hypervisor read where due -- and
+    /// where that found that nothing can set the clock, the waiters told at
+    /// once -- the timers run, the sockets -- and what tells of the
+    /// hypervisor's clock while it is awaited -- waited on for at most
+    /// `longest`, what came read, and the record written.
     pub fn round(
         &mut self,
         hypervisor: &mut dyn Reads,
@@ -486,6 +494,7 @@ impl Synchroniser {
         journal: &mut dyn Journal,
     ) {
         self.exchanges(journal);
+        self.look(journal);
         self.hypervisor(hypervisor, journal);
         self.unsettable_marked(journal);
         self.timers(journal);
@@ -514,10 +523,13 @@ impl Synchroniser {
     /// Server `index`'s key exchange failed with `error`: asked again after
     /// its wait -- or without it, [`FIRST_RETRY`] after the exchange began
     /// at the latest and its waits started over, where a route was made
-    /// since the exchange began, which it may have lacked.
+    /// since the exchange began, which it may have lacked. Where its name
+    /// could not be asked because a project's resolver presents a
+    /// certificate that ended, its line says that why too
+    /// ([`Synchroniser::unnamed`]).
     fn unexchanged(&mut self, index: usize, error: &Unexchanged, journal: &mut dyn Journal) {
         let routed = self.routed;
-        let way_back = self.way_back(error);
+        let way_back = format!("{}{}", self.way_back(error), self.unnamed(error, journal));
         let server = &mut self.servers[index];
         let begun_before_a_route = matches!(server.standing,
             Standing::Exchanging(begun) if routed.is_some_and(|routed| begun <= routed));
@@ -1079,6 +1091,9 @@ impl Synchroniser {
         }
         if let Some(next) = self.guest.as_ref().and_then(|guest| guest.next) {
             until = until.min(next);
+        }
+        if self.over_tls.is_some() {
+            until = until.min(self.looks.until(now + EXCHANGES_LOOKED_AT_EVERY));
         }
         let (asking, ready): (Vec<usize>, _) = {
             // The revocation source's descriptor, where it has one: it
