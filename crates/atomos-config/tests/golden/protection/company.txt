@@ -107,14 +107,14 @@ C8 berlin-line: anything not opened (the internet to anything else)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/berlin-line`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 berlin-vienna: gw-vienna (a link between two sites)
+C14 berlin-vienna: berlin-office and gw-vienna's vienna-office, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-vienna`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/berlin-vienna`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  design     absent by design: a tunnel or a PPPoE session carries no hardware address; the ingress program judges Ethernet's frames, on the card the tunnel or session rides on (decision 0086)
   IDS  M5.58      not built yet: roadmap row M5.58
   RL   held       the ceiling of connections per client, held by `firewall:ceiling/concurrent`
-C14 berlin-zurich: gw-zurich (a link between two sites)
+C14 berlin-zurich: berlin-office and gw-zurich's zurich-office, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-zurich`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/berlin-zurich`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
@@ -216,7 +216,7 @@ C8 vienna-line: anything not opened (the internet to anything else)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/vienna-line`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 berlin-vienna: gw-berlin (a link between two sites)
+C14 berlin-vienna: vienna-office and gw-berlin's berlin-office, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-vienna`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/berlin-vienna`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
@@ -318,7 +318,7 @@ C8 zurich-line: anything not opened (the internet to anything else)
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`
   XDP  held       the ingress program, dropping before the stack, held by `ingress:attached/zurich-line`
   RL   held       the ceiling of new connections per source, held by `firewall:ceiling/new`
-C14 berlin-zurich: gw-berlin (a link between two sites)
+C14 berlin-zurich: zurich-office and gw-berlin's berlin-office, both ways (a network one site's link names to one the other's names)
   ADM  held       the other end's WireGuard key, held by `links:keyed/berlin-zurich`
   NFT  held       the tunnel's reverse path, its peers' addresses alone, held by `firewall:reverse_path/berlin-zurich`
   LST  held       the firewall's sets of the feeds' addresses, dropped both ways, held by `firewall:blocked/drop`

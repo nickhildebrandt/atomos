@@ -955,7 +955,7 @@ keys:
     departure: A test's `link` (a symbolic link) and the project's `links` (WireGuard links between sites) are two senses of one word; M3.178 renames the test's `symlink`.
 
   - word: links
-    sense: The project's WireGuard tunnels between sites, each joining two single machines that provide their sites' networks, declared once and carried by both ends.
+    sense: The project's WireGuard tunnels between sites, each joining two single machines that provide their sites' networks, declared once and carried by both ends, and carrying the networks it names and no other.
     form: plural
     shape: entries
     source: english
@@ -1138,7 +1138,7 @@ keys:
     not: [net, lan]
 
   - word: networks
-    sense: The networks of the project, each declared once in the project's file under its name, attached in a machine's file, wired to an adapter in the settings file, and listed by name where a DNS allowance holds for their clients.
+    sense: The networks of the project, each declared once in the project's file under its name, attached in a machine's file, wired to an adapter in the settings file, and listed by name where a DNS allowance holds for their clients and where a link between sites names those that cross it.
     form: plural
     shape: entries
     variations: [both_levels, list_reference]

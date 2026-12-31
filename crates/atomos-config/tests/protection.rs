@@ -783,7 +783,7 @@ impl Generated {
             project.push_str(
                 "  - name: up2\n    internet: exposed\n  - name: lan2\n    range: \
                  10.98.0.0/24\n    vlan: 98\nlinks:\n  - name: ber-ham\n    between: [gw, gw2]\n    \
-                 port: 51830\n",
+                 port: 51830\n    networks: [n0, lan2]\n",
             );
         }
         if self.threats_off {

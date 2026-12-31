@@ -139,7 +139,7 @@ fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (Strin
 ///
 /// A line of `networks` that is no network, or one its form cannot write
 /// again.
-fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
+pub(super) fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
     let found = Network::all(networks)?.into_iter().find(|it| {
         matches!(
             it,
@@ -216,7 +216,6 @@ impl Boot<'_> {
         providers: &[(usize, atomos_provider_simulator::Concentrator)],
         conditions: &Arc<Conditions>,
     ) -> Result<Besides, Error> {
-        use std::fmt::Write as _;
         let carried = self.carried;
         if self.neighbours.is_empty() {
             return Ok(Besides::default());
@@ -252,9 +251,14 @@ impl Boot<'_> {
                 .iter()
                 .find(|(machine, _)| *machine == 0)
                 .map(|(_, wire)| *wire);
-            // A neighbour's way out the image is not on: the world behind it.
-            let world = image.is_none().then(|| self.way_out_on(segment));
-            let world = world.transpose()?.flatten();
+            // A neighbour's way out the image is not on: the world behind it;
+            // else the networks on it the other end of one of the image's
+            // links runs, which the prober is a client of.
+            let world = if image.is_some() {
+                Vec::new()
+            } else {
+                super::standing::stood_on(self.neighbours, &self.carried.linked, segment)?
+            };
             if let Some(wire) = image
                 && providers.iter().any(|(on, _)| *on == wire)
             {
@@ -267,18 +271,17 @@ impl Boot<'_> {
                 );
             }
             let prober = segment.ports.len();
-            let stood_on = image.is_some() || world.is_some();
+            let stood_on = image.is_some() || !world.is_empty();
             let links = image.map_or_else(Arc::default, |_| Arc::clone(conditions));
             let ports = vec![switch::Port::Card; prober + usize::from(stood_on)];
             let switch = switch::Switch::start(at, &segment.name, &ports, links)
                 .with_context(|| format!("starting the switch on {}", segment.name))?;
-            if let Some(line) = world {
-                let _ = writeln!(besides.world_networks, "{line}");
-                let _ = writeln!(
-                    besides.world_wires,
-                    "{}\t{}\tuntagged",
-                    segment.name, segment.prober
-                );
+            super::standing::handed(
+                &world,
+                &segment.prober,
+                (&mut besides.world_networks, &mut besides.world_wires),
+            );
+            if !world.is_empty() {
                 besides.world_cards.push(Card {
                     address: address(&segment.prober)?,
                     slot: None,
@@ -313,20 +316,6 @@ impl Boot<'_> {
         besides.provided = self.provided(&all)?;
         (besides.world, besides.certified) = self.worlds();
         Ok(besides)
-    }
-
-    /// A neighbour's way out on `segment`, which the image is not on: where
-    /// the prober stands as the world behind it, the neighbour's line of it.
-    fn way_out_on(&self, segment: &plan::Segment) -> Result<Option<String>, Error> {
-        for (machine, _) in &segment.ports {
-            let neighbour = &self.neighbours[machine - 1];
-            let found = way_out(&neighbour.carried.networks, &segment.name)
-                .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
-            if found.is_some() {
-                return Ok(found);
-            }
-        }
-        Ok(None)
     }
 
     /// The networks the image joins that a neighbour runs, each with the
