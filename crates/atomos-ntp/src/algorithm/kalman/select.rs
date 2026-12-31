@@ -54,13 +54,13 @@ enum Edge {
 }
 
 /// An operator's interval: the intersection of its servers', where they
-/// meet.
+/// meet; or the span the operators agree in.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Interval {
+pub(super) struct Interval {
     /// Its lower bound.
-    low: f64,
+    pub(super) low: f64,
     /// Its upper bound.
-    high: f64,
+    pub(super) high: f64,
 }
 
 impl Interval {
@@ -139,13 +139,26 @@ enum Voice {
     Unattributed,
 }
 
-/// The sources of the operators that agree on the time, where their
-/// agreement may set the clock; none where it may not.
+/// What the selection takes, where their agreement may set the clock.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Selection<Index: Copy> {
+    /// Every source of the operators that agree.
+    pub(super) sources: Vec<SourceSnapshot<Index>>,
+    /// The span they agree in, which the time they give is held within:
+    /// each server's own offset weighs in the combination, and one of an
+    /// operator that agrees by the intersection of its servers' intervals
+    /// may say a time outside it.
+    pub(super) span: Interval,
+}
+
+/// The sources of the operators that agree on the time and the span they
+/// agree in, where their agreement may set the clock; none where it may
+/// not.
 pub(super) fn select<Index: Copy>(
     synchronisation: Synchronisation,
     algorithm: &AlgorithmConfiguration,
     candidates: &[SourceSnapshot<Index>],
-) -> Vec<SourceSnapshot<Index>> {
+) -> Option<Selection<Index>> {
     let radius = |snapshot: &SourceSnapshot<Index>| {
         snapshot.offset_uncertainty() * algorithm.range_statistical_weight
             + snapshot.delay * algorithm.range_delay_weight
@@ -191,9 +204,7 @@ pub(super) fn select<Index: Copy>(
         .values()
         .filter_map(|interval| *interval)
         .collect();
-    let Some(agreed) = span(&intervals, operators.len()) else {
-        return Vec::new();
-    };
+    let agreed = span(&intervals, operators.len())?;
     let agreeing: Vec<Voice> = operators
         .iter()
         .filter_map(|(origin, interval)| {
@@ -217,15 +228,14 @@ pub(super) fn select<Index: Copy>(
         && known >= synchronisation.agreeing_operators
         && unattributed >= synchronisation.agreeing_unattributed)
         || agreeing.contains(&Voice::Of(Origin::Hypervisor));
-    if majority && quorum {
-        usable
+    (majority && quorum).then(|| Selection {
+        sources: usable
             .into_iter()
             .filter(|snapshot| agreeing.contains(&voice(snapshot.origin)))
             .copied()
-            .collect()
-    } else {
-        Vec::new()
-    }
+            .collect(),
+        span: agreed,
+    })
 }
 
 #[cfg(test)]
@@ -235,7 +245,7 @@ mod tests {
     use atomos_testkit::floats;
     use proptest::prelude::{prop_assert, prop_assert_eq, prop_assume, proptest};
 
-    use super::select;
+    use super::{Selection, select};
     use crate::algorithm::kalman::tests::{server, snapshot};
     use crate::algorithm::kalman::{AlgorithmConfiguration, SourceSnapshot};
     use crate::configuration::{Origin, SourceId, Synchronisation};
@@ -246,8 +256,14 @@ mod tests {
         Origin::Unattributed(SourceId(index))
     }
 
-    fn indices(selected: &[SourceSnapshot<usize>]) -> Vec<usize> {
-        let mut indices: Vec<usize> = selected.iter().map(|snapshot| snapshot.index).collect();
+    /// The sources of the operators that agree, by index; none where none
+    /// does.
+    fn indices(selected: Option<Selection<usize>>) -> Vec<usize> {
+        let mut indices: Vec<usize> = selected
+            .into_iter()
+            .flat_map(|selected| selected.sources)
+            .map(|snapshot| snapshot.index)
+            .collect();
         indices.sort_unstable();
         indices
     }
@@ -266,7 +282,7 @@ mod tests {
             snapshot(2, server(2), 0.002, 0.01),
             snapshot(3, server(3), 0.1, 0.01),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &candidates)), [0, 1, 2]);
+        assert_eq!(indices(select(two(), &algorithm, &candidates)), [0, 1, 2]);
     }
 
     /// Verifies: REQ-TIME-9, REQ-TIME-10. Technique: partition. Oracle: specification.
@@ -279,7 +295,7 @@ mod tests {
             snapshot(2, server(3), 0.1, 0.01),
             snapshot(3, server(3), 0.1, 0.01),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &candidates)), [0, 1]);
+        assert_eq!(indices(select(two(), &algorithm, &candidates)), [0, 1]);
     }
 
     /// Verifies: REQ-TIME-34. Technique: boundary. Oracle: specification.
@@ -291,7 +307,7 @@ mod tests {
             snapshot(1, server(1), 0.0, 0.01),
         ];
         assert_eq!(
-            indices(&select(two(), &algorithm, &candidates)),
+            indices(select(two(), &algorithm, &candidates)),
             Vec::<usize>::new()
         );
         // Written alone, one operator is enough.
@@ -299,7 +315,7 @@ mod tests {
             agreeing_operators: 1,
             agreeing_unattributed: 0,
         };
-        assert_eq!(indices(&select(one, &algorithm, &candidates)), [0, 1]);
+        assert_eq!(indices(select(one, &algorithm, &candidates)), [0, 1]);
     }
 
     /// Verifies: REQ-TIME-36. Technique: decision-table, boundary. Oracle: specification.
@@ -315,7 +331,7 @@ mod tests {
             snapshot(2, unattributed(2), 0.0, 0.01),
         ];
         assert_eq!(
-            indices(&select(two(), &algorithm, &candidates)),
+            indices(select(two(), &algorithm, &candidates)),
             Vec::<usize>::new()
         );
         // Two known operators agreeing meet it, the unattributed with them.
@@ -324,7 +340,7 @@ mod tests {
             snapshot(1, server(2), 0.0, 0.01),
             snapshot(2, unattributed(2), 0.0, 0.01),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &with_two)), [0, 1, 2]);
+        assert_eq!(indices(select(two(), &algorithm, &with_two)), [0, 1, 2]);
         // Where only servers of no known operator are written, two of
         // them agreeing is enough; one alone never is.
         let none_known = Synchronisation {
@@ -332,7 +348,7 @@ mod tests {
             agreeing_unattributed: 2,
         };
         assert_eq!(
-            indices(&select(
+            indices(select(
                 none_known,
                 &algorithm,
                 &[snapshot(0, unattributed(0), 0.0, 0.01)]
@@ -343,9 +359,9 @@ mod tests {
             snapshot(0, unattributed(0), 0.0, 0.01),
             snapshot(1, unattributed(1), 0.0, 0.01),
         ];
-        assert_eq!(indices(&select(none_known, &algorithm, &addresses)), [0, 1]);
+        assert_eq!(indices(select(none_known, &algorithm, &addresses)), [0, 1]);
         assert_eq!(
-            indices(&select(none_known, &algorithm, &[])),
+            indices(select(none_known, &algorithm, &[])),
             Vec::<usize>::new()
         );
         // Each a voice of its own: of three, the one that lies is
@@ -355,7 +371,7 @@ mod tests {
             snapshot(1, unattributed(1), 0.0, 0.01),
             snapshot(2, unattributed(2), 30.0, 0.01),
         ];
-        assert_eq!(indices(&select(none_known, &algorithm, &one_lies)), [0, 1]);
+        assert_eq!(indices(select(none_known, &algorithm, &one_lies)), [0, 1]);
     }
 
     /// Verifies: REQ-TIME-36, REQ-TIME-34. Technique: partition. Oracle: specification.
@@ -371,7 +387,7 @@ mod tests {
             snapshot(3, unattributed(3), 30.0, 0.01),
             snapshot(4, unattributed(4), 30.0, 0.01),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &routers)), [0, 1]);
+        assert_eq!(indices(select(two(), &algorithm, &routers)), [0, 1]);
         // Two of five known operators lying, with two addresses beside
         // them: three voices of six, no majority -- not four of seven.
         let liars = [
@@ -383,7 +399,7 @@ mod tests {
             snapshot(5, unattributed(5), 30.0, 0.01),
             snapshot(6, unattributed(6), 30.0, 0.01),
         ];
-        let selected = indices(&select(two(), &algorithm, &liars));
+        let selected = indices(select(two(), &algorithm, &liars));
         assert!(
             !selected.iter().any(|index| [0, 3, 5, 6].contains(index)),
             "{selected:?}"
@@ -395,20 +411,20 @@ mod tests {
     fn the_hypervisor_alone_meets_the_quorum_but_a_majority_outvotes_it() {
         let algorithm = AlgorithmConfiguration::default();
         let alone = [snapshot(0, Origin::Hypervisor, 0.0, 0.001)];
-        assert_eq!(indices(&select(two(), &algorithm, &alone)), [0]);
+        assert_eq!(indices(select(two(), &algorithm, &alone)), [0]);
         let outvoted = [
             snapshot(0, Origin::Hypervisor, 0.5, 0.001),
             snapshot(1, server(1), 0.0, 0.01),
             snapshot(2, server(2), 0.0, 0.01),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &outvoted)), [1, 2]);
+        assert_eq!(indices(select(two(), &algorithm, &outvoted)), [1, 2]);
         // One server against it is no majority either way.
         let tied = [
             snapshot(0, Origin::Hypervisor, 0.5, 0.001),
             snapshot(1, server(1), 0.0, 0.01),
         ];
         assert_eq!(
-            indices(&select(two(), &algorithm, &tied)),
+            indices(select(two(), &algorithm, &tied)),
             Vec::<usize>::new()
         );
     }
@@ -482,7 +498,7 @@ mod tests {
             ),
         ];
         for (row, synchronisation, candidates, selected) in rows {
-            let chosen = indices(&select(synchronisation, &algorithm, &candidates));
+            let chosen = indices(select(synchronisation, &algorithm, &candidates));
             let all: Vec<usize> = (0..candidates.len()).collect();
             if selected {
                 assert_eq!(chosen, all, "row {row}");
@@ -504,11 +520,11 @@ mod tests {
             snapshot(2, server(3), 0.0, 0.01),
         ];
         assert_eq!(
-            indices(&select(two(), &algorithm, &candidates)),
+            indices(select(two(), &algorithm, &candidates)),
             Vec::<usize>::new()
         );
         assert_eq!(
-            indices(&select::<usize>(two(), &algorithm, &[])),
+            indices(select::<usize>(two(), &algorithm, &[])),
             Vec::<usize>::new()
         );
     }
@@ -528,7 +544,7 @@ mod tests {
             snapshot(2, server(3), 0.015_625, 0.007_812_5),
         ];
         assert_eq!(
-            indices(&select(two(), &algorithm, &candidates)),
+            indices(select(two(), &algorithm, &candidates)),
             Vec::<usize>::new()
         );
     }
@@ -543,7 +559,7 @@ mod tests {
             snapshot(0, server(1), 0.0, 0.007_812_5),
             snapshot(1, server(2), 0.015_625, 0.007_812_5),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &edge)), [0, 1]);
+        assert_eq!(indices(select(two(), &algorithm, &edge)), [0, 1]);
         // Intervals that overlap with each centre outside the other's are
         // two operators each the other calls wrong.
         let apart = [
@@ -551,7 +567,7 @@ mod tests {
             snapshot(1, server(2), 0.03, 0.01),
         ];
         assert_eq!(
-            indices(&select(two(), &algorithm, &apart)),
+            indices(select(two(), &algorithm, &apart)),
             Vec::<usize>::new()
         );
     }
@@ -566,10 +582,10 @@ mod tests {
             snapshot(2, server(2), 0.0, 0.01),
             snapshot(3, server(3), 0.001, 0.01),
         ];
-        assert_eq!(indices(&select(two(), &algorithm, &candidates)), [2, 3]);
+        assert_eq!(indices(select(two(), &algorithm, &candidates)), [2, 3]);
         // Against one other operator it leaves no majority.
         assert_eq!(
-            indices(&select(two(), &algorithm, &candidates[..3])),
+            indices(select(two(), &algorithm, &candidates[..3])),
             Vec::<usize>::new()
         );
     }
@@ -641,7 +657,7 @@ mod tests {
         ];
         for (row, synchronisation, candidates, selected) in rows {
             assert_eq!(
-                indices(&select(synchronisation, &algorithm, &candidates)),
+                indices(select(synchronisation, &algorithm, &candidates)),
                 selected,
                 "row {row}"
             );
@@ -685,7 +701,7 @@ mod tests {
         ];
         for (row, candidates, selected) in rows {
             assert_eq!(
-                indices(&select(two(), &algorithm, &candidates)),
+                indices(select(two(), &algorithm, &candidates)),
                 selected,
                 "row {row}"
             );
@@ -714,7 +730,7 @@ mod tests {
                 snapshot(0, server(1), centre, uncertainty),
                 snapshot(1, server(2), centre + apart, uncertainty),
             ];
-            let selected = indices(&select(two(), &algorithm, &two_operators));
+            let selected = indices(select(two(), &algorithm, &two_operators));
             if apart <= radius {
                 prop_assert_eq!(selected, vec![0, 1]);
             } else {
@@ -726,7 +742,7 @@ mod tests {
                     snapshot(index, server(u32::try_from(index).expect("small")), offset, 0.01)
                 })
                 .collect();
-            prop_assert_eq!(indices(&select(two(), &algorithm, &tied)), Vec::<usize>::new());
+            prop_assert_eq!(indices(select(two(), &algorithm, &tied)), Vec::<usize>::new());
         }
 
         /// Verifies: REQ-TIME-36. Technique: property. Oracle: specification.
@@ -758,7 +774,7 @@ mod tests {
                     0.01,
                 ));
             }
-            let selected = indices(&select(two(), &algorithm, &candidates));
+            let selected = indices(select(two(), &algorithm, &candidates));
             let expected: Vec<usize> = match (known >= 2, lying) {
                 (false, _) => Vec::new(),
                 (true, false) => (0..known + addresses).collect(),
@@ -783,7 +799,7 @@ mod tests {
                     0.01,
                 ));
             }
-            let selected = indices(&select(none_known, &algorithm, &addresses));
+            let selected = indices(select(none_known, &algorithm, &addresses));
             if honest >= 2 {
                 prop_assert_eq!(selected, (0..honest).collect::<Vec<usize>>());
             } else {
@@ -830,6 +846,7 @@ mod tests {
                 }
             }
             let selected = select(two(), &algorithm, &candidates);
+            let selected = selected.map_or_else(Vec::new, |selected| selected.sources);
             // Every survivor's centre lies where an honest interval is.
             for snapshot in &selected {
                 prop_assert!(snapshot.offset().abs() <= 0.004 + 0.02 + 1e-12);

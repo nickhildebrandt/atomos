@@ -88,6 +88,14 @@ hour is only the moment it asks. A refused key exchange of an unset clock
 whose floor lies past the image's date names the record and the way back.
 Written in *The hour held*, *The cap* and *A synchronising process taken
 over*. ·
+**Amended 2026-12-31** (the coordinator, 2026-12-31, after a security
+reading of the selection, finding of severity medium): **the time the
+agreeing operators give is held within the span they agree in** -- an
+operator agrees by the intersection of its servers' intervals, but each
+server's own offset weighed in the combination, so a lying operator's
+server of small uncertainty whose interval only met the span set the
+clock up to 0.25 s past the honest operator's interval. Written in
+*Agreement is counted per operator*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -269,7 +277,11 @@ strict majority of the operators answering, and at least the quorum of
 known operators or more, one where it names one. On a virtual machine the
 hypervisor's clock alone is enough -- the host holds the guest's clock in
 its hands anyway -- and is still outvoted by a majority of operators that
-agree elsewhere.
+agree elsewhere. The time they give is held within the span they agree
+in (*amended 2026-12-31*): each server's own offset weighs in the
+combination, so one of an operator that agrees may say a time outside
+it, and a lying operator's server of small uncertainty would otherwise
+pull the clock past the honest operator's interval.
 
 An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's

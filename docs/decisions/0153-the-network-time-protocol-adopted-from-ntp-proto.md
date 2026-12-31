@@ -8,7 +8,9 @@ changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 uncertainty and the moment of the estimates (item 6's third and fourth,
 the builder's; M5.197); amended 2026-12-29, the hypervisor's clock
 taken from its first reading wherever nothing waits for it (item 4's
-last paragraph, the builder's; roadmap M0.621, measurement 0522) ·
+last paragraph, the builder's; roadmap M0.621, measurement 0522);
+amended 2026-12-31, the time held within the span (item 4's selection;
+the coordinator's, recorded in decision 0207) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -92,7 +94,8 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    Marzullo: allowing for `f` wrong operators of `m` while `2f < m`, the
    lowest and highest points where `m - f` intervals overlap, with no more
    than `f` centres outside. The operators whose centre lies in that span
-   survive with all their servers, and the clock is set only where they
+   survive with all their servers, the time they give held within that
+   span (amended 2026-12-31), and the clock is set only where they
    are a strict majority of the operators and at least
    `Synchronisation::agreeing_operators` known ones -- two by default --
    and `Synchronisation::agreeing_unattributed` servers of none known (two
