@@ -421,10 +421,12 @@ mod tests {
         .expect("a message");
         let mut expected = vec![0x12, 0x34, 0x28, 0x00, 0, 1, 0, 0, 0, 2, 0, 0];
         expected.extend_from_slice(b"\x07example\x03com\x00\x00\x06\x00\x01");
-        let owner = b"\x06office\x07example\x03com\x00";
-        expected.extend_from_slice(owner);
+        // The names compressed as RFC 1035 section 4.1.4 writes them: the
+        // owner's `example.com` points back at the zone's (offset 12), the
+        // second owner at the first (offset 29).
+        expected.extend_from_slice(b"\x06office\xc0\x0c");
         expected.extend_from_slice(&[0, 1, 0, 0xFF, 0, 0, 0, 0, 0, 0]);
-        expected.extend_from_slice(owner);
+        expected.extend_from_slice(b"\xc0\x1d");
         expected.extend_from_slice(&[0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 203, 0, 113, 7]);
         assert_eq!(written, expected);
     }

@@ -7,7 +7,12 @@
 //!   its text and its order -- and the one reader of a name compressed by
 //!   pointers.
 //! - [`message`]: a message's header, its questions and its records, read
-//!   from any bytes and written uncompressed.
+//!   from any bytes and written with their names compressed.
+//! - [`writer`]: a message written record by record, each name a pointer
+//!   back to where it, or a suffix of it, stands earlier in the same
+//!   message (RFC 1035 section 4.1.4), by unicast DNS's rules or multicast
+//!   DNS's; a question or a record left out whole where it would pass a
+//!   size limit.
 //! - [`tsig`]: a transaction signature's framing (RFC 8945): the record
 //!   split off a message, what its MAC is computed over, and a message
 //!   signed with one -- the MAC itself is the caller's.
@@ -40,6 +45,7 @@ pub mod name;
 pub mod svcb;
 pub mod tcp;
 pub mod tsig;
+pub mod writer;
 
 /// Why bytes or text are no DNS message or name, or a value is none a
 /// message carries: the rule broken, and the byte it was found at -- of the
@@ -159,6 +165,11 @@ pub enum Fault {
     /// A section of more entries than a header's count can say.
     #[error("a section of more than 65,535 entries")]
     SectionTooLong,
+    /// A question written after a record, or a record after one of a later
+    /// section: a message's parts lie in their order (RFC 1035 section
+    /// 4.1).
+    #[error("a question or record written after a later part of its message")]
+    SectionOutOfOrder,
     /// A text string longer than its length byte can say.
     #[error("a text string longer than 255 bytes")]
     TextStringTooLong,

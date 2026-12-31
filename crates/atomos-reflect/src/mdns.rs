@@ -92,6 +92,7 @@ use atomos_dns::message::{
     TYPE_ANY, TYPE_NSEC, TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_dns::writer::{Compression, Section, Writer};
 use atomos_mdns::link::Link;
 use atomos_mdns::message::Malformed;
 
@@ -112,6 +113,23 @@ pub const LONGEST: usize = 9_000;
 /// records allow; a single record longer than this goes alone, up to
 /// [`LONGEST`].
 pub const DATAGRAM: usize = 1_472;
+
+/// The most a datagram heard is multiplied by into each place it is passed
+/// to -- a listening network, an asker, a host asked: what is sent there
+/// for it is at most this many times its bytes, in at most this many times
+/// the datagrams of [`DATAGRAM`] its bytes would fill. A record heard is
+/// passed into a network once, its names compressed as its sender
+/// compressed them (RFC 6762 section 18.14); what cutting a long message
+/// into datagrams of [`DATAGRAM`] adds -- a header, and the names each
+/// further datagram must state anew -- stays within as much again, so
+/// that what any announcer says is passed whole, and no announcer, by how
+/// it lays its names out, can make one datagram heard more than this.
+pub const AMPLIFICATION: usize = 2;
+
+/// How long after a record was multicast into a network it is not
+/// multicast there again (RFC 6762 section 6: "MUST NOT ... until at least
+/// one second has elapsed"): a repeat within it is withheld and counted.
+pub const REPEATED_WITHIN: Duration = Duration::from_secs(1);
 
 /// The longest TTL in a legacy unicast answer (RFC 6762 section 6.7).
 pub const LEGACY_TTL: u32 = 10;
@@ -202,13 +220,54 @@ pub enum Ignored {
 }
 
 /// What a datagram heard came to.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outcome {
     /// What to send.
     pub sent: Vec<Sent>,
     /// How many records were held back, not allowed where they would have
-    /// gone (counted once for each pair).
+    /// gone or with no room left to remember them as multicast there
+    /// (counted once for each pair).
     pub withheld: usize,
+    /// How many records were not multicast into a network, as they were
+    /// multicast there within [`REPEATED_WITHIN`].
+    pub repeated: usize,
+    /// How many records, or questions, were not sent to a place, as what
+    /// went there for the datagram already came to [`AMPLIFICATION`] times
+    /// it.
+    pub amplified: usize,
+    /// How many records, or questions, were not sent, as what was sent for
+    /// the datagram already came to the bytes its sender's budget had left
+    /// ([`Reflector::heard_within`]).
+    pub over_bytes: usize,
+}
+
+/// What may be sent to one place for one datagram heard: bytes, and
+/// datagrams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Allowance {
+    bytes: usize,
+    datagrams: usize,
+}
+
+impl Allowance {
+    /// [`AMPLIFICATION`] times a datagram heard of `length` bytes.
+    #[must_use]
+    pub fn of(length: usize) -> Self {
+        Self {
+            bytes: AMPLIFICATION * length,
+            datagrams: AMPLIFICATION * length.div_ceil(DATAGRAM),
+        }
+    }
+
+    /// No bound, for what the reflector says of itself: its goodbyes as it
+    /// stops, which no datagram heard makes.
+    #[must_use]
+    pub const fn own() -> Self {
+        Self {
+            bytes: usize::MAX,
+            datagrams: usize::MAX,
+        }
+    }
 }
 
 /// A record as a cache knows it: without its TTL and its cache-flush bit.
@@ -250,7 +309,24 @@ struct Passed {
     ceiling: usize,
 }
 
-impl Passed {
+/// What a record is judged against: what its pair has passed, from whom.
+trait Memory {
+    /// Whether `by` passed the SRV of the instance `name`.
+    fn has_instance(&self, by: Ipv4Addr, name: &Name) -> bool;
+    /// Whether an SRV `by` passed names `name` its target.
+    fn has_target(&self, by: Ipv4Addr, name: &Name) -> bool;
+    /// Whether an SRV `by` passed is of the service type `name`.
+    fn has_type(&self, by: Ipv4Addr, name: &Name) -> bool;
+    /// Whether the goodbye of `record` from `by` is the last of its
+    /// senders': where it is, the record goes from the listener. None where
+    /// `by` never passed it.
+    fn is_last_goodbye(&self, record: &Record, by: Ipv4Addr) -> Option<bool>;
+    /// `record` remembered as passed from `by` until its TTL ends from
+    /// `now`; whether it fitted.
+    fn remember(&mut self, record: &Record, by: Ipv4Addr, now: Instant) -> bool;
+}
+
+impl Memory for Passed {
     fn has_instance(&self, by: Ipv4Addr, name: &Name) -> bool {
         self.instances.contains_key(&(by, name.clone()))
     }
@@ -267,8 +343,6 @@ impl Passed {
             .any(|((sender, _), (service, _))| *sender == by && service == name)
     }
 
-    /// Whether the goodbye of `record` from `by` is the last of its senders':
-    /// where it is, the record goes from the listener.
     fn is_last_goodbye(&self, record: &Record, by: Ipv4Addr) -> Option<bool> {
         self.records
             .get(&Key::of(record))
@@ -281,11 +355,7 @@ impl Passed {
         if !self.records.contains_key(&key) && self.records.len() >= self.ceiling {
             return false;
         }
-        let alone = Message {
-            answers: vec![record.clone()],
-            ..Message::default()
-        };
-        if encoded_length(&alone) > DATAGRAM {
+        if !fits_alone(record) {
             return false;
         }
         let until = now + Duration::from_secs(u64::from(record.ttl));
@@ -307,9 +377,11 @@ impl Passed {
         }
         true
     }
+}
 
-    /// `by`'s saying of `record` gone: the record forgotten once none of
-    /// its senders says it.
+impl Passed {
+    /// `by`'s saying of `record` gone: the record forgotten once none of its
+    /// senders says it.
     fn release(&mut self, record: &Record, by: Ipv4Addr) {
         let key = Key::of(record);
         if let Some(held) = self.records.get_mut(&key) {
@@ -346,6 +418,132 @@ impl Passed {
             }
         }
         self.instances = instances;
+    }
+}
+
+/// What a pair has passed seen through what one message adds to it,
+/// which is not the pair's to remember: a host's answer within its network
+/// to askers it goes to alone. The pair's own is read, never copied, and
+/// the message's few records are held beside it.
+struct Overlay<'p> {
+    passed: &'p Passed,
+    added: Passed,
+}
+
+impl<'p> Overlay<'p> {
+    fn over(passed: &'p Passed) -> Self {
+        Self {
+            passed,
+            added: Passed {
+                ceiling: usize::MAX,
+                ..Passed::default()
+            },
+        }
+    }
+}
+
+impl Memory for Overlay<'_> {
+    fn has_instance(&self, by: Ipv4Addr, name: &Name) -> bool {
+        self.added.has_instance(by, name) || self.passed.has_instance(by, name)
+    }
+
+    fn has_target(&self, by: Ipv4Addr, name: &Name) -> bool {
+        self.added.has_target(by, name) || self.passed.has_target(by, name)
+    }
+
+    fn has_type(&self, by: Ipv4Addr, name: &Name) -> bool {
+        self.added.has_type(by, name) || self.passed.has_type(by, name)
+    }
+
+    fn is_last_goodbye(&self, record: &Record, by: Ipv4Addr) -> Option<bool> {
+        self.passed.is_last_goodbye(record, by)
+    }
+
+    fn remember(&mut self, record: &Record, by: Ipv4Addr, now: Instant) -> bool {
+        let key = Key::of(record);
+        let known = self.passed.records.contains_key(&key) || self.added.records.contains_key(&key);
+        // As many as the pair may hold, every pair's set aside: what goes to
+        // one asker takes no other pair's share.
+        if !known && self.passed.records.len() + self.added.records.len() >= MOST_PASSED {
+            return false;
+        }
+        self.added.remember(record, by, now)
+    }
+}
+
+/// When each record was last multicast into each network, every network's
+/// together at most [`MOST_PASSED`], each for [`REPEATED_WITHIN`].
+#[derive(Debug, Default)]
+struct Multicast {
+    at: HashMap<String, HashMap<Key, Instant>>,
+    held: usize,
+}
+
+impl Multicast {
+    /// Whether `record` was multicast into `network` within
+    /// [`REPEATED_WITHIN`] of `now`.
+    fn is_recent(&self, network: &str, record: &Record, now: Instant) -> bool {
+        self.at
+            .get(network)
+            .and_then(|records| records.get(&Key::of(record)))
+            .is_some_and(|at| now.saturating_duration_since(*at) < REPEATED_WITHIN)
+    }
+
+    /// Of each of `sections`, the records that may be multicast into
+    /// `network` at `now` -- none multicast there within
+    /// [`REPEATED_WITHIN`], and as many new ones as there is room to
+    /// remember -- how many may not as they were, and how many for want of
+    /// room.
+    fn admitted(
+        &mut self,
+        network: &str,
+        sections: [&[Record]; 2],
+        now: Instant,
+    ) -> ([Vec<Record>; 2], usize, usize) {
+        if self.held >= MOST_PASSED {
+            self.expire(now);
+        }
+        let mut room = MOST_PASSED.saturating_sub(self.held);
+        let known = self.at.get(network);
+        let mut repeated = 0;
+        let mut unroomed = 0;
+        let admitted = sections.map(|records| {
+            let mut admitted = Vec::with_capacity(records.len());
+            for record in records {
+                match known.and_then(|known| known.get(&Key::of(record))) {
+                    Some(at) if now.saturating_duration_since(*at) < REPEATED_WITHIN => {
+                        repeated += 1;
+                    }
+                    Some(_) => admitted.push(record.clone()),
+                    None if room > 0 => {
+                        room -= 1;
+                        admitted.push(record.clone());
+                    }
+                    None => unroomed += 1,
+                }
+            }
+            admitted
+        });
+        (admitted, repeated, unroomed)
+    }
+
+    /// `records` multicast into `network` at `now`: each admitted before.
+    fn sent<'r>(&mut self, network: &str, records: impl Iterator<Item = &'r Record>, now: Instant) {
+        let into = self.at.entry(network.to_owned()).or_default();
+        for record in records {
+            if into.insert(Key::of(record), now).is_none() {
+                self.held += 1;
+            }
+        }
+    }
+
+    /// Forgets every record multicast longer than [`REPEATED_WITHIN`] ago.
+    fn expire(&mut self, now: Instant) {
+        for records in self.at.values_mut() {
+            records.retain(|_, at| now.saturating_duration_since(*at) < REPEATED_WITHIN);
+        }
+        self.at.retain(|_, records| !records.is_empty());
+        self.held = self.at.values().map(HashMap::len).sum();
     }
 }
 
@@ -421,6 +619,8 @@ pub struct Reflector {
     /// The queries asked within each network, waiting for its hosts'
     /// answers.
     within: HashMap<String, Vec<Legacy>>,
+    /// When each record was last multicast into each network.
+    multicast: Multicast,
 }
 
 /// The name DNS-SD enumerates its service types under (RFC 6763 section
@@ -453,6 +653,7 @@ impl Reflector {
             claims: HashMap::new(),
             legacy: HashMap::new(),
             within: HashMap::new(),
+            multicast: Multicast::default(),
         }
     }
 
@@ -469,13 +670,42 @@ impl Reflector {
         datagram: &[u8],
         now: Instant,
     ) -> Result<Outcome, Ignored> {
+        self.heard_within(network, from, datagram, usize::MAX, now)
+    }
+
+    /// What `datagram`, heard on `network` from `from` at `now`, comes to,
+    /// sending for it at most `most` bytes in all: what its sender's budget
+    /// of bytes sent, and its network's, have left ([`crate::limit`]).
+    /// What does not fit is left out before anything is remembered as
+    /// multicast or said goodbye to, and counted
+    /// ([`Outcome::over_bytes`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Ignored`]: why nothing of it is reflected.
+    pub fn heard_within(
+        &mut self,
+        network: &str,
+        from: SocketAddrV4,
+        datagram: &[u8],
+        most: usize,
+        now: Instant,
+    ) -> Result<Outcome, Ignored> {
         let (heard_on, message) = self.admitted(network, from, datagram)?;
+        let mut budget = most;
         if message.flags.has(Flag::Response) {
             if from.port() != self.port {
                 return Err(Ignored::Port);
             }
             self.claimed(network, &message, now);
-            Ok(self.answered(&heard_on, *from.ip(), &message, now))
+            let allowance = Allowance::of(datagram.len());
+            Ok(self.answered(
+                &heard_on,
+                *from.ip(),
+                &message,
+                (allowance, &mut budget),
+                now,
+            ))
         } else {
             if !message.authorities.is_empty() {
                 // A probe names what its sender is about to claim (section
@@ -486,14 +716,20 @@ impl Reflector {
                     .claim(message.authorities.iter(), now);
                 return Err(Ignored::Probe);
             }
-            Ok(self.asked(network, from, &message, now))
+            let allowance = Allowance::of(datagram.len());
+            Ok(self.asked(network, from, &message, (allowance, &mut budget), now))
         }
     }
 
     /// What a datagram heard at the machine's own address on `network`,
     /// from `from` at `now`, comes to: a host's answer to the questions
-    /// asked within the network, what is kept of it sent by unicast to each
-    /// asker it answers, and remembered nowhere.
+    /// asked within the network. Where it answers a question a host of the
+    /// network asked to be answered by multicast -- from port 5353, its
+    /// unicast-response bit clear (RFC 6762 sections 5.4 and 6) -- what is
+    /// kept of it is multicast into the network and remembered as the pair
+    /// passed it, as an announcement heard there is; to every other asker
+    /// it answers, a legacy one or one that asked for a unicast answer, it
+    /// goes by unicast, and is remembered nowhere.
     ///
     /// # Errors
     ///
@@ -505,6 +741,24 @@ impl Reflector {
         datagram: &[u8],
         now: Instant,
     ) -> Result<Outcome, Ignored> {
+        self.heard_directly_within(network, from, datagram, usize::MAX, now)
+    }
+
+    /// [`Reflector::heard_directly`], sending for `datagram` at most `most`
+    /// bytes in all, as [`Reflector::heard_within`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`Ignored`]: why nothing of it is reflected.
+    pub fn heard_directly_within(
+        &mut self,
+        network: &str,
+        from: SocketAddrV4,
+        datagram: &[u8],
+        most: usize,
+        now: Instant,
+    ) -> Result<Outcome, Ignored> {
+        let mut budget = most;
         let (heard_on, message) = self.admitted(network, from, datagram)?;
         if !message.flags.has(Flag::Response) {
             return Err(Ignored::Misplaced);
@@ -515,10 +769,7 @@ impl Reflector {
         self.claimed(network, &message, now);
         let known = self.addresses.entry(network.to_owned()).or_default();
         learn(&heard_on, *from.ip(), known, &message, now);
-        let mut outcome = Outcome {
-            sent: Vec::new(),
-            withheld: 0,
-        };
+        let mut outcome = Outcome::default();
         let Some(index) = self
             .table
             .pairs
@@ -527,34 +778,90 @@ impl Reflector {
         else {
             return Ok(outcome);
         };
-        // Judged against what the pair passed, into a copy: what goes to
-        // one asker is not the network's to remember.
-        let mut passed = self.passed[index].clone();
-        passed.ceiling = MOST_PASSED;
+        let allowance = Allowance::of(datagram.len());
+        let link = Link {
+            own: &self.own,
+            networks: &self.networks,
+        };
         let judged = Judged {
             pair: &self.table.pairs[index],
             announcer: &heard_on,
             sender: *from.ip(),
             claims: None,
-            link: Link {
-                own: &self.own,
-                networks: &self.networks,
-            },
+            link,
+            multicast: &self.multicast,
         };
-        let (answers, additionals, withheld) = kept(&judged, &message, known, &mut passed, now);
-        outcome.withheld = withheld;
-        outcome.sent = answers_to(
-            self.within.get(network).map_or(&[][..], Vec::as_slice),
+        // Judged first against what the pair passed seen through what this
+        // message adds: what goes to an asker alone is not the network's
+        // to remember.
+        let mut overlay = Overlay::over(&self.passed[index]);
+        let (answers, additionals, withheld, _) = kept(&judged, &message, known, &mut overlay, now);
+        let waiting = self.within.get(network).map_or(&[][..], Vec::as_slice);
+        let (by_multicast, by_unicast): (Vec<&Legacy>, Vec<&Legacy>) =
+            waiting.iter().partition(|query| {
+                query.until > now
+                    && query.asker.port() == self.port
+                    && answers.iter().chain(&additionals).any(|record| {
+                        answers_one(
+                            record,
+                            query
+                                .questions
+                                .iter()
+                                .filter(|question| !question.unicast_response()),
+                        )
+                    })
+            });
+        let unicast = answers_to(
+            &by_unicast,
             (network, self.port),
-            &answers,
-            &additionals,
+            (&answers, &additionals),
+            (allowance, &mut budget),
             now,
         );
+        outcome.sent = unicast.sent;
+        outcome.amplified = unicast.amplified;
+        outcome.over_bytes = unicast.over_bytes;
+        outcome.withheld = withheld;
+        if by_multicast.is_empty() {
+            return Ok(outcome);
+        }
+        // A question asked to be answered by multicast is answered as an
+        // announcement heard on the network is passed: remembered, so that
+        // its goodbye passes too, and never again within the second.
+        let others: usize = self
+            .passed
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .map(|(_, passed)| passed.records.len())
+            .sum();
+        let passed = &mut self.passed[index];
+        passed.ceiling = MOST_PASSED.saturating_sub(others);
+        // Judged again against the pair's own table, whose room the other
+        // pairs share: what it refuses is not multicast, and what this run
+        // withholds holds all the first run withheld.
+        let (answers, additionals, withheld, goodbyes) =
+            kept(&judged, &message, known, passed, now);
+        outcome.withheld = withheld;
+        let multicast = multicast_into(
+            &mut self.multicast,
+            network,
+            (&answers, &additionals),
+            (allowance, &mut budget),
+            now,
+        );
+        let sender = *from.ip();
+        release(&self.multicast, network, passed, (&goodbyes, sender), now);
+        outcome.sent.extend(multicast.sent);
+        outcome.repeated += multicast.repeated;
+        outcome.amplified += multicast.amplified;
+        outcome.over_bytes += multicast.over_bytes;
+        outcome.withheld += multicast.unroomed;
         Ok(outcome)
     }
 
     /// Forgets what has expired: addresses, records passed, claims, the
-    /// queries waiting.
+    /// queries waiting, the records multicast more than a second ago.
     pub fn expire(&mut self, now: Instant) {
         for names in self.addresses.values_mut() {
             for addresses in names.values_mut() {
@@ -571,36 +878,56 @@ impl Reflector {
         for waiting in self.legacy.values_mut().chain(self.within.values_mut()) {
             waiting.retain(|query| query.until > now);
         }
+        self.multicast.expire(now);
     }
 
     /// A goodbye (TTL 0) for every record passed and not yet expired, into
-    /// the network it was passed into: what the reflector says as it stops.
-    #[must_use]
-    pub fn goodbyes(&self) -> Vec<Sent> {
+    /// the network it was passed into, each forgotten as it is said: what
+    /// the reflector says as it stops, at `now` -- but of a record it
+    /// multicast there within [`REPEATED_WITHIN`], which it may not
+    /// multicast again so soon (RFC 6762 section 6): that one stays passed,
+    /// to be said goodbye to once the second has passed
+    /// ([`Reflector::has_passed`]).
+    pub fn goodbyes(&mut self, now: Instant) -> Vec<Sent> {
         let mut out = Vec::new();
-        for (pair, passed) in self.table.pairs.iter().zip(&self.passed) {
-            let mut records: Vec<Record> = passed
-                .records
-                .iter()
-                .map(|(Key(record), held)| {
-                    let mut record = record.clone();
-                    if held.flushed {
-                        record.class |= MULTICAST_BIT;
-                    }
-                    record
-                })
-                .collect();
+        for (pair, passed) in self.table.pairs.iter().zip(&mut self.passed) {
+            let mut records: Vec<Record> = Vec::new();
+            passed.records.retain(|Key(record), held| {
+                if self.multicast.is_recent(&pair.listener, record, now) {
+                    return true;
+                }
+                let mut record = record.clone();
+                if held.flushed {
+                    record.class |= MULTICAST_BIT;
+                }
+                records.push(record);
+                false
+            });
+            passed.rebuild_instances();
             records.sort_by(|one, other| {
                 (one.name.cmp(&other.name)).then(one.kind().cmp(&other.kind()))
             });
-            for bytes in responses(&records, &[]) {
-                out.push(Sent::Multicast {
-                    network: pair.listener.clone(),
-                    bytes,
-                });
-            }
+            let responses = responses(&records, &[], Allowance::own());
+            self.multicast
+                .sent(&pair.listener, responses.sent.iter().copied(), now);
+            out.extend(
+                responses
+                    .datagrams
+                    .into_iter()
+                    .map(|bytes| Sent::Multicast {
+                        network: pair.listener.clone(),
+                        bytes,
+                    }),
+            );
         }
         out
+    }
+
+    /// Whether it still holds a record it passed, which a goodbye is yet to
+    /// be said to.
+    #[must_use]
+    pub fn has_passed(&self) -> bool {
+        self.passed.iter().any(|passed| !passed.records.is_empty())
     }
 
     /// The network called `network`, and the message `datagram` is, where
@@ -636,12 +963,16 @@ impl Reflector {
     }
 
     /// A response heard on `announcer` from `sender`: its addresses learnt,
-    /// then what each pair it announces to keeps of it.
+    /// then what each pair it announces to keeps of it, multicast into the
+    /// pair's listener -- but what was multicast there within the second --
+    /// and sent to its legacy askers, each place within `allowance`, all
+    /// within what is left of `budget`.
     fn answered(
         &mut self,
         announcer: &Network,
         sender: Ipv4Addr,
         message: &Message,
+        (allowance, budget): (Allowance, &mut usize),
         now: Instant,
     ) -> Outcome {
         let Self {
@@ -653,14 +984,12 @@ impl Reflector {
             claims,
             legacy,
             port,
+            multicast,
             ..
         } = self;
         let known = addresses.entry(announcer.name.clone()).or_default();
         learn(announcer, sender, known, message, now);
-        let mut outcome = Outcome {
-            sent: Vec::new(),
-            withheld: 0,
-        };
+        let mut outcome = Outcome::default();
         let mut held: usize = passed.iter().map(|passed| passed.records.len()).sum();
         for (pair, passed) in table.pairs.iter().zip(passed.iter_mut()) {
             if pair.announcer != announcer.name {
@@ -678,30 +1007,48 @@ impl Reflector {
                     .then(|| claims.get(&pair.listener))
                     .flatten(),
                 link: Link { own, networks },
+                multicast,
             };
-            let (answers, additionals, withheld) = kept(&judged, message, known, passed, now);
-            held = others + passed.records.len();
+            let (answers, additionals, withheld, goodbyes) =
+                kept(&judged, message, known, passed, now);
             outcome.withheld += withheld;
-            for bytes in responses(&answers, &additionals) {
-                outcome.sent.push(Sent::Multicast {
-                    network: pair.listener.clone(),
-                    bytes,
-                });
-            }
-            outcome.sent.extend(answers_to(
-                legacy.get(&pair.listener).map_or(&[][..], Vec::as_slice),
-                (&pair.listener, *port),
-                &answers,
-                &additionals,
+            let into = multicast_into(
+                multicast,
+                &pair.listener,
+                (&answers, &additionals),
+                (allowance, &mut *budget),
                 now,
-            ));
+            );
+            release(multicast, &pair.listener, passed, (&goodbyes, sender), now);
+            held = others + passed.records.len();
+            outcome.sent.extend(into.sent);
+            outcome.repeated += into.repeated;
+            outcome.amplified += into.amplified;
+            outcome.over_bytes += into.over_bytes;
+            outcome.withheld += into.unroomed;
+            let waiting: Vec<&Legacy> = legacy
+                .get(&pair.listener)
+                .map_or(&[][..], Vec::as_slice)
+                .iter()
+                .collect();
+            let unicast = answers_to(
+                &waiting,
+                (&pair.listener, *port),
+                (&answers, &additionals),
+                (allowance, &mut *budget),
+                now,
+            );
+            outcome.sent.extend(unicast.sent);
+            outcome.amplified += unicast.amplified;
+            outcome.over_bytes += unicast.over_bytes;
         }
         outcome
     }
 
     /// A query heard on `network`: its questions within the link's zones
     /// passed to each network it reaches by multicast, to each host it
-    /// reaches within its own network by unicast, and remembered where its
+    /// reaches within its own network by unicast, each within `allowance`
+    /// and all within what is left of `budget`, and remembered where its
     /// answers are to come back to it -- a legacy one only where it asks
     /// nothing beyond them, as its answer repeats what it asked.
     fn asked(
@@ -709,6 +1056,7 @@ impl Reflector {
         network: &str,
         from: SocketAddrV4,
         message: &Message,
+        (allowance, budget): (Allowance, &mut usize),
         now: Instant,
     ) -> Outcome {
         let link = Link {
@@ -729,10 +1077,7 @@ impl Reflector {
                 class: question.multicast_class(),
             })
             .collect();
-        let mut outcome = Outcome {
-            sent: Vec::new(),
-            withheld: 0,
-        };
+        let mut outcome = Outcome::default();
         let (within, elsewhere): (Vec<&Pair>, Vec<&Pair>) = self
             .table
             .announcers_of(network)
@@ -756,13 +1101,18 @@ impl Reflector {
             until: now + LEGACY_WINDOW,
         };
         if !elsewhere.is_empty() {
-            let bytes = query(&questions, false);
-            outcome
-                .sent
-                .extend(elsewhere.iter().map(|pair| Sent::Multicast {
+            let (bytes, left) = query(&questions, false, allowance);
+            outcome.amplified += left * elsewhere.len();
+            for pair in &elsewhere {
+                let Some(bytes) = afforded(bytes.as_deref(), budget) else {
+                    outcome.over_bytes += questions.len() - left;
+                    continue;
+                };
+                outcome.sent.push(Sent::Multicast {
                     network: pair.announcer.clone(),
-                    bytes: bytes.clone(),
-                }));
+                    bytes,
+                });
+            }
             if legacy && answerable {
                 wait(
                     self.legacy.entry(network.to_owned()).or_default(),
@@ -772,12 +1122,19 @@ impl Reflector {
         }
         let hosts: Vec<Ipv4Addr> = within.iter().flat_map(|pair| pair.hosts()).collect();
         if !hosts.is_empty() {
-            let bytes = query(&questions, true);
-            outcome.sent.extend(hosts.iter().map(|host| Sent::Asked {
-                network: network.to_owned(),
-                to: SocketAddrV4::new(*host, self.port),
-                bytes: bytes.clone(),
-            }));
+            let (bytes, left) = query(&questions, true, allowance);
+            outcome.amplified += left * hosts.len();
+            for host in &hosts {
+                let Some(bytes) = afforded(bytes.as_deref(), budget) else {
+                    outcome.over_bytes += questions.len() - left;
+                    continue;
+                };
+                outcome.sent.push(Sent::Asked {
+                    network: network.to_owned(),
+                    to: SocketAddrV4::new(*host, self.port),
+                    bytes,
+                });
+            }
             if answerable {
                 wait(self.within.entry(network.to_owned()).or_default(), waiting);
             }
@@ -787,25 +1144,60 @@ impl Reflector {
 }
 
 /// The reflector's own query of `questions`, the unicast-response bit set
-/// on each where `unicast` (RFC 6762 section 5.4).
-fn query(questions: &[Question], unicast: bool) -> Vec<u8> {
-    let query = Message {
-        questions: questions
-            .iter()
-            .map(|question| Question {
-                class: if unicast {
-                    question.class | MULTICAST_BIT
-                } else {
-                    question.class
-                },
-                ..question.clone()
-            })
-            .collect(),
-        ..Message::default()
-    };
-    // A query of at most 32 questions of names of at most 255 bytes is far
-    // below what a message holds, and is written.
-    query.bytes().unwrap_or_default()
+/// on each where `unicast` (RFC 6762 section 5.4), as many of them as
+/// `allowance` holds in one datagram, and how many it did not hold. It
+/// holds the first always: a question alone is at most 271 bytes with the
+/// header (a name at most 255, RFC 1035 section 2.3.4), within [`DATAGRAM`],
+/// and the allowance is twice the datagram heard, which held it.
+fn query(questions: &[Question], unicast: bool, allowance: Allowance) -> (Option<Vec<u8>>, usize) {
+    let asked: Vec<Question> = questions
+        .iter()
+        .map(|question| Question {
+            class: if unicast {
+                question.class | MULTICAST_BIT
+            } else {
+                question.class
+            },
+            ..question.clone()
+        })
+        .collect();
+    let limit = allowance.bytes.min(DATAGRAM);
+    let mut writer = Writer::new(0, Flags::default(), Compression::Multicast);
+    let mut left = 0;
+    for question in &asked {
+        // At most 32 questions, far fewer than a header counts.
+        if !writer.question_within(question, limit) {
+            left += 1;
+        }
+    }
+    // Held to DATAGRAM above, far below what a message holds.
+    (writer.finish().ok(), left)
+}
+
+/// A copy of `bytes` where they are some and what is left of `budget`
+/// holds them, taken from it.
+fn afforded(bytes: Option<&[u8]>, budget: &mut usize) -> Option<Vec<u8>> {
+    let bytes = bytes?;
+    *budget = budget.checked_sub(bytes.len())?;
+    Some(bytes.to_vec())
+}
+
+/// Each of `goodbyes`, said by `sender`, released from `passed` where it
+/// passed into `listener` -- multicast there at `now` -- or was never to
+/// pass, as another sender still says its record; one cut short by the
+/// allowance or the budget stays passed, to be said again.
+fn release(
+    multicast: &Multicast,
+    listener: &str,
+    passed: &mut Passed,
+    (goodbyes, sender): (&[(Record, bool)], Ipv4Addr),
+    now: Instant,
+) {
+    for (record, passes) in goodbyes {
+        if !passes || multicast.is_recent(listener, record, now) {
+            passed.release(record, sender);
+        }
+    }
 }
 
 /// `query` waiting among `waiting`, which keeps at most [`MOST_LEGACY`]: a
@@ -817,15 +1209,79 @@ fn wait(waiting: &mut Vec<Legacy>, query: Legacy) {
     waiting.push(query);
 }
 
+/// The goodbyes a message holds that release their sender's saying of a
+/// record, each with whether it passes ([`release`]).
+type Gone = Vec<(Record, bool)>;
+
 /// What a record is judged for: the pair, its announcer, the record's
-/// sender there, the names claimed on the listener that bar it, and the
-/// link whose zones its name must lie within.
+/// sender there, the names claimed on the listener that bar it, the link
+/// whose zones its name must lie within, and when each record was last
+/// multicast, which keeps a goodbye within the second from being released.
 struct Judged<'j> {
     pair: &'j Pair,
     announcer: &'j Network,
     sender: Ipv4Addr,
     claims: Option<&'j Claims>,
     link: Link<'j>,
+    multicast: &'j Multicast,
+}
+
+/// What was sent to one place or several for a datagram heard, and what
+/// was not.
+#[derive(Debug, Default)]
+struct Delivered {
+    sent: Vec<Sent>,
+    /// Records not multicast as they were within the second.
+    repeated: usize,
+    /// Records past the allowance.
+    amplified: usize,
+    /// Records past what was left of the budget of bytes.
+    over_bytes: usize,
+    /// Records not multicast for want of room to remember them.
+    unroomed: usize,
+}
+
+/// `answers` and `additionals`, kept for `listener`, multicast into it
+/// within `allowance` and what is left of `budget` -- but those multicast
+/// there within [`REPEATED_WITHIN`] -- and remembered as multicast at
+/// `now`.
+fn multicast_into(
+    multicast: &mut Multicast,
+    listener: &str,
+    (answers, additionals): (&[Record], &[Record]),
+    (allowance, budget): (Allowance, &mut usize),
+    now: Instant,
+) -> Delivered {
+    let ([answers, additionals], repeated, unroomed) =
+        multicast.admitted(listener, [answers, additionals], now);
+    let budgeted = allowance.bytes > *budget;
+    let held = Allowance {
+        bytes: allowance.bytes.min(*budget),
+        ..allowance
+    };
+    let responses = responses(&answers, &additionals, held);
+    multicast.sent(listener, responses.sent.iter().copied(), now);
+    let spent: usize = responses.datagrams.iter().map(Vec::len).sum();
+    *budget = budget.saturating_sub(spent);
+    let (amplified, over_bytes) = if budgeted {
+        (0, responses.left)
+    } else {
+        (responses.left, 0)
+    };
+    Delivered {
+        sent: responses
+            .datagrams
+            .into_iter()
+            .map(|bytes| Sent::Multicast {
+                network: listener.to_owned(),
+                bytes,
+            })
+            .collect(),
+        repeated,
+        amplified,
+        over_bytes,
+        unroomed,
+    }
 }
 
 /// The unicast answers for the queries `waiting` on `listener` that
@@ -834,15 +1290,20 @@ struct Judged<'j> {
 /// 6762 section 6.7 asks: the query's identifier and questions repeated,
 /// TTLs of at most [`LEGACY_TTL`], no cache-flush bit. Another's as a
 /// unicast response (section 6): no question, its records as they are. Each
-/// in one datagram of at most [`DATAGRAM`].
+/// in one datagram of at most [`DATAGRAM`], its answers first, then what of
+/// the rest it holds; what goes to one asker's host, its queries from any
+/// port together, within `allowance`, and all within what is left of
+/// `budget`. A legacy answer's names are written as unicast DNS writes
+/// them: RFC 6762 section 18.14 forbids an SRV's target compressed in one.
 fn answers_to(
-    waiting: &[Legacy],
+    waiting: &[&Legacy],
     (listener, port): (&str, u16),
-    answers: &[Record],
-    additionals: &[Record],
+    (answers, additionals): (&[Record], &[Record]),
+    (allowance, budget): (Allowance, &mut usize),
     now: Instant,
-) -> Vec<Sent> {
-    let mut out = Vec::new();
+) -> Delivered {
+    let mut delivered = Delivered::default();
+    let mut spent: HashMap<Ipv4Addr, Allowance> = HashMap::new();
     for query in waiting.iter().filter(|query| query.until > now) {
         let (answering, rest): (Vec<&Record>, Vec<&Record>) = answers
             .iter()
@@ -851,6 +1312,7 @@ fn answers_to(
         if answering.is_empty() {
             continue;
         }
+        let left = spent.entry(*query.asker.ip()).or_insert(allowance);
         let legacy = query.asker.port() != port;
         let as_sent = |record: &&Record| {
             let mut record = (*record).clone();
@@ -860,36 +1322,78 @@ fn answers_to(
             }
             record
         };
-        let mut message = Message {
-            id: if legacy { query.id } else { 0 },
-            flags: Flags::default()
-                .with(Flag::Response, true)
-                .with(Flag::Authoritative, true),
-            questions: if legacy {
-                query.questions.clone()
-            } else {
-                Vec::new()
-            },
-            answers: answering.iter().map(as_sent).collect(),
-            authorities: Vec::new(),
-            additionals: Vec::new(),
+        let answering: Vec<Record> = answering.iter().map(as_sent).collect();
+        let rest: Vec<Record> = rest.iter().map(as_sent).collect();
+        let questions = if legacy { &query.questions[..] } else { &[] };
+        let id = if legacy { query.id } else { 0 };
+        let compression = if legacy {
+            Compression::Unicast
+        } else {
+            Compression::Multicast
         };
-        for record in rest.iter().map(as_sent) {
-            message.additionals.push(record);
-            if encoded_length(&message) > DATAGRAM {
-                message.additionals.pop();
-            }
+        let budgeted = left.bytes > *budget;
+        let (bytes, unanswered) = answer(
+            (id, compression),
+            questions,
+            (&answering, &rest),
+            (left, &mut *budget),
+        );
+        if budgeted {
+            delivered.over_bytes += unanswered;
+        } else {
+            delivered.amplified += unanswered;
         }
-        while encoded_length(&message) > DATAGRAM && message.answers.len() > 1 {
-            message.answers.pop();
-        }
-        out.extend(message.bytes().ok().map(|bytes| Sent::Unicast {
+        delivered.sent.extend(bytes.map(|bytes| Sent::Unicast {
             network: listener.to_owned(),
             to: query.asker,
             bytes,
         }));
     }
-    out
+    delivered
+}
+
+/// One unicast answer of `id` repeating `questions`, written by
+/// `compression`: as many of `answering`, then of `rest`, as one datagram
+/// of [`DATAGRAM`], what is `left` of an asker's allowance and what is left
+/// of `budget` hold -- none where no answer fits -- and how many of
+/// `answering` it did not hold. What it takes is taken from both.
+fn answer(
+    (id, compression): (u16, Compression),
+    questions: &[Question],
+    (answering, rest): (&[Record], &[Record]),
+    (left, budget): (&mut Allowance, &mut usize),
+) -> (Option<Vec<u8>>, usize) {
+    let flags = Flags::default()
+        .with(Flag::Response, true)
+        .with(Flag::Authoritative, true);
+    let limit = left.bytes.min(DATAGRAM).min(*budget);
+    let mut writer = Writer::new(id, flags, compression);
+    let asked = questions
+        .iter()
+        .all(|question| writer.question(question).is_ok());
+    if left.datagrams == 0 || !asked || writer.size() > limit {
+        return (None, answering.len());
+    }
+    let mut answered = 0;
+    for (section, record) in answering
+        .iter()
+        .map(|record| (Section::Answer, record))
+        .chain(rest.iter().map(|record| (Section::Additional, record)))
+    {
+        if writer.record_within(section, record, limit) && section == Section::Answer {
+            answered += 1;
+        }
+    }
+    if answered == 0 {
+        return (None, answering.len());
+    }
+    // Held to DATAGRAM, far below what a message holds.
+    let bytes = writer.finish().ok().inspect(|bytes| {
+        left.bytes -= bytes.len();
+        left.datagrams -= 1;
+        *budget -= bytes.len();
+    });
+    (bytes, answering.len() - answered)
 }
 
 /// The addresses a response heard on `on` from `sender` says of names on
@@ -934,30 +1438,33 @@ fn learn(on: &Network, sender: Ipv4Addr, names: &mut Learnt, message: &Message, 
 
 /// Whether `record` answers one of `questions`: its name asked, of its
 /// type or of any.
-fn answers_one(record: &Record, questions: &[Question]) -> bool {
-    questions.iter().any(|question| {
+fn answers_one<'q>(record: &Record, questions: impl IntoIterator<Item = &'q Question>) -> bool {
+    questions.into_iter().any(|question| {
         question.name == record.name
             && (question.kind == TYPE_ANY || question.kind == record.kind())
     })
 }
 
 /// What `judged`'s pair keeps of `message`, heard on its announcer from
-/// its sender: its answers and its additional records kept, and how many
-/// were withheld. `known` is the announcer's addresses by sender and name,
-/// the message's own among them.
-fn kept(
+/// its sender: its answers and its additional records kept, how many were
+/// withheld, and the goodbyes it holds that release their sender's saying
+/// of a record ([`release`], once what is sent is known), each with whether
+/// it passes. `known` is the announcer's addresses by sender and name, the
+/// message's own among them.
+fn kept<M: Memory>(
     judged: &Judged<'_>,
     message: &Message,
     known: &Learnt,
-    passed: &mut Passed,
+    passed: &mut M,
     now: Instant,
-) -> (Vec<Record>, Vec<Record>, usize) {
+) -> (Vec<Record>, Vec<Record>, usize, Gone) {
     let Judged {
         pair,
         announcer,
         sender,
         claims,
         link,
+        ..
     } = *judged;
     let addresses_of = |name: &Name| -> Vec<Ipv4Addr> {
         known
@@ -966,12 +1473,12 @@ fn kept(
                 addresses.iter().map(|(address, _)| *address).collect()
             })
     };
-    let mut goodbyes: Vec<Record> = Vec::new();
+    let mut goodbyes: Gone = Vec::new();
     // The SRV records first: they decide the instances and the targets the
     // other records are judged by.
-    let mut keep = |record: &Record, (port, target): (&u16, &Name), passed: &mut Passed| -> bool {
+    let mut keep = |record: &Record, (port, target): (&u16, &Name), passed: &mut M| -> bool {
         if record.ttl == 0 {
-            return goodbye(record, sender, passed, &mut goodbyes);
+            return goodbye(judged, record, passed, &mut goodbyes, now);
         }
         let Some(transport) = transport_of(&record.name) else {
             return false;
@@ -1018,21 +1525,33 @@ fn kept(
             }
         }
     }
-    for gone in &goodbyes {
-        passed.release(gone, sender);
-    }
     let [answers, additionals] = out;
-    (answers, additionals, withheld)
+    (answers, additionals, withheld, goodbyes)
 }
 
-/// Whether the goodbye of `record` from `sender` passes: where its record
-/// was passed from that sender, and no other sender still says it. Either
-/// way the sender's saying of it is released, in `gone`, once the whole
-/// message is judged.
-fn goodbye(record: &Record, sender: Ipv4Addr, passed: &Passed, gone: &mut Vec<Record>) -> bool {
-    let last = passed.is_last_goodbye(record, sender);
-    if last.is_some() {
-        gone.push(record.clone());
+/// Whether the goodbye of `record` from `judged`'s sender passes: where
+/// its record was passed from that sender, and no other sender still says
+/// it. The sender's saying of it is released, from `gone`, once what is
+/// sent is known ([`release`]) -- but where the record was multicast into
+/// the listener within [`REPEATED_WITHIN`], when the goodbye may not be
+/// multicast there (RFC 6762 section 6), or the goodbye is cut short by
+/// what may be sent: then the record stays passed, so that its goodbye
+/// said again after the second passes, and so does the reflector's own as
+/// it stops.
+fn goodbye<M: Memory>(
+    judged: &Judged<'_>,
+    record: &Record,
+    passed: &M,
+    gone: &mut Gone,
+    now: Instant,
+) -> bool {
+    let last = passed.is_last_goodbye(record, judged.sender);
+    if let Some(passes) = last
+        && !judged
+            .multicast
+            .is_recent(&judged.pair.listener, record, now)
+    {
+        gone.push((record.clone(), passes));
     }
     last == Some(true)
 }
@@ -1040,11 +1559,11 @@ fn goodbye(record: &Record, sender: Ipv4Addr, passed: &Passed, gone: &mut Vec<Re
 /// Whether a record other than an SRV is kept for `judged`'s pair, given
 /// what it has passed from the record's sender; a goodbye is kept where
 /// [`goodbye`] says.
-fn other_kept(
+fn other_kept<M: Memory>(
     judged: &Judged<'_>,
     record: &Record,
-    passed: &mut Passed,
-    gone: &mut Vec<Record>,
+    passed: &mut M,
+    gone: &mut Gone,
     now: Instant,
 ) -> bool {
     let Judged {
@@ -1057,7 +1576,7 @@ fn other_kept(
         return false;
     }
     if record.ttl == 0 {
-        return goodbye(record, sender, passed, gone);
+        return goodbye(judged, record, passed, gone, now);
     }
     let allowed = match (&record.data, record.kind()) {
         (Data::Text(_), TYPE_TXT) => passed.has_instance(sender, &record.name),
@@ -1108,62 +1627,141 @@ fn is_reverse(name: &Name) -> bool {
         && labels[labels.len() - 1].eq_ignore_ascii_case(b"arpa")
 }
 
-/// How many bytes `message` is on the wire; past what any message holds
-/// where it holds what none does.
-fn encoded_length(message: &Message) -> usize {
-    message.bytes().map_or(usize::MAX, |bytes| bytes.len())
+/// Whether `record`, written alone as the only answer of a message, fits
+/// a datagram of [`DATAGRAM`].
+fn fits_alone(record: &Record) -> bool {
+    Writer::new(0, Flags::default(), Compression::Multicast).record_within(
+        Section::Answer,
+        record,
+        DATAGRAM,
+    )
 }
 
-/// `answers` and `additionals` as reflected responses: each message of as
-/// many records, in order, as [`DATAGRAM`] holds, a record longer than it
-/// alone, and a record no message of [`LONGEST`] holds left out.
+/// Reflected responses, made record by record: each datagram as many
+/// records, in order, as [`DATAGRAM`] holds written compressed, a record
+/// longer than it alone; none past the allowance of the datagram heard.
+struct Packer<'r> {
+    flags: Flags,
+    allowance: Allowance,
+    done: Vec<Vec<u8>>,
+    spent: usize,
+    current: Writer<'r>,
+    /// The records not sent: past the allowance, or longer than any
+    /// message.
+    left: usize,
+}
+
+impl<'r> Packer<'r> {
+    fn new(allowance: Allowance) -> Self {
+        let flags = Flags::default()
+            .with(Flag::Response, true)
+            .with(Flag::Authoritative, true);
+        Self {
+            flags,
+            allowance,
+            done: Vec::new(),
+            spent: 0,
+            current: Writer::new(0, flags, Compression::Multicast),
+            left: 0,
+        }
+    }
+
+    /// `record` sent next, in `section`, where it goes: in the datagram
+    /// being made, or the next, within the allowance. Whether it went.
+    fn push(&mut self, section: Section, record: &'r Record) -> bool {
+        if self.within(section, record, DATAGRAM) {
+            return true;
+        }
+        if self.current.counts() != [0; 4] {
+            self.close();
+            if self.within(section, record, DATAGRAM) {
+                return true;
+            }
+        }
+        // Longer than a datagram of DATAGRAM alone: sent alone, up to the
+        // longest message read.
+        if self.within(section, record, LONGEST) {
+            self.close();
+            return true;
+        }
+        self.left += 1;
+        false
+    }
+
+    /// Whether `record`, written into the datagram being made, leaves it
+    /// within `limit` and the allowance; where not, it is taken back.
+    fn within(&mut self, section: Section, record: &'r Record, limit: usize) -> bool {
+        let allowed = self.allowance.bytes.saturating_sub(self.spent);
+        self.done.len() < self.allowance.datagrams
+            && self
+                .current
+                .record_within(section, record, limit.min(allowed))
+    }
+
+    /// The datagram being made, done, and the next begun.
+    fn close(&mut self) {
+        let next = Writer::new(0, self.flags, Compression::Multicast);
+        let current = std::mem::replace(&mut self.current, next);
+        // Within LONGEST, which every datagram made is held to.
+        let made = current
+            .finish()
+            .ok()
+            .inspect(|bytes| self.spent += bytes.len());
+        self.done.extend(made);
+    }
+
+    /// The datagrams made, and how many records were not sent.
+    fn finish(mut self) -> (Vec<Vec<u8>>, usize) {
+        if self.current.counts() != [0; 4] {
+            self.close();
+        }
+        (self.done, self.left)
+    }
+}
+
+/// Reflected responses: the datagrams, the records they hold, and how many
+/// records were left out.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Responses<'r> {
+    /// The datagrams, each a response.
+    pub datagrams: Vec<Vec<u8>>,
+    /// The records they hold, in order.
+    pub sent: Vec<&'r Record>,
+    /// How many records were left out: past the allowance, or longer than
+    /// any message of [`LONGEST`].
+    pub left: usize,
+}
+
+/// `answers` and `additionals` as reflected responses within `allowance`,
+/// their names compressed as multicast DNS compresses them (RFC 6762
+/// section 18.14): each message of as many records, in order, as
+/// [`DATAGRAM`] holds, a record longer than it alone, and a record no
+/// message of [`LONGEST`] holds, or past the allowance, left out.
 #[must_use]
-pub fn responses(answers: &[Record], additionals: &[Record]) -> Vec<Vec<u8>> {
-    let flags = Flags::default()
-        .with(Flag::Response, true)
-        .with(Flag::Authoritative, true);
-    let empty = Message {
-        flags,
-        ..Message::default()
-    };
-    let mut out = Vec::new();
-    let mut current = empty.clone();
+pub fn responses<'r>(
+    answers: &'r [Record],
+    additionals: &'r [Record],
+    allowance: Allowance,
+) -> Responses<'r> {
+    let mut packer = Packer::new(allowance);
+    let mut sent = Vec::new();
     let records = answers
         .iter()
-        .map(|record| (true, record))
-        .chain(additionals.iter().map(|record| (false, record)));
-    for (answer, record) in records {
-        let mut tried = current.clone();
-        push(&mut tried, answer, record);
-        if encoded_length(&tried) <= DATAGRAM {
-            current = tried;
-            continue;
-        }
-        if current != empty {
-            out.extend(current.bytes().ok());
-        }
-        let mut alone = empty.clone();
-        push(&mut alone, answer, record);
-        if encoded_length(&alone) <= DATAGRAM {
-            current = alone;
-        } else {
-            if encoded_length(&alone) <= LONGEST {
-                out.extend(alone.bytes().ok());
-            }
-            current = empty.clone();
+        .map(|record| (Section::Answer, record))
+        .chain(
+            additionals
+                .iter()
+                .map(|record| (Section::Additional, record)),
+        );
+    for (section, record) in records {
+        if packer.push(section, record) {
+            sent.push(record);
         }
     }
-    if current != empty {
-        out.extend(current.bytes().ok());
-    }
-    out
-}
-
-/// `record` added to `message`'s answers or additional records.
-fn push(message: &mut Message, answer: bool, record: &Record) {
-    if answer {
-        message.answers.push(record.clone());
-    } else {
-        message.additionals.push(record.clone());
+    let (datagrams, left) = packer.finish();
+    Responses {
+        datagrams,
+        sent,
+        left,
     }
 }

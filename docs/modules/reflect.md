@@ -25,8 +25,15 @@ what the firewall already lets through, and nothing else:
   sender, such as a backup hub's -- and only as the machine says them
   itself: what another client announces of the machine's address, or its
   goodbye for it, is never passed. A client's question goes to the machines
-  alone, by unicast from the router's address, and their answers to that
-  client alone, so that no other client hears what was asked or answered.
+  alone, by unicast from the router's address, so that no other client
+  hears what was asked. Their answers come as the client asked for them:
+  to a multicast DNS question asked from port 5353 with the
+  unicast-response bit clear, by multicast into the network, as RFC 6762
+  section 6 asks and as a conforming querier takes them alone -- what any
+  client could have asked for itself with the bit set, so all the others
+  learn is that someone asked (decision 0284, amended 2026-12-30: the
+  ruling mdnsqm-1 (a)); to one with the bit set, a legacy one and an SSDP
+  search, to that client alone.
 
 A name a responder on a network has claimed -- by a unique record or a probe
 -- is never passed into that network from another, for as long as the claim's
@@ -79,6 +86,33 @@ Decided here and not offered:
 - **Rate-limited twice**: the program holds each sender to 20 packets a second
   and 50 at once, and a network to 500; the firewall holds each sender to 100
   a second and 100 at once before the program sees anything.
+- **What it sends bounded by bytes**: what a sender's datagrams make it send
+  is held to 29,440 bytes a second and 73,600 at once, a network's to
+  736,000 a second -- the datagrams above, at the 1,472 bytes a reflected
+  datagram holds -- and what it sends for one datagram to any one place to
+  twice that datagram's bytes and twice the datagrams of 1,472 bytes they
+  fill (`atomos_reflect::mdns::AMPLIFICATION`). Twice, because a response
+  its sender compressed must still pass whole in datagrams that each state
+  their names anew, written compressed as multicast DNS writes them (RFC
+  6762 section 18.14); and no more, so that no stranger's datagram is
+  multiplied past it toward anyone (CONTRIBUTING §12, C-AMPLIFICATION-1;
+  `ci/datagram-answers.tsv`). A place is a network's group or one host,
+  whichever of its ports it asked from; SSDP's reflector sends one place
+  at most two datagrams of at most twice the bytes heard
+  (`atomos_reflect::ssdp::AMPLIFICATION`), so that many searches from one
+  host, or in its name, bring it two copies of an answer at most. A legacy
+  answer's SRV target is written whole (RFC 6762 section 18.14).
+- **A record once a second**: a record is multicast into a network at most
+  once in a second (RFC 6762 section 6); a repeat within the second is
+  withheld and counted.
+- **A goodbye inside the second does not pass.** A goodbye heard less than
+  a second after its record was multicast into a network is withheld like
+  any repeat, and the record stays passed: listeners keep it until the
+  sender's next goodbye, which passes a second on, or its TTL, as they do
+  when a goodbye is lost, and the reflector's own goodbye as it stops says
+  it a second after its last multicast. Why: a goodbye is the same record
+  (section 10.1), and one let through within the second would let any
+  sender make the reflector multicast twice a second what it may once.
 
 ## Prerequisites
 
@@ -146,11 +180,13 @@ the port the sender is on prevents that, not the reflector.
 | --- | --- | --- |
 | Security | What is reflected is what the firewall lets the listener reach, derived from the same allowances | A device that sees an announcement it cannot reach is told about a network it has no business with |
 | Security | One way, and never across the internet | A reflector that reflects both ways makes every network as visible as the most open one |
-| Security | A reach of one machine admits what the machine says of itself alone; within a network, questions go to its machines by unicast and the answers to the asker alone | Isolation keeps a network's clients apart: one must not speak for a server, nor overhear another's questions |
+| Security | A reach of one machine admits what the machine says of itself alone; within a network, questions go to its machines by unicast, and the answers come as the asker asked: by multicast to a QM question, to the asker alone otherwise | Isolation keeps a network's clients apart: one must not speak for a server, nor overhear another's questions |
 | Security | A name claimed on a listener is never passed into it from elsewhere | No device on another network takes over a listener's names by flushing its caches |
 | Security | No capability, no device, no netlink | Nothing it reads from the network can make it more than a user of the moment |
 | Stability | Exit 75 on a card changed, started again after two seconds, never given up on | A socket bound to a card that went away hears nothing; starting anew binds every card as it then is |
 | Stability | Rate-limited per sender and per network, in the program and in the firewall | One chatty or hostile device spends its own budget, never another's |
+| Security | What it sends for a datagram is at most twice the datagram, by bytes and by datagrams, to any one place, and a budget of bytes sent per sender and per network | A reflector is no amplifier: a stranger's datagram is not multiplied toward a network or a host |
+| Interoperability | A record once a second into a network, a QM question answered by multicast, a QU one by unicast | RFC 6762 sections 5.4 and 6: a conforming querier discards a unicast answer to a QM question |
 | Speed | One process, one loop, no thread per network | A handful of packets a second at rest |
 
 ## Tests
@@ -175,7 +211,13 @@ over generated route sets against a model written from those rules.
 
 **The program** (`crates/atomos-reflect`): its table's reader, mDNS filtered
 record by record, SSDP read and filtered by where its devices are, and its
-budgets, with property tests and afl targets.
+budgets, with property tests and afl targets. `tests/amplified.rs` holds
+archreview-r123 F2's two inputs of 1,441 and 8,978 bytes to the factor of
+two, every record passed (before the writer compressed names: 6.50 and
+7.29 times them), the allowance's cut, and a response heard ten times in
+a second multicast once; `serving.rs`'s tests hold a sender's responses
+to its budget of bytes, red without it; the afl target `reflect_mdns`
+holds every datagram heard to the factor and every record to the second.
 
 **Golden copies**: `tests/golden/reflect/routed.txt` and
 `tests/golden/reflect/isolated.txt`.
@@ -191,9 +233,13 @@ own tests show able to fail; and `hardening:confined/` and
 **Isolation (netns oracle)**: `crates/atomos-reflect/tests/within.rs` builds a
 switch whose ports are kept apart in network namespaces, a server and two
 clients on it, and the program on the router: one client's question reaches
-the server by unicast and its answer that client alone; the other client hears
-neither, by multicast DNS or by SSDP, though it hears what the router sends
-to both groups, the control that it is not deaf.
+the server by unicast; asked as a conforming querier of multicast DNS asks,
+its answer comes by multicast into the network when the unicast-response bit
+is clear -- red where it comes by unicast, which that querier does not take --
+and by unicast to it alone when the bit is set; SSDP's answer to it alone.
+The other client hears no question or search and no SSDP answer, of
+multicast DNS the multicast answer alone, though it hears what the router
+sends to both groups, the control that it is not deaf.
 
 ## Pitfalls
 

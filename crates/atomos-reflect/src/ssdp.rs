@@ -415,6 +415,20 @@ pub const MOST_DEVICES: usize = 1_024;
 /// the oldest.
 pub const MOST_SEARCHES: usize = 4_096;
 
+/// The most a datagram heard is multiplied by toward any one place -- a
+/// network's group, or one host, from whichever of its ports it asked
+/// (archreview-r123 R123-7; CONTRIBUTING §12, C-AMPLIFICATION-1): what is
+/// sent there for it is at most this many times its bytes, in at most this
+/// many datagrams. An announcement passes into a network as it was heard,
+/// and a search into a network as it was asked; a search asked of a host
+/// is written anew, its `HOST` the host's and its `MX` dropped, which may
+/// make it longer than a short search heard but never twice it; and an
+/// answer heard goes to each search waiting for it, so that a host that
+/// searched from many ports -- or a stranger who wrote another's address
+/// into many searches -- is sent at most two copies of one answer heard,
+/// the rest counted.
+pub const AMPLIFICATION: usize = 2;
+
 /// A datagram to send.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sent {
@@ -487,6 +501,9 @@ pub struct Outcome {
     pub sent: Vec<Sent>,
     /// How many pairs it was held back from, as not allowed there.
     pub withheld: usize,
+    /// How many datagrams were not sent to a place, as what went there
+    /// for the datagram heard already came to [`AMPLIFICATION`] times it.
+    pub amplified: usize,
 }
 
 /// A search passed on, waiting for its answers.
@@ -561,11 +578,12 @@ impl Reflector {
         now: Instant,
     ) -> Result<Outcome, Ignored> {
         let (heard_on, message) = self.admitted(network, from, datagram, now)?;
-        match message.kind() {
-            Kind::Notify => Ok(self.announcement(&heard_on, *from.ip(), &message, now)),
-            Kind::Search => Ok(self.search(network, from, &message, now)),
-            Kind::Answer => Err(Ignored::Misplaced),
-        }
+        let outcome = match message.kind() {
+            Kind::Notify => self.announcement(&heard_on, *from.ip(), &message, now),
+            Kind::Search => self.search(network, from, &message, now),
+            Kind::Answer => return Err(Ignored::Misplaced),
+        };
+        Ok(bounded(outcome, datagram.len()))
     }
 
     /// What a datagram heard on `network`'s search port from `from` at `now`
@@ -589,6 +607,7 @@ impl Reflector {
         let mut outcome = Outcome {
             sent: Vec::new(),
             withheld: 0,
+            amplified: 0,
         };
         let Some(location) = message.location() else {
             outcome.withheld = 1;
@@ -618,7 +637,7 @@ impl Reflector {
                 outcome.withheld += 1;
             }
         }
-        Ok(outcome)
+        Ok(bounded(outcome, datagram.len()))
     }
 
     /// Forgets what has expired: announcements and searches.
@@ -689,6 +708,7 @@ impl Reflector {
         let mut outcome = Outcome {
             sent: Vec::new(),
             withheld: 0,
+            amplified: 0,
         };
         // Read held an announcement to its USN.
         let unique = message.unique_name().unwrap_or_default().to_owned();
@@ -742,6 +762,7 @@ impl Reflector {
         let mut outcome = Outcome {
             sent: Vec::new(),
             withheld: 0,
+            amplified: 0,
         };
         // Read held a search to its ST and MX.
         let target = message.field("ST").unwrap_or_default().to_owned();
@@ -775,6 +796,39 @@ impl Reflector {
         }
         outcome
     }
+}
+
+/// `outcome` of a datagram of `heard` bytes, held to [`AMPLIFICATION`]
+/// toward each place: a network's group, whichever socket of it sends, or
+/// one host, whichever of its ports it goes to. A datagram past it is not
+/// sent, and counted.
+fn bounded(mut outcome: Outcome, heard: usize) -> Outcome {
+    let mut places: HashMap<Result<&str, Ipv4Addr>, (usize, usize)> = HashMap::new();
+    let mut kept = Vec::with_capacity(outcome.sent.len());
+    let mut amplified = 0;
+    for sent in &outcome.sent {
+        let (place, bytes) = match sent {
+            Sent::Multicast { network, bytes } | Sent::Search { network, bytes } => {
+                (Ok(network.as_str()), bytes)
+            }
+            Sent::Unicast { to, bytes, .. } | Sent::Searched { to, bytes, .. } => {
+                (Err(*to.ip()), bytes)
+            }
+        };
+        let (spent, datagrams) = places.entry(place).or_default();
+        if *datagrams < AMPLIFICATION && *spent + bytes.len() <= AMPLIFICATION * heard {
+            *spent += bytes.len();
+            *datagrams += 1;
+            kept.push(true);
+        } else {
+            amplified += 1;
+            kept.push(false);
+        }
+    }
+    let mut kept = kept.into_iter();
+    outcome.sent.retain(|_| kept.next().unwrap_or(false));
+    outcome.amplified += amplified;
+    outcome
 }
 
 /// A unicast search for `target` of the host at `to` (UDA 2.0 section

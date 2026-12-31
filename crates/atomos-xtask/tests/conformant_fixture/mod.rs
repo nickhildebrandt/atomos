@@ -119,6 +119,13 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "ci/outermost-readers.tsv",
         "# The outermost readers.\n# kind: data\n# columns:\treader\traw\tbeside\twhy\n",
     ),
+    // The bounds of the answers to a datagram anyone may send, of no row
+    // (\u{a7}12).
+    (
+        "ci/datagram-answers.tsv",
+        "# The bounds of the answers to a datagram.\n# kind: data\n\
+         # columns:\tbound\tfactor\twhy\n",
+    ),
     (
         "ci/root-examples.tsv",
         "# The libraries without their example.\n# kind: exceptions\n# columns:\tcrate\twhy\n",

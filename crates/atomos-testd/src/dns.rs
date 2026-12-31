@@ -848,9 +848,9 @@ mod tests {
 
     #[test]
     fn an_answer_too_long_for_a_datagram_is_truncated_there_and_whole_on_a_stream() {
-        // A name with a hundred addresses: 2700 octets of answer, longer
-        // than the 512 a client without EDNS takes, and than the 1232 a
-        // datagram carries without fragments.
+        // A name with a hundred addresses: 1600 octets of answer, its names
+        // compressed, longer than the 512 a client without EDNS takes, and
+        // than the 1232 a datagram carries without fragments.
         let zone = Zone::read(&(1..=100_u8).fold(String::new(), |mut zone, last| {
             // 198.51.100.<last>, TEST-NET-2 (RFC 5737).
             let _ = writeln!(zone, "many.example. 1 3600 c63364{last:02x}");
@@ -873,7 +873,7 @@ mod tests {
             let streamed = answer(&asked, &zone, Carried::Stream).expect("an answer");
             assert_eq!(streamed[2] & 0x02, 0, "whole");
             assert_eq!(&streamed[6..8], &[0, 100], "every address");
-            assert!(streamed.len() > 2700, "{}", streamed.len());
+            assert!(streamed.len() > 1232, "{}", streamed.len());
         }
     }
 
