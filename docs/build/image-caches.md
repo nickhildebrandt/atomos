@@ -60,9 +60,11 @@ Each cache has one maker, in this order:
    round the image's links refuses the build, naming the path and the
    links, as every other walk of them does. A catalogue file systemd would
    refuse refuses the build, naming the file and the line.
-3. **The stamps**, last: `/etc/.updated` and `/var/.updated`, as
-   `systemd-update-done` writes them, `TIMESTAMP_NSEC` of `/usr`, the
-   image's one time.
+3. **The stamps**, last: `/etc/.updated` and `/var/.updated`, atomos's
+   own files, each holding the key line `TIMESTAMP_NSEC=` that
+   `systemd-update-done`'s stamps hold, with `/usr`'s time, the image's
+   one time; systemd compares the stamps' modification time with
+   `/usr`'s, and that is the image's one time too.
 
 The stage comes after *Remove package tooling* because taking the tooling
 out removes libraries -- apt's among them -- and so sets off `ldconfig`'s
