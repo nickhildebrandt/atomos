@@ -6,7 +6,8 @@ supersedes the errors bullet of [0017](0017-the-whole-template-language.md)
 bullet on errors)
 
 **Amended by:** D-20261225-0413-6 (the owner, 2026-12-25: a configuration's
-refusal shows its faulty line, every value masked -- see "Amendment
+refusal shows its faulty line, every value masked (the mask's form: the
+coordinator's detail, the note of 2026-12-29 below) -- see "Amendment
 (2026-12-25)" below).
 
 **Scope since 2026-12-23** (Q-270; [decision 0282](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md)
@@ -76,4 +77,11 @@ security review, as REQ-CONFIG-708 says). A file template is
 no configuration's YAML -- its text is any file's, and the grammar cannot
 tell its values from the rest -- so a template's error still quotes no line
 and no expression, as decided above.
+
+2026-12-29: the mask of one asterisk for each character of a value is the
+coordinator's detail within D-20261225-0413-6, not the owner's form. His
+answer asked for the faulty line with its place and a suggestion for the
+mend, after Rust's compiler, and never a secret on the output; it named no
+form of masking. Where this record says 'his answer r61-3 (a)', read it so.
+The form itself is unchanged.
 
