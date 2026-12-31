@@ -71,7 +71,7 @@ fn crates(tree: &Tree) -> BTreeMap<String, BTreeSet<String>> {
 
 /// The rank of `level`: critical above major above minor, and a word of no
 /// level below them all.
-fn rank(level: &str) -> usize {
+pub(crate) fn rank(level: &str) -> usize {
     super::pages::LEVELS
         .iter()
         .rev()
