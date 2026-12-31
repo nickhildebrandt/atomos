@@ -125,7 +125,7 @@ const NO_FAILURE_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// out nothing: a TPM that does not answer is said, and the check fails
 /// (archreview-r1 item 3, the generated shell programs taken off images).
 /// Its pass is the file it leaves on a passing verdict alone
-/// ([`atomos_image::floor::PASS`]), which `boot-complete.target` asserts:
+/// ([`atomos_version_floor::PASS`]), which `boot-complete.target` asserts:
 /// the unit runs alone in a PID namespace of its own, and systemd 257 may
 /// count it as done while the check still runs (roadmap M9.101). Its
 /// program says its act done itself, after the pass (roadmap M24.107): a
@@ -134,7 +134,7 @@ const NO_FAILURE_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 const FLOOR_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: FLOOR,
     prerequisites: &[systemd::Prerequisite::Tpm],
-    passed: Some(atomos_image::floor::PASS),
+    passed: Some(atomos_version_floor::PASS),
 };
 
 /// The version's own networks as a check of the boot's assessment
