@@ -813,7 +813,7 @@ fn a_changed_key_names_each_part_that_changed_with_both_digests() {
 /// certificate said as such). Technique: metamorphic -- the certificate
 /// taken away, its digest changed, its issuer changed, each alone; the
 /// same for a recipe of another kind. Oracle:
-/// `Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.10`.
+/// `Documentation/kbuild/reproducible-builds.rst:93-95@v7.3.11`.
 #[test]
 fn a_kernel_s_key_holds_the_module_certificate_and_none_is_refused() {
     let linux = atomos_base_line::recipes()
