@@ -243,40 +243,37 @@ Data files:
 
 ### 2.1 Link matching
 
-Macros, verbatim (`src/kgx-terminal.c:43-57`; the comment says they are
-adapted from Pantheon Terminal's `TerminalWidget.vala`, `:41`):
+Upstream defines the building blocks at `src/kgx-terminal.c:43-57` and
+the five patterns, made from them by C string concatenation, at `:59-67`;
+its comment at `:41` says the blocks are adapted from Pantheon Terminal's
+`TerminalWidget.vala`. A "word character" below is a letter, a
+digit or `-` (the class `[-[:alnum:]]`).
 
-```c
-#define USERCHARS "-[:alnum:]"
-#define USERCHARS_CLASS "[" USERCHARS "]"
-#define PASSCHARS_CLASS "[-[:alnum:]\\Q,?;.:/!%$^*&~\"#'\\E]"
-#define HOSTCHARS_CLASS "[-[:alnum:]]"
-#define HOST HOSTCHARS_CLASS "+(\\." HOSTCHARS_CLASS "+)*"
-#define PORT "(?:\\:[[:digit:]]{1,5})?"
-#define PATHCHARS_CLASS "[-[:alnum:]\\Q_$.+!*,;:@&=?/~#%\\E]"
-#define PATHTERM_CLASS "[^\\Q]'.}>) \t\r\n,\"\\E]"
-#define SCHEME "(?:news:|telnet:|nntp:|file:\\/|https?:|ftps?:|sftp:|webcal:\n" \
-               "|irc:|sftp:|ldaps?:|nfs:|smb:|rsync:|"                          \
-               "ssh:|rlogin:|telnet:|git:\n"                                    \
-               "|git\\+ssh:|bzr:|bzr\\+ssh:|svn:|svn\\"                         \
-               "+ssh:|hg:|mailto:|magnet:)"
-#define USERPASS USERCHARS_CLASS "+(?:" PASSCHARS_CLASS "+)?"
-#define URLPATH "(?:(/" PATHCHARS_CLASS "+(?:[(]" PATHCHARS_CLASS "*[)])*" PATHCHARS_CLASS "*)*" PATHTERM_CLASS ")?"
-```
+| Block | Character class or meaning |
+|---|---|
+| user | one or more word characters |
+| password | one or more word characters or any of `, ? ; . : / ! % $ ^ * & ~ " # '`; it follows the user directly, so the `:` between them is one of its characters, not a separator of its own |
+| host | one or more labels of word characters, joined by `.` |
+| port | `:` and one to five digits; always optional |
+| path character | a word character or any of `_ $ . + ! * , ; : @ & = ? / ~ # %` |
+| path end | one character that is none of `]`, `'`, `.`, `}`, `>`, `)`, space, TAB, CR, LF, `,`, `"` |
+| `SCHEME` | the list of schemes, each with its colon: `news:`, `telnet:`, `nntp:`, `file:/`, `http:`, `https:`, `ftp:`, `ftps:`, `sftp:`, `webcal:` (with a line feed, below), `irc:`, `sftp:` again, `ldap:`, `ldaps:`, `nfs:`, `smb:`, `rsync:`, `ssh:`, `rlogin:`, `telnet:` again, `git:` (with a line feed), `git+ssh:`, `bzr:`, `bzr+ssh:`, `svn:`, `svn+ssh:`, `hg:`, `mailto:`, `magnet:`; `http:`/`https:`, `ftp:`/`ftps:` and `ldap:`/`ldaps:` each one alternative with an optional `s` |
 
-The five patterns (`:59-67`):
+A path, where a pattern allows one, is any number of parts, each a `/`,
+one or more path characters, any number of groups in parentheses (each
+holding zero or more path characters, so `()` counts) and zero or more
+path characters, and after the parts always one path end.
 
-```c
-static const char *links[KGX_TERMINAL_N_LINK_REGEX] = {
-  SCHEME "//(?:" USERPASS "\\@)?" HOST PORT URLPATH,
-  "(?:www|ftp)" HOSTCHARS_CLASS "*\\." HOST PORT URLPATH,
-  "(?:callto:|h323:|sip:)" USERCHARS_CLASS "[" USERCHARS ".]*(?:" PORT "/[a-z0-9]+)?\\@" HOST,
-  "(?:mailto:)?" USERCHARS_CLASS "[" USERCHARS ".]*\\@" HOSTCHARS_CLASS "+\\." HOST,
-  "(?:news:|man:|info:)[-[:alnum:]\\Q^_{|}~!\"#$%&'()*+,./;:=?`\\E]+"
-};
-```
+| # | Matches | Assembled from |
+|---|---|---|
+| 0 | a URL with a scheme of the list, optionally with a user and a password: `https://user:secret@host.example:8080/a/b` | `SCHEME`, `//`; optionally, as a whole, a user part: the user (required within it), optionally the password directly after it, and `@` ending the part, so that an `@` comes only with a user; the host; optionally the port; optionally a path |
+| 1 | a host name starting `www` or `ftp`, without a scheme: `www.gnome.org/about` | `www` or `ftp`, any word characters, `.`, the host (so at least one dot); optionally the port; optionally a path |
+| 2 | a `callto:`, `h323:` or `sip:` address: `sip:alice@voip.example` | one of the three schemes; a word character, then word characters and dots; optionally a `/` and one or more lower-case ASCII letters or digits, which the port may precede; `@`; the host |
+| 3 | an e-mail address, with or without `mailto:`: `user@example.org` | optionally `mailto:`; a word character, then word characters and dots; `@`; the host with at least two labels |
+| 4 | a `news:`, `man:` or `info:` reference: `man:ls(1)` | one of the three schemes; one or more word characters or any of `^ _ { } ~ ! " # $ % & ' ( ) * + , . / ; : = ?`, the backtick and the vertical bar |
 
-After C string concatenation (computed 2026-12-21; `<LF>`, `<TAB>`, `<CR>`
+The five patterns written out, as VTE receives them after C string
+concatenation (computed 2026-12-21; `<LF>`, `<TAB>`, `<CR>`
 stand for the literal control characters the C escapes produce):
 
 ```
@@ -451,16 +448,20 @@ stand for the literal control characters the C escapes produce):
 
 ### 2.6 Status: privileged, remote, playbox
 
-`KgxStatus` flags (`src/kgx-train.h:37-42`), exactly:
+The status of a tab is upstream's `KgxStatus`, a set of flags
+(`src/kgx-train.h:37-42`):
 
-```c
-typedef enum /*< flags,prefix=KGX >*/ {
-  KGX_NONE = 0,              /*< nick=none >*/
-  KGX_REMOTE = (1 << 0),     /*< nick=remote >*/
-  KGX_PRIVILEGED = (1 << 1), /*< nick=privileged >*/
-  KGX_PLAYBOX = (1 << 2),    /*< nick=playbox >*/
-} KgxStatus;
-```
+| Flag | Bit value | Meaning |
+|---|---|---|
+| none | 0 | nothing to show: the shell alone, or programs of none of the kinds below |
+| remote | 1 | a process connects to another machine (the remote rule below) |
+| privileged | 2 | a process runs with root's rights, effective user 0 |
+| playbox | 4 | a process entered a container, `toolbox` or `distrobox` (the playbox rule below) |
+
+The values are bits that can be joined into one status, though upstream
+does not always join them (Aggregation below); the port's model keeps the
+same values (`Status::REMOTE`, `PRIVILEGED`, `CONTAINER`) for what the
+host-spawn service sends.
 
 The doc comment (`:28-36`) says PRIVILEGED is "running as someone other
 than the current user" and omits PLAYBOX; the code means euid 0.
@@ -483,20 +484,12 @@ than the current user" and omits PLAYBOX; the code means euid 0.
 - **Privileged**: `euid == 0` (`src/kgx-process.c:128-134`). `sudo`, `su`,
   `pkexec`, `doas` qualify as setuid-root clients; `run0` (not setuid) does
   not; a shell of another non-root user does not.
-- **Remote** (`src/kgx-remote.h:28-50`), on the basename of `argv[0]`:
-
-  ```c
-  if (g_strcmp0 (basename, "ssh") == 0
-      || g_strcmp0 (basename, "telnet") == 0
-      || g_strcmp0 (basename, "mosh-client") == 0
-      || g_strcmp0 (basename, "mosh") == 0
-      || g_strcmp0 (basename, "et") == 0) return TRUE;
-  if (g_strcmp0 (basename, "waypipe") == 0)
-    for (size_t i = 1; argv[i]; i++)
-      if (g_strcmp0 (argv[i], "ssh") == 0 || g_strcmp0 (argv[i], "telnet") == 0)
-        return TRUE;
-  ```
-
+- **Remote** (`src/kgx-remote.h:28-50`): decided on the basename of
+  `argv[0]`. `ssh`, `telnet`, `mosh-client`, `mosh` and `et` are remote
+  whatever their arguments; `waypipe` is remote only where a later
+  argument is exactly `ssh` or `telnet` (`waypipe -c lz4 ssh host`, not
+  `waypipe server`). Any other program is not, nor `ssh` as an argument of
+  another program (`bash ssh`), nor `sshd`.
 - **Playbox** (`src/kgx-playbox.h:28-56`): `toolbox` with `argv[1] ==
   "enter"`; or any program whose `basename (argv[1]) == "distrobox"` and
   `argv[2] == "enter"` (distrobox is a script run as `sh distrobox enter`).
@@ -546,36 +539,24 @@ than the current user" and omits PLAYBOX; the code means euid 0.
 - While ringing: the tab's indicator icon is `bell-outline-symbolic`
   (`src/kgx-icon-closures.h:47-57`, `src/kgx-page-expression.ui:44-50`);
   for the active tab the window gets class `bell`, which runs
-  `animation: bell 0.5s ease-out` on the header (`src/style.css:61-63`):
-
-  ```css
-  @keyframes bell {
-    50% {
-      background-color: oklch(from var(--accent-orange) var(--headerbar-bell-oklch));
-    }
-  }
-  ```
-
-  with `--headerbar-bell-oklch: 1 c h` light and `0.42 calc(c * 0.6) h`
-  dark (`:4`, `:12`).
+  `animation: bell 0.5s ease-out` on the header (`src/style.css:61-63`),
+  whose keyframes `bell` set, at the animation's midpoint (50 %), the
+  header's background to the colour made in OKLCH from `--accent-orange`
+  with the lightness, chroma and hue the custom property
+  `--headerbar-bell-oklch` gives: `1 c h` light (lightness 1, the orange's
+  own chroma and hue) and `0.42 calc(c * 0.6) h` dark (lightness 0.42,
+  six tenths of its chroma, its hue) (`:4`, `:12`).
 
 ### 2.8 Paste safety
 
 `kgx_terminal_accept_paste` (`src/kgx-terminal.c:1028-1055`) is the path
 for `term.paste` and for drops (not for VTE's middle-click PRIMARY paste):
 
-```c
-g_autofree char *striped = g_strchug (g_strdup (text));
-...
-if (G_UNLIKELY (!kgx_str_non_empty (text))) return;      /* empty or whitespace: nothing */
-len = strlen (striped);
-if (g_strstr_len (striped, len, "sudo") != NULL &&
-    g_strstr_len (striped, len, "\n") != NULL) {
-  kgx_paste_dialog_run (...);                            /* warn */
-} else {
-  vte_terminal_paste_text (VTE_TERMINAL (self), text);  /* paste as-is */
-}
-```
+| The text, its leading white space removed for the test only | What happens |
+|---|---|
+| is empty (the text was empty or white space alone) | nothing is pasted, and nothing is asked |
+| contains `sudo` and a line feed | the alert below opens |
+| anything else | the original text is pasted as it is, leading white space included |
 
 - It warns when the text, leading whitespace removed, contains the
   case-sensitive substring `sudo` **anywhere** (also `pseudo`) **and** a
@@ -996,37 +977,37 @@ it with atomos's credits (rules).
 
 ### 3.11 CSS (`src/style.css`)
 
-Header tints (exact):
+The header tints rest on four custom properties, set at the top of the
+file and again, for the dark style, in its
+`@media (prefers-color-scheme: dark)` block (`:8-14`). Each OKLCH triple is
+lightness, chroma and hue relative to an accent colour, `c` and `h` being
+that accent's own chroma and hue:
 
-```css
-:root {
-  --headerbar-bg-oklch: 0.95 calc(c * 0.3) h;
-  --headerbar-backdrop-oklch: 0.9 calc(c * 0.25) h;
-  --headerbar-bell-oklch: 1 c h;
-  --system-accent: var(--accent-bg-color);
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --headerbar-bg-oklch: 0.32 calc(c * 0.32) h;
-    --headerbar-backdrop-oklch: 0.27 calc(c * 0.27) h;
-    --headerbar-bell-oklch: 0.42 calc(c * 0.6) h;
-  }
-}
-.terminal-window.root {
-  --headerbar-bg-color: oklch(from var(--accent-red) var(--headerbar-bg-oklch));
-  --headerbar-backdrop-color: oklch(from var(--accent-red) var(--headerbar-backdrop-oklch));
-}
-.terminal-window.remote {   /* var(--accent-purple) */ }
-.terminal-window.playbox {  /* var(--accent-blue) */ }
-```
+| Custom property | Light | Dark | Used for |
+|---|---|---|---|
+| `--headerbar-bg-oklch` | `0.95 calc(c * 0.3) h` | `0.32 calc(c * 0.32) h` | the tinted header's background |
+| `--headerbar-backdrop-oklch` | `0.9 calc(c * 0.25) h` | `0.27 calc(c * 0.27) h` | the tinted header's background in a backdrop (unfocused) window |
+| `--headerbar-bell-oklch` | `1 c h` | `0.42 calc(c * 0.6) h` | the bell's flash from `--accent-orange` (2.7) |
+| `--system-accent` | the accent background colour, `--accent-bg-color` | the same (not set again) | the accent as the system gives it |
 
-(`:1-45`; remote and playbox repeat the root rule with
-`--accent-purple` and `--accent-blue`.) In the tinted header the accent is
-`color-mix(in srgb, currentColor 75%, transparent)` and popovers get the
-system accent back (`:47-59`). libadwaita's palette values (1.6, not in
-this tree): `--accent-red` `#e62d42`, `--accent-purple` `#9141ac`,
-`--accent-blue` `#3584e4`, `--accent-orange` `#ed5b00` (to confirm against
-the libadwaita 1.7 stylesheet).
+| Rule on the window's classes | Accent |
+|---|---|
+| `.terminal-window.root` | `--accent-red` |
+| `.terminal-window.remote` | `--accent-purple` |
+| `.terminal-window.playbox` | `--accent-blue` |
+
+Each rule sets two custom properties, made in OKLCH from its accent:
+`--headerbar-bg-color` with `--headerbar-bg-oklch`, the header's
+background, and `--headerbar-backdrop-color` with
+`--headerbar-backdrop-oklch`, its background in a backdrop window; where
+several classes hold, the later rule wins (2.6).
+
+(`:1-45`; the three rules differ only in the accent.) In the tinted
+header the accent is `color-mix(in srgb, currentColor 75%, transparent)`
+and popovers get the system accent back (`:47-59`). libadwaita's palette
+values (1.6, not in this tree): `--accent-red` `#e62d42`, `--accent-purple`
+`#9141ac`, `--accent-blue` `#3584e4`, `--accent-orange` `#ed5b00` (to
+confirm against the libadwaita 1.7 stylesheet).
 
 Others: `kgx-tab .top-bar` (search bar) uses view colours (`:22-26`);
 `.floating-bar` padding 3px 8px, margin 4px, radius 8px, 0.7 opacity in

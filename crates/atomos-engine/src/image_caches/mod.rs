@@ -35,8 +35,9 @@
 //!    program may (a seventh takes a new word of the owner's): by atomos's
 //!    own Rust ([`catalogue`]), from a view of its input files alone,
 //!    the form an action of the build's graph takes (roadmap M15.79);
-//! 4. the two stamps `ConditionNeedsUpdate=` reads, last, as
-//!    `systemd-update-done` writes them at a start that made the caches.
+//! 4. the two stamps `ConditionNeedsUpdate=` reads, last: atomos's own
+//!    files, holding the key line `TIMESTAMP_NSEC=` that
+//!    `systemd-update-done`'s stamps hold.
 //!
 //! The stamps stop every unit with `ConditionNeedsUpdate=`, not only those
 //! whose cache this makes. So before anything is made, each such unit the
@@ -74,13 +75,18 @@ pub(crate) const DONE_AGAIN: &[(&str, Cache)] = &[("ldconfig", Cache::Libraries)
 /// image's one time as `/usr` has it.
 pub(crate) const STAMPS: [&str; 2] = ["/etc/.updated", "/var/.updated"];
 
-/// What `systemd-update-done` writes into each stamp: the time of `/usr`
-/// it brought `/etc` and `/var` up to, in nanoseconds -- the image's, 0.
-const STAMP: &[u8] =
-    b"# This file was created by systemd-update-done. The timestamp below is the\n\
-# modification time of /usr/ for which the most recent updates of /etc/ and\n\
-# /var/ have been applied. See man:systemd-update-done.service(8) for details.\n\
-TIMESTAMP_NSEC=0\n";
+/// What each stamp holds, atomos's own text. What tells systemd that `/etc`
+/// and `/var` are up to date is not this but the stamp's own modification
+/// time: a unit with `ConditionNeedsUpdate=` runs where the stamp is missing
+/// or `/usr` was modified later, and the stamps and `/usr` all have the
+/// image's one time, 0. The file holds the key line in the form
+/// `systemd-update-done` writes, `TIMESTAMP_NSEC=` with `/usr`'s time in
+/// nanoseconds, here 0; systemd reads it only to settle a tie, where the
+/// two times agree to the second and only `/usr`'s has nanoseconds, which
+/// a time of 0 has not -- as Debian 13's systemd 257.13 did when run on a
+/// build VM (2026-12-31). The claim `system:caches/not_remade_at_start`
+/// holds every image to this at its start: none of those units ran.
+const STAMP: &[u8] = b"TIMESTAMP_NSEC=0\n";
 
 /// The directories systemd reads the system's units from in an image, and
 /// so their drop-ins.

@@ -8,9 +8,9 @@
 //! `atomos test`, which lays its test image over that UKI -- and nothing
 //! else ranks by a file's name.
 //!
-//! Every rule is systemd-boot's own, ported from `src/boot/boot.c` of
-//! systemd 257 (Debian's, the one every image carries) and held to it by
-//! the QEMU cases that let systemd-boot itself choose (`qemu::ranked`):
+//! Every rule is systemd-boot's: the model behaves as systemd-boot 257
+//! (Debian's, the one every image carries) does, and is held to it by the
+//! QEMU cases that let systemd-boot itself choose (`qemu::ranked`):
 //!
 //! - **Which file is an entry** ([`of_uki`], [`of_conf`]): a Type #2 entry
 //!   is a file under `EFI/Linux/` ending in `.efi` in any case, not hidden
@@ -37,8 +37,10 @@
 //!   then the profile; then, only where both count their boots, the more
 //!   tries left and the fewer done. Where either counts none they are
 //!   equal, and the stable insertion sort leaves them as the directory
-//!   lists them -- so the order is no total one, and it is applied as
-//!   systemd-boot's `sort_pointer_array()` applies it, step for step.
+//!   lists them -- so the order is no total one, and the menu is what
+//!   systemd-boot's sort (`sort_pointer_array()`) makes of it: each entry
+//!   in turn moved before every entry ahead of it that ranks after it,
+//!   stopping at the first that does not.
 //! - **The one it starts** ([`started`]): where no variable names another,
 //!   the first of the menu whose ID the settings' `default` pattern takes
 //!   ([`matched`], `efi_fnmatch`), else the first of the menu
@@ -122,7 +124,7 @@ pub struct Entry {
     pub identifier: String,
     /// What a profile above nought is compared by in place of
     /// [`Self::identifier`]: the file's whole name folded, its counter kept.
-    pub identifier_without_profile: Option<String>,
+    pub file_identifier: Option<String>,
     /// The sort key, where it has one.
     pub sort_key: Option<String>,
     /// The machine ID a `.conf` names, where it does.
@@ -180,13 +182,13 @@ pub fn of_uki(file: &str, image: &[u8]) -> Vec<Entry> {
             let picked = Picked::of(&assignments(release, b"="))?;
             let said = uki::carried_in(image, Section::Profile, profile)
                 .map_or_else(|_| Vec::new(), |metadata| assignments(metadata, b"="));
-            let (id, profile_title) = (last(&said, "ID"), last(&said, "TITLE"));
+            let (id, said_title) = (last(&said, "ID"), last(&said, "TITLE"));
             let named = match (profile, id) {
                 (0, _) => file.to_owned(),
                 (_, Some(id)) => format!("{file}@{id}"),
                 (_, None) => format!("{file}@{profile}"),
             };
-            let title = match (profile_title, profile, id) {
+            let title = match (said_title, profile, id) {
                 (Some(title), _, _) => format!("{} ({title})", picked.name),
                 (None, 0, _) => picked.name.clone(),
                 (None, _, Some(id)) => format!("{} ({id})", picked.name),
@@ -196,7 +198,7 @@ pub fn of_uki(file: &str, image: &[u8]) -> Vec<Entry> {
                 file: file.to_owned(),
                 kind: Kind::Unified,
                 identifier: named.to_ascii_lowercase(),
-                identifier_without_profile: (profile > 0).then(|| file.to_ascii_lowercase()),
+                file_identifier: (profile > 0).then(|| file.to_ascii_lowercase()),
                 sort_key: picked.sort_key,
                 machine_id: None,
                 version: picked.version,
@@ -226,7 +228,7 @@ pub fn of_conf(file: &str, text: &[u8], mut present: impl FnMut(&str) -> bool) -
             file: file.to_owned(),
             kind: Kind::Described,
             identifier: file.to_ascii_lowercase(),
-            identifier_without_profile: None,
+            file_identifier: None,
             sort_key: None,
             machine_id: None,
             version: None,
@@ -308,12 +310,10 @@ impl Entry {
         self.tries.is_some_and(|tries| tries.left == 0)
     }
 
-    /// What its ID is compared by: [`Self::identifier_without_profile`]
+    /// What its ID is compared by: [`Self::file_identifier`]
     /// where it has one, else [`Self::identifier`].
     fn compared_as(&self) -> &str {
-        self.identifier_without_profile
-            .as_deref()
-            .unwrap_or(&self.identifier)
+        self.file_identifier.as_deref().unwrap_or(&self.identifier)
     }
 }
 
@@ -343,14 +343,9 @@ pub fn compare(one: &Entry, other: &Entry) -> Ordering {
         })
         // The ID, the latest first.
         .then_with(|| version::compare(one.compared_as(), other.compared_as()).reverse())
-        .then_with(|| {
-            match (
-                &one.identifier_without_profile,
-                &other.identifier_without_profile,
-            ) {
-                (Some(_), Some(_)) => one.profile.cmp(&other.profile),
-                _ => Ordering::Equal,
-            }
+        .then_with(|| match (&one.file_identifier, &other.file_identifier) {
+            (Some(_), Some(_)) => one.profile.cmp(&other.profile),
+            _ => Ordering::Equal,
         })
         // The tries, only where both count them.
         .then_with(|| match (one.tries, other.tries) {
@@ -379,8 +374,9 @@ fn absent_first(one: Option<&str>, other: Option<&str>) -> Ordering {
 /// `entries`, in the order the ESP lists them -- every UKI's under
 /// [`UNIFIED`] first, each's profiles in their order, then every `.conf`'s
 /// under [`DESCRIBED`] (`config_load_all_entries`) -- ranked as systemd-boot
-/// ranks its menu: its insertion sort (`sort_pointer_array`) by
-/// [`compare`], step for step, so that entries [`compare`] finds equal,
+/// ranks its menu (`sort_pointer_array`): each entry in turn moved before
+/// every entry ahead of it that [`compare`] ranks after it, stopping at the
+/// first that it does not, so that entries [`compare`] finds equal,
 /// and those its order leaves unsettled, stay where the directory put
 /// them, as they do in the menu.
 #[must_use]
