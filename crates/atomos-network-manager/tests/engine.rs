@@ -50,7 +50,7 @@ use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
 use atomos_network_manager::engine::neighbours::MOST;
 use atomos_network_manager::engine::serve::{self, FRAMES_A_TURN};
 use atomos_network_manager::engine::slot::{CONNECTION, Slot, place};
-use atomos_network_manager::hosting::{Engines, Heard, Host, Machine, lldp_filter};
+use atomos_network_manager::hosting::{Engines, Heard, Host, Machine, lldp_filter, secret};
 use atomos_network_manager::netlink::{GROUPS, Socket};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
@@ -544,6 +544,7 @@ fn a_link_s_lldp_socket_reads_no_frame_tagged_for_a_vlan_its_card_does_not_carry
     let index = index_of("a0");
     let mut machine = Machine {
         socket: std::path::PathBuf::from("/nonexistent"),
+        keyring: std::path::PathBuf::from("/nonexistent"),
         notify: None,
     };
     let refusing = machine
@@ -1053,10 +1054,11 @@ fn an_engine_ends_at_a_message_sent_with_its_call() {
     assert!(said.contains("second message"), "{said}");
 }
 
-/// Verifies: REQ-NET-167. Technique: fault-injection -- a line's call to an
-/// engine given no credentials. Oracle: specification (decision 0145, item
-/// 1: the password read from the engine's credentials before it is
-/// confined).
+/// Verifies: REQ-NET-167, REQ-VAULT-138. Technique: fault-injection -- a
+/// line's call to an engine whose slot `secret` is no file it can read, a
+/// directory. Oracle: specification (decision 0145, item 1: the password
+/// read before the engine is confined; decision 0032 as amended
+/// 2026-12-31: handed at the slot `secret`, as the keyring answered it).
 ///
 /// An engine called to dial a line whose password it cannot read refuses
 /// the call saying why, and ends before it confines itself.
@@ -1067,8 +1069,6 @@ fn an_engine_that_cannot_read_its_line_s_password_refuses_its_call() {
         network: name("wan"),
         hardware: [0x02, 0, 0, 0, 0, 0x01],
         account: "atomos".to_owned(),
-        password: atomos_network_plan::SecretReference::try_from("pppoe_password".to_owned())
-            .expect("an entry's name"),
         authentication: atomos_network_plan::Authentication::Chap,
         larger_payload: false,
         preferred: None,
@@ -1076,9 +1076,10 @@ fn an_engine_that_cannot_read_its_line_s_password_refuses_its_call() {
         left_behind: None,
     };
     let descriptor = || OwnedFd::from(std::io::pipe().expect("a pipe").0);
+    let unreadable = OwnedFd::from(std::fs::File::open(directory.path()).expect("a directory"));
     connection.send(
         &serve_call(&name("a0"), &Slot::LINE, Some(&line)).json(),
-        vec![descriptor(), descriptor(), descriptor()],
+        vec![descriptor(), descriptor(), descriptor(), unreadable],
     );
     assert!(connection.flush().expect("sent"));
     let refused = reply(&mut connection);
@@ -1333,6 +1334,18 @@ struct Spawning {
     engines: std::rc::Rc<std::cell::RefCell<Vec<Child>>>,
 }
 
+impl Spawning {
+    /// The machine's host where the test plays no part of it: nothing at
+    /// its places.
+    fn machine(&self) -> Machine {
+        Machine {
+            socket: self.directory.join("unused"),
+            keyring: self.directory.join("keyring"),
+            notify: None,
+        }
+    }
+}
+
 impl Host for Spawning {
     fn connect(&mut self) -> Result<UnixStream, std::io::Error> {
         let (stream, child) = engine_accepted(&self.directory, Started::OwnNetwork);
@@ -1347,11 +1360,16 @@ impl Host for Spawning {
     }
 
     fn socket(&mut self, slot: Slot, index: u32) -> Result<OwnedFd, Errno> {
-        Machine {
-            socket: self.directory.join("unused"),
-            notify: None,
-        }
-        .socket(slot, index)
+        self.machine().socket(slot, index)
+    }
+
+    fn keyring(&mut self) -> Result<UnixStream, std::io::Error> {
+        // The namespace tests dial no line, so ask no line's secret.
+        self.machine().keyring()
+    }
+
+    fn keyring_watched(&mut self) -> Result<Box<dyn secret::Watch>, secret::Unwatched> {
+        self.machine().keyring_watched()
     }
 
     fn line(

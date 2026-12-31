@@ -625,6 +625,15 @@ disallowed-methods = [
     # rests on poll_until once 05-programpolls lands it, so a program's file is
     # granted for its own waits alone.
     { path = "atomos_syscall::event::poll", reason = "many descriptors are waited on by the event loop (decision 0149); one descriptor until a deadline by `poll_until`, programpolls', once it lands", allow-invalid = true },
+    # A Unix socket waited for until it listens by an inotify instance of its
+    # own, past the one watch of the file system (decision 0149): for the
+    # synchronous D-Bus client alone, which has no loop to take a FileWatch
+    # (decision 0150), and the wait's own tests. A program with a loop waits
+    # for a socket by its loop's FileWatch of the file, as the atomos Network
+    # Manager waits for the keyring's (the coordinator's ruling of 2026-12-31
+    # on netaround2-review2: a wrapper that hands a granted call on to a new
+    # caller widens the grant).
+    { path = "atomos_syscall::net::listening::watched", reason = "a socket is waited for until it listens by atomos-event-loop's FileWatch of its file (decision 0149); an inotify instance of its own is the synchronous D-Bus client's alone, which has no loop to take one (decision 0150), and its tests'", allow-invalid = true },
     # The compression libraries hold a decoder beside each encoder (coretech-r10
     # (3)). The crates' rows of ci/technologies.tsv keep every other crate off the
     # libraries; these keep the two owners apart: the libraries' decoders are

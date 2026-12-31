@@ -23,7 +23,9 @@
 //!   [`atomos_ip_address::Prefix`] or [`std::net::IpAddr`]: IPv6 is an addition to a plan,
 //!   never a redesign of it.
 //! - **A secret is named, never held**: a [`SecretReference`] is the vault
-//!   entry the secret is in.
+//!   entry the secret is in, and [`Plan::secret`] the one answer of which
+//!   network's secret is which, which the keyring answers the Network
+//!   Manager's request for one by (REQ-VAULT-138).
 //! - **A plan [`read`] is a plan that holds together**: every name it
 //!   references is declared, nothing is declared twice, the links' lower
 //!   links form no cycle, and every number is within its protocol's
@@ -40,7 +42,9 @@
 #![forbid(unsafe_code)]
 
 /// Where an image holds its machine's plan: written by the build, read by
-/// the Network Manager at its start -- one path for both.
+/// the Network Manager at its start -- one path for both -- and by the
+/// keyring, which answers the Network Manager's request for a network's
+/// secret by it ([`Plan::secret`]).
 pub const PLACE: &str = "/etc/atomos/network-plan.json";
 
 mod authentication;
@@ -60,8 +64,8 @@ pub use bridge::{Port, PortFlag, Vlans};
 pub use cards::{Card, DevicePath, HardwareAddress, Unidentified};
 pub use entities::{
     Address, Addressing, BondMode, CongestionControl, EnforcementElement, Link, LinkKind,
-    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, Session, Vrrp, VrrpGroup, WATCH_FAILURES,
-    WATCH_INTERVAL, WAY_OUT_CONGESTION, WayOut, Wlan, held_metric,
+    MacvlanMode, Network, Peer, Place, Plan, Route, Rule, Secret, Session, Vrrp, VrrpGroup,
+    WATCH_FAILURES, WATCH_INTERVAL, WAY_OUT_CONGESTION, WayOut, Wlan, held_metric,
 };
 pub use file::{Error, read};
 pub use learnt::{

@@ -53,6 +53,9 @@ atomos-error = { workspace = true }
 # watch's timers of the wall clock (`WallTimer`): nothing sleeps.
 atomos-event-loop = { workspace = true }
 atomos-journal = { workspace = true }
+# The reply's parameters of the atomos Network Manager's request for a
+# network's secret, written as JSON (roadmap M21.25).
+atomos-json = { workspace = true }
 # Where atomos-init hands on the sets of the vault's files the ESPs'
 # machine record holds, which are tried before the seal of the ESP's tree
 # (decision 0304 §3).
@@ -60,6 +63,10 @@ atomos-machine-record = { workspace = true }
 # Its identifier as NetworkManager's secret agent, built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }
+# The machine's network plan, read by its one reader: which network's
+# secret the atomos Network Manager is answered, by the one answer
+# (`Plan::secret`, roadmap M21.25, REQ-VAULT-138).
+atomos-network-plan = { workspace = true }
 # Its command line answered on its streams: its help and its version on
 # standard output, a refusal where the program says it
 # (atomos_output::invoked, §6b).
@@ -100,6 +107,10 @@ atomos-systemd-client = { workspace = true }
 # The vault's seal on the ESP, held to the moment of this start and opened
 # in it (decision 0258 as amended 2026-12-23).
 atomos-tpm = { workspace = true }
+# The atomos Network Manager asks for a network's secret over Varlink, as
+# its processes speak (decision 0136), the secret beside the reply as a
+# descriptor (roadmap M21.25).
+atomos-varlink = { workspace = true }
 atomos-vault = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
