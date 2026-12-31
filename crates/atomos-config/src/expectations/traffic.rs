@@ -38,15 +38,18 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use atomos_dns::name::Name;
+// Multicast DNS's groups over IPv4 and IPv6 (the latter of the link's
+// scope), each with its port (RFC 6762, section 3), where atomos-mdns asks.
+use atomos_mdns::browse::{MULTICAST, MULTICAST_V6};
 use atomos_mdns::link::{Datagram, Link, Way};
 use atomos_packet::frame::{self, Network};
 use atomos_packet::{capture, ethernet, ipv4, ipv6, tcp, udp};
 use atomos_pppoe::{ppp, session};
 
-use crate::openings::{MDNS_PORT, REFLECTOR_SEARCH_PORT, SSDP_PORT};
+use crate::openings::{REFLECTOR_SEARCH_PORT, SSDP_PORT};
 use crate::schema::firewall::{Port, Protocol, parse_port};
 
 /// The claim the classification answers: the run answers it itself, as
@@ -59,13 +62,6 @@ pub const CLAIM: &str = "traffic:encrypted";
 /// header and a VLAN's tag. Enough, too, to tell a TLS record, an SSH
 /// banner, a `WireGuard` message and NTS's first extension field apart.
 pub const KEPT: usize = 14 + 4 + 576;
-
-/// Multicast DNS's group over IPv4, and its port (RFC 6762, section 3).
-const MDNS_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(224, 0, 0, 251), MDNS_PORT);
-
-/// Multicast DNS's group over IPv6, of the link's scope (RFC 6762, section
-/// 3), where atomos-mdns asks too.
-const MDNS_GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
 
 /// SSDP's group (the `UPnP` Device Architecture 2.0, section 1.1.2).
 const SSDP_GROUP: (Ipv4Addr, u16) = (Ipv4Addr::new(239, 255, 255, 250), SSDP_PORT);
@@ -1783,11 +1779,12 @@ fn multicast_dns_way(
 ) -> Option<Way> {
     if segment.protocol != Protocol::Udp {
         None
-    } else if (destination, segment.ports.1) == MDNS_GROUP {
+    } else if SocketAddr::from((destination, segment.ports.1)) == MULTICAST {
         Some(Way::Group {
             from: segment.ports.0,
         })
-    } else if segment.ports.0 == MDNS_PORT && a_peer_on_links(destination, provides) {
+    } else if segment.ports.0 == atomos_mdns::browse::PORT && a_peer_on_links(destination, provides)
+    {
         Some(Way::Unicast {
             from: segment.ports.0,
             to: segment.ports.1,
@@ -1809,7 +1806,7 @@ fn multicast_dns(way: Way, said: &Said, peer: impl std::fmt::Display, link: &Lin
         way,
     };
     let (row, to) = match way {
-        Way::Group { .. } => (Clear::Mdns, MDNS_PORT),
+        Way::Group { .. } => (Clear::Mdns, atomos_mdns::browse::PORT),
         Way::Unicast { to, .. } => (Clear::MdnsUnicast, to),
     };
     match atomos_mdns::link::conforming(&datagram, link) {
@@ -1829,7 +1826,7 @@ fn multicast_dns(way: Way, said: &Said, peer: impl std::fmt::Display, link: &Lin
 fn over_ipv6(packet: &Packet6, link: &Link<'_>) -> Verdict {
     match &packet.next {
         Next::Udp { ports, said }
-            if (packet.destination, ports.1) == (MDNS_GROUP_V6, MDNS_PORT) =>
+            if SocketAddr::from((packet.destination, ports.1)) == MULTICAST_V6 =>
         {
             multicast_dns(Way::Group { from: ports.0 }, said, packet.destination, link)
         }
@@ -1880,14 +1877,14 @@ fn judged(
         // joins named, where it runs none of its own.
         return match (encrypted(protocol, said), peer.1, declared.names) {
             (Some(name), ..) => Verdict::Encrypted(name),
-            (None, 53, asking)
+            (None, atomos_dns::PORT, asking)
                 if declared.project_resolvers.contains(&peer.0)
                     && (asking == NamesAsked::OfTheNetwork
                         || of_the_project(protocol, bytes, &declared.project_zones)) =>
             {
                 Verdict::Clear(Clear::DnsProject)
             }
-            (None, 53, NamesAsked::OfTheNetwork) if named.contains(&peer.0) => {
+            (None, atomos_dns::PORT, NamesAsked::OfTheNetwork) if named.contains(&peer.0) => {
                 Verdict::Clear(Clear::DnsJoined)
             }
             _ => Verdict::Finding(format!(

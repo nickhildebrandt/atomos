@@ -187,7 +187,7 @@ fn whole(generation: u64) -> Model {
             (
                 Kind::ServedLease,
                 "lan/192.168.10.50",
-                served_object("lan", "192.168.10.50", "02:00:00:00:00:01", Some("printer")),
+                served_object("lan", "192.168.10.50", "02:00:00:00:00:01", Some("12345")),
             ),
             (
                 Kind::Enforcement,
@@ -226,7 +226,9 @@ fn whole_layers() -> Layers {
         (name("lan"), Ipv4Addr::new(192, 168, 10, 50)),
         Served {
             hardware: Hardware([2, 0, 0, 0, 0, 1]),
-            hostname: Some("printer".to_owned()),
+            // A client calling itself a number: its own name, which the
+            // network's domain completes (the LDH rule, RFC 2132 3.14).
+            hostname: Some("12345".to_owned()),
             expires: 1_800_003_600,
         },
     );

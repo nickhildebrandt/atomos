@@ -115,6 +115,9 @@ pub struct Writer<'m> {
     /// The part of the message written last: 0 for the questions, then
     /// each [`Section`]'s.
     part: usize,
+    /// Whether a name may be written as a pointer: never in a record
+    /// written alone ([`Writer::whole`]).
+    compressing: bool,
 }
 
 impl<'m> Writer<'m> {
@@ -132,6 +135,7 @@ impl<'m> Writer<'m> {
             suffixes: HashMap::new(),
             written: Vec::new(),
             part: 0,
+            compressing: true,
         }
     }
 
@@ -145,7 +149,31 @@ impl<'m> Writer<'m> {
             suffixes: HashMap::new(),
             written: Vec::new(),
             part: 3,
+            compressing: true,
         }
+    }
+
+    /// A writer of one record alone, nothing before it and every name in
+    /// it written whole: a record in DNSSEC's canonical form (RFC 4034
+    /// section 6.2, its names not compressed), which [`crate::dnssec`]
+    /// signs over -- the one writer of a record, with no pointer.
+    #[must_use]
+    pub(crate) fn whole() -> Self {
+        Self {
+            out: Vec::new(),
+            compression: Compression::Unicast,
+            suffixes: HashMap::new(),
+            written: Vec::new(),
+            part: 3,
+            compressing: false,
+        }
+    }
+
+    /// The bytes written: for a record written alone ([`Writer::whole`]),
+    /// which is no message, unbounded by a message's length.
+    #[must_use]
+    pub(crate) fn into_bytes(self) -> Vec<u8> {
+        self.out
     }
 
     /// `question` written next.
@@ -378,6 +406,10 @@ impl<'m> Writer<'m> {
     /// it written out; else whole. Each suffix it writes out is kept for
     /// later names.
     fn name(&mut self, wire: &'m [u8], compress: bool) {
+        if !self.compressing {
+            self.out.extend_from_slice(wire);
+            return;
+        }
         let at = self.out.len();
         let mut start = 0;
         while wire[start] != 0 {

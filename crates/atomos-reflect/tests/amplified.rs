@@ -13,9 +13,10 @@ use std::time::{Duration, Instant};
 
 use atomos_dns::message::{CLASS_IN, Data, Flags, Message, Question, Record, TYPE_PTR, TYPE_SRV};
 use atomos_dns::name::Name;
+use atomos_mdns::browse::PORT;
 use atomos_reflect::mdns::{
-    AMPLIFICATION, Allowance, DATAGRAM, MOST_PASSED, MOST_QUESTIONS, PORT, REPEATED_WITHIN,
-    Reflector, Sent, responses,
+    AMPLIFICATION, Allowance, DATAGRAM, MOST_PASSED, MOST_QUESTIONS, REPEATED_WITHIN, Reflector,
+    Sent, responses,
 };
 use atomos_reflect::ssdp;
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
