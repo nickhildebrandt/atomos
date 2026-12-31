@@ -978,7 +978,10 @@ tell an amend from a new commit: an entry the parent added passes there,
 and the stage, which judges each commit against its own parent, refuses
 it. The `lint` stage holds the ledger
 itself: its tables of the words to the code (C-ESCAPES-1) and each entry
-to them (C-ESCAPES-2). What reads the trailers afterwards -- which kind
+to them (C-ESCAPES-2), with its level to the specification's, where it
+was seen and what mended it, its regression's red, and each environment
+not modelled to the ledger's table of the test environments' known
+differences. What reads the trailers afterwards -- which kind
 finds which class, and the escapes of each class -- reads them by these
 names, from the history of `develop`.
 
