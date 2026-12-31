@@ -333,7 +333,9 @@ pub(crate) fn read(
         let end = scratch.bytes.len();
         scratch.fields.insert(at, (start, value_start, end));
     }
-    // Every regular field shares one allocation.
+    // Every regular field shares one allocation, made at its exact size
+    // once the block is read: no map is reserved from a hint of earlier
+    // blocks' fields, which h2 pull request 1019 mends in h2's.
     let fields = if scratch.fields.is_empty() {
         Fields::default()
     } else {

@@ -901,9 +901,16 @@ impl Connection {
             Read::Message(Message::Response { head, length }) => {
                 let status = head.status();
                 if status < 200 {
-                    stream.interim = stream.interim.saturating_add(1);
-                    if end || stream.interim > self.limits.interim {
+                    // An interim response that ends its stream is malformed
+                    // (RFC 9113 section 8.1); one past the limit is load the
+                    // peer makes, and its stream is reset with
+                    // ENHANCE_YOUR_CALM, as h2 pull request 1038 resets it.
+                    if end {
                         return self.stream_error(id, ErrorCode::PROTOCOL_ERROR);
+                    }
+                    stream.interim = stream.interim.saturating_add(1);
+                    if stream.interim > self.limits.interim {
+                        return self.stream_error(id, ErrorCode::ENHANCE_YOUR_CALM);
                     }
                     self.pending.push_back(Pending::Interim {
                         stream: id,
