@@ -87,7 +87,7 @@ crates/atomos-conformance/src/documents/mod.rs:unicode_normalization	the unicode
 maximize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry maximize the generated WmCapabilities::Maximize names (atomos-wayland-protocols)
 minimize	the Wayland protocols' xdg-shell.xml, whose xdg_toplevel.wm_capabilities entry minimize the generated WmCapabilities::Minimize names (atomos-wayland-protocols)
 auto_capitalization	the Wayland protocols' text-input-unstable-v3.xml, whose zwp_text_input_v3.content_hint entry auto_capitalization the generated ContentHint::AUTO_CAPITALIZATION names (atomos-wayland-protocols)
-unauthorized	wlroots' virtual-keyboard-unstable-v1.xml, whose zwp_virtual_keyboard_manager_v1.error entry unauthorized the generated Error::Unauthorized names (atomos-wayland-protocols)
+unauthorized	RFC 8555's ACME error type urn:ietf:params:acme:error:unauthorized, which atomos-acme's problem kind Kind::Unauthorized names
 crates/atomos-document-scanner-model/src/export.rs:color	png's ColorType, the kind of samples its Encoder is told it is given (ColorType::Grayscale, ColorType::Rgb)
 crates/atomos-document-scanner-model/src/pixels.rs:color	png's ColorType and Info::color_type, the kind of samples a PNG says it holds
 crates/atomos-document-scanner-model/tests/common/pages.rs:color	png's ColorType, the kind of samples a test's PNG is encoded with

@@ -109,10 +109,6 @@ pub enum Role {
     /// The pointer's image, which a client with the pointer's focus set
     /// (`wl_pointer.set_cursor`).
     Cursor,
-    /// An input method's popup -- its list of candidates -- shown beside
-    /// the cursor of the field it writes into
-    /// (`zwp_input_method_v2.get_input_popup_surface`).
-    InputPopup,
     /// The lock screen on one output (`ext_session_lock_surface_v1`).
     LockSurface,
     /// The image a drag shows under the pointer, a surface of the client

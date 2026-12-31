@@ -70,12 +70,11 @@ Every module of a protocol beyond that core is written for atomos from the
 protocol's specification, with no line of Smithay's, and names no file of
 Smithay's -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter, presentation
-time, fractional scale, linux-dmabuf, text input, the input method, the
-virtual keyboard, pointer gestures, pointer constraints, the relative
-pointer, fifo, commit timing, the toplevel tag, single-pixel buffers and
-the alpha modifier). Some keep the names Smithay's modules give the same
-things (`SessionLockHandler`, `DmabufHandler`,
-`VirtualKeyboardManagerState`), and each shares the shape
+time, fractional scale, linux-dmabuf, text input, pointer gestures,
+pointer constraints, the relative pointer, fifo, commit timing, the
+toplevel tag, single-pixel buffers and the alpha modifier). Some keep the
+names Smithay's modules give the same things (`SessionLockHandler`,
+`DmabufHandler`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code is
 translated. The linux-dmabuf module is held against Smithay's
 `src/wayland/dmabuf/` at the commit followed: its checks, their order and
@@ -287,7 +286,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/idle_notify/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/image_capture_source/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/image_copy_capture/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
-- `smithay:src/wayland/input_method/` -- atomos's own module of the protocol, `src/input_method.rs`, from its specification, with no line of Smithay's
+- `smithay:src/wayland/input_method/` -- the protocol is not served: the desktop's 25 languages are typed without an input method (decision 0222, amended 2026-12-28)
 - `smithay:src/wayland/keyboard_shortcuts_inhibit/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/pointer_constraints.rs` -- atomos's own module of the protocol, `src/seat/constraints.rs`, from its specification and Mutter's, with no line of Smithay's
 - `smithay:src/wayland/pointer_gestures.rs` -- atomos's own module of the protocol, `src/seat/gestures.rs`, from its specification and Mutter's, with no line of Smithay's
@@ -300,7 +299,7 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/tablet_manager/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/text_input/` -- atomos's own module of the protocol, `src/text_input.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/viewporter/` -- atomos's own module of the protocol, `src/viewporter.rs`, from its specification, with no line of Smithay's
-- `smithay:src/wayland/virtual_keyboard/` -- atomos's own module of the protocol, `src/virtual_keyboard.rs`, from its specification, with no line of Smithay's
+- `smithay:src/wayland/virtual_keyboard/` -- the protocol is not served: the screen keyboard is not in 1.0 (decision 0222, amended 2026-12-28)
 - `smithay:src/wayland/virtual_pointer/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/xdg_activation/` -- atomos's own module of the protocol, `src/activation.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/xdg_foreign/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
@@ -370,7 +369,6 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/harness/lock.rs`
 - own -> `src/harness/mod.rs`
 - own -> `src/harness/wire.rs`
-- own -> `src/input_method.rs`
 - own -> `src/linux_dmabuf/mod.rs` -- held against Smithay's `src/wayland/dmabuf/` at the commit: no line taken
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`
@@ -396,4 +394,3 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/text_input.rs`
 - own -> `src/toplevel_tag.rs`
 - own -> `src/viewporter.rs`
-- own -> `src/virtual_keyboard.rs`

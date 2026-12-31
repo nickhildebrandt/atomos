@@ -15,7 +15,7 @@ the generator itself.
 crates/atomos-wayland-protocols/
   protocols/pins.yaml          what is generated, from which release, each file's SHA-256
   protocols/*.xml              upstream's XML, byte for byte as the release ships it --
-                               wayland's, wayland-protocols' and wlroots';
+                               wayland's and wayland-protocols';
                                and atomos's own, atomos-desktop-shell-v1.xml,
                                atomos-motion-v1.xml and atomos-keys-v1.xml, written here
   protocols/keys/<project>.pgp the release signers' primary keys, pinned in pins.yaml
@@ -128,11 +128,10 @@ generate --check` compares the same way and writes nothing.
 
 `cargo xtask wayland update` pins each project's newest release. It
 knows where each publishes: wayland and wayland-protocols under GitLab's
-`wayland` group as `.tar.xz`, and wlroots -- whose `protocol/` directory
-carries input-method-v2 and virtual-keyboard-v1, the input method's
-protocols no Wayland release has (decision 0222) -- under `wlroots` as
-`.tar.gz`. A project it knows no place of publication for refuses the
-update.
+`wayland` group as `.tar.xz`. A project it knows no place of publication
+for refuses the update. (wlroots' release, which carried the input
+method's two protocols, was pinned from 2026-12-22 until they left with
+the input method on 2026-12-28, decision 0222 as amended.)
 
 1. It asks freedesktop.org's GitLab for the project's releases and takes
    the newest that is no pre-release (Wayland numbers those `x.y.90` and

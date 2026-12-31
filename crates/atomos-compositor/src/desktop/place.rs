@@ -18,8 +18,9 @@
 //! What placement chooses is then held to the work area, as Mutter's
 //! constraints hold a window on its monitor: the whole window where it
 //! fits, its top left corner where it does not. No window is ever placed
-//! off every output. Text runs left to right: the right-to-left cascade
-//! comes with a right-to-left session language.
+//! off every output. The cascade runs left to right: the desktop speaks no
+//! language written from right to left (D-20261227-2016), so none is
+//! mirrored, as Mutter mirrors it for one.
 
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 

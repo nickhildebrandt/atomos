@@ -21,14 +21,12 @@
 //!   point's character, or by Escape with nothing; Backspace takes back a
 //!   digit, and the entry with none left. A digit past U+10FFFF, and any
 //!   other key, is taken and types nothing.
-//! - **One composer at a time**: a key with Control, Alt or the logo key
-//!   in effect and not consumed passes it untouched, as a shortcut; the
-//!   keys an input method takes are never fed to it, and the keys it types
-//!   back pass it (the desktop's routing, decision 0222).
+//! - **Shortcuts pass**: a key with Control, Alt or the logo key in effect
+//!   and not consumed passes it untouched, as a shortcut.
 //!
 //! The composer's state is the seat's: the desktop starts it anew where
-//! the keyboard's focus moves, the layout changes, or an input method takes
-//! the keyboard ([`TextComposer::reset`]).
+//! the keyboard's focus moves or the layout changes
+//! ([`TextComposer::reset`]).
 //!
 //! **Which table.** The locale's own table under libX11's locale data,
 //! where it has one, else `en_US.UTF-8`'s, which `compose.dir` names for

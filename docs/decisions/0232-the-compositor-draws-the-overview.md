@@ -97,12 +97,14 @@ places itself. The input method's role places its popup at the field's
 cursor (`zwp_input_popup_surface_v2`, decision 0222). The on-screen
 keyboard gets a role of its own (decision 0222), placed by the compositor
 as the shell's parts are; that role, and its height taken from the work
-area at the bottom edge -- the room the layer shell's exclusive zone
-would have reserved --, are not built yet and are roadmap M22.13's open
-item. A magnifier is drawing, so the compositor's own, as Mutter's zoom
-is; a screen reader shows no surface of its own (it speaks over AT-SPI on
-the session bus). A program the person brings draws in windows like every
-other.
+area at the bottom edge -- the room the layer shell's exclusive zone would
+have reserved --, are not built yet and are roadmap M22.13's open item.
+*(Amended 2026-12-28, decision 0222 as amended: the input method and its
+popups left with D-20261227-2016, and the on-screen keyboard is not in
+1.0, D-20261227-2253-8; neither role is kept.)* A magnifier is drawing, so
+the compositor's own, as Mutter's zoom is; a screen reader shows no
+surface of its own (it speaks over AT-SPI on the session bus). A program
+the person brings draws in windows like every other.
 
 **The list offered.** The porting record's table "The globals offered"
 (`docs/desktop/ports/compositor.md`) lists every global, its version and

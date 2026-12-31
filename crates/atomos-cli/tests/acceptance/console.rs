@@ -131,7 +131,7 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(
 /// terminal's unit of the host's in `app.slice` running ada's shell in the
 /// folder; and, once the screen is still, `mkdir shell` typed into the
 /// folder's window -- every key handed on to the client with the
-/// keyboard's focus or to the input method that holds the keyboard as the
+/// keyboard's focus as the
 /// compositor counts them, read by root with `root`'s key, or
 /// the red says how far they came --, making its folder there; and the
 /// Settings, started in the shell's environment, finding their schema and
@@ -207,7 +207,7 @@ fn the_console_s_shell_runs_in_the_folder(
         &format!(
             "the command typed into the Console made no folder, in the folder or in her \
              home, though the compositor handed every key on to the client with the keyboard's \
-             focus or to the input method that holds the keyboard: no window's shell read the keys:\n{shells}"
+             focus: no window's shell read the keys:\n{shells}"
         ),
         |said| !said.trim().is_empty(),
     );

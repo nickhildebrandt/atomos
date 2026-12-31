@@ -6,9 +6,8 @@
 //! the Prompt role only with a live question's cookie of this session;
 //! its question above every client, the lock screen included, every output
 //! dimmed and the badge in the top bar's region; the keyboard its alone
-//! from its first frame, the input method and a virtual keyboard never;
-//! the pointer the compositor's own; every question ended at a lock and a
-//! switch; and the session's presence told.
+//! from its first frame; the pointer the compositor's own; every question
+//! ended at a lock and a switch; and the session's presence told.
 //!
 //! The tests play the login daemon on a socket pair they make, as
 //! `crates/atomos-compositor/src/questions.rs` defines the exchange. What
@@ -41,18 +40,11 @@ use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
-use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
-    ContentHint, ContentPurpose,
-};
 use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
-use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActivationV1;
 use atomos_wayland_protocols::xdg_shell::client::xdg_positioner;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use proptest::prelude::*;
-use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat};
-use wayland_client::protocol::wl_seat;
 
 use common::captures::{SCREEN, capture_refused, drawn_by, pixel_of, taken_picture};
 use common::desktop::active;
@@ -747,95 +739,6 @@ fn a_key_held_before_the_question_shows_never_reaches_it() {
             "the app hears the release of a key whose focus went to the question: {heard:?}"
         );
     }
-}
-
-/// Verifies: R22.37, R18.6. Technique: partition. Oracle: specification.
-///
-/// Roadmap M22.227, decision 0222 extended to the role. Breakers: a
-/// normal field of the question's activates no input method, and a key
-/// typed by a virtual keyboard never reaches it, nor its release of a key
-/// the person holds in the question.
-#[test]
-fn neither_the_input_method_nor_a_virtual_keyboard_reaches_a_question() {
-    let mut world = World::new(60_000);
-    let keymap = {
-        let _seat = world.seat();
-        world.told.keymap.clone().expect("the seat's keymap")
-    };
-    let mut method = world.shell(ShellRole::InputMethod);
-    let keyboard = world.as_guest(&mut method, |world| {
-        let seat: wl_seat::WlSeat = world.bind("wl_seat", 1);
-        let methods: atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2 =
-            world.bind("zwp_input_method_manager_v2", 1);
-        let keyboards: ZwpVirtualKeyboardManagerV1 =
-            world.bind("zwp_virtual_keyboard_manager_v1", 1);
-        let _method = methods.get_input_method(&seat, &world.handle(), ());
-        let keyboard = keyboards.create_virtual_keyboard(&seat, &world.handle(), ());
-        let mut file = std::fs::File::from(
-            atomos_syscall::fs::memfd_create(
-                "atomos-keymap-test",
-                atomos_syscall::fs::MemfdFlags::empty(),
-            )
-            .expect("a memfd"),
-        );
-        std::io::Write::write_all(&mut file, keymap.as_bytes()).expect("the keymap written");
-        keyboard.keymap(
-            KeymapFormat::XkbV1.into(),
-            std::os::fd::AsFd::as_fd(&file),
-            u32::try_from(keymap.len()).expect("a size"),
-        );
-        world.pump();
-        keyboard
-    });
-    let mut daemon = Daemon::attended(&mut world);
-    let stream = daemon.open(&mut world, "q1");
-    let (mut dialog, _window) = question(&mut world, stream);
-    world.as_guest(&mut dialog, |world| {
-        let seat: wl_seat::WlSeat = world.bind("wl_seat", 9);
-        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", 1);
-        let input = manager.get_text_input(&seat, &world.handle(), ());
-        world.until(
-            |told| {
-                told.heard
-                    .iter()
-                    .any(|line| line.starts_with("text enter "))
-            },
-            "the text input entered",
-        );
-        input.enable();
-        input.set_content_type(ContentHint::NONE, ContentPurpose::Normal);
-        input.commit();
-        world.pump();
-        world.told.take_heard();
-    });
-    // The person holds a key in the question; the virtual keyboard types
-    // one and lets go of the person's.
-    world.key(KEY_S, true);
-    world.as_guest(&mut method, |world| {
-        keyboard.key(1, KEY_A, KeyState::Pressed.into());
-        keyboard.key(2, KEY_A, KeyState::Released.into());
-        keyboard.key(3, KEY_S, KeyState::Released.into());
-        world.pump();
-    });
-    world.pump();
-    let heard = heard_by(&mut world, &mut dialog);
-    assert_eq!(
-        heard
-            .iter()
-            .filter(|line| line.starts_with("key "))
-            .collect::<Vec<_>>(),
-        ["key 31 pressed"],
-        "{heard:?}"
-    );
-    // The person's own release reaches it.
-    world.key(KEY_S, false);
-    let heard = heard_by(&mut world, &mut dialog);
-    assert!(heard.contains(&"key 31 released".to_owned()), "{heard:?}");
-    let told = heard_by(&mut world, &mut method);
-    assert!(
-        !told.iter().any(|line| line == "method activate"),
-        "{told:?}"
-    );
 }
 
 /// Verifies: R18.6. Technique: partition, boundary. Oracle: specification.

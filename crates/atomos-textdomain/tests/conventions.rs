@@ -265,10 +265,10 @@ fn each_locale_s_conventions_are_those_its_glibc_source_states() {
         .prefix("atomos-textdomain-locales-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    // German, American English and Egyptian Arabic, the three the desktop's
-    // window tests and the rulebook's right-to-left checks are held to; and
-    // French, whose separator is a character beyond ASCII, U+202F NARROW
-    // NO-BREAK SPACE.
+    // German and American English, the two the desktop's window tests are
+    // held to; Egyptian Arabic, whose week begins on Saturday; and French,
+    // whose separator is a character beyond ASCII, U+202F NARROW NO-BREAK
+    // SPACE.
     let expected = [
         ("de_DE", (',', Some('.'), Weekday::Monday)),
         ("en_US", ('.', Some(','), Weekday::Sunday)),

@@ -2,8 +2,8 @@
 
 //! The keys a test counts (roadmap M0.622): every press and release of a
 //! key read from the seat's keyboards, and every one handed on to the
-//! client with the keyboard's focus or to the input method that holds the
-//! keyboard, said after each turn that changed them as an
+//! client with the keyboard's focus, said after each turn that changed
+//! them as an
 //! entry whose fields a test reads -- counts alone, on a test's word alone.
 
 use std::rc::Rc;

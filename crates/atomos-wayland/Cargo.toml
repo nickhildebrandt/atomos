@@ -79,18 +79,14 @@ thiserror = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The client sides of xdg-shell, atomos_desktop_shell_v1, text-input-v3, the input
-# method, the virtual keyboard and the protocols the compositor serves
-# beyond them, for the tests' clients.
+# The client sides of xdg-shell, atomos_desktop_shell_v1, text-input-v3 and
+# the protocols the compositor serves beyond them, for the tests' clients.
 atomos-wayland-protocols = { features = ["client"], workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 # The client side of the tests: a client speaking to the server over a
 # socket pair, as a real one would.
 wayland-client = { workspace = true }
-# A German keymap with the desktop's compose key, as the compositor compiles
-# it: what fcitx5, the oracle of the input method, reads its keys by.
-xkbcommon = { workspace = true }
 
 [features]
 # The reference server and the wire driver the fuzz targets drive the

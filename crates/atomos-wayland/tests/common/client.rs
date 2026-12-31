@@ -25,14 +25,6 @@ use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_mana
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_v1::{
     self, WpFractionalScaleV1,
 };
-use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::{
-    self, ZwpInputMethodKeyboardGrabV2,
-};
-use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
-use atomos_wayland_protocols::input_method::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
-use atomos_wayland_protocols::input_method::client::zwp_input_popup_surface_v2::{
-    self, ZwpInputPopupSurfaceV2,
-};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, ZwpLinuxBufferParamsV1,
 };
@@ -79,8 +71,6 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::Zwp
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{self, ZwpTextInputV3};
 use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
 use atomos_wayland_protocols::viewporter::client::wp_viewporter::WpViewporter;
-use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
-use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{
     self, XdgActivationTokenV1,
 };
@@ -169,12 +159,6 @@ pub(crate) enum Event {
     Pointer(ObjectId, wl_pointer::Event),
     /// Any of `zwp_text_input_v3`'s.
     TextInput(ObjectId, zwp_text_input_v3::Event),
-    /// Any of `zwp_input_method_v2`'s.
-    InputMethod(ObjectId, zwp_input_method_v2::Event),
-    /// Any of `zwp_input_method_keyboard_grab_v2`'s.
-    Grab(ObjectId, zwp_input_method_keyboard_grab_v2::Event),
-    /// Any of `zwp_input_popup_surface_v2`'s.
-    InputPopup(ObjectId, zwp_input_popup_surface_v2::Event),
     /// `wp_presentation.clock_id`.
     ClockId(u32),
     /// Any of `wp_presentation_feedback`'s.
@@ -686,9 +670,6 @@ impl Dispatch<AtomosClipboardHistoryV1, ()> for Heard {
 }
 
 wayland_client::delegate_noop!(Heard: ZwpTextInputManagerV3);
-wayland_client::delegate_noop!(Heard: ZwpInputMethodManagerV2);
-wayland_client::delegate_noop!(Heard: ZwpVirtualKeyboardManagerV1);
-wayland_client::delegate_noop!(Heard: ZwpVirtualKeyboardV1);
 
 impl Dispatch<ZwpTextInputV3, ()> for Heard {
     fn event(
@@ -700,45 +681,6 @@ impl Dispatch<ZwpTextInputV3, ()> for Heard {
         _queue: &QueueHandle<Self>,
     ) {
         state.events.push(Event::TextInput(input.id(), event));
-    }
-}
-
-impl Dispatch<ZwpInputMethodV2, ()> for Heard {
-    fn event(
-        state: &mut Self,
-        method: &ZwpInputMethodV2,
-        event: zwp_input_method_v2::Event,
-        _data: &(),
-        _connection: &Connection,
-        _queue: &QueueHandle<Self>,
-    ) {
-        state.events.push(Event::InputMethod(method.id(), event));
-    }
-}
-
-impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for Heard {
-    fn event(
-        state: &mut Self,
-        grab: &ZwpInputMethodKeyboardGrabV2,
-        event: zwp_input_method_keyboard_grab_v2::Event,
-        _data: &(),
-        _connection: &Connection,
-        _queue: &QueueHandle<Self>,
-    ) {
-        state.events.push(Event::Grab(grab.id(), event));
-    }
-}
-
-impl Dispatch<ZwpInputPopupSurfaceV2, ()> for Heard {
-    fn event(
-        state: &mut Self,
-        popup: &ZwpInputPopupSurfaceV2,
-        event: zwp_input_popup_surface_v2::Event,
-        _data: &(),
-        _connection: &Connection,
-        _queue: &QueueHandle<Self>,
-    ) {
-        state.events.push(Event::InputPopup(popup.id(), event));
     }
 }
 

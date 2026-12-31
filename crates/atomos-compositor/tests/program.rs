@@ -655,8 +655,7 @@ fn a_test_asks_the_check_the_records_or_the_key_counts_at_the_start_and_no_signa
             "--count-keys",
             format!(
                 "{}keys counted: 0 press(es) and release(s) read from the seat's keyboards, 0 \
-                 handed on to the client with the keyboard's focus or to the input method that \
-                 holds the keyboard",
+                 handed on to the client with the keyboard's focus",
                 opening(Priority::Info, &COMPOSITOR_KEYS_COUNTED)
             ),
             false,

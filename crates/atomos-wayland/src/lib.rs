@@ -22,10 +22,8 @@
 //! the client with the keyboard's focus alone, never held by the
 //! compositor --, [`data_control`] the clipboard history's view of both,
 //! [`clipboard_history`] the history's keeping of a copy past its program,
-//! [`text_input`] a
-//! client's text field and [`input_method`] the input method that writes
-//! into it, with the [`virtual_keyboard`] it types keys it did not take
-//! with, [`shell`] atomos's private protocol with its own shell's
+//! [`text_input`] a client's text field and whether it holds a secret,
+//! [`shell`] atomos's private protocol with its own shell's
 //! components, [`socket`] the listening socket, and [`clients`] each client
 //! dispatched on its own, so that a client's failure ends that client
 //! alone; [`session_lock`] the lock screen, [`activation`] one window
@@ -84,7 +82,6 @@ pub mod fractional_scale;
 pub mod geometry;
 #[cfg(feature = "harness")]
 pub mod harness;
-pub mod input_method;
 pub mod linux_dmabuf;
 mod locking;
 pub mod motion;
@@ -108,5 +105,4 @@ pub mod tearing_control;
 pub mod text_input;
 pub mod toplevel_tag;
 pub mod viewporter;
-pub mod virtual_keyboard;
 pub mod xdg;

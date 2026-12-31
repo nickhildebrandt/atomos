@@ -6,24 +6,14 @@
 //! picture -- with it, at the wait's end without it, or with none
 //! connected at once.
 
-use std::os::unix::net::UnixStream;
-
-use atomos_compositor::desktop::{
-    Drawn, INPUT_METHOD_ANSWER_BOUND_US, OVERVIEW_AWAITED_US, ShellSurface,
-};
+use atomos_compositor::desktop::{Drawn, OVERVIEW_AWAITED_US, ShellSurface};
 use atomos_compositor::input::Event;
-use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_INPUT_METHOD_LATE, COMPOSITOR_INPUT_METHOD_PASSED_OVER, COMPOSITOR_OVERVIEW_HELD,
-    COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED, COMPOSITOR_OVERVIEW_READY,
+    COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED,
+    COMPOSITOR_OVERVIEW_READY,
 };
-use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::role::ShellRole;
-use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
-use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
-    ContentHint, ContentPurpose, ZwpTextInputV3,
-};
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_positioner, xdg_surface, xdg_toplevel, xdg_wm_base,
 };
@@ -33,7 +23,6 @@ use wayland_client::protocol::{wl_compositor, wl_surface};
 
 use super::common::{
     self,
-    input_method::{self, Deactivated, Running},
     world::{Guest, Window, World},
 };
 use super::{BTN_LEFT, KEY_LEFTMETA, component, part};
@@ -1231,230 +1220,6 @@ fn the_component_s_picture_drawn_unseen_is_read_as_it_comes() {
         said.iter()
             .all(|(_, name, _)| *name != COMPOSITOR_OVERVIEW_HELD.name),
         "{said:?}"
-    );
-}
-
-/// How often [`unrested_until`] pumps at the most: a client's request, the
-/// session's answer and the client's reading of it take one pump each.
-const UNRESTED_PUMPS: usize = 8;
-
-/// Pumps, never resting, until `done` holds of what the world's client
-/// heard: the session's stepped clock stays where it is, so no frame comes
-/// meanwhile; panics naming `what` where it never holds.
-fn unrested_until(world: &mut World, done: impl Fn(&[String]) -> bool, what: &str) {
-    for _ in 0..UNRESTED_PUMPS {
-        world.pump();
-        if done(&world.told.heard) {
-            return;
-        }
-    }
-    panic!("{what} never came: {:?}", world.told.heard);
-}
-
-/// What the tests' input method heard, gathered into `heard` until
-/// `wanted` is among it, waited for on its channel: its thread answers
-/// what the session sent it.
-fn method_heard_until(
-    method: &Running,
-    heard: &mut Vec<input_method::Told>,
-    wanted: &input_method::Told,
-) {
-    while !heard.contains(wanted) {
-        let next = method
-            .told
-            .recv_timeout(Timeout::Answer.duration())
-            .unwrap_or_else(|_| panic!("the input method never heard {wanted:?}: {heard:?}"));
-        heard.push(next);
-    }
-}
-
-/// Verifies: R21.7, M22.751. Technique: scenario (an input method serving
-/// the component's field as the frame that reads its picture hands on what
-/// was held). Oracle: specification (the keys the input method's grab
-/// heard, those the component heard back from it, and the entry said).
-///
-/// Keys typed as the overview opens, held until a frame reads its
-/// component's picture, go -- where an input method serves the component's
-/// field by then -- to the input method's grab, every one in the order
-/// typed, and come back to the field through its virtual keyboard in that
-/// order; the entry counts them as the input method's (the brief
-/// firstoverviewclick, Do 3). Where the field is not served yet as that
-/// frame comes, they go to the component itself, in order: the wait for
-/// the input method's activation is focusbyinput's to make.
-#[test]
-fn what_is_typed_as_the_overview_opens_goes_through_the_input_method_serving_its_field_in_order() {
-    let said = typed_through_the_input_method(0);
-    assert!(
-        said.contains(&(
-            Priority::Debug,
-            COMPOSITOR_OVERVIEW_HELD.name,
-            "what was given as the overview opened, before a frame read its component's \
-             picture, is handed on: keys to the input method's grab"
-                .to_owned()
-        )),
-        "{said:?}"
-    );
-}
-
-/// Verifies: R21.7, M22.751. Technique: boundary-value (the keys held
-/// twice the input method's answer bound before they are handed on).
-/// Oracle: specification (the keys the input method's grab heard, those
-/// the component heard back, and the entries said).
-///
-/// Keys held for the overview's component longer than the input method's
-/// answer bound ([`INPUT_METHOD_ANSWER_BOUND_US`]) are handed to it as any
-/// key typed then: the bound counts from the hand-on, not from when they
-/// were typed (foldtrainx's review finding 1, 2026-12-30), so the input
-/// method, answering at once, is judged neither late nor passed over, and
-/// the keys reach the field through it, in order.
-#[test]
-fn keys_held_past_the_input_method_s_bound_are_handed_to_it_as_typed_now() {
-    let said = typed_through_the_input_method(2 * INPUT_METHOD_ANSWER_BOUND_US);
-    assert!(
-        said.iter()
-            .all(|(_, name, _)| *name != COMPOSITOR_INPUT_METHOD_LATE.name
-                && *name != COMPOSITOR_INPUT_METHOD_PASSED_OVER.name),
-        "{said:?}"
-    );
-}
-
-/// [`LETTERS`] typed after Super while the overview awaits its component,
-/// the component's picture committed and its field enabled -- the tests'
-/// input method activated for it and holding the keyboard -- before any
-/// frame reads the picture, the session's clock moved to `aside_us` after
-/// the typing, then that frame: the keys the input method's grab heard are the
-/// letters, in order, and the component heard them back in order; what
-/// the session said from the frame on.
-fn typed_through_the_input_method(aside_us: i64) -> Vec<(Priority, &'static str, String)> {
-    let mut world = World::new(60_000);
-    let world = &mut world;
-    let (method, mut guest, overview, input) = method_and_a_component_with_a_field(world);
-    world.tap(KEY_LEFTMETA);
-    assert!(world.session.desktop().is_overview_shown());
-    for code in LETTERS {
-        world.tap(code);
-    }
-    let typed_us = world.now_us();
-    world.as_guest(&mut guest, |world| {
-        let buffer = world.buffer(320, 240, 0x0000_0000);
-        overview.surface.attach(Some(&buffer), 0, 0);
-        overview.surface.damage_buffer(0, 0, 320, 240);
-        overview.surface.commit();
-        unrested_until(
-            world,
-            |heard| heard.iter().any(|line| line.starts_with("text enter ")),
-            "the text input's enter",
-        );
-        input.enable();
-        input.set_content_type(ContentHint::NONE, ContentPurpose::Normal);
-        input.set_surrounding_text(common::wire("Stra"), 4, 4);
-        input.commit();
-        world.pump();
-    });
-    let mut heard = Vec::new();
-    method_heard_until(&method, &mut heard, &input_method::Told::Activated);
-    // A second exchange with the input method: what it asked as it was
-    // activated, its grab, was sent before it read this.
-    world.as_guest(&mut guest, |world| {
-        input.set_surrounding_text(common::wire("Str"), 3, 3);
-        input.commit();
-        world.pump();
-    });
-    method_heard_until(
-        &method,
-        &mut heard,
-        &input_method::Told::Surrounding("Str".to_owned()),
-    );
-    // The keys held `aside_us` from their typing when the frame that reads
-    // the picture comes: moved before it, the clock would let a frame read
-    // the picture before the field was enabled.
-    world.reach(typed_us + aside_us);
-    world.session.take_said();
-    world.until_session(|session| !session.desktop().is_damaged(), "a frame drawn");
-    assert!(overview_component_drawn(world));
-    let mut said = common::named(world.session.take_said());
-    let last = input_method::Told::Key(LETTERS[2], false);
-    method_heard_until(&method, &mut heard, &last);
-    let typed: Vec<input_method::Told> = LETTERS
-        .iter()
-        .flat_map(|&code| {
-            [
-                input_method::Told::Key(code, true),
-                input_method::Told::Key(code, false),
-            ]
-        })
-        .collect();
-    let grabbed: Vec<input_method::Told> = heard
-        .into_iter()
-        .filter(|told| matches!(told, input_method::Told::Key(..)))
-        .collect();
-    assert_eq!(grabbed, typed);
-    typed_back_in_order(world, &mut guest, overview.surface.id().protocol_id());
-    said.extend(common::named(world.session.take_said()));
-    said
-}
-
-/// The tests' input method, holding the keyboard while a field takes text,
-/// and an application's window shown; and the overview's component
-/// connected, its window configured and its search field's text input
-/// made, not yet drawn -- as the shell's is between its start and its
-/// first frame --: the input method, the component, its window and its
-/// field's text input.
-fn method_and_a_component_with_a_field(
-    world: &mut World,
-) -> (Running, Guest, Window, ZwpTextInputV3) {
-    let (near, far) = UnixStream::pair().expect("a socket pair");
-    world
-        .session
-        .insert_shell_client(near, HandedRole::InputMethod, None)
-        .expect("the input method served");
-    let method = input_method::started(far, Deactivated::KeepsGrab);
-    let (_seat, _keyboard, _pointer) = world.seat();
-    let _application = world.shown(320, 240, 0xffff_0000);
-    world.session.set_attributing(true);
-    let mut guest = world.shell(ShellRole::Overview);
-    let (overview, input) = world.as_guest(&mut guest, |world| {
-        let (seat, _keyboard, _pointer) = world.seat();
-        let overview = world.window();
-        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", 1);
-        let input = manager.get_text_input(&seat, &world.handle(), ());
-        world.pump();
-        (overview, input)
-    });
-    (method, guest, overview, input)
-}
-
-/// The keys [`LETTERS`] -- each pressed and released --, typed back by the
-/// input method, heard by the component `guest` in that order once the
-/// keyboard entered its surface `overview_id`.
-fn typed_back_in_order(world: &mut World, guest: &mut Guest, overview_id: u32) {
-    let back = world.as_guest(guest, |world| {
-        world.until(
-            |told| told.heard.iter().any(|line| line == "key 32 released"),
-            "the keys typed back",
-        );
-        world.told.take_heard()
-    });
-    let entered = back
-        .iter()
-        .position(|line| *line == format!("keyboard enter {overview_id} []"))
-        .unwrap_or_else(|| panic!("no keyboard enter: {back:?}"));
-    let keys: Vec<&str> = back[entered..]
-        .iter()
-        .filter(|line| line.starts_with("key "))
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        keys,
-        [
-            "key 30 pressed",
-            "key 30 released",
-            "key 31 pressed",
-            "key 31 released",
-            "key 32 pressed",
-            "key 32 released"
-        ],
-        "{back:?}"
     );
 }
 
