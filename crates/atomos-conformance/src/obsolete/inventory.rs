@@ -420,7 +420,7 @@ impl Inventory {
 /// path: its crate's name, its target and its crate's directory, the crate
 /// wherever it lies ([`crate::domains::in_crate`]) -- named and placed as
 /// its manifest names and places it, and by its file otherwise.
-fn programs(tree: &Tree) -> BTreeMap<String, (String, Target, String)> {
+pub(crate) fn programs(tree: &Tree) -> BTreeMap<String, (String, Target, String)> {
     let mut declared: BTreeMap<String, (String, Target, String)> = BTreeMap::new();
     for (path, bytes) in tree.under(&["crates/"]) {
         if let Some(krate) =

@@ -12,7 +12,7 @@
 //! `run::pinned_orphanless`, `run::Kept::pinned`, `oracle::words`,
 //! `oracle::path` or `oracle::laid_over`, or through any helper of its own
 //! crate or of the test kit that calls one of them, as the call graph of
-//! the crates' syntax trees reads it (`super::calls`). The mechanism stage
+//! the crates' syntax trees reads it ([`crate::calls`]). The mechanism stage
 //! lays the environment out and names it only to a group whose programs say
 //! `pinned`; a test it runs in any other group finds no environment and
 //! fails, on every machine (foldtrain4, 2026-12-26: atomos-config's
@@ -53,15 +53,15 @@
 //! without one no test can stand where the environment is laid out, and a
 //! tree without the test kit, a fixture's, breaks nothing.
 //!
-//! What it cannot see, said: what `super::calls` cannot -- a method
+//! What it cannot see, said: what [`crate::calls`] cannot -- a method
 //! called on a value of another crate's type or of a type its file never
 //! names, a function handed on by a bare name, a path a macro makes or a
-//! test a macro's body defines (`proptest!`), a module a `#[path]` moves,
-//! whose paths from `crate::`, `self::` and `super::` the call graph reads
-//! from where its file lies (the way to the constant alone: its tests'
-//! names are the module walk's); a module a macro declares, which the
-//! module walk does not read, so that a test of it that asks is found as
-//! one no program reaches; a test of a `harness =
+//! test a macro's body defines (`proptest!`), a module a `#[path]` moves
+//! within a crate's `src/`, whose paths from `crate::`, `self::` and
+//! `super::` the call graph reads from where its file lies (the way to
+//! the constant alone: its tests' names are the module walk's); a module a
+//! macro declares, which the module walk does not read, so that a test of
+//! it that asks is found as one no program reaches; a test of a `harness =
 //! false` target, ignored by its harness's call, which no group with a
 //! filter runs and which is no function the reading names; a test target
 //! that `required-features` keeps from the mechanism stage's groups with a
@@ -81,8 +81,8 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use super::calls::{Index, TestFunction};
 use super::groups::{Group, ORACLES, Row, rows};
+use crate::calls::{Index, TestFunction};
 use crate::lists::identity::TestIdentity;
 use crate::obsolete::inventory;
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
@@ -857,7 +857,9 @@ mod tests {
             refused[0].starts_with("crates/atomos-a/src/lib.rs:0:0: is no Rust the rule can read"),
             "{refused:?}"
         );
-        let radios = "atomos_testkit::tests::qemu::radios::";
+        // The way's items by the module the target's graph puts their file
+        // in: the `#[path]` takes radios.rs to `radios` of the root.
+        let radios = "atomos_testkit::tests::radios::";
         assert_eq!(
             found(5),
             vec![said(
