@@ -133,8 +133,7 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
     };
     let service = std::thread::spawn(move || {
         let mut journal = Vec::new();
-        let kernel = Kernel::over(OwnedFd::from(heard))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let kernel = Kernel::over(OwnedFd::from(heard));
         // No signal stops it: it ends when the kernel's announcements do.
         let code = serve(
             &places,

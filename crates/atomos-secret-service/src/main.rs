@@ -19,6 +19,7 @@ use atomos_journal::{Journal, Priority};
 use atomos_secret_service::command_line::COMMAND_LINE;
 use atomos_secret_service::journal::not_started;
 use atomos_secret_service::program::{Places, serve};
+use atomos_syscall_process::process::Signal;
 
 fn main() -> ExitCode {
     let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
@@ -31,11 +32,14 @@ fn main() -> ExitCode {
     }
     let journal: &mut dyn Journal = &mut atomos_journal::Process;
     match Places::of_the_session(&|name| std::env::var_os(name)) {
+        // systemd's word to stop, as the person's service manager sends it
+        // at the session's end: no terminal starts it.
         Ok(places) => ExitCode::from(serve(
             &places,
             Path::new("/proc"),
             &mut Systemd::of_the_process(),
             journal,
+            &[Signal::TERM],
         )),
         Err(error) => {
             not_started(journal, atomos_error::said(&error));
