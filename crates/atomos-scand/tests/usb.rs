@@ -13,7 +13,7 @@ mod common;
 
 use std::io::{Read as _, Write as _};
 use std::os::fd::OwnedFd;
-use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -408,32 +408,34 @@ fn a_scanner_on_usb_is_listed_within_a_second_of_its_announcement_beside_a_silen
     assert_eq!(claims_of(&plugged, &mute_id), 1);
 }
 
+/// udev's announcements as a test tells them: each a wait's answer --
+/// whether one may be of a device on USB --, and their end where the test
+/// drops its end. udev's own reader takes root's events alone, which a test
+/// that runs as a user cannot send; what it makes of each is
+/// `usb::Announcements`', tested beside it.
+struct Told(std::sync::mpsc::Receiver<bool>);
+
+impl usb::Following for Told {
+    fn next(&mut self) -> Result<bool, Errno> {
+        self.0.recv().map_err(|_| Errno::SHUTDOWN)
+    }
+}
+
 // Requirement: SC-1 -- the machine's USB is followed while the service
 // runs: an announcement of a device on USB has each new plug asked at
-// once, before any list, within SC-1's second; one of another subsystem
-// names no device on USB; where the announcements cannot be listened to,
-// or end, it is said. Technique: state transition over a socket of the
-// test's, and partition of the announcements. Oracle: what the simulator
-// heard and when, and the journal.
+// once, before any list, within SC-1's second; one that names no device
+// on USB has nothing read; where the announcements cannot be listened to,
+// or end, it is said. Technique: state transition over announcements the
+// test tells, and udev's socket ended. Oracle: what the simulator heard
+// and when, and the journal.
 #[test]
 fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
-    assert!(usb::names_usb(
-        b"libudev\0\xfe\xed\xca\xfe\0ACTION=add\0SUBSYSTEM=usb\0DEVTYPE=usb_device\0"
-    ));
-    assert!(!usb::names_usb(
-        b"change@/devices/BAT0\0SUBSYSTEM=power_supply\0"
-    ));
-    assert!(!usb::names_usb(b"add@/devices/lp0\0SUBSYSTEM=usbmisc\0"));
     let plugged = Arc::new(Plugged::default());
     let served = served(&plugged);
-    // Announcements one by one, as udev sends them: one of another
-    // subsystem has nothing read, one of a device on USB its plug asked.
-    let (one_by_one, theirs) = UnixDatagram::pair().expect("a pair");
-    serving::followed(
-        &served.service,
-        Ok(Announcements::over(OwnedFd::from(theirs))),
-    )
-    .expect("followed");
+    // Announcements one by one: one that names no device on USB has
+    // nothing read, one of a device on USB its plug asked.
+    let (one_by_one, told) = std::sync::mpsc::channel();
+    serving::followed(&served.service, Ok(Told(told))).expect("followed");
     let (first, _bus, _) = plug(
         &plugged,
         &lide_400(),
@@ -442,12 +444,8 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
         UsbFaults::default(),
     );
     let announced = Instant::now();
-    one_by_one
-        .send(b"change@/devices/BAT0\0SUBSYSTEM=power_supply\0")
-        .expect("announced");
-    one_by_one
-        .send(b"add@/devices/usb1/1-1\0SUBSYSTEM=usb\0")
-        .expect("announced");
+    one_by_one.send(false).expect("announced");
+    one_by_one.send(true).expect("announced");
     // Asked, and what it said kept and said, within SC-1's second.
     assert!(
         served.says("on USB 1-1 scans: ", Timeout::Answer),
@@ -461,13 +459,9 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
     );
     assert_eq!(first.requests(), ["GET /eSCL/ScannerCapabilities"]);
     plugged.plugs.lock().expect("the plugs").clear();
-    // A stream that ends, its announcements with it.
-    let (mut ours, theirs) = UnixStream::pair().expect("a pair");
-    let following = serving::followed(
-        &served.service,
-        Ok(Announcements::over(OwnedFd::from(theirs))),
-    )
-    .expect("followed");
+    // Announcements that end, the last before their end heard.
+    let (ending, told) = std::sync::mpsc::channel();
+    let following = serving::followed(&served.service, Ok(Told(told))).expect("followed");
     let mut moved = lide_400();
     moved.port = "1-3".to_owned();
     let (lide, _bus, _) = plug(
@@ -478,8 +472,7 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
         UsbFaults::default(),
     );
     let announced = Instant::now();
-    ours.write_all(b"add@/devices/usb1/1-3\0SUBSYSTEM=usb\0")
-        .expect("announced");
+    ending.send(true).expect("announced");
     assert!(
         served.says("on USB 1-3 scans: ", Timeout::Answer),
         "{}",
@@ -491,8 +484,7 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
         announced.elapsed()
     );
     assert_eq!(lide.requests(), ["GET /eSCL/ScannerCapabilities"]);
-    // Announcements that end are said.
-    drop(ours);
+    drop(ending);
     following.join().expect("followed to the end");
     assert!(
         served
@@ -501,8 +493,28 @@ fn an_announcement_of_a_device_on_usb_has_it_asked_before_any_list() {
         "{}",
         served.said()
     );
+    // udev's socket itself, ended: its end said as the service's thread
+    // ends.
+    let (written, theirs) = UnixStream::pair().expect("a pair");
+    written.shutdown(std::net::Shutdown::Write).expect("shut");
+    serving::followed(
+        &served.service,
+        Ok(Announcements::over(OwnedFd::from(theirs))),
+    )
+    .expect("followed")
+    .join()
+    .expect("followed to the end");
+    assert_eq!(
+        served
+            .said()
+            .matches("udev's announcements of the machine's USB ended")
+            .count(),
+        2,
+        "{}",
+        served.said()
+    );
     // None to listen to: said, and nothing followed.
-    assert!(serving::followed(&served.service, Err(Errno::ACCESS)).is_none());
+    assert!(serving::followed::<_, Announcements>(&served.service, Err(Errno::ACCESS)).is_none());
     assert!(
         served
             .said()

@@ -18,7 +18,8 @@ use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_journal::message::compositor::COMPOSITOR_UEVENT_UNREAD;
 use atomos_journal::{Priority, Said};
-use atomos_syscall::net::netlink::udev::{self, Action, Event, Heard, Refusal};
+use atomos_syscall::net::netlink::udev::{self, Event, Heard, Refusal};
+use atomos_syscall::net::netlink::uevent::Action;
 use atomos_syscall_process::Errno;
 
 /// The subsystem of a DRM card's events.
@@ -61,7 +62,7 @@ pub fn says_hot_plug(heard: &Heard<'_>, major: u32, minor: u32) -> bool {
     match heard {
         Heard::Event(event) => is_hot_plug_of(event, major, minor),
         Heard::Lost | Heard::Refused(_) => true,
-        Heard::Foreign(_) => false,
+        Heard::Foreign(_) | Heard::Ended => false,
     }
 }
 
@@ -181,6 +182,8 @@ mod tests {
         // Not from root, or from no one said: not heard.
         assert!(!says_hot_plug(&Heard::Foreign(Some(1000)), 226, 0));
         assert!(!says_hot_plug(&Heard::Foreign(None), 226, 0));
+        // A stream's end, which a netlink socket never has, says nothing.
+        assert!(!says_hot_plug(&Heard::Ended, 226, 0));
         // A message of root's that cannot be read may have been the card's.
         assert!(says_hot_plug(&Heard::Refused(Refusal::Prefix), 226, 0));
         // An event lost to an overflow may have been the card's.

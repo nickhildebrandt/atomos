@@ -438,7 +438,9 @@ is a wait on the kernel's word, never a look on a timer.
 
 1. **Listening first.** Before it loads a driver for storage, PID 1 opens
    a socket in the kernel's own group of `NETLINK_KOBJECT_UEVENT`, which
-   hears every announcement the kernel makes of its devices from then on.
+   hears from then on every announcement the kernel makes of a device
+   added and of a block device changed (`atomos_init::arrival::HEARD`):
+   the kernel keeps no other on it.
 2. **Then one look**: the driver of every device of storage on the buses
    loaded, and every disk's partition table read. What was there before
    the socket was opened is in sysfs, and what comes after is announced:
@@ -451,15 +453,19 @@ is a wait on the kernel's word, never a look on a timer.
    stick's mass-storage one among them -- show only once it is authorised,
    so that where devices are admitted one at a time a look is what lets
    them show; and a burst the socket's buffer lost, or a message it could
-   not read, as any of these may have been one. Any other device's word is read and passed
-   over. A look reads sysfs whole: an announcement is a reason to look,
-   never what is looked at.
+   not read, as any of these may have been one. The socket keeps only
+   what may be one -- a device added, a block device changed -- and the
+   kernel drops the rest before PID 1 wakes; another device's addition is
+   read and passed over. A look reads sysfs whole: an announcement is a
+   reason to look, never what is looked at.
 4. **Until the deadline**, fifteen seconds, which is the same as before,
    with the same errors at its end.
 
-The announcements are read by atomos's one reader of them,
-`atomos_syscall::net::netlink::uevent` -- the power service's reader too
--- which refuses what the kernel never sends: a message not ended by a NUL,
+The announcements are heard and read by atomos's one listener and reader
+of them, `atomos_syscall::net::netlink::uevent` -- the power service's,
+the hotplug service's and the health watch's too, each saying what it
+hears as matchers the listener makes the socket's filter of --, which
+refuses what the kernel never sends: a message not ended by a NUL,
 a header that is no action of the kernel's and path, a field that is no
 `KEY=VALUE`, and `ACTION`, `DEVPATH`, `SUBSYSTEM` or `SEQNUM` missing or the
 first two not the header's (fuzzed as `read_kernel_uevent`).

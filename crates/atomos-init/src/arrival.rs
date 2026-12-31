@@ -16,14 +16,39 @@
 //! that was lost to a full buffer, or could not be read, is a reason too.
 //!
 //! What is decided is here and pure; the socket, and the looking, are the
-//! program's.
+//! program's. The kernel keeps on the socket only what may call for a look
+//! ([`HEARD`]): a device added, and a block device changed.
 
 use std::ops::ControlFlow;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard};
+use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard, Matcher};
 
 use crate::esp;
+
+/// The announcements the kernel keeps on PID 1's socket: every device
+/// added -- whether its modalias is of storage is judged here, as no
+/// socket's filter can -- and a block device changed.
+pub const HEARD: Matcher<'static> = Matcher::Any(&[
+    Matcher::Action(&[Action::Add]),
+    Matcher::All(&[
+        Matcher::Subsystem(&[b"block"]),
+        Matcher::Action(&[Action::Change]),
+    ]),
+]);
+
+/// A block device -- a disk or a partition -- added or changed.
+const STORAGE_CHANGED: Matcher<'static> = Matcher::All(&[
+    Matcher::Subsystem(&[b"block"]),
+    Matcher::Action(&[Action::Add, Action::Change]),
+]);
+
+/// A USB device added -- the device, not one of its interfaces.
+const USB_DEVICE_ADDED: Matcher<'static> = Matcher::All(&[
+    Matcher::Subsystem(&[b"usb"]),
+    Matcher::Action(&[Action::Add]),
+    Matcher::Field("DEVTYPE", b"usb_device"),
+]);
 
 /// The kernel's announcements, as a wait for a disk hears them.
 pub trait Announcements {
@@ -116,22 +141,13 @@ pub fn calls_for_a_look(heard: &Heard<'_>) -> bool {
 /// Whether `announcement` is of a block device added or changed, of a USB
 /// device added, or of a device of storage added.
 fn of_storage(announcement: &Announcement<'_>) -> bool {
-    match announcement.action() {
-        Action::Add | Action::Change if announcement.subsystem() == b"block" => true,
-        Action::Add
-            if announcement.subsystem() == b"usb"
-                && announcement
-                    .field("DEVTYPE")
-                    .is_some_and(|kind| kind == b"usb_device") =>
-        {
-            true
-        }
-        Action::Add => announcement
-            .field("MODALIAS")
-            .and_then(|modalias| std::str::from_utf8(modalias).ok())
-            .is_some_and(esp::holds_storage),
-        _ => false,
-    }
+    STORAGE_CHANGED.matches(announcement)
+        || USB_DEVICE_ADDED.matches(announcement)
+        || (announcement.action() == Action::Add
+            && announcement
+                .field("MODALIAS")
+                .and_then(|modalias| std::str::from_utf8(modalias).ok())
+                .is_some_and(esp::holds_storage))
 }
 
 #[cfg(test)]
@@ -141,8 +157,9 @@ mod tests {
     use std::time::Instant;
 
     use atomos_syscall::net::netlink::uevent::{Action, Announcement, Heard, Refusal};
+    use atomos_testkit::uevent::announcement;
 
-    use super::{Announcements, Waited, awaited, calls_for_a_look};
+    use super::{Announcements, HEARD, Waited, awaited, calls_for_a_look};
 
     /// Announcements a test plays: each a time heard, or the deadline.
     struct Played {
@@ -233,21 +250,16 @@ mod tests {
         );
     }
 
-    /// An announcement as the kernel writes one, with `between` among its
-    /// fields.
-    fn announcement(action: Action, devpath: &str, subsystem: &str, between: &str) -> Vec<u8> {
-        let action = action.word();
-        format!(
-            "{action}@{devpath}\0ACTION={action}\0DEVPATH={devpath}\0SUBSYSTEM={subsystem}\0\
-             {between}SEQNUM=1\0"
-        )
-        .into_bytes()
-    }
-
+    /// Whether the announcement calls for a look; one that does is one the
+    /// kernel keeps on PID 1's socket.
     fn calls(action: Action, devpath: &str, subsystem: &str, between: &str) -> bool {
-        let message = announcement(action, devpath, subsystem, between);
+        let fields: Vec<&str> = between.split_terminator('\0').collect();
+        let message = announcement(action.word(), devpath, subsystem, &fields);
         let read = Announcement::read(&message).expect("an announcement in the kernel's form");
-        calls_for_a_look(&Heard::Announced(read))
+        let heard = HEARD.matches(&read);
+        let looks = calls_for_a_look(&Heard::Announced(read));
+        assert!(heard || !looks, "a look called for by what is not heard");
+        looks
     }
 
     #[test]
@@ -349,7 +361,7 @@ mod tests {
 
     #[test]
     fn a_modalias_that_is_no_text_is_no_storage_s() {
-        let mut message = announcement(Action::Add, "/devices/x", "usb", "MODALIAS=usb:ic08\0");
+        let mut message = announcement("add", "/devices/x", "usb", &["MODALIAS=usb:ic08"]);
         let at = message
             .windows(4)
             .position(|window| window == b"usb:")
