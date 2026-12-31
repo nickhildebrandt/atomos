@@ -116,7 +116,8 @@ impl<'a> Laid<'a> {
     /// What [`atomos_image::disk::lay_out`] refuses.
     pub fn disk(layout: &atomos_image::disk::Layout<'a>) -> Result<Self, Error> {
         Ok(Self {
-            reach: atomos_image::disk::place(&layout.data, layout.sector).bytes(),
+            reach: atomos_image::disk::place(layout.boot.is_some(), &layout.data, layout.sector)
+                .bytes(),
             of: Of::Disk(Box::new(
                 atomos_image::disk::lay_out(layout).said("laying the disk out")?,
             )),
@@ -192,6 +193,24 @@ impl<'a> Laid<'a> {
             .iter()
             .map(|stream| page(stream.from.bytes))
             .fold(extents, u64::saturating_add)
+    }
+
+    /// What of a device `bytes` large is left as it was when this is
+    /// written onto it ([`Device::written`]'s `passed`): on a medium, from
+    /// the end of what it places to the device's last mebibyte -- in no
+    /// partition, nothing there that anything reads, and the minutes of
+    /// writing every byte of a large stick saved; on a disk of the one
+    /// layout, an installed machine's, nothing. Its member may end before
+    /// the disk does (the smallest disk's room, `atomos_hardware::roles`), and
+    /// a disk of the boot set alone ends at its boot region, yet atomos Setup
+    /// says the installation erases everything on the disk: every byte the
+    /// image does not store is zeroed (norms-r37-2, the coordinator's ruling
+    /// of 2026-12-31 on gap-1 part 1).
+    fn left(&self, bytes: u64) -> std::ops::Range<u64> {
+        match self.of {
+            Of::Disk(_) => self.reach..self.reach,
+            Of::Medium(_) => self.reach..bytes.saturating_sub(END).max(self.reach),
+        }
     }
 
     /// What is on it.
@@ -714,8 +733,9 @@ impl Device {
     /// in `beside` under `named`, which is taken away after, written or not.
     /// Every partition within what the layout places is zeroed where nothing
     /// is written, and the device's last mebibyte (`END`) with the table's
-    /// backup; between them, on a device larger than the layout, what was
-    /// there is left. What was written, open to be read back through.
+    /// backup; between them, on a device larger than a medium, what was
+    /// there is left, and on a disk of the one layout zeroed too
+    /// ([`Laid::left`]). What was written, open to be read back through.
     ///
     /// # Errors
     ///
@@ -728,9 +748,8 @@ impl Device {
     ) -> Result<std::fs::File, Error> {
         std::fs::create_dir_all(beside).said_with(|| format!("making {}", beside.display()))?;
         let image = beside.join(format!("install-{named}.raw"));
-        // Passed over: from the end of what the layout places to the last
-        // mebibyte, in no partition and with no signature of what was there.
-        let passed = laid.reach..self.bytes.saturating_sub(END).max(laid.reach);
+        // Passed over: what of the device is left as it was.
+        let passed = laid.left(self.bytes);
         // Written onto the device through what it was made as, never
         // opened by its name again: whatever is put at the name meanwhile
         // is never read.
@@ -1380,8 +1399,8 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Device, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named, sector_of,
-        sector_said, unopened, whole_disk,
+        Device, END, IntoFile, Laid, Onto, Out, alone, esp_unopened, in_use, mounted, named,
+        sector_of, sector_said, unopened, whole_disk,
     };
 
     /// A block of the writes a test makes: a page, a multiple of every
@@ -1916,12 +1935,55 @@ mod tests {
         atomos_image::disk::Layout {
             sector,
             guid: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
-            esp: atomos_boot_disk::gpt::Guid::from_bytes([2; 16]),
-            uki: b"MZ",
-            beside: &[],
-            system: None,
+            boot: Some(atomos_image::disk::Boot {
+                esp: atomos_boot_disk::gpt::Guid::from_bytes([2; 16]),
+                uki: b"MZ",
+                beside: &[],
+                system: None,
+            }),
             data: Vec::new(),
             whole,
+        }
+    }
+
+    #[test]
+    fn an_installed_disk_is_zeroed_past_what_it_places_and_nothing_of_it_is_left() {
+        // Requirement: atomos Setup's word that the installation erases
+        // everything on a disk (norms-r37-2, the coordinator's ruling of
+        // 2026-12-31 on gap-1 part 1). Technique: both disks of the boot
+        // set's layout that end before the device does -- one whose pool's
+        // member is the smaller disk's room, and one of the boot set alone --
+        // on a four-terabyte device. Oracle: decision 0061's arithmetic as
+        // amended, written out: a mebibyte, the ESP's gibibyte, two slots of
+        // eight gibibytes with a quarter gibibyte of verity each, the member
+        // on its mebibyte, and a mebibyte for the backup table.
+        const MIB: u64 = 1 << 20;
+        const GIB: u64 = 1 << 30;
+        let device = 4_000_000_000_000_u64;
+        let region = MIB + GIB + 2 * (8 * GIB + 256 * MIB);
+        let member = 999 * GIB;
+        let alone =
+            Laid::disk(&a_layout(sector::Size::Bytes512, Some(device / 512))).expect("laid out");
+        let mut with_member = a_layout(sector::Size::Bytes512, Some(device / 512));
+        with_member.data = vec![atomos_image::disk::Data {
+            name: atomos_image::disk::member("data", 1),
+            bytes: member,
+            guid: atomos_boot_disk::gpt::Guid::from_bytes([3; 16]),
+        }];
+        let with_member = Laid::disk(&with_member).expect("laid out");
+        for (what, laid, reach) in [
+            ("the boot set's disk alone", &alone, region + MIB),
+            (
+                "a member smaller than its disk",
+                &with_member,
+                region + member + MIB,
+            ),
+        ] {
+            assert_eq!(laid.reach, reach, "{what}");
+            // Far before the device's last mebibyte, yet nothing of what
+            // was there is left: the device is told to zero all of it.
+            assert!(reach < device - END, "{what}");
+            assert_eq!(laid.left(device), reach..reach, "{what}");
         }
     }
 

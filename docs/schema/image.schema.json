@@ -985,6 +985,16 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: nothing acknowledged, so each held warning a line of this file raises stops the build"
+        },
+        "boot": {
+          "description": "How many disks carry the boot region (Q-508): absent, two, the standard.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Boot"
+            }
+          ],
+          "x-atomos-kind": "part",
+          "x-atomos-absent": "the standard, mirrored boot: two disks of the machine carry the boot region -- the ESP and both slots with their verity -- either of which starts it, and the settings name them by serial (Q-508; decisions 0003 and 0061 as amended 2026-12-20)"
         }
       },
       "additionalProperties": false
@@ -2853,6 +2863,25 @@
       },
       "required": [
         "unlock"
+      ],
+      "additionalProperties": false
+    },
+    "Boot": {
+      "type": "object",
+      "description": "The `boot` block: how many of the machine's disks carry the boot region -- the ESP and both slots -- apart from its pools (Q-508), written only to depart from the standard's two.",
+      "properties": {
+        "disks": {
+          "description": "How many disks carry the boot region: `1` or `3`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "Refused: the block's one field, how many disks carry the boot region: `boot` is written only to depart from the standard's two -- `1`, a single boot disk, held until acknowledged as `boot-without-redundancy`, or as `single-disk-machine` where the machine's pools fit that one disk too; `3`, three-way mirrored boot, a strengthening --; two written, none, and four and more are turned away, and `boot` on `target: vm` is, whose one disk the installer writes (decision 0141)"
+        }
+      },
+      "required": [
+        "disks"
       ],
       "additionalProperties": false
     }

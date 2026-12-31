@@ -57,6 +57,9 @@ ssh:
 # TPM opens -- each said where it is held, so that nothing about the laptop
 # is installed before it is built.
 acknowledge:
+  - warning: single-disk-machine
+    digest: 3cde5c7336e674cac79d6e668357cf272a1a7f1659e48024d3dba95a40fe973f
+    because: the laptop starts from its one USB disk, which holds its pool too; a failed one is replaced and installed again
   - warning: root-over-ssh
     digest: a6f29b861a5333d89d56dfa70325fcd85819eddf9473ac23c8c7e19bc46a7b99
     because: root alone writes the boot entries and opens the sealed release key
@@ -105,6 +108,10 @@ packages:
 
 target: installation  # installed on the machine's own disks; vm for a virtual machine
 file_cache: 50%  # of the memory left once what the machine runs has its share
+# Its one USB disk: the boot set of one, where atomos's standard is two,
+# mirrored (Q-508).
+boot:
+  disks: 1
 keyboard: de  # the console's layout, and the desktop's
 locale: de_DE.UTF-8  # the person's language and formats
 sleep: allowed  # lid, keys and idle time may suspend it; a machine that provides anything never sleeps (derived)

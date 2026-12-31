@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A boot disk: the partition table, the ESP, two slots for the system and
-//! the pools -- one layout for every disk atomos writes ([decision 0027],
-//! [decision 0061], Q-403).
+//! A disk atomos writes: the partition table, on a disk of the boot set the
+//! ESP and two slots for the system, and the pools' members -- one layout
+//! for every disk atomos writes ([decision 0027], [decision 0061], Q-403),
+//! by the disk's role ([decision 0003] and [decision 0061] as amended
+//! 2026-12-20, Q-508): the boot region on the one to three disks of the
+//! boot set alone, a disk that carries a pool's member and nothing else
+//! that member from its first mebibyte, so that its table shows plainly
+//! that it is no boot disk.
 //!
 //! | Partition | Type | Size |
 //! | --- | --- | --- |
@@ -11,7 +16,7 @@
 //! | Verity A | Root verity (x86-64) | [`VERITY`]: its hash tree and parity, `atomos-a-verity` |
 //! | System B | Root (x86-64) | [`SYSTEM`], `atomos-b`, empty until an update writes it |
 //! | Verity B | Root verity (x86-64) | [`VERITY`], `atomos-b-verity` likewise |
-//! | A pool's member | [`Kind::PoolMember`], named [`member`]'s | What the configuration says for a virtual machine; the rest of the disk for an installed one |
+//! | A pool's member | [`Kind::PoolMember`], named [`member`]'s | What the configuration says for a virtual machine; for an installed one, the pool's smallest room rounded down to a gibibyte, less one (`atomos_hardware::roles::member`) |
 //!
 //! A pool's members come last, in the order the configuration declares the
 //! pools, each empty and marked as a member of its pool -- the GPT type
@@ -59,6 +64,7 @@
 //! end of a partition of atomos's own, and keeps the ESP it finds. A foreign
 //! partition is never moved, shrunk or written.
 //!
+//! [decision 0003]: ../../../docs/decisions/0003-esp-on-every-pool-disk.md
 //! [decision 0027]: ../../../docs/decisions/0027-every-disk-from-one-layout.md
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 //! [decision 0133]: ../../../docs/decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md
@@ -79,55 +85,102 @@ use crate::qcow2::{self, Packed};
 use crate::sparse::{Disk, Extent};
 use crate::verity::Verity;
 
-/// A disk too small to be a boot disk with a pool on it (Q-070): what it
-/// holds, and what it would have to -- each in bytes.
+/// A disk too small for what its role lays on it (Q-070, decision 0061 as
+/// amended 2026-12-20): what it holds, whether it is a disk of the boot set,
+/// the least its pool's member is, and what it would have to hold -- each in
+/// bytes.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "it holds {} MiB, and a boot disk holds its partition table, an ESP of {} MiB, two slots \
-     of {} MiB for the system with {} MiB of verity each, and at least {} MiB for the pool: \
-     {} MiB in all",
-    .holds / (1 << 20),
-    ESP / (1 << 20),
-    SYSTEM / (1 << 20),
-    VERITY / (1 << 20),
-    .pool.div_ceil(1 << 20),
-    .needs.div_ceil(1 << 20)
-)]
+#[error("{}", self.said())]
 pub struct TooSmall {
     /// What it holds.
     pub holds: u64,
+    /// Whether it is a disk of the boot set, which carries the boot region
+    /// before its member.
+    pub boot: bool,
     /// The least the pool's partition on it is.
     pub pool: u64,
     /// All it would have to hold, each part where it is placed.
     pub needs: u64,
 }
 
-/// Whether a disk of `bytes`, of `sector`-byte sectors, holds what every
-/// boot disk with a pool does (Q-070, decision 0003): its partition table,
-/// the ESP, both slots, and a partition of at least `pool` bytes -- laid out
-/// as [`place`] lays a disk out. Refused before anything is written to it, by
-/// whoever has the disk in front of it; a pure function of the sizes, so that
-/// a disk is not needed to know.
+impl TooSmall {
+    /// What it says: what the disk holds, what its role lays on it, and
+    /// how much that is in all -- a member's least where it carries one.
+    fn said(&self) -> String {
+        let laid = if self.boot {
+            format!(
+                "a disk of the boot set holds its partition table, an ESP of {} MiB, two slots of \
+                 {} MiB for the system with {} MiB of verity each",
+                ESP / (1 << 20),
+                SYSTEM / (1 << 20),
+                VERITY / (1 << 20)
+            )
+        } else {
+            "a disk that carries a pool's member alone holds its partition table".to_owned()
+        };
+        let member = if self.pool > 0 {
+            format!(
+                "{} and at least {} MiB for a pool's member",
+                if self.boot { "," } else { "" },
+                self.pool.div_ceil(1 << 20)
+            )
+        } else {
+            String::new()
+        };
+        format!(
+            "it holds {} MiB, and {laid}{member}: {} MiB in all",
+            self.holds / (1 << 20),
+            self.needs.div_ceil(1 << 20)
+        )
+    }
+}
+
+/// Whether a disk of `bytes`, of `sector`-byte sectors, holds what its role
+/// lays on it (Q-070; decisions 0003 and 0061 as amended 2026-12-20): its
+/// partition table, and -- where it is a disk of the boot set, `boot` --
+/// the ESP and both slots, then a partition of at least `pool` bytes, laid
+/// out as [`place`] lays a disk out. Refused before anything is written to
+/// it, by whoever has the disk in front of it; a pure function of the
+/// sizes, so that a disk is not needed to know.
 ///
 /// # Errors
 ///
 /// [`TooSmall`], where it is.
-pub fn fits(bytes: u64, pool: u64, sector: sector::Size) -> Result<(), TooSmall> {
+pub fn fits(bytes: u64, boot: bool, pool: u64, sector: sector::Size) -> Result<(), TooSmall> {
     let partition = Data {
         name: String::new(),
         bytes: pool,
         guid: Guid::from_bytes([0; 16]),
     };
-    let needs = place(&[partition], sector).bytes();
+    let needs = place(boot, &[partition], sector).bytes();
     if bytes >= needs {
         Ok(())
     } else {
         Err(TooSmall {
             holds: bytes,
+            boot,
             pool,
             needs,
         })
     }
+}
+
+/// The room a disk of `bytes`, of `sector`-byte sectors, gives a pool's
+/// member, in bytes: what lies between the end of what precedes it -- the
+/// table, and on a disk of the boot set, `boot`, the boot region -- on its
+/// mebibyte and the backup table before the disk's last whole mebibyte
+/// ends: the largest member [`fits`] holds the disk to, so that a member of
+/// the room always fits and one a sector larger never does. Nought where
+/// nothing is left. What the member's size is worked out from
+/// (`atomos_hardware::roles::member`).
+#[must_use]
+pub fn room(bytes: u64, boot: bool, sector: sector::Size) -> u64 {
+    let one = sector.bytes();
+    let alignment = aligned(sector);
+    let first = place(boot, &[], sector).first_data();
+    let whole = (bytes / one) / alignment * alignment;
+    let last = whole.saturating_sub(gpt::Written::reserved_at_the_end(sector));
+    last.saturating_sub(first) * one
 }
 
 /// Whether atomos owns the fallback path, [`BOOT_FILE`], of an ESP it shares
@@ -208,39 +261,6 @@ pub fn member(pool: &str, number: u32) -> String {
     format!("{pool}:{number}")
 }
 
-/// A disk that is one member of a pool and nothing else (Q-370): its table,
-/// identified by `guid`, holding one partition from the first mebibyte to
-/// the end of the disk's `sectors` of `sector`'s size, identified by
-/// `partition`, of the type
-/// [`Kind::PoolMember`] and named the `number`th member of `pool` --
-/// [`member`] -- and empty, which the machine creates the pool on. What a
-/// disk of a pool beside the one that boots is: the installer's, and the
-/// one `atomos test` stands in for an installation's.
-///
-/// # Errors
-///
-/// What the table writer refuses: a disk too small to hold the table and a
-/// partition, or a name too long for an entry.
-pub fn member_disk(
-    (guid, partition): (Guid, Guid),
-    (pool, number): (&str, u32),
-    (sectors, sector): (u64, sector::Size),
-) -> Result<gpt::Written, gpt::Error> {
-    let last = sectors.saturating_sub(gpt::Written::reserved_at_the_end(sector) + 1);
-    gpt::write(&Table {
-        guid,
-        sector,
-        sectors,
-        partitions: vec![Partition {
-            kind: Kind::PoolMember,
-            guid: partition,
-            first: aligned(sector),
-            sectors: (last + 1).saturating_sub(aligned(sector)),
-            name: member(pool, number),
-        }],
-    })
-}
-
 /// One data partition: a member of a pool, empty -- the machine creates the
 /// pool on it at its first start (Q-370).
 #[derive(Debug, Clone)]
@@ -305,7 +325,13 @@ impl OwnedSystem {
     }
 }
 
-/// What goes on the disk.
+/// What goes on the disk: its table, the boot region where it is a disk of
+/// the boot set, and its pools' members. A disk's role shows in its table
+/// (decisions 0003 and 0061 as amended 2026-12-20, the owner's "a disk's
+/// layout must show plainly whether it is a boot disk"): the region on a
+/// disk of the boot set alone, a disk that carries members alone the
+/// members from its first mebibyte -- what the machine can never later
+/// start from without moving its data.
 #[derive(Debug, Clone)]
 pub struct Layout<'a> {
     /// The size of the disk's logical sector, which the table counts in and
@@ -314,6 +340,23 @@ pub struct Layout<'a> {
     pub sector: sector::Size,
     /// The disk's identifier, derived by the caller.
     pub guid: Guid,
+    /// The boot region -- the ESP and both slots -- on a disk of the boot
+    /// set; nothing on a disk that carries its pools' members alone.
+    pub boot: Option<Boot<'a>>,
+    /// The data partitions, in the order they go on the disk.
+    pub data: Vec<Data>,
+    /// The whole disk, in its sectors, where it is larger than what is laid out
+    /// on it -- a real one, or a virtual machine's made as large as a disk
+    /// of atomos's is held to be: the backup table goes at its last sector,
+    /// as firmware looks for it there. Nothing where the disk is as large as
+    /// its layout.
+    pub whole: Option<u64>,
+}
+
+/// The boot region of a disk of the boot set: its ESP and what is on it,
+/// and the system in slot A.
+#[derive(Debug, Clone, Copy)]
+pub struct Boot<'a> {
     /// The ESP's identifier.
     pub esp: Guid,
     /// The UKI: at [`boot_image`] beside the boot loader, and started by
@@ -323,22 +366,15 @@ pub struct Layout<'a> {
     pub uki: &'a [u8],
     /// What else is on the ESP: on an installed machine's disk, the copy of
     /// its settings, its machine ID and the list of its pools' members, which
-    /// the installer writes to every disk's ESP (Q-130, Q-370); on a virtual
-    /// machine's the list alone, whose ID is written there at its first boot.
+    /// the installer writes to every ESP of the boot set (Q-130, Q-370); on
+    /// a virtual machine's the list alone, whose ID is written there at its
+    /// first boot.
     pub beside: &'a [File<'a>],
     /// The system in slot A, as a build wrote it; nothing for a disk whose
     /// UKI is at the fallback path, which no build writes and a test lays
     /// out only to read one so. Slot B is empty either way until an update
     /// writes it.
     pub system: Option<System<'a>>,
-    /// The data partitions, in the order they go on the disk.
-    pub data: Vec<Data>,
-    /// The whole disk, in its sectors, where it is larger than what is laid out
-    /// on it -- a real one, or a virtual machine's made as large as a disk
-    /// of atomos's is held to be: the backup table goes at its last sector,
-    /// as firmware looks for it there. Nothing where the disk is as large as
-    /// its layout.
-    pub whole: Option<u64>,
 }
 
 /// Why a disk could not be written.
@@ -421,15 +457,47 @@ pub fn holds(image: u64, verity: u64) -> Result<(), Error> {
 pub struct Placed {
     /// The size of the sectors every number here counts.
     pub sector: sector::Size,
+    /// The boot region, on a disk of the boot set; nothing on a disk that
+    /// carries its pools' members alone.
+    pub region: Option<Region>,
+    /// Each data partition's first sector and size, in order.
+    pub data: Vec<(u64, u64)>,
+    /// The whole disk, in sectors.
+    pub sectors: u64,
+}
+
+/// Where the boot region's partitions start, in sectors, and how large each
+/// is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Region {
     /// The ESP's first sector and its size.
     pub esp: (u64, u64),
     /// System A, verity A, system B and verity B: each one's first sector and
     /// size.
     pub slots: [(u64, u64); 4],
-    /// Each data partition's first sector and size, in order.
-    pub data: Vec<(u64, u64)>,
-    /// The whole disk, in sectors.
-    pub sectors: u64,
+}
+
+impl Region {
+    /// The boot region on a disk of `sector`s: where it is on every disk of
+    /// the boot set, the ESP first after the table, aligned, then each slot.
+    #[must_use]
+    pub fn at(sector: sector::Size) -> Self {
+        let one = sector.bytes();
+        let esp = (aligned(sector), ESP / one);
+        let mut next = esp.0 + esp.1;
+        let mut slots = [(0, 0); 4];
+        for (slot, bytes) in slots.iter_mut().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
+            *slot = (next, bytes / one);
+            next += bytes / one;
+        }
+        Self { esp, slots }
+    }
+
+    /// The first sector after it.
+    fn end(&self) -> u64 {
+        let (first, sectors) = self.slots[3];
+        first + sectors
+    }
 }
 
 impl Placed {
@@ -438,20 +506,26 @@ impl Placed {
     pub fn bytes(&self) -> u64 {
         self.sectors * self.sector.bytes()
     }
+
+    /// Where the first data partition starts, or would: the first mebibyte
+    /// after the boot region, or after the table on a disk without one.
+    #[must_use]
+    pub fn first_data(&self) -> u64 {
+        let alignment = aligned(self.sector);
+        self.region
+            .map_or(alignment, |region| region.end().next_multiple_of(alignment))
+    }
 }
 
-/// Work out where everything goes, in sectors of `sector`'s size.
+/// Work out where everything goes, in sectors of `sector`'s size: the boot
+/// region first where the disk is of the boot set, `boot`, then each of
+/// `data` on its mebibyte.
 #[must_use]
-pub fn place(data: &[Data], sector: sector::Size) -> Placed {
+pub fn place(boot: bool, data: &[Data], sector: sector::Size) -> Placed {
     let one = sector.bytes();
     let alignment = aligned(sector);
-    let esp = (alignment, ESP / one);
-    let mut next = esp.0 + esp.1;
-    let mut slots = [(0, 0); 4];
-    for (slot, bytes) in slots.iter_mut().zip([SYSTEM, VERITY, SYSTEM, VERITY]) {
-        *slot = (next, bytes / one);
-        next += bytes / one;
-    }
+    let region = boot.then(|| Region::at(sector));
+    let mut next = region.map_or(alignment, |region| region.end());
     let mut placed = Vec::with_capacity(data.len());
     for partition in data {
         let first = next.next_multiple_of(alignment);
@@ -464,36 +538,37 @@ pub fn place(data: &[Data], sector: sector::Size) -> Placed {
     let sectors = (next + gpt::Written::reserved_at_the_end(sector)).next_multiple_of(alignment);
     Placed {
         sector,
-        esp,
-        slots,
+        region,
         data: placed,
         sectors,
     }
 }
 
-/// A disk laid out: its partition table and its ESP, which every format
-/// writes the same way.
+/// A disk laid out: its partition table and, on a disk of the boot set, its
+/// ESP, which every format writes the same way.
 #[derive(Debug)]
 pub struct Laid<'a> {
     placed: Placed,
     table: gpt::Written,
-    esp: fat::Volume<'a>,
+    esp: Option<(Region, fat::Volume<'a>)>,
     system: Option<System<'a>>,
 }
 
-/// Lay the disk out: the ESP as a FAT32 volume holding the UKI, what is
-/// beside it and, where a system is in its slot, the installation's mark
-/// ([`HOST_KEY_TO_MAKE`]); the slots; and the table.
+/// Lay the disk out: on a disk of the boot set, the ESP as a FAT32 volume
+/// holding the UKI, what is beside it and, where a system is in its slot,
+/// the installation's mark ([`HOST_KEY_TO_MAKE`]), and the slots; the
+/// pools' members; and the table.
 ///
 /// # Errors
 ///
 /// [`Error`] for a system larger than its slot, a UKI the ESP cannot hold, or
 /// a layout the table cannot describe.
 pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
-    if let Some(system) = layout.system {
+    let system = layout.boot.and_then(|boot| boot.system);
+    if let Some(system) = system {
         holds(system.image.len() as u64, system.verity.len() as u64)?;
     }
-    let mut placed = place(&layout.data, layout.sector);
+    let mut placed = place(layout.boot.is_some(), &layout.data, layout.sector);
     if let Some(whole) = layout.whole {
         if whole < placed.sectors {
             return Err(Error::Smaller {
@@ -504,66 +579,21 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         placed.sectors = whole;
     }
 
-    // A FAT32 volume of exactly the ESP's size: the UKI and what is beside
-    // it. A gibibyte is far below the two tebibytes a count of sectors stops
-    // fitting at.
-    let esp_sectors = u32::try_from(placed.esp.1).unwrap_or(u32::MAX);
-    let esp_first = u32::try_from(placed.esp.0).unwrap_or(u32::MAX);
-    let booting: Vec<(String, Cow<'a, [u8]>)> = match layout.system {
-        Some(system) => {
-            let version = Version::new(system.version)?;
-            let mut booting = vec![
-                (BOOT_FILE.to_owned(), Cow::Borrowed(system.loader)),
-                (boot_image(system.version), Cow::Borrowed(layout.uki)),
-            ];
-            for kind in [entries::Kind::System, entries::Kind::Setup] {
-                booting.push((
-                    entries::path(version, kind),
-                    Cow::Owned(entries::installed(version, kind).into_bytes()),
-                ));
-            }
-            // The ESP is atomos's own: systemd-boot's default names system
-            // entries alone, so that no Setup entry is ever started where
-            // nobody chose it (roadmap M8.32).
-            booting.push((
-                entries::LOADER_CONF.to_owned(),
-                Cow::Owned(entries::loader_conf().into_bytes()),
-            ));
-            booting
+    let mut partitions = Vec::new();
+    let esp = match (layout.boot, placed.region) {
+        (Some(boot), Some(region)) => {
+            partitions.push(Partition {
+                kind: Kind::EfiSystem,
+                guid: boot.esp,
+                first: region.esp.0,
+                sectors: region.esp.1,
+                name: "EFI System".to_owned(),
+            });
+            partitions.extend(slot_partitions(layout.guid, region.slots));
+            Some((region, esp_volume(&boot, region, layout.sector)?))
         }
-        None => vec![(BOOT_FILE.to_owned(), Cow::Borrowed(layout.uki))],
+        _ => None,
     };
-    let installed = layout
-        .system
-        .map(|_| (HOST_KEY_TO_MAKE, HOST_KEY_TO_MAKE_SAYS));
-    let files = booting
-        .iter()
-        .map(|(path, contents)| (path.as_str(), contents.clone()))
-        .chain(
-            layout
-                .beside
-                .iter()
-                .map(|file| (file.path, Cow::Borrowed(file.contents))),
-        )
-        .chain(installed.map(|(path, says)| (path, Cow::Borrowed(says))));
-    let esp = fat::written(
-        files,
-        fat::Layout {
-            hidden: esp_first,
-            sectors: esp_sectors,
-            sector: layout.sector.fat(),
-        },
-        &fat::Format::ESP,
-    )?;
-
-    let mut partitions = vec![Partition {
-        kind: Kind::EfiSystem,
-        guid: layout.esp,
-        first: placed.esp.0,
-        sectors: placed.esp.1,
-        name: "EFI System".to_owned(),
-    }];
-    partitions.extend(slot_partitions(layout.guid, placed.slots));
     for (partition, (first, sectors)) in layout.data.iter().zip(&placed.data) {
         partitions.push(Partition {
             kind: Kind::PoolMember,
@@ -583,8 +613,67 @@ pub fn lay_out<'a>(layout: &Layout<'a>) -> Result<Laid<'a>, Error> {
         placed,
         table,
         esp,
-        system: layout.system,
+        system,
     })
+}
+
+/// The ESP of `boot`, at `region`: a FAT32 volume of exactly the ESP's size,
+/// of `sector`'s sectors, holding the UKI and what is beside it -- and, where
+/// the disk carries a system, the boot loader and the installation's mark
+/// ([`HOST_KEY_TO_MAKE`]). A gibibyte is far below the two tebibytes a count
+/// of sectors stops fitting at.
+fn esp_volume<'a>(
+    boot: &Boot<'a>,
+    region: Region,
+    sector: sector::Size,
+) -> Result<fat::Volume<'a>, Error> {
+    let esp_sectors = u32::try_from(region.esp.1).unwrap_or(u32::MAX);
+    let esp_first = u32::try_from(region.esp.0).unwrap_or(u32::MAX);
+    let booting: Vec<(String, Cow<'a, [u8]>)> = match boot.system {
+        Some(system) => {
+            let version = Version::new(system.version)?;
+            let mut booting = vec![
+                (BOOT_FILE.to_owned(), Cow::Borrowed(system.loader)),
+                (boot_image(system.version), Cow::Borrowed(boot.uki)),
+            ];
+            for kind in [entries::Kind::System, entries::Kind::Setup] {
+                booting.push((
+                    entries::path(version, kind),
+                    Cow::Owned(entries::installed(version, kind).into_bytes()),
+                ));
+            }
+            // The ESP is atomos's own: systemd-boot's default names system
+            // entries alone, so that no Setup entry is ever started where
+            // nobody chose it (roadmap M8.32).
+            booting.push((
+                entries::LOADER_CONF.to_owned(),
+                Cow::Owned(entries::loader_conf().into_bytes()),
+            ));
+            booting
+        }
+        None => vec![(BOOT_FILE.to_owned(), Cow::Borrowed(boot.uki))],
+    };
+    let installed = boot
+        .system
+        .map(|_| (HOST_KEY_TO_MAKE, HOST_KEY_TO_MAKE_SAYS));
+    let files = booting
+        .iter()
+        .map(|(path, contents)| (path.as_str(), contents.clone()))
+        .chain(
+            boot.beside
+                .iter()
+                .map(|file| (file.path, Cow::Borrowed(file.contents))),
+        )
+        .chain(installed.map(|(path, says)| (path, Cow::Borrowed(says))));
+    Ok(fat::written(
+        files,
+        fat::Layout {
+            hidden: esp_first,
+            sectors: esp_sectors,
+            sector: sector.fat(),
+        },
+        &fat::Format::ESP,
+    )?)
 }
 
 /// The four partitions of the two slots, at `placed`, as [`SLOT_NAMES`]
@@ -626,9 +715,10 @@ impl Laid<'_> {
         self.placed.bytes()
     }
 
-    /// What is on the disk, in order: the table at the front, the ESP's
-    /// pieces, slot A's image and verity partition, the backup table at the
-    /// end. A pool's partition is empty -- noughts, which the machine finds
+    /// What is on the disk, in order: the table at the front, on a disk of
+    /// the boot set the ESP's pieces and slot A's image and verity
+    /// partition, the backup table at the end. A pool's partition is empty -- noughts, which the
+    /// machine finds
     /// it so by before it creates the pool -- and no extent at all.
     ///
     /// Most of the disk is not an extent at all: slot B and the pools'
@@ -646,19 +736,21 @@ impl Laid<'_> {
             at: 0,
             bytes: &self.table.front,
         }];
-        extents.extend(self.esp.pieces.iter().map(|piece| Extent {
-            at: self.placed.esp.0 * one + piece.at,
-            bytes: &piece.bytes,
-        }));
-        if let Some(system) = &self.system {
-            extents.push(Extent {
-                at: self.placed.slots[0].0 * one,
-                bytes: system.image,
-            });
-            extents.push(Extent {
-                at: self.placed.slots[1].0 * one,
-                bytes: system.verity,
-            });
+        if let Some((region, esp)) = &self.esp {
+            extents.extend(esp.pieces.iter().map(|piece| Extent {
+                at: region.esp.0 * one + piece.at,
+                bytes: &piece.bytes,
+            }));
+            if let Some(system) = &self.system {
+                extents.push(Extent {
+                    at: region.slots[0].0 * one,
+                    bytes: system.image,
+                });
+                extents.push(Extent {
+                    at: region.slots[1].0 * one,
+                    bytes: system.verity,
+                });
+            }
         }
         extents.push(Extent {
             at: back,
