@@ -865,8 +865,8 @@ pub(crate) mod tests {
                 ),
                 format!(
                     "gw: ALERT: the version kept as published is not shown: {} does not read: \
-                     the manifest carries no signature: an update is written only as an \
-                     administrator signed it (decision 0057)",
+                     the manifest is no signed statement of the one form: the statement \
+                     carries no signature: nobody vouches for it",
                     gw.join(super::MANIFEST).display()
                 ),
             ]

@@ -4,9 +4,11 @@
 //! IR-15, [decision 0349](../../../docs/decisions/0349-the-project-ledger.md)):
 //! who signed what, said once, so that every ledger written on it -- the
 //! project ledger first -- is read by one reader and checked by one
-//! verifier. The admission register's acts keep the form decision 0379
-//! gave them; whether they move onto this one is open (decision 0349 as
-//! amended on 2026-12-27).
+//! verifier. Three things atomos signs are its kinds: the project ledger's
+//! entries (`atomos-project/<kind>`), the admission register's acts
+//! (`atomos-register/<kind>`, decision 0379) and an update's manifest
+//! (`atomos-update/manifest`, decision 0067) -- one form, one pair of
+//! bounds, one reader (decision 0349 as amended by onestatement).
 //!
 //! A statement is text, a line each, in one way of writing only:
 //!
@@ -35,6 +37,14 @@
 //!   is the actor's, and each after it a further signer's, where a ledger's
 //!   kind asks one ([`Signed`]); the project ledger asks none
 //!   (D-20261227-1912).
+//! - **Its bounds** are two, held before any signature is checked: the
+//!   whole at most [`LONGEST`] bytes, and at most [`SIGNATURES`] signatures.
+//! - **Its order of reading**: the signatures are held apart from the lines
+//!   by their mark alone ([`separated`]), so that a reader that must check
+//!   a signature before it reads a line -- an update's manifest,
+//!   REQ-SIGN-215 -- checks the raw bytes and reads them after
+//!   ([`Statement::read`]); [`read`] does both for a ledger, which asks who
+//!   may sign once it knows the kind.
 //! - **Its name** is a [`Digest`], `sha512:` and the SHA-512 of its
 //!   canonical bytes framed under the domain `atomos-statement` -- the
 //!   standard's digest for the names of signed records -- over the
@@ -77,5 +87,5 @@ mod signed;
 mod statement;
 
 pub use digest::{Digest, Unnamed};
-pub use signed::{Error, LONGEST, Signed, Unverified, read};
-pub use statement::{FIRST_LINE, Field, Malformed, Namespace, Statement};
+pub use signed::{Error, LONGEST, SIGNATURES, Signed, Unsigned, Unverified, read, separated};
+pub use statement::{FIRST_LINE, Field, LONGEST_VALUE, Malformed, Namespace, Statement};

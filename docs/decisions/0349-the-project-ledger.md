@@ -25,7 +25,37 @@ standing are the register's acts, never the ledger's kinds; an entry's
 actor asked of the register at the head it names); the owner, 2026-12-27
 (D-20261227-1912: no act needs a second administrator's approval -- no
 `approval` kind, no incident acknowledged by a second administrator,
-no four eyes, one signature an entry)
+no four eyes, one signature an entry); block onestatement, 2026-12-31
+(roadmap M9.109: the register's acts and the update manifest are kinds of
+this form, one pair of bounds, one reader)
+
+> **Amended 2026-12-31** (block onestatement, roadmap M9.109; the
+> coordinator's ruling of 2026-12-27 below, and ledgeronregister's
+> review, finding 1): **one signed text form.** The register's act is a
+> statement of this form in the namespace `atomos-register/<kind>`, its
+> kind line gone into the namespace (fields `project`, `id`, `subject`,
+> then its kind's); an update's manifest is one in
+> `atomos-update/manifest` (decision 0067). The form has **one pair of
+> bounds**: at most 65,535 bytes with its signatures, and at most 8
+> signatures (the act's count of 8 kept, the act's 64 KiB and the
+> manifest's 64 KiB and 4 KiB of signatures given up), both held where
+> the signatures are held apart from the lines by their mark alone
+> (`atomos_statement::separated`), before any signature is checked. That
+> split is the first step of the one reader for every kind: a reader that
+> must check before it reads (the manifest, REQ-SIGN-215) checks the raw
+> bytes and reads the lines after (`Statement::read`); a ledger reads
+> them at once (`atomos_statement::read`) and asks who may sign by the
+> kind. A field's value may be 32 KiB, half a statement (an act's right on
+> 256 machines of 63-letter names is 16,416 bytes, its TPM certificate or
+> public area of 4,096 bytes 5,464 in base64); a kind holds its own
+> fields below it -- the project ledger keeps the 1,024 bytes it had, an
+> act's kind unknown to its reader 1,024 too -- so that nothing either
+> former reader refused is taken. Every name an act carries follows the
+> one grammar of names (`atomos_brake::kept::is_name`). The act's reader
+> of its own form and its fuzz target (`read_register_act`) are gone; the
+> brake's approval goes with D-20261227-1912 (block 01-onepermbrake), no
+> kind made for it. No compatibility (decision 0082): an act or a
+> manifest of the former forms is refused.
 
 > **Amended 2026-12-27** against
 > [decision 0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
@@ -88,7 +118,8 @@ no four eyes, one signature an entry)
 > - **The first line names the form alone**, `atomos-statement`, without
 >   the number this record first wrote (Q-535, decided 2026-12-23: no
 >   format number in a format of atomos's own before 1.0).
-> - **Two signed text forms stand until block 02-onestatement**: this
+> - ~~**Two signed text forms stand until block 02-onestatement**~~ (one
+>   since 2026-12-31, above): this
 >   one, and the register's act (0379), whose lines and namespace an act
 >   keeps; the signature list, the digest framing and the engine's tree
 >   are one in both. The register's acts and the update manifest move
