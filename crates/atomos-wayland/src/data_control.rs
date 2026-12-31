@@ -445,14 +445,14 @@ where
         match &data.held {
             Held::Clipboard(source) => selection::forward::<Clipboard>(
                 still_controlled::<Clipboard>(&data.seat, source),
-                &client.id(),
+                &crate::access::holder_of(client),
                 source,
                 mime_type,
                 fd.get().as_fd(),
             ),
             Held::Primary(source) => selection::forward::<Primary>(
                 still_controlled::<Primary>(&data.seat, source),
-                &client.id(),
+                &crate::access::holder_of(client),
                 source,
                 mime_type,
                 fd.get().as_fd(),

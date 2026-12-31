@@ -101,6 +101,7 @@ use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::access;
+use crate::clients::connections::Holder;
 use crate::clients::passing::{self, Passed};
 use crate::compositor::{exhausted, implementation_error, malformed};
 use crate::data_control::{self, Held};
@@ -864,21 +865,23 @@ pub(crate) fn seat_of(client: &Client, handle: &DisplayHandle, seat: &WlSeat) ->
     shared
 }
 
-/// A `receive` of `mime_type` into the receiver's `fd`, `asker`'s, on an
+/// A `receive` of `mime_type` into the receiver's `fd`, a client's of
+/// `asker` -- its process, or its sandboxed app's instance --, on an
 /// offer of `source` that is `live` -- still answered -- passed on: where
 /// the source offers the type, its client is asked to `send` into the
 /// receiver's descriptor as it is. The compositor's copy closes as the
 /// request's descriptor drops, and no byte of the data passes here
 /// (R22.37). Of the clipboard, the primary selection and a drag alike:
 /// where the source's client has not read what it was passed, the send
-/// waits as `asker`'s, of which only so many may wait
+/// waits as `asker`'s, of which only so many may wait over all its
+/// connections
 /// ([`passing::ASKER_PASSES`], and of all askers
 /// [`passing::ASKED_PASSES`]); past them it is refused -- the receiver
 /// reads the data's end at once, the source is told nothing, and neither
 /// client is ended (the coordinator's ruling of 2026-12-31).
 pub(crate) fn forward<P: Protocol>(
     live: bool,
-    asker: &ClientId,
+    asker: &Holder,
     source: &Source<P::Source>,
     mime_type: WireString,
     fd: BorrowedFd<'_>,

@@ -410,16 +410,19 @@ impl<S: Served> World<S> {
 
     /// A second client of the display, taken in as the first was.
     pub(crate) fn neighbour(&mut self) -> Neighbour {
+        self.neighbour_as(Access::Public)
+    }
+
+    /// A second client of the display, of `access` where it is taken in
+    /// through `atomos_wayland::clients` -- a sandboxed app's instance its
+    /// own holder of connections --, else as the first was.
+    pub(crate) fn neighbour_as(&mut self, access: Access) -> Neighbour {
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
         let mut handle = self.display.handle();
         let client = match self.clients.as_mut() {
             Some(clients) => clients
-                .insert(
-                    &mut handle,
-                    theirs,
-                    Arc::new(ClientAccess::new(Access::Public)),
-                )
+                .insert(&mut handle, theirs, Arc::new(ClientAccess::new(access)))
                 .expect("the neighbour taken in"),
             None => handle
                 .insert_client(theirs, kept.clone())
@@ -475,7 +478,12 @@ impl<S: Served> World<S> {
     /// A second client of the display with a surface, a keyboard and a
     /// pointer of the seat, bound at the version the crate serves.
     pub(crate) fn seated_neighbour(&mut self) -> Seated {
-        let mut neighbour = self.neighbour();
+        self.seated_neighbour_as(Access::Public)
+    }
+
+    /// [`World::seated_neighbour`], of `access` ([`World::neighbour_as`]).
+    pub(crate) fn seated_neighbour_as(&mut self, access: Access) -> Seated {
+        let mut neighbour = self.neighbour_as(access);
         let handle = neighbour.queue.handle();
         let registry = neighbour.connection.display().get_registry(&handle, ());
         self.neighbour_heard(&mut neighbour);
