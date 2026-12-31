@@ -4,8 +4,11 @@
 //! Kea's state directory (decision 0086), read by atomos-ingress-definition's
 //! reader of them -- the one reader of Kea's format -- as Kea reads them at
 //! its start, across its cleanup's renames (`.completed`, `.2`, `.1`);
-//! followed by the one watch of the directory, the ingress program's too
-//! ([`Directory`], inotify(7)), never by a follower of a file's tail. Every
+//! followed by the one watch of the file system, atomos-event-loop's
+//! `FileWatch` (inotify(7); decision 0149, roadmap M22.622), never by a
+//! follower of a file's tail: the directory as a file of the one above it
+//! -- its making, its owner and its mode, as systemd makes it root's and
+//! hands it on -- and, once it is there and may be read, its names. Every
 //! file is read whole at each change: what Kea's files say is what is
 //! served, whatever order Kea wrote it in.
 //!
@@ -16,16 +19,18 @@ use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::os::fd::{AsFd as _, BorrowedFd};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use atomos_event_loop::{EventLoop, FileChange, FileWatch};
 use atomos_ingress_definition::leases::{self, Lease};
-use atomos_syscall::fs::inotify::Directory;
+use atomos_syscall_process::Errno;
 
 use super::{Change, Source, between};
 
 /// The leases each network's Kea serves, from its files.
 #[derive(Debug)]
 pub struct Kea {
-    watch: Directory,
+    watch: Watch,
     files: Vec<PathBuf>,
     served: BTreeMap<Ipv4Addr, Lease>,
 }
@@ -39,7 +44,7 @@ impl Kea {
     /// Where the kernel watches neither the directory nor the one above it.
     pub fn on(directory: &Path, networks: &[String]) -> Result<Self, std::io::Error> {
         Ok(Self {
-            watch: Directory::on(directory)?,
+            watch: Watch::on(directory)?,
             files: networks
                 .iter()
                 .map(|network| leases::of(directory, network))
@@ -67,6 +72,101 @@ impl Source for Kea {
 
     fn due(&self) -> Option<u64> {
         self.served.values().map(|lease| lease.end).min()
+    }
+}
+
+/// Kea's state directory watched by the loop's one watch: as a file of the
+/// directory above it, for its making and for its owner and mode, and, once
+/// it is there and may be read, for what is written, made, moved and
+/// removed in it. What happened is not told: the files are read again.
+#[derive(Debug)]
+struct Watch {
+    /// The two watches, and whether the directory's own watch ended since
+    /// they were last drained.
+    changes: EventLoop<Told>,
+    directory: PathBuf,
+    watching: bool,
+}
+
+/// What the watches told since they were last drained.
+#[derive(Debug, Default)]
+struct Told {
+    /// The directory's own watch ended: removed, moved or unmounted.
+    ended: bool,
+}
+
+impl Watch {
+    /// `directory` watched, or its making where it is not there yet.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel watches neither it nor the directory above it.
+    fn on(directory: &Path) -> Result<Self, std::io::Error> {
+        let changes = EventLoop::new().map_err(std::io::Error::other)?;
+        let above = FileWatch::file(directory).map_err(std::io::Error::other)?;
+        changes
+            .handle()
+            .insert_source(above, |_: FileChange, _: &mut Told| {})
+            .map_err(std::io::Error::other)?;
+        let mut watch = Self {
+            changes,
+            directory: directory.to_path_buf(),
+            watching: false,
+        };
+        watch.watched()?;
+        Ok(watch)
+    }
+
+    /// The directory's own watch made where it is not yet and the
+    /// directory is there and may be read; nothing where it is not.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered otherwise.
+    fn watched(&mut self) -> Result<(), std::io::Error> {
+        if self.watching {
+            return Ok(());
+        }
+        let own = match FileWatch::directory(&self.directory) {
+            Err(atomos_event_loop::Error::Kernel {
+                errno: Errno::NOENT | Errno::NOTDIR | Errno::ACCESS,
+                ..
+            }) => return Ok(()),
+            own => own.map_err(std::io::Error::other)?,
+        };
+        self.changes
+            .handle()
+            .insert_source(own, |change, told: &mut Told| {
+                if matches!(change, FileChange::Ended) {
+                    told.ended = true;
+                }
+            })
+            .map_err(std::io::Error::other)?;
+        self.watching = true;
+        Ok(())
+    }
+
+    /// Every change the watches were told taken, and the directory watched
+    /// again where its own watch ended or it came to be there.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered.
+    fn drained(&mut self) -> Result<(), std::io::Error> {
+        let mut told = Told::default();
+        self.changes
+            .dispatch(Some(Duration::ZERO), &mut told)
+            .map_err(std::io::Error::other)?;
+        if told.ended {
+            self.watching = false;
+        }
+        self.watched()
+    }
+}
+
+impl std::os::fd::AsFd for Watch {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.changes.as_fd()
     }
 }
 

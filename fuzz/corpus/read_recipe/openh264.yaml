@@ -21,6 +21,7 @@
 #
 # Unsigned: the project publishes the tag alone (below).
 name: openh264
+project: openh264
 version: 2.7.0
 tag: v2.7.0
 # Unsigned, so no signed moment: the time is the GitHub release's

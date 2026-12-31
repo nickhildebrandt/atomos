@@ -15,16 +15,16 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A hardware address written as Kea writes one, by the one codec of
+# hexadecimal (decision 0053); and, in the tests, as the machine's binding
+# writes it, for the round trip of an attachment (§7).
+atomos-hexadecimal = { workspace = true }
 # A socket's name in an attachment, held to the one form of a socket's
 # name the configuration's and the settings' checks share (§5d rule 28).
 atomos-network-plan = { workspace = true }
 # Where the loader is on the machine, from atomos's one table of programs
 # (decision 0264), which the units name.
 atomos-programs = { workspace = true }
-# A hardware address written as Kea writes one, by the one codec of
-# hexadecimal (decision 0053); and, in the tests, as the machine's binding
-# writes it, for the round trip of an attachment (§7).
-atomos-hexadecimal = { workspace = true }
 # Each reader's refusal, said as what its input is not.
 thiserror = { workspace = true }
 
