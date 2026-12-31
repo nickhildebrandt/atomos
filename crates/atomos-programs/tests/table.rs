@@ -1009,7 +1009,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
         assert_eq!(program.plane, plane, "{declared}");
         assert!(
             written(&programs).contains(&format!(
-                "\n    reach: Reach::Carried,\n    plane: {plane},\n    profile: \"release\",\n"
+                "\n    reach: Reach::Carried,\n    preview: None,\n    plane: {plane},\n    profile: \"release\",\n"
             )),
             "{declared}"
         );
