@@ -243,9 +243,10 @@ while no time is trusted, or the clock jumped, it marks
 that trusts one, once.
 
 **The hub thins by its own trusted time**: a snapshot received longer ago
-than `backup.keep` is destroyed, never the newest of the newest generation;
-an earlier generation is thinned whole, and destroyed once it holds nothing
--- never one held for a break no person decided.
+than the project's period for backups (`retention.backups`) is destroyed,
+never the newest of the newest generation; an earlier generation is thinned
+whole, and destroyed once it holds nothing -- never one held for a break no
+person decided.
 As on the machine, nothing is destroyed where no time is trusted or the
 clock jumped in this boot, and a snapshot received without a date is dated
 at the first trusted thinning and kept from then. A destroy that fails --
@@ -744,7 +745,7 @@ that would say it too.
 
 **What an earlier image sent of them stays as the thinning leaves it.** On
 a hub, the older snapshots of such a dataset, and its earlier generations,
-age out by `backup.keep` as any other's do. The newest snapshot of its
+age out by `retention.backups` as any other's do. The newest snapshot of its
 current generation does not: the hub's thinning never destroys it and the
 pull holds it (`atomos-newest`), so it stays on the hub, as nothing yet ages
 a dataset its machine no longer lists (roadmap M10.12 carries that, counted
@@ -760,7 +761,7 @@ left ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)).
 | `pools[].holds: [backups]`, a machine's | Its machine is the site's hub, and that pool holds the backups |
 | `pools[].encrypted`, of a machine pulled | Must be `true`: refused otherwise, at the field |
 | `backup.every`, the project's | A choice (decision 0100). The backup's one schedule (`atomos_config::schema::backup::schedule`), every time in UTC: each pool's snapshot timer at 00:00 UTC, spread over an hour -- `1d`, the recommendation, `OnCalendar=*-*-* 00:00:00 UTC`; `7d`, `Mon *-*-* 00:00:00 UTC`; any other whole number of days up to `30d`, `*-*-01/<days> 00:00:00 UTC`, the first of each month and every `<days>` days after it, a month's last stretch the shorter. The hub's pulls two hours after, on the same days at 02:00 UTC; its thinning daily at 04:00 UTC, two hours after the pulls. Written in UTC, each elapses on every day whatever the machine's zone and its changes of time -- a local time the zone skips on a day would be passed over by systemd and never made up -- and a tzdata update changes none; the local time a person sees a run at moves with the zone's change of time: 01:00 and 02:00 in Berlin's winter and summer, 19:00 and 20:00 in New York's, 09:00 all year in Tokyo |
-| `backup.keep`, the project's | A choice (decision 0100): how long the hub keeps a backup, by the time it received it, from `every` to `3650d`; `90d` is recommended |
+| `retention.backups`, the project's | A choice (decision 0100), written where a pool holds the backups: how long the hub keeps a backup, by the time it received it, from `every` to `3650d`; `90d` is recommended. The backups' period stands in the project's `retention` beside the classes of [decision 0160](../decisions/0160-three-retention-classes.md) (the owner's answer of 2026-12-22 to evening item 15.3) and is no class: a backup copies whatever a machine holds, and its period says how far back a restore reaches. A copy of the journal is journal, aged by `security_evidence` wherever it is kept (0160's ruling of 2026-12-23): the hub applies that once its thinning judges each dataset by the one thinning function (roadmap M10.12); until then the hub keeps a journal's copy for `retention.backups`, which `security-evidence-kept-short`, raised where the security evidence is kept fewer than the ninety days, says with the days where it is the longer; a security evidence of ninety days or more is said nothing of until M10.12. `backup.keep` is refused at its line ([decision 0082](../decisions/0082-no-compatibility-before-1-0.md)) |
 
 A restore is no field: `atomos restore` writes its order, which the build
 reads beside the machine's keys.
@@ -1344,7 +1345,9 @@ machines:
     instances: one
 backup:
   every: 1d
-  keep: 180d
+retention:
+  security_evidence: 90d
+  backups: 180d
 ```
 
 The hub, whose pool holds the backups -- every single machine with a pool

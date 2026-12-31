@@ -249,9 +249,13 @@ backup:
   # How often, in whole days, 1d to 30d. A choice, written where a pool
   # holds the backups; 1d is recommended.
   every: 1d
-  # How long the hub keeps a backup, in whole days, from `every` to 3650d.
-  # A choice, written where a pool holds the backups; 90d is recommended.
-  keep: 180d
+
+# How long the project keeps what it holds. `backups`: how long the hub
+# keeps a backup, in whole days, from `every` to 3650d; a choice, written
+# where a pool holds the backups; 90d is recommended.
+retention:
+  security_evidence: 180d
+  backups: 180d
 
 # The one password policy (decision 0270) every password a person of the
 # project chooses is held to: NIST SP 800-63B-4's, with no rule of

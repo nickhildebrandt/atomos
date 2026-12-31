@@ -1,0 +1,17 @@
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 8
+backup:
+  every: 7d
+retention:
+  security_evidence: 30d
+  backups: 7d
+acknowledge:
+  - warning: security-evidence-kept-short
+    digest: f74523db834295a90b9f49c4c5b86776a18217adb8ce568d25084bbb67a50fdc
+    because: the works agreement keeps the journal for a month
+machines:
+  - name: keeper
+    instances: one
