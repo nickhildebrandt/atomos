@@ -21,6 +21,7 @@
 
 use std::path::Path;
 
+use atomos_config::schema::Target;
 use atomos_journal::message::secret_service::{
     COLLECTION, CONNECTION, LABEL as LABEL_FIELD, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
     SECRET_SERVICE_SECRET_KEPT,
@@ -41,7 +42,15 @@ const CLIENT: &str = "packages: [libsecret-tools]\n";
 /// A desktop to log in to ([`super::alarms::a_desktop_to_log_in_to`]), with
 /// [`CLIENT`] laid on it.
 pub(crate) fn a_desktop_with_a_client_of_its_secrets(at: &Path) -> Desktop {
-    a_desktop_with(at, "", CLIENT, |network| its_hardware(at, network), &[]).0
+    a_desktop_with(
+        at,
+        "",
+        CLIENT,
+        |network| its_hardware(at, network),
+        &[],
+        Target::Vm,
+    )
+    .0
 }
 
 /// The secret: no other message of the machine carries it.

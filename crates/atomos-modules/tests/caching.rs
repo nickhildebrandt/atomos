@@ -12,7 +12,7 @@ mod common;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 
-use atomos_config::schema::Config;
+use atomos_config::schema::{Config, Sleep};
 use atomos_engine::plan;
 use atomos_engine::run;
 use atomos_engine::store::Cache;
@@ -247,9 +247,20 @@ fn hardening_ran_with_the_parser(
 fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without() {
     // The order a build of the project ran them in: the laptop, which has
     // no pool, first, then the file server, whose pool's units are enforced.
+    // The laptop is taken as one that never sleeps: one that may holds its
+    // way to sleep under an enforced profile (decision 0400) and installs
+    // the parser too.
     let workspace = CacheDir::new("installs");
-    let built = |example: &str| {
-        let (config, sources) = common::assembled_as_built(example);
+    let built = |example: &str, never_sleeps: bool| {
+        let (mut config, sources) = common::assembled_as_built(example);
+        if never_sleeps {
+            let sleep = config
+                .sleep
+                .as_mut()
+                .expect("the laptop says whether it sleeps");
+            sleep.value = Sleep::Never;
+            assert!(!config.holds_the_way_to_sleep(), "{example}");
+        }
         let plan = common::planned(example, &config, &sources);
         let registry = atomos_modules::registry().expect("it registers");
         let sandbox = common::sandboxes::Recording::default();
@@ -264,8 +275,8 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
         .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
         (plan, report, sandbox.installs())
     };
-    let (laptop, _, _) = built("company/laptop.atomos.yaml");
-    let (files, report, installs) = built("company/files.atomos.yaml");
+    let (laptop, _, _) = built("company/laptop.atomos.yaml", true);
+    let (files, report, installs) = built("company/files.atomos.yaml", false);
     hardening_ran_with_the_parser(&laptop, &files, &report, &installs);
 }
 
@@ -274,22 +285,30 @@ fn a_machine_whose_hardening_installs_the_parser_takes_no_layer_of_one_without()
 /// The same, on one machine built once without a pool and then with one,
 /// into one cache: the way an administrator takes who gives a machine
 /// without a pool one (realuse-r23, finding realuse-r23-5, on a desktop).
+/// The machine never sleeps, so that without a pool it enforces nothing:
+/// one that may sleep holds its way to sleep under an enforced profile
+/// (decision 0400) and installs the parser with or without a pool.
 #[test]
 fn a_machine_given_a_pool_takes_no_hardening_it_was_built_with_before() {
     let workspace = CacheDir::new("pooled");
+    let machine = |pools: &str| {
+        common::projects::machine(
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
+             - name: gw01\n    instances: one\n    site: berlin\n",
+            "gw01",
+            &format!("users:\n  - name: ada\n    service: false\nsleep: never\n{pools}"),
+        )
+        .expect("the fixture reads")
+    };
     let (_, without, _) = build_cached_in(
-        &office_gateway("gw01"),
+        &machine(""),
         &workspace.cache(),
         &common::sandboxes::Nothing,
     );
-    let pooled = common::projects::machine(
-        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  \
-         - name: gw01\n    instances: one\n    site: berlin\n",
-        "gw01",
-        "users:\n  - name: ada\n    service: false\npools:\n  - name: data\n    disks: 1\n    \
-         datasets:\n      - name: srv\n        path: /srv\n",
-    )
-    .expect("the fixture reads");
+    let pooled = machine(
+        "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+         path: /srv\n",
+    );
     let sandbox = common::sandboxes::Recording::default();
     let (_, with, report) = build_cached_in(&pooled, &workspace.cache(), &sandbox);
     hardening_ran_with_the_parser(&without, &with, &report, &sandbox.installs());

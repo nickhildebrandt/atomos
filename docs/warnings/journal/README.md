@@ -19,6 +19,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`steps-taken-from-the-cache`](#steps-taken-from-the-cache) | `atomos` | Every step that installs packages is taken from the cache |
 | [`packages-asked-ahead`](#packages-asked-ahead) | `atomos` | Packages were asked for ahead of their steps |
 | [`step-group-left-behind`](#step-group-left-behind) | `atomos` | A step's control group was left behind |
+| [`way-to-sleep-listed`](#way-to-sleep-listed) | `atomos` | The files the way to sleep reads were listed |
 | [`download-source-pinned`](#download-source-pinned) | `atomos` | A download is fetched where the lock list pins it |
 | [`download-not-there`](#download-not-there) | `atomos` | A download is not where it was asked for |
 | [`download-fetched-and-pinned`](#download-fetched-and-pinned) | `atomos` | A download was fetched and pinned |
@@ -427,6 +428,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`usb-presence-latch-unreadable`](#usb-presence-latch-unreadable) | `atomos-hotplug` | The latch on the session's lock could not be read |
 | [`usb-presence-latch-not-kept`](#usb-presence-latch-not-kept) | `atomos-hotplug` | The latch on the session's lock could not be kept |
 | [`usb-sleep-delay-refused`](#usb-sleep-delay-refused) | `atomos-hotplug` | logind refused the USB service a delay of the sleep |
+| [`usb-own-files-held`](#usb-own-files-held) | `atomos-hotplug` | The USB service holds its own files in memory |
+| [`usb-own-file-unheld`](#usb-own-file-unheld) | `atomos-hotplug` | A file of the USB service's own is not held in memory |
 | [`usb-logind-signals-lost`](#usb-logind-signals-lost) | `atomos-hotplug` | Signals of logind's were lost |
 | [`usb-logind-unreachable`](#usb-logind-unreachable) | `atomos-hotplug` | logind cannot be reached, so nobody counts as present |
 | [`usb-logind-lost`](#usb-logind-lost) | `atomos-hotplug` | logind can no longer be heard, so nobody counts as present |
@@ -776,6 +779,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`reflector-loop-failed`](#reflector-loop-failed) | `atomos-reflect` | The reflector's loop failed |
 | [`reflector-cards-changed`](#reflector-cards-changed) | `atomos-reflect` | A network's card changed, and the reflector starts again |
 | [`reflector-counts`](#reflector-counts) | `atomos-reflect` | What the reflector heard and sent |
+| [`resident-not-started`](#resident-not-started) | `atomos-resident` | The way to sleep and back is not held in memory |
+| [`resident-file-unheld`](#resident-file-unheld) | `atomos-resident` | A file the way to sleep reads is not held in memory |
+| [`resident-held`](#resident-held) | `atomos-resident` | The way to sleep and back is held in memory |
+| [`resident-let-go`](#resident-let-go) | `atomos-resident` | The way to sleep and back is no longer held in memory |
 | [`search-not-serving`](#search-not-serving) | `atomos-search` | The search service ended for a failure |
 | [`search-serving`](#search-serving) | `atomos-search` | The search service serves the person's home |
 | [`search-kept-index-unread`](#search-kept-index-unread) | `atomos-search` | The search index kept at the last session was not read |
@@ -1300,6 +1307,18 @@ The build measures each step's memory in a control group of its own, which it ta
 ### What to do
 
 Nothing for the build, which goes on. A group that stays still holds a process of the step: find it in the group the line names.
+
+## way-to-sleep-listed
+
+**The files the way to sleep reads were listed.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=19d4d2246c184aca9f063b528ebe9dd6`
+
+### What it says
+
+The image carries atomos-resident, the service that holds every file the way to sleep and back reads in memory, so that no step of it waits for a disk that sleeps inside itself (decision 0400). The build derived those files from the finished image and laid their list where the service reads it: the line says how many files it holds, and their size.
+
+### What to do
+
+Nothing.
 
 ## download-source-pinned
 
@@ -6205,6 +6224,30 @@ Before the machine sleeps, the service remembers which devices are plugged in, s
 
 See whether a policy or another logind keeps the service from inhibiting sleep; a device held after a wake works once the person unlocks.
 
+## usb-own-files-held
+
+**The USB service holds its own files in memory.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b36ebc1ea75342f0b1785be6e0612e7f`
+
+### What it says
+
+Where a person sits at the machine, logind waits for the service's delay of the sleep before the machine sleeps, so the service holds its own program and libraries in memory, locked, for as long as it serves: the round it runs then reads none of them from a disk that sleeps (decision 0400). The entry says how many files and how much memory they hold.
+
+### What to do
+
+Nothing.
+
+## usb-own-file-unheld
+
+**A file of the USB service's own is not held in memory.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2cc14718a12c43bcb37da77713b3288c`
+
+### What it says
+
+The service could not open, map or lock one of its own program's files or libraries; the entry names it and why. The round before the machine sleeps may then wait for a disk that sleeps.
+
+### What to do
+
+Where the lock was refused, the unit's bound of locked memory is too small: report it.
+
 ## usb-logind-signals-lost
 
 **Signals of logind's were lost.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=38b30ab9effc499d80fd4694a537954b`
@@ -10398,6 +10441,54 @@ Once a minute where anything was counted, and as it ends, the reflector says wha
 ### What to do
 
 Nothing. Many over a budget mean a client floods its network; many past what a datagram may be multiplied by, a device that lays out its answers to be multiplied; many repeated, a device that repeats its answers within a second; many not sent, a card that refuses to send; many not read, a socket that holds errors on reading.
+
+## resident-not-started
+
+**The way to sleep and back is not held in memory.** · Said by `atomos-resident` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=643ba63256ff46b6a7bb1435e66311a5`
+
+### What it says
+
+atomos-resident could not take the signals that end it, or could not read the list of the files the way to sleep and back reads, which the image's build writes; the entry says which, and why. It ended and holds nothing, so a lid closed may wait for a disk that sleeps.
+
+### What to do
+
+Where the list is missing or not in its form, the image is not as its build wrote it: install the release again. Otherwise report the entry.
+
+## resident-file-unheld
+
+**A file the way to sleep reads is not held in memory.** · Said by `atomos-resident` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1cbdc6296d8046c289cd28f1c980a2af`
+
+### What it says
+
+atomos-resident could not open, map or lock one file of its list; the entry names it and why. The others are held, and this one is read from the disk where the way to sleep needs it.
+
+### What to do
+
+Where the file is gone, the image is not as its build wrote it: install the release again. Where the lock was refused, the unit's bound of locked memory is too small for the list: report it.
+
+## resident-held
+
+**The way to sleep and back is held in memory.** · Said by `atomos-resident` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c545075c1ba848ca85caff2a51c3d7f9`
+
+### What it says
+
+atomos-resident holds the files of its list in memory, locked, until it is stopped; the entry says how many of the list's files and how much memory they hold. It is said as a warning where a file could not be held, which an entry before it names.
+
+### What to do
+
+Nothing, where every file is held.
+
+## resident-let-go
+
+**The way to sleep and back is no longer held in memory.** · Said by `atomos-resident` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ea3c6ffd3c49433396d53f319325418f`
+
+### What it says
+
+atomos-resident ended and let go of what it held: systemd stopped it, as the machine stops, or its wait for the signal failed, which the entry says.
+
+### What to do
+
+Nothing, where the machine stops. Otherwise report the entry.
 
 ## search-not-serving
 

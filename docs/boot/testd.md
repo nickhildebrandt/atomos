@@ -76,8 +76,8 @@ itself, in a namespace, under socat or systemd-run, or by a claim's script
 `flood-discoveries`, `flood-syns`, `announce`, `hear-reflections`,
 `flood-announcements`, `service-manager`, `confinement`, `xdp-stopped`,
 `mark-unsynchronised`), the attackers (`hold-threads`, `fill-memory`), the
-test's devices (`air`, `attach-ppp`) and the cost of reading the system
-(`read-cost`). The commands not yet declared word by word -- `ask-page`,
+test's devices (`air`, `attach-ppp`), the cost of reading the system
+(`read-cost`) and which of its files are in memory (`resident-pages`). The commands not yet declared word by word -- `ask-page`,
 `ask-from-vlan`, `card-returned`, `carry`, `grant-device`, `held-back`,
 `io-uring`, `load-profiles`, `manager-out-of-reach`, `manager-reached`,
 `mapping`, `opened-beneath`, `set-kernel-setting`, `draft-writes`, `trace-rest`, `uncarry`, `unlink`, `vxlan` and
@@ -3349,6 +3349,32 @@ at once on standard output:
 
 A trace that could not be read is said instead, and the daemon fails; a
 teardown that failed is said after the trace.
+
+## Which of the system's files are in memory
+
+A test of the way to sleep asks the daemon which of the system's files grew
+in memory while a lid closed and the machine woke ([decision
+0400](../decisions/0400-the-way-to-sleep-and-back-held-in-memory.md), the QEMU
+test `the_way_to_sleep_and_back_reads_no_disk`), as root over SSH:
+
+```
+atomos-testd resident-pages <snapshot>
+```
+
+Every regular file with a byte under `/usr` and `/etc` -- the system's, read
+from its slot through the overlay -- is mapped and asked which of its pages
+are in memory (`mincore(2)`); mapping a file reads none of it, and asking
+brings no page in. Where `<snapshot>` does not exist, the counts are written
+to it, a line `<pages in memory>\t<path>` a file. Where it does, the files
+whose count grew are said on standard output, then the sum:
+
+| Line | What it holds |
+| --- | --- |
+| `TESTD grown <before> <after> <path>` | a file with more pages in memory than the snapshot says, and how many before and now |
+| `TESTD resident-pages <files> <pages>` | how many files grew, and by how many pages together |
+
+Walking the trees reads their directories from the disk where they are not
+in memory; their files' pages it reads not.
 
 ## Related
 

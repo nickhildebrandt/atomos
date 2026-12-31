@@ -30,6 +30,7 @@ Every machine has these. None of them can be deselected.
 | `vault` | The machine's share of the project's vault: the secrets this machine needs, sealed in its image and opened at its start | nothing | `atomos-keyring`, `atomos-device-signer` | `atomos-vault-*`, `atomos-early-key.service`, `atomos-early-unlock.service`, `atomos-keyring.service`, `atomos-ask-password-serial.service`, `var-lib-atomos\x2dkeyring-vault.mount` |
 | `health` | The state of the hardware: disks, memory and temperature, watched and reported | nothing | none | `atomos-memory-errors.*`, `atomos-device-errors-*`, `atomos-sensors.service`, `smartd.service`, `smartmontools.service` |
 | `zfs` | ZFS on every data disk, with its pools created at the first start, scrubbed and trimmed | nothing | `atomos-pools` | `atomos-pool-*`, `atomos-scrub-*`, `atomos-trim-*`, `atomos-zfs-arc.service`, `zed.service`, `zfs-zed.service`, `zfs.target`, `srv.mount` |
+| `sleep` | The machine's power: its power profiles, a low battery's hold of power-saver and an empty battery's power-off on every machine, and whether it may go to sleep, which a machine that provides nothing may be allowed; a machine of hardware that may sleep also holds in memory every file the way to sleep and back reads, so that no step of it waits for a disk that sleeps | nothing | `atomos-power`, `atomos-resident` | `atomos-power.service`, `atomos-power.socket`, `atomos-resident.service` |
 
 ## The atomos Management Plane
 
