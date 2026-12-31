@@ -139,8 +139,14 @@ const CONFIGURATION: &str = "[sssd]\ndomains = local\n\n[domain/local]\nid_provi
 fn debian_s_sssd_answers_as_recorded() {
     let at = workspace();
     let payload = recorder_s_payload(&at);
-    let firmware =
-        Firmware::enrolled_beside(MICROSOFT_UEFI_CA_2023, &[MICROSOFT_UEFI_CA_2011], &at);
+    let firmware = Firmware::enrolled(
+        &atomos_qemu::variables::Enrolment {
+            pk: MICROSOFT_UEFI_CA_2023,
+            kek: MICROSOFT_UEFI_CA_2023,
+            db: &[MICROSOFT_UEFI_CA_2023, MICROSOFT_UEFI_CA_2011],
+        },
+        &at,
+    );
     let machine = Machine::start(
         &firmware,
         &at,

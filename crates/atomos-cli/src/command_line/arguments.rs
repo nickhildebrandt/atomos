@@ -1404,10 +1404,13 @@ pub enum Keys {
     /// encrypted to it as well. A machine's two PCR policy keys, each that
     /// is not there: for a machine never installed, or one whose sealed
     /// secrets are to be opened by its recovery path once and sealed again.
-    /// The project's Secure Boot db key and its certificate, which the
-    /// images of all its machines are signed with: for a project that has
-    /// none, in its keys directory `atomos.project.keys/`, as `atomos init`
-    /// makes them. Never over one that is there.
+    /// The project's Secure Boot key set -- PK, KEK and db, the images of
+    /// all its machines signed with the db key: for a project that has
+    /// none, `rsa-4096` in its keys directory `atomos.project.keys/`, as
+    /// `atomos init` makes it. A further, weaker set only for a machine
+    /// whose firmware does not take the first set's strength, said as made,
+    /// and the machine's enrolment record naming its set. Never over a key
+    /// that is there.
     Create {
         /// The key, by its kind.
         #[arg(value_name = "KEY")]
@@ -1415,13 +1418,28 @@ pub enum Keys {
         /// The project.
         #[command(flatten)]
         project: Project,
-        /// The machine whose key it is, by its name: for `pcr-policy`.
+        /// The machine whose key it is, by its name: for `pcr-policy`, and
+        /// for `secure-boot` the machine whose enrolment record names the
+        /// set.
         #[arg(short, long = "machine", value_name = "NAME")]
         machine: Option<String>,
         /// The machine's keys directory, where it is not the project's
-        /// `atomos.project.keys/<machine>/`: for `pcr-policy`.
+        /// `atomos.project.keys/<machine>/`: for `pcr-policy` and
+        /// `secure-boot` with `--machine`.
         #[arg(long)]
         keys: Option<PathBuf>,
+        /// The Secure Boot key set, for `secure-boot`: the project's first,
+        /// `rsa-4096`, where it is not given; a weaker one only with
+        /// `--machine`, for a machine whose firmware does not take the first
+        /// set's strength (crypto-policy section 3.6).
+        #[arg(long, value_name = "SET", value_parser = secure_boot_set())]
+        set: Option<atomos_cryptography::policy::SecureBootSet>,
+        /// The firmware that refused the stronger sets, as its menu names
+        /// it -- its vendor, model and version: for `secure-boot` with a set
+        /// weaker than `rsa-4096`, which every build of the machine warns
+        /// of, naming it.
+        #[arg(long, value_name = "FIRMWARE")]
+        firmware: Option<String>,
         /// The recovery key's words and where they go.
         #[command(flatten)]
         writing: RecoveryWriting,
@@ -1501,8 +1519,20 @@ pub enum Created {
     Recovery,
     /// A machine's two PCR policy keys, named with `--machine`.
     PcrPolicy,
-    /// The project's Secure Boot db key and its certificate.
-    SecureBootDb,
+    /// The project's Secure Boot key set, and with `--machine` the
+    /// machine's enrolment record naming it.
+    SecureBoot,
+}
+
+/// `--set`'s parser: the words of the Secure Boot key sets, each read as
+/// its set, and listed by `--help` (CLI-027).
+fn secure_boot_set()
+-> impl clap::builder::TypedValueParser<Value = atomos_cryptography::policy::SecureBootSet> {
+    use atomos_cryptography::policy::SecureBootSet as Set;
+    use clap::builder::TypedValueParser as _;
+    clap::builder::PossibleValuesParser::new(Set::ALL.map(Set::word)).try_map(|word: String| {
+        Set::read(&word).ok_or(format!("{word:?} is no Secure Boot key set"))
+    })
 }
 
 /// A key `atomos key rotate` replaces.

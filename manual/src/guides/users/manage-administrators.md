@@ -180,8 +180,8 @@ $ atomos admin remove bert --rotate-recovery --recovery-key-file recovery.txt
 │ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
 │ Vault        atomos.project.vault, encrypted anew to the 1 who stay, and to the recovery key [..]
 ├─ To rotate ─[..]
-│ Why  bert could read every entry of atomos.project.vault, and a copy of the vault they kept [..]
-│      opens with their key still [..]
+│ Why                               bert could read every entry of atomos.project.vault, and a [..]
+│                                   copy of the vault they kept opens with their key still [..]
 ...
 └─[..]
 ```

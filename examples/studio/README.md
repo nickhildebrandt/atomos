@@ -74,14 +74,15 @@ acknowledge:
 ```
 
 `atomos validate` is content now. Then the project is given its keys, which a checkout does not hold: its one
-Secure Boot db key, in its keys, which every machine's build signs with, and
-each machine's PCR policy key. Then the project is checked and built;
-the build asks the passphrase of your administrator key, and makes the keys
+Secure Boot key set, in its keys, which every machine's build signs with and
+whose PK and KEK the vault keeps, and each machine's PCR policy key. Then the
+project is checked and built; making the set asks the passphrase of your
+administrator key, and so does the build, which makes the keys
 the project derives -- the laptops' WireGuard access, the backup's -- in the
 vault.
 
 ```console
-$ atomos key create secure-boot-db
+$ atomos key create secure-boot
 $ atomos key create pcr-policy --machine router
 $ atomos key create pcr-policy --machine files
 $ atomos key create pcr-policy --machine intranet

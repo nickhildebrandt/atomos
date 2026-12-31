@@ -1160,8 +1160,9 @@ fn laid_out(
                 .map(str::to_owned),
         );
     }
-    // The project's one db key in its keys, above its machines' own
-    // (Q-405), and each machine's own two PCR policy keys beside it.
+    // The project's first Secure Boot key set in its keys, above its
+    // machines' own (Q-405, crypto-policy section 3.6), and each machine's
+    // own two PCR policy keys beside it.
     let kept = keys.join(project);
     if !kept.join(SECURE_BOOT_KEY).exists() {
         db_key(&kept)?;
@@ -1172,7 +1173,7 @@ fn laid_out(
         &Program::new("cp")
             .arg("-a")
             .arg(kept.join(SECURE_BOOT_KEY))
-            .arg(kept.join(SECURE_BOOT_CERTIFICATE))
+            .args(SECURE_BOOT_CERTIFICATES.map(|file| kept.join(file)))
             .arg(&into),
     )?;
     for machine in machines {
@@ -1228,33 +1229,62 @@ fn laid_out(
     }
 }
 
-/// What a project's db key is kept as in its keys, and its certificate
-/// beside it.
+/// What a project's Secure Boot key set is kept as in its keys: its db
+/// key, and the certificates of its db, PK and KEK beside it.
 const SECURE_BOOT_KEY: &str = "secure-boot-db.key";
-const SECURE_BOOT_CERTIFICATE: &str = "secure-boot-db.crt";
+const SECURE_BOOT_CERTIFICATES: [&str; 3] = [
+    "secure-boot-db.crt",
+    "secure-boot-pk.crt",
+    "secure-boot-kek.crt",
+];
 
-/// An RSA-2048 key of OpenSSL's own exponent, 65537, as PKCS #8, at
-/// `path`.
-fn rsa(path: &Path) -> Program {
+/// An RSA key of `bits` bits and OpenSSL's own exponent, 65537, as PKCS #8,
+/// at `path`.
+fn rsa(path: &Path, bits: u32) -> Program {
     Program::new("openssl")
         .args(["genpkey", "-quiet", "-algorithm", "RSA"])
-        .args(["-pkeyopt", "rsa_keygen_bits:2048", "-out"])
+        .arg("-pkeyopt")
+        .arg(format!("rsa_keygen_bits:{bits}"))
+        .arg("-out")
         .arg(path)
 }
 
-/// A project's db key in its keys `keys`, as `atomos init` makes it: RSA-2048
-/// as PKCS #8, its certificate self-signed beside it, both the builder's
-/// alone.
+/// A project's first Secure Boot key set in its keys `keys`, as `atomos
+/// init` makes it (crypto-policy section 3.6): the `rsa-4096` set's db key
+/// as PKCS #8 with its certificate self-signed beside it, and its PK's and
+/// KEK's certificates, whose private halves the bench keeps nowhere
+/// (`atomos test` enrols the three, and nothing here signs with PK or KEK);
+/// all the builder's alone.
 fn db_key(keys: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(keys).map_err(file(keys, "made"))?;
-    prepared(&rsa(&keys.join(SECURE_BOOT_KEY)))?;
+    prepared(&rsa(&keys.join(SECURE_BOOT_KEY), 4096))?;
     prepared(
         &Program::new("openssl")
             .args(["req", "-quiet", "-new", "-x509", "-key"])
             .arg(keys.join(SECURE_BOOT_KEY))
-            .args(["-subj", "/CN=atomos bench", "-days", "3650", "-out"])
-            .arg(keys.join(SECURE_BOOT_CERTIFICATE)),
+            .args([
+                "-subj",
+                "/CN=atomos bench rsa-4096 db",
+                "-days",
+                "3650",
+                "-out",
+            ])
+            .arg(keys.join(SECURE_BOOT_CERTIFICATES[0])),
     )?;
+    for (role, file) in [
+        ("PK", SECURE_BOOT_CERTIFICATES[1]),
+        ("KEK", SECURE_BOOT_CERTIFICATES[2]),
+    ] {
+        prepared(
+            &Program::new("openssl")
+                .args(["req", "-quiet", "-new", "-x509", "-noenc"])
+                .args(["-newkey", "rsa:4096", "-keyout", "/dev/null"])
+                .arg("-subj")
+                .arg(format!("/CN=atomos bench rsa-4096 {role}"))
+                .args(["-days", "3650", "-out"])
+                .arg(keys.join(file)),
+        )?;
+    }
     prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
 }
 
@@ -1264,8 +1294,8 @@ fn db_key(keys: &Path) -> Result<(), Error> {
 /// it is made again whole.
 fn policy_keys(keys: &Path) -> Result<(), Error> {
     std::fs::create_dir_all(keys).map_err(file(keys, "made"))?;
-    prepared(&rsa(&keys.join("pcr-policy.key")))?;
-    prepared(&rsa(&keys.join("pcr-policy-ready.key")))?;
+    prepared(&rsa(&keys.join("pcr-policy.key"), 2048))?;
+    prepared(&rsa(&keys.join("pcr-policy-ready.key"), 2048))?;
     prepared(&Program::new("chmod").arg("-R").arg("go=").arg(keys))
 }
 

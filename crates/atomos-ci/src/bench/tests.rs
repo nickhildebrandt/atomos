@@ -349,6 +349,8 @@ fn laid_out_and_seeded_once(root: &Path, measured: usize) {
     for key in [
         "secure-boot-db.key",
         "secure-boot-db.crt",
+        "secure-boot-pk.crt",
+        "secure-boot-kek.crt",
         "kiosk01/pcr-policy.key",
         "kiosk01/pcr-policy-ready.key",
     ] {

@@ -2123,3 +2123,227 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
         "{said}"
     );
 }
+
+mod key_sets {
+    //! A machine signed by the key set its enrolment record names
+    //! (crypto-policy section 3.6, the coordinator's ruling (B) of
+    //! 2026-12-31): the project's first set, a further set only for a
+    //! firmware that does not take the first one's strength and found as
+    //! such, a record held to its set's db certificate and never repaired,
+    //! and a project made before the sets built with its one pair as it was.
+
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::{Path, PathBuf};
+
+    use atomos_cryptography::policy::SecureBootSet as Set;
+
+    use super::super::{signing, weaker_set};
+    use crate::enrolment::Record;
+
+    /// Verifies: REQ-SIGN-59. Technique: equivalence partitioning over the
+    /// recorded sets. Oracle: Q-338 -- one finding per machine, of its
+    /// set's own id, naming its firmware; none for `rsa-4096`.
+    #[test]
+    fn a_weaker_set_is_found_naming_its_firmware_and_rsa_4096_is_not() {
+        assert!(weaker_set(&Record::DEFAULT).is_none());
+        for (set, id) in [
+            (Set::Rsa3072, "secure-boot-rsa-3072"),
+            (Set::Rsa2048, "secure-boot-rsa-2048"),
+        ] {
+            let record = Record::of(set, Some("HP V75 Ver. 01.13.02")).expect("a record");
+            let (entry, said) = weaker_set(&record).expect("a finding");
+            assert_eq!(entry.id, id);
+            assert!(
+                said.contains(set.word()) && said.contains("\"HP V75 Ver. 01.13.02\""),
+                "{said}"
+            );
+        }
+    }
+
+    /// A project of the test's own in a directory of its own: the machine's
+    /// file named, its project's keys beside it, and the machine's keys a
+    /// directory of their own with its PCR policy key where `policy`.
+    struct Project {
+        /// Holds the directory.
+        _directory: tempfile::TempDir,
+        /// The machine's file.
+        file: PathBuf,
+        /// The machine's keys.
+        machine: PathBuf,
+    }
+
+    impl Project {
+        fn new(policy: bool) -> Self {
+            let directory = tempfile::tempdir().expect("a directory");
+            let file = directory.path().join("gw.atomos.yaml");
+            let machine = directory.path().join("gw-keys");
+            for keys in [crate::material::beside(&file), machine.clone()] {
+                std::fs::create_dir(&keys).expect("made");
+                std::fs::set_permissions(&keys, std::fs::Permissions::from_mode(0o700))
+                    .expect("its own");
+            }
+            if policy {
+                crate::material::pcr_policy_keys_made(&machine).expect("the PCR policy keys");
+            }
+            Self {
+                _directory: directory,
+                file,
+                machine,
+            }
+        }
+
+        /// The project's keys, where its first set lies.
+        fn keys(&self) -> PathBuf {
+            crate::material::beside(&self.file)
+        }
+
+        /// The set `set` made in `directory`, its PK and KEK kept by no
+        /// vault.
+        fn made(directory: &Path, set: Set) {
+            crate::material::secure_boot_made(directory, ("test", set), |_| Ok(())).expect("made");
+        }
+
+        /// The machine built: its signing keys and what the build said.
+        fn built(&self) -> (Result<super::super::Signing, anyhow::Error>, String) {
+            let (output, kept) = atomos_output::Output::kept(false);
+            let place = crate::reading::Place::File(self.file.clone());
+            (signing(&place, &self.machine, "gw", &output), kept.status())
+        }
+
+        /// The machine's record, where it has one.
+        fn record(&self) -> Option<Record> {
+            crate::enrolment::kept(&self.machine).expect("read")
+        }
+    }
+
+    /// Verifies: REQ-SIGN-59, REQ-SIGN-62. Technique: state transition over
+    /// the machine's record -- none, then the first set's written by the
+    /// first build whose keys all passed. Oracle: crypto-policy section 3.6
+    /// -- a machine without a record is built with the project's first set,
+    /// and recorded with it by name and by its db certificate's fingerprint
+    /// only once every key it signs with is there; `rsa-4096` raises no
+    /// finding.
+    #[test]
+    fn a_machine_without_a_record_is_built_with_the_first_set_and_recorded_after_its_keys() {
+        // Without the PCR policy key: refused for it, and nothing recorded.
+        let project = Project::new(false);
+        Project::made(&project.keys(), Set::Rsa4096);
+        let said = atomos_error::said(project.built().0.err().expect("refused").as_ref());
+        assert!(said.contains("no PCR policy key"), "{said}");
+        assert_eq!(project.record(), None);
+        // With it: signed by the first set, and recorded with it.
+        crate::material::pcr_policy_keys_made(&project.machine).expect("the PCR policy keys");
+        let (signed, status) = project.built();
+        let signed = signed.expect("built");
+        assert_eq!(signed.db.set(), Set::Rsa4096);
+        let record = project.record().expect("recorded");
+        assert_eq!(record.set, Set::Rsa4096);
+        assert_eq!(
+            record.fingerprint,
+            Some(crate::enrolment::fingerprint(&signed.db))
+        );
+        assert!(!status.contains("secure-boot-rsa-"), "{status}");
+    }
+
+    /// Verifies: REQ-SIGN-59 and REQ-SIGN-62 (Q-338). Technique: example
+    /// of a further set beside the first. Oracle: crypto-policy section 3.6
+    /// and the coordinator's ruling (B) -- a machine whose record names a
+    /// weaker set is signed by the project's further set of that strength,
+    /// never by the first, and its build raises the set's finding once,
+    /// naming the firmware, at every build.
+    #[test]
+    fn a_machine_recorded_with_a_weaker_further_set_is_signed_by_it_and_found() {
+        const FIRMWARE: &str = "HP V75 Ver. 01.13.02";
+        let project = Project::new(true);
+        Project::made(&project.keys(), Set::Rsa4096);
+        let further = crate::material::further_set(&project.keys(), Set::Rsa2048);
+        Project::made(&further, Set::Rsa2048);
+        let record = Record::of(Set::Rsa2048, Some(FIRMWARE))
+            .and_then(|asked| asked.of_the_set_in(&further))
+            .expect("held to the further set");
+        crate::enrolment::write(&project.machine, &record).expect("recorded");
+        for _ in 0..2 {
+            let (signed, status) = project.built();
+            let signed = signed.expect("built");
+            assert_eq!(signed.db.set(), Set::Rsa2048);
+            assert_eq!(
+                status.matches("warning[secure-boot-rsa-2048]").count(),
+                1,
+                "{status}"
+            );
+            assert!(status.contains(FIRMWARE), "{status}");
+            assert_eq!(project.record().as_ref(), Some(&record));
+        }
+    }
+
+    /// Verifies: REQ-SIGN-59. Technique: error guessing -- a record whose
+    /// fingerprint is another db certificate's, of the set's own strength.
+    /// Oracle: the coordinator's ruling (B) -- a record whose fingerprint
+    /// does not match the set is refused, never repaired: the build signs
+    /// nothing and the record stays as it was.
+    #[test]
+    fn a_record_whose_fingerprint_is_not_its_set_s_is_refused_and_never_repaired() {
+        let project = Project::new(true);
+        Project::made(&project.keys(), Set::Rsa4096);
+        let other = tempfile::tempdir().expect("a directory");
+        std::fs::set_permissions(other.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("its own");
+        Project::made(other.path(), Set::Rsa4096);
+        let elsewhere = Record::DEFAULT
+            .of_the_set_in(other.path())
+            .expect("held to another set");
+        crate::enrolment::write(&project.machine, &elsewhere).expect("recorded");
+        let written = std::fs::read(project.machine.join(crate::enrolment::RECORD)).expect("there");
+        let said = atomos_error::said(project.built().0.err().expect("refused").as_ref());
+        assert!(
+            said.contains("names the rsa-4096 set by the db certificate")
+                && said.contains(elsewhere.fingerprint.as_deref().expect("a fingerprint"))
+                && said.contains("never repaired"),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read(project.machine.join(crate::enrolment::RECORD)).expect("there"),
+            written
+        );
+    }
+
+    /// Verifies: REQ-SIGN-59 (the coordinator's ruling (B): a project made
+    /// before the sets goes on unchanged). Technique: example of a
+    /// project's keys holding the one pair an atomos before the sets made,
+    /// RSA-2048 and no PK or KEK. Oracle: the ruling -- that pair is the
+    /// project's first set, read where it lies: every machine is signed by
+    /// it as before, nothing is recorded or moved, and no finding is
+    /// raised.
+    #[test]
+    fn a_project_made_before_the_sets_is_built_with_its_one_pair_unchanged() {
+        let project = Project::new(true);
+        let (key, certificate) = crate::material::tests::a_pair_made_before_the_sets();
+        for (file, contents, mode) in [
+            (crate::material::SECURE_BOOT_KEY, key.expose_secret(), 0o600),
+            (
+                crate::material::SECURE_BOOT_CERTIFICATE,
+                certificate.as_str(),
+                0o644,
+            ),
+        ] {
+            let path = project.keys().join(file);
+            std::fs::write(&path, contents).expect("written");
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        }
+        let listed = || {
+            let mut names: Vec<_> = std::fs::read_dir(project.keys())
+                .expect("listed")
+                .map(|entry| entry.expect("an entry").file_name())
+                .collect();
+            names.sort();
+            names
+        };
+        let before = listed();
+        let (signed, status) = project.built();
+        let signed = signed.expect("built");
+        assert_eq!(signed.db.set(), Set::Rsa2048);
+        assert_eq!(project.record(), None);
+        assert_eq!(listed(), before);
+        assert!(!status.contains("secure-boot-rsa-"), "{status}");
+    }
+}

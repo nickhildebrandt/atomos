@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Secure Boot db keys a test signs UKIs with (roadmap M8.51): a project's,
-//! and another project's, each an RSA-2048 key -- as a project's db key is
-//! (`atomos_engine::secure_boot::made_for_a_project`) -- with its
-//! certificate signed by itself, made once in a test program and held in
-//! its memory alone. A test signs a UKI with one
+//! and another project's, each an RSA-2048 key -- as the db key of a
+//! project's `rsa-2048` set is (`atomos_engine::secure_boot::set::made`) --
+//! with its certificate signed by itself, made once in a test program and
+//! held in its memory alone. A test signs a UKI with one
 //! (`atomos_image::signed_data::Signatory::signed`) and names the other's
 //! certificate where a machine believes its project's, as an image signed
 //! by another project's key is refused.
@@ -13,6 +13,7 @@ use std::sync::LazyLock;
 
 use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::SecureBootSet;
 use atomos_cryptography::policy::keys::KeyKind;
 
 /// A db key and its certificate.
@@ -27,7 +28,7 @@ pub struct DbKey {
 impl DbKey {
     /// A key of its own, its certificate's subject `name`.
     fn made(name: &str) -> Self {
-        let key = PrivateKey::made(KeyKind::SecureBootDb)
+        let key = PrivateKey::made_for_secure_boot(KeyKind::SecureBootDb, SecureBootSet::Rsa2048)
             .unwrap_or_else(|error| panic!("a db key: {}", atomos_error::said(&error)));
         let public = key
             .public()

@@ -38,13 +38,16 @@ is a key the image would let in.
 
 ## Signed for Secure Boot
 
-The project's keys directory, `atomos.project.keys/`, holds the **db
-key**, `secure-boot-db.key`, and its certificate `secure-boot-db.crt`
-beside it, which [The keys an image is signed
-with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. A
-project has one, for all its machines, and it lies in this one place: no
-machine's own directory holds a copy, and no command reads one there. The
-build signs with the key:
+The project's keys directory, `atomos.project.keys/`, holds the project's
+**Secure Boot key set**: three keys apart, PK, KEK and db, of one size,
+which [The keys an image is signed
+with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. It
+holds the set's **db key**, `secure-boot-db.key`, and the certificates of
+all three -- `secure-boot-db.crt`, `secure-boot-pk.crt` and
+`secure-boot-kek.crt`. PK's and KEK's private halves are never there: the
+project's vault keeps them. A project has one set, for all its machines,
+and it lies in this one place: no machine's own directory holds a copy,
+and no command reads one there. The build signs with the db key:
 
 - The unified kernel image, last and whole, with Authenticode, as the
   firmware checks it.
@@ -58,23 +61,51 @@ summary names the directory of the key the image is signed with.
 
 No build is unsigned. A project whose keys directory holds no db key is
 refused before anything is built, and the refusal names the directory and
-the two files. `atomos init` makes the db key, and `atomos key create
-secure-boot-db` makes the pair for a project that has none, later too. A
-machine added to the project needs nothing more: its build reads the
-project's key. A key that does not belong to its certificate, or a
-certificate without its key, also stops the build before it starts.
+the files. `atomos init` makes the project's first set, and `atomos key
+create secure-boot` makes it for a project that has none, later too, its
+PK and KEK into the vault. A machine added to the project needs nothing
+more: its build reads the project's set. A key that does not belong to its
+certificate, or a certificate without its key, also stops the build before
+it starts.
 
-The pair is two files, made as one. A command that makes it holds the
-pair's lock, `secure-boot-db.lock` in the project's keys directory, while it
-looks for the pair and lays it, and lays each file new, never over one that
-is there. Two commands at the same time lay one pair: the second finds the
-first's, and reads both files and holds them to each other. A command
-stopped between the two files, by a power cut for example, leaves half a
-pair, and the next command names the file that is there and the one that
-is missing. atomos never completes the pair, never makes a new one over the
-half, and deletes nothing. If nothing has been signed with the half yet, as
-after a first `atomos init` that did not finish, delete it and run the
-command again. Otherwise restore the missing file from your backup.
+A machine whose firmware does not take RSA-4096 is given a further set, of
+the size its firmware takes: `atomos key create secure-boot --machine
+<name> --set rsa-3072 --firmware "<vendor model version>"` makes the
+project's `rsa-3072` set, saying that it is a further one, for that
+machine's firmware, in a directory of its own,
+`atomos.project.keys/secure-boot.rsa-3072/`, and records the machine with
+it; where the project holds that set already, the machine is only
+recorded. A further set is never made for no machine, never stronger than
+the first, and never over one that is there.
+
+The set is the machine's **enrolment record**'s,
+`secure-boot-enrolment.yaml` in the machine's own directory, a public file
+that names the set and the fingerprint of its db certificate, and the
+firmware where the set is weaker. It is a recorded fact, not a choice, so
+it is never in the machine's file. A machine without a record is built
+with the project's first set, and its first build writes the record. A
+record whose set or fingerprint is not the set's in the project's keys
+stops the build before it starts, and is never repaired: what the
+machine's firmware trusts is yours to know. A machine recorded with
+`rsa-3072` or `rsa-2048` is built, and every build of it warns that it is
+(`secure-boot-rsa-3072`, `secure-boot-rsa-2048`), naming the firmware.
+
+A project made before the key sets holds one db key and its certificate,
+and no PK or KEK. That pair is its first set, read where it lies: its
+machines are built with it, unrecorded, as before, and the firmware of
+each holds its certificate as PK, KEK and db.
+
+The set is several files, made as one. A command that makes it holds the
+set's lock, `secure-boot-db.lock` in its directory, while it looks for the
+set and lays it, and lays each file new, never over one that is there. Two
+commands at the same time lay one set: the second finds the first's, and
+reads it and holds the key to its certificate. A command stopped between
+the files, by a power cut for example, leaves a part of a set, and the next
+command names a file that is there and one that is missing. atomos never
+completes the set, never makes a new one over the part, and deletes
+nothing. If nothing has been signed with it yet, as after a first `atomos
+init` that did not finish, delete the set's files that are there and run
+the command again. Otherwise restore the missing file from your backup.
 
 A lost certificate can also be taken back from any image the key signed,
 because the image's signature carries it. A command for this is planned
@@ -95,7 +126,7 @@ image was signed with another key: remove the certificate again.
 A project made before the key had its one place kept a copy in each
 machine's directory, `atomos.project.keys/<machine>/secure-boot-db.key`. No
 command reads such a copy, and none is moved for you. A build of that
-project is refused, and so is `atomos key create secure-boot-db`: each names
+project is refused, and so is `atomos key create secure-boot`: each names
 the files it found by name and says to move the pair the machines' firmware
 trusts up into `atomos.project.keys/` and to remove the other copies. A new
 key is never made while a copy lies there. Every machine whose firmware
