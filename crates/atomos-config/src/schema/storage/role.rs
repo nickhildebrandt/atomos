@@ -150,9 +150,13 @@ pub const POLICIES: [(Role, [&str; 6]); 4] = [
         Role::State,
         [
             MEMBER_ABSENT,
-            "measured as on `data`, in both modes: degraded, never suspended, the machine out \
-             of memory and started anew within five minutes; the start's import says what it \
-             finds (measurement 0529); its bound waits (roadmap M19.71)",
+            "as on `data` by OpenZFS's own rule, not measured on this role from outside: a disk \
+             that fails every write fails the probe after it too, and the pool is suspended, \
+             `wait` holding its writers; one whose bad sectors are not its labels' answers the \
+             probe, the pool stays online and is never suspended, and its writers are held \
+             (roadmap M19.81); with OpenZFS's own injector, which spares the probe, it was \
+             degraded, not suspended, and the machine ran out of memory (measurement 0529, \
+             roadmap M19.71)",
             WAITS,
             "as for `data`; the journal's, the device vault's and each place's reservation \
              keep writing (Q-287, decision 0094)",
@@ -178,12 +182,18 @@ pub const POLICIES: [(Role, [&str; 6]); 4] = [
         Role::Data,
         [
             MEMBER_ABSENT,
-            "degraded, never suspended, so `failmode` is never asked: OpenZFS writes each \
-             failed block again, without end, and the kernel's small allocations of 64, 96 \
-             and 128 bytes -- not the data in flight, which stays bounded -- grow by 5 to 17 \
-             MB a second and stay once the fault clears; in four of five runs the machine \
-             ran out of memory within four minutes and its services were killed, once it \
-             started anew (measurement 0529); its bound waits (roadmap M19.71)",
+            "every write failing from outside, as a disk fails: OpenZFS's probe of the disk \
+             after a failed write fails too, so the pool is suspended at once and `wait` holds \
+             its writers; the kernel's memory stays where it was; once the disk is whole, `zpool \
+             clear` and the writers go on. About one write in three failing likewise, within two \
+             seconds. Bad sectors failing, not the labels': the probe passes, the pool stays \
+             online and is never suspended, so `failmode` is never asked, and a block laid on a \
+             bad sector is written there again without end while its writers wait (roadmap \
+             M19.81); the kernel's memory stayed where it was, at the emulated disk's pace, \
+             under `wait`, for four minutes. Under OpenZFS's own injector, which spares the \
+             probe, the same writing again filled the memory; what it keeps there is not pinned, \
+             and a disk failing faster than the emulated one is not measured (measurement 0529, \
+             roadmap M19.71)",
             WAITS,
             FULL,
             KEY_NOT_LOADED,
@@ -198,9 +208,13 @@ const MEMBER_ABSENT: &str = "imported without it once it has been missing for te
                              back and resilvered (decision 0054, roadmap M19.46)";
 
 /// A member's writes failing, on a pool where it is not measured.
-const NOT_MEASURED_FAILING: &str = "not measured on this role: on a pool of data the machine ran \
-                                    out of memory within five minutes (measurement 0529); \
-                                    the bound and its measurement wait (roadmap M19.71)";
+const NOT_MEASURED_FAILING: &str = "as on `data` by OpenZFS's own rule, not measured on this role: \
+                                    a disk that fails every write fails the probe after it too, \
+                                    the pool is suspended and its `failmode` decides; one whose \
+                                    bad sectors are not its labels' answers the probe, the pool \
+                                    stays online and is never suspended, so `failmode` is never \
+                                    asked and its writers are held, under `continue` too \
+                                    (measurement 0529, roadmap M19.71, M19.81)";
 
 /// A member taken out under a writer, for a pool that waits.
 const WAITS: &str = "`wait`: the pool suspended, each write and each read it cannot answer waits \
