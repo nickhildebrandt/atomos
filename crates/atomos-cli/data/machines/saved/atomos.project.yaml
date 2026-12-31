@@ -25,7 +25,9 @@ machines:
   - name: saved
     instances: one
 time:
-  servers: [ptbtime1.ptb.de, sth1.nts.netnod.se]  # two operators of legal time, the fewest a lapsed certificate counts by
+  servers:  # two operators of legal time, the fewest a lapsed certificate counts by
+    - name: ptbtime1.ptb.de
+    - name: sth1.nts.netnod.se
 
 organisation: Example Bench
 title: The test bench of the fixture saved

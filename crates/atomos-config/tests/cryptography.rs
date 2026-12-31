@@ -253,7 +253,7 @@ fn an_exception_names_one_host_once_or_is_refused_at_its_line() {
     }
     // The project's own time server is a time server too.
     let refused = of_a_project(
-        "time:\n  servers: [clock.example.net]\ncryptographic_exceptions:\n  - server: \
+        "time:\n  servers:\n    - name: clock.example.net\ncryptographic_exceptions:\n  - server: \
          clock.example.net\n    allows: classical_key_agreement\n",
     )
     .map(drop)

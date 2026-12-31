@@ -534,6 +534,10 @@ atomos-testkit = { workspace = true }
 # The place a test's refusal names, its line and column, in the one place
 # type of every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
+# The addresses shipped beside the names of the time servers atomos
+# recommends, which the QEMU test of a router whose names do not resolve
+# finds its clock set at (the brief clockhints).
+atomos-time-interface = { workspace = true }
 # atomos's NV indices, by their one definition (decision 0094 as amended
 # 2026-12-26): what a test seeds a machine's TPM with before its first
 # start, as atomos Setup leaves it.

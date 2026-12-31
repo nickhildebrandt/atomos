@@ -878,6 +878,7 @@ dependencies = [
  "atomos-test-world",
  "atomos-testkit",
  "atomos-text-location",
+ "atomos-time-interface",
  "atomos-tpm-model",
  "atomos-tsv",
  "atomos-tui",
@@ -3647,6 +3648,7 @@ dependencies = [
  "atomos-text-editor-model",
  "atomos-text-location",
  "atomos-time",
+ "atomos-time-interface",
  "atomos-time-record",
  "atomos-tsv",
  "atomos-uefi-variables",
@@ -6304,6 +6306,7 @@ dependencies = [
  "atomos-ntp",
  "atomos-output",
  "atomos-peer",
+ "atomos-pki",
  "atomos-publicsuffix",
  "atomos-secret",
  "atomos-syscall",
@@ -6326,6 +6329,10 @@ dependencies = [
 [[package]]
 name = "atomos-time-interface"
 version = "0.1.0"
+dependencies = [
+ "atomos-ip-address",
+ "atomos-tsv",
+]
 
 [[package]]
 name = "atomos-time-record"

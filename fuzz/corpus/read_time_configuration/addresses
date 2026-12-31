@@ -1,0 +1,10 @@
+servers:
+  - name: gw.lan.example.com
+    nearby: true
+  - name: ptbtime1.ptb.de
+    addresses:
+      - '192.53.103.108'
+      - '2001:638:610:be01::108'
+  - name: 10.0.0.123
+hypervisor: kvm
+epoch: 1765843200

@@ -13,10 +13,19 @@
 //!   - name: gw.lan.example.com
 //!     nearby: true
 //!   - name: ptbtime1.ptb.de
+//!     addresses:
+//!       - 192.53.103.108
 //!   - name: ptbtime4.ptb.de
 //! hypervisor: kvm
 //! epoch: 1765843200
 //! ```
+//!
+//! **A server's addresses beside its name** are where it is asked where
+//! its name gives none, or none that agrees keys (the brief clockhints):
+//! those atomos ships for the servers it recommends
+//! ([`atomos_time_interface::hints`]) and those a project writes. A
+//! locator, never a proof -- the key exchange still proves the name
+//! ([`crate::synchronise::exchanged`]).
 //!
 //! **Agreement is counted per operator** (decision 0207, the owner's
 //! time-service Q1): two servers of one operator share its fate -- its
@@ -35,6 +44,7 @@
 //! majority of operators that agree elsewhere.
 
 use std::fmt::Write as _;
+use std::net::IpAddr;
 
 use atomos_ntp::key_exchange;
 use atomos_publicsuffix::SuffixList;
@@ -70,6 +80,12 @@ pub struct Server {
     /// it answers unsynchronised at first and is followed once it is not.
     #[serde(default)]
     pub nearby: bool,
+    /// Where it is asked where its name gives no address, or none that
+    /// agrees keys: each a locator
+    /// ([`atomos_time_interface::hints::locator`]), the name still the one
+    /// its certificate must carry.
+    #[serde(default)]
+    pub addresses: Vec<IpAddr>,
 }
 
 /// A hypervisor whose clock a virtual machine reads.
@@ -109,6 +125,18 @@ pub enum Error {
         /// The name written the second time.
         name: String,
     },
+    /// An address beside a server's name that no server could be asked at,
+    /// or one written twice, or one beside a server named by its address,
+    /// which needs none.
+    #[error("{FILE}: {address} cannot stand beside {name}: {why}")]
+    Unlocated {
+        /// The server's name.
+        name: String,
+        /// The address written.
+        address: IpAddr,
+        /// Why not.
+        why: &'static str,
+    },
     /// A date before 1970, which no image was built on.
     #[error("{FILE}: the image's date {epoch} lies before 1970")]
     Undated {
@@ -123,7 +151,8 @@ impl Configuration {
     /// # Errors
     ///
     /// [`Error`]: the text is not atomos's YAML of this type, a server's
-    /// name is none, a server is named twice, or the date lies before 1970.
+    /// name is none, a server is named twice, an address beside a name is
+    /// none a server is asked at, or the date lies before 1970.
     pub fn read(text: &str) -> Result<Self, Error> {
         let configuration: Self = atomos_yaml::read(text)?;
         for (index, server) in configuration.servers.iter().enumerate() {
@@ -140,6 +169,7 @@ impl Configuration {
                     name: server.name.clone(),
                 });
             }
+            located(server)?;
         }
         if configuration.epoch < 0 {
             return Err(Error::Undated {
@@ -166,6 +196,12 @@ impl Configuration {
             let _ = writeln!(out, "  - name: {}", server.name);
             if server.nearby {
                 out.push_str("    nearby: true\n");
+            }
+            if !server.addresses.is_empty() {
+                out.push_str("    addresses:\n");
+            }
+            for address in &server.addresses {
+                let _ = writeln!(out, "      - '{address}'");
             }
         }
         if let Some(hypervisor) = self.hypervisor {
@@ -247,6 +283,28 @@ pub fn operator(name: &str, suffixes: &SuffixList) -> Option<String> {
         .filter(|domain| domain.rsplit('.').next() != Some("arpa"))
 }
 
+/// `server`'s addresses, each one it can be asked at beside its name: a
+/// locator, written once, beside a name rather than an address.
+fn located(server: &Server) -> Result<(), Error> {
+    for (index, address) in server.addresses.iter().enumerate() {
+        let why = if server.name.parse::<IpAddr>().is_ok() {
+            "a server named by its address is asked there and needs none beside it"
+        } else if !atomos_time_interface::hints::locator(*address) {
+            "no host is numbered so, or it is reached only with a zone"
+        } else if server.addresses[..index].contains(address) {
+            "it is written twice"
+        } else {
+            continue;
+        };
+        return Err(Error::Unlocated {
+            name: server.name.clone(),
+            address: *address,
+            why,
+        });
+    }
+    Ok(())
+}
+
 /// Whether `name` is a host name a server could have, or an IPv4 address:
 /// as the configuration's `time.servers` takes them (Q-150), by the rule a
 /// key exchange's answer is read by ([`key_exchange::host_name`]). The file
@@ -278,6 +336,7 @@ mod tests {
         Server {
             name: name.to_owned(),
             nearby,
+            addresses: Vec::new(),
         }
     }
 
@@ -287,7 +346,13 @@ mod tests {
         let configuration = Configuration {
             servers: vec![
                 server("gw.lan.example.com", true),
-                server("ptbtime1.ptb.de", false),
+                Server {
+                    addresses: vec![
+                        "192.53.103.108".parse().expect("an address"),
+                        "2001:638:610:be01::108".parse().expect("an address"),
+                    ],
+                    ..server("ptbtime1.ptb.de", false)
+                },
                 server("10.0.0.123", false),
             ],
             hypervisor: Some(Hypervisor::Kvm),
@@ -407,13 +472,22 @@ mod tests {
             "{server}    nearby: true\nhypervisor: kvm\nepoch: 1\n"
         ))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let [Server { name, nearby }] = servers.as_slice() else {
+        let [
+            Server {
+                name,
+                nearby,
+                addresses,
+            },
+        ] = servers.as_slice()
+        else {
             panic!("one server: {servers:?}");
         };
         assert_eq!(
             (name.as_str(), *nearby, hypervisor, epoch),
             ("ptbtime1.ptb.de", true, Some(Hypervisor::Kvm), 1)
         );
+        // Where it is asked beside its name, never how.
+        assert_eq!(addresses.len(), 0);
     }
 
     /// Verifies: REQ-TIME-177, REQ-TIME-183. Technique: boundary, partition. Oracle: specification.
@@ -509,12 +583,82 @@ mod tests {
                 .map(|name| Server {
                     name: name.to_owned(),
                     nearby: false,
+                    addresses: Vec::new(),
                 })
                 .to_vec(),
             hypervisor: None,
             epoch: 0,
         };
         assert_eq!(configuration.quorum(&list), 1);
+    }
+
+    /// Verifies: REQ-TIME-278. Technique: partition, boundary. Oracle: specification.
+    /// An address beside a server's name is one it can be asked at, written once, beside a name --
+    /// each refusal naming the server, the address and why (the brief clockhints).
+    #[test]
+    fn an_address_beside_a_name_is_a_locator_written_once() {
+        let beside = |name: &str, addresses: &[&str]| {
+            let mut text = format!("servers:\n  - name: {name}\n    addresses:\n");
+            for address in addresses {
+                text.push_str("      - '");
+                text.push_str(address);
+                text.push_str("'\n");
+            }
+            text.push_str("epoch: 1\n");
+            Configuration::read(&text)
+        };
+        let read = beside("clock.example.net", &["192.0.2.1", "2001:db8::1"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            read.servers[0].addresses,
+            [
+                "192.0.2.1".parse::<std::net::IpAddr>().expect("an address"),
+                "2001:db8::1".parse().expect("an address"),
+            ]
+        );
+        for (name, addresses, said) in [
+            (
+                "clock.example.net",
+                &["127.0.0.1"][..],
+                "no host is numbered so",
+            ),
+            (
+                "clock.example.net",
+                &["0.0.0.0"][..],
+                "no host is numbered so",
+            ),
+            (
+                "clock.example.net",
+                &["ff02::1"][..],
+                "no host is numbered so",
+            ),
+            (
+                "clock.example.net",
+                &["fe80::1"][..],
+                "reached only with a zone",
+            ),
+            (
+                "clock.example.net",
+                &["192.0.2.1", "192.0.2.1"][..],
+                "it is written twice",
+            ),
+            ("10.0.0.123", &["192.0.2.1"][..], "needs none beside it"),
+        ] {
+            let error = beside(name, addresses).expect_err(said);
+            assert!(
+                matches!(&error, Error::Unlocated { name: named, .. } if named == name),
+                "{}",
+                atomos_error::said(&error)
+            );
+            let text = error.to_string();
+            assert!(text.contains(said), "{text}");
+            assert!(text.contains(addresses[addresses.len() - 1]), "{text}");
+        }
+        // Not an address at all: no value of its type.
+        assert!(matches!(
+            beside("clock.example.net", &["clock.example.org"]),
+            Err(Error::Unread(_))
+        ));
     }
 
     proptest! {
@@ -524,12 +668,25 @@ mod tests {
         fn any_written_server_list_reads_back(
             labels in proptest::collection::vec("[a-z][a-z0-9]{0,8}\\.[a-z]{2,6}", 0..6),
             nearby in proptest::collection::vec(proptest::bool::ANY, 6),
+            located in proptest::collection::vec(proptest::num::u128::ANY, 6),
             epoch in 0_i64..4_000_000_000,
         ) {
             let mut servers: Vec<Server> = Vec::new();
             for (index, name) in labels.iter().enumerate() {
                 let name = format!("s{index}.{name}");
-                servers.push(server(&name, nearby[index]));
+                // Any address of IPv6's global unicast and IPv4's
+                // documentation block, some servers with none.
+                let six = std::net::Ipv6Addr::from_bits(
+                    (0x2001_0db8_u128 << 96) | (located[index] >> 32),
+                );
+                let last = u32::try_from(located[index] & 0xff).expect("a byte");
+                let four = std::net::Ipv4Addr::from_bits(0xc000_0200 | last);
+                let addresses = match located[index] % 3 {
+                    0 => Vec::new(),
+                    1 => vec![four.into()],
+                    _ => vec![four.into(), six.into()],
+                };
+                servers.push(Server { addresses, ..server(&name, nearby[index]) });
             }
             let configuration = Configuration { servers, hypervisor: None, epoch };
             let read = Configuration::read(&configuration.written());

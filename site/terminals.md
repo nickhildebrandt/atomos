@@ -121,7 +121,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ upstream      asked over TLS on port 853, as   every resolver `dns.upstream` names, from line    │
 │               dns.quad9.net                    63, is one atomos knows, and all prove that name  │
 │ threats       refused as the feeds list them:  this machine resolves upstream, and the project   │
-│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 54 of its file)       │
+│               abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 60 of its file)       │
 │               1.0, for any use)                                                                  │
 │ exempt                                                                                           │
 │ api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com, dns.quad9.net,               │
@@ -332,35 +332,35 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ workload wiki             runs                   2 to 6 copies, as their processor and memory    │
 │                                                  use ask, never more than the machines carry     │
 │                                                  beside what each keeps for itself (decision     │
-│                                                  0431) (line 151)                                │
+│                                                  0431) (line 157)                                │
 │ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
-│                                                  nothing runs it (line 148)                      │
+│                                                  nothing runs it (line 154)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
 │                                                  workload-wiki/wiki, PodDisruptionBudget         │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
-│                                                  limit (line 148)                                │
+│                                                  limit (line 154)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             set                    interchangeable containers, a Deployment: any   │
-│                                                  copy stands in for another (line 150)           │
+│                                                  copy stands in for another (line 156)           │
 │ workload wiki             spread                 one copy a machine as far as the machines       │
 │                                                  allow, and never left unscheduled for want of   │
 │                                                  one (topologySpreadConstraints over             │
 │                                                  kubernetes.io/hostname, maxSkew 1,              │
-│                                                  ScheduleAnyway) (line 150)                      │
+│                                                  ScheduleAnyway) (line 156)                      │
 │ workload wiki             disruption budget      one copy away at a time in a drain, the next    │
 │                                                  once its replacement is ready                   │
 │                                                  (PodDisruptionBudget maxUnavailable 1) (line    │
-│                                                  150)                                            │
+│                                                  156)                                            │
 │ workload wiki             machine lost           its copies there are started elsewhere 30 s     │
 │                                                  after the machine is found lost, about 85 s     │
 │                                                  after the loss (not-ready and unreachable       │
-│                                                  tolerated 30 s) (line 150)                      │
+│                                                  tolerated 30 s) (line 156)                      │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  148)                                            │
+│                                                  154)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 136)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 142)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...
@@ -370,7 +370,7 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 ┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
 ...
 │ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
-│                        (examples/studio/atomos.project.yaml, line 148)                           │
+│                        (examples/studio/atomos.project.yaml, line 154)                           │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now, and run once atomos runs its images and providers
 ```

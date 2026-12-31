@@ -193,6 +193,16 @@ fn the_clock_comes_from_three_keepers_of_legal_time_over_nts() {
         .map(|server| server.name.as_str())
         .collect();
     assert_eq!(names, atomos_config::choices::TIME_SERVERS);
+    // Each beside the addresses atomos ships for it (the brief clockhints).
+    for server in &read.servers {
+        assert_ne!(server.addresses.len(), 0, "{}", server.name);
+        assert_eq!(
+            server.addresses,
+            atomos_time_interface::hints::of(&server.name),
+            "{}",
+            server.name
+        );
+    }
 }
 
 #[test]
@@ -201,7 +211,8 @@ fn a_network_with_its_own_clock_names_it_and_never_plain_ntp() {
         &common::build_case(
             (
                 &format!(
-                    "{}time:\n  servers: [clock.example.net, 10.0.0.123]\n",
+                    "{}time:\n  servers:\n    - name: clock.example.net\n      addresses: \
+                     [192.0.2.10, '2001:db8::10']\n    - name: 10.0.0.123\n",
                     GATEWAY.0
                 ),
                 GATEWAY.1,
@@ -217,10 +228,25 @@ fn a_network_with_its_own_clock_names_it_and_never_plain_ntp() {
         .map(|server| server.name.as_str())
         .collect();
     assert_eq!(names, ["clock.example.net", "10.0.0.123"], "in their place");
+    // The addresses the project writes beside a name, in its order; none
+    // beside an address, nor beside a name atomos ships none for.
+    assert_eq!(
+        configuration.servers[0].addresses,
+        [
+            "192.0.2.10"
+                .parse::<std::net::IpAddr>()
+                .expect("an address"),
+            "2001:db8::10".parse().expect("an address"),
+        ]
+    );
+    assert_eq!(configuration.servers[1].addresses.len(), 0);
 
     // And never over plain NTP (Q-243): there is no way to say it.
-    let plain = common::projects::on("time:\n  servers: [10.0.0.123]\n  nts: false\n", "")
-        .expect_err("refused");
+    let plain = common::projects::on(
+        "time:\n  servers:\n    - name: 10.0.0.123\n  nts: false\n",
+        "",
+    )
+    .expect_err("refused");
     assert!(
         plain.to_string().contains("unknown field `nts`"),
         "{}",
@@ -350,6 +376,7 @@ fn a_step_that_names_no_names_to_serve_nts_under_serves_plain_ntp_alone() {
             atomos_modulekit::limit::Limit::minutes(1),
         )
         .with("servers", "ptbtime1.ptb.de")
+        .with("addresses", "")
         .with("routers", "")
         .with("settable", "true")
         .with("served", "192.168.10.1 10.20.30.1")
@@ -529,7 +556,8 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
         named.servers,
         [Server {
             name: "gw.lan.office.example.com".to_owned(),
-            nearby: true
+            nearby: true,
+            addresses: Vec::new(),
         }],
         "and no server of the internet, which nothing of the project reaches: its \
          project writes none"
@@ -554,7 +582,8 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
         asked(serving).servers[0],
         Server {
             name: "gw.lan.office.example.com".to_owned(),
-            nearby: true
+            nearby: true,
+            addresses: Vec::new(),
         }
     );
 }
@@ -615,7 +644,8 @@ fn the_time_service_asks_the_routers_first_then_the_project_s_servers_each_once(
         .expect("told who runs lan")
         .clock = Some("gw.lan.office.example.com".to_owned());
     told.time = atomos_config::recommended::on(
-        "time:\n  servers: [GW.lan.office.example.com, clock.example.net, 10.0.0.123]\n",
+        "time:\n  servers:\n    - name: GW.lan.office.example.com\n    - name: clock.example.net\n    - \
+         name: 10.0.0.123\n",
         "",
     )
     .expect("a project's servers")
@@ -630,15 +660,18 @@ fn the_time_service_asks_the_routers_first_then_the_project_s_servers_each_once(
         [
             Server {
                 name: "gw.lan.office.example.com".to_owned(),
-                nearby: true
+                nearby: true,
+                addresses: Vec::new(),
             },
             Server {
                 name: "clock.example.net".to_owned(),
-                nearby: false
+                nearby: false,
+                addresses: Vec::new(),
             },
             Server {
                 name: "10.0.0.123".to_owned(),
-                nearby: false
+                nearby: false,
+                addresses: Vec::new(),
             },
         ]
     );
@@ -1066,6 +1099,7 @@ fn a_file_the_time_service_would_refuse_is_refused_by_the_build() {
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("servers", "clock_one.example.net")
+    .with("addresses", "")
     .with("routers", "")
     .with("settable", "true");
     let error = atomos_modules::time::Time
@@ -1107,6 +1141,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     let kept = || {
         step()
             .with("servers", "")
+            .with("addresses", "")
             .with("routers", "")
             .with("settable", "true")
     };
@@ -1115,8 +1150,22 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         (step().with("servers", ""), "not even none"),
         (step().with("routers", ""), "not even none"),
         (
-            step().with("servers", "").with("routers", ""),
+            step()
+                .with("servers", "")
+                .with("routers", "")
+                .with("settable", "true"),
+            "their addresses",
+        ),
+        (
+            step()
+                .with("servers", "")
+                .with("addresses", "")
+                .with("routers", ""),
             "or whether anything can set the clock",
+        ),
+        (
+            kept().with("addresses", "ptbtime1.ptb.de"),
+            "are none the planner writes",
         ),
         (
             kept().with("served", "192.168.10.1"),
@@ -1158,6 +1207,7 @@ fn a_clock_that_cannot_be_installed_is_not_a_clock() {
         atomos_modulekit::limit::Limit::minutes(1),
     )
     .with("servers", "ptbtime1.ptb.de")
+    .with("addresses", "")
     .with("routers", "")
     .with("settable", "true");
     let Err(error) = atomos_modules::time::Time.run(&step, &mut build) else {
