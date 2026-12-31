@@ -19,13 +19,14 @@
 #   configuration);
 # - what the build host would otherwise decide: every library a program
 #   may link is found or refused by its switch -- ncursesw and its
-#   terminfo (the line's ncurses) and libcap-ng, each an input, and
-#   libutil's openpty (glibc's); libsystemd and libudev, which systemd
-#   builds after this recipe, off -- and so does every feature the
-#   libraries' sources take from the host (Btrfs, which a person's own disk
-#   may carry and libmount knows -- decision 0300, point 6 --, the mount
-#   API, udev in libmount, libeconf, wide characters) and hwclock's
-#   access to the CMOS clock, which the target's architecture decides.
+#   terminfo (the line's ncurses), libcap-ng, GNU Readline and libmagic,
+#   each an input, and libutil's openpty (glibc's); libsystemd and libudev,
+#   which systemd builds after this recipe, off -- and so does every
+#   feature the libraries' sources take from the host (Btrfs, which a
+#   person's own disk may carry and libmount knows -- decision 0300,
+#   point 6 --, the mount API, udev in libmount, libeconf, wide
+#   characters) and hwclock's access to the CMOS clock, which the
+#   target's architecture decides.
 #   Plymouth's support, which agetty and sulogin alone compile, is left to
 #   the release's check: it changes nothing built, and so is zlib, which
 #   the cramfs tools alone link. libuuid's per-thread cache of uuidd's
@@ -37,12 +38,19 @@
 #   (configure.ac:73-82), as systemd's split-bin layout has them; no static
 #   archives; translations on (D-20261220-2110).
 #
-# Two departures stay open, each until its recipe is laid (M24.19, "Open"):
-# GNU Readline, whose line editing fdisk's, sfdisk's and cfdisk's
-# dialogues would take, and libmagic, by which `more` tells a binary file:
-# no recipe of the line lays either yet, so both are off, and the recipes
-# readline and libmagic end the departures (D-20261227-2310: as its maker
-# builds it).
+# GNU Readline and libmagic are the line's own recipes, readline and
+# libmagic (D-20261227-2310: as its maker builds it): fdisk and sfdisk edit
+# their dialogues' lines with Readline (disk-utils/Makemodule.am:164-165,
+# 187-188; cfdisk draws with ncurses and reads no line), and `more` tells
+# a binary file by libmagic (text-utils/Makemodule.am:101,
+# text-utils/more.c:410-451), where without it it knows ELF and a.out
+# alone. Readline is GPL-3.0-or-later: fdisk and sfdisk, GPL-1.0-or-later
+# and GPL-2.0-or-later -- no file they compile in or link from libcommon,
+# libfdisk or libsmartcols says GPL-2.0-only (read 2026-12-30) -- allow
+# its version 3, and with Readline are conveyed under GPL-3.0-or-later.
+# Their outputs' licences below stay their own files', as every output's
+# here: Readline's code is in libreadline.so.8, whose recipe names its
+# licence, not in them.
 #
 # Built before systemd, which links libblkid and libmount, so without
 # libsystemd and libudev: logger gives up its --journald form and its test
@@ -56,12 +64,12 @@
 #
 # Each switch is read in configure.ac at the tag and held to what it
 # decides in config.log. The whole config.log of the plan's arguments, the
-# build VM's own ncurses and libcap-ng standing in for the recipe's
-# inputs (2026-12-28, Clang 19), is kept in
-# tests/fixtures/effective/config.log;
-# the same host built login, su, runuser, chfn, chsh, agetty, sulogin and
-# lastlog2 at the release's defaults alone, and the switches above none of
-# them.
+# line's ncurses, readline and libmagic built by their recipes' plans as
+# its inputs and the build VM's own libcap-ng standing in for the fourth
+# (2026-12-30, Clang 19), is kept in tests/fixtures/effective/config.log;
+# a build VM (atomos-build8, 2026-12-28) built login, su, runuser, chfn,
+# chsh, agetty, sulogin and lastlog2 at the release's defaults alone, and
+# the switches above none of them.
 #
 # Licences: a program's is its own source file's (README.licensing:1-30:
 # the licence at the start of each file, GPL-2.0-or-later where none is
@@ -94,6 +102,10 @@ inputs:
     verified_in: ["configure.ac:1121-1158", "configure.ac:1236-1256"]
   - link: libcap-ng
     verified_in: ["configure.ac:1669-1679", "configure.ac:1685-1690"]
+  - link: readline
+    verified_in: ["configure.ac:1258-1277", "disk-utils/Makemodule.am:164-165", "disk-utils/Makemodule.am:187-188"]
+  - link: libmagic
+    verified_in: ["configure.ac:1749-1760", "text-utils/Makemodule.am:101"]
 build:
   autotools:
     switches:
@@ -245,21 +257,19 @@ build:
         verified_in: [configure.ac:1236-1256]
         reason: {row: M24.19}
         define: HAVE_LIBTINFO
-      # Open until the recipe readline is laid: no recipe of the line lays
-      # GNU Readline yet.
-      - without: readline
+      # fdisk's and sfdisk's line editing, from the recipe readline.
+      - with: readline
         verified_in: [configure.ac:1258-1277]
-        reason: {open: D-20261227-2310}
+        reason: {decision: D-20261227-2310}
         conditional: HAVE_READLINE
       - with: cap-ng
         verified_in: [configure.ac:1669-1679]
         reason: {row: M24.19}
         conditional: HAVE_CAP_NG
-      # Open until the recipe libmagic is laid: no recipe of the line lays
-      # file's libmagic yet.
-      - without: libmagic
+      # How `more` tells a binary file, from the recipe libmagic.
+      - with: libmagic
         verified_in: [configure.ac:1749-1760]
-        reason: {open: D-20261227-2310}
+        reason: {decision: D-20261227-2310}
         define: HAVE_MAGIC
       # What the line's kernel refuses to mount (Q-074): its tools would
       # make and check media no atomos machine reads.

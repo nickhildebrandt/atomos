@@ -123,13 +123,6 @@ outputs:
       target: libtheoraenc.so.2.2.1
     - link: /usr/lib/libtheora.so
       target: libtheora.so.1.4.1
-    # libtool's archives: the install leaves them and no switch omits them.
-    - file: /usr/lib/libtheoradec.la
-      mode: "0644"
-    - file: /usr/lib/libtheoraenc.la
-      mode: "0644"
-    - file: /usr/lib/libtheora.la
-      mode: "0644"
     - file: /usr/lib/pkgconfig/theora.pc
       mode: "0644"
     - file: /usr/lib/pkgconfig/theoradec.pc
@@ -142,3 +135,17 @@ outputs:
     # 52-64): --disable-doc only keeps Doxygen from running again. Never
     # shipped, documentation being on the web only (D-20261223-0309).
     - directory: /usr/share/doc/libtheora
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libtheoradec.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libtheoraenc.la
+      reason: {decision: D-20261223-0556-4}
+    - path: /usr/lib/libtheora.la
+      reason: {decision: D-20261223-0556-4}

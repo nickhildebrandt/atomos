@@ -18,17 +18,23 @@ use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleC
 use atomos_recipe::plan::{HEAP_STEP, Plan, Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, Measurement, PROFILE, Setting};
 use atomos_recipe::reason::Reason;
+use atomos_recipe::source::{Content, Pin};
 use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Line, Recipe, Refused, read};
 use atomos_testkit::golden;
 use proptest::prelude::*;
 
+use self::texts::{reprofiled, util_linux_as, util_linux_built_by, without_block};
 use go::{CXX, LINKED, ROOTED};
 
 /// The oracle of atomos's CIL compiler, `secilc`, built in its guest from
 /// the release the line's `SELinux` recipes pin.
 #[path = "recipes/oracle.rs"]
 mod oracle;
+/// A recipe's text with one of its blocks taken out or put in another's place,
+/// and the line's util-linux as a recipe of another build.
+#[path = "recipes/texts.rs"]
+mod texts;
 
 /// The crate's directory.
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
@@ -439,23 +445,44 @@ proptest! {
         if other_protocol != protocol {
             prop_assert_ne!(base, key(&recipe, &BASE, &environment, &other_protocol));
         }
-        let atomos_recipe::source::Pin::File { sha256, size } = &recipe.source.pin else {
-            panic!("the line's releases are pinned by their files: {:?}", recipe.source.pin);
+        // The release's pin, each of its fields changed alone: a file's
+        // digest and size, or a commit's content and tree.
+        let flipped = |bytes: &[u8]| {
+            let at = flip % bytes.len();
+            let mut bytes = bytes.to_vec();
+            bytes[at] ^= 1;
+            atomos_hexadecimal::encode(bytes)
         };
-        let mut digest = *sha256.bytes();
-        digest[flip] ^= 1;
-        let mut source = recipe.clone();
-        source.source.pin = atomos_recipe::source::Pin::File {
-            sha256: atomos_recipe::value::Sha256::try_from(atomos_hexadecimal::encode(digest)).expect("a digest"),
-            size: *size,
+        let sha256_of =
+            |text: String| atomos_recipe::value::Sha256::try_from(text).expect("a digest");
+        let repinned = match &recipe.source.pin {
+            Pin::File { sha256, size } => [
+                Pin::File {
+                    sha256: sha256_of(flipped(sha256.bytes())),
+                    size: *size,
+                },
+                Pin::File {
+                    sha256: *sha256,
+                    size: size + 1,
+                },
+            ],
+            Pin::Content(content) => [
+                Pin::Content(Content {
+                    tree: content.tree,
+                    sha256: sha256_of(flipped(content.sha256.bytes())),
+                }),
+                Pin::Content(Content {
+                    tree: atomos_recipe::value::GitObject::try_from(flipped(content.tree.bytes()))
+                        .expect("a tree"),
+                    sha256: content.sha256,
+                }),
+            ],
         };
-        prop_assert_ne!(base, key(&source, &BASE, &environment, &protocol));
-        let mut sized = recipe.clone();
-        sized.source.pin = atomos_recipe::source::Pin::File {
-            sha256: *sha256,
-            size: size + 1,
-        };
-        prop_assert_ne!(base, key(&sized, &BASE, &environment, &protocol));
+        for pin in repinned {
+            let mut source = recipe.clone();
+            source.source.pin = pin;
+            prop_assert_ne!(base, key(&source, &BASE, &environment, &protocol));
+        }
         let mut renamed = recipe.clone();
         renamed.name = atomos_recipe::value::Name::try_from("renamed".to_owned()).expect("a name");
         prop_assert_ne!(base, key(&renamed, &BASE, &environment, &protocol));
@@ -1052,89 +1079,6 @@ fn a_recipe_is_built_by_clang_unless_it_says_why_gcc() {
     );
 }
 
-/// `text` without the block that opens at the line `key` (`profile:`,
-/// `  release:`): that line and every line after it indented deeper.
-fn without_block(text: &str, key: &str) -> String {
-    let depth = key.len() - key.trim_start().len();
-    let mut kept = String::new();
-    let mut inside = false;
-    for line in text.lines() {
-        let indent = line.len() - line.trim_start().len();
-        if line == key {
-            inside = true;
-            continue;
-        }
-        if inside && (line.trim().is_empty() || indent > depth) {
-            continue;
-        }
-        inside = false;
-        kept.push_str(line);
-        kept.push('\n');
-    }
-    kept
-}
-
-/// `text`, a recipe, with `profile` -- the lines under `profile:` -- in
-/// the place of its own profile.
-fn reprofiled(text: &str, profile: &str) -> String {
-    format!("{}profile:\n{profile}", without_block(text, "profile:"))
-}
-
-/// The line's util-linux recipe as a recipe of `kind`: its `with` and
-/// `without` switches, which only autotools spells, its directories set by
-/// `set`, and what of `config.log` each switch is held to, which only an
-/// autotools switch names, taken out -- and for the kernel each switch's
-/// `-` written `_`, as a Kconfig symbol is; its inputs, which no test of
-/// another kind lays; and its release flags, which only an autotools, a
-/// make or a Makefile's build names.
-fn util_linux_as(kind: &str) -> String {
-    let mut text = String::new();
-    let mut without = false;
-    let recipe = without_block(include_str!("../data/recipes/util-linux.yaml"), "inputs:");
-    for line in recipe.lines() {
-        if line.starts_with("      - ") {
-            without = ["      - with: ", "      - without: ", "      - set: "]
-                .iter()
-                .any(|kind| line.starts_with(kind));
-        }
-        let symbol = [
-            "conditional: ",
-            "define: ",
-            "summary: ",
-            "output: ",
-            "checked: ",
-            "records: ",
-        ]
-        .iter()
-        .any(|key| line.trim_start().starts_with(key));
-        if !without && !symbol {
-            match line.split_once(": ") {
-                Some((toggle, name)) if kind == "kernel" && toggle.starts_with("      - ") => {
-                    let _ = writeln!(text, "{toggle}: {}", name.replace('-', "_"));
-                }
-                _ => {
-                    text.push_str(line);
-                    text.push('\n');
-                }
-            }
-        }
-    }
-    let header = if kind == "kernel" {
-        format!(
-            "  kernel:\n    configuration:\n      file: a.config\n      sha256: {}\n      from: a\n",
-            "0".repeat(64)
-        )
-    } else {
-        format!("  {kind}:\n")
-    };
-    let text = text.replace("  autotools:\n", &header);
-    if matches!(kind, "autotools" | "make" | "makefile") {
-        text
-    } else {
-        without_block(&text, "  release:")
-    }
-}
-
 /// util-linux's recipe as a kernel's, its switch the security modules'
 /// list, a string.
 fn kernel_with_its_security_modules() -> String {
@@ -1453,17 +1397,6 @@ fn meson_and_cmake_build_apart_into_the_line_s_layout() {
             each.steps[1]
         );
     }
-}
-
-/// The line's util-linux recipe with `build` as its build: its release and
-/// outputs, another build system's section, and none of its inputs.
-fn util_linux_built_by(build: &str) -> String {
-    let text = &without_block(include_str!("../data/recipes/util-linux.yaml"), "inputs:");
-    let start = text.find("\nbuild:\n").expect("its build") + 1;
-    // Its tuning row stays: every build these tests give it names its
-    // release by flags, as util-linux's autotools build does.
-    let end = text.find("\nprofile:\n").expect("its tuning row") + 1;
-    format!("{}build:\n{build}{}", &text[..start], &text[end..])
 }
 
 /// The line's recipe `name` read again from `text`, with the line's
@@ -2611,6 +2544,46 @@ fn a_file_from_within_the_release_is_taken_however_written() {
     }
 }
 
+/// Requirement: readline lays its line editor alone -- libhistory, which no
+/// program of the line links, is left out with its links and pkg-config
+/// file (the review of readlinemagic, finding 4: no image carries a library
+/// nothing loads, as libmagic's recipe leaves out the program `file`).
+/// Technique: example. Oracle: readelf over every program and library of
+/// util-linux built against it (atomos-build19, 2026-12-30): only fdisk and
+/// sfdisk named `libreadline.so.8`, and nothing `libhistory.so.8`.
+#[test]
+fn readline_lays_its_line_editor_and_no_history_library() {
+    let readline = recipe("readline");
+    let paths = |outputs: &[atomos_recipe::outputs::Output]| -> Vec<String> {
+        outputs
+            .iter()
+            .map(|output| output.path.to_string())
+            .collect()
+    };
+    assert_eq!(
+        paths(&readline.outputs.runtime),
+        ["/usr/lib/libreadline.so.8.3", "/usr/lib/libreadline.so.8"]
+    );
+    assert!(
+        (paths(&readline.outputs.development).iter()).all(|path| !path.contains("history")),
+        "{:?}",
+        readline.outputs.development
+    );
+    let left_out: Vec<String> = (readline.outputs.left_out.iter())
+        .map(|left| left.path.to_string())
+        .filter(|path| path.contains("history"))
+        .collect();
+    assert_eq!(
+        left_out,
+        [
+            "/usr/lib/libhistory.so.8.3",
+            "/usr/lib/libhistory.so.8",
+            "/usr/lib/libhistory.so",
+            "/usr/lib/pkgconfig/history.pc",
+        ]
+    );
+}
+
 /// Requirement: what each recipe's plan makes is linked as
 /// the profile asks -- position-independent, RELRO, bound at once, its stack
 /// not executable (brief: readelf-style positive checks; decision 0300).
@@ -2618,6 +2591,7 @@ fn a_file_from_within_the_release_is_taken_however_written() {
 /// one kept, built by its blessed plan on a build VM -- OpenSSL's and
 /// util-linux's with the host's GCC 14, zlib-rs's and libbz2-rs's with the
 /// host's Clang (2026-12-24), kbd's loadkeys with it too (2026-12-26),
+/// readline's and libmagic's libraries with the host's Clang (2026-12-30),
 /// each standing in for M24.5's toolchain --
 /// kept as a header skeleton -- every byte the loader does
 /// not read for these protections zeroed and the section headers dropped;
@@ -2636,6 +2610,8 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         ("zlib-rs", "libz.so.1", false),
         ("libbz2-rs", "libbz2.so.1.0", false),
         ("kbd", "loadkeys", true),
+        ("readline", "libreadline.so.8.3", false),
+        ("libmagic", "libmagic.so.1.0.0", false),
     ] {
         // The fixture is one of the outputs its recipe declares.
         let declared = recipe(recipe_name);
@@ -2818,10 +2794,13 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
 /// on 2026-12-24 (OpenSSL's `.asc`, kernel.org's `.tar.sign`, zlib-rs's
 /// signed tag) and on 2026-12-26 (Mesa's `.sig`, elfutils', libdrm's,
 /// Wayland's, wayland-protocols'), on 2026-12-29 (FFmpeg's, libvorbis'
-/// and libvpx's), and its announcement where it signs
+/// and libvpx's), on 2026-12-30 (file's, for libmagic), and its
+/// announcement where it signs
 /// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
 /// Vulkan loader's; the annotated tag's own date, the Vulkan headers'; the
-/// publication of Chromium's file, its `Last-Modified` read on 2026-12-29).
+/// publication of Chromium's file, its `Last-Modified` read on 2026-12-29),
+/// or for a branch's commit the commit's own time (readline's, read by `git
+/// cat-file` on 2026-12-30).
 #[test]
 fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
     let mut moments = Vec::new();
@@ -2872,6 +2851,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libffi".to_owned(), 1_796_390_073),
             ("libgcrypt".to_owned(), 1_796_652_645),
             ("libglvnd".to_owned(), 1_797_013_151),
+            ("libmagic".to_owned(), 1_780_876_121),
             ("libogg".to_owned(), 1_750_089_751),
             ("libpsl".to_owned(), 1_786_727_419),
             ("libseccomp".to_owned(), 1_795_206_333),
@@ -2894,6 +2874,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("openssl".to_owned(), 1_796_135_136),
             ("opus".to_owned(), 1_768_341_728),
             ("pcre2".to_owned(), 1_797_328_417),
+            ("readline".to_owned(), 1_789_482_680),
             ("spirv-headers".to_owned(), 1_795_209_277),
             ("spirv-llvm-translator".to_owned(), 1_795_700_379),
             ("spirv-tools".to_owned(), 1_795_533_365),

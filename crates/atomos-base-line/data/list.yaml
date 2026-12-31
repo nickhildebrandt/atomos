@@ -73,6 +73,13 @@ curl:
   recipe: [curl]
 expat:
   recipe: [expat]
+# file's library alone, libmagic: util-linux's `more` links it (M24.19)
+# and feeds it each non-empty file a person names to it, in that person's
+# process, read to 7 MiB at most under libmagic's compiled bounds and never
+# decompressed (docs/build/recipes.md, "Readline and libmagic"); the
+# program file reaches no image.
+file:
+  recipe: [libmagic]
 gmp:
   recipe: [gmp]
   development: [libgmp-dev]
@@ -121,6 +128,9 @@ openssl:
   development: [libssl-dev]
 pcre2:
   recipe: [pcre2]
+# GNU Readline: util-linux's fdisk and sfdisk link it (M24.19).
+readline:
+  recipe: [readline]
 systemd:
   recipe: [systemd]
   development: [libudev-dev]

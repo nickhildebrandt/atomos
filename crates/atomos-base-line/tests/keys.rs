@@ -538,6 +538,82 @@ fn a_recipe_written_otherwise_with_the_same_value_keeps_its_key() {
     assert_ne!(key(&swapped), base);
 }
 
+/// Verifies: REQ-BUILD-704. Requirement: a recipe another recipe names as
+/// an input lays no libtool archive, which would give every program linked
+/// against it with libtool a run path of the input's place
+/// (docs/build/recipes.md, "Its inputs"; `more` was given libmagic's on a
+/// build VM, 2026-12-30). Technique: every input of the line's recipes.
+/// Oracle: libtool's own warning, "library ... was moved", and the run path
+/// readelf read.
+#[test]
+fn a_recipe_another_is_built_from_lays_no_libtool_archive() {
+    let recipes = atomos_base_line::recipes().expect("the line's recipes");
+    let inputs: std::collections::BTreeSet<String> = (recipes.iter())
+        .flat_map(|recipe| recipe.inputs.iter().map(|input| input.recipe.to_string()))
+        .collect();
+    let mut left_out = 0;
+    for recipe in recipes
+        .iter()
+        .filter(|recipe| inputs.contains(recipe.name.as_str()))
+    {
+        let laid = (recipe.outputs.runtime.iter()).chain(recipe.outputs.development.iter());
+        for output in laid {
+            let path = output.path.to_string();
+            assert!(!libtool_archive(&path), "{}: {path}", recipe.name);
+        }
+        left_out += (recipe.outputs.left_out.iter())
+            .filter(|left| libtool_archive(&left.path.to_string()))
+            .count();
+    }
+    // The archives the line's inputs install: libcap-ng's two, libmagic's,
+    // libogg's, libtheora's three, libvorbis' three, gsl's two, curl's,
+    // expat's, gmp's, kvazaar's, lame's, libffi's, mpfi's and mpfr's.
+    assert_eq!(left_out, 20);
+}
+
+/// Whether `path` names a libtool archive, by its extension.
+fn libtool_archive(path: &str) -> bool {
+    std::path::Path::new(path)
+        .extension()
+        .is_some_and(|extension| extension == "la")
+}
+
+/// Verifies: REQ-BUILD-704. Technique: example -- the line's util-linux,
+/// whose four inputs are each found at its own place in the order it names
+/// them, and readline, whose library needs ncurses's in turn. Oracle:
+/// basebuildplan §3.2, and GNU ld's manual on `-rpath-link`: a library a
+/// shared input needs is looked for along it, never along `-L`.
+#[test]
+fn the_line_s_inputs_are_found_in_the_order_its_recipes_name_them() {
+    let recipes = atomos_base_line::recipes().expect("the line's recipes");
+    let named = |name: &str| {
+        (recipes.iter())
+            .find(|recipe| recipe.name.as_str() == name)
+            .expect("the line's recipe")
+    };
+    let linked = plan(named("util-linux"), &BASE);
+    assert!(
+        linked.environment.contains(&(
+            "PKG_CONFIG_LIBDIR".to_owned(),
+            "/inputs/ncurses/usr/lib/pkgconfig:/inputs/ncurses/usr/share/pkgconfig:\
+             /inputs/libcap-ng/usr/lib/pkgconfig:/inputs/libcap-ng/usr/share/pkgconfig:\
+             /inputs/readline/usr/lib/pkgconfig:/inputs/readline/usr/share/pkgconfig:\
+             /inputs/libmagic/usr/lib/pkgconfig:/inputs/libmagic/usr/share/pkgconfig"
+                .to_owned()
+        )),
+        "{:?}",
+        linked.environment
+    );
+    let readline = plan(named("readline"), &BASE);
+    assert!(
+        (readline.environment.iter()).any(|(name, value)| name == "LDFLAGS"
+            && value
+                .ends_with(" -L/inputs/ncurses/usr/lib -Wl,-rpath-link,/inputs/ncurses/usr/lib")),
+        "{:?}",
+        readline.environment
+    );
+}
+
 /// Verifies: REQ-BUILD-704. Technique: partition -- a recipe with inputs,
 /// and one without, of each kind of build. Oracle: basebuildplan §3.2 --
 /// each input at its own place, found through pkg-config's directories,
@@ -572,8 +648,13 @@ fn each_input_is_found_at_its_own_place() {
             variable(compile)
         );
     }
+    // Each input's libraries where the linker looks for a library the link
+    // names (-L), and for one such a library needs in turn (-rpath-link).
     assert!(
-        variable("LDFLAGS").ends_with(" -L/inputs/zlib-rs/usr/lib -L/inputs/expat/usr/lib"),
+        variable("LDFLAGS").ends_with(
+            " -L/inputs/zlib-rs/usr/lib -Wl,-rpath-link,/inputs/zlib-rs/usr/lib \
+             -L/inputs/expat/usr/lib -Wl,-rpath-link,/inputs/expat/usr/lib"
+        ),
         "{}",
         variable("LDFLAGS")
     );
@@ -582,23 +663,6 @@ fn each_input_is_found_at_its_own_place() {
             .environment
             .iter()
             .all(|(name, _)| name != "PKG_CONFIG_PATH")
-    );
-    // The line's util-linux names its two, each found at its own place
-    // in the order it names them.
-    let util_linux = (atomos_base_line::recipes().expect("the line's recipes"))
-        .into_iter()
-        .find(|recipe| recipe.name.as_str() == "util-linux")
-        .expect("util-linux");
-    let linked = plan(&util_linux, &BASE);
-    assert!(
-        linked.environment.contains(&(
-            "PKG_CONFIG_LIBDIR".to_owned(),
-            "/inputs/ncurses/usr/lib/pkgconfig:/inputs/ncurses/usr/share/pkgconfig:\
-             /inputs/libcap-ng/usr/lib/pkgconfig:/inputs/libcap-ng/usr/share/pkgconfig"
-                .to_owned()
-        )),
-        "{:?}",
-        linked.environment
     );
     // Without inputs: no directory at all, the environment's none; with
     // them, the declared inputs' places alone.

@@ -1,0 +1,167 @@
+# GNU Readline 8.3 with its six patches, the line editor libreadline.so.8
+# alone (roadmap M24.19): what util-linux's fdisk and sfdisk edit their
+# dialogues' lines with, as their maker builds them (D-20261227-2310).
+# They are its only consumers on the line: util-linux links -lreadline
+# into fdisk and sfdisk alone (disk-utils/Makemodule.am:165,188@v2.42.4);
+# cfdisk draws with ncurses and reads no line. libhistory is built and
+# installed beside readline, no switch either
+# (shlib/Makefile.in:196-199), and no consumer links it: it is left out,
+# as libmagic's recipe leaves out the program file.
+#
+# Licence: GPL-3.0-or-later (COPYING, and every source file's notice).
+# fdisk and sfdisk are GPL-1.0-or-later and GPL-2.0-or-later (their own
+# files and util-linux's common code, README.licensing:1-31@v2.42.4): each
+# "or later" takes version 3, so fdisk and sfdisk linked with Readline are
+# conveyed under GPL-3.0-or-later; none of util-linux's GPL-2.0-only
+# programs links it.
+#
+# The release: readline's fixes come as numbered patches to the release,
+# each signed, and as commits of its maintained branch, `master`, which
+# holds the releases and their patches alone (`devel` is the development
+# branch). 8.3's six patches mend a crash when a ^C interrupts a reverse
+# search (3), one with a prompt of more than 256 wrapped lines (5), one where
+# the program sets rl_prompt to NULL (2), the redisplay's buffer offsets
+# (4), the event hook (1) and the prompt's wrap after a SIGWINCH (6). So the
+# source is the branch's commit of patch 6, "Readline-8.3 patch 6",
+# a release by decision 0300 point 1. The project's own word is the release
+# tarball and the six patch files, each signed by Chet Ramey's key
+# (7C0135FB088AAF6C66C650B9BB5869F064EA74AB), but that key is DSA-1024 and
+# its signatures are over SHA-1, which the verifier does not take (the
+# corelibs ruling of 2026-12-24, item 3: no DSA for a source atomos
+# fetches): the content is pinned. On 2026-12-30 gpg found the tarball
+# (SHA-256 fe538320...61cc) and every patch good by that key, and the
+# tarball with the six patches applied (`patch -p0`) equal, file for file
+# and byte for byte, to the commit's tree, but for two files the branch
+# carries beside the release: `.gitignore` and the example
+# `examples/rlwrap-0.30.tar.gz`, neither built. The version is the
+# project's own name for a release with its patches (`readline-8.2.13`
+# for 8.2's thirteen). The watch sees new releases in the listing alone:
+# 8.3's patches are published in its `readline-8.3-patches/` and on the
+# branch, which no watch reads yet, so a new patch is not seen until a
+# combined release follows it (roadmap M24.9 names the gap, glibc's
+# branch beside it).
+#
+# The archive is savannah's cgit snapshot of the commit, made on demand:
+# two fetches on 2026-12-30 gave other bytes (SHA-256 70826076... and
+# cdb741e3...) and the same tree, and four in a row answered 502 between
+# them. The content holds; a fetch may have to wait for the host.
+#
+# Switches: three, each where the build host or the release's default
+# would decide what the line decides otherwise.
+# - The terminal library readline's configure picks: the first of libc,
+#   libtermcap, libtinfo, libcurses, libncursesw and libncurses that has
+#   tgetent (aclocal.m4:925-975). The line's ncurses has neither
+#   libtermcap nor libtinfo but libtinfow (its recipe's --with-termlib),
+#   so the line takes libncursesw, where a Debian 13 build VM took the
+#   libtermcap its own ncurses provides ("using libtermcap" at the
+#   release's defaults, 2026-12-30, atomos-build18 and atomos-build19);
+#   autoconf's cache variable settles it (aclocal.m4:933), and readline.pc's
+#   Requires.private follows it (configure.ac:227-234).
+# - The shared library is linked against the terminal library: at the
+#   release's default it is not (configure.ac:42), leaving tgetent and the
+#   rest undefined in libreadline.so for each program to bring, and
+#   util-linux's configure, linking -lreadline alone
+#   (configure.ac:1258-1277@v2.42.4), then finds no readline. The value
+#   names libtinfow, where those functions are: libncursesw needs it but
+#   holds none of them, and a link with --as-needed keeps no library it
+#   takes nothing from.
+# - No static archives (the line's rule): --disable-static leaves out the
+#   install-static target, and with it the examples, which it alone
+#   installs (Makefile.in:169,260).
+#
+# What the build host decides without a switch and changes nothing built:
+# libaudit.h, which only ENABLE_TTY_AUDIT_SUPPORT reads, off in rlconf.h:67.
+# Multibyte support is on by the release's default (configure.ac:53,59).
+# The shared libraries are linked with a run path, the release's own
+# (support/shobj-conf:131, -Wl,-rpath,$(libdir)): DT_RUNPATH /usr/lib,
+# the loader's own directory, and no other.
+name: readline
+version: 8.3.6
+# The commit itself, at which every citation is read: no tag names it.
+tag: f95e81428a77b37d83e56c0c7099956e8a7adfc8
+# The commit's own time (git cat-file: 1789482680 -0400, 2026-09-15
+# 10:31:20 -0400).
+released: 2026-09-15T14:31:20Z
+licence:
+  expression: GPL-3.0-or-later
+  verified_in: ["COPYING:1-2", "readline.h:8-11"]
+source:
+  url: https://git.savannah.gnu.org/cgit/readline.git/snapshot/readline-f95e81428a77b37d83e56c0c7099956e8a7adfc8.tar.gz
+  commit:
+    branch: master
+    commit: f95e81428a77b37d83e56c0c7099956e8a7adfc8
+    tree: 54073fde32b02b1d1963a984f5f1fc8abf6f3f03
+    content: af63bb7ba292dd6df59015607075edb00160f7663463421a48ac1ffd6c6529cf
+    reason: "the project signs its release tarball and its six patch files with a DSA-1024 key over SHA-1, which the verifier does not take (corelibs ruling 2026-12-24, item 3), and signs no commit: the content is pinned, the commit the one master holds; gpg found each of the seven good on 2026-12-30, and the tarball with the six patches applied equal to the commit's tree but for .gitignore and examples/rlwrap-0.30.tar.gz"
+watch:
+  listing: https://ftp.gnu.org/gnu/readline/
+  fixes_in: point
+inputs:
+  - link: ncurses
+    verified_in: ["aclocal.m4:925-975", "configure.ac:219-224", "configure.ac:257-262"]
+build:
+  autotools:
+    switches:
+      - variable: bash_cv_termcap_lib
+        value: libncursesw
+        output: TERMCAP_LIB
+        records: "-lncursesw"
+        verified_in: ["aclocal.m4:925-975", "configure.ac:210-234"]
+        reason: {row: M24.19}
+      - with: shared-termcap-library
+        value: -ltinfow
+        output: SHLIB_LIBS
+        records: " -ltinfow"
+        verified_in: ["configure.ac:42-46", "configure.ac:222-225", "configure.ac:257-262", "shlib/Makefile.in:179"]
+        reason: {row: M24.19}
+      - disable: static
+        output: STATIC_INSTALL_TARGET
+        records: ""
+        verified_in: ["configure.ac:54", "configure.ac:61", "configure.ac:295-306", "Makefile.in:169", "Makefile.in:260"]
+        reason: {row: M24.19}
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: its configure's -g -O2 where no CFLAGS are given; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure.ac:117-121", "configure.ac:326-329"]
+outputs:
+  runtime:
+    - file: /usr/lib/libreadline.so.8.3
+      mode: "0644"
+    - link: /usr/lib/libreadline.so.8
+      target: libreadline.so.8.3
+  development:
+    - directory: /usr/include/readline
+    - link: /usr/lib/libreadline.so
+      target: libreadline.so.8
+    - file: /usr/lib/pkgconfig/readline.pc
+      mode: "0644"
+  # The install lays these, and no switch of the release leaves them out.
+  left_out:
+    # The history library, its links and its pkg-config file: no program
+    # of the line links it (see the header), so no image carries it.
+    - path: /usr/lib/libhistory.so.8.3
+      reason: {row: M24.19}
+    - path: /usr/lib/libhistory.so.8
+      reason: {row: M24.19}
+    - path: /usr/lib/libhistory.so
+      reason: {row: M24.19}
+    - path: /usr/lib/pkgconfig/history.pc
+      reason: {row: M24.19}
+    # The directory for programs, which the shared libraries' install makes
+    # (shlib/Makefile.in:192-194) and leaves empty: readline installs none.
+    - path: /usr/bin
+      reason: {row: M24.19}
+    # The manual pages, the Info manuals and the release's notes and HTML
+    # manuals (Makefile.in:164,291-296; doc/Makefile.in:236-270): the
+    # documentation is on the web only.
+    - path: /usr/share/doc/readline
+      reason: {decision: D-20261223-0309}
+    - path: /usr/share/info
+      reason: {decision: D-20261223-0309}
+    - path: /usr/share/man
+      reason: {decision: D-20261223-0309}

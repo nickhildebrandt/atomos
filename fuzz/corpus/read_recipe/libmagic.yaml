@@ -1,0 +1,136 @@
+# file 5.48's libmagic, the library that tells a file's type by its
+# content, libmagic.so.1, and its compiled database magic.mgc (roadmap
+# M24.19): what util-linux's `more` asks whether a file is text, as its
+# maker builds it (D-20261227-2310). `more` is its one consumer on the
+# line: util-linux links -lmagic into it alone
+# (text-utils/Makemodule.am:101@v2.42.4). The library alone: the release
+# always builds and installs the program `file` (src/Makefile.am:5), which
+# compiles the database at build time (magic/Makefile.am:388-403) and no
+# image carries, so it is left out.
+#
+# Licence: the release's own, file's COPYING, SPDX's
+# BSD-2-Clause-Darwin; the database is made from the release's
+# magic/Magdir under the same. `more` (BSD-4-Clause-UC and
+# GPL-2.0-or-later) takes it in.
+#
+# The release: the tarball astron.com publishes, signed by Christos
+# Zoulas's key (BE04995BA8F90ED0C0C176C471112AB16CB33B3A), DSA-1024 over
+# SHA-1, which the verifier does not take (the corelibs ruling of
+# 2026-12-24, item 3: no DSA for a source atomos fetches), and which
+# expired on 2026-08-15, after it signed 5.48: so the pin is atomos's own
+# SHA-256 of the file, after gpg found its signature good on 2026-12-30.
+# `released` is the moment that signature names.
+#
+# Switches: what the build host would decide, each a library or a header
+# configure takes where it finds it (configure.ac:37-75, 126-143,
+# 215-296; the release's own default, "auto"). With every default on a
+# Debian build VM (2026-12-30, atomos-build18 and atomos-build14) the
+# library linked libseccomp, libzstd, liblzma, libbz2 and libz, and
+# Landlock's header was found: the second's record is kept
+# (tests/fixtures/effective/libmagic/config-defaults.log), and refused.
+# - The decompressors: off. libmagic looks into a compressed file only
+#   when its caller asks it to (MAGIC_COMPRESS, src/compress.c:296-297),
+#   and `more` asks for the encoding alone (magic_open(MAGIC_MIME_ENCODING
+#   | MAGIC_SYMLINK), text-utils/more.c:2164@v2.42.4): with them on, every
+#   program that loads libmagic would load up to six libraries -- four on
+#   the build VM -- for a path no caller of the line takes. lzlib and lrzip
+#   have no recipe of the line.
+# - libseccomp and Landlock: off. They sandbox the program `file`
+#   (src/file.c:370-380, src/seccomp.c, src/landlock.c), which no image
+#   carries; libseccomp, found, is linked into the library too (LIBS).
+#
+# What a stranger's file meets in libmagic, and its bounds, is roadmap
+# M24.19's list (docs/build/recipes.md, "Readline and libmagic").
+name: libmagic
+version: "5.48"
+tag: FILE5_48
+released: 2026-06-07T23:48:41Z
+licence:
+  expression: BSD-2-Clause-Darwin
+  verified_in: ["COPYING:1-29"]
+source:
+  url: https://astron.com/pub/file/file-5.48.tar.gz
+  sha256: ed14656883b23a364b4057c05595d93252da9bc473d30106519519d0da141283
+  size: 2693209
+  unsigned:
+    reason: "file signs its tarball with Christos Zoulas's DSA-1024 key over SHA-1, which the verifier does not take (corelibs ruling 2026-12-24, item 3), a key expired since 2026-08-15: the pin is atomos's own checksum of the file, taken on 2026-12-30 after gpg found its signature file-5.48.tar.gz.asc good"
+    announced: https://astron.com/pub/file/
+watch:
+  listing: https://astron.com/pub/file/
+  fixes_in: series
+build:
+  autotools:
+    switches:
+      - disable: zlib
+        verified_in: ["configure.ac:37-40", "configure.ac:126-128", "configure.ac:215-217", "configure.ac:248-255", "src/compress.c:296-297"]
+        reason: {row: M24.19}
+        define: ZLIBSUPPORT
+      - disable: bzlib
+        verified_in: ["configure.ac:42-45", "configure.ac:129-131", "configure.ac:218-220", "configure.ac:256-263"]
+        reason: {row: M24.19}
+        define: BZLIBSUPPORT
+      - disable: xzlib
+        verified_in: ["configure.ac:47-50", "configure.ac:132-134", "configure.ac:221-223", "configure.ac:264-271"]
+        reason: {row: M24.19}
+        define: XZLIBSUPPORT
+      - disable: zstdlib
+        verified_in: ["configure.ac:52-55", "configure.ac:135-137", "configure.ac:224-226", "configure.ac:272-279"]
+        reason: {row: M24.19}
+        define: ZSTDLIBSUPPORT
+      - disable: lzlib
+        verified_in: ["configure.ac:57-60", "configure.ac:138-140", "configure.ac:227-229", "configure.ac:280-287"]
+        reason: {row: M24.19}
+        define: LZLIBSUPPORT
+      - disable: lrziplib
+        verified_in: ["configure.ac:62-65", "configure.ac:141-143", "configure.ac:230-232", "configure.ac:289-296"]
+        reason: {row: M24.19}
+        define: LRZIPLIBSUPPORT
+      - disable: libseccomp
+        verified_in: ["configure.ac:67-70", "configure.ac:234-236", "src/Makefile.am:23"]
+        reason: {row: M24.19}
+        define: HAVE_LIBSECCOMP
+      - disable: landlock
+        verified_in: ["configure.ac:72-75", "configure.ac:237-239", "src/Makefile.am:23"]
+        reason: {row: M24.19}
+        define: HAVE_LINUX_LANDLOCK_H
+profile:
+  # Tuning row (M24.55): basebuildplan section 5.2 names no measurement
+  # for it.
+  kept: "its project's release: Autoconf's -O2; no measurement is named for it"
+  # The flags its project's configuration sets for its release where the
+  # environment names none, which the line's CFLAGS would replace.
+  release:
+    flags: [-O2]
+    verified_in: ["configure:4980,4986"]
+outputs:
+  runtime:
+    - file: /usr/lib/libmagic.so.1.0.0
+      mode: "0644"
+    - link: /usr/lib/libmagic.so.1
+      target: libmagic.so.1.0.0
+    # The database, where the library looks for it (src/Makefile.am:1,
+    # configure.ac:104): `more` loads the default (magic_load(..., NULL)).
+    - file: /usr/share/misc/magic.mgc
+      mode: "0644"
+  development:
+    - file: /usr/include/magic.h
+      mode: "0644"
+    - link: /usr/lib/libmagic.so
+      target: libmagic.so.1.0.0
+    - file: /usr/lib/pkgconfig/libmagic.pc
+      mode: "0644"
+  # The install lays these, and no switch of the release leaves them out.
+  left_out:
+    # The program: no image carries it.
+    - path: /usr/bin/file
+      reason: {row: M24.19}
+    # libtool's archive: a program linked against an input that holds it is
+    # given that input's directory as its run path by libtool -- `more`
+    # linked against it named the evidence build's directory in its
+    # DT_RUNPATH (2026-12-30, atomos-build18), and none without it.
+    - path: /usr/lib/libmagic.la
+      reason: {row: M24.19}
+    # The manual pages (doc/Makefile.am:2-8): the documentation is on the
+    # web only.
+    - path: /usr/share/man
+      reason: {decision: D-20261223-0309}

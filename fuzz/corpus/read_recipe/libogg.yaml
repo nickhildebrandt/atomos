@@ -83,9 +83,6 @@ outputs:
     - directory: /usr/include/ogg
     - link: /usr/lib/libogg.so
       target: libogg.so.0.8.6
-    # libtool's archive: the install leaves it and no switch omits it.
-    - file: /usr/lib/libogg.la
-      mode: "0644"
     - file: /usr/lib/pkgconfig/ogg.pc
       mode: "0644"
     # Autoconf's macro for finding libogg (XIPH_PATH_OGG), installed
@@ -97,3 +94,13 @@ outputs:
     # no switch leaves them out; never shipped, documentation being on the
     # web only (D-20261223-0309).
     - directory: /usr/share/doc/libogg
+  left_out:
+    # libtool's archives (dependency_libs) name the libraries each was
+    # linked with by their installed path, /usr/lib/<name>.la, which a
+    # recipe built against it does not have where its inputs are laid at
+    # /inputs/<recipe>: libtool stops there (MPFI against MPFR, the plans
+    # run of 2026-12-28). pkg-config and the linker need none of them, and
+    # no install switch leaves them out (the coordinator's ruling of
+    # 2026-12-28 on giacfamily's review).
+    - path: /usr/lib/libogg.la
+      reason: {decision: D-20261223-0556-4}
