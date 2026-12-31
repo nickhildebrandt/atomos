@@ -56,7 +56,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use atomos_arguments::{Argument, Arity, Choice, Command, Example, Invocation, Operand};
+use atomos_arguments::{Choice, Invocation};
 use atomos_conformance::bindings;
 use atomos_output::Output;
 
@@ -65,31 +65,7 @@ use crate::process::{Program, Said};
 use crate::repository;
 use crate::run::Outcome;
 use crate::sysroot::{CHECKED_WITHIN, LAYING_DEADLINE, NOT_ITS_PINS};
-use crate::task::grammar::TASK_EXITS;
 use crate::task::{Misread, operands};
-
-/// `build binding`: the bindings named, or every one, written again;
-/// attached beneath `build`.
-pub static BUILD_BINDING: Command = Command {
-    description: "Writes each binding named, or every binding of the generator's table, from \
-                  its crate's bindings.h and bindings.list over the headers its source holds -- \
-                  a component's of the project's sysroot, laid first where it is not its pins, \
-                  or an installed package's -- in place.",
-    operands: &[Operand::new(
-        Argument::choice::<Binding>("CRATE"),
-        Arity::Any,
-        "a crate whose binding is written; every binding where none is named",
-    )],
-    examples: &[Example {
-        line: "cargo xtask build binding atomos-pam",
-        says: "Linux-PAM's binding written again from its headers",
-    }],
-    exits: TASK_EXITS,
-    ..Command::named(
-        "binding",
-        "Write the bindings to C libraries again from their headers",
-    )
-};
 
 /// What the job says of a sysroot it finds not its pins: whose laying that
 /// is, as the job lays none.
@@ -337,12 +313,7 @@ pub const BINDINGS: &[Binding] = &[
 /// A binding is named on the command line by its crate's name, in
 /// [`BINDINGS`]'s order.
 impl Choice for Binding {
-    const NAMES: &'static [&'static [&'static str]] = &[
-        &["atomos-openssl"],
-        &["atomos-pam"],
-        &["atomos-zfs"],
-        &["atomos-syscall"],
-    ];
+    const NAMES: &'static [&'static [&'static str]] = &atomos_task_grammar::binding::CRATES;
     const VALUES: &'static [Self] = BINDINGS;
 }
 

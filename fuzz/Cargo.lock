@@ -439,13 +439,13 @@ dependencies = [
  "atomos-statistics",
  "atomos-synthetic",
  "atomos-syscall-process",
+ "atomos-task-grammar",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-toolchain-file",
  "atomos-tsv",
  "atomos-unit-file",
  "atomos-uri",
- "atomos-version",
  "jiff",
  "jobserver",
  "serde",
@@ -1576,6 +1576,7 @@ dependencies = [
  "atomos-system-monitor-model",
  "atomos-system-settings-model",
  "atomos-systemd-client",
+ "atomos-task-grammar",
  "atomos-template",
  "atomos-terminal-input",
  "atomos-terminal-text",
@@ -3775,6 +3776,19 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-peer",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-task-grammar"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-error",
+ "atomos-frametrace",
+ "atomos-output",
+ "atomos-programs",
+ "atomos-version",
  "thiserror",
 ]
 

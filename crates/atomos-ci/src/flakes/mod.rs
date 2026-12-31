@@ -185,13 +185,6 @@ const ASKED_WITHIN: Duration = Duration::from_mins(2);
 /// How long the tests' build may take.
 pub const BUILT_WITHIN: Duration = Duration::from_hours(2);
 
-/// `__flakes`: the stage's own steps a run starts, which no person types.
-pub static FLAKES: atomos_arguments::Command = atomos_arguments::Command {
-    shown: false,
-    commands: &[&enter::ENTER],
-    ..atomos_arguments::Command::named("__flakes", "The flakes stage's own steps")
-};
-
 /// Why the stage could not run.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

@@ -74,10 +74,8 @@ pub enum Unanswered {
     Formatted(#[source] Box<super::Error>),
 }
 
-/// The checks [`compared`] makes, by their names.
-pub const CHECKS: [&str; 3] = ["V5", "V6", "V11"];
-
-/// The checks of `only` -- names of [`CHECKS`], all of them where it names
+/// The checks of `only` -- names of
+/// [`atomos_task_grammar::restructure::CHECKS`], all of them where it names
 /// none -- between the checkout `before` and `after`, the move of it, said:
 /// whether each held.
 #[must_use]
@@ -814,7 +812,7 @@ mod tests {
         );
         assert!(compared(root.path(), &into, &[], &output));
         // Each check alone.
-        for only in super::CHECKS {
+        for only in atomos_task_grammar::restructure::CHECKS {
             assert!(compared(root.path(), &into, &[only], &output), "{only}");
         }
     }
