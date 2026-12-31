@@ -7,7 +7,9 @@
 //! opened, never the operator's (Q-170). And a machine dialling a provider
 //! the test stands for (Q-157): booted by itself, the provider hanging up
 //! and its line dying, and by `atomos test`, which stands the provider in
-//! front of the network the image dials.
+//! front of the network the image dials. And an image a build made tested
+//! as the help's example shows, its vault opened from the project's with
+//! the administrator's key (realuse-r17-4).
 
 use std::path::Path;
 
@@ -24,15 +26,16 @@ use crate::acceptance::atomos_test::{
     the_test_image_is_kept_for_the_image_placed, zfs_loaded_under_secure_boot,
 };
 use crate::acceptance::building::{
-    atomos_build, built_answering, enrolled_firmware, its_raw_disk, output, setup_credential,
-    signing_keys, started_from, tampered_copy,
+    atomos_build, built_answering, enrolled_firmware, every_machine_keyed, its_raw_disk,
+    machine_keys, output, setup_credential, signing_keys, started_from, tampered_copy,
 };
 use crate::acceptance::kept::{kept_in_its_project, machine_own, machine_vault_file};
 use crate::acceptance::prober::gateway_as_it_ships;
 use crate::acceptance::projects::PLACED;
 use crate::acceptance::record::every_file_is_the_one_the_record_names;
 use crate::acceptance::vaulted::{
-    PASSPHRASE, admitted, atomos_stored, atomos_typed, its_provider, vaulted_card,
+    PASSPHRASE, administrator_key_file, admitted, atomos_stored, atomos_typed, its_provider,
+    vaulted_card,
 };
 use crate::acceptance::vm::{assembled, changed_in_its_project};
 use crate::common;
@@ -546,6 +549,94 @@ fn atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s() {
             "{unlock}: the passphrase was said"
         );
     }
+}
+
+/// Verifies: REQ-VAULT-361, REQ-CLI-295. Technique: scenario. Oracle: observation.
+///
+/// realuse-r17-4 from the command line: the administrator builds a machine
+/// whose vault opens at boot, in its project's directory, and tests the
+/// image the build made as the help's example shows -- the `.efi`, its
+/// machine's keys -- naming the project's vault it was built from. Her own
+/// key's passphrase is the one thing asked, the secret it opens said by its
+/// name: the machine's passphrase, which the build made and nobody was
+/// told, is opened from the project's vault, the machine started with a
+/// copy of its vault and its claims asked.
+#[test]
+fn an_image_a_build_made_is_tested_as_the_help_shows_its_vault_opened_from_the_project_s() {
+    let at = workspace();
+    let project = at.join("project");
+    kept_in_its_project(&project, |fixture| {
+        common::fixtures::kept_unlocked_by(&fixture, "passphrase")
+    });
+    every_machine_keyed(&project);
+    let cache = at.join("cache");
+    crate::acceptance::atomos_test::shared_with_every_test(&cache);
+    let built = common::atomos()
+        .env("ATOMOS_ADMIN_KEY", administrator_key_file())
+        .current_dir(&project)
+        .args(["--yes", "build", "kept.atomos.yaml"])
+        .args(common::released::programs())
+        .args(["--cache".as_ref(), cache.as_os_str()])
+        .stdin(format!("{PASSPHRASE}\n"))
+        .timeout(Timeout::Build)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        built.status.success(),
+        "{}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    // The help's example, for this machine: its file and its keys.
+    let example = atomos_cli::examples::of(&["atomos".to_owned(), "test".to_owned()])[0]
+        .line
+        .replace("first-image", "kept");
+    let words: Vec<&str> = example.split_whitespace().collect();
+    let [_, _, image, "--keys", keys] = words.as_slice() else {
+        panic!("the help's example of a built image: {example}")
+    };
+    let (image, keys) = (project.join(image), project.join(keys));
+    assert_eq!(keys, machine_keys(&project, "kept"));
+    let vault = project.join("atomos.project.vault");
+    let (said, passed) = atomos_test_told(
+        &image,
+        &at,
+        &[
+            "--yes",
+            "--keys",
+            &keys.display().to_string(),
+            "--vault",
+            &vault.display().to_string(),
+            "--leave-out",
+            "breaking",
+            "--leave-out",
+            "disturbing",
+            "--leave-out",
+            THE_FLAGSHIP_ATTACKS,
+        ],
+        // The administrator key's passphrase alone: a second question would
+        // find nothing more to read and fail the test.
+        &[PASSPHRASE],
+    );
+    assert!(passed, "the claims did not all hold:\n{said}");
+    assert!(
+        said.contains(
+            "kept's vault passphrase (kept in the project's vault as \
+             machines/kept/passphrase): opened with your key"
+        ),
+        "{said}"
+    );
+    for claim in ["vault:held_open", "vault:opened_by"] {
+        assert!(
+            said.contains(&format!("\u{2713} {claim}/passphrase [")),
+            "{claim} was not answered:\n{said}"
+        );
+    }
+    let (_, own) = machine_own(&project, "kept");
+    assert!(!said.contains(PASSPHRASE), "the passphrase was said");
+    assert!(
+        !said.contains(own.trim_end()),
+        "the machine's passphrase was said"
+    );
 }
 
 #[test]
