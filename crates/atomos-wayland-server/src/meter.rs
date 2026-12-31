@@ -13,8 +13,14 @@
 //! request, a request that makes an object among them, an object's
 //! destruction and a global's bind. No interface reaches its handlers by
 //! another way, so none is served unmetered where a meter is given, and a
-//! protocol is written without a word of it. `()` meters nothing: the
-//! handler is run as it is, at no cost.
+//! protocol is written without a word of it. The requests the server
+//! answers itself, under its lock and with no handler -- `wl_display`'s
+//! `sync` and `get_registry` -- are handed to the meter too, once
+//! answered, as a request of `wl_display` with nothing left to run: a
+//! meter that counts a handler from the end of the one before it counts
+//! their reading and answer there, so that a client that floods them is
+//! told apart as any other (archreview-r115, R115-9). `()` meters nothing:
+//! the handler is run as it is, at no cost.
 //!
 //! **The two parts.** A dispatch reads the client's requests and runs their
 //! handlers -- the destructors of the objects its destructor requests end

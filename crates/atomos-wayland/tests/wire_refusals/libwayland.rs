@@ -4,10 +4,12 @@
 //! atomos-wayland-server to: Debian's library (`libwayland-server0`,
 //! 1.23.1, `ci/tools.tsv`) loaded into the test's process and driven by its
 //! own C interface -- a display, the shared memory libwayland serves
-//! itself, and a `wl_compositor` whose regions this module serves -- so
-//! that each case is answered by libwayland's own code, not by a reading
-//! of it (the coordinator's grant of 2026-12-27, under the owner's
-//! D-20261227-1526-33; roadmap M22.5).
+//! itself, a `wl_compositor` whose regions and surfaces this module serves,
+//! and xdg-shell's `xdg_wm_base`, whose surfaces and toplevels it serves
+//! and whose interfaces it describes itself, libwayland holding none of
+//! xdg-shell's -- so that each case is answered by libwayland's own code,
+//! not by a reading of it (the coordinator's grant of 2026-12-27, under the
+//! owner's D-20261227-1526-33; roadmap M22.5).
 //!
 //! The one test-only exception to CONTRIBUTING §3: a module of the test
 //! tree, no dependency of a shipped crate, the library opened with
@@ -30,7 +32,16 @@
 //!   only within [`Reference::turn`], which lends it the resolved calls.
 //! - **LW-4** An implementation table holds a function for every request
 //!   of its interface, in the protocol's order and of the type libwayland
-//!   calls it with: `wl_compositor`'s two, `wl_region`'s three.
+//!   calls it with: `wl_compositor`'s two, `wl_region`'s three,
+//!   `wl_surface`'s eleven, and xdg-shell's `xdg_wm_base`'s four,
+//!   `xdg_surface`'s five and `xdg_toplevel`'s fourteen. A description of
+//!   xdg-shell's interfaces, which libwayland does not hold, is the
+//!   protocol's at version 1 as wayland-scanner writes it from
+//!   `xdg-shell.xml`: each message's name, signature and the interface of
+//!   each argument that names an object, an interface of another protocol
+//!   named by a description of its name alone, which is what libwayland
+//!   compares (`wl_interface_equal`). Every table and description is
+//!   static and never written: libwayland only reads them.
 //! - **LW-5** libwayland-server is called from one thread: [`Reference`]
 //!   holds raw pointers and so is neither `Send` nor `Sync`, and the calls
 //!   a callback borrows are its thread's own.
@@ -42,8 +53,8 @@
 )]
 #![allow(unsafe_code)] // §3, the coordinator's grant of 2026-12-27: the calls into libwayland-server, and nothing beyond them.
 
-use std::cell::Cell;
-use std::ffi::{CStr, c_char, c_int, c_void};
+use std::cell::{Cell, RefCell};
+use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::os::fd::IntoRawFd as _;
 use std::os::unix::net::UnixStream;
 use std::ptr::{self, NonNull};
@@ -56,7 +67,11 @@ const RTLD_NOW: c_int = 2;
 
 /// The version of `wl_compositor` the reference offers: the newest of
 /// libwayland 1.23's protocol, as Weston offers it.
-const COMPOSITOR_VERSION: c_int = 6;
+pub(crate) const COMPOSITOR_VERSION: c_int = 6;
+
+/// The version of `xdg_wm_base` the reference offers: the one its
+/// descriptions are of.
+const WM_BASE_VERSION: c_int = 1;
 
 // The C library's loader, in glibc's libc.so.6, which every Rust program
 // links (glibc 2.34 moved it out of libdl).
@@ -104,6 +119,168 @@ pub(crate) struct WlGlobal {
 pub(crate) struct WlInterface {
     _opaque: [u8; 0],
 }
+
+/// `struct wl_message`, as `wayland-util.h` declares it: a message's name,
+/// its signature, and the interface of each of its arguments, null for an
+/// argument that names no object.
+#[repr(C)]
+pub(crate) struct WlMessage {
+    name: *const c_char,
+    signature: *const c_char,
+    types: *const *const Described,
+}
+
+/// `struct wl_interface`, as `wayland-util.h` declares it: an interface
+/// this module describes itself (LW-4).
+#[repr(C)]
+pub(crate) struct Described {
+    name: *const c_char,
+    version: c_int,
+    method_count: c_int,
+    methods: *const WlMessage,
+    event_count: c_int,
+    events: *const WlMessage,
+}
+
+/// A description libwayland reads and nothing writes (LW-4).
+#[repr(transparent)]
+struct Static<T>(T);
+
+// SAFETY: LW-4: a description is static and never written -- libwayland
+// only reads it -- and points at string literals and at other descriptions
+// alone, so that any thread may read it.
+unsafe impl<T> Sync for Static<T> {}
+
+/// A message named `name` of `signature`, its arguments' interfaces
+/// `types`.
+const fn message_of(
+    name: &'static CStr,
+    signature: &'static CStr,
+    types: &[*const Described],
+) -> WlMessage {
+    WlMessage {
+        name: name.as_ptr(),
+        signature: signature.as_ptr(),
+        types: types.as_ptr(),
+    }
+}
+
+/// An interface of another protocol, described by its name alone: what an
+/// argument's type is compared by (LW-4).
+const fn by_name(name: &'static CStr) -> Described {
+    Described {
+        name: name.as_ptr(),
+        version: 1,
+        method_count: 0,
+        methods: ptr::null(),
+        event_count: 0,
+        events: ptr::null(),
+    }
+}
+
+/// How many `messages` there are, as a `c_int`: counted, never cast.
+const fn count(messages: &[WlMessage]) -> c_int {
+    let mut counted: c_int = 0;
+    let mut at = 0;
+    while at < messages.len() {
+        counted += 1;
+        at += 1;
+    }
+    counted
+}
+
+/// An interface of xdg-shell at version 1: its `requests` and `events`.
+const fn interface(name: &'static CStr, requests: &[WlMessage], events: &[WlMessage]) -> Described {
+    Described {
+        name: name.as_ptr(),
+        version: WM_BASE_VERSION,
+        method_count: count(requests),
+        methods: requests.as_ptr(),
+        event_count: count(events),
+        events: events.as_ptr(),
+    }
+}
+
+static WL_SURFACE: Static<Described> = Static(by_name(c"wl_surface"));
+static WL_SEAT: Static<Described> = Static(by_name(c"wl_seat"));
+static WL_OUTPUT: Static<Described> = Static(by_name(c"wl_output"));
+static XDG_POSITIONER: Static<Described> = Static(by_name(c"xdg_positioner"));
+static XDG_POPUP: Static<Described> = Static(by_name(c"xdg_popup"));
+
+/// The interfaces of a message whose arguments name no object.
+static NONE: Static<[*const Described; 4]> = Static([ptr::null(); 4]);
+static CREATE_POSITIONER: Static<[*const Described; 1]> =
+    Static([ptr::from_ref(&XDG_POSITIONER.0)]);
+static GET_XDG_SURFACE: Static<[*const Described; 2]> =
+    Static([ptr::from_ref(&XDG_SURFACE.0), ptr::from_ref(&WL_SURFACE.0)]);
+static GET_TOPLEVEL: Static<[*const Described; 1]> = Static([ptr::from_ref(&XDG_TOPLEVEL.0)]);
+static GET_POPUP: Static<[*const Described; 3]> = Static([
+    ptr::from_ref(&XDG_POPUP.0),
+    ptr::from_ref(&XDG_SURFACE.0),
+    ptr::from_ref(&XDG_POSITIONER.0),
+]);
+static SET_PARENT: Static<[*const Described; 1]> = Static([ptr::from_ref(&XDG_TOPLEVEL.0)]);
+static SEAT_FIRST: Static<[*const Described; 4]> = Static([
+    ptr::from_ref(&WL_SEAT.0),
+    ptr::null(),
+    ptr::null(),
+    ptr::null(),
+]);
+static SET_FULLSCREEN: Static<[*const Described; 1]> = Static([ptr::from_ref(&WL_OUTPUT.0)]);
+
+static WM_BASE_REQUESTS: Static<[WlMessage; 4]> = Static([
+    message_of(c"destroy", c"", &NONE.0),
+    message_of(c"create_positioner", c"n", &CREATE_POSITIONER.0),
+    message_of(c"get_xdg_surface", c"no", &GET_XDG_SURFACE.0),
+    message_of(c"pong", c"u", &NONE.0),
+]);
+static WM_BASE_EVENTS: Static<[WlMessage; 1]> = Static([message_of(c"ping", c"u", &NONE.0)]);
+static XDG_WM_BASE: Static<Described> = Static(interface(
+    c"xdg_wm_base",
+    &WM_BASE_REQUESTS.0,
+    &WM_BASE_EVENTS.0,
+));
+
+static XDG_SURFACE_REQUESTS: Static<[WlMessage; 5]> = Static([
+    message_of(c"destroy", c"", &NONE.0),
+    message_of(c"get_toplevel", c"n", &GET_TOPLEVEL.0),
+    message_of(c"get_popup", c"n?oo", &GET_POPUP.0),
+    message_of(c"set_window_geometry", c"iiii", &NONE.0),
+    message_of(c"ack_configure", c"u", &NONE.0),
+]);
+static XDG_SURFACE_EVENTS: Static<[WlMessage; 1]> =
+    Static([message_of(c"configure", c"u", &NONE.0)]);
+static XDG_SURFACE: Static<Described> = Static(interface(
+    c"xdg_surface",
+    &XDG_SURFACE_REQUESTS.0,
+    &XDG_SURFACE_EVENTS.0,
+));
+
+static TOPLEVEL_REQUESTS: Static<[WlMessage; 14]> = Static([
+    message_of(c"destroy", c"", &NONE.0),
+    message_of(c"set_parent", c"?o", &SET_PARENT.0),
+    message_of(c"set_title", c"s", &NONE.0),
+    message_of(c"set_app_id", c"s", &NONE.0),
+    message_of(c"show_window_menu", c"ouii", &SEAT_FIRST.0),
+    message_of(c"move", c"ou", &SEAT_FIRST.0),
+    message_of(c"resize", c"ouu", &SEAT_FIRST.0),
+    message_of(c"set_max_size", c"ii", &NONE.0),
+    message_of(c"set_min_size", c"ii", &NONE.0),
+    message_of(c"set_maximized", c"", &NONE.0),
+    message_of(c"unset_maximized", c"", &NONE.0),
+    message_of(c"set_fullscreen", c"?o", &SET_FULLSCREEN.0),
+    message_of(c"unset_fullscreen", c"", &NONE.0),
+    message_of(c"set_minimized", c"", &NONE.0),
+]);
+static TOPLEVEL_EVENTS: Static<[WlMessage; 2]> = Static([
+    message_of(c"configure", c"iia", &NONE.0),
+    message_of(c"close", c"", &NONE.0),
+]);
+static XDG_TOPLEVEL: Static<Described> = Static(interface(
+    c"xdg_toplevel",
+    &TOPLEVEL_REQUESTS.0,
+    &TOPLEVEL_EVENTS.0,
+));
 
 /// `wl_global_bind_func_t`.
 type Bind = extern "C" fn(*mut WlClient, *mut c_void, u32, u32);
@@ -250,6 +427,7 @@ struct Calls {
     resource_destroy: unsafe extern "C" fn(*mut WlResource),
     compositor_interface: *const WlInterface,
     region_interface: *const WlInterface,
+    surface_interface: *const WlInterface,
 }
 
 impl Calls {
@@ -318,6 +496,7 @@ impl Calls {
             resource_destroy,
             compositor_interface: library.address(c"wl_compositor_interface").as_ptr().cast(),
             region_interface: library.address(c"wl_region_interface").as_ptr().cast(),
+            surface_interface: library.address(c"wl_surface_interface").as_ptr().cast(),
         }
     }
 }
@@ -355,6 +534,12 @@ fn with_calls(then: impl FnOnce(&Calls)) {
     then(unsafe { &*calls });
 }
 
+thread_local! {
+    /// The app id `xdg_toplevel.set_app_id` was served with last, as
+    /// libwayland handed it to its handler (LW-5).
+    static APP_ID: RefCell<Option<CString>> = const { RefCell::new(None) };
+}
+
 /// `wl_compositor`'s implementation (LW-4): its requests in the
 /// protocol's order.
 #[repr(C)]
@@ -372,51 +557,185 @@ struct RegionRequests {
     subtract: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32, i32, i32),
 }
 
+/// `wl_surface`'s implementation (LW-4): its requests in the protocol's
+/// order, of libwayland 1.23's version 6.
+#[repr(C)]
+struct SurfaceRequests {
+    destroy: extern "C" fn(*mut WlClient, *mut WlResource),
+    attach: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource, i32, i32),
+    damage: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32, i32, i32),
+    frame: extern "C" fn(*mut WlClient, *mut WlResource, u32),
+    set_opaque_region: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource),
+    set_input_region: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource),
+    commit: extern "C" fn(*mut WlClient, *mut WlResource),
+    set_buffer_transform: extern "C" fn(*mut WlClient, *mut WlResource, i32),
+    set_buffer_scale: extern "C" fn(*mut WlClient, *mut WlResource, i32),
+    damage_buffer: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32, i32, i32),
+    offset: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32),
+}
+
+/// `xdg_wm_base`'s implementation (LW-4): its requests in the protocol's
+/// order.
+#[repr(C)]
+struct WmBaseRequests {
+    destroy: extern "C" fn(*mut WlClient, *mut WlResource),
+    create_positioner: extern "C" fn(*mut WlClient, *mut WlResource, u32),
+    get_xdg_surface: extern "C" fn(*mut WlClient, *mut WlResource, u32, *mut WlResource),
+    pong: extern "C" fn(*mut WlClient, *mut WlResource, u32),
+}
+
+/// `xdg_surface`'s implementation (LW-4): its requests in the protocol's
+/// order.
+#[repr(C)]
+struct XdgSurfaceRequests {
+    destroy: extern "C" fn(*mut WlClient, *mut WlResource),
+    get_toplevel: extern "C" fn(*mut WlClient, *mut WlResource, u32),
+    get_popup: extern "C" fn(*mut WlClient, *mut WlResource, u32, *mut WlResource, *mut WlResource),
+    set_window_geometry: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32, i32, i32),
+    ack_configure: extern "C" fn(*mut WlClient, *mut WlResource, u32),
+}
+
+/// `xdg_toplevel`'s implementation (LW-4): its requests in the protocol's
+/// order.
+#[repr(C)]
+struct ToplevelRequests {
+    destroy: extern "C" fn(*mut WlClient, *mut WlResource),
+    set_parent: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource),
+    set_title: extern "C" fn(*mut WlClient, *mut WlResource, *const c_char),
+    set_app_id: extern "C" fn(*mut WlClient, *mut WlResource, *const c_char),
+    show_window_menu: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource, u32, i32, i32),
+    move_: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource, u32),
+    resize: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource, u32, u32),
+    set_max_size: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32),
+    set_min_size: extern "C" fn(*mut WlClient, *mut WlResource, i32, i32),
+    set_maximized: extern "C" fn(*mut WlClient, *mut WlResource),
+    unset_maximized: extern "C" fn(*mut WlClient, *mut WlResource),
+    set_fullscreen: extern "C" fn(*mut WlClient, *mut WlResource, *mut WlResource),
+    unset_fullscreen: extern "C" fn(*mut WlClient, *mut WlResource),
+    set_minimized: extern "C" fn(*mut WlClient, *mut WlResource),
+}
+
 static COMPOSITOR: CompositorRequests = CompositorRequests {
     create_surface,
     create_region,
 };
 
 static REGION: RegionRequests = RegionRequests {
-    destroy: region_destroy,
-    add: region_changed,
-    subtract: region_changed,
+    destroy: destroyed,
+    add: ignored_area,
+    subtract: ignored_area,
 };
+
+static SURFACE: SurfaceRequests = SurfaceRequests {
+    destroy: destroyed,
+    attach: buffer_attached,
+    damage: ignored_area,
+    frame: unserved,
+    set_opaque_region: ignored_object,
+    set_input_region: ignored_object,
+    commit: ignored,
+    set_buffer_transform: ignored_number,
+    set_buffer_scale: ignored_number,
+    damage_buffer: ignored_area,
+    offset: ignored_pair,
+};
+
+static WM_BASE: WmBaseRequests = WmBaseRequests {
+    destroy: destroyed,
+    create_positioner: unserved,
+    get_xdg_surface,
+    pong: ignored_word,
+};
+
+static XDG_SURFACE_SERVED: XdgSurfaceRequests = XdgSurfaceRequests {
+    destroy: destroyed,
+    get_toplevel,
+    get_popup,
+    set_window_geometry: ignored_area,
+    ack_configure: ignored_word,
+};
+
+static TOPLEVEL: ToplevelRequests = ToplevelRequests {
+    destroy: destroyed,
+    set_parent: ignored_object,
+    set_title: ignored_text,
+    set_app_id: app_id_set,
+    show_window_menu,
+    move_: moved,
+    resize: resized,
+    set_max_size: ignored_pair,
+    set_min_size: ignored_pair,
+    set_maximized: ignored,
+    unset_maximized: ignored,
+    set_fullscreen: ignored_object,
+    unset_fullscreen: ignored,
+    set_minimized: ignored,
+};
+
+/// A resource of `interface` at `version` made for `client` as `id`,
+/// served by `table`; a client it cannot be made for is told the server is
+/// out of memory, as libwayland tells one. Called within a callback, with
+/// that callback's client.
+fn made(
+    calls: &Calls,
+    client: *mut WlClient,
+    (interface, version): (*const WlInterface, c_int),
+    id: u32,
+    table: *const c_void,
+) {
+    // SAFETY: LW-1, LW-3: the client of the callback under way; the
+    // interface is the library's own or one of this module's static
+    // descriptions (LW-4).
+    let resource = unsafe { (calls.resource_create)(client, interface, version, id) };
+    if resource.is_null() {
+        // SAFETY: LW-1, LW-3: the client of the callback under way.
+        unsafe { (calls.client_post_no_memory)(client) };
+        return;
+    }
+    // SAFETY: LW-1, LW-3, LW-4: the resource was just made, and the table
+    // is its interface's, static.
+    unsafe { (calls.resource_set_implementation)(resource, table, ptr::null_mut(), None) };
+}
+
+/// The version of `resource`, an object of the callback under way: what
+/// the objects it makes are of.
+fn version_of(calls: &Calls, resource: *mut WlResource) -> c_int {
+    // SAFETY: LW-1, LW-3: the resource of the callback under way.
+    unsafe { (calls.resource_get_version)(resource) }
+}
 
 /// A client's `wl_compositor` bound: served by [`COMPOSITOR`].
 extern "C" fn compositor_bound(client: *mut WlClient, _data: *mut c_void, version: u32, id: u32) {
     with_calls(|calls| {
         // At most the global's version, which is a `c_int`.
         let version = c_int::try_from(version).unwrap_or(COMPOSITOR_VERSION);
-        let interface = calls.compositor_interface;
-        // SAFETY: LW-1, LW-3: the client is the one libwayland binds for,
-        // within this call; the interface is the library's own.
-        let resource = unsafe { (calls.resource_create)(client, interface, version, id) };
-        if resource.is_null() {
-            // SAFETY: LW-1, LW-3: the client of this call.
-            unsafe { (calls.client_post_no_memory)(client) };
-            return;
-        }
-        // SAFETY: LW-1, LW-3, LW-4: the resource was just made, and the
-        // table is `wl_compositor`'s, static.
-        unsafe {
-            (calls.resource_set_implementation)(
-                resource,
-                ptr::from_ref(&COMPOSITOR).cast(),
-                ptr::null_mut(),
-                None,
-            );
-        }
+        let interface = (calls.compositor_interface, version);
+        made(
+            calls,
+            client,
+            interface,
+            id,
+            ptr::from_ref(&COMPOSITOR).cast(),
+        );
     });
 }
 
-/// `wl_compositor.create_surface`: no case makes a surface, so none is
-/// served; a client that asks is told the server is out of memory, as
-/// libwayland tells one it cannot serve.
-extern "C" fn create_surface(client: *mut WlClient, _compositor: *mut WlResource, _id: u32) {
+/// A client's `xdg_wm_base` bound: served by [`WM_BASE`].
+extern "C" fn wm_base_bound(client: *mut WlClient, _data: *mut c_void, version: u32, id: u32) {
     with_calls(|calls| {
-        // SAFETY: LW-1, LW-3: the client of this call.
-        unsafe { (calls.client_post_no_memory)(client) };
+        // At most the global's version, which is a `c_int`.
+        let version = c_int::try_from(version).unwrap_or(WM_BASE_VERSION);
+        let interface = (ptr::from_ref(&XDG_WM_BASE.0).cast(), version);
+        made(calls, client, interface, id, ptr::from_ref(&WM_BASE).cast());
+    });
+}
+
+/// `wl_compositor.create_surface`: a surface of the compositor's version,
+/// served by [`SURFACE`].
+extern "C" fn create_surface(client: *mut WlClient, compositor: *mut WlResource, id: u32) {
+    with_calls(|calls| {
+        let interface = (calls.surface_interface, version_of(calls, compositor));
+        made(calls, client, interface, id, ptr::from_ref(&SURFACE).cast());
     });
 }
 
@@ -424,48 +743,179 @@ extern "C" fn create_surface(client: *mut WlClient, _compositor: *mut WlResource
 /// served by [`REGION`].
 extern "C" fn create_region(client: *mut WlClient, compositor: *mut WlResource, id: u32) {
     with_calls(|calls| {
-        // SAFETY: LW-1, LW-3: the compositor of this call.
-        let version = unsafe { (calls.resource_get_version)(compositor) };
-        let interface = calls.region_interface;
-        // SAFETY: LW-1, LW-3: the client of this call; the interface is the
-        // library's own.
-        let region = unsafe { (calls.resource_create)(client, interface, version, id) };
-        if region.is_null() {
-            // SAFETY: LW-1, LW-3: the client of this call.
-            unsafe { (calls.client_post_no_memory)(client) };
-            return;
-        }
-        // SAFETY: LW-1, LW-3, LW-4: the region was just made, and the table
-        // is `wl_region`'s, static.
-        unsafe {
-            (calls.resource_set_implementation)(
-                region,
-                ptr::from_ref(&REGION).cast(),
-                ptr::null_mut(),
-                None,
-            );
-        }
+        let interface = (calls.region_interface, version_of(calls, compositor));
+        made(calls, client, interface, id, ptr::from_ref(&REGION).cast());
     });
 }
 
-/// `wl_region.destroy`.
-extern "C" fn region_destroy(_client: *mut WlClient, region: *mut WlResource) {
+/// `xdg_wm_base.get_xdg_surface`: an `xdg_surface` of the base's version,
+/// served by [`XDG_SURFACE_SERVED`]; the surface it is of is not kept.
+extern "C" fn get_xdg_surface(
+    client: *mut WlClient,
+    wm_base: *mut WlResource,
+    id: u32,
+    _surface: *mut WlResource,
+) {
     with_calls(|calls| {
-        // SAFETY: LW-1, LW-3: the region of this call, destroyed once: the
-        // request is its destructor, and nothing holds it after.
-        unsafe { (calls.resource_destroy)(region) };
+        let interface = (
+            ptr::from_ref(&XDG_SURFACE.0).cast(),
+            version_of(calls, wm_base),
+        );
+        made(
+            calls,
+            client,
+            interface,
+            id,
+            ptr::from_ref(&XDG_SURFACE_SERVED).cast(),
+        );
     });
 }
 
-/// `wl_region.add` and `wl_region.subtract`: a region the cases never ask
-/// about, so what it holds is not kept.
-extern "C" fn region_changed(
+/// `xdg_surface.get_toplevel`: an `xdg_toplevel` of the surface's version,
+/// served by [`TOPLEVEL`].
+extern "C" fn get_toplevel(client: *mut WlClient, xdg_surface: *mut WlResource, id: u32) {
+    with_calls(|calls| {
+        let interface = (
+            ptr::from_ref(&XDG_TOPLEVEL.0).cast(),
+            version_of(calls, xdg_surface),
+        );
+        made(
+            calls,
+            client,
+            interface,
+            id,
+            ptr::from_ref(&TOPLEVEL).cast(),
+        );
+    });
+}
+
+/// A request that makes an object no case asks for -- `wl_surface.frame`,
+/// `xdg_wm_base.create_positioner` -- not served: its client is told the
+/// server is out of memory, as libwayland tells one it cannot serve.
+extern "C" fn unserved(client: *mut WlClient, _resource: *mut WlResource, _id: u32) {
+    with_calls(|calls| {
+        // SAFETY: LW-1, LW-3: the client of this call.
+        unsafe { (calls.client_post_no_memory)(client) };
+    });
+}
+
+/// `xdg_surface.get_popup`, not served, as [`unserved`].
+extern "C" fn get_popup(
+    client: *mut WlClient,
+    xdg_surface: *mut WlResource,
+    id: u32,
+    _parent: *mut WlResource,
+    _positioner: *mut WlResource,
+) {
+    unserved(client, xdg_surface, id);
+}
+
+/// A destructor request: `destroy` of each interface served.
+extern "C" fn destroyed(_client: *mut WlClient, resource: *mut WlResource) {
+    with_calls(|calls| {
+        // SAFETY: LW-1, LW-3: the resource of this call, destroyed once: the
+        // request is its destructor, and nothing holds it after.
+        unsafe { (calls.resource_destroy)(resource) };
+    });
+}
+
+/// `xdg_toplevel.set_app_id`: the app id kept as libwayland handed it, for
+/// the test to read ([`Reference::served_app_id`]).
+extern "C" fn app_id_set(
     _client: *mut WlClient,
-    _region: *mut WlResource,
+    _toplevel: *mut WlResource,
+    app_id: *const c_char,
+) {
+    // SAFETY: LW-3: libwayland hands a string it read and checked
+    // NUL-ended, valid for this call, which copies it at once.
+    let app_id = unsafe { CStr::from_ptr(app_id) }.to_owned();
+    APP_ID.set(Some(app_id));
+}
+
+/// A request whose effect no case asks about, so that nothing of it is
+/// kept: `wl_surface.commit`, and the toplevel's states.
+extern "C" fn ignored(_client: *mut WlClient, _resource: *mut WlResource) {}
+
+/// A request of an area no case asks about: `wl_region.add` and
+/// `subtract`, `wl_surface.damage` and `damage_buffer`,
+/// `xdg_surface.set_window_geometry`.
+extern "C" fn ignored_area(
+    _client: *mut WlClient,
+    _resource: *mut WlResource,
     _x: i32,
     _y: i32,
     _width: i32,
     _height: i32,
+) {
+}
+
+/// A request of two numbers no case asks about: `wl_surface.offset`, the
+/// toplevel's least and largest size.
+extern "C" fn ignored_pair(_client: *mut WlClient, _resource: *mut WlResource, _x: i32, _y: i32) {}
+
+/// A request of a number no case asks about: the surface's transform and
+/// scale.
+extern "C" fn ignored_number(_client: *mut WlClient, _resource: *mut WlResource, _number: i32) {}
+
+/// A request of a word no case asks about: `xdg_wm_base.pong`,
+/// `xdg_surface.ack_configure`.
+extern "C" fn ignored_word(_client: *mut WlClient, _resource: *mut WlResource, _word: u32) {}
+
+/// A request naming an object no case asks about: the surface's opaque and
+/// input regions, the toplevel's parent and the output it is full screen
+/// on.
+extern "C" fn ignored_object(
+    _client: *mut WlClient,
+    _resource: *mut WlResource,
+    _object: *mut WlResource,
+) {
+}
+
+/// `xdg_toplevel.set_title`, a title no case asks about.
+extern "C" fn ignored_text(
+    _client: *mut WlClient,
+    _toplevel: *mut WlResource,
+    _title: *const c_char,
+) {
+}
+
+/// `wl_surface.attach`, a buffer no case asks about.
+extern "C" fn buffer_attached(
+    _client: *mut WlClient,
+    _surface: *mut WlResource,
+    _buffer: *mut WlResource,
+    _x: i32,
+    _y: i32,
+) {
+}
+
+/// `xdg_toplevel.show_window_menu`, never shown.
+extern "C" fn show_window_menu(
+    _client: *mut WlClient,
+    _toplevel: *mut WlResource,
+    _seat: *mut WlResource,
+    _serial: u32,
+    _x: i32,
+    _y: i32,
+) {
+}
+
+/// `xdg_toplevel.move`, never moved.
+extern "C" fn moved(
+    _client: *mut WlClient,
+    _toplevel: *mut WlResource,
+    _seat: *mut WlResource,
+    _serial: u32,
+) {
+}
+
+/// `xdg_toplevel.resize`, never resized.
+extern "C" fn resized(
+    _client: *mut WlClient,
+    _toplevel: *mut WlResource,
+    _seat: *mut WlResource,
+    _serial: u32,
+    _edges: u32,
 ) {
 }
 
@@ -508,6 +958,19 @@ impl Reference {
             )
         };
         assert!(!global.is_null(), "libwayland offers the compositor");
+        // SAFETY: LW-1, LW-3, LW-4: the display just made; the description
+        // is this module's own, static; the callback's type is
+        // `wl_global_bind_func_t`.
+        let global = unsafe {
+            (reference.calls.global_create)(
+                reference.display.as_ptr(),
+                ptr::from_ref(&XDG_WM_BASE.0).cast(),
+                WM_BASE_VERSION,
+                ptr::null_mut(),
+                wm_base_bound,
+            )
+        };
+        assert!(!global.is_null(), "libwayland offers xdg-shell");
         reference
     }
 
@@ -536,6 +999,13 @@ impl Reference {
         assert!(dispatched >= 0, "libwayland's loop dispatched");
         // SAFETY: LW-1, LW-3: the display is this reference's.
         unsafe { (self.calls.display_flush_clients)(self.display.as_ptr()) };
+    }
+
+    /// The app id `xdg_toplevel.set_app_id` was last served with on this
+    /// thread since this was asked, as libwayland handed it to its handler
+    /// (LW-5).
+    pub(crate) fn served_app_id() -> Option<CString> {
+        APP_ID.take()
     }
 }
 

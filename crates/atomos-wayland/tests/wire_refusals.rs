@@ -6,15 +6,27 @@
 //! that names no object, an opcode the interface does not have, a size word
 //! wrong for the arguments, a descriptor missing or too many, a request to
 //! a destroyed object, a new id reused, out of order or out of the client's
-//! range, a bind above the global's version -- is told as the same raw bytes
-//! to libwayland-server and to the tests' compositor on
-//! atomos-wayland-server. Each answer is whether a `wl_display.error` comes,
-//! the object it names, its code, and whether the connection ends; never
-//! the message's words. libwayland-server is the reference itself, Debian's
-//! library loaded into this test's process and served through its own C
-//! interface by the module [`libwayland`], the one test-only exception to
-//! CONTRIBUTING §3 (the coordinator's grant of 2026-12-27, roadmap M22.5):
-//! its own code answers each case, and nothing of it is read by hand.
+//! range, a bind above the global's version -- and two corruptions
+//! archreview-r152's differential found both judge alike, beside a string
+//! without its NUL (the coordinator's ruling R152-7 of 2026-12-30) -- a
+//! string's length past the message's end, an object of another interface
+//! -- is told as the same raw bytes to libwayland-server and to the tests'
+//! compositor on atomos-wayland-server. Each answer is whether a
+//! `wl_display.error` comes, the object it names, its code, and whether the
+//! connection ends; never the message's words. The places the two judge
+//! apart are written as each side's own answer, on purpose: a frame longer
+//! than 4,096 bytes, which libwayland waits on and atomos-wayland-server
+//! refuses at once; an app id with a NUL inside it, which libwayland cuts
+//! at the NUL and serves, and atomos-wayland-server refuses -- the app id
+//! is what the compositor's decisions of each app are keyed on; and a size
+//! word that is no multiple of four where the frame is whole, which
+//! libwayland serves and atomos-wayland-server refuses at the turn that
+//! reads it (block wlfindings, 2026-12-30). libwayland-server is
+//! the reference itself, Debian's library loaded into this test's process
+//! and served through its own C interface by the module [`libwayland`], the
+//! one test-only exception to CONTRIBUTING §3 (the coordinator's grant of
+//! 2026-12-27, roadmap M22.5): its own code answers each case, and nothing
+//! of it is read by hand.
 
 // Only the module that calls libwayland lifts it (§3).
 #![deny(unsafe_code)]
@@ -23,6 +35,7 @@ mod common;
 #[path = "wire_refusals/libwayland.rs"]
 mod libwayland;
 
+use std::ffi::CStr;
 use std::io::{ErrorKind, Read as _};
 use std::marker::PhantomData;
 use std::os::fd::{AsFd as _, BorrowedFd};
@@ -47,6 +60,37 @@ const BOUND: u32 = 6;
 
 /// The id a client of the cases gives its next new object.
 const NEXT: u32 = 7;
+
+/// The ids of the objects a case that reaches a toplevel makes, in order
+/// from [`NEXT`]: `xdg_wm_base`, the surface, its `xdg_surface` and its
+/// `xdg_toplevel`.
+const WM_BASE: u32 = NEXT;
+const SURFACE: u32 = NEXT + 1;
+const XDG_SURFACE: u32 = NEXT + 2;
+const TOPLEVEL: u32 = NEXT + 3;
+
+/// `xdg_wm_base`'s requests the cases send: `create_positioner`,
+/// `get_xdg_surface` and `pong`.
+const CREATE_POSITIONER: u16 = 1;
+const GET_XDG_SURFACE: u16 = 2;
+const PONG: u16 = 3;
+
+/// `xdg_surface`'s requests the cases send: `get_toplevel`,
+/// `set_window_geometry` and `ack_configure`.
+const GET_TOPLEVEL: u16 = 1;
+const SET_WINDOW_GEOMETRY: u16 = 3;
+const ACK_CONFIGURE: u16 = 4;
+
+/// `xdg_toplevel.set_app_id`.
+const SET_APP_ID: u16 = 3;
+
+/// The app id the cases set, and the bytes after the NUL that cuts it.
+const APP_ID: &[u8] = b"org.example";
+const AFTER_THE_NUL: &[u8] = b"evil";
+
+/// The destructor's opcode, `destroy`, of every interface of xdg-shell and
+/// of `wl_surface`.
+const DESTROY: u16 = 0;
 
 /// The first id of the server's range: a client may not make an object of
 /// it.
@@ -94,6 +138,8 @@ struct Sent {
 struct Bound {
     /// The `wl_compositor` global's name and version.
     compositor: (u32, u32),
+    /// The `xdg_wm_base` global's name.
+    wm_base: u32,
 }
 
 /// One way a request breaks the wire: its name, and what its client sends.
@@ -103,7 +149,7 @@ struct Case {
 }
 
 /// Each case, in the ruling's order.
-const CASES: [Case; 14] = [
+const CASES: [Case; 17] = [
     Case {
         name: "a request to an id that names no object",
         sent: |_| Sent {
@@ -224,7 +270,156 @@ const CASES: [Case; 14] = [
             }
         },
     },
+    Case {
+        name: "a string without its NUL",
+        sent: |bound| {
+            let mut words = wire::string(APP_ID);
+            // The length leaves the NUL out: the string's last byte is the
+            // app id's own.
+            words[0] -= 1;
+            app_id(bound, &words)
+        },
+    },
+    Case {
+        name: "a string whose length runs past the message's end",
+        sent: |bound| {
+            let mut words = wire::string(APP_ID);
+            words[0] = 200;
+            app_id(bound, &words)
+        },
+    },
+    Case {
+        name: "an object of another interface",
+        sent: |bound| {
+            let mut bytes = wire::bind(REGISTRY, bound.wm_base, "xdg_wm_base", 1, WM_BASE);
+            // The compositor where the surface is asked for.
+            bytes.extend(wire::message(
+                WM_BASE,
+                GET_XDG_SURFACE,
+                &[WM_BASE + 1, COMPOSITOR],
+            ));
+            Sent {
+                bytes,
+                descriptors: 0,
+                next: WM_BASE + 2,
+            }
+        },
+    },
 ];
+
+/// A way a request breaks the wire that libwayland and
+/// atomos-wayland-server judge apart, on purpose: what each answers, and
+/// the app id libwayland served, where it served one.
+struct Apart {
+    name: &'static str,
+    sent: fn(&Bound) -> Sent,
+    libwayland: Verdict,
+    ours: Verdict,
+    served_app_id: Option<&'static [u8]>,
+}
+
+/// `wl_display.error`'s `invalid_method` on `wl_display`, the connection
+/// ended: how a request the wire refuses is answered.
+const REFUSED: Verdict = Verdict::Answered(Answer {
+    error: Some((DISPLAY, INVALID_METHOD)),
+    ended: true,
+});
+
+/// Each place the two judge apart, in archreview-r152's order.
+const APART: [Apart; 3] = [
+    Apart {
+        name: "a frame longer than 4,096 bytes",
+        sent: |_| Sent {
+            // A sync whose size word says 4,100 bytes: the sync after it
+            // is read as part of it, and no more comes.
+            bytes: sized(wire::message(DISPLAY, 0, &[NEXT]), 4100),
+            descriptors: 0,
+            next: NEXT + 1,
+        },
+        // libwayland waits for the rest of the frame, however long.
+        libwayland: Verdict::Waits,
+        // atomos-wayland-server refuses a frame no buffer of a peer holds
+        // at once (`wire::Framing::TooLong`).
+        ours: REFUSED,
+        served_app_id: None,
+    },
+    Apart {
+        name: "an app id with a NUL inside it",
+        sent: |bound| {
+            app_id(
+                bound,
+                &wire::string(&[APP_ID, b"\0", AFTER_THE_NUL].concat()),
+            )
+        },
+        // libwayland reads the string to its first NUL and serves it.
+        libwayland: Verdict::Answered(Answer {
+            error: None,
+            ended: false,
+        }),
+        // atomos-wayland-server refuses a string that is not one string:
+        // the app id is what the compositor keys each app's decisions on.
+        ours: REFUSED,
+        served_app_id: Some(APP_ID),
+    },
+    Apart {
+        name: "a size word that is no multiple of four, the frame whole",
+        sent: |_| {
+            // Fourteen bytes framed: the request's twelve and two after it,
+            // so that what follows begins where the size word says.
+            let mut bytes = sized(wire::message(COMPOSITOR, CREATE_REGION, &[NEXT]), 14);
+            bytes.extend([0, 0]);
+            Sent {
+                bytes,
+                descriptors: 0,
+                next: NEXT + 1,
+            }
+        },
+        // libwayland reads the frame the size word says and serves the
+        // request in it.
+        libwayland: Verdict::Answered(Answer {
+            error: None,
+            ended: false,
+        }),
+        // atomos-wayland-server refuses a frame of no whole number of words
+        // at the turn that reads it, as the wire format writes none
+        // (`wire::Malformed::Unaligned`, since block wlfindings).
+        ours: REFUSED,
+        served_app_id: None,
+    },
+];
+
+/// The requests that reach a toplevel: `xdg_wm_base` bound, a surface, its
+/// `xdg_surface` and its `xdg_toplevel` ([`TOPLEVEL`]).
+fn toplevel(bound: &Bound) -> Vec<u8> {
+    let mut bytes = wire::bind(REGISTRY, bound.wm_base, "xdg_wm_base", 1, WM_BASE);
+    bytes.extend(wire::message(COMPOSITOR, CREATE_SURFACE, &[SURFACE]));
+    bytes.extend(wire::message(
+        WM_BASE,
+        GET_XDG_SURFACE,
+        &[XDG_SURFACE, SURFACE],
+    ));
+    bytes.extend(wire::message(XDG_SURFACE, GET_TOPLEVEL, &[TOPLEVEL]));
+    bytes
+}
+
+/// A toplevel reached ([`toplevel`]), and its `set_app_id` of `words`.
+fn app_id(bound: &Bound, words: &[u32]) -> Sent {
+    let mut bytes = toplevel(bound);
+    bytes.extend(wire::message(TOPLEVEL, SET_APP_ID, words));
+    Sent {
+        bytes,
+        descriptors: 0,
+        next: TOPLEVEL + 1,
+    }
+}
+
+/// What a server made of a case: an answer, or none within its bound --
+/// the server waiting for more of a message.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Verdict {
+    Answered(Answer),
+    Waits,
+}
 
 /// What a server answered a case.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -307,9 +502,8 @@ trait Server {
     fn connected(&mut self) -> Connection;
 
     /// The server let serve until something more came to `client` or its
-    /// connection ended; the test failed where nothing came within its
-    /// bound.
-    fn turned(&mut self, client: &mut Connection);
+    /// connection ended: whether anything did within its bound.
+    fn turned(&mut self, client: &mut Connection) -> bool;
 }
 
 /// libwayland-server, loaded into the test's process: its own code serves
@@ -333,18 +527,11 @@ impl Server for Libwayland {
         Connection::new(ours)
     }
 
-    fn turned(&mut self, client: &mut Connection) {
-        for _ in 0..ROUNDS {
+    fn turned(&mut self, client: &mut Connection) -> bool {
+        (0..ROUNDS).any(|_| {
             self.reference.turn();
-            let mut came = false;
-            while !client.ended && client.read() {
-                came = true;
-            }
-            if came {
-                return;
-            }
-        }
-        panic!("libwayland did not answer within {ROUNDS} turns");
+            read_all(client)
+        })
     }
 }
 
@@ -367,19 +554,22 @@ impl Server for Ours {
         Connection::new(ours)
     }
 
-    fn turned(&mut self, client: &mut Connection) {
-        for _ in 0..ROUNDS {
+    fn turned(&mut self, client: &mut Connection) -> bool {
+        (0..ROUNDS).any(|_| {
             self.world.pump();
-            let mut came = false;
-            while !client.ended && client.read() {
-                came = true;
-            }
-            if came {
-                return;
-            }
-        }
-        panic!("the server did not answer within {ROUNDS} turns");
+            read_all(client)
+        })
     }
+}
+
+/// What `client`'s socket holds now, read: whether anything was there, or
+/// the connection ended.
+fn read_all(client: &mut Connection) -> bool {
+    let mut came = false;
+    while !client.ended && client.read() {
+        came = true;
+    }
+    came
 }
 
 /// The `wl_display.error` among `events`: the object it names and its
@@ -392,8 +582,9 @@ fn error_object_and_code(events: &[Event]) -> Option<(u32, u32)> {
 }
 
 /// `server` let serve until `client` was ended, or answered the sync whose
-/// callback is `callback` with no error before it; what it answered.
-fn answered(server: &mut impl Server, client: &mut Connection, callback: u32) -> Answer {
+/// callback is `callback` with no error before it, or sent nothing more
+/// within its bound: what it made of it.
+fn verdict(server: &mut impl Server, client: &mut Connection, callback: u32) -> Verdict {
     loop {
         let events = client.events();
         let error = error_object_and_code(&events);
@@ -401,12 +592,23 @@ fn answered(server: &mut impl Server, client: &mut Connection, callback: u32) ->
             .iter()
             .any(|event| (event.object, event.opcode) == (callback, 0));
         if client.ended || (error.is_none() && done) {
-            return Answer {
+            return Verdict::Answered(Answer {
                 error,
                 ended: client.ended,
-            };
+            });
         }
-        server.turned(client);
+        if !server.turned(client) {
+            return Verdict::Waits;
+        }
+    }
+}
+
+/// What `server` answered `client`, as [`verdict`] says it; the test
+/// failed where it sent nothing within its bound.
+fn answered(server: &mut impl Server, client: &mut Connection, callback: u32) -> Answer {
+    match verdict(server, client, callback) {
+        Verdict::Answered(answer) => answer,
+        Verdict::Waits => panic!("no answer within {ROUNDS} turns"),
     }
 }
 
@@ -436,26 +638,42 @@ fn prepared(server: &mut impl Server, name: &str) -> (Connection, Bound) {
             )
     };
     let compositor = global("wl_compositor");
+    let wm_base = global("xdg_wm_base").0;
     let mut binding = wire::bind(REGISTRY, compositor.0, "wl_compositor", 1, COMPOSITOR);
     binding.extend(wire::bind(REGISTRY, global("wl_shm").0, "wl_shm", 1, SHM));
     binding.extend(wire::sync(BOUND));
     client.send(&binding, 0);
     let bound = answered(server, &mut client, BOUND);
     assert_eq!((bound.error, bound.ended), (None, false), "{name}: bound");
-    (client, Bound { compositor })
+    (
+        client,
+        Bound {
+            compositor,
+            wm_base,
+        },
+    )
 }
 
-/// What `server` answered `case`, told after the prelude ([`prepared`]).
-fn case_answer(server: &mut impl Server, case: &Case) -> Answer {
-    let (mut client, bound) = prepared(server, case.name);
+/// What `server` made of the requests `sent` writes, told after the
+/// prelude ([`prepared`]); `name` says whose prelude a failure was.
+fn case_verdict(server: &mut impl Server, name: &str, sent: fn(&Bound) -> Sent) -> Verdict {
+    let (mut client, bound) = prepared(server, name);
     // What came before the case holds no error and no answer to its sync,
     // whose callback is a new id: kept, so that a message read in part
     // is read whole.
-    let sent = (case.sent)(&bound);
+    let sent = sent(&bound);
     let mut bytes = sent.bytes;
     bytes.extend(wire::sync(sent.next));
     client.send(&bytes, sent.descriptors);
-    answered(server, &mut client, sent.next)
+    verdict(server, &mut client, sent.next)
+}
+
+/// What `server` answered `case`; the test failed where it answered none.
+fn case_answer(server: &mut impl Server, case: &Case) -> Answer {
+    match case_verdict(server, case.name, case.sent) {
+        Verdict::Answered(answer) => answer,
+        Verdict::Waits => panic!("{}: no answer within {ROUNDS} turns", case.name),
+    }
 }
 
 /// Verifies: R22.32. Technique: decision table -- each way the
@@ -488,6 +706,50 @@ fn libwayland_and_the_server_refuse_each_request_that_breaks_the_wire_alike() {
         }
     }
     assert!(differences.is_empty(), "{}", differences.join("\n"));
+}
+
+/// Verifies: R22.32. Technique: decision table -- the two places
+/// archreview-r152's differential of 300,000 inputs found libwayland-server
+/// and atomos-wayland-server judging apart (the coordinator's ruling R152-7
+/// of 2026-12-30), and the unaligned size word block wlfindings made the
+/// crate refuse, told as the same raw bytes to each, after the same
+/// prelude. Oracle: reference and specification -- each side's own answer,
+/// written apart on purpose: libwayland 1.23 waits on a frame longer than
+/// its buffer, reads a string to its first NUL and serves the app id so
+/// cut, and serves a whole frame whose size word is no multiple of four;
+/// atomos-wayland-server refuses all three at once. A change that made
+/// either side judge as the other fails here, so that a refusal of the
+/// crate's does not go lenient unseen, and a libwayland that came to
+/// refuse as the crate does is seen.
+#[test]
+fn libwayland_and_the_server_judge_a_frame_too_long_and_an_app_id_cut_apart() {
+    for apart in &APART {
+        let mut libwayland = Libwayland::new();
+        let mut ours = Ours {
+            world: World::new(),
+        };
+        let _before = libwayland::Reference::served_app_id();
+        assert_eq!(
+            case_verdict(&mut libwayland, apart.name, apart.sent),
+            apart.libwayland,
+            "{}: libwayland-server",
+            apart.name
+        );
+        assert_eq!(
+            libwayland::Reference::served_app_id()
+                .as_deref()
+                .map(CStr::to_bytes),
+            apart.served_app_id,
+            "{}: the app id libwayland-server served",
+            apart.name
+        );
+        assert_eq!(
+            case_verdict(&mut ours, apart.name, apart.sent),
+            apart.ours,
+            "{}: atomos-wayland-server",
+            apart.name
+        );
+    }
 }
 
 /// A request a client sends, written for what its prelude bound.
@@ -564,38 +826,147 @@ fn a_null_interface_bound_or_a_new_id_of_the_server_s_ends_its_client_alone() {
     }
 }
 
+/// Every request of the reference's tables a client reaches without an
+/// object the reference does not serve, after the prelude that bound
+/// `bound`, in the protocol's order; and the callback of the sync after
+/// them.
+fn every_request(bound: &Bound) -> (Vec<u8>, u32) {
+    let compositor = NEXT;
+    let region = NEXT + 1;
+    let surface = NEXT + 2;
+    let wm_base = NEXT + 3;
+    let xdg_surface = NEXT + 4;
+    let toplevel = NEXT + 5;
+    let version = u32::try_from(libwayland::COMPOSITOR_VERSION).expect("a version");
+    let mut bytes = wire::bind(
+        REGISTRY,
+        bound.compositor.0,
+        "wl_compositor",
+        version,
+        compositor,
+    );
+    bytes.extend(wire::message(compositor, CREATE_REGION, &[region]));
+    bytes.extend(wire::message(region, REGION_ADD, &[0, 0, 4, 4]));
+    bytes.extend(wire::message(region, REGION_SUBTRACT, &[1, 1, 2, 2]));
+    bytes.extend(wire::message(compositor, CREATE_SURFACE, &[surface]));
+    // `wl_surface`'s requests in the protocol's order, `frame` apart: a
+    // null buffer, an area, the region as the opaque one and no input
+    // region, a commit, a transform, a scale, an area, an offset.
+    for (opcode, words) in [
+        (1, vec![0, 0, 0]),
+        (2, vec![0, 0, 1, 1]),
+        (4, vec![region]),
+        (5, vec![0]),
+        (6, vec![]),
+        (7, vec![0]),
+        (8, vec![1]),
+        (9, vec![0, 0, 1, 1]),
+        (10, vec![0, 0]),
+    ] {
+        bytes.extend(wire::message(surface, opcode, &words));
+    }
+    bytes.extend(wire::message(region, REGION_DESTROY, &[]));
+    bytes.extend(wire::bind(
+        REGISTRY,
+        bound.wm_base,
+        "xdg_wm_base",
+        1,
+        wm_base,
+    ));
+    bytes.extend(wire::message(
+        wm_base,
+        GET_XDG_SURFACE,
+        &[xdg_surface, surface],
+    ));
+    bytes.extend(wire::message(xdg_surface, GET_TOPLEVEL, &[toplevel]));
+    // `xdg_toplevel`'s requests in the protocol's order, those that take
+    // a seat apart: no parent, a title, the app id, the sizes, the states.
+    bytes.extend(wire::message(toplevel, 1, &[0]));
+    bytes.extend(wire::message(toplevel, 2, &wire::string(b"a title")));
+    bytes.extend(wire::message(toplevel, SET_APP_ID, &wire::string(APP_ID)));
+    for (opcode, words) in [
+        (7, vec![0, 0]),
+        (8, vec![0, 0]),
+        (9, vec![]),
+        (10, vec![]),
+        (11, vec![0]),
+        (12, vec![]),
+        (13, vec![]),
+    ] {
+        bytes.extend(wire::message(toplevel, opcode, &words));
+    }
+    bytes.extend(wire::message(
+        xdg_surface,
+        SET_WINDOW_GEOMETRY,
+        &[0, 0, 1, 1],
+    ));
+    bytes.extend(wire::message(xdg_surface, ACK_CONFIGURE, &[0]));
+    bytes.extend(wire::message(wm_base, PONG, &[0]));
+    for object in [toplevel, xdg_surface, surface, wm_base] {
+        bytes.extend(wire::message(object, DESTROY, &[]));
+    }
+    bytes.extend(wire::sync(toplevel + 1));
+    (bytes, toplevel + 1)
+}
+
 /// Verifies: LW-1, LW-4. Technique: state transition -- every function the
-/// binding resolves called, and every request of both tables it serves.
-/// Oracle: specification (libwayland-server's documentation): a region made,
-/// added to, subtracted from and destroyed is served with no error, a
-/// surface asked for is refused out of memory as the module serves it, and
-/// a wrong type or a missing entry would end the client or the process
-/// instead.
+/// binding resolves called, and every request of its tables that a client
+/// can reach without an object the reference does not serve: of
+/// `wl_compositor` at its version 6, `wl_region`, `wl_surface`, and
+/// xdg-shell's `xdg_wm_base`, `xdg_surface` and `xdg_toplevel` -- all but
+/// the toplevel's `show_window_menu`, `move` and `resize`, which take a
+/// seat, and `xdg_surface.get_popup`, which takes a positioner. Oracle:
+/// specification (libwayland-server's documentation, xdg-shell's): each is
+/// served with no error and the app id set is the one sent; a request that
+/// makes an object the reference serves none of -- a frame's callback, a
+/// positioner -- is refused out of memory as the module serves it; a wrong
+/// type, a missing entry or a description that is not the protocol's would
+/// end the client or the process instead.
 #[test]
-fn the_reference_serves_each_request_of_its_tables_and_refuses_a_surface() {
+fn the_reference_serves_each_request_of_its_tables_and_refuses_what_it_makes_none_of() {
     let mut libwayland = Libwayland::new();
-    let (mut client, _) = prepared(&mut libwayland, "a region");
-    let mut bytes = wire::message(COMPOSITOR, CREATE_REGION, &[NEXT]);
-    bytes.extend(wire::message(NEXT, REGION_ADD, &[0, 0, 4, 4]));
-    bytes.extend(wire::message(NEXT, REGION_SUBTRACT, &[1, 1, 2, 2]));
-    bytes.extend(wire::message(NEXT, REGION_DESTROY, &[]));
-    bytes.extend(wire::sync(NEXT + 1));
+    let (mut client, bound) = prepared(&mut libwayland, "every request");
+    let (bytes, callback) = every_request(&bound);
+    let _before = libwayland::Reference::served_app_id();
     client.send(&bytes, 0);
     assert_eq!(
-        answered(&mut libwayland, &mut client, NEXT + 1),
+        answered(&mut libwayland, &mut client, callback),
         Answer {
             error: None,
             ended: false
         }
     );
-    let (mut asking, _) = prepared(&mut libwayland, "a surface");
-    let mut bytes = wire::message(COMPOSITOR, CREATE_SURFACE, &[NEXT]);
-    bytes.extend(wire::sync(NEXT + 1));
-    asking.send(&bytes, 0);
     assert_eq!(
-        answered(&mut libwayland, &mut asking, NEXT + 1).error,
-        Some((DISPLAY, NO_MEMORY))
+        libwayland::Reference::served_app_id()
+            .as_deref()
+            .map(CStr::to_bytes),
+        Some(APP_ID)
     );
+    // A frame's callback, and a positioner: each in a client of its own,
+    // which the refusal ends.
+    let unserved: [(&str, Written); 2] = [
+        ("a frame's callback", |_| {
+            let mut bytes = wire::message(COMPOSITOR, CREATE_SURFACE, &[NEXT]);
+            bytes.extend(wire::message(NEXT, 3, &[NEXT + 1]));
+            bytes
+        }),
+        ("a positioner", |bound| {
+            let mut bytes = wire::bind(REGISTRY, bound.wm_base, "xdg_wm_base", 1, NEXT);
+            bytes.extend(wire::message(NEXT, CREATE_POSITIONER, &[NEXT + 1]));
+            bytes
+        }),
+    ];
+    for (name, written) in unserved {
+        let (mut asking, bound) = prepared(&mut libwayland, name);
+        let mut bytes = written(&bound);
+        bytes.extend(wire::sync(NEXT + 2));
+        asking.send(&bytes, 0);
+        assert_eq!(
+            answered(&mut libwayland, &mut asking, NEXT + 2).error,
+            Some((DISPLAY, NO_MEMORY)),
+            "{name}"
+        );
+    }
 }
 
 /// Verifies: LW-2. Technique: state transition -- a reference dropped with

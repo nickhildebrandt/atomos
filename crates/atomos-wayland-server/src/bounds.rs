@@ -64,3 +64,23 @@ pub const NAMES_BYTES: usize = 55;
 /// serves, as a bound of two digits, which the refusals' words are held to
 /// as [`NAMES_BYTES`] says.
 pub const VERSIONS: u32 = 99;
+
+/// Reads of a client's socket one dispatch of it makes
+/// ([`crate::Display::dispatch_client`]): one, as libwayland 1.23 reads a
+/// client once a wake-up of its descriptor (`wl_client_connection_data`).
+/// A dispatch hands on the requests whole in what that read brought beside
+/// the part of a request held from the read before -- [`INCOMING_BYTES`]
+/// at most, so [`MESSAGES`] at most -- and a client that writes without
+/// end is read again at its next dispatch: the display's epoll instance
+/// names it ready while its socket holds more (level-triggered), and every
+/// other client ready and every other source of the compositor's loop come
+/// between. So no client holds the compositor's one thread past what one
+/// read's requests cost, which reading a client until its socket was empty
+/// left to a deadline thread that shut its socket (the porting record's
+/// F-14).
+pub const READS: usize = 1;
+
+/// The most requests one dispatch of a client hands on: as many as the
+/// shortest, a header alone ([`crate::wire::HEADER`]), fill one read of
+/// [`INCOMING_BYTES`] ([`READS`]).
+pub const MESSAGES: usize = READS * INCOMING_BYTES / crate::wire::HEADER;

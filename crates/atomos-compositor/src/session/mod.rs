@@ -485,7 +485,7 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// When the Wayland display, the keymap's file, the clients' deadline
+    /// When the Wayland display, the keymap's file, the clients' waker
     /// or the read backs' thread cannot be made, the clock cannot be read,
     /// or the seat's devices cannot be read.
     pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {

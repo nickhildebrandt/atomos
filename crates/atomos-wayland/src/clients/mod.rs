@@ -27,37 +27,48 @@
 //!   are destroyed before any client is read (`Display::clean_up`), so that
 //!   a destructor that panics there is said as theirs, and the destructors
 //!   after it in that clean-up do not run.
-//! - **A client that never stops writing.** The backend reads a client
-//!   until its socket is empty, so such a client holds the compositor for
-//!   as long as it writes. A deadline thread shuts its socket for reading
-//!   once a dispatch used [`quota::DISPATCH_TIME`] of the processor, and
-//!   discards what it had queued; the backend then reads the end of the
-//!   file, tells the client `wl_display.no_memory` on the write side, still
-//!   open (asked of its data, `ClientData::shut_with`), and disconnects it
-//!   ([`Dropped::Overran`]). A client that writes in bursts, each short of
-//!   that, with pauses between, is told the same and disconnected once its
-//!   dispatches used more than [`quota::DISPATCH_TIME`] within
-//!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]), the window counted on
-//!   a [`Now`] -- the time that passes, or a test's own. Either is
-//!   judged on the client's own processor time, read on a
+//! - **A process that holds the compositor's thread.** The display reads a
+//!   client once a dispatch (`atomos_wayland_server::bounds::READS`), so a
+//!   client that never stops writing is served in turns, one read's
+//!   requests at a time, every other client and source of the compositor's
+//!   loop between (the module `call`). What its dispatches used is its
+//!   holder's: the process at the other end -- or a sandboxed app's
+//!   instance, or a role of the shell's ([`connections::Holder`]) -- whose
+//!   connections together may use [`quota::DISPATCH_TIME`] of the processor
+//!   within [`quota::DISPATCH_WINDOW`]; past it every connection of the
+//!   holder is told `wl_display.no_memory` and disconnected, said once
+//!   ([`Dropped::Hogged`]). The window is
+//!   the holder's, not a connection's, so that no process escapes it by
+//!   more connections -- up to [`quota::CONNECTIONS_PER_PROCESS`] -- or by
+//!   hanging up and connecting anew: it is kept while any connection of the
+//!   holder is served and for one window after its last went. It is counted
+//!   on a [`Now`] -- the time that passes, or a test's own -- and
+//!   charged the whole of each dispatch, the requests the server answers
+//!   itself among it (`wl_display.sync`), up to the clean-up after it. It
+//!   is judged on the holder's own processor time, read on a
 //!   [`ProcessorClock`] -- the kernel's clock of the dispatching thread, or
-//!   a test's own: once a dispatch, or a
-//!   client's window, nears the budget, what the machine took of the
-//!   thread's clock -- memory stalls as far as the thread spent them in the
-//!   kernel, and the hypervisor's time where it can be read -- is measured
-//!   ([`machine`]) and left out, and the client is ended only once the last
-//!   [`quota::JUDGED_TIME`] of the budget was its own. A thrashing machine
-//!   ends no client that is not at fault, nor an overcommitted one where
-//!   the steal is measured; a client that makes the compositor allocate
-//!   until the machine reclaims is still held by [`quota::OBJECTS`] and the
-//!   per-object bounds. And a client is charged its requests alone: the
-//!   display runs the destructors queued since the last clean-up -- the
-//!   objects the compositor was done with, whatever client they are of --
-//!   and those of the client where its dispatch ended it, at the end of
-//!   the dispatch, and tells each handler's part (`meter::Part`); that
-//!   clean-up is the compositor's work, charged to no one ([`account`]):
-//!   the shell's panel, stopped, was once ended as a flood for the
-//!   destruction of its own objects (block panelbudget).
+//!   a test's own: once a holder's window nears the budget, what the
+//!   machine took of the thread's clock -- memory stalls as far as the
+//!   thread spent them in the kernel, and the hypervisor's time where it
+//!   can be read -- is measured ([`machine`]) and left out, and the holder
+//!   is ended only once the last [`quota::JUDGED_TIME`] of the budget was
+//!   its own. A thrashing machine ends no client that is not at fault, nor
+//!   an overcommitted one where the steal is measured; a client that makes
+//!   the compositor allocate until the machine reclaims is still held by
+//!   [`quota::OBJECTS`] and the per-object bounds. And a client is charged
+//!   its requests alone: the display runs the destructors queued since the
+//!   last clean-up -- the objects the compositor was done with, whatever
+//!   client they are of -- and those of the client where its dispatch ended
+//!   it, at the end of the dispatch, and tells each handler's part
+//!   (`meter::Part`); that clean-up is the compositor's work, charged to no
+//!   one ([`account`]): the shell's panel, stopped, was once ended as a
+//!   flood for the destruction of its own objects (block panelbudget). One
+//!   dispatch is judged at its end, never stopped under way: it is bounded
+//!   by the requests one read brings,
+//!   `atomos_wayland_server::bounds::MESSAGES` at most, each handled under
+//!   the bounds of its own kind; a holder past its budget in one dispatch
+//!   is ended at that dispatch's end where its window was watched, and at
+//!   the end of its next otherwise.
 //! - **What a call's time went to.** Each kind of message a dispatch
 //!   handles is counted with the processor time its handlers used, once
 //!   the call used [`quota::ACCOUNTED_TIME`] ([`account`]); a call past it
@@ -98,8 +109,9 @@
 //! and after the last, whether it was ended and whether the display let go
 //! of it -- a few looks under a lock for each -- since a client is ended
 //! outside its own dispatch as well, by another's request or by the
-//! compositor, and the display names no client ended among those ready. Each client is kept with a duplicate of its socket,
-//! which the deadline shuts and the waker watches. A client the display
+//! compositor, and the display names no client ended among those ready.
+//! Each client is kept with a duplicate of its socket, which the waker
+//! watches. A client the display
 //! disconnected is forgotten, and its duplicate closed, at the end of the
 //! dispatch that disconnected it.
 //!
@@ -108,8 +120,8 @@
 //! [`Clients::room_waker`] readable once it has (`room`).
 
 pub mod account;
+mod call;
 pub mod connections;
-mod deadline;
 pub mod machine;
 mod room;
 mod spent;
@@ -127,19 +139,20 @@ use std::time::{Duration, Instant};
 
 use atomos_monotonic::{Monotonic, Now};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Pid;
 use atomos_wayland_server::meter::Part;
 use atomos_wayland_server::{Client, ClientId, Display, DisplayHandle};
 
 use crate::access::ClientAccess;
 use crate::quota;
 use account::{Account, Accountant, Accounting, Costs};
-use connections::{Admission, Connections, Refused, Unsaid};
-use deadline::{Charged, Deadline, Disarmed};
+use call::{Call, Measured};
+use connections::{Admission, Connections, Holder, Refused, Unsaid};
 use machine::{Machine, Observation, Sample};
 use room::Waker;
 use spent::Spent;
 
-pub use deadline::{ProcessorClock, ThreadClocks};
+pub use call::{ProcessorClock, ThreadClocks};
 
 /// Messages a client sends, at the least, between two counts of its
 /// objects once it may be near [`quota::OBJECTS`]: a count walks every
@@ -202,7 +215,14 @@ pub struct Clients {
     /// The connections served, counted against their holders and the
     /// total.
     connections: Connections,
-    deadline: Deadline,
+    /// The processor time each holder's dispatches used over the window:
+    /// of every holder with a connection served, and of each other whose
+    /// window still holds a dispatch.
+    windows: HashMap<Arc<Holder>, Window>,
+    /// The span the windows were last looked through for those to forget.
+    pruned: u64,
+    /// Where the dispatching thread's processor time is read.
+    processor: Arc<dyn ProcessorClock>,
     /// Where what the machine took of the dispatching thread's clock is
     /// read.
     machine: Arc<Machine>,
@@ -213,14 +233,14 @@ pub struct Clients {
     /// The calls that held the compositor past [`quota::ACCOUNTED_TIME`],
     /// with their accounts.
     held: Vec<Held>,
-    /// The clock the spans of each client's window are counted on: the
+    /// The clock the spans of each holder's window are counted on: the
     /// time that passes, or a test's own, which moves only as the test
-    /// moves it, so that which bursts of a client share a window is what
+    /// moves it, so that which bursts of a holder share a window is what
     /// the test says however long the machine keeps a dispatch from its
     /// processor -- on a starved machine the dispatch of one burst lasted
     /// 1.94 s of the clock, which put the burst written after it a window
-    /// later (M0.404). The deadline of one dispatch counts processor time,
-    /// not this clock.
+    /// later (M0.404). What one dispatch used is counted on the thread's
+    /// processor clock, not this clock.
     clock: Box<dyn Now + Send + Sync>,
     /// When they began to be served, on that clock: what the spans are
     /// counted from.
@@ -233,11 +253,13 @@ pub struct Clients {
 #[derive(Debug)]
 struct Served {
     id: ClientId,
-    /// A duplicate of the client's descriptor: polled, and shut by the
-    /// deadline.
-    socket: Arc<UnixStream>,
+    /// A duplicate of the client's descriptor: watched for room, and asked
+    /// for its peer's pidfd.
+    socket: UnixStream,
     /// Its process, as the kernel said it at its connection.
     pid: Option<i32>,
+    /// What its connection counts against, and its dispatches' time.
+    holder: Arc<Holder>,
     /// What the display holds of it: why it was ended, once it was.
     access: Arc<ClientAccess>,
     /// Whether its ending was said: by the line of the bound or failure
@@ -249,21 +271,30 @@ struct Served {
     counted: usize,
     /// The messages dispatched since that count.
     since: usize,
+    /// Whether its connection is awaited for room.
+    awaited: bool,
+}
+
+/// One holder's window: what its dispatches used, and its connections
+/// served.
+#[derive(Debug, Default)]
+struct Window {
+    /// Its connections served: the window is kept while there is one, and
+    /// for one window after the last.
+    connections: usize,
     /// The processor time its dispatches used over the window, as the
     /// thread's clock counts it.
     spent: Spent,
     /// Once that is past [`quota::JUDGED_TIME`]: what its dispatches used
     /// since, and what the machine took meanwhile.
     watch: Option<Watch>,
-    /// Whether its connection is awaited for room.
-    awaited: bool,
 }
 
-/// A client watched since its window came past [`quota::JUDGED_TIME`]:
+/// A holder watched since its window came past [`quota::JUDGED_TIME`]:
 /// what its dispatches used since, and the dispatching thread observed
 /// from the start of the first of them, against which the machine's share
 /// is measured whole. The share measured is the dispatching thread's over
-/// the whole time watched, its work for other clients among it: a client
+/// the whole time watched, its work for other clients among it: a holder
 /// watched may be charged less than it used, never more.
 #[derive(Debug, Default)]
 struct Watch {
@@ -283,7 +314,7 @@ struct Watch {
 struct Ready {
     id: ClientId,
     pid: Option<i32>,
-    charged: Charged,
+    holder: Arc<Holder>,
 }
 
 /// How a client's processor time was judged when it was ended: what the
@@ -323,25 +354,21 @@ pub enum Dropped {
         /// What the panic said.
         cause: String,
     },
-    /// One dispatch of its requests used [`quota::DISPATCH_TIME`] of the
-    /// processor, the last [`quota::JUDGED_TIME`] of it its own.
-    Overran {
-        /// Its process.
-        pid: Option<i32>,
-        /// How the dispatch's time was judged.
-        judged: Judged,
-        /// What its requests' time went to, from
-        /// [`quota::ACCOUNTED_TIME`] on.
-        costs: Costs,
-    },
-    /// Its dispatches used more than [`quota::DISPATCH_TIME`] of the
-    /// processor within [`quota::DISPATCH_WINDOW`], each short of it, at
-    /// least [`quota::JUDGED_TIME`] of the part measured its own.
+    /// The dispatches of its holder's connections used more than
+    /// [`quota::DISPATCH_TIME`] of the processor within
+    /// [`quota::DISPATCH_WINDOW`], at least [`quota::JUDGED_TIME`] of the
+    /// part measured its own: it was disconnected, and every other
+    /// connection of its holder with it.
     Hogged {
-        /// Its process.
+        /// Its process: the client whose dispatch took its holder past
+        /// the budget.
         pid: Option<i32>,
-        /// How the window's time was judged: `used` the processor time its
-        /// dispatches used within it.
+        /// What its connections count against, whose window it was.
+        holder: Holder,
+        /// The holder's connections disconnected, its own among them.
+        connections: usize,
+        /// How the window's time was judged: `used` the processor time the
+        /// holder's dispatches used within it.
         judged: Judged,
         /// What the time of its dispatches watched went to.
         costs: Costs,
@@ -404,7 +431,6 @@ impl Dropped {
     pub const fn pid(&self) -> Option<i32> {
         match self {
             Self::Failed { pid, .. }
-            | Self::Overran { pid, .. }
             | Self::Hogged { pid, .. }
             | Self::Objects { pid, .. }
             | Self::Backlogged { pid }
@@ -412,14 +438,13 @@ impl Dropped {
         }
     }
 
-    /// The bound it passed, as a word: `failure`, `dispatch`, `window`,
-    /// `objects`, `backlog`, or `protocol-error` where it was ended with
+    /// The bound it passed, as a word: `failure`, `window`, `objects`,
+    /// `backlog`, or `protocol-error` where it was ended with
     /// `wl_display.error`.
     #[must_use]
     pub const fn word(&self) -> &'static str {
         match self {
             Self::Failed { .. } => "failure",
-            Self::Overran { .. } => "dispatch",
             Self::Hogged { .. } => "window",
             Self::Objects { .. } => "objects",
             Self::Backlogged { .. } => "backlog",
@@ -437,27 +462,34 @@ impl fmt::Display for Dropped {
                  clients go on",
                 who(*pid)
             ),
-            Self::Overran { pid, judged, costs } => write!(
-                formatter,
-                "{} was disconnected: one dispatch of its requests kept the compositor for {} ms \
-                 of processor time, past the {} ms one dispatch may use; {}; {}",
-                who(*pid),
-                judged.used.as_millis(),
-                quota::DISPATCH_TIME.as_millis(),
-                judged.said(),
-                costliest(costs)
-            ),
-            Self::Hogged { pid, judged, costs } => write!(
-                formatter,
-                "{} was disconnected: its dispatches kept the compositor for {} ms of processor \
-                 time within {} s, past the {} ms a client may use in that time; {}; {}",
-                who(*pid),
-                judged.used.as_millis(),
-                quota::DISPATCH_WINDOW.as_secs(),
-                quota::DISPATCH_TIME.as_millis(),
-                judged.said(),
-                costliest(costs)
-            ),
+            Self::Hogged {
+                pid,
+                holder,
+                connections,
+                judged,
+                costs,
+            } => {
+                let disconnected = if *connections > 1 {
+                    format!(
+                        "was disconnected with the other connections of {holder}, {connections} \
+                         in all: their"
+                    )
+                } else {
+                    format!("was disconnected, the one connection of {holder}: its")
+                };
+                write!(
+                    formatter,
+                    "{} {disconnected} dispatches kept the compositor for {} ms of processor \
+                     time within {} s, past the {} ms the connections of one process, sandboxed \
+                     app's instance or role may use together in that time; {}; {}",
+                    who(*pid),
+                    judged.used.as_millis(),
+                    quota::DISPATCH_WINDOW.as_secs(),
+                    quota::DISPATCH_TIME.as_millis(),
+                    judged.said(),
+                    costliest(costs)
+                )
+            }
             Self::Backlogged { pid } => write!(
                 formatter,
                 "{} was disconnected: it read too little of what it was told, and more than the \
@@ -623,54 +655,48 @@ pub enum Error {
     /// ready.
     #[error("the clients' sockets could not be polled")]
     Poll(#[source] io::Error),
-    /// A dispatch's deadline could not be armed: the dispatching thread's
-    /// processor clock, which the deadline counts, could not be read, or
-    /// the deadline's alarm could not be set.
-    #[error(
-        "a dispatch's deadline could not be armed: its thread's processor clock read, or its alarm set"
-    )]
+    /// The dispatching thread's processor clock, which a holder's window
+    /// counts, could not be read.
+    #[error("the dispatching thread's processor clock could not be read")]
     Clock(#[source] atomos_syscall_process::Errno),
 }
 
 impl Clients {
-    /// No clients yet, on the machine this process runs on; the
-    /// deadline's thread started.
+    /// No clients yet, on the machine this process runs on.
     ///
     /// # Errors
     ///
-    /// When the deadline's thread or its alarm cannot be made, or no epoll
-    /// instance.
+    /// When no epoll instance can be made for the connections awaited for
+    /// room.
     pub fn new() -> Result<Self, io::Error> {
         Self::on_machine(Machine::of_this_process())
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
     /// clock read from `machine` -- this process's, its processors' times
-    /// as its manager handed them ([`Machine::of_this_process_handed`]) --;
-    /// the deadline's thread started.
+    /// as its manager handed them ([`Machine::of_this_process_handed`]).
     ///
     /// # Errors
     ///
-    /// When the thread cannot be started, or no epoll instance made.
+    /// When no epoll instance can be made for the connections awaited for
+    /// room.
     pub fn on_machine(machine: Machine) -> Result<Self, io::Error> {
         Self::on(machine, Monotonic, ThreadClocks)
     }
 
     /// No clients yet, what the machine took of the dispatching thread's
-    /// clock read from `machine`, their windows counted on `clock`, and
-    /// their dispatches' processor time read on `processor`; the
-    /// deadline's thread started.
+    /// clock read from `machine`, their holders' windows counted on
+    /// `clock`, and their dispatches' processor time read on `processor`.
     ///
     /// # Errors
     ///
-    /// When the deadline's thread or its alarm cannot be made, or no epoll
-    /// instance.
+    /// When no epoll instance can be made for the connections awaited for
+    /// room.
     pub fn on(
         machine: Machine,
         clock: impl Now + Send + Sync + 'static,
         processor: impl ProcessorClock + 'static,
     ) -> Result<Self, io::Error> {
-        let machine = Arc::new(machine);
         let began = clock.now();
         Ok(Self {
             served: Vec::new(),
@@ -678,14 +704,10 @@ impl Clients {
             #[cfg(test)]
             looked_up: std::cell::Cell::new(0),
             connections: Connections::new(),
-            deadline: Deadline::on(
-                quota::DISPATCH_TIME,
-                quota::JUDGED_TIME,
-                quota::ACCOUNTED_TIME,
-                Arc::clone(&machine),
-                Arc::new(processor),
-            )?,
-            machine,
+            windows: HashMap::new(),
+            pruned: 0,
+            processor: Arc::new(processor),
+            machine: Arc::new(machine),
             dropped: Vec::new(),
             ended: Vec::new(),
             held: Vec::new(),
@@ -721,30 +743,39 @@ impl Clients {
             .and_then(|said| said.pid)
             .map(|pid| pid.as_raw_nonzero().get());
         access.connected_by(pid);
+        let holder = access.holder();
         let admission = self
             .connections
-            .admit(access.holder(), Instant::now())
+            .admit(holder.clone(), Instant::now())
             .map_err(Unserved::Refused)?;
-        let socket = Arc::new(stream.try_clone().map_err(Unserved::Socket)?);
+        let socket = stream.try_clone().map_err(Unserved::Socket)?;
         self.waker
             .watch(&socket)
             .map_err(|errno| Unserved::Socket(io::Error::from(errno)))?;
         let client = display
             .insert_client(stream, Arc::<ClientAccess>::clone(&access))
             .map_err(Unserved::Socket)?;
+        // The holder's window, kept from its connections before, or anew.
+        let holder = match self.windows.get_key_value(&holder) {
+            Some((kept, _)) => Arc::clone(kept),
+            None => Arc::new(holder),
+        };
+        self.windows
+            .entry(Arc::clone(&holder))
+            .or_default()
+            .connections += 1;
         self.places.insert(client.id(), self.served.len());
         self.served.push(Served {
             id: client.id(),
             socket,
             pid,
+            holder,
             access,
             ending_said: false,
             _admission: admission,
             // Its `wl_display`, which no message of its own made.
             counted: objects(display, &client.id()),
             since: 0,
-            spent: Spent::default(),
-            watch: None,
             awaited: false,
         });
         Ok(client)
@@ -763,7 +794,7 @@ impl Clients {
     #[must_use]
     pub fn peer_pidfd(&self, id: &ClientId) -> Option<Result<OwnedFd, Errno>> {
         self.served(id)
-            .map(|served| atomos_syscall::net::sockopt::socket_peerpidfd(&*served.socket))
+            .map(|served| atomos_syscall::net::sockopt::socket_peerpidfd(&served.socket))
     }
 
     /// The bytes the connection of the client `id` of `display` takes now
@@ -855,8 +886,14 @@ impl Clients {
         state: &mut D,
     ) -> Result<(), Error> {
         self.clean_killed(display, state)?;
+        self.forget_windows_passed();
         for ready in self.ready(display)? {
-            self.dispatch_one(display, state, ready)?;
+            // A connection whose end was said in this wake -- with its
+            // holder's every connection, by the dispatch of another -- is
+            // read no more: its holder is said ended once.
+            if !self.ending(&ready.id) {
+                self.dispatch_one(display, state, ready)?;
+            }
         }
         // The clients ended in another's dispatch -- told more than they
         // read by its requests -- whose objects that dispatch left.
@@ -864,6 +901,12 @@ impl Clients {
         self.say_refused();
         self.forget_gone(display);
         Ok(())
+    }
+
+    /// Whether the end of the client `id` was said in this wake: found by
+    /// its place, at a cost the number served does not change.
+    fn ending(&self, id: &ClientId) -> bool {
+        self.served(id).is_some_and(|served| served.ending_said)
     }
 
     /// Forgets the clients the display let go of, each said ended, and
@@ -874,11 +917,16 @@ impl Clients {
         let before = self.served.len();
         // A client forgotten closes its duplicate, the display its own
         // socket before: the kernel takes it out of the waker's instance.
+        // Its holder's window stays, one connection fewer.
         let ended = &mut self.ended;
+        let windows = &mut self.windows;
         self.served.retain(|served| {
             let alive = backend.get_client_data(&served.id).is_ok();
             if !alive {
                 ended.push(Ended { pid: served.pid });
+                windows
+                    .entry(Arc::clone(&served.holder))
+                    .and_modify(|window| window.connections = window.connections.saturating_sub(1));
             }
             alive
         });
@@ -890,6 +938,20 @@ impl Clients {
                 .map(|(place, served)| (served.id.clone(), place))
                 .collect();
         }
+    }
+
+    /// Forgets, once a span, the windows of the holders that hold no
+    /// connection served and whose window holds no dispatch any more: so
+    /// that the windows kept are those of the holders served and of those
+    /// served within the last window, however many came and went.
+    fn forget_windows_passed(&mut self) {
+        let span = self.span();
+        if span == self.pruned {
+            return;
+        }
+        self.pruned = span;
+        self.windows
+            .retain(|_, window| window.connections > 0 || !window.spent.is_passed(span));
     }
 
     /// The place among those served of the client `id`.
@@ -949,7 +1011,7 @@ impl Clients {
     /// compositor or another client's requests sent them, or ended by a
     /// bound -- before any client is dispatched and again after the last,
     /// so that their destructors are never charged to another client's
-    /// deadline, nor a failure among them to another client: a client's
+    /// window, nor a failure among them to another client: a client's
     /// dispatch cleans up after itself alone
     /// (`atomos_wayland_server::Display::dispatch_client`).
     fn clean_killed<D: 'static>(
@@ -989,10 +1051,7 @@ impl Clients {
                     Ready {
                         id,
                         pid: served.pid,
-                        charged: Charged {
-                            socket: Arc::clone(&served.socket),
-                            access: Arc::clone(&served.access),
-                        },
+                        holder: Arc::clone(&served.holder),
                     },
                 ))
             })
@@ -1001,37 +1060,48 @@ impl Clients {
         Ok(ready.into_iter().map(|(_, ready)| ready).collect())
     }
 
-    /// Dispatches the client `ready` names under its deadline, and ends it
-    /// where it failed, overran or holds too many objects.
+    /// Dispatches the client `ready` names, charges what the dispatch used
+    /// to its holder's window, and ends it where it failed, or holds too
+    /// many objects, and its holder's every connection where the window is
+    /// past the budget.
     fn dispatch_one<D: 'static>(
         &mut self,
         display: &mut Display<D>,
         state: &mut D,
         ready: Ready,
     ) -> Result<(), Error> {
-        let Ready { id, pid, charged } = ready;
+        let Ready { id, pid, holder } = ready;
         let id = &id;
         let span = self.span();
-        let watched = self.watched(id);
-        // A client watched is accounted from the start of each dispatch.
-        let dispatch = Rc::new(
-            self.deadline
-                .arm(charged, watched.is_some())
+        let watched = self.watched(&holder);
+        // A holder watched is accounted from the start of each dispatch.
+        let call = Rc::new(
+            Call::dispatch(&self.processor, quota::ACCOUNTED_TIME, watched.is_some())
                 .map_err(Error::Clock)?,
         );
-        let accounting = Accounting::begin(&dispatch, Part::Requests);
-        // The machine's times at the start of the first dispatch of a client
-        // watched, and at the end of each: inside the dispatch's time, so
-        // that what the samples cost is the client's, and no client makes
-        // the compositor sample for nothing.
-        let first = (watched == Some(false)).then(|| self.machine.sample(dispatch.thread));
+        let accounting = Accounting::begin(&call, Part::Requests);
+        // The machine's times at the start of the first dispatch of a holder
+        // watched: inside the dispatch's time, so that what the sample costs
+        // is the holder's, and no holder makes the compositor sample for
+        // nothing. The last is taken where the holder is judged ([`spend`]).
+        let first = (watched == Some(false)).then(|| self.machine.sample(call.thread));
         let dispatched = std::panic::catch_unwind(AssertUnwindSafe(|| {
             display.dispatch_client(state, id, &Accountant)
         }));
-        let last_sample = watched.map(|_| self.machine.sample(dispatch.thread));
         let (account, last) = accounting.end();
-        let disarmed = self.deadline.disarm(&dispatch);
-        self.held_past(pid, true, &disarmed, &account);
+        let measured = call.end();
+        self.held_past(pid, true, &measured, &account);
+        // The dispatch's time is its holder's however it ended: what a
+        // client that hung up, was refused or failed had the compositor
+        // read is as much its own as what it had it handle.
+        let past = self.spend(
+            &holder,
+            span,
+            measured.used,
+            &account.charged,
+            first,
+            watched.map(|_| call.thread),
+        );
         // What the dispatch's requests came to: none where a handler of
         // the clean-up after them failed -- the failure of the client whose
         // object it destroyed, and this one judged as any.
@@ -1047,45 +1117,25 @@ impl Clients {
                     pid,
                     cause: cause(panic.as_ref()),
                 });
-                return self.end(display, state, id, pid, Ending::Implementation);
+                self.end(display, state, id, pid, Ending::Implementation)?;
+                // Its holder past the budget all the same: its other
+                // connections go with it.
+                return match past {
+                    Some((judged, costs)) => {
+                        self.end_holder(display, state, (id, pid), &holder, judged, costs)
+                    }
+                    None => Ok(()),
+                };
             }
         };
-        match (requests, disarmed.shut) {
-            // Shut for reading, the client was read to the end of the file
-            // and disconnected; or the deadline came as the dispatch ended,
-            // and the client goes now, as it would at its next.
-            (_, Some(judged)) => {
-                self.ending_said(id);
-                self.dropped.push(Dropped::Overran {
-                    pid,
-                    judged,
-                    costs: account.charged,
-                });
-                self.end(display, state, id, pid, Ending::Time)
-            }
+        if let Some((judged, costs)) = past {
+            return self.end_holder(display, state, (id, pid), &holder, judged, costs);
+        }
+        match requests {
+            Some(Ok(messages)) => self.count(display, state, id, messages),
             // Nothing was read, or the client is gone: the backend
             // disconnected it, and it is forgotten at the end.
-            (Some(Err(_)), None) => Ok(()),
-            (requests, None) => {
-                match self.spend(
-                    id,
-                    span,
-                    disarmed.used,
-                    &account.charged,
-                    first,
-                    last_sample.as_ref(),
-                ) {
-                    Some((judged, costs)) => {
-                        self.ending_said(id);
-                        self.dropped.push(Dropped::Hogged { pid, judged, costs });
-                        self.end(display, state, id, pid, Ending::Time)
-                    }
-                    None => match requests {
-                        Some(Ok(messages)) => self.count(display, state, id, messages),
-                        _ => Ok(()),
-                    },
-                }
-            }
+            _ => Ok(()),
         }
     }
 
@@ -1118,22 +1168,22 @@ impl Clients {
         Ok(())
     }
 
-    /// Keeps the call `disarmed` says, of the client of `pid`, with its
+    /// Keeps the call `measured` says, of the client of `pid`, with its
     /// `account`, where it held the compositor past
     /// [`quota::ACCOUNTED_TIME`].
     fn held_past(
         &mut self,
         pid: Option<i32>,
         dispatched: bool,
-        disarmed: &Disarmed,
+        measured: &Measured,
         account: &Account,
     ) {
-        if disarmed.whole >= quota::ACCOUNTED_TIME {
+        if measured.whole >= quota::ACCOUNTED_TIME {
             self.held.push(Held {
                 pid,
                 dispatched,
-                charged: disarmed.used,
-                clean_up: disarmed.whole.saturating_sub(disarmed.used),
+                charged: measured.used,
+                clean_up: measured.whole.saturating_sub(measured.used),
                 account: account.clone(),
             });
         }
@@ -1146,48 +1196,58 @@ impl Clients {
         u64::try_from(since.as_nanos() / length).unwrap_or(u64::MAX)
     }
 
-    /// Whether the client `id` is watched, its window past
+    /// Whether `holder` is watched, its window past
     /// [`quota::JUDGED_TIME`], and if so whether the machine's times were
     /// sampled for it yet.
-    fn watched(&self, id: &ClientId) -> Option<bool> {
-        self.served(id)
-            .and_then(|served| served.watch.as_ref())
+    fn watched(&self, holder: &Holder) -> Option<bool> {
+        self.windows
+            .get(holder)
+            .and_then(|window| window.watch.as_ref())
             .map(|watch| watch.observation.is_some())
     }
 
-    /// Adds `used`, the processor time of a dispatch of the client `id`
-    /// that began in span `span`, to its window; and where the client is
-    /// watched, to what it used since, with what that went to, `costs`,
-    /// the machine's times sampled at the start of its first dispatch
-    /// watched, `first`, and at the end of this one, `last`: how the
-    /// window was judged where it is past [`quota::DISPATCH_TIME`] and at
-    /// least [`quota::JUDGED_TIME`] of the time watched was the client's
-    /// own, and what the time watched went to.
+    /// Adds `used`, the processor time of a dispatch of a connection of
+    /// `holder` that began in span `span`, to its window; and where the
+    /// holder was watched as the dispatch began, on the thread `watched`,
+    /// to what it used since, with what that went to, `costs`, the
+    /// machine's times sampled at the start of its first dispatch watched,
+    /// `first`: how the window was judged where it is past
+    /// [`quota::DISPATCH_TIME`] and at least [`quota::JUDGED_TIME`] of the
+    /// time watched was the holder's own, and what the time watched went
+    /// to. The machine's times are sampled again only there, past the
+    /// budget: a sample reads every processor's times (some 180 us on 64
+    /// processors, measured 2026-12-30), more than a dispatch of one read
+    /// of small requests costs, so that a sample at each dispatch watched
+    /// would charge a holder near its budget more for its measuring than
+    /// for its work.
     fn spend(
         &mut self,
-        id: &ClientId,
+        holder: &Holder,
         span: u64,
         used: Duration,
         costs: &Costs,
-        mut first: Option<Sample>,
-        last: Option<&Sample>,
+        first: Option<Sample>,
+        watched: Option<Pid>,
     ) -> Option<(Judged, Costs)> {
+        // Its connection dispatched is served until the dispatch's end, and
+        // its window with it.
+        let kept = self.windows.get_mut(holder)?;
+        let window = kept.spent.add(span, used);
         let mut past = None;
-        // Dispatched, the client is served until the dispatch's end.
-        for served in self.served_mut(id) {
-            let window = served.spent.add(span, used);
-            if let (Some(watch), Some(last)) = (&mut served.watch, last) {
-                if let Some(first) = first.take() {
-                    watch.observation = Some(Observation::new(first));
-                }
-                watch.used = watch.used.saturating_add(used);
-                watch.costs.add(costs);
+        if let (Some(watch), Some(thread)) = (&mut kept.watch, watched) {
+            if let Some(first) = first {
+                watch.observation = Some(Observation::new(first));
+            }
+            watch.used = watch.used.saturating_add(used);
+            watch.costs.add(costs);
+            if window > quota::DISPATCH_TIME {
+                let last = self.machine.sample(thread);
                 let taken = watch
                     .observation
                     .as_mut()
-                    .map_or(Duration::ZERO, |observation| observation.taken(last));
+                    .map_or(Duration::ZERO, |observation| observation.taken(&last));
                 let own = watch.used.saturating_sub(taken);
-                if window > quota::DISPATCH_TIME && own >= quota::JUDGED_TIME {
+                if own >= quota::JUDGED_TIME {
                     past = Some((
                         Judged {
                             used: window,
@@ -1198,15 +1258,55 @@ impl Clients {
                     ));
                 }
             }
-            // Watched from the next dispatch on once the window nears the
-            // budget, and no longer once it fell back.
-            if window < quota::JUDGED_TIME {
-                served.watch = None;
-            } else if served.watch.is_none() {
-                served.watch = Some(Watch::default());
-            }
+        }
+        // Watched from the next dispatch on once the window nears the
+        // budget, and no longer once it fell back.
+        if window < quota::JUDGED_TIME {
+            kept.watch = None;
+        } else if kept.watch.is_none() {
+            kept.watch = Some(Watch::default());
         }
         past
+    }
+
+    /// Ends every connection of `holder`, whose window `judged` found past
+    /// the budget at a dispatch of the client `id` of `pid`, what its time
+    /// watched went to `costs`, each told `wl_display.no_memory`
+    /// ([`Ending::Time`]); says it once, and destroys their objects.
+    fn end_holder<D: 'static>(
+        &mut self,
+        display: &mut Display<D>,
+        state: &mut D,
+        (id, pid): (&ClientId, Option<i32>),
+        holder: &Holder,
+        judged: Judged,
+        costs: Costs,
+    ) -> Result<(), Error> {
+        let handle = display.handle();
+        let backend = handle.backend_handle();
+        let mut connections = 0;
+        for served in &mut self.served {
+            // Those of its connections still served: one that hung up or
+            // was ended earlier in this wake is gone from the display.
+            if *served.holder == *holder && backend.get_client_data(&served.id).is_ok() {
+                served.ending_said = true;
+                connections += 1;
+                crate::compositor::post_display_error(
+                    &served.id,
+                    &handle,
+                    Ending::Time.code(),
+                    Ending::Time.message(),
+                );
+            }
+        }
+        self.dropped.push(Dropped::Hogged {
+            pid,
+            holder: holder.clone(),
+            connections,
+            judged,
+            costs,
+        });
+        self.clean(display, state, id, pid)
     }
 
     /// Adds `messages` to what the client `id` may have made, counts its
@@ -1275,13 +1375,14 @@ impl Clients {
         id: &ClientId,
         pid: Option<i32>,
     ) -> Result<(), Error> {
-        let watch = Rc::new(self.deadline.watch().map_err(Error::Clock)?);
-        let accounting = Accounting::begin(&watch, Part::CleanUp);
+        let call =
+            Rc::new(Call::clean_up(&self.processor, quota::ACCOUNTED_TIME).map_err(Error::Clock)?);
+        let accounting = Accounting::begin(&call, Part::CleanUp);
         let cleaned =
             std::panic::catch_unwind(AssertUnwindSafe(|| display.clean_up(state, &Accountant)));
         let (account, _gone) = accounting.end();
-        let disarmed = self.deadline.disarm(&watch);
-        self.held_past(pid, false, &disarmed, &account);
+        let measured = call.end();
+        self.held_past(pid, false, &measured, &account);
         if let Err(panic) = cleaned {
             self.ending_said(id);
             self.dropped.push(Dropped::Failed {
@@ -1328,14 +1429,16 @@ mod tests {
         Clients, Dropped, Ended, Ending, Held, Judged, Machine, Monotonic, ThreadClocks, cause,
     };
     use crate::access::{ClientAccess, SandboxIdentity};
+    use crate::clients::connections::Holder;
 
     /// Verifies: M22.5 (archreview-r70: what a wake does for the clients
     /// ready does not grow with the number served). Technique: metamorphic
     /// -- 1, 10 and 50 clients served, the last of them to connect with a
     /// request. Oracle: the count of the clients looked up by their ids, the
-    /// same whatever the number served; a lookup that went through the
-    /// clients served, as `Vec::contains` and `Iterator::find` did, counts
-    /// each client it passes.
+    /// same whatever the number served, and each lookup the wake makes
+    /// among them: one that went through the clients served instead, as
+    /// `Vec::contains`, `Iterator::find` and `Iterator::any` did, is not
+    /// counted, and the count falls short.
     #[test]
     fn a_wake_looks_up_the_clients_ready_alone_whatever_the_number_served() {
         let looked_up = |connected: usize| {
@@ -1343,8 +1446,7 @@ mod tests {
             // A machine that takes nothing, none of its sources there.
             let none = Path::new("/nonexistent/atomos-wayland-test");
             let machine = Machine::at(none.join("stat"), none.join("task"), None);
-            let mut clients =
-                Clients::on(machine, Monotonic, ThreadClocks).expect("the deadline's thread");
+            let mut clients = Clients::on(machine, Monotonic, ThreadClocks).expect("the clients");
             // Each client a sandboxed app's instance of its own: the bound
             // of one process's connections would refuse the seventeenth.
             let mut peers: Vec<UnixStream> = (0..connected)
@@ -1376,9 +1478,10 @@ mod tests {
         };
         let one = looked_up(1);
         assert_eq!([looked_up(10), looked_up(50)], [one, one]);
-        // Found once to be dispatched, then once each for whether it is
-        // watched, for its window and for its count of objects.
-        assert_eq!(one, 4);
+        // Found once to see whether its end was said in this wake, once to
+        // be dispatched, then once for its count of objects; its holder's
+        // window is found by its holder, which it is dispatched with.
+        assert_eq!(one, 3);
     }
 
     #[test]
@@ -1552,45 +1655,52 @@ mod tests {
             "the client of process 42 was disconnected: the compositor failed in serving it \
              (injected); the other clients go on"
         );
+        let flood = Costs {
+            costs: vec![
+                Cost {
+                    kind: Kind {
+                        interface: "wl_region",
+                        message: Message::Request("add"),
+                    },
+                    count: 1500,
+                    time: Duration::from_millis(180),
+                },
+                Cost {
+                    kind: Kind {
+                        interface: "wl_region",
+                        message: Message::Destruction,
+                    },
+                    count: 2,
+                    time: Duration::from_millis(1),
+                },
+            ],
+            covered: Duration::from_millis(190),
+        };
         assert_eq!(
-            Dropped::Overran {
+            Dropped::Hogged {
                 pid: None,
+                holder: Holder::Process(None),
+                connections: 1,
                 judged: Judged {
                     used: Duration::from_millis(262),
                     measured: Duration::from_millis(70),
                     own: Duration::from_millis(64),
                 },
-                costs: Costs {
-                    costs: vec![
-                        Cost {
-                            kind: Kind {
-                                interface: "wl_region",
-                                message: Message::Request("add"),
-                            },
-                            count: 1500,
-                            time: Duration::from_millis(180),
-                        },
-                        Cost {
-                            kind: Kind {
-                                interface: "wl_region",
-                                message: Message::Destruction,
-                            },
-                            count: 2,
-                            time: Duration::from_millis(1),
-                        },
-                    ],
-                    covered: Duration::from_millis(190),
-                },
+                costs: flood,
             }
             .to_string(),
-            "a client was disconnected: one dispatch of its requests kept the compositor for 262 \
-             ms of processor time, past the 250 ms one dispatch may use; of the 70 ms measured, \
-             64 ms were its own work and 6 ms the machine's; of the 190 ms accounted, \
-             wl_region.add took 180 ms in 1500 handled, and no handler 9 ms"
+            "a client was disconnected, the one connection of a process the kernel did not \
+             name: its dispatches kept the compositor for 262 ms of processor time within 2 s, \
+             past the 250 ms the connections of one process, sandboxed app's instance or role \
+             may use together in that time; of the 70 ms measured, 64 ms were its own work and \
+             6 ms the machine's; of the 190 ms accounted, wl_region.add took 180 ms in 1500 \
+             handled, and no handler 9 ms"
         );
         assert_eq!(
             Dropped::Hogged {
                 pid: Some(9),
+                holder: Holder::Process(Some(9)),
+                connections: 8,
                 judged: Judged {
                     used: Duration::from_millis(301),
                     measured: Duration::from_millis(150),
@@ -1599,10 +1709,11 @@ mod tests {
                 costs: Costs::default(),
             }
             .to_string(),
-            "the client of process 9 was disconnected: its dispatches kept the compositor for 301 \
-             ms of processor time within 2 s, past the 250 ms a client may use in that time; of \
-             the 150 ms measured, 150 ms were its own work and 0 ms the machine's; none of its \
-             time was accounted by kind"
+            "the client of process 9 was disconnected with the other connections of process 9, \
+             8 in all: their dispatches kept the compositor for 301 ms of processor time within \
+             2 s, past the 250 ms the connections of one process, sandboxed app's instance or \
+             role may use together in that time; of the 150 ms measured, 150 ms were its own \
+             work and 0 ms the machine's; none of its time was accounted by kind"
         );
         // A flood of what the backend answers itself, `wl_display.sync`:
         // accounted, though no handler ran.
@@ -1658,17 +1769,10 @@ mod tests {
                 "failure",
             ),
             (
-                Dropped::Overran {
-                    pid: None,
-                    judged,
-                    costs: Costs::default(),
-                },
-                None,
-                "dispatch",
-            ),
-            (
                 Dropped::Hogged {
                     pid: Some(9),
+                    holder: Holder::Process(Some(9)),
+                    connections: 2,
                     judged,
                     costs: Costs::default(),
                 },

@@ -9,8 +9,9 @@
 //! dispatch of their requests.
 //!
 //! A client is dispatched on its own ([`Display::dispatch_client`]): its
-//! requests are read and handed to their objects' handlers until its socket
-//! has nothing more, and each handler is called with the lock let go, so
+//! requests are read and handed to their objects' handlers, those one read
+//! of its socket brings ([`crate::bounds::READS`]), and each handler is
+//! called with the lock let go, so
 //! that what it sends, makes and destroys reaches the display's state. A
 //! request that names a new object reserves its id, and its handler answers
 //! with the receipt of the object made ([`crate::DataInit::init`]) or
@@ -40,6 +41,7 @@ use std::sync::{Arc, Mutex};
 use wayland_backend::protocol::ObjectInfo;
 
 use crate::client::Next;
+use crate::core::WL_DISPLAY_INTERFACE;
 use crate::global::{GlobalData, GlobalDispatch};
 use crate::ledger::Descriptors;
 use crate::meter::{Handled, Handling, Meter, Part};
@@ -113,14 +115,17 @@ impl<D: 'static> Display<D> {
     }
 
     /// Reads the requests of the client `id` and hands each to its
-    /// object's handler with `data`, until its socket has nothing more;
-    /// then the clean-up ([`Display::clean_up`]) of the destructors queued
+    /// object's handler with `data`, those whole in one read of its socket
+    /// ([`crate::bounds::READS`]) -- what more it holds is read at the
+    /// client's next dispatch, the display's epoll instance naming it ready
+    /// meanwhile --; then the clean-up ([`Display::clean_up`]) of the destructors queued
     /// and of this client where it was ended, never of another ended
     /// meanwhile -- by an event this client's request sent it, say -- whose
     /// destructors are not this client's to run: that one waits for the
     /// next [`Display::clean_up`]. Every handler is run by `meter`, in the
-    /// part of the call it belongs to ([`crate::meter`]). How many requests
-    /// were read.
+    /// part of the call it belongs to, and every request the server answers
+    /// itself handed to it once answered ([`crate::meter`]). How many
+    /// requests were read.
     ///
     /// # Errors
     ///
@@ -156,7 +161,8 @@ impl<D: 'static> Display<D> {
     }
 
     /// The requests of the client `id`, read and handed on, each handler
-    /// run by `meter`.
+    /// run by `meter`, each request the server answers itself handed to it
+    /// once answered.
     fn dispatch_requests(
         &self,
         data: &mut D,
@@ -165,6 +171,7 @@ impl<D: 'static> Display<D> {
     ) -> Result<usize, io::Error> {
         let handle = self.backend_handle();
         let mut dispatched = 0;
+        let mut reads = crate::bounds::READS;
         loop {
             let next = {
                 let mut state = locked(&self.state);
@@ -179,7 +186,7 @@ impl<D: 'static> Display<D> {
                     .and_then(Option::as_mut)
                     .filter(|client| client.id == *id)
                     .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
-                client.next(ledger, registry)
+                client.next(ledger, registry, &mut reads)
             };
             match next {
                 Next::Wait if dispatched == 0 => return Err(io::ErrorKind::WouldBlock.into()),
@@ -187,7 +194,20 @@ impl<D: 'static> Display<D> {
                     return Err(io::ErrorKind::ConnectionAborted.into());
                 }
                 Next::Wait | Next::Ended => return Ok(dispatched),
-                Next::Served => dispatched += 1,
+                Next::Served { opcode } => {
+                    dispatched += 1;
+                    // Answered under the lock, with nothing left to run: a
+                    // meter counts a handler from the end of the one before
+                    // it, so the reading and the answer of this request are
+                    // what it counts here.
+                    let handled = Handled {
+                        interface: &WL_DISPLAY_INTERFACE,
+                        handling: Handling::Request(opcode),
+                        client: id,
+                        part: Part::Requests,
+                    };
+                    meter.run(&handled, || {});
+                }
                 Next::Request {
                     handler,
                     message,

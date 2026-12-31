@@ -4444,11 +4444,11 @@ Nothing, where it is rare. An application named again and again sends more than 
 
 ### What it says
 
-The compositor disconnected the client the entry names, for the reason it says: the compositor failed in serving it, its requests kept the compositor longer than a client may, it held more objects than a client may, or it sent a request its protocol forbids and was ended with the protocol's error. Its windows are gone; every other client goes on.
+The compositor disconnected the client the entry names, for the reason it says: the compositor failed in serving it, the requests of its holder -- its process, its sandboxed app's instance or its role -- kept the compositor longer than they may together, every connection of the holder disconnected with it, it held more objects than a client may, or it sent a request its protocol forbids and was ended with the protocol's error. Its windows are gone; every client of another holder goes on.
 
 ### What to do
 
-Start the program again. Where it comes again, report the entry against the program, or against atomos where the compositor failed.
+Start the program again: the same process, app instance or shell part, connecting again within two seconds, is charged what it used before, and may be disconnected again. Where it comes again, report the entry against the program, or against atomos where the compositor failed.
 
 ## compositor-sandbox-socket-lost
 

@@ -421,20 +421,56 @@ fn lived(socket: &Path, tidy: bool) -> Result<(), Ended> {
     client.gone()
 }
 
+/// The variable a child of the test lives one life by ([`life`]): the
+/// compositor's socket.
+const LIFE: &str = "ATOMOS_COMPOSITOR_TEST_LIFE";
+
+/// Where this is a child of a test's ([`life`]): its one life lived
+/// ([`lived`]), `tidy` as the test's, on the socket [`LIFE`] names; a life
+/// ended before its end is the child's panic, which says why.
+fn life_of_a_child(tidy: bool) -> bool {
+    let Some(socket) = std::env::var_os(LIFE) else {
+        return false;
+    };
+    if let Err(Ended(why)) = lived(Path::new(&socket), tidy) {
+        panic!("ended: {why}");
+    }
+    true
+}
+
+/// One life ([`lived`]) in a process of its own, the test `test` run
+/// again as its child ([`life_of_a_child`]): each life a client of a
+/// process of its own, as an application started again is. The compositor
+/// keeps the processor time of a process's connections together, a
+/// window after the last of them ended (`atomos_wayland::clients`): the
+/// lives of one process, one after another under memcheck, would share
+/// it. [`Ended`] with what the child said where its life ended first.
+fn life(socket: &Path, test: &str) -> Result<(), Ended> {
+    let output = run::test_output(test, LIFE, socket, WITHIN).expect("the life's process ran");
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(Ended(format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        )))
+    }
+}
+
 /// The first life, lived again until the compositor serves one to its
 /// end. Memcheck translates each of the compositor's paths the first time
 /// it runs it, at many times what running it costs after, and the
 /// compositor charges that to the client it serves then: a first life may
-/// pass the processor time a client may use and be ended for it, which the
-/// compositor says. A life ended otherwise fails the test.
-fn first_lived(served: &Served, tidy: bool) {
-    let ours = format!(
-        "the client of process {} was disconnected: ",
-        std::process::id()
-    );
+/// pass the processor time a process may use and be ended for it, which
+/// the compositor says. A life ended otherwise fails the test.
+fn first_lived(served: &Served, test: &str) {
     let deadline = Instant::now() + WITHIN.duration();
-    while let Err(Ended(why)) = lived(&served.socket, tidy) {
-        let line = served.line(|line| line.contains(&ours), "the client's end");
+    while let Err(Ended(why)) = life(&served.socket, test) {
+        let line = served.line(
+            |line| line.contains(" was disconnected, "),
+            "the client's end",
+        );
         assert!(
             line.contains("kept the compositor for"),
             "the first life ended, {why}, not for its processor time: {line}"
@@ -447,15 +483,16 @@ fn first_lived(served: &Served, tidy: bool) {
     }
 }
 
-/// What the compositor keeps of a client's life, `tidy` or not, judged;
-/// and whether it then ended as it should.
-fn retained_by(tidy: bool) {
+/// What the compositor keeps of a client's life, as the test `test`'s
+/// children live it ([`life`]), judged; and whether it then ended as it
+/// should.
+fn retained_by(test: &str) {
     let served = Served::started();
-    first_lived(&served, tidy);
+    first_lived(&served, test);
     let retention = served
         .memcheck
         .retention(served.child.0.id(), LEAST_WARM_UP, || {
-            lived(&served.socket, tidy)
+            life(&served.socket, test)
                 .unwrap_or_else(|Ended(why)| panic!("a life ended before its end: {why}"));
         })
         .unwrap_or_else(|error| {
@@ -475,10 +512,16 @@ fn retained_by(tidy: bool) {
 fn a_client_that_maps_resizes_and_crashes_leaves_nothing_kept() {
     // Its connection dropped with its window, surface and buffers alive:
     // the compositor ends every object of it.
-    retained_by(false);
+    if life_of_a_child(false) {
+        return;
+    }
+    retained_by("a_client_that_maps_resizes_and_crashes_leaves_nothing_kept");
 }
 
 #[test]
 fn a_client_that_destroys_what_it_made_and_goes_leaves_nothing_kept() {
-    retained_by(true);
+    if life_of_a_child(true) {
+        return;
+    }
+    retained_by("a_client_that_destroys_what_it_made_and_goes_leaves_nothing_kept");
 }
