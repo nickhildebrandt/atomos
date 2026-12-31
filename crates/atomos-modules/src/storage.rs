@@ -513,7 +513,6 @@ fn with_the_daemons(mut step: Step) -> Step {
     }
     step = step
         .writes(systemd::profile_beside(ARC_UNIT))
-        .writes(systemd::profile_loader_beside(ARC_UNIT))
         .writes(Place::path(systemd::presets::PRESET));
     for read in [ZED, ZFS_TARGET]
         .iter()

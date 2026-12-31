@@ -97,6 +97,18 @@
 //! udisks enters an image, and nowhere else -- a machine without udisks
 //! carries no file only udisks reads.
 //!
+//! ## One loader for every enforced profile
+//!
+//! Where a system service's `AppArmor` profile is enforced
+//! ([`atomos_config::expectations::enforced_on`]), one unit loads every such
+//! profile of the machine before any of them starts, in one run of the
+//! parser (`systemd::profiles_loader`; roadmap M4.9, the coordinator's
+//! ruling of 2026-12-30 on simpler-r31 E2): one parser's start and one unit
+//! at each start, whatever their number, where a loader for each profile
+//! cost a parser's start and a unit's set-up apiece (measurements 0543 and
+//! 0558). Laid by its own step, beside the parser this module installs,
+//! and on no other machine.
+//!
 //! [§12]: ../../../CONTRIBUTING.md
 
 use atomos_composition::ResourceKind;
@@ -104,8 +116,8 @@ use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
     PtraceScope, RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, UNDRIVEN_GRAPHICS_RULES, VARLINK_FOR_ROOT,
-    graphics_device_rules, kernel_settings, parser_on, udisks_declared, udisks_mount_options,
-    undriven_graphics_rules,
+    enforced_on, graphics_device_rules, kernel_settings, parser_on, udisks_declared,
+    udisks_mount_options, undriven_graphics_rules,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -122,6 +134,62 @@ use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("hardening");
+
+/// The input of the step that lays the profiles' loader: the enforced
+/// system services, each by its profile's name, a space between two.
+const ENFORCED_PROFILES: &str = "enforced";
+
+/// The profiles a machine of `config` enforces ([`enforced_on`]), each
+/// named as its unit is without `.service`: what its one loader loads.
+fn profiles_loaded(config: &Config) -> Vec<String> {
+    enforced_on(config)
+        .iter()
+        .map(|unit| unit.strip_suffix(".service").unwrap_or(unit).to_owned())
+        .collect()
+}
+
+/// The step that lays the one loader of the enforced `profiles`, if any is
+/// ([`systemd::profiles_loader`]): it writes the loader's unit alone, and
+/// says the profiles as its input.
+fn loading_step(profiles: &[String]) -> Option<Step> {
+    let loader = systemd::profiles_loader(profiles)?;
+    Some(
+        systemd::written_by(&loader)
+            .into_iter()
+            .fold(
+                Step::new(
+                    ID,
+                    "Load the enforced AppArmor profiles at each start",
+                    crate::limits::WRITES,
+                ),
+                Step::writes,
+            )
+            .with(ENFORCED_PROFILES, profiles.join(" ")),
+    )
+}
+
+/// The profiles' loader `step` lays, where it is [`loading_step`]'s: the
+/// one loader of the profiles its input names; none for the module's other
+/// step.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a step that names no profile, which the
+/// planner does not produce.
+fn laid_loader(step: &Step) -> Result<Option<systemd::Service>, Error> {
+    let Some(profiles) = step.inputs.get(ENFORCED_PROFILES) else {
+        return Ok(None);
+    };
+    let profiles: Vec<String> = profiles.split_whitespace().map(str::to_owned).collect();
+    systemd::profiles_loader(&profiles)
+        .map(Some)
+        .ok_or_else(|| Error::Unsupported {
+            module: ID,
+            problem: "a step that lays the profiles' loader for no profile, which the planner \
+                      does not produce"
+                .to_owned(),
+        })
+}
 
 /// The input of the step that says whether the machine forwards:
 /// `true` or `false`, what
@@ -220,7 +288,7 @@ pub fn message_drop_in(unit: &str) -> String {
     format!("{}/{unit}.d/{MESSAGE_DROP_IN}.conf", systemd::DIRECTORY)
 }
 
-/// `AppArmor`'s package, whose parser loads each enforced profile into the
+/// `AppArmor`'s package, whose parser loads the enforced profiles into the
 /// kernel at every start (roadmap M4.9) and, on a cluster's member, the
 /// profile k3s's containerd gives its containers (measurement 0400):
 /// installed where [`atomos_config::expectations::parser_on`] says, and on
@@ -229,8 +297,8 @@ pub fn message_drop_in(unit: &str) -> String {
 /// builds it (M24.29), and of 2026-12-30, every member of a cluster alike.
 pub const APPARMOR: &str = "apparmor";
 
-/// What of [`APPARMOR`] an image keeps, each named: the parser, which a
-/// profile's loader and k3s's containerd alone run; the ABI every profile
+/// What of [`APPARMOR`] an image keeps, each named: the parser, which the
+/// profiles' loader and k3s's containerd alone run; the ABI every profile
 /// of atomos's is written against;
 /// and the library of functions its maintainer script reads as it
 /// configures the package, which nothing on a machine runs. Its
@@ -247,9 +315,9 @@ pub const APPARMOR_KEPT: [&str; 3] = [
 /// What of [`APPARMOR`] dpkg leaves out, each by its name beside
 /// `/etc/apparmor.d`'s, which every package's profiles are left out by
 /// (but the ABI of [`APPARMOR_KEPT`]): its own unit and the script it runs,
-/// which load every profile of the directory and which atomos's loaders
-/// replace, one for each enforced profile; its tools, of which no machine
-/// runs any; the parser's settings, whose defaults the loaders take; the
+/// which load every profile of the directory and which atomos's loader of
+/// the enforced profiles replaces; its tools, of which no machine runs any;
+/// the parser's settings, whose defaults the loader takes; the
 /// features it would compile for without a kernel, where every profile is
 /// compiled for the running kernel's own; and its hook of Ubuntu's crash
 /// reporter.
@@ -303,7 +371,7 @@ impl Legacy for Hardening {
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
         let mounts = udisks_declared(config).is_some();
-        // And whether AppArmor's parser is there: for an enforced profile's
+        // And whether AppArmor's parser is there: for the enforced profiles'
         // loader (roadmap M4.9), and for k3s's containerd (measurement 0400).
         let packages: &[&str] = if parser_on(config) {
             &[PROCPS, APPARMOR]
@@ -349,12 +417,18 @@ impl Legacy for Hardening {
         let step = MESSAGES.iter().fold(step, |step, (unit, _)| {
             step.writes(Place::path(message_drop_in(unit)))
         });
-        Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
+        let hardened = VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
             step.writes(systemd::for_root_at(socket.unit))
-        })])
+        });
+        Ok(std::iter::once(hardened)
+            .chain(loading_step(&profiles_loaded(config)))
+            .collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if let Some(loader) = laid_loader(step)? {
+            return systemd::install(build.image, ID, &loader);
+        }
         let image = &mut *build.image;
 
         let forwards = match step.inputs.get(FORWARDS).map(String::as_str) {
@@ -508,4 +582,60 @@ fn masked() -> impl Iterator<Item = (String, &'static str)> {
     MASKED_GENERATORS
         .iter()
         .map(|(generator, why)| (format!("{GENERATORS}/{generator}"), *why))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_modulekit::module::Error;
+    use atomos_modulekit::step::Step;
+
+    use super::{ENFORCED_PROFILES, ID, laid_loader, loading_step};
+
+    /// Verifies: STD-SEC-77, M4.9 (the coordinator's ruling of 2026-12-30
+    /// on simpler-r31 E2). Technique: partition over the step's input.
+    /// Oracle: specification.
+    ///
+    /// The step that lays the profiles' loader names the enforced profiles
+    /// and writes the loader's unit alone; run, it lays the one loader of
+    /// exactly those; the module's other step lays none; and a step that
+    /// names no profile, which the planner does not make, is refused,
+    /// naming why.
+    #[test]
+    fn the_loading_step_lays_the_one_loader_of_the_profiles_it_names() {
+        let profiles = [
+            "atomos-zfs-arc".to_owned(),
+            "atomos-device-vault-kept".to_owned(),
+        ];
+        let step = loading_step(&profiles).expect("a step for two profiles");
+        assert_eq!(
+            step.inputs.get(ENFORCED_PROFILES).map(String::as_str),
+            Some("atomos-zfs-arc atomos-device-vault-kept")
+        );
+        let loader = laid_loader(&step)
+            .expect("a loader")
+            .expect("the step's loader");
+        assert_eq!(
+            loader.program.argv(),
+            [
+                "/usr/sbin/apparmor_parser",
+                "--replace",
+                "--skip-cache",
+                "--",
+                "/etc/apparmor.d/atomos-device-vault-kept",
+                "/etc/apparmor.d/atomos-zfs-arc",
+            ]
+        );
+        assert!(loading_step(&[]).is_none());
+        let other = Step::new(ID, "Harden kernel settings", crate::limits::INSTALLS);
+        assert!(laid_loader(&other).expect("no loader").is_none());
+        let empty = other.with(ENFORCED_PROFILES, "");
+        let refused = laid_loader(&empty).err();
+        assert!(
+            matches!(
+                refused,
+                Some(Error::Unsupported { ref problem, .. }) if problem.contains("for no profile")
+            ),
+            "{refused:?}"
+        );
+    }
 }

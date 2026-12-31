@@ -1905,14 +1905,15 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 /// Each enforced unit's profile is claimed loaded and enforcing, broken by
 /// taking it away and stopping the unit -- never starting it while broken,
 /// whose refusal the QEMU test provokes and holds itself -- and mended by
-/// its loader and the unit started again; and the unit is claimed
-/// ordered after its loader, broken by a copy of the unit without that
-/// order laid above the image's. Its loader is held under its ceiling, and
-/// a machine with no enforced unit claims none of it.
+/// the one loader of the enforced profiles and the unit started again; and
+/// the unit is claimed ordered after that loader, broken by a copy of the
+/// unit without that order laid above the image's. The loader is held
+/// under its ceiling, and a machine with no enforced unit claims none of
+/// it.
 #[test]
-fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
+fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     use atomos_config::expectations::{
-        ENFORCED, PARSER_RUN_BY_LOADERS_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
+        ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
     };
     let pooled = indoc! {"
         pools:
@@ -1936,7 +1937,7 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
             breaks: "printf %s atomos-zfs-arc > /sys/kernel/security/apparmor/.remove && \
                      systemctl stop atomos-zfs-arc.service"
                 .to_owned(),
-            mends: "systemctl restart atomos-profile@atomos-zfs-arc.service && systemctl \
+            mends: "systemctl restart atomos-apparmor-profiles.service && systemctl \
                     reset-failed atomos-zfs-arc.service && systemctl restart \
                     atomos-zfs-arc.service"
                 .to_owned(),
@@ -1957,14 +1958,14 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
             ]
             .map(str::to_owned)
             .to_vec(),
-            needle: "atomos-profile@atomos-zfs-arc.service".to_owned(),
+            needle: "atomos-apparmor-profiles.service".to_owned(),
         }
     );
     let Breaker::Commands { breaks, mends } = &ordered.breaker else {
         panic!("broken by commands: {:?}", ordered.breaker);
     };
     assert!(
-        breaks.contains("grep -vx 'After=atomos-profile@atomos-zfs-arc.service'")
+        breaks.contains("grep -vx 'After=atomos-apparmor-profiles.service'")
             && breaks.ends_with("systemctl daemon-reload"),
         "{breaks}"
     );
@@ -1980,7 +1981,7 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
     assert_eq!(
-        holding(&config, "atomos-profile@atomos-zfs-arc.service"),
+        holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
     );
     // No enforced unit is debt.
@@ -1990,11 +1991,27 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
             "{unit} is enforced and a debt row"
         );
     }
+    // Each debt row says what is loaded as it stands: the enforced units'
+    // profiles, by the one loader (decisions-r42 R42-5); and the decision
+    // in force, the owner's D-20261229-2247, which replaced his of
+    // 2026-12-06 (the coordinator, 2026-12-30 22:21, B7).
+    for row in UNPROFILED {
+        assert!(
+            row.reason
+                .contains("loads one only for the units it enforces, by its one loader")
+                && row.decision.starts_with("the owner, D-20261229-2247 ")
+                && !row.decision.contains("2026-12-06"),
+            "{}: {} / {}",
+            row.unit,
+            row.reason,
+            row.decision
+        );
+    }
     // A machine without a pool runs no enforced unit, and claims none.
     assert!(claims("").iter().all(
         |claim| !claim.id.starts_with("hardening:apparmor/enforced/")
             && !claim.id.starts_with("hardening:apparmor/loaded_before/")
-            && claim.id != PARSER_RUN_BY_LOADERS_ALONE
+            && claim.id != PARSER_RUN_BY_THE_LOADER_ALONE
     ),);
 }
 
@@ -2003,10 +2020,11 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
 /// specification (the coordinator's rulings of 2026-12-29).
 ///
 /// Where the pool keeps the device vault, its two units are enforced as
-/// well as the ARC's, each claimed with its loader; neither is debt, as no
-/// enforced unit is ([`an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader`]).
+/// well as the ARC's, each claimed ordered after the one loader of the
+/// three, which is held under its ceiling; neither is debt, as no enforced
+/// unit is ([`an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader`]).
 #[test]
-fn the_device_vault_s_two_units_are_enforced_each_claimed_with_its_loader() {
+fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     use atomos_config::expectations::{UnitHolding, enforced_on, holding};
     let pooled = indoc! {"
         pools:
@@ -2038,15 +2056,21 @@ fn the_device_vault_s_two_units_are_enforced_each_claimed_with_its_loader() {
             &expectations,
             &format!("hardening:apparmor/enforced/{profile}"),
         );
-        claim(
+        let ordered = claim(
             &expectations,
             &format!("hardening:apparmor/loaded_before/{profile}.service"),
         );
-        assert_eq!(
-            holding(&config, &format!("atomos-profile@{profile}.service")),
-            UnitHolding::Claimed
+        assert!(
+            matches!(&ordered.check, Check::CommandOutputContains { needle, .. }
+                if needle == "atomos-apparmor-profiles.service"),
+            "{:?}",
+            ordered.check
         );
     }
+    assert_eq!(
+        holding(&config, "atomos-apparmor-profiles.service"),
+        UnitHolding::Claimed
+    );
 }
 
 /// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition by the
@@ -2057,13 +2081,13 @@ fn the_device_vault_s_two_units_are_enforced_each_claimed_with_its_loader() {
 ///
 /// Where the atomos Network Manager owns a router's links, its profile is
 /// enforced -- claimed loaded and enforcing, the unit claimed after its
-/// loader, the loader held, the parser claimed run by the loaders alone --
+/// loader, the one loader held, the parser claimed run by it alone --
 /// and it is no debt; where NetworkManager owns them, the same router
 /// enforces nothing.
 #[test]
 fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_links() {
     use atomos_config::expectations::{
-        PARSER_RUN_BY_LOADERS_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
+        PARSER_RUN_BY_THE_LOADER_ALONE, UnitHolding, enforced_on, holding, unprofiled_on,
     };
     use atomos_config::machine::{NETWORK_MANAGER_UNIT, Subsystem};
     let router = |subsystem| {
@@ -2097,13 +2121,13 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
     );
     assert!(
         matches!(&ordered.check, Check::CommandOutputContains { needle, .. }
-            if needle == "atomos-profile@atomos-network-manager.service"),
+            if needle == "atomos-apparmor-profiles.service"),
         "{:?}",
         ordered.check
     );
-    claim(&expectations, PARSER_RUN_BY_LOADERS_ALONE);
+    claim(&expectations, PARSER_RUN_BY_THE_LOADER_ALONE);
     assert_eq!(
-        holding(&previewed, "atomos-profile@atomos-network-manager.service"),
+        holding(&previewed, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
     );
     assert!(
@@ -2117,13 +2141,14 @@ fn the_atomos_network_manager_runs_under_its_profile_enforced_where_it_owns_the_
     assert_eq!(enforced_on(&shipped), Vec::<String>::new());
 }
 
-/// The parser run by the loaders alone (the coordinator's ruling of
-/// 2026-12-29, its third condition): on a machine with an enforced unit,
-/// every directory systemd reads units from is read, a loader's own file
-/// alone passing; broken by a unit of root's that runs the parser.
+/// The parser run by the one loader alone (the coordinator's ruling of
+/// 2026-12-29, its third condition, and of 2026-12-30 on simpler-r31 E2):
+/// on a machine with an enforced unit, every directory systemd reads units
+/// from is read, the loader's own file alone passing; broken by a unit of
+/// root's that runs the parser.
 #[test]
-fn the_parser_is_claimed_run_by_the_loaders_alone() {
-    use atomos_config::expectations::PARSER_RUN_BY_LOADERS_ALONE;
+fn the_parser_is_claimed_run_by_the_one_loader_alone() {
+    use atomos_config::expectations::PARSER_RUN_BY_THE_LOADER_ALONE;
     let expectations = claims(indoc! {"
         pools:
           - name: data
@@ -2132,7 +2157,7 @@ fn the_parser_is_claimed_run_by_the_loaders_alone() {
               - name: srv
                 path: /srv
     "});
-    let parsing = claim(&expectations, PARSER_RUN_BY_LOADERS_ALONE);
+    let parsing = claim(&expectations, PARSER_RUN_BY_THE_LOADER_ALONE);
     let Check::CommandSucceeds { argv } = &parsing.check else {
         panic!("asked by a command: {:?}", parsing.check);
     };
@@ -2142,8 +2167,7 @@ fn the_parser_is_claimed_run_by_the_loaders_alone() {
         "for directory in /etc/systemd/system.control /run/systemd/system.control",
         "/usr/lib/systemd/system /run/systemd/generator.late; do",
         "found=$(grep -rlF -D skip -- apparmor_parser \"$@\")\n[ $? -le 1 ] || ",
-        "[ \"${file%/*}\" = /etc/systemd/system ] && case \"${file##*/}\" in \
-         atomos-profile@*.service) continue ;; esac",
+        "[ \"$file\" = /etc/systemd/system/atomos-apparmor-profiles.service ] && continue\n",
     ] {
         assert!(script.contains(named), "{named}:\n{script}");
     }
@@ -2173,7 +2197,7 @@ fn the_parser_is_claimed_run_by_the_loaders_alone() {
 /// runners is made.
 #[test]
 fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
-    use atomos_config::expectations::{PARSER_RUN_BY_LOADERS_ALONE, enforced_on, parser_on};
+    use atomos_config::expectations::{PARSER_RUN_BY_THE_LOADER_ALONE, enforced_on, parser_on};
     let member = super::common::configurations()
         .into_iter()
         .map(|(_, config)| config)
@@ -2192,7 +2216,7 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
         assert_eq!(
             atomos_config::expectations::derive(config)
                 .iter()
-                .any(|claim| claim.id == PARSER_RUN_BY_LOADERS_ALONE),
+                .any(|claim| claim.id == PARSER_RUN_BY_THE_LOADER_ALONE),
             on,
             "{name}"
         );
