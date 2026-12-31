@@ -417,6 +417,16 @@ const CLASSES: &[(&str, &[&str])] = &[
     ),
 ];
 
+/// The device nodes `DeviceAllow=` names by their number
+/// (`/dev/char/MAJOR:MINOR`, which systemd reads off the path, never asking
+/// the node, so that a unit started before its node is there is granted it
+/// all the same): each the path udev makes for the number, which `AppArmor`
+/// reads after every link is followed -- the first framebuffer, `29:0` of
+/// the kernel's Documentation/admin-guide/devices.txt. A closed list: a
+/// number it does not know is a profile not written, naming it
+/// ([`Profile::of`]).
+const NUMBERED: &[(&str, &str)] = &[("/dev/char/29:0", "/dev/fb0")];
+
 /// What libzfs reads of OpenZFS's module as it opens `/dev/zfs`
 /// ([`Device::Zfs`]): the module's version, and the features and
 /// properties the running module supports, each a directory of a file for
@@ -473,8 +483,10 @@ impl Profile {
     /// [`Unsayable`] for a path the kernel would judge otherwise than the
     /// profile names it -- one that is not absolute, holds a control
     /// character or a `.` or `..` step --, for one its parser would read
-    /// as a pattern however said -- a `?` --, and for a device class or
-    /// access it does not know.
+    /// as a pattern however said -- a `?` --, for a device class or access
+    /// it does not know, and for a device by a number its table of numbered
+    /// devices does not name (`/dev/char/MAJOR:MINOR`,
+    /// `/dev/block/MAJOR:MINOR`).
     pub fn of(
         program: &ProgramManifest,
         handed: &Handed,
@@ -1009,6 +1021,16 @@ impl Compiler<'_> {
                             program: program.name.clone(),
                             path: node.to_owned(),
                             why: "a class of devices the profile's table does not name",
+                        })?
+                } else if node.starts_with("/dev/char/") || node.starts_with("/dev/block/") {
+                    NUMBERED
+                        .iter()
+                        .find(|(number, _)| *number == node)
+                        .map(|(_, path)| vec![(*path).to_owned()])
+                        .ok_or_else(|| Unsayable {
+                            program: program.name.clone(),
+                            path: node.to_owned(),
+                            why: "a device by a number the profile's table does not name",
                         })?
                 } else {
                     vec![self.said(node, "")?]

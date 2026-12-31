@@ -268,9 +268,22 @@ pub enum Device {
     /// `/dev/ttyS0`: the first serial line, which a passphrase is asked on
     /// beside the console.
     SerialLine,
-    /// `/dev/fb0`, to write: the first framebuffer, which the virtual
-    /// consoles are put back on (decision 0269) -- the one call asked of
-    /// it, `FBIOPUT_CON2FBMAP`, needs no more of it.
+    /// The first framebuffer, `/dev/fb0`, to write: the virtual consoles
+    /// are put back on it (decision 0269) -- the one call asked of it,
+    /// `FBIOPUT_CON2FBMAP`, needs no more of it. Granted by its number,
+    /// `29:0` (`/dev/char/29:0`, the kernel's
+    /// Documentation/admin-guide/devices.txt), which systemd reads off the
+    /// path: a GPU's driver takes the screen from the firmware's
+    /// framebuffer seconds into a start, and between the one's going and
+    /// the other's coming there is no `/dev/fb0`, so a unit granted it by
+    /// its path that started then found no path to resolve, was granted
+    /// nothing and was refused the device once it came (`EPERM`) -- a
+    /// failure's consoles left on no screen. The number mends that
+    /// refusal alone: a program that opens the framebuffer inside that
+    /// window finds none, and a mapping made on the firmware's framebuffer
+    /// goes with it as the driver takes over; following the driver's
+    /// framebuffer as it comes waits in the consoles' mend of roadmap
+    /// M24.93.
     Framebuffer,
     /// The device-mapper's devices, to read and nothing else -- among them
     /// `atomos-init`'s `root`, whose number the kernel gives only at the
@@ -293,9 +306,9 @@ pub enum Device {
 }
 
 impl Device {
-    /// Every device named here by a fixed node, whoever is granted it: all
-    /// but a slot, which is named by its link ([`Device::Slot`]), and a
-    /// word's own lines ([`Device::Word`]).
+    /// Every device named here by a fixed node, its number or its class,
+    /// whoever is granted it: all but a slot, which is named by its link
+    /// ([`Device::Slot`]), and a word's own lines ([`Device::Word`]).
     pub const NAMED: [Self; 9] = [
         Self::Tunnel,
         Self::Virtualisation,
@@ -325,7 +338,7 @@ impl Device {
             ],
             Self::PtpClocks => &["char-ptp r"],
             Self::SerialLine => &["/dev/ttyS0 rw"],
-            Self::Framebuffer => &["/dev/fb0 w"],
+            Self::Framebuffer => &["/dev/char/29:0 w"],
             Self::VerifiedSystem => &["block-device-mapper r"],
             Self::Word(allows) => allows,
             Self::Slot(slot) => {
