@@ -91,7 +91,7 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
     }
     if *json {
         atomos_output::answer(
-            &envelope::written(&answered, &found(&now.reminders))
+            &envelope::written(&answered, &found(&reading::to_say(output, &now.reminders)))
                 .context("writing the answer as JSON")?,
         );
     } else {
@@ -134,7 +134,7 @@ fn whole(named: &Path) -> Result<(), Error> {
 /// What is said of the project's administrators' keys and its recovery
 /// key, `reminders`, as the findings of `--json`'s answer: what the summary
 /// says at its end.
-fn found(reminders: &[atomos_config::warnings::Warning]) -> Vec<Finding<'_>> {
+fn found<'a>(reminders: &[&'a atomos_config::warnings::Warning]) -> Vec<Finding<'a>> {
     reminders
         .iter()
         .map(|reminder| Finding {
@@ -522,7 +522,7 @@ mod tests {
             "the vault holds old-key",
         );
         reminder.subject = Some("old-key".to_owned());
-        let reminders = [reminder];
+        let reminders = [&reminder];
         let written =
             atomos_output::envelope::written(&(), &super::found(&reminders)).expect("written");
         let answer: atomos_json::Value = atomos_json::from_str(&written).expect("JSON");

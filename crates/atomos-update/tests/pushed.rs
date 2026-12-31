@@ -721,7 +721,6 @@ fn approval_of(
             follows: None,
             declared: &update.manifest.declared,
         },
-        &[],
     );
     atomos_brake::approval::Approval {
         project: "office".to_owned(),

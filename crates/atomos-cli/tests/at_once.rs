@@ -90,6 +90,7 @@ const WRITES: &[(&str, &[Shared])] = &[
     ("atomos admin set", &[ProjectFile, Vault, Keys, Register]),
     ("atomos approve", &[Store, Brake]),
     ("atomos brake", &[]),
+    ("atomos brake confirm", &[Brake]),
     ("atomos brake show", &[]),
     ("atomos build", &[Vault, Keys, LockList, Cache, Images]),
     ("atomos cache", &[]),
