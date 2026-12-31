@@ -187,11 +187,12 @@ pub const STUDIO: Operation = Operation {
             asked: &["warning[unbuilt-receiver]", "./desk.atomos.yaml:"],
             probe: Probe::Validated,
             file: "desk.atomos.yaml",
-            change: Change::Appended(
-                "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
-                 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b\n    because: the \
-                 operator pushes the class no version\n",
-            ),
+            change: Change::Replaced {
+                from: "\nacknowledge:\n",
+                to: "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+                     09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b\n    because: the \
+                     operator pushes the class no version\n",
+            },
         },
     ],
     entries: &["uplink-login", "dyndns-password"],
@@ -280,11 +281,12 @@ pub const COMPANY: Operation = Operation {
             asked: &["warning[unbuilt-receiver]", "./laptop.atomos.yaml:"],
             probe: Probe::Validated,
             file: "laptop.atomos.yaml",
-            change: Change::Appended(
-                "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
-                 09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b\n    because: the \
-                 operator pushes the class no version\n",
-            ),
+            change: Change::Replaced {
+                from: "\nacknowledge:\n",
+                to: "\nacknowledge:\n  - warning: unbuilt-receiver\n    digest: \
+                     09dd58eb91c34c8b5e52a45ee170d294ecfa0fae7229a865075a34551a67576b\n    because: the \
+                     operator pushes the class no version\n",
+            },
         },
     ],
     entries: &[],

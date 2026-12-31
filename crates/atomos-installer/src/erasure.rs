@@ -78,8 +78,9 @@ pub struct Erased {
     pub said: String,
     /// The serial the settings name it by.
     pub serial: String,
-    /// The pool it is to be a member of.
-    pub pool: String,
+    /// What it is to carry, as a message says it after the disk: of the
+    /// boot set, of a pool, or of both ([`atomos_settings::Role::said`]).
+    pub of: String,
     /// What it holds.
     pub holds: Holds,
     /// Whether what it holds is the installation of the machine installed
@@ -101,7 +102,7 @@ impl Found {
                 path: target.path.clone(),
                 said: target.said.clone(),
                 serial: target.serial.clone(),
-                pool: target.pool.clone(),
+                of: target.role.said(|member| &member.pool),
                 holds: target.holds.clone(),
                 this: target.holds.of_this(machine, &target.serial),
             })
@@ -403,8 +404,9 @@ pub fn confirmed(
     Ok(())
 }
 
-/// As a person reads it: the disk by the one description, the pool it is
-/// to be a member of, and what it holds -- `/dev/sda (sda: QEMU HARDDISK,
+/// As a person reads it: the disk by the one description, what it is to
+/// carry -- of the boot set, of a pool, or of both -- and what it holds -- `/dev/sda (sda: QEMU
+/// HARDDISK,
 /// 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 of the pool data,
 /// which holds the atomos installation of box (version 20261229t1000z; the
 /// pool data, 25.4 GB)`.
@@ -412,11 +414,11 @@ impl std::fmt::Display for Erased {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(
             formatter,
-            "{} ({}), the disk {} of the pool {}, which {}",
+            "{} ({}), the disk {}{}, which {}",
             self.path.display(),
             self.said,
             self.serial,
-            self.pool,
+            self.of,
             self.holds
         )
     }
@@ -433,9 +435,11 @@ mod tests {
     /// A disk of the pool `data`, by the serial `serial`, holding `holds`.
     fn target(serial: &str, holds: Holds) -> crate::install::Target {
         crate::install::Target {
-            pool: "data".to_owned(),
-            member: 1,
-            partition: Guid::from_bytes([9; 16]),
+            role: atomos_settings::Role::Member(crate::install::Member {
+                pool: "data".to_owned(),
+                number: 1,
+                partition: Guid::from_bytes([9; 16]),
+            }),
             serial: serial.to_owned(),
             identification: crate::serial::Identification::BySerial,
             path: format!("/dev/{}", serial.to_ascii_lowercase()).into(),
@@ -573,7 +577,14 @@ mod tests {
                         external: false,
                     }],
                 );
+                // The one disk of a single boot disk's set, which carries
+                // the pool's member after the boot region.
                 let target = crate::install::Target {
+                    role: atomos_settings::Role::BootAndMember(crate::install::Member {
+                        pool: "data".to_owned(),
+                        number: 1,
+                        partition: Guid::from_bytes([9; 16]),
+                    }),
                     path: path.to_owned(),
                     bytes,
                     device: false,
@@ -815,7 +826,7 @@ mod tests {
             path: "/dev/sda".into(),
             said: "sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1".to_owned(),
             serial: "TEST-DISK-1".to_owned(),
-            pool: "data".to_owned(),
+            of: " of the pool data".to_owned(),
             holds: installed("box", "TEST-DISK-1"),
             this: true,
         };

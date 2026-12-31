@@ -81,6 +81,69 @@ entries! {
                  pool-redundancy-lowered\n    subject: data\n    because: a second pool and the \
                  site's hub keep its copies; room for the archive\n```";
 
+    /// `boot.disks: 1` (Q-508, decision 0100): one disk carries the boot
+    /// region, and the machine does not start once it is lost, whatever its
+    /// pools survive -- held on every machine, low where nothing requires
+    /// it redundant and weighed medium where the risk analysis does.
+    BOOT_WITHOUT_REDUNDANCY = "boot-without-redundancy", Reliability, Held(Low), Configuration, None,
+        "One disk carries the boot region, and the machine does not start without it",
+        says: "The image writes `boot.disks: 1` ([the boot set](../schema/fields.md)): one disk \
+               of the machine carries the boot region -- the ESP and both slots with their verity \
+               -- where the standard is two, mirrored boot (Q-508; decisions 0003 and 0061 as \
+               amended 2026-12-20). Where the risk analysis would require the machine redundant \
+               -- what others depend on it for, its site's backups -- its text ends with those \
+               reasons, and its impact is medium; where nothing requires it -- a machine that \
+               provides nothing -- low (the storage design's \u{a7}3.1).\n\n### Where it is \
+               raised\n\nOn every machine that writes `boot.disks: 1` and whose pools do not fit \
+               that one disk: a second pool, or a pool of several disks, which then are data-only \
+               disks without a boot region. A machine whose pools fit the one disk -- none, or \
+               one pool of one disk -- raises [`single-disk-machine`](single-disk-machine.md) \
+               instead, once for both.",
+        matters: "The machine starts from a disk of its boot set alone. With one, a failed boot \
+                  disk leaves the machine down however many disks its pools survive, until a boot \
+                  disk is put back with atomos Setup; and a data-only disk never takes the boot \
+                  region later without moving its data (the storage design's \u{a7}3.2). A \
+                  weakening of atomos's standard is always said (Q-479), and held until someone \
+                  says why it is right.",
+        remedy: "Take `boot` out, for two boot disks, which the settings then name. Where one is \
+                 right -- a spare boot disk kept on site, a machine whose pools a second machine \
+                 keeps -- acknowledge it with that reason:\n\n```yaml\nboot:\n  disks: \
+                 1\nacknowledge:\n  - warning: boot-without-redundancy\n    digest: \
+                 0fc616e9c2d89e08e401fc99a12fbd0e692175b59f742b106e4816b405336b60\n    because: a \
+                 spare boot SSD is kept on site; Setup puts it back in minutes\n```";
+
+    /// `boot.disks: 1` on a machine whose pools fit that one disk too -- no
+    /// pool, or one pool of one disk (the storage design's §3.1): the boot
+    /// set's weakening and the pool's are one fact, said and acknowledged
+    /// once: low where nothing requires the machine redundant, and weighed
+    /// high, as a pool without integrity is, where the risk analysis does.
+    SINGLE_DISK_MACHINE = "single-disk-machine", Reliability, Held(Low), Configuration, None,
+        "The machine may be one disk: losing it loses the machine and what it keeps",
+        says: "The image writes `boot.disks: 1`, and its pools fit that one disk: none, or one \
+               pool of one disk. Its boot set's weakening and its pool's are then one fact (the \
+               storage design's \u{a7}3.1): the one disk failing takes the machine down and what \
+               it keeps with it, and a block that rots on it is read as an error and not \
+               repaired. Where the risk analysis would require the machine redundant -- or its \
+               pool, a database on it among the reasons -- its text ends with those reasons, and \
+               its impact is high, as the pool's own finding's is; where nothing requires it -- a \
+               machine that provides nothing -- low (the storage design's \u{a7}3.1). Its facts \
+               name the pool on the disk, or that there is none: an acknowledgement of a machine \
+               of no pool answers nothing once a pool is put on its disk, and the digest in the \
+               example below is that of the pool `data`.\n\n### Where it is raised\n\nOn every \
+               machine that writes `boot.disks: 1` and whose pools fit one disk. It is said once, \
+               in the place of [`boot-without-redundancy`](boot-without-redundancy.md) and of its \
+               pool's [`pool-without-integrity`](pool-without-integrity.md): one acknowledgement \
+               for the one disk.",
+        matters: "A machine of one disk keeps nothing twice: neither the system that starts it \
+                  nor the data it holds. Where that is right -- a laptop with one slot for a \
+                  disk, whose data its site's hub backs up -- someone says so, once.",
+        remedy: "Give the machine a second disk and take `boot` out, for mirrored boot and a \
+                 mirrored pool. Where one disk is right, acknowledge it with that \
+                 reason:\n\n```yaml\nboot:\n  disks: 1\npools:\n  - name: data\n    disks: \
+                 1\nacknowledge:\n  - warning: single-disk-machine\n    digest: \
+                 3cde5c7336e674cac79d6e668357cf272a1a7f1659e48024d3dba95a40fe973f\n    because: \
+                 the laptop has one M.2 slot; its data is backed up to the site's hub\n```";
+
     /// A pool written to keep less of itself free than the standard
     /// (Q-509): every written `headroom` held.
     POOL_HEADROOM_LOWERED = "pool-headroom-lowered", Reliability, Held(Medium), Configuration, Some("pool"),
