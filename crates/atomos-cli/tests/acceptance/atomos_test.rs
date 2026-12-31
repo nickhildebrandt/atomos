@@ -621,8 +621,8 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     let kept = std::fs::read(directory.join(name)).expect("the test image");
     let fitted =
         atomos_engine::store::opened_test_image(name, &kept).expect("the test image, whole");
-    // Named as `fitted_for_a_test` keeps it -- the shipped UKI's and the
-    // daemon's bytes, no stand-in for atomos Setup, as the tested machine
+    // Named as `fitted_for_a_test` keeps it -- of the shipped UKI and the
+    // whole test fitting: the daemon, no stand-in for atomos Setup, as the tested machine
     // has no vault for one to stage, and the certificates a version is
     // admitted by its layer lays, the run's own key's among them (roadmap
     // M8.51), which only the image says.
@@ -643,7 +643,14 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     let testd = std::fs::read(super::building::shipped("atomos-testd")).expect("the daemon");
     assert_eq!(
         *name,
-        atomos_test_image::kept_as(uki, &testd, (None, Some(&signers))),
+        atomos_test_image::kept_as(
+            uki,
+            &atomos_test_image::fitting::TestFitting {
+                signers: Some(&signers),
+                ..atomos_test_image::fitting::TestFitting::alone(&testd)
+            }
+        )
+        .expect("a fitting that is kept"),
         "the image made for the test, under the name its inputs give it"
     );
     assert_eq!(
