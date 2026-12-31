@@ -9,11 +9,8 @@
 pub(crate) const EGL_NONE: i32 = 0x3038;
 /// `EGL_EXTENSIONS`, for [`query_string`].
 pub(crate) const EGL_EXTENSIONS: i32 = 0x3055;
-/// `EGL_PLATFORM_SURFACELESS_MESA`.
-pub(crate) const EGL_PLATFORM_SURFACELESS_MESA: u32 = 0x31DD;
-/// `EGL_DEVICE_EXT`, the attribute of a display that is its device
-/// (`EGL_EXT_device_query`).
-pub(crate) const EGL_DEVICE_EXT: i32 = 0x322C;
+/// `EGL_PLATFORM_DEVICE_EXT` (`EGL_EXT_platform_device`).
+pub(crate) const EGL_PLATFORM_DEVICE_EXT: u32 = 0x313F;
 /// `EGL_DRM_DEVICE_FILE_EXT`, a DRM device's primary node's file
 /// (`EGL_EXT_device_drm`).
 pub(crate) const EGL_DRM_DEVICE_FILE_EXT: i32 = 0x3233;

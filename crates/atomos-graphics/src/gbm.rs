@@ -111,7 +111,7 @@ pub(crate) fn drm_number(node: &OwnedFd) -> Option<u64> {
 
 /// Whether Mesa reads a variable's value as true, as its
 /// `debug_parse_bool_option` does with false as the default.
-fn is_true(value: Option<&OsStr>) -> bool {
+pub(crate) fn is_true(value: Option<&OsStr>) -> bool {
     value.and_then(OsStr::to_str).is_some_and(|value| {
         ["1", "y", "yes", "t", "true"]
             .iter()

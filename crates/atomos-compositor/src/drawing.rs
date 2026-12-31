@@ -733,7 +733,7 @@ mod tests {
         }
     }
 
-    /// A renderer on Mesa's surfaceless platform, whatever draws it.
+    /// A renderer on the surfaceless display, whatever draws it.
     fn renderer() -> Renderer {
         Renderer::new(&Display::surfaceless().expect("a surfaceless display")).expect("a renderer")
     }

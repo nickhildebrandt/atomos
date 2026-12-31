@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The one place atomos talks to Mesa: an EGL display, on the surfaceless
-//! platform or on a GBM device, an OpenGL ES 3 context on it -- the
-//! compositor's [`Renderer`], or an application's [`Context`] for the
-//! programs it brings --, the textures client pixels are uploaded into,
+//! The one place atomos talks to Mesa: an EGL display, surfaceless on a
+//! device this crate chooses or on a GBM device, an OpenGL ES 3 context on
+//! it -- the compositor's [`Renderer`], or an application's [`Context`] for
+//! the programs it brings --, the textures client pixels are uploaded into,
 //! the frames drawn of them into an offscreen framebuffer or a GBM surface
 //! whose buffers are scanned out, and their pixels read back.
 //!

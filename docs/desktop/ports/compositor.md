@@ -265,8 +265,9 @@ The desktop-quality research of 2026-12-18 (DQ-22; its strands stability §2.3, 
   a second client of the display still served; a memfd, one sealed against
   shrinking, one of huge pages and a file of `/dev/shm` taken; a pool shrunk
   under a read, or one that cannot be read, ending its client alone.
-- `atomos-graphics`: each GR-n precondition, on EGL surfaceless (llvmpipe
-  on the build machines), and under valgrind (decision 0113).
+- `atomos-graphics`: each GR-n precondition, on its surfaceless display
+  (EGL's device platform, llvmpipe on the build machines), and under
+  valgrind (decision 0113).
 - `atomos-compositor`:
   - The frame clock: unit and property tests over synthetic flip streams.
     Targets stay on the vertical-blank grid; the estimate stays within

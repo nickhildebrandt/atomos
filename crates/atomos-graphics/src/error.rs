@@ -52,6 +52,39 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
+    /// EGL lacks a client extension (one of EGL itself, not of a display)
+    /// that choosing a device needs.
+    #[error("EGL lacks the client extension {name}")]
+    EglClientExtension {
+        /// The extension.
+        name: &'static str,
+    },
+    /// EGL names an extension but gives no entry point for one of its
+    /// calls (`eglGetProcAddress`).
+    #[error("EGL gives no entry point for {name}")]
+    EntryPoint {
+        /// The call's name.
+        name: &'static str,
+    },
+    /// The machine's EGL devices could not be asked (`eglQueryDevicesEXT`).
+    #[error("the machine's EGL devices could not be asked (EGL error {code:#x})")]
+    Devices {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
+    /// None of the machine's EGL devices gave a display that initialised.
+    #[error("none of the machine's {devices} EGL devices gave a display")]
+    NoDevice {
+        /// How many devices EGL named.
+        devices: usize,
+    },
+    /// The driver Mesa draws an EGL display with could not be asked
+    /// (`eglGetDisplayDriverName`).
+    #[error("the driver of the EGL display could not be asked (EGL error {code:#x})")]
+    DriverName {
+        /// `eglGetError`'s code.
+        code: i32,
+    },
     /// The display speaks an EGL older than 1.5.
     #[error("the EGL display speaks EGL {major}.{minor}, and 1.5 is needed")]
     Version {
@@ -143,8 +176,9 @@ pub enum Error {
         /// `eglGetError`'s code.
         code: i32,
     },
-    /// A string of the display could not be asked (`eglQueryString`).
-    #[error("the EGL display's string {name:#x} could not be asked (EGL error {code:#x})")]
+    /// A string of EGL or of a display could not be asked
+    /// (`eglQueryString`).
+    #[error("the EGL string {name:#x} could not be asked (EGL error {code:#x})")]
     StringQuery {
         /// The name of the string asked, such as `EGL_EXTENSIONS`.
         name: i32,
@@ -444,7 +478,7 @@ mod tests {
                 "LIBGL_ALWAYS_SOFTWARE is set without GBM_ALWAYS_SOFTWARE, which would put EGL and GBM on two drivers",
                 "the frame could not be swapped to the front (EGL error 0x300d)",
                 "a surface's attribute could not be asked (EGL error 0x300d)",
-                "the EGL display's string 0x3055 could not be asked (EGL error 0x3001)",
+                "the EGL string 0x3055 could not be asked (EGL error 0x3001)",
                 "the texture was made by another renderer",
                 "the GBM surface's front buffer could not be locked for scanout",
                 "a buffer locked for scanout could not be shared as a DMA-BUF",
@@ -454,6 +488,34 @@ mod tests {
                 "the graphics unit offers OpenGL ES 3.0? no",
                 "the instance attribute at location 16 lies beyond what GL reads",
                 "5 bytes are no whole number of instances of 4 bytes",
+            ]
+        );
+    }
+
+    #[test]
+    fn each_failure_to_choose_a_device_says_what_failed_and_its_code() {
+        let said: Vec<String> = [
+            Error::EglClientExtension {
+                name: "EGL_EXT_platform_device",
+            },
+            Error::EntryPoint {
+                name: "eglQueryDevicesEXT",
+            },
+            Error::Devices { code: 0x3001 },
+            Error::NoDevice { devices: 2 },
+            Error::DriverName { code: 0x3001 },
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "EGL lacks the client extension EGL_EXT_platform_device",
+                "EGL gives no entry point for eglQueryDevicesEXT",
+                "the machine's EGL devices could not be asked (EGL error 0x3001)",
+                "none of the machine's 2 EGL devices gave a display",
+                "the driver of the EGL display could not be asked (EGL error 0x3001)",
             ]
         );
     }

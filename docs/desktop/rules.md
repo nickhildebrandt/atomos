@@ -1860,8 +1860,8 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
     - a picture is taken once the world is settled (R15.2), not when two
       frames agree;
     - it is drawn by the renderer the images ship (`atomos-renderer`), on
-      Mesa's llvmpipe through EGL's surfaceless platform on the build
-      machines -- there is no second renderer for tests, as what is
+      Mesa's llvmpipe through `atomos-graphics`' surfaceless display on
+      the build machines -- there is no second renderer for tests, as what is
       tested is what is shipped (D-20261224-1349). That these pictures
       are no processor rendering in what atomos ships is F2's reading,
       open with the owner (0393 point 12; D-20261226-1715-2);
