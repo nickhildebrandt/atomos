@@ -8,7 +8,7 @@
 use atomos_fat::boot::{Directory, FIRST_CLUSTER, Kind, Sector};
 use atomos_fat::check::{self, Damage, Finding, Report, Volume};
 use atomos_fat::read::Reader;
-use atomos_fat::write::{self, File, Format, Layout};
+use atomos_fat::write::{self, File, Format, Layout, Room};
 
 /// Where the volumes begin on their disk, in its sectors.
 const FIRST: u32 = 2048;
@@ -32,6 +32,7 @@ fn format(kind: Kind, cluster: u32) -> Format {
         cluster: Some(cluster),
         label: *b"NO NAME    ",
         serial: 0x1234_5678,
+        room: Room::Whole,
     }
 }
 
