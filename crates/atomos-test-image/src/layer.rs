@@ -682,7 +682,10 @@ fn journal_copier() -> String {
          OOMScoreAdjust=-1000\n\
          StandardInput=socket\n\
          StandardOutput=file:{JOURNAL_DEVICE}\n\
-         StandardError=journal+console\n\
+         # To the kernel's log, never the console: it lives through the\n\
+         # stop, and a unit that holds the console keeps systemd's job\n\
+         # lines off it to the end (fe40f2065f2; natpools on 7b51f0c9407).\n\
+         StandardError=kmsg\n\
          ExecStart=@/usr/bin/cat @atomos-test-journal\n"
     )
 }
@@ -1207,6 +1210,11 @@ fn provisioning_stand_in(installed: u64) -> String {
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\
          Before={FLOOR} {BRAKE_CLOCK} {SETUP_STARTED} sysinit.target\n\
+         # Stopped as the machine stops, as its slice stopped it once: left\n\
+         # active, it would hold the console, where it says what it defined,\n\
+         # and keep systemd's job lines off it to the stop's end.\n\
+         Conflicts=shutdown.target\n\
+         Before=shutdown.target\n\
          \n\
          [Service]\n\
          Type=oneshot\n\
@@ -1236,7 +1244,8 @@ mod tests {
 
     use super::{
         JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, TESTD_UNIT,
-        TESTD_UNIT_NAME, entries, journal_copier, journal_on_the_harness_line, vault_opened_late,
+        TESTD_UNIT_NAME, entries, journal_copier, journal_on_the_harness_line,
+        provisioning_stand_in, setup_stand_in, vault_opened_late,
     };
     use crate::fitting::{Fitting, Observer, TestFitting};
 
@@ -1263,6 +1272,88 @@ mod tests {
         assert_eq!(
             said("DeviceAllow"),
             [format!("DeviceAllow={JOURNAL_DEVICE} w")]
+        );
+    }
+
+    /// Whether `unit` holds the console through a stop of the machine: laid
+    /// without systemd's default dependencies and never stopped by the stop
+    /// (`Conflicts=shutdown.target`), left active -- a service that runs on,
+    /// or a oneshot that remains after it ran -- and writing to the console
+    /// or a terminal. Such a unit keeps systemd's ephemeral job lines ("A
+    /// stop job is running", "Job .../stop running") off the console to the
+    /// stop's end.
+    fn holds_the_console_through_the_stop(unit: &str) -> bool {
+        let has = |line: &str| unit.lines().any(|said| said.trim() == line);
+        let lives = has("DefaultDependencies=no")
+            && !unit
+                .lines()
+                .any(|said| said.starts_with("Conflicts=") && said.contains("shutdown.target"));
+        let stays = !has("Type=oneshot") || has("RemainAfterExit=yes");
+        let console = unit.lines().any(|said| {
+            said.starts_with("TTYPath=")
+                || ["StandardInput=", "StandardOutput=", "StandardError="]
+                    .iter()
+                    .any(|directive| {
+                        said.strip_prefix(directive)
+                            .is_some_and(|to| to.contains("console") || to.starts_with("tty"))
+                    })
+        });
+        lives && stays && console
+    }
+
+    /// Requirement: no unit of a test image that lives through the
+    /// machine's stop holds the console, so that systemd's job lines reach
+    /// the harness's serial line while it stops -- a test of a stop waits
+    /// on them (pools' shutdown test, natpools on 7b51f0c9407, where
+    /// fe40f2065f2's slices kept the NV stand-in and the journal's
+    /// hand-over alive and on the console). Technique: every unit the layer
+    /// lays, the stand-ins for Setup of each way, and the hand-over; the
+    /// breakers, each as it was. Oracle: systemd's manager, which leaves
+    /// its ephemeral status out while a unit may touch the console.
+    #[test]
+    fn no_unit_that_lives_through_the_stop_holds_the_console() {
+        let said = Testable {
+            claims: "",
+            networks: "",
+            world: "",
+            breakers: "",
+        };
+        let mut units: Vec<(String, String)> =
+            entries(&TestFitting::alone(b"the daemon"), said, "the test's line")
+                .expect("laid")
+                .into_iter()
+                .filter(|entry| entry.path.ends_with(".service"))
+                .filter_map(|entry| match entry.content {
+                    Content::File(bytes) => {
+                        Some((entry.path, String::from_utf8_lossy(&bytes).into_owned()))
+                    }
+                    _ => None,
+                })
+                .collect();
+        units.push(("the journal's hand-over".to_owned(), journal_copier()));
+        units.push((
+            "the NV indices' stand-in".to_owned(),
+            provisioning_stand_in(1),
+        ));
+        for way in [
+            atomos_config::schema::vault::Unlock::Passphrase,
+            atomos_config::schema::vault::Unlock::Tpm,
+            atomos_config::schema::vault::Unlock::Hypervisor,
+        ] {
+            units.push((format!("Setup's stand-in, {way:?}"), setup_stand_in(way)));
+        }
+        for (name, unit) in &units {
+            assert!(!holds_the_console_through_the_stop(unit), "{name}:\n{unit}");
+        }
+        // The breakers: the stand-in left to its slice, and the hand-over
+        // on the console, as fe40f2065f2 laid them.
+        let left = provisioning_stand_in(1).replace("Conflicts=shutdown.target\n", "");
+        assert!(holds_the_console_through_the_stop(&left), "{left}");
+        let on_the_console =
+            journal_copier().replace("StandardError=kmsg\n", "StandardError=journal+console\n");
+        assert!(
+            holds_the_console_through_the_stop(&on_the_console),
+            "{on_the_console}"
         );
     }
 
