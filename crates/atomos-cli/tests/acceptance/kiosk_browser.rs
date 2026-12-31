@@ -108,7 +108,7 @@ fn the_page_answers_after(page: &PageKiosk, part: Part) {
         &since,
         ANSWERED,
         &format!("the page's answer after {} ended", part.what),
-        Timeout::Start.duration(),
+        Timeout::Start,
     );
     let again = process_of(kiosk, part);
     println!(
