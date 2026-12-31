@@ -446,24 +446,12 @@ atomos-restore-check-projects.service 1.8
     CapabilityBoundingSet_CAP_DAC_FOWNER_IPC_OWNER
     SystemCallFilter_mount
     AmbientCapabilities
-atomos-restore-check-state.service 1.8
-    UserOrDynamicUser
-    CapabilityBoundingSet_CAP_SYS_ADMIN
-    CapabilityBoundingSet_CAP_DAC_FOWNER_IPC_OWNER
-    SystemCallFilter_mount
-    AmbientCapabilities
 atomos-restore-fetch-projects.service 1.6
     PrivateNetwork
     RestrictAddressFamilies_AF_INET_INET6
     RestrictAddressFamilies_AF_UNIX
     IPAddressDeny
-atomos-restore-fetch-state.service 1.6
-    PrivateNetwork
-    RestrictAddressFamilies_AF_INET_INET6
-    RestrictAddressFamilies_AF_UNIX
-    IPAddressDeny
 atomos-restore-release-projects.service 0.8
-atomos-restore-release-state.service 0.8
 atomos-scrub-backups.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN

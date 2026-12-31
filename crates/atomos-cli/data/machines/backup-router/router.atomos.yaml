@@ -1,0 +1,43 @@
+# A router its site's hub pulls (assurance-r14-1): it provides `servers`,
+# and its encrypted pool keeps its state -- the journal, the leases it
+# handed out -- each in a dataset of the early key, so that nothing of the
+# pool's own key is there and no unit loads one. Its keys are given by the
+# keyring from a vault the hypervisor opens.
+
+target: vm
+
+networks:
+  - network: uplink
+    socket: pci-0000:00:10.0
+    tagged: false
+  - network: servers
+    role: provider
+    socket: pci-0000:00:11.0
+    tagged: false
+
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+pools:
+  - name: state
+    capacity: 1GiB
+    disks: 1
+    encrypted: true
+
+vault:
+  unlock: hypervisor
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [servers]
+
+acknowledge:
+  - warning: pool-without-integrity
+    subject: state
+    digest: 6912337c2a39c939d817a66d3a66c5775aedcad0f5b7189f540594bf223b55f9
+    because: the hypervisor keeps the virtual disk on redundant storage
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+file_cache: 50%  # of the memory left once what the machine runs has its share
