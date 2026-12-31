@@ -295,6 +295,27 @@ pub(crate) fn rest_between_turns(
     None
 }
 
+/// How often the session's compositor was woken so far -- the context
+/// switches of all its threads, as the kernel counts them in each task's
+/// `status` -- and when, by the machine's monotonic clock in seconds, as
+/// root reads them.
+fn wakeups(port: u16, root: &Path) -> (u64, f64) {
+    let said = as_root(
+        port,
+        root,
+        "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
+         cat /proc/$pid/task/*/status | \
+         awk '/^(non)?voluntary_ctxt_switches:/ { woken += $2 } END { print woken }' && \
+         cut -d' ' -f1 /proc/uptime",
+    );
+    let mut lines = said.lines().map(str::trim);
+    let woken = lines.next().and_then(|count| count.parse().ok());
+    let at = lines.next().and_then(|seconds| seconds.parse().ok());
+    woken
+        .zip(at)
+        .unwrap_or_else(|| panic!("the compositor's wakeups were not read: {said:?}"))
+}
+
 /// The journal's cursor now, as root reads it, once journald has stored
 /// every entry sent before ([`cursor_in`]).
 pub(crate) fn synced_cursor(port: u16, root: &Path) -> String {
@@ -501,6 +522,7 @@ pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
     // and the scrollbar its motion rightly showed may fade after that
     // turn; the second comes a minute after the rest began, long after.
     let resting = record_cursor(port, root);
+    let woken_before = wakeups(port, root);
     let rest = attribution_followed(
         port,
         root,
@@ -512,10 +534,33 @@ pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
         },
     );
     let rest_us: i64 = rest.iter().map(|entry| entry.interval_us).sum();
+    let woken_after = wakeups(port, root);
     println!(
         "at rest with {} open, {} s counted: {rest:?}",
         units.join(", "),
         rest_us / 1_000_000
+    );
+    let frames: u64 = rest
+        .iter()
+        .map(|entry| {
+            entry.own.iter().sum::<u64>()
+                + entry
+                    .sources
+                    .iter()
+                    .map(|source| source.frames)
+                    .sum::<u64>()
+        })
+        .sum();
+    // Recorded, not bounded: the compositor's wakeups over the wait for
+    // the rest, which holds it and a minute and more before it, and its
+    // frames over the rest itself, the System Monitor's samples among
+    // them (its idle redraw is roadmap M22.426's own).
+    println!(
+        "at rest: {frames} frame(s) in {:.1} s; the compositor woken {} time(s) from the \
+         pointer's rest to the rest's end, {:.1} s by the machine's clock",
+        f64::from(u32::try_from(rest_us / 1000).unwrap_or(u32::MAX)) / 1000.0,
+        woken_after.0.saturating_sub(woken_before.0),
+        woken_after.1 - woken_before.1
     );
     let past = drawn_past_what_must_be_shown(&rest, rest_us);
     assert!(

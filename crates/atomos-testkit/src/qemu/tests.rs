@@ -20,9 +20,12 @@ use atomos_qemu::verdict::Verdict;
 use super::workspaces::named_for;
 use super::{
     Firmware, Machine, PoweredOn, Said, Served, Transcript, asked, bench, beside, booted_from,
-    card, credential, deeper_than_an_address, described, enclosing, esp, failing, journalled,
-    manufactured, manufacturing_took, plain, prepared, prepared_in, serial_number, user_network,
+    card, credential, deeper_than_an_address, enclosing, esp, failing, journalled, manufactured,
+    manufacturing_took, plain, prepared, prepared_in, serial_number, user_network,
 };
+use stand_ins::{described, golden, having_said, phases_in};
+
+pub(in crate::qemu) use stand_ins::{failed_saying, kernel_started, running_having_said};
 
 /// A caller in a source file of its own, beside this one: the name of a
 /// workspace is made of its caller's file (`#[track_caller]`), which a
@@ -33,32 +36,9 @@ mod called {
     include!("called.rs");
 }
 
-/// The names of the phases on `test`'s own track of the timeline in
-/// `record`, in order: what no phase names and the test whole left
-/// out.
-fn phases_in(record: &Path, test: &str) -> Vec<String> {
-    let written = std::fs::read_to_string(record.join("timeline.json")).expect("the timeline");
-    let read: atomos_json::Value =
-        atomos_json::from_str(&format!("{written}\n]")).expect("a JSON array once closed");
-    let events = read.as_array().expect("an array");
-    let track = events
-        .iter()
-        .find(|event| event["ph"] == "M" && event["args"]["name"] == test)
-        .map(|event| event["tid"].clone())
-        .expect("the test's track");
-    events
-        .iter()
-        .filter(|event| event["ph"] == "X" && event["tid"] == track)
-        .filter(|event| event["cat"] != "other" && event["cat"] != "route")
-        .map(|event| {
-            format!(
-                "{}: {}",
-                event["cat"].as_str().expect("a phase"),
-                event["name"].as_str().expect("a name")
-            )
-        })
-        .collect()
-}
+/// The stand-ins its tests start machines with and speak to them through.
+#[path = "tests_stand_ins.rs"]
+mod stand_ins;
 
 /// A QMP of the test's own at `socket`, answering `connections`
 /// connections one after another as QEMU does -- greeted, the
@@ -88,6 +68,35 @@ fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<S
             }
         }
         asked
+    })
+}
+
+/// A QMP of the test's own at `socket` whose QEMU, `guest`, ends while it
+/// is asked, as a QEMU that ends while its screen is reached: the one
+/// connection accepted, `guest` killed and its end waited for, and the
+/// connection closed before it greets -- how many of `guest`'s ends were
+/// heard, one where it ended within [`crate::timeout::Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn ending_as_asked(socket: &Path, guest: &std::process::Child) -> std::thread::JoinHandle<usize> {
+    use atomos_syscall::process::{PidfdFlags, pidfd_open, pidfd_send_signal};
+    use atomos_syscall_process::process::{Pid, Signal};
+
+    let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket");
+    let pid = Pid::from_child(guest.id()).expect("its process");
+    let process = pidfd_open(pid, PidfdFlags::empty()).expect("its descriptor");
+    std::thread::spawn(move || {
+        let (_asked, _) = listener.accept().expect("connected");
+        pidfd_send_signal(&process, Signal::KILL).expect("killed");
+        // Readable once it has ended (pidfd_open(2)): reaped by nobody, so
+        // that the machine finds it ended; the kit's one look at a
+        // descriptor (decision 0149).
+        usize::from(crate::peers::readable(
+            &process,
+            crate::timeout::Timeout::Answer,
+        ))
     })
 }
 
@@ -443,20 +452,6 @@ pub(in crate::qemu) fn ended_at_once() -> std::process::Child {
     child
 }
 
-/// A kernel's start as a machine's console shows it: its banner, its
-/// verdict of Secure Boot, `found` -- `enabled` or `disabled` -- and the
-/// audit subsystem's first record. What every boot says before its own
-/// lines, which a machine is held to as it is read (decisions 0063 and
-/// 0102) and as it is dropped (roadmap M4.97).
-pub(in crate::qemu) fn kernel_started(found: &str) -> String {
-    format!(
-        "[    0.000000] Linux version 6.12.48+deb13-amd64\n\
-         [    0.000000] Secure boot {found}\n\
-         [    0.512345] audit: type=2000 audit(1798123975.738:1): state=initialized \
-         audit_enabled=0 res=1\n"
-    )
-}
-
 /// Verifies: M4.97 (every QEMU test fails on a refusal). Technique: fault
 /// injection -- a machine whose serial line holds what `AppArmor` refused,
 /// ended and dropped. Oracle: the refusal named where the test ends.
@@ -541,63 +536,6 @@ fn transcript_file(machine: &Machine) -> std::path::PathBuf {
         .file
         .clone()
         .expect("its transcript's file")
-}
-
-/// A machine whose QEMU is `guest`, that said `said` on its console -- and
-/// in its daemon's transcript each daemon's line of it, from its `TESTD `
-/// on: the last one, where it has not ended, a record begun.
-fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Child) -> Machine {
-    let serial = workspace.join("serial.log");
-    std::fs::write(&serial, said).expect("what it said");
-    let transcript = workspace.join(super::TRANSCRIPT);
-    std::fs::write(&transcript, "").expect("its transcript");
-    for line in said.split_inclusive('\n') {
-        let Some(at) = line.find(super::DAEMON) else {
-            continue;
-        };
-        if let Some(whole) = line[at..].strip_suffix('\n') {
-            transcribed(&transcript, &format!("{whole}\n"));
-        } else {
-            // Begun: a head that says more than has come.
-            let number = records_in(&transcript) + 1;
-            let begun = &line[at..];
-            atomos_append::Log::open(&transcript)
-                .and_then(|mut log| {
-                    log.append(format!("{number} {} {begun}", begun.len() + 1).as_bytes())
-                })
-                .expect("begun");
-        }
-    }
-    // Read on the harness's line, its own line beside it, asked on the
-    // line to its daemon, as a machine of a test image is.
-    let described = atomos_qemu::machine::Machine {
-        ports: vec![asked(workspace)],
-        ..super::described_with_a_harness_line(workspace)
-    };
-    let launched =
-        atomos_qemu::launch::Launched::adopted(guest, &described, &workspace.join(super::QEMU_LOG))
-            .expect("adopted");
-    Machine {
-        monitors: None,
-        launched,
-        transcript: super::appended::Appended {
-            file: Some(transcript),
-            from: 0,
-        },
-        secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
-        picture: workspace.join("screen.ppm"),
-        _held: (
-            atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
-            nothing_reserved(),
-        ),
-        journal: super::appended::Appended {
-            file: Some(workspace.join("journal.export")),
-            from: 0,
-        },
-        records: crate::qemu::Records::Console,
-        provoked: None,
-        excused: Vec::new(),
-    }
 }
 
 /// The daemon's end of the line `machine` asks it on: a listener of the
@@ -767,9 +705,9 @@ fn a_recent_picture_that_cannot_be_written_is_said_in_its_place() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let mut machine = ended_before_its_line(temporary.path(), "");
     // The machine's files in a directory that is not there: no picture
-    // can be written beside its screen's.
+    // can be kept among them.
     let gone = temporary.path().join("gone");
-    machine.picture = gone.join("screen.ppm");
+    machine.workspace.clone_from(&gone);
     let mut recent = crate::screen::Recent::begun();
     let black = crate::screen::Picture {
         width: 1,
@@ -833,26 +771,6 @@ pub(in crate::qemu) fn transcribed(file: &Path, text: &str) {
         .and_then(|_| atomos_append::Log::open(file))
         .and_then(|mut log| log.append(records.as_bytes()))
         .expect("transcribed");
-}
-
-/// A machine whose QEMU still runs -- a process of the test's own that
-/// sleeps, stopped as the machine is dropped -- that said `said`.
-pub(in crate::qemu) fn running_having_said(workspace: &std::path::Path, said: &str) -> Machine {
-    let sleeping = crate::run::command("sleep")
-        .arg("60")
-        .spawn()
-        .expect("it runs");
-    having_said(workspace, said, sleeping)
-}
-
-/// What a test failed saying, a panic's message.
-pub(in crate::qemu) fn failed_saying<T: std::fmt::Debug>(test: impl FnOnce() -> T) -> String {
-    let payload = std::panic::catch_unwind(std::panic::AssertUnwindSafe(test))
-        .expect_err("the wait failed the test");
-    payload
-        .downcast_ref::<String>()
-        .cloned()
-        .expect("a message of words")
 }
 
 /// The breaker of the transcript (2026-12-29): a summary the kernel printed
@@ -1196,46 +1114,15 @@ fn a_session_is_handed_out_once_the_claims_are_told_or_fails_naming_the_layers_c
     );
 }
 
-/// Example, oracle the serial log written beforehand and a QMP of the
-/// test's own that writes the picture it is asked for: a machine watched
-/// reads what it said, and waits for it, the picture its screen shows and
-/// QEMU's process, the same as the machine itself.
+/// Example, oracle the serial log written beforehand: a machine watched
+/// reads what it said, and waits for it, and QEMU's process, the same as
+/// the machine itself; a machine without a screen has none to read.
 /// Verifies: M0.455
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
-fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
+fn a_machine_watched_reads_what_it_said_and_its_process() {
     let temporary = crate::shallow::directory("watched").expect("a directory of the test's own");
     let said: &str = &format!("{}serving wayland-1\n", kernel_started("enabled"));
     let machine = running_having_said(temporary.path(), said);
-    let listener =
-        std::os::unix::net::UnixListener::bind(machine.launched.monitor()).expect("a socket");
-    let qemu = std::thread::spawn(move || {
-        let (stream, _) = listener.accept().expect("connected");
-        let mut writer = stream.try_clone().expect("cloned");
-        let mut reader = std::io::BufReader::new(stream);
-        writeln!(
-            writer,
-            r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#
-        )
-        .expect("greeted");
-        let mut asked = Vec::new();
-        for _ in 0..2 {
-            let mut line = String::new();
-            reader.read_line(&mut line).expect("asked");
-            let value: atomos_json::Value = atomos_json::from_str(&line).expect("JSON");
-            if let Some(file) = value["arguments"]["filename"].as_str() {
-                // Two pixels, red and blue, as QEMU's screendump writes them.
-                std::fs::write(file, b"P6\n2 1\n255\n\xff\x00\x00\x00\x00\xff")
-                    .expect("the picture");
-            }
-            asked.push(value["execute"].as_str().expect("a command").to_owned());
-            writeln!(writer, r#"{{"return": {{}}}}"#).expect("answered");
-        }
-        asked
-    });
     let watched = machine.watched();
     assert_eq!(watched.said().console(), said);
     assert_eq!(
@@ -1248,13 +1135,11 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
         said
     );
     assert_eq!(watched.pid(), machine.pid());
-    let picture = watched.screen().expect("the screen");
-    assert_eq!((picture.width, picture.height), (2, 1));
-    assert!((picture.share_of([255, 0, 0], 0) - 0.5).abs() < f64::EPSILON);
-    assert_eq!(
-        qemu.join().expect("answered"),
-        ["qmp_capabilities", "screendump"]
-    );
+    // A machine without a screen has none to read.
+    assert!(matches!(
+        watched.screen(),
+        Err(crate::screen::Error::NoScreen)
+    ));
 }
 
 #[test]
@@ -1488,25 +1373,6 @@ fn a_workspace_s_tpm_is_manufactured_as_a_pc_s_and_kept_for_its_next_start() {
     );
 }
 
-/// What `machine` tells QEMU, one argument a line, held to the golden
-/// copy `case` in `tests/golden/machine/`; `ATOMOS_BLESS=1` writes it
-/// again, for its diff to be read. What each copy changed of the command
-/// lines before the description is in that directory's README.
-#[track_caller]
-fn golden(case: &str, machine: &atomos_qemu::machine::Machine) {
-    let mut written = machine
-        .arguments()
-        .expect("a machine QEMU can be told of")
-        .join("\n");
-    written.push('\n');
-    crate::golden::held(
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden/machine")
-            .join(case),
-        written,
-    );
-}
-
 #[test]
 fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
     // Each as the acceptance tests compose one of the harness's parts,
@@ -1586,7 +1452,6 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
         &atomos_qemu::machine::Machine {
             disks: vec![booted_from(&kiosk.join("disk.qcow2"))],
             cards: vec![card(super::NETWORK_CARD, None, user_network())],
-            display: Display::Vga,
             ..described(&kiosk)
         },
     );
@@ -1614,6 +1479,47 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
             ..described(&desktop)
         },
     );
+}
+
+#[test]
+fn a_screen_that_draws_in_3d_is_drawn_on_vgem_s_node_and_never_on_a_gpu_s() {
+    // Requirement: a test's machine whose screen draws in 3D is drawn on
+    // vgem's render node, whatever GPU the host has, so that its pictures
+    // are those of the drawer its references were blessed under; a host
+    // without vgem's node starts none, and says what to load; a node the
+    // test named, and a screen without 3D, are left as they are.
+    // Technique: partition (vgem beside a GPU, a GPU alone, none; a node
+    // named; a screen without 3D). Oracle: the render nodes as listed.
+    use atomos_qemu::render::RenderNode;
+    let node = |name: &str, driver: &str| RenderNode {
+        path: Path::new("/dev/dri").join(name),
+        driver: driver.to_owned(),
+    };
+    let at = Path::new("/run/test");
+    let gpu = node("renderD128", "amdgpu");
+    let vgem = node("renderD129", "vgem");
+    let drawn = super::drawn_on(super::described(at), &[gpu.clone(), vgem.clone()]).expect("vgem");
+    assert_eq!(drawn.render_node, Some(vgem.path.clone()));
+    for nodes in [vec![gpu.clone()], Vec::new()] {
+        let refused = atomos_error::said(
+            &super::drawn_on(super::described(at), &nodes).expect_err("no vgem"),
+        );
+        assert!(refused.contains("`modprobe vgem`"), "{refused}");
+        assert!(refused.contains("the group render"), "{refused}");
+    }
+    let named = atomos_qemu::machine::Machine {
+        render_node: Some(gpu.path.clone()),
+        ..super::described(at)
+    };
+    assert_eq!(
+        super::drawn_on(named.clone(), std::slice::from_ref(&vgem)),
+        Ok(named)
+    );
+    let flat = atomos_qemu::machine::Machine {
+        display: Display::VirtioVga,
+        ..super::described(at)
+    };
+    assert_eq!(super::drawn_on(flat.clone(), &[]), Ok(flat));
 }
 
 /// Verifies: REQ-TESTIMAGE-13, REQ-TESTIMAGE-14. Technique: partition.
@@ -2838,7 +2744,7 @@ mod quitting {
         });
         let launched = atomos_qemu::launch::Launched::adopted(
             qemu,
-            &crate::qemu::described(directory.path()),
+            &super::described(directory.path()),
             &directory.path().join("qemu.log"),
         )
         .expect("adopted");
@@ -2855,7 +2761,8 @@ mod quitting {
             },
             // A machine started on firmware without Secure Boot.
             secure_boot: (Verdict::Disabled, directory.path().join("variables.fd")),
-            picture: directory.path().join("screen.ppm"),
+            screen: None,
+            workspace: directory.path().to_owned(),
             records: crate::qemu::Records::Console,
             provoked: None,
             excused: Vec::new(),
@@ -2990,4 +2897,68 @@ mod answers {
             ("TESTD broke a:b otherwise\n", "TESTD mended a:b\n")
         );
     }
+}
+
+/// Verifies: a machine's screen is reached once QEMU has made its displays.
+/// Technique: state transition -- QMP greeted, its capabilities asked and
+/// not yet answered, answered, the screen connected. Oracle: QEMU 10.0
+/// runs a QMP command on its main loop once its displays, its VNC server
+/// among them, are made, and greets before (`monitor/qmp.c`): no viewer is
+/// waiting at the screen's socket until `qmp_capabilities` is answered,
+/// and one connects after.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own servers accept their own client (decision 0381)"
+)]
+fn the_screen_is_connected_only_once_qmp_answered_its_capabilities() {
+    use std::os::unix::net::UnixListener;
+
+    let temporary =
+        crate::shallow::directory("screen-connected").expect("a directory of the test's own");
+    let qmp = temporary.path().join("qmp.sock");
+    let screen = temporary.path().join("screen.sock");
+    let monitor = UnixListener::bind(&qmp).expect("QMP's socket");
+    let display = UnixListener::bind(&screen).expect("the screen's socket");
+    display
+        .set_nonblocking(true)
+        .expect("asked without waiting");
+    let served = std::thread::spawn(move || {
+        let (stream, _) = monitor.accept().expect("QMP connected");
+        let mut writer = stream.try_clone().expect("cloned");
+        let mut reader = std::io::BufReader::new(stream);
+        writeln!(
+            writer,
+            r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#
+        )
+        .expect("greeted");
+        let mut asked = String::new();
+        reader.read_line(&mut asked).expect("asked");
+        // Before the answer: nobody at the screen's socket.
+        let early = display.accept().map(|_| ()).map_err(|error| error.kind());
+        writeln!(writer, r#"{{"return": {{}}}}"#).expect("answered");
+        display.set_nonblocking(false).expect("waited on");
+        let (mut viewer, _) = display.accept().expect("the screen connected");
+        let greeted = crate::rfb::tests::greet(&mut viewer, 64, 48).expect("greeted");
+        (asked, early, greeted.version)
+    });
+    // Reached as a machine starts: while its QEMU runs, which stops as the
+    // machine it is launched as is dropped.
+    let running = crate::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("it runs");
+    let launched = atomos_qemu::launch::Launched::adopted(
+        running,
+        &described(temporary.path()),
+        &temporary.path().join(super::QEMU_LOG),
+    )
+    .expect("adopted");
+    let shown = super::served(&launched).expect("the screen served");
+    drop(launched);
+    let (asked, early, version) = served.join().expect("the servers' thread");
+    assert_eq!(asked.trim(), r#"{"execute":"qmp_capabilities"}"#);
+    assert_eq!(early, Err(std::io::ErrorKind::WouldBlock));
+    assert_eq!(&version, b"RFB 003.008\n");
+    assert_eq!((shown.picture().width, shown.picture().height), (64, 48));
 }

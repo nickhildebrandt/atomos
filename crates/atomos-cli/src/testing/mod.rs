@@ -1502,6 +1502,10 @@ struct Boot<'a> {
     keys: Beside<'a>,
     /// The firmware that trusts its db key, and the run's own key.
     enrolled: &'a enrolling::Enrolled,
+    /// The render node of this host's its machines' screens draw on in 3D,
+    /// chosen and said at the run's start ([`needed::drawn_on`]): none
+    /// where no machine's screen draws in 3D.
+    render_node: Option<&'a Path>,
     memory: Option<NonZeroU64>,
     /// Whether every frame of the image's cards is kept, in the first boot,
     /// for what crossed the wires to be looked through.

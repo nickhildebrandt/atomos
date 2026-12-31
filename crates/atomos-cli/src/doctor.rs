@@ -123,9 +123,10 @@ fn gathered(
         );
     }
     if asked(arguments, DoctorRole::Test) {
-        let (kvm, firmware) = crate::testing::host();
-        found.kvm = Some(kvm);
-        found.firmware = Some(firmware);
+        let test = crate::testing::host();
+        found.kvm = test.kvm;
+        found.firmware = test.firmware;
+        found.render_node = test.render_node;
     }
     Ok(found)
 }
@@ -952,7 +953,7 @@ pub(crate) mod tests {
     /// of its own: the sandbox held, the ids held, the room tight, memory
     /// short (a warning), the clock held, the trust store held, the archive
     /// unanswered (a warning), the processor held; KVM short (a refusal),
-    /// the firmware held.
+    /// the firmware held, the render node held.
     fn a_host() -> atomos_engine::host::Found {
         atomos_engine::host::Found {
             probed: Some(atomos_engine::sandbox::Probed {
@@ -975,6 +976,11 @@ pub(crate) mod tests {
                 in_the_group: false,
             }),
             firmware: Some(Vec::new()),
+            render_node: Some(atomos_engine::host::Render {
+                chosen: Some(("/dev/dri/renderD128".to_owned(), "vgem".to_owned())),
+                refused: None,
+                in_the_group: true,
+            }),
         }
     }
 
@@ -1037,7 +1043,11 @@ pub(crate) mod tests {
             (
                 DoctorRole::Test,
                 "test",
-                &[("test.kvm", "short"), ("test.firmware", "held")][..],
+                &[
+                    ("test.kvm", "short"),
+                    ("test.firmware", "held"),
+                    ("test.render-node", "held"),
+                ][..],
             ),
         ] {
             let text = answered(

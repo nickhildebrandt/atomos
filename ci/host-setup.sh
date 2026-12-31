@@ -3,8 +3,8 @@
 #
 # What needs root of what a machine needs to develop and test atomos, from
 # the one list, ci/tools.tsv (decision 0200): its Debian packages, Vale,
-# ProVerif, the person's subordinate IDs, udmabuf, perf and the bound of
-# the data waiting to be written. `cargo xtask setup`
+# ProVerif, the person's subordinate IDs, udmabuf, perf, the bound of the
+# data waiting to be written and vgem's render node. `cargo xtask setup`
 # runs it where the machine lacks any of them, naming the rows it lacks --
 # of the stages `--for` names, or of every stage -- and installs the list's
 # cargo programs itself, as the person; run by hand, once, as root, it sets up
@@ -176,12 +176,85 @@ if installed pipewire; then daemon_before=yes; fi
 
 # The packages among them, each with why it is there. The answers Debian's
 # packages would ask for take their defaults.
+# A package the list pins (its version column) is the host's drawer of
+# every machine's 3D screen, whose version moves the bytes a reference
+# picture is held to. It is installed as `<name>=<version>` from Debian's
+# archive as snapshot.debian.org keeps it at one fixed date, [snapshot]
+# below, and held there by APT's pinning alone, no hold: Debian keeps only
+# the newest version in a suite, so a pin that has fallen behind it is
+# still there to install on a new machine, and unattended-upgrades, which
+# runs daily on the build VMs from Debian's suite and its security suite
+# (their /etc/apt/apt.conf.d, read 2026-12-30), does not move it. The
+# snapshot is a source of its own, limited by the preferences to exactly
+# the pinned versions: every package of the source package a pinned row is
+# built from, at that row's version -- a pinned package's siblings ask for
+# each other at the very same version (Mesa's libgbm1 and
+# mesa-libgallium, QEMU's emulator and its common files) -- at a
+# priority over Debian's own suites that also moves a machine back to the
+# pin, and nothing else from it at all. Its Release file is checked with
+# Debian's archive key as any other source's; only its Valid-Until is not
+# asked of it, of this one source alone: a snapshot's Release keeps the
+# day it was signed, and a fixed date is what is wanted of it. The pin
+# does not grow old in silence: the upstream watch says a row whose
+# version Debian's suite has passed, in 14 days, and a security update of
+# QEMU or Mesa in 3 (`cargo xtask schedule run upstream-watch`). Moving it
+# is one commit: the date, the rows of the sources it moves, and the
+# references blessed again.
+# The date: the newest of Debian's trixie when the rows were last moved,
+# 2026-12-30. Checked on a build VM that day, as an unprivileged user,
+# with apt-get's own state in a scratch directory: the snapshot's signed
+# InRelease of trixie (its Date 2026-11-21, Debian 13's point release)
+# read and checked with the archive's key, its index holding every pinned
+# version exactly, and the preferences below giving those versions 1001,
+# everything else of the snapshot -1.
+snapshot=20261230T000000Z
 packages=()
-while IFS= read -r package; do
-    if named "$package"; then packages+=("$package"); fi
-done < <(awk -F '\t' '$1 == "package" { print $2 }' "$here/tools.tsv")
+pinned=()
+while IFS=$'\t' read -r package version; do
+    named "$package" || continue
+    if [ "$version" = - ]; then
+        packages+=("$package")
+    else
+        packages+=("$package=$version")
+        pinned+=("$package=$version")
+    fi
+done < <(awk -F '\t' '$1 == "package" { print $2 "\t" $3 }' "$here/tools.tsv")
+if [ "${#pinned[@]}" -gt 0 ]; then
+    # Where APT reads its sources and preferences, as its configuration
+    # says it.
+    apt_etc=
+    eval "$(apt-config shell apt_etc Dir::Etc/d)"
+    cat >"${apt_etc}sources.list.d/atomos-pinned.sources" <<SOURCE
+Types: deb
+URIs: https://snapshot.debian.org/archive/debian/$snapshot/
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+Check-Valid-Until: no
+SOURCE
+    preferences="${apt_etc}preferences.d/atomos-pinned"
+    printf 'Package: *\nPin: origin "snapshot.debian.org"\nPin-Priority: -1\n' >"$preferences"
+    env DEBIAN_FRONTEND=noninteractive apt-get update
+    # Each pinned row's source package, as the archive says it, once: its
+    # packages pinned at the row's version, which the list's rows of one
+    # source share.
+    declare -A stanza=()
+    for row in "${pinned[@]}"; do
+        shown=$(apt-cache show "$row")
+        source=$(awk '/^Source: / { print $2; exit }' <<<"$shown")
+        source=${source:-${row%%=*}}
+        [ -z "${stanza[$source]:-}" ] || continue
+        stanza[$source]=1
+        printf '\nPackage: src:%s\nPin: version %s\nPin-Priority: 1001\n' \
+            "$source" "${row#*=}" >>"$preferences"
+    done
+    # A row an earlier setup held (apt-mark hold, until 2026-12-30) is let
+    # go: the pinning holds it now, and a moved row is installed over it.
+    apt-mark unhold "${pinned[@]%%=*}"
+fi
 if [ "${#packages[@]}" -gt 0 ]; then
-    env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "${packages[@]}"
+    env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        --allow-downgrades "${packages[@]}"
 fi
 if installed pipewire && { [ "$gate_host" = yes ] || [ "$daemon_before" = no ]; }; then
     systemctl --global mask pipewire.socket pipewire.service
@@ -378,6 +451,56 @@ if named dirty-ceiling; then
     sysctl -p /etc/sysctl.d/60-atomos-dirty.conf
 fi
 
+# The render node every machine with a screen is drawn on: QEMU draws the
+# guest's 3D through virglrenderer with Mesa's llvmpipe, on vgem's node, a
+# render node with no hardware behind it, so that a picture's pixels are
+# the pinned drawer's on every host (vgemroute, 2026-12-24). vgem needs a
+# kernel with DRM. Debian's cloud kernel, which the build VMs' image boots,
+# has none (no CONFIG_DRM); Debian's generic kernel builds vgem as a module,
+# and the list's package of it keeps it following Debian's updates. So the
+# generic kernel is the one kernel, and the cloud kernel goes: with one
+# kernel, GRUB's default needs no pinning. Debian refuses to remove the
+# kernel that runs (linux-base's question removing-running-kernel, whose
+# default, taken where nobody is asked, aborts), so on the cloud kernel nothing is
+# removed and the run fails at its end, saying so: the machine is started
+# once on the generic kernel and this is run again. There, the cloud
+# kernel's packages -- its image, its headers and their metapackages -- are
+# purged, where the generic kernel's metapackage holds the generic kernel
+# (else apt's autoremove could take the one kernel left), and GRUB's menu is
+# written again where their removal left it naming them. vgem is loaded at
+# every boot (modules-load.d) and now. Its node is the group render's, mode
+# 0660 (systemd's 50-udev-default.rules): the person is in render, and so is
+# every run account of a gate host (below). Idempotent: a second run on the
+# generic kernel finds nothing to purge and writes the same.
+cloud_kernel=""
+if named render-node; then
+    usermod --append --groups render "$who"
+    running=$(uname -r)
+    case "$running" in
+        *-cloud-amd64) cloud_kernel=$running ;;
+        *)
+            if installed linux-image-amd64; then
+                # shellcheck disable=SC2016 # dpkg-query's own format, not the shell's
+                mapfile -t cloud < <(dpkg-query -W -f='${db:Status-Status} ${Package}\n' \
+                    'linux-image-*cloud-amd64' 'linux-headers-*cloud-amd64' 2>/dev/null \
+                    | awk '$1 != "not-installed" { print $2 }')
+                if [ "${#cloud[@]}" -gt 0 ]; then
+                    env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${cloud[@]}"
+                fi
+                if [ -f /boot/grub/grub.cfg ] && grep -q -e '-cloud-amd64' /boot/grub/grub.cfg; then
+                    update-grub
+                fi
+            else
+                echo "host-setup: Debian's generic kernel's metapackage is not installed, so no cloud kernel is removed: set up its row of the list with this one" >&2
+            fi
+            printf '%s\n' \
+                '# atomos (ci/host-setup.sh): vgem, the render node every test machine with a screen is drawn on.' \
+                vgem > /etc/modules-load.d/atomos-vgem.conf
+            modprobe vgem
+            ;;
+    esac
+fi
+
 # On a gate host, a process may trace -- or read and write the memory of --
 # its own descendants alone (Yama's ptrace_scope 1; Debian's kernel starts
 # at 0): a run's verdict is the exit of its runner, an ancestor of every
@@ -406,10 +529,11 @@ fi
 #    releases reads. An account there before is taken only where it is a
 #    plain one: none of the system's, none that may use sudo, none in the
 #    person's group -- refused otherwise, before anything is made. Each is
-#    in the group lanes, and in kvm where the machine has it: /dev/kvm is
-#    the kvm group's (the QEMU tests). The group lanes grants nothing of
-#    this machine's own: it is what the runs share, for a
-#    gate host's shared work directories -- a directory of the group lanes,
+#    in the group lanes, and in kvm and render where the machine has them:
+#    /dev/kvm is the kvm group's, vgem's render node the render group's
+#    (the QEMU tests). The group lanes grants nothing of this machine's
+#    own: it is what the runs share, for a gate host's shared work
+#    directories -- a directory of the group lanes,
 #    mode 1775, where every run makes its own entries and removes none of
 #    another's (the build VMs' /srv/work; their coordination makes them).
 #    Each has subordinate IDs of its own (the build sandbox, decision 0055)
@@ -532,6 +656,7 @@ if [ "$slots" -gt 0 ]; then
     refused=()
     groups=lanes
     if getent group kvm >/dev/null; then groups=lanes,kvm; fi
+    if getent group render >/dev/null; then groups=$groups,render; fi
     # Who is who, written whole and renamed into place.
     install -d -o root -g root -m 0755 /etc/atomos /var/lib/atomos
     person_home=$(getent passwd "$who" | cut -d: -f6)
@@ -596,6 +721,25 @@ if [ "$slots" -gt 0 ]; then
         echo "host-setup: the account(s) ${refused[*]} could not be set up in their homes (above)" >&2
         exit 1
     fi
+fi
+
+# On the cloud kernel the render node is not made (above): said last, with
+# the generic kernels installed beside it, the one to start once.
+if [ -n "$cloud_kernel" ]; then
+    generic=()
+    for image in /boot/vmlinuz-*; do
+        case "${image#/boot/vmlinuz-}" in
+            *-cloud-amd64 | '*') ;;
+            *) generic+=("${image#/boot/vmlinuz-}") ;;
+        esac
+    done
+    if [ "${#generic[@]}" -eq 0 ]; then
+        beside="no other kernel is installed beside it: set up the list's row of Debian's generic kernel with this one, then"
+    else
+        beside="Debian's generic kernel is installed beside it (${generic[*]}):"
+    fi
+    echo "host-setup: the running kernel, $cloud_kernel, is Debian's cloud kernel, which has no DRM, so vgem's render node is not made; $beside start the machine once on the generic kernel -- its entry under GRUB's advanced options, chosen for the next boot alone by grub-reboot -- and run this again, which removes the cloud kernel, so that the generic kernel is the one GRUB starts, and loads vgem" >&2
+    exit 1
 fi
 
 echo "host-setup: done"

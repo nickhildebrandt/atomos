@@ -8,7 +8,7 @@
 //! follows it, addressed by the crate's directory, the upstream and the
 //! release -- the same release found again is the same item. It keeps the
 //! day it was first found, the day the intake's rule makes it due and its
-//! deadline, [`ROUTINE_DAYS`] or [`URGENT_DAYS`] after the later of the two
+//! deadline, [`ROUTINE_DAYS`], [`PROMPT_DAYS`] or [`URGENT_DAYS`] after the later of the two
 //! -- decision 0125 §6 counts it from the day first found, and a release
 //! not yet past the intake's grace is not due before it is: an item of a
 //! release long out is told before it is overdue. An urgent item keeps
@@ -47,6 +47,12 @@ pub const ROUTINE_DAYS: i64 = 14;
 /// that is later, to its deadline.
 pub const URGENT_DAYS: i64 = 2;
 
+/// Days from a prompt item's due day, or the day it was first found where
+/// that is later, to its deadline: a security update of QEMU or Mesa that
+/// a pinned row of `ci/tools.tsv` holds back (the coordinator's ruling of
+/// 2026-12-30 on block virgltests' review, finding 3; [`super::debian`]).
+pub const PROMPT_DAYS: i64 = 3;
+
 /// Days from the day an item is found urgent to the day by which a person
 /// has read it: the owner's two days (decision 0125 §6, 2026-12-22), for
 /// reading (the coordinator's ruling attack-r23 D2).
@@ -66,13 +72,13 @@ const ITEMS_HEAD: &str = "\
 # 2026-12-22; decision 0412 point 3; roadmap M24.9), kept by `cargo xtask
 # schedule run upstream-watch` -- not a gate. Each line: the day first
 # found, the day due, the day by which an urgent item is read (or -), the
-# deadline, the urgency (urgent or routine), what the job has said of it
-# (opened, read-overdue, overdue), the day a person said it read (`cargo
-# xtask component confirm`, or -), the kind of part (source, credential,
-# departure, service), the trigger (version, weakness, embargoed, date),
-# the crate, lock or page, the upstream or subject, the release, commit or
-# day, and the work, tab-separated -- the work one quoted value, its
-# controls escaped.
+# deadline, the urgency (urgent, prompt or routine), what the job has said
+# of it (opened, read-overdue, overdue), the day a person said it read
+# (`cargo xtask component confirm`, or -), the kind of part (source,
+# credential, departure, service), the trigger (version, weakness,
+# embargoed, date), the crate, lock or page, the upstream or subject, the
+# release, commit or day, and the work, tab-separated -- the work one
+# quoted value, its controls escaped.
 ";
 
 /// The head of the file of sources read.
@@ -87,6 +93,9 @@ const READ_HEAD: &str = "\
 pub enum Urgency {
     /// Nothing in it speaks of security.
     Routine,
+    /// A security update of a host package a pinned row holds back, QEMU's
+    /// or Mesa's: [`PROMPT_DAYS`].
+    Prompt,
     /// A line it changes speaks of security, or what the crate follows
     /// was withdrawn or is not what was recorded.
     Urgent,
@@ -98,6 +107,7 @@ impl Urgency {
     pub const fn word(self) -> &'static str {
         match self {
             Self::Routine => "routine",
+            Self::Prompt => "prompt",
             Self::Urgent => "urgent",
         }
     }
@@ -107,6 +117,7 @@ impl Urgency {
     pub const fn days(self) -> i64 {
         match self {
             Self::Routine => ROUTINE_DAYS,
+            Self::Prompt => PROMPT_DAYS,
             Self::Urgent => URGENT_DAYS,
         }
     }
@@ -677,7 +688,7 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
         }
         let malformed = Malformed {
             line: number + 1,
-            what: "an item: two days, a day or -, a day, routine or urgent, opened, \
+            what: "an item: two days, a day or -, a day, routine, prompt or urgent, opened, \
                    read-overdue or overdue, a day or -, a kind of part, a trigger, and four \
                    fields",
         };
@@ -719,6 +730,7 @@ pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
         };
         let urgency = match *urgency {
             "routine" => Urgency::Routine,
+            "prompt" => Urgency::Prompt,
             "urgent" => Urgency::Urgent,
             _ => return Err(malformed),
         };
@@ -1211,6 +1223,42 @@ mod tests {
         assert_eq!((items, said), (vec![open], Vec::new()));
     }
 
+    /// Verifies: REQ-DEP-295.
+    /// Technique: boundary -- an item of each urgency opened on the day it
+    /// is due: its deadline 14, 3 and 2 days on; one first found raised to
+    /// prompt. Oracle: decision 0125 §6's two terms, and the coordinator's
+    /// three days for a security update of QEMU or Mesa a pinned row holds
+    /// back (2026-12-30, block virgltests' review, finding 3).
+    #[test]
+    fn each_urgency_has_its_term_from_the_day_it_is_due() {
+        let opened = |urgency| {
+            let (items, _) = merge(
+                &BTreeMap::new(),
+                vec![found("1.1.0", urgency, TODAY)],
+                &BTreeSet::new(),
+                |_| false,
+                TODAY,
+            );
+            items[0].deadline
+        };
+        assert_eq!(opened(Urgency::Routine), date(2099, 1, 24));
+        assert_eq!(opened(Urgency::Prompt), date(2099, 1, 13));
+        assert_eq!(opened(Urgency::Urgent), date(2099, 1, 12));
+        assert!(Urgency::Routine < Urgency::Prompt && Urgency::Prompt < Urgency::Urgent);
+        let (items, said) = merge(
+            &kept(&[item("1.1.0", TODAY, date(2099, 1, 24))]),
+            vec![found("1.1.0", Urgency::Prompt, TODAY)],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(words(&said), [Change::Raised]);
+        assert_eq!(
+            (items[0].urgency, items[0].deadline),
+            (Urgency::Prompt, date(2099, 1, 13))
+        );
+    }
+
     /// Verifies: REQ-DEP-275.
     /// Technique: syntax -- the file read back as written; each refusal:
     /// fields too few, a word of none, a day of none, an empty key field,
@@ -1231,6 +1279,10 @@ mod tests {
                 told: Told::ReadOverdue,
                 read: Some(date(2099, 1, 2)),
                 ..item("1.3.0", TODAY, TODAY)
+            },
+            Item {
+                urgency: Urgency::Prompt,
+                ..item("1.4.0", TODAY, date(2099, 1, 13))
             },
         ];
         let text = written(&items);

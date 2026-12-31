@@ -1426,6 +1426,10 @@ mod tests {
                 .collect())
         }
 
+        fn debian_index(&self, suite: &crate::debian::Suite) -> Result<String, Unread> {
+            Err(unread(&suite.index()))
+        }
+
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
             if url.contains("unanswered") {
                 return Err(unread(url));
@@ -1648,6 +1652,26 @@ mod tests {
     /// list (urgent, nothing read against it, the source unread), a crate
     /// the index lists nothing of, a checksum not the one declared, an
     /// index that cannot be asked, a release without its day.
+    /// Verifies: REQ-DEP-295, the survey's side: a survey reads crates and
+    /// repositories alone, so its registry answers each Debian suite as
+    /// unread, by the suite's index. Technique: each of the three suites.
+    /// Oracle: specification (the watch reads Debian's suites, the survey
+    /// none).
+    #[test]
+    fn the_survey_s_registry_reads_no_debian_suite() {
+        let registry = Registry::default();
+        let unread: Vec<String> = crate::debian::SUITES
+            .iter()
+            .filter_map(|suite| registry.debian_index(suite).err())
+            .map(|unread| unread.what)
+            .collect();
+        let indexes: Vec<String> = crate::debian::SUITES
+            .iter()
+            .map(crate::debian::Suite::index)
+            .collect();
+        assert_eq!(unread, indexes);
+    }
+
     #[test]
     fn a_version_followed_withdrawn_or_unlisted_is_urgent() {
         let mut registry = Registry::default();

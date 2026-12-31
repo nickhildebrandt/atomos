@@ -87,7 +87,7 @@ fn exercise(data: &[u8]) {
         );
     }
     let text = String::from_utf8_lossy(data);
-    for package in installed(&text).unwrap_or_default() {
+    for package in installed(&text).unwrap_or_default().into_keys() {
         assert!(
             text.split('\n')
                 .any(|line| line.split_once(':').is_some_and(|(field, value)| {

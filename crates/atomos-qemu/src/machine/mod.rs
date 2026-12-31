@@ -119,7 +119,7 @@ use jiff::civil::Date;
 use crate::directory::Unaddressed;
 use crate::tpm::Tpm;
 
-pub use display::{Display, HEADS, Monitor, Monitors};
+pub use display::{Display, HEADS, MODE, Monitor, Monitors};
 pub use slots::{Device, Place, Slots};
 
 /// QEMU, where Debian's [`QEMU_PACKAGE`] installs it.
@@ -127,6 +127,16 @@ pub const QEMU: &str = "/usr/bin/qemu-system-x86_64";
 
 /// The Debian package that installs [`QEMU`].
 pub const QEMU_PACKAGE: &str = "qemu-system-x86";
+
+/// QEMU's module of the display a machine's 3D screen is drawn through,
+/// `egl-headless` ([`Display::VirtioVgaGl`]), where Debian's
+/// [`QEMU_OPENGL_PACKAGE`] installs it: without it QEMU refuses the
+/// display and starts no machine with a screen.
+pub const QEMU_EGL_HEADLESS: &str = "/usr/lib/x86_64-linux-gnu/qemu/ui-egl-headless.so";
+
+/// The Debian package that installs [`QEMU_EGL_HEADLESS`], at
+/// [`QEMU_PACKAGE`]'s version.
+pub const QEMU_OPENGL_PACKAGE: &str = "qemu-system-modules-opengl";
 
 /// QEMU's own system call filter, as every machine is told it (roadmap
 /// M9.53; the owner, 2026-12-17: every QEMU that runs a guest runs
@@ -353,16 +363,26 @@ pub enum Error {
         /// The bus it is on.
         bus: Bus,
     },
-    /// Monitors told a screen other than a virtio GPU's: QEMU tells the
-    /// size of a monitor to a virtio GPU alone.
+    /// Monitors told a screen other than a virtio GPU without 3D: QEMU
+    /// tells the size of a monitor to a virtio GPU alone, over its D-Bus
+    /// display, which keeps a 3D card's GL context to itself
+    /// ([`Monitors`]).
     #[error(
-        "the machine's screen is {display:?}, and monitors are told a virtio GPU alone: \
-         its screen is Display::VirtioVga"
+        "the machine's screen is {display:?}, and monitors are told a virtio GPU without 3D \
+         alone, over QEMU's D-Bus display, which keeps a 3D card's GL context to itself and \
+         serves the screen to no VNC client: its screen is Display::VirtioVga"
     )]
     MonitorsNeedVirtioGpu {
         /// The screen it has.
         display: Display,
     },
+    /// A screen that draws in 3D, and no render node of this host's to draw
+    /// on ([`Machine::render_node`]).
+    #[error(
+        "the machine's screen draws in 3D and is given no render node of this host's to draw \
+         on: the side that starts it chooses one (atomos_qemu::render)"
+    )]
+    NoRenderNode,
     /// A virtio GPU given no monitor, or more than it has heads.
     #[error("the machine's virtio GPU is given {count} monitors, and it has 1 to {HEADS} heads")]
     HeadCount {
@@ -507,10 +527,15 @@ pub struct Machine {
     pub ports: Vec<Port>,
     /// Its screen.
     pub display: Display,
+    /// The mode its screen's card offers first, as its one monitor's
+    /// preferred mode, in pixels wide and high: [`MODE`] but where a test
+    /// asks the screen at another size. Told to a card of no monitors
+    /// alone; one with monitors is told theirs ([`Monitors`]).
+    pub mode: (u32, u32),
     /// The monitors on its virtio GPU's heads, told it over the bus QEMU's
     /// D-Bus display joins ([`Monitors`]); none where the GPU makes its one
-    /// monitor up itself -- 1280 by 800 pixels at 100 an inch, QEMU's EDID
-    /// where no display tells it a size -- and QEMU joins no bus.
+    /// monitor up itself -- of [`Self::mode`] at 100 pixels an inch, QEMU's
+    /// EDID of the size it is told -- and QEMU joins no bus.
     pub monitors: Option<Monitors>,
     /// What QEMU keeps of the machine's events, and where ([`Traced`]):
     /// none where nothing reads them.
@@ -518,6 +543,16 @@ pub struct Machine {
     /// Its IOMMU, which translates what its devices read and write where
     /// its kernel uses it.
     pub iommu: Iommu,
+    /// The socket QEMU's VNC server serves its screen on, where it has one
+    /// (RFC 6143): in its directory, as every socket of the machine's is,
+    /// which only the user who started it can open -- no password, and no
+    /// other address.
+    pub screen: PathBuf,
+    /// The render node of this host's a screen that draws in 3D draws on
+    /// ([`Display::draws_in_3d`]), chosen by the side that starts QEMU
+    /// ([`crate::render`]) and told QEMU by its path, never left for QEMU
+    /// to take: none for a machine whose screen draws nothing in 3D.
+    pub render_node: Option<PathBuf>,
     /// Its sound card.
     pub sound: Sound,
     /// Where its programs keep their coverage counters, where it is

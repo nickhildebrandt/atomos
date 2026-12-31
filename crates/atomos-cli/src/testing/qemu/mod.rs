@@ -9,10 +9,12 @@
 //! started, and there is no other way to start one. All are Debian's, at the
 //! paths Debian puts them, which `atomos-qemu` names for the launch, which
 //! this file and the acceptance tests' harness alike ask -- no lookup along
-//! `PATH` -- and the command says which is missing, and whether KVM is,
-//! before it builds anything (`needed.rs`). A machine's TPM is manufactured
-//! before it starts, as a PC's is ([`atomos_qemu::tpm`]), by `swtpm_setup`
-//! and the certificate authority it has certify the TPM's keys.
+//! `PATH` -- and the command says which is missing, whether KVM is, and
+//! whether a render node of this host's is, which a machine's screen draws
+//! on in 3D, before it builds anything (`needed.rs`). A machine's TPM is
+//! manufactured before it starts, as a PC's is ([`atomos_qemu::tpm`]), by
+//! `swtpm_setup` and the certificate authority it has certify the TPM's
+//! keys.
 //!
 //! What QEMU is told of a machine is [`atomos_qemu::machine`]'s to say, from
 //! the description [`Machine::described`] makes: this file says which
@@ -232,6 +234,11 @@ pub(crate) struct Machine<'a> {
     /// Its display adapter: a machine's screen for a machine of the
     /// project's, none for the prober, which nothing shows on.
     pub(crate) display: Display,
+    /// The render node of this host's its screen draws on, where it draws
+    /// in 3D ([`Display::draws_in_3d`]): the one its run chose and said at
+    /// its start (`needed::drawn_on`); none for a screen that draws nothing
+    /// in 3D.
+    pub(crate) render_node: Option<&'a Path>,
     /// Whether the harness reads it on its first serial line, which its image
     /// names a console ([`atomos_test_image::fitting::read_on_its_serial_console`]).
     pub(crate) serial_console: bool,
@@ -401,6 +408,12 @@ impl Machine<'_> {
     /// it on, and the harness its clock where the world keeps that.
     pub(crate) fn monitor_in(&self, at: &Path) -> PathBuf {
         at.join(format!("{}.qmp.sock", self.name))
+    }
+
+    /// The socket its screen is served on, its files in `at`: what QEMU's
+    /// VNC server serves it on where it has a screen.
+    fn screen_in(&self, at: &Path) -> PathBuf {
+        at.join(format!("{}.screen.sock", self.name))
     }
 
     /// The world's clock answered on its port, where it has one: the time
@@ -625,12 +638,17 @@ impl Machine<'_> {
             credentials,
             ports: self.ports(at),
             display: self.display,
+            // A configuration says nothing of a monitor's size: its card
+            // offers the machine's mode.
+            mode: atomos_qemu::machine::MODE,
             // Its GPU's one monitor as QEMU makes it up: a configuration
             // says nothing of a monitor's size.
             monitors: None,
             serial_loop: None,
             traced: None,
             iommu: machine::Iommu::None,
+            screen: self.screen_in(at),
+            render_node: self.render_node.map(Path::to_owned),
             measurement: None,
             sound: Sound::None,
         }

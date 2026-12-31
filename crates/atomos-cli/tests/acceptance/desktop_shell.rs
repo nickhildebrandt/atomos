@@ -31,9 +31,8 @@ use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
-    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_REVEALED_BY_A_CLIENT, COMPOSITOR_SHELL_PART_ENDED,
-    COMPOSITOR_SHELL_PART_SERVED,
+    COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_RELEASED,
+    COMPOSITOR_REVEALED_BY_A_CLIENT, COMPOSITOR_SHELL_PART_ENDED, COMPOSITOR_SHELL_PART_SERVED,
 };
 use atomos_journal::message::session_manager::SESSION_END_ALLOWANCE_UNKNOWN;
 use atomos_journal::message::shell::{SHELL_POWER_MENU_ENTRIES, SHELL_SETTINGS_NOT_OWN};
@@ -1868,10 +1867,11 @@ pub(crate) fn a_new_session_starts_every_component_afresh(port: u16, root: &Path
     assert_eq!(back.restarts, 1);
 }
 
-/// What the drawing unit writes on a machine that draws in software, as
-/// the test's does -- bochs-drm's card, with no render node: the
-/// compositor's `drawing::SOFTWARE`, which its own tests hold.
-const DRAWN_IN_SOFTWARE: &str = "GALLIUM_DRIVER=softpipe\nGSK_RENDERER=cairo\n";
+/// What the drawing unit writes on a machine that draws on its GPU, as the
+/// test's does -- virtio-gpu's card, whose render node Mesa's virgl driver
+/// draws on through QEMU's virglrenderer: nothing, the environment of the
+/// compositor's `Drawing::Gpu`, which its own tests hold.
+const DRAWN_ON_THE_GPU: &str = "";
 
 /// The variables of `unit`'s main process that say what it draws with.
 fn renderer_variables(port: u16, root: &Path, unit: &str) -> String {
@@ -1901,13 +1901,13 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
     let drawing = format!("{DRAWING}.service");
     let session = "atomos-desktop.service";
     let written = as_root(port, root, &format!("cat {DRAWING_FILE}"));
-    assert_eq!(written, DRAWN_IN_SOFTWARE);
+    assert_eq!(written, DRAWN_ON_THE_GPU);
     for drawn in std::iter::once(session.to_owned())
         .chain(atomos_programs::SHELL_PARTS.iter().map(|part| unit(part)))
     {
         let variables = renderer_variables(port, root, &drawn);
         println!("{READ} {drawn} draws with:\n{variables}");
-        assert_eq!(variables, DRAWN_IN_SOFTWARE, "{drawn}");
+        assert_eq!(variables, DRAWN_ON_THE_GPU, "{drawn}");
     }
     let before = property(port, root, &drawing, "InvocationID");
     let pid = property(port, root, session, "MainPID");
@@ -1939,10 +1939,7 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
         port,
         root,
         found,
-        (
-            &[&COMPOSITOR_DRAWS_ON_THE_GPU, &COMPOSITOR_DRAWS_IN_SOFTWARE],
-            "",
-        ),
+        (&[&COMPOSITOR_DRAWS_ON_THE_GPU], ""),
         Timeout::Start.duration(),
     );
     entry_in_the_journal(
@@ -1968,7 +1965,7 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
     assert_ne!(before, after, "{drawing} did not run again");
     assert_eq!(result, "success");
     assert_ne!(pid, again, "the compositor was not started again");
-    assert_eq!(renderer_variables(port, root, session), DRAWN_IN_SOFTWARE);
+    assert_eq!(renderer_variables(port, root, session), DRAWN_ON_THE_GPU);
 }
 
 /// A compositor whose loop stands still is found by systemd's watchdog

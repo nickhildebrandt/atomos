@@ -23,7 +23,7 @@ use super::record::{Phase, Recorder};
 use super::report::Answer;
 use super::summary::summary;
 use super::{
-    Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
+    Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, needed, plan,
     prober_doubts_itself, report,
 };
 use crate::command_line::arguments::LeftOut;
@@ -134,6 +134,8 @@ fn asked_and_recorded(
     can_be_tested(&display, carried, asked.neighbours.is_empty())?;
     let breaking = breaks(asked, carried, &display, output);
     let enrolled = enrolling::told(asked.project_keys, (&display, carried), output)?;
+    // The render node its machines' screens draw on, chosen once and said.
+    let drawn_on = needed::drawn_on(&display, output)?;
     let root = crate::program::cache_root(asked.building.cache)?;
     let testd = asked.building.programs.program(&atomos_programs::TESTD)?;
     let every = Disturbance::chosen(asked.left_out, carried.world_beside(asked.neighbours)?);
@@ -167,6 +169,7 @@ fn asked_and_recorded(
         keys: (authority.as_deref(), devices.as_deref(), logins.as_deref()),
         stood: &stood,
         enrolled: &enrolled,
+        render_node: drawn_on.as_ref().map(|node| node.path.as_path()),
         capture,
     };
     // The claims left out, each by its id, and those left unbroken.
@@ -256,6 +259,8 @@ struct Made<'a> {
     stood: &'a super::handing::Stood,
     /// The firmware that trusts its db key, and the run's own key.
     enrolled: &'a enrolling::Enrolled,
+    /// The render node its machines' screens draw on in 3D, where they do.
+    render_node: Option<&'a Path>,
     /// Whether the run keeps what crossed the wires.
     capture: bool,
 }
@@ -291,6 +296,7 @@ fn boot<'a>(
         },
         unbroken,
         enrolled: made.enrolled,
+        render_node: made.render_node,
         memory: asked.memory,
         capture: made.capture,
         neighbours: asked.neighbours,
@@ -636,6 +642,7 @@ mod tests {
             keys: (Some("authority"), None, None),
             stood: &stood,
             enrolled: &enrolled,
+            render_node: Some(std::path::Path::new("/dev/dri/renderD128")),
             capture,
         };
         let kept = super::boot(
@@ -652,6 +659,10 @@ mod tests {
         assert!(kept.keys.stood.is_some());
         assert_eq!(kept.keys.left_out, Some("wire:a\n"));
         assert!(kept.capture);
+        assert_eq!(
+            kept.render_node,
+            Some(std::path::Path::new("/dev/dri/renderD128"))
+        );
         let plain = super::boot(
             (&path, "files.efi", &carried),
             &asked,
@@ -817,6 +828,7 @@ mod tests {
             keys: (Some("authority"), None, None),
             stood: &stood,
             enrolled: &enrolled,
+            render_node: None,
             capture,
         };
         let setup: &[u8] = b"\x7fELF setup";

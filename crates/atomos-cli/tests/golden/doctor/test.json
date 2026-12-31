@@ -15,6 +15,13 @@
         "id": "test.firmware",
         "runs": "test-start",
         "state": "<this machine's>"
+      },
+      {
+        "failing": "refuses",
+        "found": "<this machine's>",
+        "id": "test.render-node",
+        "runs": "test-start",
+        "state": "<this machine's>"
       }
     ]
   }

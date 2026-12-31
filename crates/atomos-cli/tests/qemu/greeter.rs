@@ -137,7 +137,7 @@ fn a_desktop_machine_s_login_screen_is_a_unit_its_compositor_and_the_login_daemo
     let _machines = qemu::declared(Machines::of(
         1,
         crate::acceptance::desktop::MEMORY,
-        Display::Vga,
+        Display::OF_A_MACHINE,
     ));
     let at = workspace();
     let seated = a_seated_desktop(&at);

@@ -14,11 +14,26 @@
 //! so that of the scales of whole 120ths that divide its mode -- 1.25,
 //! 1.333, 1.5, 1.6 near it -- 1.5 brings the density a person sees nearest
 //! the target (107.98, against 121.48 at 1.333 and 101.23 at 1.6). Its
-//! logical area is 1280 by 800, the very size of the standard VGA screen
-//! every reference of the desktop's apps is taken on at a scale of 1
-//! (`tests/golden/desktop/`): an app is placed at the same logical place
-//! on both, so that the reference at 1 says where and how large its window
-//! is in logical pixels, and the picture at 1.5 is held to that.
+//! logical area is 1280 by 800, the very size every reference of the
+//! desktop's apps is taken on at a scale of 1, a machine's screen at
+//! `atomos_qemu::machine::MODE` (`tests/golden/desktop/`): an app is placed
+//! at the same logical place on both, so that the reference at 1 says where
+//! and how large its window is in logical pixels, and the picture at 1.5 is
+//! held to that -- its place and size, never its pixels.
+//!
+//! **Drawn in software.** This machine alone of the desktop's draws its
+//! screen on the guest's processor: its card is QEMU's virtio GPU without
+//! 3D, `-display dbus` beside its VNC server, as the monitors it is told
+//! come over the D-Bus display alone -- QEMU 10.0.13 refuses `-object
+//! dbus-display` (measured on build18, 2026-12-30), and its D-Bus display
+//! holds a GL context VNC cannot share, so a 3D card's frames could not be
+//! read. Its pictures are therefore its own references, keyed by its own
+//! drawer (`tests/golden/desktop-scaled/`, its `drawer.tsv`), never held to
+//! the virgl references of the other machines -- which refuse them, the
+//! test's breaker -- and the scale itself is the compositor's claim, asked
+//! by the machine's test daemon ([`SCALE_CLAIMED`]), so that the test rests
+//! on the pictures alone nowhere (the coordinator's ruling of 2026-12-30,
+//! (b)). The block 03-monitorframes reads such a machine's frames with 3D.
 //! The size is in whole centimetres, as the kernel reads an EDID's. The
 //! EDID QEMU 10.0.13 makes of it is the fixture
 //! `fuzz/corpus/read_edid/qemu-10.0.13-virtio-gpu-1920x1200-300x190.edid`,
@@ -62,7 +77,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    BAR_HEIGHT, CLOCK, PARKED, SLACK, as_ada, as_ada_until, every_app_stopped_below,
+    BAR_HEIGHT, CLOCK, PARKED, as_ada, as_ada_until, every_app_stopped_below,
     her_settings_for_the_pictures, settled,
 };
 use super::desktop_apps::{activations, the_session_started};
@@ -172,19 +187,54 @@ fn calculator() -> &'static str {
         .expect("the Calculator, an app of the kit with an identifier")
 }
 
-/// The reference of the desktop's apps at `name`.
-fn reference(name: &str) -> std::path::PathBuf {
+/// The references of the desktop's apps at a scale of 1, drawn on a 3D
+/// card: where this test reads the place and size of a window.
+const AT_ONE: &str = "tests/golden/desktop";
+
+/// This machine's own references, drawn as its drawer draws them (the
+/// module's text), with that drawer's `drawer.tsv`.
+const ITS_OWN: &str = "tests/golden/desktop-scaled";
+
+/// The reference `name` in the references `directory`.
+fn reference(directory: &str, name: &str) -> std::path::PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/desktop")
+        .join(directory)
         .join(format!("{name}.ppm.gz"))
 }
 
-/// The screen held to the reference `name`, which `ATOMOS_BLESS=1` writes,
-/// the bar's clock left out ([`clock_left_out`]).
-fn held_to_its_reference(shown: &Picture, name: &str) {
-    let reference = reference(name);
-    let held = atomos_testkit::screen::held_to(&clock_left_out(shown), &reference, SLACK)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+/// The operator's test of the machine's configuration -- its project's own
+/// claim, asked by its test daemon as it boots -- that the compositor of the
+/// person's session said it shows the monitor at [`DENSE`]'s mode and at
+/// 1.5: its journal's line of the catalogue's `compositor-monitor-shown`.
+/// The compositor runs in ada's session, a scope logind names as it opens
+/// it, under her slice `user-36398.slice` (her id, which her name leads to:
+/// `tests/qemu/ids_kept.rs`), whose lines `journalctl --unit` reads whole;
+/// the journal of `atomos-desktop.service` holds none of the compositor's
+/// lines (measured on build7, 2026-12-30).
+const SCALE_CLAIMED: &str = "tests:\n  - name: the-monitor-at-its-scale\n    journal: \
+    user-36398.slice\n    message_id: 58f3c1622ae14ae3ae7c2d8d7f57601d\n    contains: \
+    \"1920x1200 at \"\n  - name: the-monitor-s-scale\n    journal: user-36398.slice\n    \
+    message_id: 58f3c1622ae14ae3ae7c2d8d7f57601d\n    contains: \", scale 1.5\"\n";
+
+/// The claims of [`SCALE_CLAIMED`], as the daemon names them.
+pub(crate) const THE_SCALE_S_CLAIMS: [&str; 2] = [
+    "tests:the-monitor-at-its-scale",
+    "tests:the-monitor-s-scale",
+];
+
+/// What the machine's configuration says after its desktop block: the
+/// claims of the monitor's mode and scale ([`SCALE_CLAIMED`]).
+#[must_use]
+pub(crate) const fn its_claims() -> &'static str {
+    SCALE_CLAIMED
+}
+
+/// The screen `machine` showed held to its own reference `name`, which
+/// `ATOMOS_BLESS=1` writes, the bar's clock left out ([`clock_left_out`]),
+/// under the drawer of its pictures ([`super::desktop::held_as_drawn`]).
+fn held_to_its_reference(machine: &Machine, shown: &Picture, name: &str) {
+    let reference = reference(ITS_OWN, name);
+    let held = super::desktop::held_as_drawn(machine, &clock_left_out(shown), &reference);
     assert!(
         held.holds(),
         "the screen is not {}: {held}; look at it with ATOMOS_BLESS=1",
@@ -257,6 +307,28 @@ fn the_compositor_said_the_scale(machine: &Machine, since: usize, scale: &str) -
     line.to_owned()
 }
 
+/// That `machine` said, past its line `since`, that the Calculator's unit
+/// `unit` started -- waited for, within [`Timeout::Boot`].
+fn the_calculator_started_again(machine: &Machine, unit: &str, since: usize) {
+    let again = format!("Started {unit}");
+    let opened = |said: &Said| {
+        plain(said)
+            .lines()
+            .skip(since)
+            .any(|line| line.contains(&again))
+    };
+    let heard = machine.waiting_for(
+        "the Calculator opened again",
+        Timeout::Boot.duration(),
+        opened,
+    );
+    assert!(
+        opened(&heard),
+        "the Calculator was not opened again:\n{}",
+        tail(&plain(&heard))
+    );
+}
+
 /// On [`DENSE`] -- the EDID the kernel read QEMU's of it --, the Calculator,
 /// started alone, closed by its close button and opened again from the
 /// window it kept (the module's text), draws its window at its
@@ -276,8 +348,9 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
     her_settings_for_the_pictures(machine, port, key);
     let empty = every_app_stopped_below(machine, port, key, scaled(BAR_HEIGHT));
     assert_eq!((pixel(empty.width), pixel(empty.height)), SCREEN);
-    let at_one = atomos_testkit::screen::reference(&reference(APP), "every_app_draws's own")
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let at_one =
+        atomos_testkit::screen::reference(&reference(AT_ONE, APP), "every_app_draws's own")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let logical = body(&at_one).expect("the Calculator's window in its reference");
     // The pointer parked off where the window comes, as the references
     // have it: a window mapped under the pointer is hovered, and what it
@@ -315,23 +388,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         &activations(&[calculator()]),
         "the Calculator not opened again",
     );
-    let again = format!("Started {unit}");
-    let opened = |said: &Said| {
-        plain(said)
-            .lines()
-            .skip(since)
-            .any(|line| line.contains(&again))
-    };
-    let heard = machine.waiting_for(
-        "the Calculator opened again",
-        Timeout::Boot.duration(),
-        opened,
-    );
-    assert!(
-        opened(&heard),
-        "the Calculator was not opened again:\n{}",
-        tail(&plain(&heard))
-    );
+    the_calculator_started_again(machine, &unit, since);
     // Shown without the focus, as a window an app shows of its own: the
     // person gives it -- Alt+Tab, which with one app open chooses it -- and
     // it is held to its reference as she sees it.
@@ -346,7 +403,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         at_the_scale(window, logical),
         "the Calculator's window is at {window:?}, not {logical:?} at {SAID}"
     );
-    held_to_its_reference(&shown, "atomos-calculator-at-1.5");
+    held_to_its_reference(machine, &shown, "atomos-calculator-at-1.5");
     // Its 7 key, clicked where it is drawn, the pointer then parked off
     // the window, as the references have it.
     let seven = (pixel(scaled(SEVEN.0)), pixel(scaled(SEVEN.1)));
@@ -358,6 +415,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(clicking);
     held_to_its_reference(
+        machine,
         &settled(machine, "a 7 typed"),
         "atomos-calculator-at-1.5-seven",
     );
@@ -385,6 +443,25 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
         &format!("systemctl --user stop {unit}"),
         "no stop",
     );
+    refused_as_another_drawer_s(machine);
+}
+
+/// The breaker of the references' key: this machine's pictures held to the
+/// references of the 3D card's machines are refused, as drawn by another
+/// drawer than theirs -- never held, never passed by.
+fn refused_as_another_drawer_s(machine: &Machine) {
+    let theirs = Path::new(env!("CARGO_MANIFEST_DIR")).join(AT_ONE);
+    match atomos_testkit::screen::recorded_for(&theirs, &super::desktop::drawer(machine)) {
+        Err(refused @ atomos_testkit::screen::Error::OtherDrawer { .. }) => {
+            println!(
+                "held to the 3D card's references: {}",
+                atomos_error::said(&refused)
+            );
+        }
+        other => panic!(
+            "this machine's pictures were not refused by the 3D card's references: {other:?}"
+        ),
+    }
 }
 
 /// The screen once it is still and shows a window, `what`.

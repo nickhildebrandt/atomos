@@ -21,7 +21,9 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, settled};
+use super::desktop::{
+    SLACK, as_ada, every_app_stopped, first_screen_that, kept_picture, look_at, settled, timeless,
+};
 use super::desktop_apps::{focused_by_the_person, opened};
 use super::login::logged_in;
 use super::pooled::as_root;
@@ -107,23 +109,13 @@ pub(crate) fn the_settings_show_the_sound_card(
     let started = guest_now(port, key);
     // Opened by their name on the session bus.
     opened(port, key, &[SETTINGS]);
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let shown = settled(machine, "the Settings");
-        if shown != before && shown.share_of(BACKGROUND, 2) < 0.95 {
-            break;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the Settings drew no window\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the Settings' window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    // Drawn: the screen, the clock left out, other than before and the
+    // background no more, and then still.
+    let before_shown = timeless(&before);
+    let _ = first_screen_that(machine, "the Settings", |shown| {
+        timeless(shown) != before_shown && shown.share_of(BACKGROUND, 2) < 0.95
+    });
+    let _ = settled(machine, "the Settings");
     // Shown without the focus, as a window an app shows of its own: the
     // person gives it, and the page is held to its picture as she sees it.
     focused_by_the_person(machine, port, key, SETTINGS);
@@ -159,8 +151,7 @@ pub(crate) fn the_settings_show_the_sound_card(
     );
     let kept = kept_picture("sound", &shown);
     let held =
-        atomos_testkit::screen::held_to(&super::desktop::timeless(&shown), &reference, SLACK)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        super::desktop::held_as_drawn(machine, &super::desktop::timeless(&shown), &reference);
     println!("the Sound page: {held}");
     assert!(
         held.holds(),

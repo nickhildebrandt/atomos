@@ -735,15 +735,17 @@ fn every_command_runs_to_its_end_without_a_person() {
 const DOCTOR_GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/doctor");
 
 /// The rows whose state and what was found are this machine's own -- the
-/// room in the cache, the memory, the clock, the processor, KVM and the
-/// firmware -- each said as [`THIS_MACHINE_S`] in a golden answer.
-const OF_THE_MACHINE: [&str; 6] = [
+/// room in the cache, the memory, the clock, the processor, KVM, the
+/// firmware and the render node -- each said as [`THIS_MACHINE_S`] in a
+/// golden answer.
+const OF_THE_MACHINE: [&str; 7] = [
     "build.space",
     "build.memory",
     "build.clock",
     "host.cpu",
     "test.kvm",
     "test.firmware",
+    "test.render-node",
 ];
 
 /// What stands in a golden answer for what one machine found.
