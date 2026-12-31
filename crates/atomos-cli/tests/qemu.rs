@@ -1484,6 +1484,10 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
     // `ssh.users`, dora's key is refused as each declared account and for
     // a name no declaration makes -- sshd's journal saying of that very
     // connection that there is no such user -- and ada still logs in.
+    // Then the router's SSH as TR-03148-P's tester judges it, on this
+    // machine's sshd, whose policy is every machine's: a refused and an
+    // admitted login on record (`sshd_records`, TP.D.28.1), and guessing
+    // penalised (`sshd_penalties`, TP.D.11.1), each with its breaker.
     let at = workspace();
     let mut dora = None;
     // The memory its image recommends: a machine of a project with an
@@ -1623,13 +1627,30 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
         connection.contains(&wanted.as_str()),
         "{wanted:?} is not in sshd's journal:\n{journal}"
     );
+    router_ssh_asked(machine, port, [&root, &dora, &ada], &read);
+}
+
+/// The router's SSH as TR-03148-P's tester asks it -- one sshd policy for
+/// every machine, the ssh module's -- of `machine`, which it ends, by
+/// `root`, `dora`'s refused key and `ada`'s admitted one, `read` sshd's
+/// configuration as it said it: a refused and an admitted login on record
+/// (TP.D.28.1), and then guessing penalised (TP.D.11.1), last, as it
+/// leaves the host's address refused.
+fn router_ssh_asked(machine: Machine, port: u16, [root, dora, ada]: [&Path; 3], read: &str) {
+    sshd_records::a_refused_and_an_admitted_login_are_on_record(&machine, port, root, dora, ada);
+    sshd_penalties::guessing_is_penalised(&machine, port, root, dora, ada, read);
     drop(machine);
 }
 
 // sshd's penalties of an address whose keys were refused, read as the
-// refusals leave them (split from this file, CONTRIBUTING.md §5d rule 10).
+// refusals leave them, and guessing penalised (split from this file,
+// CONTRIBUTING.md §5d rule 10).
 #[path = "qemu/sshd_penalties.rs"]
 mod sshd_penalties;
+
+// sshd's record of the logins it refused and admitted.
+#[path = "qemu/sshd_records.rs"]
+mod sshd_records;
 
 // --- the prober ------------------------------------------------------------
 
