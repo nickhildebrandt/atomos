@@ -31,6 +31,9 @@ pub(crate) const LINKED: &str = "data/machines/linked";
 /// Two sites linked, the end that dials going out by two ways (Q-274,
 /// Q-272).
 pub(crate) const LINKED_UPLINKS: &str = "data/machines/linked-uplinks";
+/// Two sites linked, the link naming Berlin's desks and Hamburg's branch
+/// and not Berlin's administrators beside them (realuse-r12-1).
+pub(crate) const LINKED_NAMED: &str = "data/machines/linked-named";
 
 /// A site's backup hub and a machine it pulls (Q-454): tested as the
 /// machine alone, the prober standing for the hub.

@@ -156,7 +156,23 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("links:"))
         .collect();
-    assert_eq!(claims.len(), 8, "{claims:?}");
+    assert_eq!(claims.len(), 10, "{claims:?}");
+    // What crosses the link, each named pair each way, the prober asks
+    // across both ends' firewalls (atomos-cli's QEMU test
+    // `crossing::a_link_carries_the_networks_it_names_and_no_other_both_ways`),
+    // and the ruleset's proof refutes a rule that lets more through
+    // (`firewall::reach`): not asked here, where no firewall stands.
+    let (crossing, claims): (Vec<_>, Vec<_>) = claims
+        .into_iter()
+        .partition(|claim| matches!(claim.check, Check::RoutesFrom { .. }));
+    let crossing: Vec<_> = crossing.iter().map(|claim| claim.id.as_str()).collect();
+    assert_eq!(
+        crossing,
+        [
+            "links:crosses/ber-ham/lan-ber/lan-ham",
+            "links:crosses/ber-ham/lan-ham/lan-ber"
+        ]
+    );
     // What the tunnel holds the test daemon asks of the kernel itself, over
     // the `wireguard` family, and its own tests break it
     // (`atomos-testd`'s `wireguard`); the route and what is refused on the
