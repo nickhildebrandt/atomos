@@ -686,10 +686,8 @@ mod tests {
 
     // Requirement: a proxy's answer to `CONNECT` the machine refuses is the
     // proxy's refusal, named, and lasting: a head that does not read, a
-    // switch; a connection closed before it, not lasting; a
-    // `2xx` that frames content refused by the proxy's own rule
-    // (`Untunnelled::Framed`). Technique: partition of the answers.
-    // Oracle: the failure said.
+    // switch; a connection closed before it, not lasting. Technique:
+    // partition of the answers. Oracle: the failure said.
     #[test]
     fn a_proxy_s_answer_the_machine_refuses_is_its_refusal() {
         for (answer, said) in [
@@ -705,16 +703,42 @@ mod tests {
                 b"HTTP/1.1 200 OK",
                 "the proxy http://proxy.test:3128 closed the connection before its tunnel",
             ),
-            (
-                b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n",
-                "the proxy http://proxy.test:3128 answered its tunnel with content",
-            ),
         ] {
             let (opened, heard) = tunnelled(answer);
             let why = opened.expect_err("refused");
             assert!(why.contains(said), "{why}");
             assert!(!why.contains("secret"), "{why}");
             assert!(heard.starts_with("CONNECT registry.test:443 "), "{heard}");
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-289. Technique: partition. Oracle: specification.
+    ///
+    /// A `2xx` to `CONNECT` that carries `Content-Length`,
+    /// `Transfer-Encoding` or both opens the tunnel, and every byte the
+    /// proxy sends after its head is the tunnel's, as it came: none is
+    /// read as the answer's content, whatever length the head names.
+    #[test]
+    fn a_tunnel_opens_whatever_framing_its_answer_names_and_its_bytes_are_the_tunnel_s() {
+        for head in [
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"[..],
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n",
+            b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n",
+        ] {
+            let (client, mut server) = pair();
+            let proxy = crate::Proxy::read("http://proxy.test:3128").expect("a proxy");
+            server
+                .write_all(&[head, b"0\r\n\r\nhello"].concat())
+                .expect("answered");
+            server.shutdown(std::net::Shutdown::Write).expect("ended");
+            let mut plain =
+                crate::network::Plain(atomos_cryptography::tls::Uninterrupted::unbounded(client));
+            let opened = super::tunnelled(&mut plain, &proxy, "registry.test:443", &connecting());
+            assert!(opened.is_ok(), "{head:?}: {opened:?}");
+            let mut after = Vec::new();
+            plain.read_to_end(&mut after).expect("the tunnel's bytes");
+            assert_eq!(after, b"0\r\n\r\nhello", "{head:?}");
         }
     }
 }
