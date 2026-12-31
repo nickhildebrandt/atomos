@@ -182,6 +182,63 @@ messages! {
         finding: None,
     };
 
+    /// A job's printer's answer was lost: the printer is asked what it has
+    /// of the job before anything more is sent to it.
+    PRINT_JOB_UNANSWERED = Message {
+        id: 0x7836_f31f_250e_4082_ae41_0d49_ac4b_12fe,
+        name: "print-job-unanswered",
+        subject: "A print job's printer did not answer whether it took it",
+        explanation: "The print service sent a job to its printer, and the \
+                      printer's answer was lost: the connection broke, or the \
+                      answer came late or cut short, after the job may have \
+                      reached the printer. Nothing is sent to that printer \
+                      again until it says what it has of the job: the job is \
+                      followed where the printer has it, sent again only where \
+                      the printer says it printed none of it, and held for its \
+                      owner where the printer may have printed it.",
+        remedy: "Nothing: the service asks the printer by itself. Where it \
+                 happens often, see to the printer's network and power.",
+        finding: None,
+    };
+
+    /// A job is sent again, its printer having said it printed none of the
+    /// first sending.
+    PRINT_JOB_SENT_AGAIN = Message {
+        id: 0x96f5_73b8_50ca_4e79_aef0_389f_d332_7708,
+        name: "print-job-sent-again",
+        subject: "A print job is sent again: its printer printed none of it",
+        explanation: "A job's printer's answer was lost, and the printer said \
+                      since that it printed none of the job: it ended the job \
+                      before it began to print it, or held it waiting for a \
+                      document it had not begun, which the service cancelled. \
+                      The job is sent again, whole, as a new job; the entry \
+                      names the printer's number of the first sending where it \
+                      had one.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A job is held: its printer may have printed it, and cannot say.
+    PRINT_JOB_HELD = Message {
+        id: 0xb483_a88f_ecdc_4180_acb0_e934_e6da_ff8b,
+        name: "print-job-held",
+        subject: "A print job is held: its printer may have printed it",
+        explanation: "A job's printer's answer was lost, and the printer could \
+                      not say since that it printed none of it: it ended the \
+                      job after it began to print it, says not whether it \
+                      began, knows no such job -- it may have printed it and \
+                      forgotten it, or lost it with its power -- or could not \
+                      be asked for as long as the service waits for a printer. \
+                      The service does not send it a second time by guess: it \
+                      holds the job, and its owner is told, to print it again \
+                      (IPP's Release-Job) or to drop it (Cancel-Job). A job its \
+                      owner leaves held as long as the service waits for a \
+                      stopped printer, a day, is aborted, never sent again.",
+        remedy: "Look at the printer's tray: where the job came out whole, drop \
+                 it; otherwise print it again.",
+        finding: None,
+    };
+
     /// A job is over: its outcome, every job's (Q-366).
     PRINT_JOB_OVER = Message {
         id: 0x54d8_7712_1256_4c3d_bc49_3ce9_26fd_c983,

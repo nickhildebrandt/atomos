@@ -122,15 +122,21 @@ fn uri_of(socket: &Path) -> String {
     format!("ipp://{host}/printers/office")
 }
 
-/// Verifies: M12.76 (the simulator a printer as RFC 8011 and CUPS's
-/// standard tests hold one to). Technique: conformance testing. Oracle:
-/// `ipptool`, CUPS's client of IPP, its tests passed one and all, and the
-/// page it printed taken as sent.
+/// Verifies: M12.76 and M12.122 (the simulator a printer as RFC 8011 and
+/// CUPS's standard tests hold one to, Create-Job and Send-Document among
+/// them). Technique: conformance testing. Oracle: `ipptool`, CUPS's client
+/// of IPP, its tests passed one and all, and the page it printed taken as
+/// sent.
 #[test]
 #[ignore = "an oracle: needs ipptool, and the mechanism stage runs it"]
 fn ipptool_holds_the_printer_simulator_to_rfc_8011_and_cups_s_standard_tests() {
     let simulated = simulator::Printer::start(Device::office(), Faults::default());
-    let (all, report) = ipptool(&simulated.uri(), &STANDARD);
+    let files: Vec<&str> = STANDARD
+        .iter()
+        .chain(&["create-job.test"])
+        .copied()
+        .collect();
+    let (all, report) = ipptool(&simulated.uri(), &files);
     assert!(all, "{report}");
     assert!(passed(&report).is_some_and(|count| count >= 30), "{report}");
     let jobs = simulated.jobs();

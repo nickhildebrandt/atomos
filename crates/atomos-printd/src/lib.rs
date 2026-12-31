@@ -13,6 +13,8 @@
 //! - [`printers`]: how each printer stands now -- found by DNS-SD on the
 //!   local network, asked over IPPS what it is and takes.
 //! - [`jobs`]: a job and the one state machine it moves through.
+//! - [`doubt`]: what a printer's word of a job whose answer was lost says
+//!   of whether it printed: followed, sent again, or held for its owner.
 //! - [`service`]: each IPP operation answered for the caller the kernel
 //!   named, each job judged before it is queued.
 //! - [`sending`]: a printer's worker, which sends its jobs, waits out a
@@ -32,6 +34,7 @@
 
 pub mod command_line;
 pub mod directory;
+pub mod doubt;
 pub mod http;
 pub mod jobs;
 pub mod outcome;
