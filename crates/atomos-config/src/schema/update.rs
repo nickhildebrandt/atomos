@@ -432,6 +432,18 @@ pub const FLOOR_CLAIM: &str = "updates:floor";
 /// what the machine has at the moment it would be written.
 pub const HARDWARE: &str = "atomos-update-hardware.service";
 
+/// The unit that says what holds the machine back from its updates
+/// (`atomos-update held-back`, decision 0067 as amended 2026-12-30, Q-383):
+/// at every start once the start is complete, and again once the clock is
+/// set, each state into the journal the machine ships to its project.
+pub const HELD_BACK: &str = "atomos-update-held-back.service";
+
+/// What `atomos-update held-back` exits with where something holds the
+/// machine back, said: its unit's success too, so that no start fails for
+/// it, and what the claim `updates:unheld` fails on:
+/// `atomos_update::program::HELD_BACK`.
+pub const HELD_BACK_STATUS: u8 = 4;
+
 /// The unit that raises the minimum to the version that runs, once
 /// `systemd-bless-boot` marked it good: on every boot that is not on trial.
 pub const RAISE: &str = "atomos-update-raise.service";

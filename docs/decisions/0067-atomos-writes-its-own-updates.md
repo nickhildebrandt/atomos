@@ -1105,6 +1105,107 @@ every version (`atomos_*`, `*`, or nothing), it writes nothing and says
 which pin and how to lift it, and the claim `updates:unpinned` fails. A
 pin is a person's choice, and atomos does not lift it by itself.
 
+> **Amended 2026-12-30** (roadmap M9.107, the block pinheld; attack-r4-2;
+> Q-383): **a machine held back from its updates says so, whoever held it
+> back.** A pin, a version renamed out of tries, a line of the ESP's
+> refused list and a version below the floor are plain states on the ESP
+> or in the firmware's variables that whoever stands at the machine at
+> power-on, or holds its disk for a minute, can make. One judgement says
+> them all (`atomos_update::held_back`): the pin as above, by where it is
+> said; each version whose system entry has no try left; each line of
+> `EFI/ATOMOS/update-refused`, with the version it names, as nothing signs
+> the list (a store the disk holder cannot forge is not built here; the
+> report names what it takes); the version that runs below its floor, as
+> the floor's own check judges it (`atomos_update::floor::held`); an
+> expired release -- the version that runs, as its verified root says it,
+> built more than `VALID_DAYS` (thirty) days ago by a clock its keeper set,
+> judged as a manifest's days are (`judged::within_its_days`), Q-383's
+> "the device reports an expired release"; and an older version chosen at
+> the menu (below). The writer refuses and waits by it, the claim
+> `updates:unheld` (which replaces `updates:unpinned`, and is claimed where
+> an administrator signs the machine's versions) asks it by running it, and
+> the machine says each state with its cause and its one next step into
+> its journal at every start (`atomos-update-held-back.service`, after
+> `boot-complete.target`, so that no trial waits for it, and again once the
+> clock is set) and at every pass of the writer -- one message of the
+> journal's catalogue each (`update-held-back-*`). The journal is what
+> leaves the machine unasked: `atomos-node` ships it to the project's
+> telemetry receiver (roadmap M7.5), where the plane's alerts (M9.29) read
+> it; nothing of its own is built for this. A push's answer says the
+> refused line and the version out of tries apart, and the version that
+> runs below its floor whatever the answer is (`atomos publish` says it as
+> `running-below-floor`). Nothing is lifted by atomos: detect and warn.
+> Acknowledging a pin set on purpose, which the brief asked for, is not
+> built: decision 0154 holds acknowledgements to the configuration's
+> described state, never to what happens in operation (the owner,
+> 2026-12-20 23:12), and the question went to the coordinator.
+
+> **Amended 2026-12-30 again** (the coordinator's rulings of 2026-12-30
+> 18:50 and 20:45 on the block pinheld and its review): **no held state is
+> acknowledged, and no field of the configuration declares a version a
+> machine is held on** (decision 0154). Where `telemetry:` is not set, the
+> states are read at the machine: in its journal, in the report it says to
+> an administrator who asks (`atomos-update report`, a `held` line each,
+> which `atomos publish` says), and by `atomos status` once that command
+> is built (roadmap M9.107 names it as waiting). The expired release is
+> measured as what it is: the version that runs is the newest moment of
+> the inputs it was built from, and that moment is more than thirty days
+> before today -- said with "lock newer inputs" as its next step, and
+> failing no claim, so that the publication that cures it is never
+> refused for it; `atomos validate` and `atomos publish` warn of such
+> inputs before (`inputs-past-release-days`). An entry started under another
+> version's name (`LoaderEntrySelected` naming a version that is not the
+> one that runs) is a state of its own, said as such, and no version is
+> written while it stands; the older version chosen at the menu is not
+> said beside it, as the next start is that entry's again. The refused
+> list is read as far as the writer keeps it (sixteen lines), a longer one
+> said once as not the writer's.
+
+> **Amended 2026-12-30** (roadmap M9.107; realuse-r10-1, measured on
+> develop 36b35443e69; the coordinator's ruling of 2026-12-30,
+> dispatch/notes/rulings-1230-1205.md: "(c), with one bound: the restart
+> into the newest good version comes at the machine's ordinary moment for
+> restarts, never over a person's work; until then nothing is written and
+> the update says why it waits. A person who chose the older version chose
+> it for that start."): **a version written while an older one chosen at
+> the menu runs never goes over the newest version marked good.** The
+> other slot then holds the newest version marked good, and a version
+> written goes into it. Where the version that runs is older than a version
+> whose system entry is on the ESP counting no boots (marked good) -- read
+> from the ESP as `Newest::Passed` and `Newest::Unstarted` read it, never
+> from a variable -- the writer writes nothing, a push's verdict and a
+> fetched update's alike, and says why it waits: the version that runs,
+> chosen at the menu, the newest version marked good, and that the machine
+> starts into it at its next start. It asks no restart of its own
+> (`Error::Waiting`, refused with no reason left in `RESTART`): the newest
+> version marked good starts at the machine's next start of any cause, as
+> the owner's D-20261229-2152-4 has ordinary updates wait for the next
+> restart; the machine's ordinary moment for a restart is 05-restartrule's,
+> which takes this state into its table. On that start the state holds no
+> more, and the next pass writes a version newer than the one marked good
+> (an older one offered meanwhile is said not to be written then either,
+> and the version marked good offered again is said to start next). A
+> version written and never started beside a running version that counts
+> no boots stays `Newest::Unstarted`. Where a pin holds, the pin alone is
+> said: the next start is its entry's, not the version marked good.
+
+> **Amended 2026-12-30** (D-20261230-1159-4 as amended; the coordinator's
+> rulings of 2026-12-30, dispatch/notes/rulings-1230-1205.md,
+> rulings-1230-1315.md and rulings-1230-1355.md, realuse-r10-1): A choice
+> at the boot menu is that start's alone. While the machine runs a version
+> chosen so and a newer version marked good is on its ESP, the writer
+> writes nothing and the update says why it waits; atomos asks no restart
+> for it: the newest good version starts at the machine's next start of
+> any cause (an ordinary update waits for the next restart,
+> D-20261229-2152-4; the machine's own ordinary restarts are
+> 05-restartrule's table), and the offered version is written after that
+> start. A version of class security or exploited waits for no such start:
+> the machine goes back to its newest good version first, by the security
+> version's restart deadline, and then takes the security version; one
+> restart more, and the newest good version is never written over (the
+> coordinator, rulings-1230-1355.md, realuse-r10-1 (2)). Asking that
+> restart is 05-restartrule's, with 05-updateclass's classes.
+
 ## What comes later
 
 Seams the program names, each a check added where the others are:

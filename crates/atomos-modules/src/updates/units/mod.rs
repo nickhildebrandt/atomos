@@ -8,21 +8,22 @@
 //! report's socket and its reporter, the velocity brake's clock -- where
 //! versions are pushed -- and on every machine an administrator signs
 //! versions for, the fallback and its deadline, the restart's wait for its
-//! moment and the reboot, the minimum's two and the hardware's. Those of
-//! root's run as the unit module's case [`Root::Update`]: each to its end,
-//! alone in a PID namespace of its own, with no capability and local
-//! sockets alone. The restart's wait, which reads logind on the system bus
-//! (M9.63), is no root's: it runs as an account of its own, under its own
-//! `AppArmor` profile, enforced (roadmap M4.9).
+//! moment and the reboot, the minimum's two, the hardware's and the one
+//! that says what holds the machine back. Those of root's run as the unit
+//! module's case [`Root::Update`]: each to its end, alone in a PID
+//! namespace of its own, with no capability and local sockets alone. The
+//! restart's wait, which reads logind on the system bus (M9.63), is no
+//! root's: it runs as an account of its own, under its own `AppArmor`
+//! profile, enforced (roadmap M4.9).
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, CHECK_FAILED, ETCD_CREDENTIALS,
-    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM,
-    QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
-    RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT,
-    REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON,
-    TRIAL_RESTART, TRIAL_WINDOW, WAITING, pushed_at, writer,
+    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, HELD_BACK, HELD_BACK_STATUS,
+    NETWORKS, NETWORKS_ACCOUNT, PROGRAM, QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN,
+    REJOIN_STANDING, RENEWAL, REPORTED_AT, REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS,
+    SOCKETS, TAKE_REFUSED, TRIAL_REASON, TRIAL_RESTART, TRIAL_WINDOW, WAITING, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -95,6 +96,7 @@ pub(super) fn services(listened: &[String], settable: bool, clustered: bool) -> 
     services.push(floor(settable));
     services.push(raise(settable));
     services.push(hardware());
+    services.push(held_back());
     services
 }
 
@@ -611,6 +613,9 @@ fn reporter(clustered: bool) -> Service {
         .map(Shown::read)
         .collect(),
     );
+    // Whether the clock is set, which the release's days are judged by in
+    // what holds the machine back (`atomos_update::held_back`).
+    program.clock = ClockAccess::Read;
     program.limits.time = Some("1min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
@@ -1089,6 +1094,59 @@ fn hardware() -> Service {
         "a reader's fault or Secure Boot turned off is said at every start, on every machine",
     );
     service.after = vec![FLOOR.to_owned()];
+    service.starts = Starts::Unlimited;
+    service
+}
+
+/// The unit that says what holds the machine back from its updates
+/// (`atomos-update held-back`, decision 0067 as amended 2026-12-30, Q-383):
+/// a pin, a version that did not start here, a line of the refused list,
+/// the version that runs below its floor, an expired release, an older
+/// version chosen at the menu -- each into the journal, which the machine
+/// ships to its project's receiver where it has one. At every start, after
+/// the minimum's read, whose record it judges the floor by, and after
+/// `boot-complete.target`, so that no trial waits for it or fails by it --
+/// and with no default dependencies, as the raise, for the same cycle; its
+/// exit where something holds the machine back, [`HELD_BACK_STATUS`], a
+/// success. And again once the clock is set, by the target the time
+/// service's mark reaches, so that an expired release, judged by a clock
+/// its keeper set alone, is said in the start it is found in. Inactive
+/// once it ran, unlike the raise: the clock's target, which systemd starts
+/// anew on most reloads (measurement 0415), starts it again then, and what
+/// still holds the machine back is said again -- each state is to be said
+/// whenever it holds, and a reload is a moment one may have come in, a
+/// `loader.conf` laid or a variable set; a run reads and says, nothing
+/// more, so it has no start limit. Reading what
+/// the writer reads -- the ESP, the firmware's variables, the minimum's
+/// directory, the verified root -- and writing nothing.
+fn held_back() -> Service {
+    let mut program = of_root(
+        HELD_BACK,
+        "Say what holds this machine back from its updates",
+    )
+    .running(&[PROGRAM, "held-back"]);
+    program.declared_status = Some(HELD_BACK_STATUS);
+    // The minimum's directory left out where it is not there: its unit
+    // that did not run left none, which that unit's own failure says.
+    program.own_run = Some(vec![Shown::read(atomos_version_floor::DIRECTORY)]);
+    program.clock = ClockAccess::Read;
+    program.limits.time = Some("1min".to_owned());
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .at_boot(
+            Stage::MultiUser,
+            "what holds the machine back from its updates is said at every start (Q-383)",
+        )
+        .with(
+            atomos_config::schema::time::SYNCHRONISED_TARGET,
+            "an expired release is judged by a clock its keeper set, and said once it is",
+        );
+    service.ordering = Ordering::Unwaited;
+    service.after = vec![
+        "basic.target".to_owned(),
+        FLOOR.to_owned(),
+        "boot-complete.target".to_owned(),
+    ];
     service.starts = Starts::Unlimited;
     service
 }
