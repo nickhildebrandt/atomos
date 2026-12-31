@@ -3,6 +3,7 @@
 //! The raw module's tests: each entry point asked as its precondition
 //! (GR-n) says, on a display of the machine the test runs on.
 
+use std::ffi::c_void;
 use std::os::fd::{AsFd as _, AsRawFd as _};
 
 use atomos_testkit::timeout::Timeout;
@@ -11,11 +12,12 @@ use super::{
     EGL_BAD_ATTRIBUTE, GbmImportFdModifierData, ImageAttributes, ImportPlane, NativeDisplay,
     OBJECT_FORMAT, allocations, bind_pack_buffer, bytes_read, choose_configs, client_extensions,
     config_attribute, config_count, covers, create_buffer, create_context, create_fence,
-    delete_buffer, device_queries, display, dmabuf_queries, flush, image_targets, import_request,
-    mapped_bytes, pack_buffer_storage, pixel_store, proc_address, query_string, query_surface,
-    read_pack_buffer, read_pixels_packed, terminated, texture_image, texture_sub_image, wait_fence,
-    with_dmabuf_image,
+    delete_buffer, device_entry_points, device_queries, display, dmabuf_queries, driver_queries,
+    flush, image_targets, import_request, mapped_bytes, pack_buffer_storage, pixel_store,
+    proc_address, query_string, query_surface, read_pack_buffer, read_pixels_packed, terminated,
+    texture_image, texture_sub_image, wait_fence, with_dmabuf_image,
 };
+use crate::display::has;
 use crate::khronos::{
     EGL_BUFFER_AGE_EXT, EGL_DRM_RENDER_NODE_FILE_EXT, EGL_EXTENSIONS, EGL_NONE,
     EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT, GL_UNPACK_ROW_LENGTH,
@@ -23,9 +25,8 @@ use crate::khronos::{
 };
 use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
 
-/// The surfaceless platform's display, initialised as the crate
-/// initialises it ([`Display::surfaceless`]), which learns its device
-/// at the process's first initialisation.
+/// The surfaceless display, initialised as the crate initialises it
+/// ([`Display::surfaceless`]), on the device chosen for the process.
 fn surfaceless() -> super::DisplayHandle {
     Display::surfaceless()
         .expect("the surfaceless display")
@@ -73,8 +74,8 @@ fn a_display_s_configs_and_their_attributes_are_asked_gr_5() {
     // GR-5: the configs are read into a zero-filled array of the size
     // EGL is told, and the count clamps it.
     let handle = surfaceless();
-    // Of any surface type: the surfaceless platform has no window configs,
-    // and EGL asks for window ones unless told otherwise.
+    // Of any surface type: a device's display has no window configs, and
+    // EGL asks for window ones unless told otherwise.
     let attributes = [EGL_RENDERABLE_TYPE, 4, EGL_SURFACE_TYPE, -1, EGL_NONE];
     let count = config_count(&handle, &attributes).expect("the count");
     assert!(count > 0);
@@ -137,9 +138,7 @@ fn a_string_egl_does_not_know_is_its_failure_with_the_code_read_back() {
     ));
     let extensions = query_string(&handle, EGL_EXTENSIONS).expect("the extensions");
     assert!(
-        extensions
-            .split_ascii_whitespace()
-            .any(|extension| extension == "EGL_KHR_surfaceless_context"),
+        has(&extensions, "EGL_KHR_surfaceless_context"),
         "{extensions}"
     );
 }
@@ -382,74 +381,132 @@ fn egl_s_strings_are_read_through_the_declared_signatures_gr_11() {
     );
 }
 
-/// Set in the run of its own a test that needs the surfaceless
-/// display's first initialisation in its process makes of itself.
-const FIRST_INITIALISATION: &str = "ATOMOS_GRAPHICS_FIRST_INITIALISATION";
-
-/// Verifies: GR-6, GR-7, GR-11, GR-25. Technique: partition. Oracle: specification.
+/// The driver's name is asked only of a display that names
+/// `EGL_MESA_query_driver`, and Mesa names one for the surfaceless
+/// display.
 ///
-/// A display's device is asked through `EGL_EXT_device_query`'s two
-/// entry points, found only where the client extensions advertise
-/// them, and its strings are copied or refused with EGL's code. The
-/// partitions: extensions that advertise the query and ones that do
-/// not; a string the device has, one it does not know, and the render
-/// node's. The specification: `EGL_EXT_device_query` (Khronos), a name
-/// the device does not know being `EGL_BAD_PARAMETER` and null, and
-/// GR-11's declarations as eglext.h gives them, without which no string
-/// would come back.
-///
-/// The questions are asked in a run of this test binary of its own,
-/// of the surfaceless display's first initialisation there: Mesa
-/// (25.0.7) forgets the display's device when it is had and initialised
-/// again in a process, as every other test of this binary does.
+/// Verifies: GR-7
 #[test]
-fn a_display_s_device_is_asked_only_through_advertised_entry_points_gr_25() {
-    if std::env::var_os(FIRST_INITIALISATION).is_none() {
-        let run = atomos_testkit::run::Run::new(std::env::current_exe().expect("this test"))
-            .args([
-                "--exact",
-                "raw::tests::a_display_s_device_is_asked_only_through_advertised_entry_points_gr_25",
-                "--test-threads=1",
-            ])
-            .env(FIRST_INITIALISATION, "1")
-            .timeout(Timeout::Start)
-            .output()
-            .expect("the run of its own");
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&run.stdout),
-            String::from_utf8_lossy(&run.stderr)
-        );
-        assert!(run.status.success(), "{said}");
-        assert!(said.contains("test result: ok. 1 passed"), "{said}");
-        return;
-    }
-    let client = client_extensions().expect("EGL 1.5's client extensions");
-    // GR-7: no entry point where nothing advertises it.
-    assert!(device_queries("EGL_EXT_platform_base EGL_EXT_device_queries").is_none());
-    let queries = device_queries(&client).expect("Mesa's EGL_EXT_device_query");
-    let handle = surfaceless();
-    let device = queries.device(&handle).expect("the display's device");
-    let extensions = queries
-        .string(device, EGL_EXTENSIONS)
-        .expect("the device's extensions");
-    let extensions = String::from_utf8(extensions).expect("ASCII");
-    // Mesa's software device, or a DRM device.
-    assert!(
-        extensions.contains("EGL_MESA_device_software")
-            || extensions.contains("EGL_EXT_device_drm"),
-        "{extensions}"
+fn the_driver_name_is_asked_only_where_the_display_names_the_extension_gr_7() {
+    let display = surfaceless();
+    assert!(driver_queries("EGL_KHR_surfaceless_context").is_none());
+    let extensions = query_string(&display, EGL_EXTENSIONS).expect("the extensions");
+    let driver = driver_queries(&extensions)
+        .expect("Mesa's display names EGL_MESA_query_driver")
+        .name(&display)
+        .expect("the driver's name");
+    assert_ne!(driver, "");
+}
+
+/// The device queries are looked up only where EGL's client extensions
+/// name all three extensions choosing a device needs, the first missing
+/// one said by name, and a missing entry point by its own name.
+///
+/// Verifies: GR-7, GR-25
+#[test]
+fn the_device_queries_are_looked_for_only_where_egl_names_them_gr_7() {
+    // GR-7: a client extension is EGL's own, of no display; where one is
+    // missing, no entry point is looked for (`never` panics if one is).
+    let [enumeration, query, platform] = super::DEVICE_EXTENSIONS;
+    let mut words = [0_u8; 2];
+    let [devices, string]: [*mut c_void; 2] =
+        [(&raw mut words[0]).cast(), (&raw mut words[1]).cast()];
+    let [devices_name, string_name] = ["eglQueryDevicesEXT", "eglQueryDeviceStringEXT"];
+    // Each of the two names its own address, any other name none.
+    let both = |name: &str| {
+        [(devices_name, devices), (string_name, string)]
+            .into_iter()
+            .find_map(|(known, address)| (known == name).then_some(address))
+    };
+    let never = |name: &str| -> Option<*mut c_void> { panic!("looked for {name}") };
+    let refused = |client: &[&str]| match device_entry_points(never, &client.join(" ")) {
+        Err(Error::EglClientExtension { name }) => name,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(refused(&[]), enumeration);
+    assert_eq!(refused(&[enumeration, platform]), query);
+    assert_eq!(refused(&[enumeration, query]), platform);
+    // Each name's own address, in order; an entry point EGL lacks is said
+    // by its name, the first missing first, never as an extension.
+    let all = [platform, query, enumeration].join(" ");
+    assert_eq!(
+        device_entry_points(both, &all).ok(),
+        Some([devices, string])
     );
-    // EGL_BAD_PARAMETER: no string of that name.
-    assert_eq!(queries.string(device, 0x1234), Err(0x300C));
-    // A render node's file, or -- Mesa's software device -- none, and
-    // no error.
-    let node = queries.string(device, EGL_DRM_RENDER_NODE_FILE_EXT);
-    assert!(
-        node.as_ref()
-            .is_ok_and(|node| node.starts_with(b"/dev/dri/renderD"))
-            || (node == Err(0x3000) && extensions.contains("EGL_MESA_device_software")),
-        "{node:?} {extensions}"
+    let lacking = |lacks: fn(&str) -> bool| match device_entry_points(
+        |name: &str| both(name).filter(|_| !lacks(name)),
+        &all,
+    ) {
+        Err(Error::EntryPoint { name }) => name,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(lacking(|name| name.ends_with("StringEXT")), string_name);
+    assert_eq!(lacking(|name| name == "eglQueryDevicesEXT"), devices_name);
+    assert_eq!(lacking(|_| true), devices_name);
+    // GR-25: the client extensions are EGL_NO_DISPLAY's, and Mesa's name
+    // all three.
+    let client = client_extensions().expect("EGL's client extensions");
+    assert!(device_queries(&client).is_ok(), "{client}");
+}
+
+/// The machine's devices are read into an array of the size EGL is told,
+/// each a handle EGL keeps and gives again, and a device's strings are
+/// copied or refused with EGL's code: its extensions, a name it does not
+/// know, and its render node's file. The specification:
+/// `EGL_EXT_device_query` (Khronos), a name the device does not know being
+/// `EGL_BAD_PARAMETER` and null, and GR-11's declarations as eglext.h
+/// gives them, without which no string would come back.
+///
+/// Verifies: GR-5, GR-6, GR-11, GR-25
+#[test]
+fn every_device_egl_names_is_a_handle_it_gives_again_gr_25() {
+    let client = client_extensions().expect("EGL's client extensions");
+    let queries = device_queries(&client).expect("the device queries");
+    let count = queries.device_count().expect("the count");
+    let devices = queries.devices(count).expect("the devices");
+    // GR-25: at least Mesa's software rasteriser; the same handles in the
+    // same order when asked again, as EGL keeps its devices.
+    let first = *devices.first().expect("a device");
+    assert_eq!(queries.devices(count).expect("the devices again"), devices);
+    // GR-5: fewer than there are, the count EGL returns clamped to the
+    // array.
+    assert_eq!(queries.devices(1).expect("one device"), [first]);
+    // Each one's extensions are a string of its own, copied (GR-6): Mesa's
+    // software device, or a DRM device, whose render node's file is named,
+    // or -- Mesa's software device -- none, and no error.
+    for device in &devices {
+        let extensions = queries
+            .string(*device, EGL_EXTENSIONS)
+            .map(String::from_utf8)
+            .expect("the device's extensions")
+            .expect("ASCII");
+        let software = extensions.contains("EGL_MESA_device_software");
+        assert!(
+            software || extensions.contains("EGL_EXT_device_drm"),
+            "{extensions}"
+        );
+        let node = queries.string(*device, EGL_DRM_RENDER_NODE_FILE_EXT);
+        assert!(
+            node.as_ref()
+                .is_ok_and(|node| node.starts_with(b"/dev/dri/renderD"))
+                || (node == Err(0x3000) && software),
+            "{node:?} {extensions}"
+        );
+    }
+    // EGL_BAD_PARAMETER: no string of that name, read back at once.
+    assert_eq!(queries.string(first, 0x1234), Err(0x300C));
+    // A handle moves between threads as EGL lets it (GR-25): asked on
+    // another, it names the same device.
+    let elsewhere = std::thread::spawn(move || {
+        queries
+            .string(first, EGL_EXTENSIONS)
+            .expect("the device's extensions there")
+    })
+    .join()
+    .expect("the other thread");
+    assert_eq!(
+        elsewhere,
+        queries.string(first, EGL_EXTENSIONS).expect("here")
     );
 }
 

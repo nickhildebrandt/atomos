@@ -689,10 +689,7 @@ pub(crate) fn complete(status: u32) -> Result<(), Error> {
 
 /// Whether the space-separated `extensions` name `name`.
 pub(crate) fn required(extensions: &str, name: &'static str) -> Result<(), Error> {
-    if extensions
-        .split_ascii_whitespace()
-        .any(|extension| extension == name)
-    {
+    if crate::display::has(extensions, name) {
         return Ok(());
     }
     Err(Error::GlExtension { name })

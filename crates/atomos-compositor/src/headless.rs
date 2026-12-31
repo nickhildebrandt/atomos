@@ -11,13 +11,14 @@
 //! every frame after the first draws on a buffer of age 1, only what
 //! changed ([`crate::scene`]).
 //!
-//! EGL's surfaceless platform chooses the device; with Mesa's software
-//! rasteriser (`LIBGL_ALWAYS_SOFTWARE=1`) it is llvmpipe, which every test
-//! machine has. Its clients are told the render node it draws on where a
-//! GPU's driver draws ([`atomos_graphics::Renderer::node`]), as a screen's
-//! are told its card, so that Mesa's clients draw on the same GPU; with a
-//! software rasteriser they are told none, and draw in software too.
-//! Which it is is said once, as the screen is made ([`Headless::said`]).
+//! It draws on `atomos-graphics`'s surfaceless display, whose device that
+//! crate chooses ([`Display::surfaceless`]): a GPU's where one gives a
+//! display, Mesa's software rasteriser -- llvmpipe, which every test
+//! machine has -- where none does. Its clients are told the render node it
+//! draws on where a GPU's driver draws ([`atomos_graphics::Renderer::node`]),
+//! as a screen's are told its card, so that Mesa's clients draw on the same
+//! GPU; with a software rasteriser they are told none, and draw in software
+//! too. Which it is is said once, as the screen is made ([`Headless::said`]).
 //!
 //! Its vertical blanks fall on the clock it is given, a [`Now`]: a
 //! session's on [`atomos_monotonic::Monotonic`], as a monitor's do, a
@@ -380,13 +381,16 @@ mod tests {
             drawing_line(
                 "AMD Radeon 780M (radeonsi)",
                 false,
-                Err(Nodeless::Unqueried),
+                Err(Nodeless::Unreadable {
+                    path: PathBuf::from("/dev/dri/renderD128"),
+                    kind: std::io::ErrorKind::PermissionDenied,
+                }),
                 None
             ),
             (
                 Priority::Warning,
                 String::from(
-                    "the headless screen is drawn by AMD Radeon 780M (radeonsi), and names its clients no render node: EGL cannot say which device the display is made on (no EGL_EXT_device_query)"
+                    "the headless screen is drawn by AMD Radeon 780M (radeonsi), and names its clients no render node: the render node \"/dev/dri/renderD128\" the display's device names could not be asked: permission denied"
                 )
             )
         );

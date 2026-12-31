@@ -77,7 +77,7 @@ package	libgstreamer1.0-dev	-	workspace,effect,package,measurements,bench	crates
 package	libgstreamer-plugins-base1.0-dev	-	workspace,effect,package,measurements,bench	crates/atomos-sound-recorder/Cargo.toml (gstreamer-pbutils)	GStreamer's encoding profiles and discoverer, the Sound Recorder's (decision 0111)
 # What the tests of crates run or read on the machine itself.
 package	uidmap	-	compile,tests,effect,measurements,bench	crates/atomos-engine/src/sandbox/subordinate.rs (newuidmap)	newuidmap and newgidmap, which map the build sandbox's subordinate IDs (section 15.4) -- the sandbox the sysroot's components are built in before a stage compiles among them
-package	libegl-mesa0	-	tests	crates/atomos-graphics/src/display.rs (EGL_PLATFORM_SURFACELESS_MESA)	Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113)
+package	libegl-mesa0	-	tests	crates/atomos-graphics/src/raw/mod.rs (EGL_PLATFORM_DEVICE_EXT)	Mesa's EGL, which the compositor's tests draw with where there is no GPU (decision 0113)
 package	libgl1-mesa-dri	-	tests	crates/atomos-compositor/tests/session.rs (llvmpipe)	Mesa's drivers, llvmpipe among them (decision 0113)
 package	libclang1-19	-	deps,tests	crates/atomos-ci/src/binding/generator.rs (libclang)	libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261)
 package	libclang-common-19-dev	-	tests	crates/atomos-syscall/src/raw/bpf.rs (stddef.h)	clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113)
