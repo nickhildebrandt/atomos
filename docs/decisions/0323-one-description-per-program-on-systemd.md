@@ -142,6 +142,20 @@ themselves (decision 0139) was refused the calls they do it with (F-I1).
    an unloaded profile of a class-S unit on the trial version, the machine
    back and reachable; (iii) a breaker unloads a profile, its unit stops,
    and the message names the profile.
+   **Amended 2026-12-30** (the coordinator's ruling of 2026-12-30 11:33 on
+   simpler-r31 E2, block oneprofileloader, roadmap M4.9): the enforced
+   profiles of a machine are loaded by one unit, `atomos-apparmor-profiles`,
+   in one run of the image's parser over every one of them, before any
+   unit they confine starts -- one parser's start, one unit and one root
+   process holding `CAP_MAC_ADMIN` at each start, whatever their number --
+   in place of a loader for each profile; each enforced unit wants it and
+   is ordered after it, and a profile the parser refuses leaves its own
+   unit refused and every other loaded ([measurement
+   0558](../measurements/0558-one-loader-for-every-enforced-apparmor-profile.md)).
+   A policy compiled at the build and only loaded at the start is not
+   built: it would run the parser at the build, an eighth program
+   CONTRIBUTING section 15.18 does not admit, for a mechanism SELinux
+   replaces (the coordinator, 2026-12-30, simpler-r33 M7).
 4. **Who applies what** (derived by this record, not the owner's word).
    systemd applies what a unit can say, at exec:
    identity, cgroup and resources, namespaces and the file system's view,

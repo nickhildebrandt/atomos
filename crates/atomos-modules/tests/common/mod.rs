@@ -446,7 +446,13 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
 /// one in process has none of: a backup's refuses a key it was not given,
 /// the hub's for the machines it pulls as each machine's for its hub.
 pub(crate) fn assembled_as_built(example: &str) -> (atomos_config::schema::Config, Sources) {
-    let (mut config, sources) = assembled(example);
+    let (config, sources) = assembled(example);
+    (as_built(config), sources)
+}
+
+/// `config` with the keys a build reads from beside the project, as
+/// [`assembled_as_built`] gives them.
+pub(crate) fn as_built(mut config: atomos_config::schema::Config) -> atomos_config::schema::Config {
     if let Some(backup) = config.backup.as_mut() {
         if let Some(hub) = backup.to.as_mut() {
             hub.key = Some(BESIDE_THE_PROJECT.to_owned());
@@ -460,7 +466,7 @@ pub(crate) fn assembled_as_built(example: &str) -> (atomos_config::schema::Confi
             }
         }
     }
-    (config, sources)
+    config
 }
 
 /// The plan the build of one of the examples runs, as [`example`] derives

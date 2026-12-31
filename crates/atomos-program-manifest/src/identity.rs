@@ -254,12 +254,13 @@ pub enum Root {
     /// sshd, which reads it, is, and the keyring is handed it over its
     /// socket. No capability.
     HostKeyMaking,
-    /// What loads a system service's `AppArmor` profile into the kernel
-    /// before the service starts (roadmap M4.9): `AppArmor`'s parser, which
-    /// compiles the profile for the running kernel and hands it to the
-    /// kernel's policy, which takes it from a process holding
-    /// `CAP_MAC_ADMIN` alone. It runs once to its end at every start, holds
-    /// that one capability and opens no socket.
+    /// What loads the enforced system services' `AppArmor` profiles into
+    /// the kernel before any of them starts (roadmap M4.9): `AppArmor`'s
+    /// parser, run once over every one of them, which compiles them for the
+    /// running kernel and hands them to the kernel's policy, which takes
+    /// them from a process holding `CAP_MAC_ADMIN` alone. It runs once to
+    /// its end at every start, holds that one capability and opens no
+    /// socket.
     Policy,
 }
 
@@ -601,8 +602,8 @@ impl Root {
                  reads it, is"
             }
             Self::Policy => {
-                "loads a service's AppArmor profile into the kernel's policy, root's alone to \
-                 write with CAP_MAC_ADMIN, before the service starts under it"
+                "loads the enforced services' AppArmor profiles into the kernel's policy, \
+                 root's alone to write with CAP_MAC_ADMIN, before the services start under them"
             }
         }
     }
