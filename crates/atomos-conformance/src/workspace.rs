@@ -15,8 +15,15 @@
 //! leaves the workspace short of that member ([`Workspace::complete`]), and
 //! a rule says nothing an unread manifest would change.
 
+use std::collections::{BTreeMap, VecDeque};
+
 use crate::Tree;
 use crate::manifests::{ROOT, members, packages, toml_of};
+
+/// The members a build of some roots links, each by its name with a
+/// shortest way from one of the roots and the member it is
+/// ([`Workspace::ways`]).
+pub(crate) type Ways<'a> = BTreeMap<&'a str, (Vec<&'a str>, &'a Member)>;
 
 /// The tables a build links, each with its kind.
 const BUILT: &[(&str, &str)] = &[("normal", "dependencies"), ("build", "build-dependencies")];
@@ -142,6 +149,39 @@ impl Workspace {
     /// member itself.
     pub(crate) fn edges<'a>(&'a self, member: &Member) -> Vec<(&'static str, &'a Member)> {
         self.members_of(self.linked(member))
+    }
+
+    /// Every member a build of `roots` links by its normal dependencies
+    /// ([`Self::edges`]), each with a shortest way from one of them:
+    /// breadth first, the roots in their order, each once -- and never past
+    /// a member `past` holds, which is neither reached nor followed.
+    pub(crate) fn ways<'a>(
+        &'a self,
+        roots: impl IntoIterator<Item = &'a Member>,
+        past: impl Fn(&str) -> bool,
+    ) -> Ways<'a> {
+        let mut ways: Ways<'a> = BTreeMap::new();
+        let mut queue = VecDeque::new();
+        for member in roots {
+            let name = member.name.as_str();
+            ways.insert(name, (vec![name], member));
+            queue.push_back(member);
+        }
+        while let Some(member) = queue.pop_front() {
+            for (kind, linked) in self.edges(member) {
+                let name = linked.name.as_str();
+                if kind != "normal" || ways.contains_key(name) || past(name) {
+                    continue;
+                }
+                let mut way = ways
+                    .get(member.name.as_str())
+                    .map_or_else(Vec::new, |(way, _)| way.clone());
+                way.push(name);
+                ways.insert(name, (way, linked));
+                queue.push_back(linked);
+            }
+        }
+        ways
     }
 
     /// The members any target of `member` links: what its build links

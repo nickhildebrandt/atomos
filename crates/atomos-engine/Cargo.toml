@@ -61,6 +61,10 @@ atomos-archive-methods = { workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive-read = { workspace = true }
+# The completion a command's name lays for the atomos Shell, written by
+# the one writer of completion scripts (CLI-129, decision 0409 point 7):
+# a leaf.
+atomos-arguments = { workspace = true }
 # The one reader of a moment of the backup's, the spelling an import of
 # snapshot.debian.org shares (Q-454).
 atomos-backup-moment = { workspace = true }

@@ -1969,6 +1969,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",

@@ -914,6 +914,8 @@ pub(crate) mod tests {
         desktop: true,
         set: None,
         needs: &[],
+        recommends: &[],
+        command: None,
         packages: &[],
         opens: &[],
         reach: Reach::Carried,
