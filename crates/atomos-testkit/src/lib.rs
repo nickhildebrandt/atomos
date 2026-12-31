@@ -18,9 +18,7 @@
 //! open, as the kernel's [`sockets`] diagnostics and the client's
 //! descriptors say. And the log a test [`heard`], its own and no other
 //! test's. And what a page's [`transcript`] shows, held to what the program
-//! printed. And the writes to a QEMU VGA card's registers its trace kept,
-//! which time a mode set's black by QEMU's own events: [`vbe`]. And
-//! journald's own files, with journalctl asked as their
+//! printed. And journald's own files, with journalctl asked as their
 //! reader's oracle: [`journal_files`]; and journal files of boots whose
 //! clock the time service set and stepped, [`stepped`]. And systemd
 //! [`credentials`] sealed every way systemd seals one. And a program a test
@@ -175,6 +173,8 @@
 //! effect stage, which sums them by phase: [`timelines`].
 //! And an administrator's entry as a project's list holds one, a key of
 //! its own good for a year: [`administrators`].
+//! And a machine's screen read over its VNC server, one connection held
+//! for the machine's life, each update applied whole: [`rfb`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -242,6 +242,7 @@ pub mod read_only;
 pub mod received;
 pub mod repository;
 pub mod retained;
+pub mod rfb;
 pub mod run;
 mod run_waits;
 pub mod runnable;
@@ -272,7 +273,6 @@ pub mod uevent;
 pub mod uki;
 pub mod user_manager;
 pub mod variants;
-pub mod vbe;
 pub mod watched;
 pub mod wire;
 pub mod withheld;

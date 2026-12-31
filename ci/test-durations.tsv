@@ -45,9 +45,7 @@ crates/atomos-cli/src/testing/report.rs	Duration::from_millis(4021)	how long a c
 crates/atomos-cli/src/testing/report.rs	Duration::from_millis(12)	how long a claim's break took, which its line says after took=
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: no frame is to arrive within it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(4)	until: 2027-01-31	row: M0.162	a window: the screen is still once it stays the same for it
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause between two pictures of a screen settling, shorter than the caret's shorter phase so that no state of a timer goes unseen
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	a window: the screen is watched for it after the compositor said it reveals the session, the reveal's half second and the pictures after it
-crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	until: 2027-01-31	row: M0.162	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, timed by QEMU's trace from its clear of the screen to the flip of the frame drawn again, the black the pictures prove within that
 crates/atomos-cli/tests/acceptance/desktop_shell.rs	Duration::from_secs(5)	the compositor's bound on a ping's answer (its ANSWER_BOUND_US, mutter's check-alive-timeout), the subject a frozen client's and a hung part's tests wait past
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/login.rs	Duration::from_millis(10_860)	how long a failed login ran, which its text says after its answer to two decimals of a second
@@ -1382,3 +1380,4 @@ crates/atomos-program-manifest/tests/tries.rs	Duration::from_secs(1510)	the wind
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(1)	the least try of a start, the boundary of one try
 crates/atomos-program-manifest/tests/tries.rs	Duration::from_millis(2001)	the window of one try of a millisecond and no stop, worked by hand
 crates/atomos-program-manifest/tests/walls.rs	Duration::from_secs(5)	a stop's bound, of a program that answers `SIGTERM`, which says why it does
+crates/atomos-testkit/src/qemu/tests_stand_ins.rs	Duration::from_millis(100)	a patience and a stillness on a stand-in of QEMU's VNC server that sends no change in them: no load can make one arrive

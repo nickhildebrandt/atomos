@@ -22,7 +22,11 @@ use crate::acceptance::desktop::DesktopMachine;
 /// buffer was read.
 #[test]
 fn a_client_drawing_by_its_own_clock_costs_no_frame_and_no_read_where_nobody_sees_it() {
-    let _machines = qemu::declared(Machines::of(1, acceptance::desktop::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::desktop::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..

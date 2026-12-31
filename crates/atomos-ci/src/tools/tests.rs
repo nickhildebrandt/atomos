@@ -3,7 +3,7 @@
 //! The host's tools' own tests, in a file of their own beside the list's
 //! reader they hold (C-LENGTH-1: the module grew past 3000 lines with them).
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -190,7 +190,7 @@ fn checkout(list: &str, status: u8) -> (tempfile::TempDir, impl Fn() -> Host) {
             .unwrap_or_default()
             .lines()
             .filter(|name| *name == "git")
-            .map(str::to_owned)
+            .map(|name| (name.to_owned(), String::new()))
             .collect(),
         path: vec![root.join("bin")],
         user: "nick".to_owned(),
@@ -550,14 +550,23 @@ fn a_target_of_the_toolchain_is_added_by_rustup_as_the_person() {
     );
 }
 
-/// Verifies: REQ-CI-382. Technique: partition (a word of no stage, and a row
-/// out of the form, which the list's one reader refuses). Oracle: specification
-/// (a row's stages are the pipeline's, a stage or a group of the list's; the
-/// rest of the row is the reader's, `atomos_conformance::tools`, whose own
-/// tests hold each refusal).
+/// Verifies: REQ-CI-382. Technique: partition (a package pinned at no Debian
+/// version, a word of no stage, and a row out of the form, which the list's
+/// one reader refuses). Oracle: specification (a package's pin is a Debian
+/// version, Debian Policy 5.6.12; a row's stages are the pipeline's, a stage
+/// or a group of the list's; the rest of the row is the reader's,
+/// `atomos_conformance::tools`, whose own tests hold each refusal).
 #[test]
 fn a_row_of_no_stage_is_named_by_its_line() {
     let said = |text: &str| read(text).map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        said("package\tgit\t2.47_3\tall\tci/host-setup.sh\twhy\n"),
+        Err(
+            "ci/tools.tsv, line 1: a package row pins no Debian version: \"2.47_3\": a character \
+             Debian Policy 5.6.12 does not allow in a version"
+                .to_owned()
+        )
+    );
     assert_eq!(
         said("package\tgit\t-\tlnt\tci/host-setup.sh\twhy\n"),
         Err("ci/tools.tsv, line 1: unknown stage: lnt".to_owned())
@@ -679,7 +688,7 @@ fn a_package_whose_program_must_be_static_is_lacking_while_it_is_not() {
         .expect("read");
     let found = |linked: Option<Linked>| {
         let host = Host {
-            packages: BTreeSet::from(["busybox-static".to_owned()]),
+            packages: BTreeMap::from([("busybox-static".to_owned(), "1.37.0-6".to_owned())]),
             linked: linked
                 .map(|linked| (PathBuf::from("/usr/bin/busybox"), linked))
                 .into_iter()
@@ -763,10 +772,13 @@ fn the_sandbox_s_range_is_looked_for_as_newuidmap_grants_it() {
 #[test]
 fn the_host_is_read_from_its_files_and_its_environment() {
     let files = |path: &str| match path {
-        "/var/lib/dpkg/status" => b"Package: git\nStatus: install ok installed\n".to_vec(),
+        "/var/lib/dpkg/status" => {
+            b"Package: git\nStatus: install ok installed\nVersion: 1:2.47.3-0+deb13u1\n".to_vec()
+        }
         "/etc/subuid" => b"ada:1:2\n".to_vec(),
         "/etc/nsswitch.conf" => b"subid: sss\n".to_vec(),
         "/etc/passwd" => b"ada:x:1:1::/:/bin/sh\n".to_vec(),
+        "/proc/sys/kernel/osrelease" => b"6.12.122+deb13-amd64\n".to_vec(),
         "/proc/sys/kernel/perf_event_paranoid" => b"2\n".to_vec(),
         "/proc/sys/vm/dirty_bytes" => b"4294967296\n".to_vec(),
         "/proc/sys/vm/dirty_background_bytes" => b"1073741824\n".to_vec(),
@@ -794,8 +806,12 @@ fn the_host_is_read_from_its_files_and_its_environment() {
             .then(|| PathBuf::from("/dev/null"))
     };
     let host = Host::read(&files, &links, &variables);
-    assert_eq!(host.packages, BTreeSet::from(["git".to_owned()]));
+    assert_eq!(
+        host.packages,
+        BTreeMap::from([("git".to_owned(), "1:2.47.3-0+deb13u1".to_owned())])
+    );
     assert_eq!(host.unread, None);
+    assert_eq!(host.kernel, "6.12.122+deb13-amd64");
     assert_eq!(host.path, [PathBuf::from("/a"), PathBuf::from("/b")]);
     assert_eq!(host.user, "ada", "the login's name where USER is not set");
     assert_eq!(host.subordinate, ("ada:1:2\n".to_owned(), String::new()));
@@ -830,20 +846,6 @@ fn the_host_is_read_from_its_files_and_its_environment() {
         &variables,
     );
     assert_eq!(half.session_daemon_masked, Some(false));
-    let bare = Host::read(&|_| Vec::new(), &|_| None, &|_| None);
-    assert!(bare.path.is_empty() && bare.user.is_empty() && bare.ptrace_scope.is_empty());
-    assert_eq!(
-        (
-            bare.gate_host,
-            bare.session_daemon_masked,
-            bare.session_daemon_served
-        ),
-        (false, None, None)
-    );
-    assert_eq!(
-        bare.linked.get(std::path::Path::new("/usr/bin/busybox")),
-        Some(&Linked::Unreadable(atomos_elf::Error::Short))
-    );
     let named = Host::read(&files, &|_| None, &|name| {
         (name == "USER").then(|| "bob".into())
     });
@@ -863,6 +865,32 @@ fn the_host_is_read_from_its_files_and_its_environment() {
     assert_eq!(broken.unread, installed("Package: git\n").err());
     // This machine's own look at an empty list lacks nothing.
     assert_eq!(missing(Path::new("."), &[], &Stage::ALL), []);
+}
+
+/// A machine whose files and environment say nothing has nothing: no
+/// path, no user, no Yama scope and no kernel's release, no gate host and
+/// no session daemon, and its programs unreadable.
+#[test]
+fn a_host_that_says_nothing_has_nothing() {
+    let bare = Host::read(&|_| Vec::new(), &|_| None, &|_| None);
+    assert!(
+        bare.path.is_empty()
+            && bare.user.is_empty()
+            && bare.ptrace_scope.is_empty()
+            && bare.kernel.is_empty()
+    );
+    assert_eq!(
+        (
+            bare.gate_host,
+            bare.session_daemon_masked,
+            bare.session_daemon_served
+        ),
+        (false, None, None)
+    );
+    assert_eq!(
+        bare.linked.get(std::path::Path::new("/usr/bin/busybox")),
+        Some(&Linked::Unreadable(atomos_elf::Error::Short))
+    );
 }
 
 /// Verifies: REQ-CI-379. Technique: decision-table (a gate host or
@@ -1192,13 +1220,204 @@ fn dpkg_s_status_says_what_is_installed() {
                   Package: bash\nStatus: install ok installed\n";
     assert_eq!(
         installed(status),
-        Ok(BTreeSet::from([
-            "bash".to_owned(),
-            "git".to_owned(),
-            "make".to_owned()
+        Ok(BTreeMap::from([
+            ("bash".to_owned(), String::new()),
+            ("git".to_owned(), "1".to_owned()),
+            ("make".to_owned(), String::new())
         ]))
     );
     assert!(installed("Package: git\n").is_err());
+}
+
+/// Technique: partition -- a pinned package installed at its version, at
+/// another (another revision; the same without its epoch), and not at all;
+/// a package the list does not pin, at any version. Oracle: specification
+/// (`ci/tools.tsv`'s header: a pinned package is installed at the version
+/// its row writes, verbatim, as dpkg's status writes its `Version`; the
+/// preflight names both).
+#[test]
+fn a_pinned_package_is_held_at_its_version_and_lacking_at_another_naming_both() {
+    let tools = read(
+        "package\tlibepoxy0\t1.5.10-2\teffect\tci/host-setup.sh\tthe host's drawer\n\
+         package\tlibllvm19\t1:19.1.7-3+b1\teffect\tci/host-setup.sh\tthe drawer's compiler\n\
+         package\tgit\t-\teffect\tci/host-setup.sh\tthe tree\n",
+    )
+    .expect("read");
+    assert_eq!(tools[0].version.as_deref(), Some("1.5.10-2"));
+    assert_eq!(tools[1].version.as_deref(), Some("1:19.1.7-3+b1"));
+    assert_eq!(tools[2].version, None);
+    assert_eq!(tools[0].install(), "sudo bash ci/host-setup.sh");
+    let host = |installed: &[(&str, &str)]| Host {
+        packages: installed
+            .iter()
+            .map(|(name, version)| ((*name).to_owned(), (*version).to_owned()))
+            .collect(),
+        ..Host::default()
+    };
+    let found = |installed: &[(&str, &str)]| {
+        lacking(&tools, &[Stage::Effect], &host(installed))
+            .into_iter()
+            .map(|missing| (missing.tool.name, missing.found))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found(&[
+            ("libepoxy0", "1.5.10-2"),
+            ("libllvm19", "1:19.1.7-3+b1"),
+            ("git", "1:2.47.3-0+deb13u1"),
+        ]),
+        []
+    );
+    let moved = [
+        ("libepoxy0", "1.5.10-3"),
+        ("libllvm19", "19.1.7-3+b1"),
+        ("git", "1:2.39.5-0+deb12u2"),
+    ];
+    assert_eq!(
+        found(&moved),
+        [
+            (
+                "libepoxy0".to_owned(),
+                "installed at 1.5.10-3, pinned 1.5.10-2".to_owned()
+            ),
+            (
+                "libllvm19".to_owned(),
+                "installed at 19.1.7-3+b1, pinned 1:19.1.7-3+b1".to_owned()
+            ),
+        ]
+    );
+    assert_eq!(
+        found(&[]),
+        ["libepoxy0", "libllvm19", "git"].map(|name| (name.to_owned(), "not installed".to_owned()))
+    );
+    let said = said_missing(&lacking(&tools, &[Stage::Effect], &host(&moved)));
+    assert!(
+        said.contains(
+            "\n  package libepoxy0 1.5.10-2: installed at 1.5.10-3, pinned 1.5.10-2 -- sudo bash \
+             ci/host-setup.sh; needed by effect\n"
+        ),
+        "{said}"
+    );
+    // The page writes the version pinned, and Debian 13's where none is.
+    let written = page(&tools);
+    assert!(
+        written.contains("| `libepoxy0` | 1.5.10-2 | effect | the host's drawer |\n"),
+        "{written}"
+    );
+    assert!(
+        written.contains("| `git` | Debian 13's | effect | the tree |\n"),
+        "{written}"
+    );
+}
+
+/// Technique: the repository's data, the list read by its one reader.
+/// Oracle: specification (the references of every machine's 3D screen are
+/// keyed by the host's Mesa version, `atomos_qemu::render::MESA`: each of
+/// Mesa's packages of the host's drawer is pinned at exactly that version,
+/// so a moved pin moves the key with it).
+#[test]
+fn the_host_s_mesa_rows_are_pinned_at_the_version_the_references_are_keyed_by() {
+    let tools = read_file(Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/tools.tsv"
+    )))
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for name in [
+        "libgl1-mesa-dri",
+        "libegl-mesa0",
+        "mesa-libgallium",
+        "libgbm1",
+    ] {
+        let row = tools
+            .iter()
+            .find(|tool| tool.kind == Kind::Package && tool.name == name)
+            .unwrap_or_else(|| panic!("{name} is a package row of ci/tools.tsv"));
+        assert_eq!(
+            row.version.as_deref(),
+            Some(atomos_qemu::render::MESA),
+            "{name}"
+        );
+    }
+}
+
+/// Technique: partition -- vgem's node there and open; there and refused
+/// to the person; not there, another card's nodes beside it; no directory
+/// of nodes at all, as on Debian's cloud kernel. Oracle: specification
+/// (the setting `render-node`: vgem's render node, as udev names it by its
+/// device's path, open for reading and writing; what is there named where
+/// it is not).
+#[test]
+fn a_machine_lacks_the_render_node_until_vgem_s_node_opens_naming_what_is_there() {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    assert_eq!(
+        super::VGEM_RENDER_NODE,
+        "/dev/dri/by-path/platform-vgem-render"
+    );
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let by_path = directory.path().join("by-path");
+    let node = by_path.join("platform-vgem-render");
+    let kernel = "6.12.122+deb13-cloud-amd64";
+    assert_eq!(
+        super::render_node_lacks(&node, kernel),
+        Some(format!(
+            "{} is not there: vgem is not loaded on the running kernel, {kernel}; {} names no \
+             device: no DRM device has a node",
+            node.display(),
+            by_path.display()
+        ))
+    );
+    std::fs::create_dir(&by_path).expect("made");
+    for other in ["pci-0000:0c:00.0-render", "pci-0000:0c:00.0-card"] {
+        std::fs::write(by_path.join(other), "").expect("written");
+    }
+    assert_eq!(
+        super::render_node_lacks(&node, kernel),
+        Some(format!(
+            "{} is not there: vgem is not loaded on the running kernel, {kernel}; {} names \
+             pci-0000:0c:00.0-card, pci-0000:0c:00.0-render",
+            node.display(),
+            by_path.display()
+        ))
+    );
+    std::fs::write(&node, "").expect("written");
+    assert_eq!(super::render_node_lacks(&node, kernel), None);
+    // Made again to be read alone, as a node of the group render is to one
+    // outside it -- but for root, whom no mode refuses.
+    std::fs::remove_file(&node).expect("removed");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o400)
+        .open(&node)
+        .expect("made read alone");
+    if std::fs::OpenOptions::new().write(true).open(&node).is_err() {
+        let refused = super::render_node_lacks(&node, kernel).expect("refused");
+        assert!(
+            refused.starts_with(&format!(
+                "{} is there and not to be opened for reading and writing: ",
+                node.display()
+            )),
+            "{refused}"
+        );
+    }
+    let tools =
+        read("setting\trender-node\t-\teffect,measurements\tci/host-setup.sh\tvgem's node\n")
+            .expect("read");
+    assert_eq!(tools[0].install(), "sudo bash ci/host-setup.sh");
+    assert_eq!(
+        lacking(&tools, &[Stage::Affected], &Host::default()),
+        Vec::new(),
+        "a stage that boots no machine does not ask for it"
+    );
+    // The setting asked of a host: vgem's own node, on its running kernel.
+    let host = Host {
+        kernel: kernel.to_owned(),
+        ..Host::default()
+    };
+    assert_eq!(
+        super::lacks(&tools[0], &host),
+        super::render_node_lacks(std::path::Path::new(super::VGEM_RENDER_NODE), kernel)
+    );
 }
 
 /// A program `name` that says `said` when asked its version, written by
@@ -1292,7 +1511,10 @@ fn the_preflight_names_what_the_stages_need_and_the_machine_lacks() {
     program(directory.path(), "vale", "vale version 3.12.0");
     let tools = read(LIST).expect("read");
     let host = Host {
-        packages: BTreeSet::from(["git".to_owned(), "fixture-tools".to_owned()]),
+        packages: BTreeMap::from([
+            ("git".to_owned(), "1:2.47.3-0+deb13u1".to_owned()),
+            ("fixture-tools".to_owned(), String::new()),
+        ]),
         path: vec![PathBuf::from("/nonexistent"), directory.path().to_owned()],
         user: "nick".to_owned(),
         subordinate: ("nick:100000:65536\n".to_owned(), "other:1:2\n".to_owned()),

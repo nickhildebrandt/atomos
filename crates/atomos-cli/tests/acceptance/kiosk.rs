@@ -164,24 +164,30 @@ fn nobody_goes_past_a_certificate_warning(machine: &Machine, said: &str) {
     );
 }
 
-/// Watch the screen for ten seconds, and fail the moment most of it is this
-/// colour.
+/// Watch the screen for ten seconds -- the window is the test's subject --
+/// and fail the moment most of it is this colour: the screen as it is,
+/// and then each change QEMU's VNC server sends, judged as it comes, none
+/// missed between them.
 fn never_on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &str) {
     let until = std::time::Instant::now() + Duration::from_secs(10);
-    while std::time::Instant::now() < until {
-        if let Ok(picture) = machine.screen()
-            && picture.share_of(colour, 2) > 0.5
-        {
-            panic!(
-                "{what} is on the screen\n{}",
-                tail(&machine.said().replace(said, ""))
-            );
+    let mut picture = machine
+        .screen()
+        .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+    loop {
+        assert!(
+            picture.share_of(colour, 2) <= 0.5,
+            "{what} is on the screen\n{}",
+            tail(&machine.said().replace(said, ""))
+        );
+        let changed = machine
+            .screen_changed(until)
+            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
+        if changed.is_none() {
+            return;
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ten seconds of the screen without a picture mostly the colour, sampled once a second; the window is the test's subject; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes, within the window and with no pause between them"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
+        picture = machine
+            .shown()
+            .unwrap_or_else(|error| panic!("the screen: {}", atomos_error::said(&error)));
     }
 }
 
@@ -271,41 +277,19 @@ impl Drop for Secure {
     }
 }
 
-/// Wait until most of the screen is this colour, and fail naming what it
-/// showed instead.
+/// Wait until most of the screen is this colour, each change judged as
+/// QEMU's VNC server sends it, and fail naming what it showed instead.
 pub(crate) fn on_the_screen(machine: &Machine, colour: [u8; 3], what: &str, said: &str) {
-    let deadline = std::time::Instant::now() + Timeout::Boot.duration();
-    loop {
-        let picture = machine.screen();
-        if let Ok(picture) = &picture
-            && picture.share_of(colour, 2) > 0.9
-        {
-            return;
-        }
-        if std::time::Instant::now() > deadline {
-            let shown = picture.map_or_else(
-                |error| atomos_error::said(&error),
-                |picture| {
-                    let (commonest, share) = picture.commonest();
-                    format!(
-                        "{}x{}, mostly {commonest:?} ({:.0}%)",
-                        picture.width,
-                        picture.height,
-                        share * 100.0
-                    )
-                },
-            );
-            panic!(
-                "{what} is not on the screen: it shows {shown}\n{}",
-                tail(&machine.said().replace(said, ""))
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): most of the screen the colour, a picture taken every two seconds; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-        )]
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    let _ = atomos_testkit::screen::first_that(machine, Timeout::Boot.duration(), |picture| {
+        picture.share_of(colour, 2) > 0.9
+    })
+    .unwrap_or_else(|waited| {
+        panic!(
+            "{what} is not on the screen: {}\n{}",
+            atomos_error::said(&waited),
+            tail(&machine.said().replace(said, ""))
+        )
+    });
 }
 
 /// None of what the kiosk installed is an X server, by the build's own record

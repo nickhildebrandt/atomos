@@ -278,7 +278,7 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     // Technique: one machine of the project, described from what its
     // image carries. Oracle: the manual's "How a machine is tested" -- the project's other machines
     // started as their own tests boot them, each with a machine's screen
-    // (REQ-TESTIMAGE-13), with no line to the harness.
+    // (REQ-TESTIMAGE-13) on its run's render node, no line to the harness.
     let carried = wired("", "", Vec::new());
     let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
     let disk = Path::new("/run/files.disk.qcow2");
@@ -295,7 +295,7 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     };
     let machine = super::beside_it(
         ("files", &carried),
-        &firmware,
+        (&firmware, Some(Path::new("/dev/dri/renderD128"))),
         (disk, atomos_image::sector::Size::Bytes512),
         vec![card],
         (
@@ -310,7 +310,8 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     assert_eq!(machine.disk, disk);
     assert_eq!(machine.sector, atomos_image::sector::Size::Bytes512);
     assert_eq!(machine.memory, carried.memory);
-    assert_eq!(machine.display, atomos_qemu::machine::Display::Vga);
+    assert_eq!(machine.display, atomos_qemu::machine::Display::OF_A_MACHINE);
+    assert_eq!(machine.render_node, Some(Path::new("/dev/dri/renderD128")));
     assert_eq!(machine.clock, super::qemu::Clock::under_test());
     assert_eq!(machine.cards.len(), 1);
     assert_eq!(machine.beside.stood_in, stood_in);
@@ -792,6 +793,7 @@ fn a_boot_is_held_to_the_main_world_s_record_only_where_its_machines_are_the_mai
         prober: Some(&prober),
         keys: super::Beside::default(),
         enrolled: &own,
+        render_node: None,
         memory: None,
         capture: false,
         neighbours: &[],
@@ -867,7 +869,7 @@ fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
     // 4096-byte sectors and presented in them (decision 0133).
     let (alone, none) = super::machines(
         &carried,
-        (run, &firmware),
+        (run, &firmware, None),
         (
             (&image_disk, atomos_image::sector::Size::Bytes4096),
             None,
@@ -904,7 +906,7 @@ fn the_image_alone_is_started_from_its_disk_in_the_sectors_it_is_laid_out_in() {
     assert!(
         super::machines(
             &garbled,
-            (run, &firmware),
+            (run, &firmware, None),
             (
                 (&image_disk, atomos_image::sector::Size::Bytes4096),
                 None,
@@ -986,7 +988,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
     let (installed, credential) = (run.join("setup.credential"), run.join("vault.credential"));
     let (image, prober) = super::machines(
         &carried,
-        (run, &firmware),
+        (run, &firmware, Some(Path::new("/dev/dri/renderD128"))),
         (
             (&image_disk, atomos_image::sector::Size::Bytes512),
             Some(super::qemu::Opened {
@@ -1330,6 +1332,7 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
         prober: None,
         keys: super::Beside::default(),
         enrolled: &own,
+        render_node: None,
         memory: None,
         capture: false,
         neighbours: &neighbours,
@@ -1472,6 +1475,7 @@ fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
         prober: None,
         keys: super::Beside::default(),
         enrolled: &own,
+        render_node: None,
         memory: None,
         capture: false,
         neighbours: &[],
@@ -1502,7 +1506,7 @@ fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
         + 8192
         + 1536
         + 3 * atomos_qemu::reservation::OWN
-        + 2 * atomos_qemu::reservation::OWN_SHOWN;
+        + 2 * atomos_qemu::reservation::OWN_DRAWN;
     assert_eq!(beside.planned(), all);
     // A world of its tests of steps beside them needs as much, and the
     // processors of all three.

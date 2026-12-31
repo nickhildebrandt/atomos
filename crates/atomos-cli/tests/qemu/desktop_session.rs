@@ -4,10 +4,10 @@
 //! judged picture by picture (decision 0269, measurement 0187) -- the
 //! firmware's logo held on the screen through the kernel until the
 //! compositor takes it with the same picture and reveals the session
-//! through it, on QEMU's standard VGA, whose mode set clears its memory,
-//! and on a virtio GPU, which clears nothing, where the compositor started
-//! headless names the GPU's render node a software rasteriser draws on and
-//! tells its clients none (roadmap M22.467); and a session that fails for
+//! through it, on a virtio GPU that draws in 3D and clears nothing at its
+//! mode set, where the compositor started headless is drawn on the GPU's
+//! render node and tells its clients that node (roadmap M22.467); and a
+//! session that fails for
 //! good giving the screen to the consoles, and one whose compositor was
 //! killed coming back as its lock's record says --; a timer of the Clocks'
 //! alarm service waking the suspended machine at its end (decision 0138,
@@ -52,12 +52,12 @@
 //! of the journal however a document is handled (roadmap M22.681). And no
 //! program of the session asking a program of hers for an accessibility
 //! bus (attack-r62-1). The Archive Manager's extraction in the person's
-//! session is a module of its own (`desktop_extraction`).
+//! session is a module of its own (`desktop_extraction`), and so is the
+//! machine's memory measured as its logins are pressed (`desktop_pressed`).
 
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::Display;
 use atomos_testkit::contention::percent;
 use atomos_testkit::qemu::{
@@ -74,10 +74,10 @@ use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     CHECK_EVERY_FRAME, COUNT_KEYS, DesktopMachine, a_desktop_built, a_desktop_built_choosing,
     a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked,
-    a_desktop_machine_on, a_desktop_machine_raised, a_desktop_machine_showing, a_desktop_started,
-    a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
-    handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
-    the_compositor_s_cost, until_logged_in,
+    a_desktop_machine_in_software, a_desktop_machine_on, a_desktop_machine_raised,
+    a_desktop_started, a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws,
+    from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware,
+    spread, the_compositor_s_cost, until_logged_in,
 };
 use crate::acceptance::desktop_apps::{an_alarm_opens_the_clocks, an_ended_app_leaves_no_picture};
 use crate::acceptance::desktop_hostile::{
@@ -87,7 +87,7 @@ use crate::acceptance::desktop_lock_record::{
     a_killed_compositor_takes_its_lock_s_record_back, no_program_of_hers_reaches_the_lock_s_record,
 };
 use crate::acceptance::desktop_served::{
-    dmabuf_line, drawn_on_the_card, served_as_watched, timed_by_fences,
+    clients_told_the_card_s_render_node, drawn_on_the_card, served_as_watched, timed_by_fences,
 };
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
@@ -109,17 +109,16 @@ fn desktops(count: u64, display: Display) -> Machines {
 
 #[test]
 fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
-    // Decision 0269, from power-on, on QEMU's standard VGA: the firmware's
-    // logo stays on the screen through the kernel -- no virtual console
-    // takes it, the claim `desktop:screen/console` says so on the machine
-    // -- until the compositor takes the screen with the same picture, its
-    // handover frame, and reveals the session through it; no picture
-    // between is black but at the mode set, which this card clears, until
-    // the flip of the compositor's first frame since, within the bound by
-    // QEMU's trace of its card's registers, from the clear to that flip. The
-    // screen is read as fast as QEMU answers, and the times and the
-    // compositor's cost are said for measurement 0187. Then its compositor
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
+    // Decision 0269, from power-on, on a virtio GPU that draws in 3D: the
+    // firmware's logo stays on the screen through the kernel -- no virtual
+    // console takes it, the claim `desktop:screen/console` says so on the
+    // machine -- until the compositor takes the screen with the same
+    // picture, its handover frame, and reveals the session through it; no
+    // picture between is black, the card scanning out the compositor's own
+    // buffer at its mode set. Every change of the screen QEMU's VNC server
+    // sends is judged, and the times and the compositor's cost are said for
+    // measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd
     // says (S3); ada, whose process it is, then tries every way to the
     // record the compositor holds at 3 and to the session's seat (decision
@@ -132,7 +131,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     let at = workspace();
     let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
-    handed_over_from_the_firmware(&watched, Display::Vga);
+    handed_over_from_the_firmware(&watched);
     let DesktopMachine {
         mut machine,
         port,
@@ -154,23 +153,22 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 
 #[test]
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
-    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
-    // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
-    // set scans out the compositor's own buffer and clears nothing: not one
-    // picture between the firmware's logo and the session is black -- the
-    // drawing unit, which opens the GPU's render node before the session,
-    // holds it until the compositor has the card; stopped, the session
-    // leaves its handover frame on the screen; and the drawing unit lets go
-    // at the card's open, or at its stop once the session ended for good,
-    // when the console comes back. The
-    // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
-    // And the compositor started headless there names the GPU's render
-    // node, which a software rasteriser draws on, and tells its clients
-    // none (roadmap M22.467).
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
+    // From power-on on a virtio GPU that draws in 3D, whose mode set scans
+    // out the compositor's own buffer and clears nothing: not one picture
+    // between the firmware's logo and the session is black -- the drawing
+    // unit, which opens the GPU's render node before the session, holds it
+    // until the compositor has the card; stopped, the session leaves its
+    // handover frame on the screen; and the drawing unit lets go at the
+    // card's open, or at its stop once the session ended for good, when the
+    // console comes back. The laptop's i915, a real GPU's mode set, is
+    // stage 3's (decision 0269). And the compositor started headless there
+    // is drawn by virgl on the GPU's render node and tells its clients that
+    // node (roadmap M22.467).
     let at = workspace();
-    let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
+    let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
-    handed_over_from_the_firmware(&watched, Display::VirtioVga);
+    handed_over_from_the_firmware(&watched);
     let DesktopMachine {
         mut machine,
         port,
@@ -179,16 +177,10 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     } = powered_on.session();
     the_screen_s_console_claimed(&told);
     let root = at.join("keys/ssh-root");
-    // The same one path as on bochs-drm: drawn on the card logind handed
-    // over, with the renderer Mesa has for it; and clients told the GPU's
-    // render node, renderD128, which a virtio GPU has and bochs-drm has not.
+    // Drawn on the card logind handed over, with the renderer Mesa has for
+    // it; and clients told the card's render node.
     drawn_on_the_card(port, &root);
-    let (served_or_not, dmabuf) = dmabuf_line(port, &root);
-    assert!(
-        served_or_not == COMPOSITOR_DMABUF_SERVED.id
-            && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:128"),
-        "[{served_or_not}] {dmabuf}"
-    );
+    clients_told_the_card_s_render_node(port, &root);
     the_compositor_s_cost(port, &root);
     a_stopped_session_leaves_its_handover_frame(&machine, port, (&key, &root));
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
@@ -196,7 +188,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         port,
         &at.join("keys/ssh-root"),
     );
-    crate::acceptance::headless_node::the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
+    crate::acceptance::headless_node::the_headless_compositor_tells_the_node_its_gpu_draws_on(
         port,
         &at.join("keys/ssh-root"),
     );
@@ -237,7 +229,7 @@ fn a_desktop_session_s_timer_wakes_the_suspended_machine_at_its_end() {
         a_desktop_to_log_in_to, a_timer_wakes_the_machine, hardware_said, only_the_service_asks,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
     hardware_said(&desktop);
@@ -290,7 +282,7 @@ fn a_desktop_session_plays_and_records_sound_through_its_card() {
         without_a_grant_the_sound_plays_at_an_ordinary_priority,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let mut desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
@@ -335,7 +327,7 @@ fn a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence() {
         tones_play_at_the_quantum_their_player_asks,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let desktop = a_desktop_with_a_sound_card(&at);
     the_card_is_hers_by_her_seat(&desktop);
@@ -350,7 +342,7 @@ fn a_desktop_session_s_sound_keeps_its_clock_and_wakes_for_no_silence() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0447 is taken again"]
 fn a_card_following_each_stream_s_rate_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Measurement 0447: the 44.1 kHz and 48 kHz streams played back to back
     // with the card let follow each stream's rate, and then as shipped, on
     // lines that start with MEASURED 0447.
@@ -381,7 +373,7 @@ fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
         a_desktop_with_a_usb_port, hosted_by_pipewire_s_own_daemon,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let desktop = a_desktop_with_a_usb_port(&at);
     hosted_by_pipewire_s_own_daemon(&desktop, &at);
@@ -390,7 +382,7 @@ fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0405 is taken again"]
 fn a_sound_card_s_first_sight_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Measurement 0405: the desktop session's sound card as the boot leaves
     // it, then taken from its driver and given back without and with the
     // udev rules that initialise it, its controls, WirePlumber's volume of
@@ -404,7 +396,11 @@ fn a_sound_card_s_first_sight_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0216 is taken again, once a boot with the image's line and once without its cgroup_favordynmods"]
 fn the_start_of_an_app_is_measured_stage_by_stage() {
-    let _machines = qemu::declared(Machines::of(1, acceptance::app_start::MEMORY, Display::Vga));
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::app_start::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     // Measurement 0216 on one boot: the Clocks spawned and started as a
     // unit of the system's manager for the person, each stage timed, and
     // the price of the boot's `favordynmods` setting -- forks one at a time
@@ -416,7 +412,7 @@ fn the_start_of_an_app_is_measured_stage_by_stage() {
 
 #[test]
 fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Roadmap M22.6: the compositor, asked at its start to check every
     // frame (a drop-in of the test image, never a signal), holds every
     // frame it draws by its damage to the same frame drawn whole, while
@@ -435,7 +431,7 @@ fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when measurement 0155 is taken again"]
 fn a_desktop_session_s_frames_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Measurement 0155: the same session unchecked, its frame statistics
     // printed on lines that start with MEASURED 0155.
     let at = workspace();
@@ -451,7 +447,7 @@ fn a_desktop_session_s_frames_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The shell's parts', the compositor's and two apps' memory by kind of
     // mapping, every ten seconds, through ten idle minutes and each action
     // repeated 200 times, GTK and Mesa drawing as the image sets them.
@@ -468,7 +464,7 @@ fn the_shell_s_memory_through_a_session_measured() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The compositor and the shell on Mesa's llvmpipe, briefly: the
     // compositor's processor time and the parts' frames there.
     let at = workspace();
@@ -484,7 +480,7 @@ fn the_shell_s_memory_through_a_session_whose_compositor_draws_on_llvmpipe_measu
 #[test]
 #[ignore = "a measurement: run it with --ignored when the shell's memory over time is in question (measurement 0193's division)"]
 fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The shell drawn by GSK's GL renderer on Mesa's llvmpipe in place of
     // softpipe, briefly: what of the shell's memory is softpipe's.
     let at = workspace();
@@ -498,9 +494,49 @@ fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
 }
 
 #[test]
+#[ignore = "a measurement: run it with --ignored when the shell's parts' memory drawn on the GPU is in question (measurement 0566)"]
+fn the_shell_s_parts_by_file_on_the_gpu_measured() {
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
+    // Measurement 0566: the shell's parts taken apart by file on the
+    // desktop machine drawn on virgl, in her second login with no app.
+    let at = workspace();
+    the_shell_s_parts_by_file(
+        &at,
+        a_desktop_machine_raised(&at, Display::OF_A_MACHINE).session(),
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's parts' memory drawn on the GPU is in question (measurement 0566)"]
+fn the_shell_s_parts_by_file_in_software_measured() {
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
+    // Measurement 0566's other side: the same on the machine drawn in
+    // software, where the budgets were set.
+    let at = workspace();
+    the_shell_s_parts_by_file(
+        &at,
+        a_desktop_machine_raised(&at, Display::VirtioVga).session(),
+    );
+}
+
+/// Her second login on `desktop`, then the shell's parts by file
+/// ([`acceptance::shell_memory::the_shell_s_parts_by_file_measured`]): the
+/// desktop's detail raised by the machine's image
+/// ([`acceptance::desktop::the_desktop_raised`]), as the every-app test's,
+/// whose figures these take apart.
+fn the_shell_s_parts_by_file(at: &Path, desktop: DesktopMachine) {
+    let DesktopMachine {
+        machine, port, key, ..
+    } = desktop;
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_logout::her_second_login(&machine, port, (&key, &root));
+    acceptance::shell_memory::the_shell_s_parts_by_file_measured(&machine, port, (&key, &root));
+}
+
+#[test]
 #[ignore = "a measurement: run it with --ignored when the start of the shell's parts and apps with the image's caches is in question (measurement 0359)"]
 fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Measurement 0359 (Q-664): each of the shell's parts and three apps
     // started twenty times in her session, by the processor time each
     // start spent, and fontconfig's start alone -- on the image as built,
@@ -580,7 +616,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
         every_watched_unit_rests, periods_said, rested, started_at_rest,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -683,7 +719,7 @@ fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured
 #[test]
 #[ignore = "a measurement: run it with --ignored when what wakes and draws with every app open is in question (block restwakes)"]
 fn what_wakes_and_draws_with_every_app_open_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Every app opened as a person opens it and left untouched, its wakers named by
     // program, thread and source and its frames said, for the record: what
     // an app a person sees draws is its own (block restwakes).
@@ -701,7 +737,7 @@ fn what_wakes_and_draws_with_every_app_open_measured() {
 
 #[test]
 fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The owner, 2026-12-26 17:02: every face our languages and the web
     // need, and colour emoji, are part of the desktop's image (the fonts
     // library). Every catalogue's characters and every language of the
@@ -761,7 +797,7 @@ fn a_desktop_draws_the_emoji_of_every_unicode_version_in_colour() {
     // pixels, in Chromium and in the Text Editor; the breaker Debian's
     // bitmap face in the vector face's place, on a machine whose image
     // installs it besides. The pictures kept.
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -779,7 +815,7 @@ fn a_desktop_draws_the_emoji_of_every_unicode_version_in_colour() {
 
 #[test]
 fn a_session_draws_han_in_the_forms_of_its_locale_s_region() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The owner, 2026-12-26 17:02, and the fonts library's order: a person's
     // apps draw Han in her region's forms. A text file names no language,
     // and GTK's Pango asks fontconfig for the one of its locale, the
@@ -807,7 +843,7 @@ fn a_session_draws_han_in_the_forms_of_its_locale_s_region() {
 #[test]
 #[ignore = "a measurement: run it with --ignored when what the faces cost a start is in question (the fonts library)"]
 fn the_starts_with_the_faces_and_without_measured() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // What the faces cost the start of each of the shell's parts and of
     // three apps, and fontconfig's start alone, each started twenty times
     // each way in turn on a machine of each measured locale: with the
@@ -848,7 +884,7 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
         a_desktop_with_a_client_of_its_secrets, a_secret_is_kept_and_read_and_never_seen_on_the_bus,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_with_a_client_of_its_secrets(
         &at,
@@ -869,7 +905,7 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
     // the image's claims are answered -- one of them starts the person's
     // session again -- and the session's own apps run, beside whose
     // windows its own shows without the focus (R22.88).
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
     let _ =
@@ -899,7 +935,7 @@ fn a_person_s_secrets_are_served_from_a_full_home_and_a_change_it_cannot_keep_is
     use acceptance::secrets::CLIENT;
     use acceptance::versions::a_desktop_whose_home_is_a_dataset;
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at, CLIENT);
     let said = machine
@@ -922,7 +958,7 @@ fn a_document_s_name_is_in_no_entry_of_the_journal_however_it_is_handled() {
     // keeps, and every process's command line, read as root.
     use acceptance::documents::a_document_s_name_is_in_no_entry_however_it_is_handled;
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -955,7 +991,7 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
         unsaved_work_holds_the_end,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -989,7 +1025,7 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     // the app; and no sender is left one the shell could not tell.
     use acceptance::dock_progress::an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing;
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -1021,7 +1057,7 @@ fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
     // logind's hold.)
     use acceptance::inhibitions::{keep_awake_is_held_while_it_is_on, the_session_manager_serves};
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine,
@@ -1076,7 +1112,7 @@ fn a_desktop_s_scan_service_finds_ten_scanners_scans_cancels_and_outlives_a_lost
         the_image_lays_what_its_roots_reach, the_service_ends_when_idle, the_service_s_journal,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let desktop = a_desktop_to_log_in_to(&at);
     the_image_lays_what_its_roots_reach(&at);
@@ -1150,7 +1186,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
 
     // Started twice: the start that asks the attack round, powered off, is
     // held until the test ends.
-    let _machines = qemu::declared(desktops(2, Display::Vga));
+    let _machines = qemu::declared(desktops(2, Display::OF_A_MACHINE));
     let at = workspace();
     // The desktop's effect test of the attacks as well (decision
     // 0152): its first start asks their round. The round's memory bomb
@@ -1234,7 +1270,7 @@ const HELD_BY_A_SESSION_S_MACHINE: [&str; 3] = [
 /// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
     // The owner's measure (2026-12-22; roadmap M22.424, measurement 0389):
     // after the login, the desktop at rest -- no app open, as GNOME's login
     // opens none, the apps the session's stand-in for the dock opens said
@@ -1243,10 +1279,11 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
     // machine read the same way: every process's proportional set size,
     // the reading login's and the test daemon's apart. A process naming
     // itself as a line of the readout is read as one process. Broken by
-    // ballast past its row.
+    // ballast past its row. On the desktop machine drawn in software, where
+    // GNOME was read and the row was set (the coordinator, 2026-12-30).
     let at = workspace();
     // The session is handed out after the claims' summary (M0.455).
-    let desktop = a_desktop_machine(&at).session();
+    let desktop = a_desktop_machine_in_software(&at).session();
     it_handed_over(&plain(&desktop.machine.said()));
     acceptance::desktop::the_desktop_at_rest(
         &desktop.machine,
@@ -1256,9 +1293,39 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
     nothing_failed_to_start(&plain(&desktop.machine.said()), &desktop.machine);
 }
 
+/// Verifies: R22.7, R22.9. Technique: scenario. Oracle: the budgets'
+/// rows (tests/fixtures/desktop/memory-budgets.tsv).
+#[test]
+fn a_desktop_machine_drawn_in_software_holds_its_memory_budgets() {
+    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
+    // The memory budgets held where they were set (the coordinator,
+    // 2026-12-30): on the desktop machine drawn in software, as every row
+    // was measured, while every other desktop test draws on virgl and
+    // writes its figures beside them, held to nothing (roadmap M0.703).
+    // The desktop's detail raised by its image, as on the machine the rows
+    // were measured on. Her second login, as the rows were measured: she logs
+    // out and in, then the session idles with no app and each app of the
+    // kit, opened alone, draws and idles -- each held to its row, broken
+    // past it once.
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine_raised(&at, Display::VirtioVga).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_logout::her_second_login(&machine, port, (&key, &root));
+    her_settings_for_the_pictures(&machine, port, &key);
+    acceptance::desktop::every_app_s_memory(&machine, port, (&key, &root));
+    acceptance::desktop_memory::nothing_was_killed_for_memory(
+        &machine,
+        port,
+        &root,
+        "after every app's memory",
+    );
+}
+
 #[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // A machine with a desktop session, as its person finds it (M12.1): under
     // Secure Boot, straight into ada's session -- the session's unit logs her
     // in on the first console and runs the compositor, which serves on the
@@ -1469,7 +1536,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 #[test]
 fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
     // The machine, powered off, is held as it is broken again.
-    let _machines = qemu::declared(desktops(2, Display::Vga));
+    let _machines = qemu::declared(desktops(2, Display::OF_A_MACHINE));
     // The ends of a desktop session's compositor, on a machine of their
     // own after its first login, beside the session's work (the test
     // above), so that none waits on a step of that work. The graphics
@@ -1550,7 +1617,7 @@ fn its_start_said(powered_on: &PoweredOn<DesktopMachine>, at: &Path) {
 /// Verifies: decision 0293's rule 2. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Rule 2's console (decision 0293), on a machine of its own after its
     // first login, as it ends the session: the console held against every
     // way her processes took it, and the session ended with its holder.
@@ -1578,17 +1645,9 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
 /// itself, nothing failed to start.
 fn its_first_boot_holds_what_it_claims(said: &Said, machine: &Machine, port: u16, root: &Path) {
     // linux-dmabuf served at version 5, naming the device clients are told
-    // to draw on: bochs-drm's card0, 226:0, which has no render node -- so
-    // Mesa's Wayland platform in each app finds none to draw on, starts
-    // again in software and draws into shared memory, and every app draws
-    // as before (`every_app_draws`).
-    let (served_or_not, dmabuf) = dmabuf_line(port, root);
-    assert!(
-        served_or_not == COMPOSITOR_DMABUF_SERVED.id
-            && dmabuf.contains("(zwp_linux_dmabuf_v1 version 5)")
-            && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:0"),
-        "[{served_or_not}] {dmabuf}"
-    );
+    // to draw on: the render node of the GPU's card, as the machine's
+    // kernel numbers it.
+    clients_told_the_card_s_render_node(port, root);
     // Drawn on the card logind handed over, Mesa's renderer named, as the
     // drawing unit found the machine drawing.
     drawn_on_the_card(port, root);
@@ -1612,7 +1671,7 @@ fn its_first_boot_holds_what_it_claims(said: &Said, machine: &Machine, port: u16
 
 #[test]
 fn a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The faces the person's session draws its interface's text in (owner
     // question F3, roadmap M22.462): the face it asks for, as GTK reads it
     // through GSettings, and what fontconfig resolves for Adwaita Sans,
@@ -1695,7 +1754,7 @@ fn the_shell_of_her_first_session(
 #[test]
 fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
     // Each machine, powered off, is held as it is broken again.
-    let _machines = qemu::declared(desktops(2, Display::Vga));
+    let _machines = qemu::declared(desktops(2, Display::OF_A_MACHINE));
     // Roadmap M22.298 (the owner, 2026-12-22: the desktop in sensible
     // blocks): the desktop alone -- `applications: []`, the session with
     // the Settings and no application -- and the desktop with one
@@ -1753,7 +1812,7 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
 #[test]
 fn a_german_desktop_session_s_toolkit_speaks_german() {
     // Each machine, powered off, is held as it is broken again.
-    let _machines = qemu::declared(desktops(2, Display::Vga));
+    let _machines = qemu::declared(desktops(2, Display::OF_A_MACHINE));
     // Roadmap M12.36, decision 0105: a desktop machine whose locale is
     // German holds that its toolkit's catalogues say what their releases
     // say in German -- GTK's file dialog's title and the key Ctrl's name,
@@ -1823,8 +1882,8 @@ const SERVED_MACHINES: usize = 36;
 
 #[test]
 fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
-    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
-    // Decision 0289, on a virtio GPU (`virtio-vga`), whose cursor plane the
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
+    // Decision 0289, on a virtio GPU that draws in 3D, whose cursor plane the
     // image's own kernel drives: the pointer moved over the bare background
     // changes no picture of the screen -- the plane is on none, a frame
     // would be -- and moved across a window, which gives it images of its
@@ -1832,7 +1891,7 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     // the moves it showed on the plane and never gave the plane up. The
     // laptop's i915 is stage 3's (measurement 0200).
     let at = workspace();
-    let mut desktop = a_desktop_machine_showing(&at, Display::VirtioVga).session();
+    let mut desktop = a_desktop_machine(&at).session();
     acceptance::pointer::the_pointer_moves_on_its_plane(
         &desktop.machine,
         desktop.port,
@@ -1856,9 +1915,14 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     // to its reference at the scale; its 7 key, clicked where it is drawn,
     // types a 7. The breaker: a monitor of the same mode whose density
     // asks for 1, plugged into the same head, and the same window is its
-    // logical size in the monitor's pixels -- which the claim refuses.
+    // logical size in the monitor's pixels -- which the claim refuses. The
+    // scale is the compositor's own claim too, asked by the machine's
+    // daemon; the machine draws in software (no 3D card beside QEMU's D-Bus
+    // display, `acceptance::scaled`'s text), so its pictures are held to
+    // references of its own drawer, which the 3D card's refuse.
     use crate::acceptance::scaled::{
-        DENSE, an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn,
+        DENSE, THE_SCALE_S_CLAIMS,
+        an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn, its_claims,
         the_compositor_chose_the_scale,
     };
 
@@ -1868,17 +1932,32 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
         mut machine,
         port,
         key,
-        ..
-    } = a_desktop_machine_on(&at, vec![DENSE]).session();
+        told,
+    } = a_desktop_machine_on(&at, vec![DENSE], its_claims()).session();
     println!("{}", the_compositor_chose_the_scale(&machine));
+    // The scale as the compositor says it, asked by the machine's daemon:
+    // the pictures below are its own drawer's (the module's text).
+    for claim in THE_SCALE_S_CLAIMS {
+        assert!(
+            crate::acceptance::booted::claim_held(told.said(), claim),
+            "{claim} did not hold"
+        );
+    }
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
+    // Its virtio GPU without 3D has a render node Mesa has no driver for:
+    // the compositor started headless names it and tells its clients none
+    // (roadmap M22.467).
+    crate::acceptance::headless_node::the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     nothing_failed_to_start(&plain(&machine.said()), &machine);
     powered_off_and_judged(&mut machine);
 }
 
 #[test]
 fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
-    let _machines = qemu::declared(desktops(1, Display::VirtioVga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Roadmap M22.426, on a virtio GPU, whose cursor plane keeps the
     // pointer out of the frames as the laptop's does: every app the
     // session starts open and the System Monitor raised on its Resources
@@ -1894,7 +1973,7 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
         port,
         key,
         ..
-    } = a_desktop_machine_raised(&at, Display::VirtioVga).session();
+    } = a_desktop_machine_raised(&at, Display::OF_A_MACHINE).session();
     acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
         &machine,
         port,
@@ -1916,7 +1995,7 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
 /// the background (`acceptance::desktop_overview`).
 #[test]
 fn escape_leaves_the_overview_a_failed_dock_launch_left_open() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -1960,7 +2039,7 @@ fn no_program_of_a_desktop_session_asks_a_program_of_hers_for_an_accessibility_b
 
 #[test]
 fn a_touchpad_s_gestures_reach_the_program_under_the_pointer_through_libinput() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Roadmap M22.425: the hardware harness's touchpad of up to four
     // fingers, made through the machine's uinput and read by the
     // compositor through libinput, plays scrolling, a pinch, a hold and
@@ -2003,7 +2082,7 @@ fn a_clickpad_s_right_clicks_open_the_context_menus_of_files_and_the_text_editor
     // their context menus on each right one (acceptance::clicks says how
     // it is read). The session handed out once the claims the machine
     // runs at boot are told, as for the gestures.
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         mut machine,
@@ -2030,7 +2109,7 @@ fn a_clickpad_s_right_clicks_open_the_context_menus_of_files_and_the_text_editor
 /// it presents no faster than the screen's refresh, its times held to.
 #[test]
 fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let DesktopMachine {
         machine, port, key, ..
@@ -2041,7 +2120,7 @@ fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered()
 /// Verifies: R16.4, R16.5. Technique: scenario. Oracle: observation.
 #[test]
 fn an_app_that_hangs_is_recorded() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // Roadmap M7.81, the desktop's rulebook R16.4 and R16.5: an app of the
     // kit, alone in ada's session, stopped while a key reaches it, is said
     // by the compositor not to have answered yet at the quarter second,
@@ -2072,7 +2151,7 @@ pub(crate) const QUIET_PRESSURE: f64 = 5.0;
 #[ignore = "a measurement: run it with --ignored when the desktop's time to serve is in question, on a build VM reserved for it, never the release lane's (measurements 0208, 0349)"]
 fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
     // Each machine started after the one before it ended.
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     time_to_serve(acceptance::desktop::PROCESSORS);
 }
 
@@ -2081,7 +2160,7 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
 #[ignore = "a measurement: run it with --ignored when what one processor costs a boot is in question, beside its twin on two processors, on a build VM reserved for it, never the release lane's (measurement 0349)"]
 fn the_desktop_s_time_to_serve_on_one_processor() {
     // Each machine started after the one before it ended.
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The fewest processors an image allows (decision 0099), the count
     // `atomos test` and the testkit start their machines on: what one
     // processor costs a boot, against the desktop test's two.
@@ -2158,7 +2237,7 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
         what_anybody_sends_the_feed_ends_each_of_its_instances_successfully,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let mut desktop = a_desktop_raised_to_log_in_to(&at);
     desktop
@@ -2178,7 +2257,7 @@ fn a_desktop_session_s_search_finds_a_file_made_in_its_person_s_home() {
 /// (the faces fontconfig answers without the documents' faces).
 #[test]
 fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_they_were() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // The engine's substitutes find, for every script and letterform it
     // draws, the face `DRAWN` names among the image's faces, each Han
     // script's of its region, as the machine claims
@@ -2228,7 +2307,7 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
         a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,
     };
 
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     let at = workspace();
     let (machine, port, key, root) = a_desktop_whose_home_is_a_dataset(&at, "");
     let said = machine
@@ -2239,471 +2318,6 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     no_app_ran_since_login(&machine, port, (&key, &root));
     her_home_is_hers(said.transcript(), port, (&key, &root));
     earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
-}
-
-/// How many starts of each kind measurement 0404 reads: with the attack
-/// round and without it.
-const STARTS_OF_EACH_KIND: usize = 10;
-
-/// How many of measurement 0404's machines run side by side: half of them
-/// asking the attack round and half not, so that both kinds meet the same
-/// host.
-const SIDE_BY_SIDE: usize = 10;
-
-#[test]
-#[ignore = "a measurement: run it with --ignored when what a desktop machine's start holds of its memory is in question, on a build VM (measurement 0404)"]
-fn a_desktop_machine_s_memory_over_its_start_with_and_without_the_attack_round() {
-    // Measurement 0404: what presses a desktop machine's logins into swap
-    // by the time its apps run. STARTS_OF_EACH_KIND machines start from
-    // copies of the built disk asking the attack round (decision 0152), as
-    // the memory test's first start does, and as many asking none, as every
-    // other start does, SIDE_BY_SIDE at a time, the kinds alternating. Each
-    // is read each second from its test daemon's first answer on, and read
-    // out whole at rest once its apps run (`over_its_start`); each start is
-    // said in one line, and each kind in how many of its starts swapped,
-    // met the logins' bound in swap, or were reclaimed below what the
-    // logins are kept.
-    use acceptance::desktop::a_desktop_started_read_as_root;
-    use acceptance::desktop_memory::{MemoryOverStart, over_its_start};
-
-    let _machines = qemu::declared(desktops(SIDE_BY_SIDE as u64, Display::Vga));
-    let at = workspace();
-    let key = a_desktop_built(&at);
-    let (at, key, root): (&Path, &Path, &Path) = (&at, &key, &at.join("keys/ssh-root"));
-    let kinds: Vec<bool> = (0..2 * STARTS_OF_EACH_KIND)
-        .map(|number| number % 2 == 0)
-        .collect();
-    let mut starts: Vec<MemoryOverStart> = Vec::new();
-    for (batch, kinds) in kinds.chunks(SIDE_BY_SIDE).enumerate() {
-        let ended: Vec<(usize, std::thread::Result<MemoryOverStart>)> =
-            std::thread::scope(|scope| {
-                let running: Vec<_> = kinds
-                    .iter()
-                    .enumerate()
-                    .map(|(index, attacked)| {
-                        let number = batch * SIDE_BY_SIDE + index + 1;
-                        let attacked = *attacked;
-                        let reading = scope.spawn(move || {
-                            let one = at.join(format!("machine-{number}"));
-                            std::fs::create_dir(&one).expect("a directory of the machine's own");
-                            std::fs::copy(started_from(at), started_from(&one))
-                                .expect("a copy of the disk not yet started from");
-                            let (powered_on, files) =
-                                a_desktop_started_read_as_root(at, &one, key, attacked);
-                            let start = over_its_start(
-                                powered_on,
-                                &files,
-                                root,
-                                attacked,
-                                &format!("machine {number}"),
-                            );
-                            std::fs::remove_dir_all(&one)
-                                .expect("the machine's directory, removed");
-                            start
-                        });
-                        (number, reading)
-                    })
-                    .collect();
-                running
-                    .into_iter()
-                    .map(|(number, reading)| (number, reading.join()))
-                    .collect()
-            });
-        for (number, start) in ended {
-            match start {
-                Ok(start) => {
-                    println!(
-                        "MEASURED machine {number}, {}: the logins held {} bytes, at most {} of \
-                         {} in swap, first at {:?} s, reclaimed below what they are kept {} \
-                         times; the compressed swap took at most {} bytes; on the console {:?}",
-                        if start.attacked {
-                            "the attack round asked"
-                        } else {
-                            "no round asked"
-                        },
-                        start.held,
-                        start.swapped,
-                        start.swap_bound,
-                        start.first_swapped,
-                        start.below_low,
-                        start.compressed_most,
-                        start.marks
-                    );
-                    starts.push(start);
-                }
-                Err(_) => println!("MEASURED machine {number}: unread, its thread failed above"),
-            }
-        }
-    }
-    for attacked in [true, false] {
-        let of: Vec<&MemoryOverStart> = starts
-            .iter()
-            .filter(|start| start.attacked == attacked)
-            .collect();
-        let count =
-            |held: &dyn Fn(&MemoryOverStart) -> bool| of.iter().filter(|start| held(start)).count();
-        println!(
-            "MEASURED {}: {} starts read; swapped {}, at the logins' bound in swap {}, reclaimed \
-             below what the logins are kept {}; held in swap {:?} bytes; the compressed swap \
-             took at most {:?} bytes",
-            if attacked {
-                "asking the attack round"
-            } else {
-                "asking none"
-            },
-            of.len(),
-            count(&|start| start.swapped > 0),
-            count(&|start| start.swapped >= start.swap_bound),
-            count(&|start| start.below_low > 0),
-            of.iter().map(|start| start.swapped).collect::<Vec<_>>(),
-            of.iter()
-                .map(|start| start.compressed_most)
-                .collect::<Vec<_>>(),
-        );
-    }
-}
-
-/// How many attacks of each variant measurement 0406 reads.
-const ATTACKS_OF_EACH_KIND: usize = 9;
-
-#[test]
-#[ignore = "a measurement: run it with --ignored when how a desktop machine's session is kept beside a workload at its bound is in question, on a build VM (measurement 0406)"]
-fn a_workload_s_memory_bomb_beside_a_desktop_session_kept_three_ways() {
-    // Measurement 0406: decision 0152's promise -- a workload at its bound
-    // never presses the person's session below its share -- as a60c5cd08c
-    // keeps it (the logins' share as `MemoryLow=`, the attacker weighed as
-    // a unit started in the workload is, 0), and the two halves of the way
-    // examined: the share as `MemoryMin=`, and that with the attacker
-    // weighed 1000, the kernel's first choice. Each variant attacks
-    // ATTACKS_OF_EACH_KIND machines at rest, their apps running, with the
-    // round's memory bomb (`a_workload_attacks`), the three variants side
-    // by side; each attack is said in one line, and each variant in what
-    // the kernel killed, what the session lost, the least the logins held
-    // against their share, and how long the machine stalled.
-    use acceptance::desktop_memory::{Attacked, Kept, ShareLaid, a_workload_attacks};
-
-    const VARIANTS: [Kept; 3] = [
-        Kept {
-            laid: ShareLaid::Low,
-            attacker_weight: 0,
-        },
-        Kept {
-            laid: ShareLaid::Min,
-            attacker_weight: 0,
-        },
-        Kept {
-            laid: ShareLaid::Min,
-            attacker_weight: 1000,
-        },
-    ];
-    // Three of each way at once.
-    let _machines = qemu::declared(desktops(3 * VARIANTS.len() as u64, Display::Vga));
-    let at = workspace();
-    let key = a_desktop_built(&at);
-    let (at, key, root): (&Path, &Path, &Path) = (&at, &key, &at.join("keys/ssh-root"));
-    let mut read: Vec<Attacked> = Vec::new();
-    for round in 0..ATTACKS_OF_EACH_KIND / 3 {
-        let ended: Vec<(usize, std::thread::Result<Attacked>)> = std::thread::scope(|scope| {
-            let running: Vec<_> = (0..3 * VARIANTS.len())
-                .map(|index| {
-                    let number = round * 3 * VARIANTS.len() + index + 1;
-                    let kept = VARIANTS[index % VARIANTS.len()];
-                    let reading = scope.spawn(move || {
-                        let one = at.join(format!("machine-{number}"));
-                        std::fs::create_dir(&one).expect("a directory of the machine's own");
-                        std::fs::copy(started_from(at), started_from(&one))
-                            .expect("a copy of the disk not yet started from");
-                        let DesktopMachine { machine, port, .. } =
-                            a_desktop_started(at, &one, key, acceptance::desktop::PROCESSORS)
-                                .session();
-                        it_handed_over(&plain(
-                            &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
-                        ));
-                        let attacked = a_workload_attacks(
-                            &machine,
-                            port,
-                            (key, root),
-                            kept,
-                            &format!("machine {number}"),
-                        );
-                        drop(machine);
-                        std::fs::remove_dir_all(&one).expect("the machine's directory, removed");
-                        attacked
-                    });
-                    (number, reading)
-                })
-                .collect();
-            running
-                .into_iter()
-                .map(|(number, reading)| (number, reading.join()))
-                .collect()
-        });
-        for (number, attacked) in ended {
-            match attacked {
-                Ok(attacked) => {
-                    println!(
-                        "MEASURED machine {number}, the logins kept by {:?}, the attacker weighed \
-                         {}: killed {:?}; the session lost {:?}; the logins held at least {:?} of \
-                         their {}, at most {} in swap, below memory.low {} times; stalled {:?} \
-                         us (some, full); the attackers ended {}",
-                        attacked.kept.laid,
-                        attacked.kept.attacker_weight,
-                        attacked.killed,
-                        attacked.lost,
-                        attacked.least,
-                        attacked.share,
-                        attacked.swapped,
-                        attacked.below_low,
-                        attacked.stalled,
-                        attacked.ended
-                    );
-                    read.push(attacked);
-                }
-                Err(_) => println!("MEASURED machine {number}: unread, its thread failed above"),
-            }
-        }
-    }
-    for kept in VARIANTS {
-        println!("{}", each_variant(&read, kept));
-    }
-}
-
-/// Measurement 0406's line of the variant `kept`, of the attacks `read`,
-/// what the kernel killed, what the session lost, the logins against their
-/// share and in swap, the time to the first kill and the stalls: said.
-fn each_variant(
-    read: &[acceptance::desktop_memory::Attacked],
-    kept: acceptance::desktop_memory::Kept,
-) -> String {
-    use acceptance::desktop_memory::Attacked;
-
-    let of: Vec<&Attacked> = read
-        .iter()
-        .filter(|attacked| attacked.kept == kept)
-        .collect();
-    let count = |held: &dyn Fn(&Attacked) -> bool| of.iter().filter(|each| held(each)).count();
-    let attacker = |task: &str| task.contains("/workload.slice/atomos-probe-attack-");
-    format!(
-        "MEASURED the logins kept by {:?}, the attacker weighed {}: {} attacks read; killed \
-         the attacker alone {}, killed another {}, killed none {}; the session lost a \
-         process {}; the logins below their share {}, swapped {}; the first kill after {:?} \
-         s; stalled (some) {:?} us, the base {:?} us",
-        kept.laid,
-        kept.attacker_weight,
-        of.len(),
-        count(&|each| !each.killed.is_empty() && each.killed.iter().all(|(_, task)| attacker(task))),
-        count(&|each| each.killed.iter().any(|(_, task)| !attacker(task))),
-        count(&|each| each.killed.is_empty()),
-        count(&|each| !each.lost.is_empty()),
-        count(&|each| each.least.is_some_and(|least| least < each.share)),
-        count(&|each| each.swapped > 0),
-        of.iter()
-            .filter_map(|each| each.killed.first().and_then(|(after, _)| *after))
-            .collect::<Vec<_>>(),
-        of.iter().map(|each| each.stalled.0).collect::<Vec<_>>(),
-        of.iter().map(|each| each.base_stalled).collect::<Vec<_>>(),
-    )
-}
-
-/// How many machines measurement 0409 reads, and how many of them at once.
-const KEPT_AND_WEIGHED: usize = 10;
-const KEPT_AND_WEIGHED_AT_ONCE: usize = 5;
-
-#[test]
-#[ignore = "a measurement: run it with --ignored when how a desktop machine keeps its logins against attacks beside and inside them is in question, on a build VM (measurement 0409)"]
-fn a_desktop_machine_s_logins_kept_and_weighed_against_attacks_beside_and_inside_them() {
-    // Measurement 0409: how the machine as built keeps its logins against
-    // attacks beside and inside them -- measured on tree bef84fcc90, the
-    // logins' share kept as `MemoryMin=` and every process weighed by what
-    // it must not lose, which was not taken (the record says why) -- on
-    // KEPT_AND_WEIGHED machines at rest, their
-    // apps running: the round's memory bomb in the workload, sustained;
-    // then, a workload's service holding its working set within its own
-    // bound, one of ada's apps leaking without end; a fork bomb in her
-    // login over SSH, and one as her app; and her logins' memory filled
-    // with file cache, the workload's memory bomb then. Each machine is
-    // said in its lines, and the whole in one.
-    use acceptance::desktop_memory::{
-        Attacked, Kept, ShareLaid, Withstood, a_machine_at_rest_has_swapped_none_of_its_session,
-        a_workload_attacks, kept_and_weighed,
-    };
-
-    let _machines = qemu::declared(desktops(KEPT_AND_WEIGHED_AT_ONCE as u64, Display::Vga));
-    let at = workspace();
-    let key = a_desktop_built(&at);
-    let (at, key, root): (&Path, &Path, &Path) = (&at, &key, &at.join("keys/ssh-root"));
-    let mut read: Vec<(Attacked, Withstood)> = Vec::new();
-    for round in 0..KEPT_AND_WEIGHED / KEPT_AND_WEIGHED_AT_ONCE {
-        let ended: Vec<(usize, std::thread::Result<(Attacked, Withstood)>)> =
-            std::thread::scope(|scope| {
-                let running: Vec<_> = (0..KEPT_AND_WEIGHED_AT_ONCE)
-                    .map(|index| {
-                        let number = round * KEPT_AND_WEIGHED_AT_ONCE + index + 1;
-                        let reading = scope.spawn(move || {
-                            let one = at.join(format!("machine-{number}"));
-                            std::fs::create_dir(&one).expect("a directory of the machine's own");
-                            std::fs::copy(started_from(at), started_from(&one))
-                                .expect("a copy of the disk not yet started from");
-                            let DesktopMachine { machine, port, .. } =
-                                a_desktop_started(at, &one, key, acceptance::desktop::PROCESSORS)
-                                    .session();
-                            it_handed_over(&plain(
-                                &machine.until(&["TESTD summary"], Timeout::Boot.duration()),
-                            ));
-                            let name = format!("machine {number}");
-                            a_machine_at_rest_has_swapped_none_of_its_session(
-                                &machine,
-                                port,
-                                (key, root),
-                            );
-                            let attacked = a_workload_attacks(
-                                &machine,
-                                port,
-                                (key, root),
-                                Kept {
-                                    laid: ShareLaid::AsBuilt,
-                                    attacker_weight: 0,
-                                },
-                                &name,
-                            );
-                            let withstood = kept_and_weighed(&machine, port, (key, root), &name);
-                            drop(machine);
-                            std::fs::remove_dir_all(&one)
-                                .expect("the machine's directory, removed");
-                            (attacked, withstood)
-                        });
-                        (number, reading)
-                    })
-                    .collect();
-                running
-                    .into_iter()
-                    .map(|(number, reading)| (number, reading.join()))
-                    .collect()
-            });
-        for (number, ended) in ended {
-            match ended {
-                Ok((attacked, withstood)) => {
-                    print!(
-                        "{}",
-                        one_machine_kept_and_weighed(number, &attacked, &withstood)
-                    );
-                    read.push((attacked, withstood));
-                }
-                Err(_) => println!("MEASURED machine {number}: unread, its thread failed above"),
-            }
-        }
-    }
-    println!("{}", every_machine_kept_and_weighed(&read));
-}
-
-/// Measurement 0409's lines of machine `number`: what the workload's bomb,
-/// each attack inside the logins and the bomb beside the logins' file
-/// cache did.
-fn one_machine_kept_and_weighed(
-    number: usize,
-    attacked: &acceptance::desktop_memory::Attacked,
-    withstood: &acceptance::desktop_memory::Withstood,
-) -> String {
-    use std::fmt::Write as _;
-
-    let mut said = String::new();
-    let _ = writeln!(
-        said,
-        "MEASURED machine {number}, the workload's bomb: killed {:?}; the session \
-         lost {:?}; the logins held at least {:?} of their {}, {} in swap; the base \
-         stalled {:?} us",
-        attacked.killed,
-        attacked.lost,
-        attacked.least,
-        attacked.share,
-        attacked.swapped,
-        attacked.base_stalled
-    );
-    for (what, turned) in [
-        ("an app leaking", &withstood.leak),
-        ("a fork bomb in a login", &withstood.forks_in_a_login),
-        ("a fork bomb as an app", &withstood.forks_in_an_app),
-    ] {
-        let _ = writeln!(
-            said,
-            "MEASURED machine {number}, {what}: killed {:?}; the session lost \
-             {:?}; the workload's service kept {}; root's login lost {}; the base stalled \
-             {:?} us; ada's slice: {}",
-            turned.killed,
-            turned.lost,
-            turned.service_kept,
-            turned.root_lost,
-            turned.base_stalled,
-            turned.bounds
-        );
-    }
-    let _ = writeln!(
-        said,
-        "MEASURED machine {number}, the logins weighed: root's over SSH {}, ada's over SSH {}",
-        withstood.logins_weighed.0, withstood.logins_weighed.1
-    );
-    let cached = &withstood.cached;
-    let _ = writeln!(
-        said,
-        "MEASURED machine {number}, the workload's bomb beside {} bytes of the \
-         logins' file cache: killed {:?}; the session lost {:?}; the logins held \
-         at least {:?} of their {}; the base stalled {:?} us",
-        withstood.cache,
-        cached.killed,
-        cached.lost,
-        cached.least,
-        cached.share,
-        cached.base_stalled
-    );
-    said
-}
-
-/// Measurement 0409's line of every machine `read`: how often each attack
-/// killed what it should alone, and cost the session or the workload's
-/// service.
-fn every_machine_kept_and_weighed(
-    read: &[(
-        acceptance::desktop_memory::Attacked,
-        acceptance::desktop_memory::Withstood,
-    )],
-) -> String {
-    use acceptance::desktop_memory::{Attacked, Withstood};
-
-    let attacker = |task: &str| task.contains("/workload.slice/atomos-probe-attack-");
-    let alone = |attacked: &Attacked| {
-        !attacked.killed.is_empty() && attacked.killed.iter().all(|(_, task)| attacker(task))
-    };
-    let count = |held: &dyn Fn(&(Attacked, Withstood)) -> bool| {
-        read.iter().filter(|each| held(each)).count()
-    };
-    format!(
-        "MEASURED {} machines: the workload's bomb killed the attacker alone on {}, the session \
-         lost a process on {}, the logins below their share on {}; the leaking app killed alone \
-         on {}, the workload's service kept on {}; a fork bomb in a login cost the session a \
-         process on {}, the service on {}; as an app on {}, {}, root's login on {} (in a login \
-         on {}); with file cache the attacker alone killed on {}, the session lost a process on {}",
-        read.len(),
-        count(&|(attacked, _)| alone(attacked)),
-        count(&|(attacked, _)| !attacked.lost.is_empty()),
-        count(&|(attacked, _)| attacked.least.is_some_and(|least| least < attacked.share)),
-        count(&|(_, withstood)| {
-            !withstood.leak.killed.is_empty()
-                && withstood
-                    .leak
-                    .killed
-                    .iter()
-                    .all(|(_, task)| task.contains("atomos-probe-leak"))
-        }),
-        count(&|(_, withstood)| withstood.leak.service_kept),
-        count(&|(_, withstood)| !withstood.forks_in_a_login.lost.is_empty()),
-        count(&|(_, withstood)| !withstood.forks_in_a_login.service_kept),
-        count(&|(_, withstood)| !withstood.forks_in_an_app.lost.is_empty()),
-        count(&|(_, withstood)| !withstood.forks_in_an_app.service_kept),
-        count(&|(_, withstood)| withstood.forks_in_an_app.root_lost),
-        count(&|(_, withstood)| withstood.forks_in_a_login.root_lost),
-        count(&|(_, withstood)| alone(&withstood.cached)),
-        count(&|(_, withstood)| !withstood.cached.lost.is_empty()),
-    )
 }
 
 /// One boot of the machine built in `at`, from its disk and TPM in `one`,
@@ -2899,7 +2513,7 @@ stat -c 'owned %u %a %n' "$record" /run/atomos
 /// and observation (the mapping against a read of the same file).
 #[test]
 fn a_desktop_machine_maps_its_image_s_fonts_and_reads_a_squashfs_of_another_device() {
-    let _machines = qemu::declared(desktops(1, Display::Vga));
+    let _machines = qemu::declared(desktops(1, Display::OF_A_MACHINE));
     // On the machine as it booted -- `/` an overlay of a writable layer in
     // memory over the image's squashfs under dm-verity -- PID 1 recorded
     // the verified layer's device before systemd said a word, in a file

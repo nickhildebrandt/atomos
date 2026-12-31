@@ -210,17 +210,16 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
     if let Some(slot) = slots.watchdog {
         put(slot, (0x8086, 0x25ab));
     }
-    // The display the description names: QEMU's standard VGA by QEMU's
-    // vendor ID and the Bochs display interface's device ID, the pair
-    // `bochs-drm` binds; a virtio GPU as a modern virtio device, 0x1040 plus
-    // its Virtio Device ID, 16 (VIRTIO 1.4, sections 4.1.2.1 and 5): the GPU
-    // has no transitional device ID, so QEMU offers it as virtio 1 alone,
-    // unlike the disks, cards and ports above, whose transitional IDs QEMU
-    // keeps on this bus.
+    // The display the description names: a virtio GPU, with 3D or
+    // without, as a modern virtio device, 0x1040 plus its Virtio Device
+    // ID, 16 (VIRTIO 1.4, sections 4.1.2.1 and 5): the GPU has no
+    // transitional device ID, so QEMU offers it as virtio 1 alone, unlike
+    // the disks, cards and ports above, whose transitional IDs QEMU keeps
+    // on this bus; whether it draws in 3D is a feature it offers, not an
+    // ID.
     let display = match described.display {
         machine::Display::None => None,
-        machine::Display::Vga => Some((0x1234, 0x1111)),
-        machine::Display::VirtioVga => Some((VIRTIO, 0x1050)),
+        machine::Display::VirtioVgaGl | machine::Display::VirtioVga => Some((VIRTIO, 0x1050)),
     };
     if let (Some(slot), Some(display)) = (slots.display, display) {
         put(slot, display);

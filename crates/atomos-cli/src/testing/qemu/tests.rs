@@ -453,6 +453,7 @@ pub(in crate::testing) fn gateway(firmware: &super::Firmware) -> Machine<'_> {
         lines: Lines::default(),
         beside: super::Beside::default(),
         display: Display::None,
+        render_node: None,
         serial_console: false,
     }
 }
@@ -469,13 +470,19 @@ fn the_port_a_machine_hands_its_journal_out_on_is_the_one_its_image_writes_on() 
 }
 
 #[test]
-fn a_machine_is_described_with_the_display_it_is_given() {
-    // Technique: equivalence partitioning. Oracle: the harness's
-    // machine, whose VGA card sits in its display's slot (atomos-qemu).
+fn a_machine_is_described_with_the_display_and_the_render_node_it_is_given() {
+    // Requirement: a machine of the project's has a screen that draws in
+    // 3D on the render node its run chose, served on a socket of its own
+    // in its directory; the prober has none, and draws on none.
+    // Technique: equivalence partitioning -- a machine's screen and none.
+    // Oracle: the harness's machine, whose GPU sits in its display's slot
+    // and draws on the node it is told (atomos-qemu).
     let tpm = Tpm::named(Path::new("/run"), "gw.tpm").expect("a name");
-    for display in [Display::None, Display::Vga] {
+    let node = Path::new("/dev/dri/renderD129");
+    for (display, render_node) in [(Display::None, None), (Display::OF_A_MACHINE, Some(node))] {
         let machine = Machine {
             display,
+            render_node,
             ..gateway(&FIRMWARE)
         };
         let described = machine.described(
@@ -485,9 +492,19 @@ fn a_machine_is_described_with_the_display_it_is_given() {
             &tpm,
         );
         assert_eq!(described.display, display);
+        assert_eq!(described.render_node.as_deref(), render_node);
+        assert_eq!(described.screen, Path::new("/run/gw.screen.sock"));
         assert_eq!(
             described.slots().expect("placed").display.is_some(),
-            display == Display::Vga
+            display.draws_in_3d()
+        );
+        let told = described.arguments().expect("told").join(" ");
+        assert_eq!(
+            told.contains(
+                " -display egl-headless,rendernode=/dev/dri/renderD129 -vnc vnc=unix:gw.screen.sock "
+            ),
+            display.draws_in_3d(),
+            "{told}"
         );
     }
 }
@@ -672,10 +689,15 @@ fn a_machine_starts_from_its_one_disk_never_written_and_ends_at_its_reboot() {
             credentials: Vec::new(),
             ports: the_gateway_s_ports(),
             display: Display::None,
+            mode: atomos_qemu::machine::MODE,
             monitors: None,
             serial_loop: None,
             traced: None,
             iommu: Iommu::None,
+            // Its screen's socket in its directory, which QEMU serves on
+            // none: it has no screen.
+            screen: PathBuf::from("/run/gw.screen.sock"),
+            render_node: None,
             measurement: None,
             sound: Sound::None,
         }
@@ -1694,8 +1716,11 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
     let installed = run.join("setup.credential");
     let machine = Machine {
         name: &name,
-        // Its passphrase typed at its console, a line to its daemon and
-        // one it reads the world's time on: every socket a machine has.
+        // A machine's screen, served on a socket, its passphrase typed at
+        // its console, a line to its daemon and one it reads the world's
+        // time on: every socket a machine has.
+        display: Display::OF_A_MACHINE,
+        render_node: Some(Path::new("/dev/dri/renderD128")),
         vault: Some(Opened {
             installed: &installed,
             by: By::Typed(&line),
@@ -1729,6 +1754,7 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
     // reached from here through the directory's descriptor.
     let described = machine.described(&run, &beside, &beside.join("vars.fd"), &emulated);
     let told = described.arguments().expect("told");
+    let screen = beside.join(format!("{name}.screen.sock"));
     let sockets = [
         described.monitor.clone(),
         tpm,
@@ -1760,6 +1786,22 @@ fn a_machine_of_the_longest_name_beside_the_image_under_a_deep_cache_starts_on_i
             .iter()
             .any(|said| said.contains("path=/") && said.contains(".sock")),
         "no socket by its path: {told:?}"
+    );
+    // The screen's, as `-vnc` takes a socket: by its name there too.
+    let screen_named = screen
+        .strip_prefix(&run)
+        .expect("below the run's directory");
+    assert!(
+        told.contains(&format!("vnc=unix:{}", screen_named.display())),
+        "{told:?}"
+    );
+    assert!(
+        directory
+            .address(&screen)
+            .expect("an address")
+            .as_os_str()
+            .len()
+            <= atomos_qemu::directory::ADDRESS_LENGTH
     );
     // The world's clock answered on its port, which only the machine
     // that keeps one has.

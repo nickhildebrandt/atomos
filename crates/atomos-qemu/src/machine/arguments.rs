@@ -70,11 +70,20 @@ impl Machine {
             told.extend(["-device", "intel-iommu,intremap=on"].map(str::to_owned));
         }
         // Nothing QEMU would add by itself, no configuration of the host's
-        // own, and no window: its screen is asked over QMP, and where it has
+        // own, and no window: its screen is served on its VNC socket, drawn
+        // in 3D on its render node where its card draws so, and where it has
         // monitors, they are told it over its D-Bus display's bus, before it
         // runs ([`super::Monitors`]).
         told.extend(["-nodefaults", "-no-user-config", "-display"].map(str::to_owned));
         told.push(self.display_told()?);
+        if self.display.device().is_some() {
+            told.extend([
+                "-vnc".to_owned(),
+                // Its address by its key: the first part of `-vnc` is read
+                // as a key where it holds an `=`, which a path may.
+                format!("vnc=unix:{}", socket(&self.directory, &self.screen)?),
+            ]);
+        }
         if self.start == Start::Held || self.monitors.is_some() {
             told.push("-S".to_owned());
         }
@@ -156,18 +165,27 @@ impl Machine {
         Ok(told)
     }
 
-    /// Where its screen goes, as `-display` takes it: nowhere, or where it
-    /// has monitors, to QEMU's D-Bus display on their bus -- by the
-    /// socket's name in its directory, as a D-Bus address writes a path:
-    /// escaped, so that no comma is left for QEMU to split it at.
+    /// Which of QEMU's displays it has, as `-display` takes it: where its
+    /// card draws in 3D, `egl-headless` on its render node, which reads
+    /// each frame back into the picture its VNC server serves; where it has
+    /// monitors, QEMU's D-Bus display on their bus -- by the socket's name
+    /// in its directory, as a D-Bus address writes a path: escaped, so that
+    /// no comma is left for QEMU to split it at; else none, its VNC server
+    /// its screen's one reader.
     ///
     /// # Errors
     ///
-    /// Monitors of a screen that is no virtio GPU, none or more than its
-    /// heads; a bus's socket not below its directory.
+    /// A card that draws in 3D without a render node; monitors of a screen
+    /// that is no virtio GPU without 3D, none or more than its heads; a
+    /// bus's socket not below its directory; a render node's path that is
+    /// no UTF-8.
     fn display_told(&self) -> Result<String, Error> {
         let Some(monitors) = &self.monitors else {
-            return Ok("none".to_owned());
+            if !self.display.draws_in_3d() {
+                return Ok("none".to_owned());
+            }
+            let node = self.render_node.as_deref().ok_or(Error::NoRenderNode)?;
+            return Ok(format!("egl-headless,rendernode={}", quoted(node)?));
         };
         if self.display != Display::VirtioVga {
             return Err(Error::MonitorsNeedVirtioGpu {
@@ -220,10 +238,12 @@ impl Machine {
             told.extend(["-device".to_owned(), format!("i6300esb,addr={slot:#04x}")]);
         }
         if let (Some(slot), Some(device)) = (slots.display, self.display.device()) {
-            // A virtio GPU with monitors has a head for each.
-            let heads = self.monitors.as_ref().map_or_else(String::new, |monitors| {
-                format!(",max_outputs={}", monitors.plugged.len())
-            });
+            // A virtio GPU with monitors has a head for each; the one
+            // monitor of every other offers the mode the machine is told.
+            let heads = self.monitors.as_ref().map_or_else(
+                || format!(",xres={},yres={}", self.mode.0, self.mode.1),
+                |monitors| format!(",max_outputs={}", monitors.plugged.len()),
+            );
             told.extend([
                 "-device".to_owned(),
                 format!("{device}{heads},addr={slot:#04x}"),

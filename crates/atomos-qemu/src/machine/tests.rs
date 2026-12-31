@@ -85,10 +85,13 @@ pub(super) fn bare() -> Machine {
         credentials: Vec::new(),
         ports: Vec::new(),
         display: Display::None,
+        mode: super::MODE,
         monitors: None,
         serial_loop: None,
         traced: None,
         iommu: Iommu::None,
+        screen: PathBuf::from("/run/m/screen.sock"),
+        render_node: None,
         sound: Sound::None,
         measurement: None,
     }
@@ -1192,7 +1195,8 @@ fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first(
         identity: Identity::Bench {
             table: PathBuf::from("/run/m/bios.smbios"),
         },
-        display: Display::Vga,
+        display: Display::VirtioVgaGl,
+        render_node: Some(PathBuf::from("/dev/dri/renderD128")),
         ..bare()
     };
     let slots = machine.slots().expect("placed");
@@ -1208,16 +1212,17 @@ fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first(
          virtserialport,chardev=port1,name=de.ts13.atomos.other -chardev \
          file,id=port2,path=/run/m/m,,1/journal.export,append=on -device \
          virtserialport,chardev=port2,name=de.ts13.atomos.journal -device i6300esb,addr=0x1d \
-         -device VGA,addr=0x01"
+         -device virtio-vga-gl,xres=1280,yres=800,addr=0x01"
     ));
-    // A virtio GPU in the same slot, by its own device.
-    let virtio = Machine {
+    // The card without 3D in the same slot, by its own device.
+    let flat = Machine {
         display: Display::VirtioVga,
+        render_node: None,
         ..machine.clone()
     };
-    assert_eq!(virtio.slots().expect("placed").display, Some(DISPLAY_SLOT));
-    assert!(told(&virtio).ends_with("-device virtio-vga,addr=0x01"));
-    assert!(told(&virtio).contains(" -display none "));
+    assert_eq!(flat.slots().expect("placed").display, Some(DISPLAY_SLOT));
+    assert!(told(&flat).ends_with("-device virtio-vga,xres=1280,yres=800,addr=0x01"));
+    assert!(told(&flat).contains(" -display none -vnc vnc=unix:screen.sock "));
     // A port found by its name, and none by another.
     assert_eq!(
         machine
@@ -1238,12 +1243,12 @@ fn its_ports_are_on_one_controller_in_the_last_slot_and_its_screen_in_the_first(
 
 /// Technique: equivalence classes -- a trace asked for, none. Oracle:
 /// QEMU 10.0's `-trace` and `-D` as its manual names them: the event of
-/// a VBE register's write, into the file, each line stamped; nothing of
-/// it where none was asked for.
+/// a VBE register's write -- the card's VGA interface's -- into the file,
+/// each line stamped; nothing of it where none was asked for.
 #[test]
 fn the_writes_to_its_card_s_vbe_registers_are_traced_into_their_file_where_asked() {
     let machine = Machine {
-        display: Display::Vga,
+        display: Display::VirtioVga,
         ..bare()
     };
     assert!(!told(&machine).contains("-trace"));
@@ -1255,8 +1260,8 @@ fn the_writes_to_its_card_s_vbe_registers_are_traced_into_their_file_where_asked
         ..machine
     };
     assert!(told(&traced).ends_with(
-        "-device VGA,addr=0x01 -trace vga_vbe_write -D /run/m/vbe, writes.log -msg \
-         timestamp=on"
+        "-device virtio-vga,xres=1280,yres=800,addr=0x01 -trace vga_vbe_write -D /run/m/vbe, \
+         writes.log -msg timestamp=on"
     ));
 }
 
@@ -1800,6 +1805,16 @@ fn with_a_device_on_the_path(odd: &Path) -> Vec<Machine> {
             }),
             ..bare()
         },
+        Machine {
+            display: Display::VirtioVgaGl,
+            render_node: Some(odd.clone()),
+            ..bare()
+        },
+        Machine {
+            display: Display::VirtioVga,
+            screen: odd.clone(),
+            ..bare()
+        },
     ]
 }
 
@@ -1871,6 +1886,11 @@ fn a_socket_outside_its_machine_s_directory_or_named_too_long_is_refused_whereve
                 name: TESTD_PORT.to_owned(),
                 end: End::Socket(elsewhere.clone()),
             }],
+            ..bare()
+        },
+        Machine {
+            display: Display::VirtioVga,
+            screen: elsewhere.clone(),
             ..bare()
         },
     ];
@@ -2080,6 +2100,10 @@ fn chosen(
         } else {
             Display::None
         },
+        // Its screen served in its directory, drawn on a render node of a
+        // path QEMU reads as a path would be read.
+        screen: named.join("screen.sock"),
+        render_node: Some(at.join("dri,=:/renderD128")),
         ..bare()
     }
 }

@@ -22,11 +22,10 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::CALL;
-use super::booted::tail;
 use super::desktop::{
     BAR_HEIGHT, LAUNCHER_WAITS, app_identifiers, app_units, as_ada, as_ada_until, below_the_bar,
     came_up_after_the_compositor, every_app_stopped, first_screen_that, held_to_reference, quoted,
@@ -829,22 +828,11 @@ pub(crate) fn an_alarm_opens_the_clocks(machine: &Machine, port: u16, key: &Path
         alarms.contains("\"ringing\""),
         "opened, and the alarm not ringing: {alarms}"
     );
-    let opened = loop {
-        let shown = settled(machine, "the Clocks");
-        if shown.share_of(BACKGROUND, 2) < 0.95 {
-            break shown;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the Clocks drew no window\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the Clocks' window drawn, the screen settled again every second until it is not the background; the event it should wait on instead: the display's updates as QEMU sends them -- the framebuffer updates a VNC client of the machine's display is told -- each picture checked as it comes"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    };
+    // Drawn: the screen is the background no more, and then still.
+    let _ = first_screen_that(machine, "the Clocks", |shown| {
+        shown.share_of(BACKGROUND, 2) < 0.95
+    });
+    let opened = settled(machine, "the Clocks");
     println!(
         "the Clocks opened for the ringing alarm: {:.3} of the screen the background",
         opened.share_of(BACKGROUND, 2)

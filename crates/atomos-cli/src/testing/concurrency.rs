@@ -363,7 +363,7 @@ mod tests {
     use std::sync::{Condvar, Mutex};
 
     use atomos_qemu::machine::Display;
-    use atomos_qemu::reservation::{OWN, OWN_SHOWN};
+    use atomos_qemu::reservation::{OWN, OWN_DRAWN};
     use proptest::prelude::*;
 
     use super::{Bound, Need, Plan, Room, planned, run};
@@ -400,7 +400,7 @@ mod tests {
             40,
             11,
         );
-        assert_eq!(need.memory, 9 * GIB + (3 * OWN + 2 * OWN_SHOWN) * (1 << 20));
+        assert_eq!(need.memory, 9 * GIB + (3 * OWN + 2 * OWN_DRAWN) * (1 << 20));
         assert_eq!(need.processors, 4);
         assert_eq!(need.asks, 440);
     }

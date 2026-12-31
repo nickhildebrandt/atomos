@@ -506,7 +506,8 @@ a `'`: found for the right account and address, not for another of either.
 (`crates/atomos-cli/tests/qemu.rs`) builds [the kiosk example](../../examples/lobby/kiosk01.atomos.yaml)
 showing a page the host serves, signed with the test's db key, starts it from
 its disk as an installed PC -- Secure Boot on firmware that enrols the key,
-a TPM (`swtpm`), a screen -- and reads the screen with QEMU's `screendump`:
+a TPM (`swtpm`), a virtio GPU that draws in 3D -- and reads the screen
+over QEMU's VNC server, each change of it as the server sends it:
 
 - **the page, in the machine's language**: the page turns blue when
   `navigator.language` is German, red when not, and grey when its script never
