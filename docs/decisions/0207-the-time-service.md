@@ -165,6 +165,16 @@ relative; the server answers a request of no algorithm it has with an
 empty list and no keys, and refuses End of Message or Next Protocol
 Negotiation without its critical bit. Written in the paragraphs on the
 key exchange's server name and *The server*. ·
+**Amended 2026-12-31** (block timeinterface, timerefusals' part of the
+interface, M5.277): the interface's one reader (`atomos-time-interface`'s
+`wire`) refuses a root delay or a root dispersion below zero, each a
+length of time (RFC 5905), so that none lowers the root distance a clock
+is judged by; the offset stays signed. A connection past its account's
+share is closed as it came by atomos-serving's one core, never answered
+`PermissionDenied`: the core is the one form for every server of the
+interface ([decision 0381](0381-atomos-reactor-the-one-i-o-engine.md)),
+and a caller it does not take is written nothing. Written in the
+paragraph *Who may ask, and NTP-041*. ·
 **Amended 2026-12-25** (lane ntpswitch, the Settings' Date & Time page,
 M22.128): a program on GLib's main loop, which may not wait on its main
 thread (the desktop's rulebook, R12.1 and R12.4), asks the interface
@@ -769,13 +779,15 @@ one account no more than its share, and the people of the machine (user
 IDs from 1000 on, a subordinate ID a person maps among them, but not
 systemd's dynamic users, 61184 to 65519, which the waiters run as) half
 of the connections together, the other half a reserve kept for the
-system's own callers -- the waiters, the updater, the server of the
-clock -- so that no person crowds them out. A connection the kernel will
-not hand over -- no descriptor left -- pauses the accepting by the core's
-one backoff while the connections held are served, so that the loop never
-turns without an event. A call is 4 KiB at most and parameters are
-refused; a connection's calls are answered in order, a few at a time; a
-watcher more than four replies behind is cut off; every socket is read
+system's own callers -- the waiters, the updater, the server of the clock
+-- so that no person crowds them out. A connection past its account's
+share is closed as it came, in the core, and answered nothing -- no
+`PermissionDenied` (amended 2026-12-31, M5.277). A connection the kernel
+will not hand over -- no descriptor left -- pauses the accepting by the
+core's one backoff while the connections held are served, so that the
+loop never turns without an event. A call is 4 KiB at most and parameters
+are refused; a connection's calls are answered in order, a few at a time;
+a watcher more than four replies behind is cut off; every socket is read
 and written without waiting, so the synchronising process never waits on
 a caller. Nothing answers on the network.
 
