@@ -10,11 +10,11 @@
 //! The root filesystem is a verified image with a writable layer in memory
 //! over it (decision 0094): what is set there is lost at the next start, so
 //! setting it at every start repairs nothing. What outlives a start is a
-//! filesystem mounted over the layer: each dataset atomos makes on a pool --
-//! the declared ones, the journal's, the cluster's, the state model's
-//! places, the runtime vault's --, each filesystem `mounts` names, and the
-//! ESP. A person's home is persistent where one of them holds it, and
-//! nowhere else.
+//! filesystem mounted over the layer: each dataset atomos makes on a pool
+//! -- the declared ones, the journal's, the cluster's, the state model's
+//! places, the runtime vault's --, and the ESP (D-20261229-1348: `mounts`
+//! is no key any more). A person's home is persistent where one of them
+//! holds it, and nowhere else.
 
 use atomos_config::schema::Config;
 use atomos_modulekit::rootfs::{LastComponent, Rootfs};
@@ -35,8 +35,7 @@ pub struct Persistent {
 
 /// Every persistent place of the machine `config` describes, each mounted
 /// where `image` resolves its path through the image's links, as the
-/// kernel resolves a mount point: the ESP, every dataset atomos makes and
-/// every filesystem `mounts` names.
+/// kernel resolves a mount point: the ESP and every dataset atomos makes.
 #[must_use]
 pub fn persistent(config: &Config, image: &Rootfs) -> Vec<Persistent> {
     let mut places = vec![Persistent {
@@ -48,11 +47,6 @@ pub fn persistent(config: &Config, image: &Rootfs) -> Vec<Persistent> {
         path: made.path.into_owned(),
         what: format!("the dataset {}", made.name),
         dataset: Some(made.name),
-    }));
-    places.extend(config.mounts.iter().map(|mount| Persistent {
-        path: mount.path.value.clone(),
-        what: format!("the filesystem `mounts` mounts at {}", mount.path.value),
-        dataset: None,
     }));
     for place in &mut places {
         place.path = canonical(image, &place.path, false, LastComponent::Follow);
@@ -631,7 +625,7 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_s_persistent_places_are_its_esp_its_datasets_and_its_mounts() {
+    fn a_machine_s_persistent_places_are_its_esp_and_its_datasets() {
         let image = image();
         let pooled = super::persistent(
             &machine(
@@ -651,21 +645,8 @@ mod tests {
             "{pooled:#?}"
         );
         assert!(pooled.iter().all(|place| place.path.starts_with('/')));
-        let mounted = super::persistent(
-            &machine("mounts:\n  - path: /scratch\n    label: scratch\n"),
-            &image,
-        );
-        assert_eq!(
-            mounted,
-            [
-                at_named("/efi", "the ESP", None),
-                at_named(
-                    "/scratch",
-                    "the filesystem `mounts` mounts at /scratch",
-                    None
-                )
-            ]
-        );
+        let bare = super::persistent(&machine("target: vm\n"), &image);
+        assert_eq!(bare, [at_named("/efi", "the ESP", None)]);
     }
 
     /// The place at `path`, `what`, of `dataset`.

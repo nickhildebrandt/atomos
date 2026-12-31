@@ -15,6 +15,11 @@ use atomos_objects::{NormalPath, Object};
 
 mod common;
 
+/// A pool whose one dataset, `scratch`, is mounted at `/tmp`, the path of a
+/// filesystem the kernel mounts fresh at every boot.
+const AT_TMP: &str = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: scratch\n        \
+                      path: /tmp\n";
+
 /// A gateway that serves `lan` its resolver, its addresses and its clock,
 /// with `more` after its machine's file.
 fn a_providing_gateway(more: &str) -> atomos_config::schema::Config {
@@ -430,7 +435,7 @@ fn a_service_on_the_resolver_s_port_is_refused_by_its_conflict_with_its_why_path
 }
 
 /// Verifies: REQ-RESOURCE-73. Technique: scenario, a contradiction no check
-/// of the file's coherence words -- a mount at the very path of a
+/// of the file's coherence words -- a pool's dataset at the very path of a
 /// filesystem the kernel mounts fresh at every boot -- read as `atomos
 /// validate` reads it. Oracle: specification (CD-F1 (a): what can never
 /// work together is an error; decision 0154: what the file raises by itself
@@ -438,7 +443,7 @@ fn a_service_on_the_resolver_s_port_is_refused_by_its_conflict_with_its_why_path
 /// its why-path.
 #[test]
 fn a_contradiction_no_check_words_still_stops_validate() {
-    let at = a_providing_gateway("mounts:\n  - path: /tmp\n    label: one\n");
+    let at = a_providing_gateway(AT_TMP);
     let Err(atomos_config::error::Error::Unacknowledged(stopped)) =
         warnings::acknowledged("gw.atomos.yaml", &at.clone().into())
     else {
@@ -449,12 +454,18 @@ fn a_contradiction_no_check_words_still_stops_validate() {
         .iter()
         .map(|stopped| stopped.warning.id())
         .collect();
-    assert_eq!(refused, vec!["contradiction"], "{stopped:?}");
+    // Beside it, the pool's own held finding: data kept that nothing backs
+    // up, which any pool of this gateway's raises.
+    assert_eq!(
+        refused,
+        vec!["data-without-backup", "contradiction"],
+        "{stopped:?}"
+    );
     assert!(
-        stopped.findings[0]
+        stopped.findings[1]
             .warning
             .text
-            .contains("the mount at /tmp (mounts.path, line "),
+            .contains("the dataset scratch of pool data (pools.datasets.path, line "),
         "{stopped:?}"
     );
 }
@@ -582,18 +593,20 @@ fn the_record_keeps_the_tree_s_conflicts_beside_the_file_s_claims() {
     assert_eq!(conflict.resolutions, vec!["give-up", "acknowledge"]);
 }
 
-/// Verifies: REQ-RESOURCE-73. Technique: partition -- two mounts below a
-/// filesystem the kernel mounts fresh at every boot, and one at it. Oracle:
-/// specification (decision 0276 point 6 with its 2026-12-26 amendment: of
-/// two mounts one below the other the deeper takes effect, and two at one
-/// path have no written order; 0154: one finding for each root cause, each
-/// acknowledged by itself) -- each mount below `/tmp` displaces atomos's
-/// `/tmp` there, a held finding of its own, named by the addition's
-/// object; a mount at `/tmp` itself is a contradiction, refused.
+/// Verifies: REQ-RESOURCE-73. Technique: partition -- two datasets of a pool
+/// below a filesystem the kernel mounts fresh at every boot, and one at it.
+/// Oracle: specification (decision 0276 point 6 with its 2026-12-26
+/// amendment: of two mounts one below the other the deeper takes effect, and
+/// two at one path have no written order; 0154: one finding for each root
+/// cause, each acknowledged by itself) -- each dataset below `/tmp`
+/// displaces atomos's `/tmp` there, a held finding of its own, named by the
+/// addition's object; a dataset at `/tmp` itself is a contradiction,
+/// refused.
 #[test]
 fn two_additions_against_one_object_of_atomos_s_are_two_findings() {
     let below = a_providing_gateway(
-        "mounts:\n  - path: /tmp/a\n    label: one\n  - path: /tmp/b\n    label: two\n",
+        "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: a\n        path: /tmp/a\n      \
+         - name: b\n        path: /tmp/b\n",
     );
     let said = conflicts::of_the_configuration(&below);
     let subjects: Vec<(&str, Option<&str>, bool)> = said
@@ -608,7 +621,7 @@ fn two_additions_against_one_object_of_atomos_s_are_two_findings() {
         ]
     );
     assert_ne!(said[0].digest(), said[1].digest());
-    let at = a_providing_gateway("mounts:\n  - path: /tmp\n    label: one\n");
+    let at = a_providing_gateway(AT_TMP);
     let said = conflicts::of_the_configuration(&at);
     assert_eq!(
         said.iter().map(Warning::id).collect::<Vec<_>>(),

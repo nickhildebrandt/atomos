@@ -158,9 +158,6 @@ pub enum Kind {
     /// A name an operator's test asks the resolver for: the name and the
     /// address it names, or `-`.
     Name,
-    /// A file system the machine mounts: `label` or `uuid`, the name, the
-    /// subvolume or `-`, and the path.
-    Mount,
     /// A pool on disks of its own: its name, how many disks it is and the
     /// least bytes each member's partition is.
     Pool,
@@ -218,7 +215,7 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 21] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
@@ -228,7 +225,6 @@ impl Kind {
         Self::Vault,
         Self::Provider,
         Self::Name,
-        Self::Mount,
         Self::Pool,
         Self::Partition,
         Self::Floor,
@@ -256,7 +252,6 @@ impl Kind {
             Self::Vault => "vault",
             Self::Provider => "provider",
             Self::Name => "name",
-            Self::Mount => "mount",
             Self::Pool => "pool",
             Self::Partition => "partition",
             Self::Floor => "floor",
@@ -286,7 +281,7 @@ impl Kind {
             | Self::Telemetry
             | Self::Carried => 2,
             Self::Provider | Self::Pool | Self::Feed => 3,
-            Self::Mount | Self::Fixture | Self::Radio => 4,
+            Self::Fixture | Self::Radio => 4,
             Self::Tunnel | Self::Page => 5,
             Self::Dyndns => 6,
         }
@@ -775,7 +770,7 @@ mod tests {
         assert_eq!(
             Kind::listed(),
             "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
-             `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
+             `name`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
              `telemetry`, `siem`, `fixture`, `member` or `carried`"
         );
     }

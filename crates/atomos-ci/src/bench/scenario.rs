@@ -27,7 +27,9 @@
 //!
 //! [docs/build/cache.md]: ../../../../docs/build/cache.md
 
-use atomos_example_operation::{OFFICE, OFFICE_SETTINGS, Operation, STUDIO, Settings};
+use atomos_example_operation::{
+    LAPTOP_DESKTOP, OFFICE, OFFICE_SETTINGS, Operation, STUDIO, Settings,
+};
 
 /// The places of the build cache a seed holds, every one of which a start
 /// keeps or leaves out ([docs/build/cache.md] "Where it is").
@@ -296,7 +298,7 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        operated: None,
+        operated: Some(&LAPTOP_DESKTOP),
     },
     Scenario {
         name: "laptop-warm",
@@ -304,7 +306,7 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        operated: None,
+        operated: Some(&LAPTOP_DESKTOP),
     },
     Scenario {
         name: "lobby-cold",
@@ -539,8 +541,8 @@ mod tests {
             ALL.iter().all(
                 |scenario| scenario.operated == atomos_example_operation::of(scenario.project)
             ),
-            "each example is operated as its one data says: the studio and the office, the lobby \
-             and the laptop need no operator"
+            "each example is operated as its one data says: the studio, the office and the \
+             laptop; the lobby needs no operator"
         );
     }
 

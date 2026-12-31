@@ -59,13 +59,13 @@ pub struct User {
 
     /// The id the account has (Q-125, amended 2026-12-24). It may be
     /// written on any account; it is needed where the one its name leads to
-    /// would be another declared account's too. A fact, the number its files on a pool or a mount carry. Absent,
-    /// the id is the one its name leads to; two accounts that would share
-    /// one are refused, naming both, and never given another, so that no
-    /// other account the file declares, removes or renames moves it. One an
-    /// account the image already has holds is refused by the build where a
-    /// pool or a mount keeps files that outlive the image; and once a build
-    /// gave it, the project's lock list keeps it.
+    /// would be another declared account's too. A fact, the number its files
+    /// on a pool carry. Absent, the id is the one its name leads to; two
+    /// accounts that would share one are refused, naming both, and never
+    /// given another, so that no other account the file declares, removes or
+    /// renames moves it. One an account the image already has holds is
+    /// refused by the build where a pool keeps files that outlive the image;
+    /// and once a build gave it, the project's lock list keeps it.
     #[serde(default)]
     pub uid: Option<Spanned<u32>>,
 }
@@ -141,10 +141,10 @@ impl Described for User {
                     Kind::Fact,
                     Absence::Derived("the id its name leads to"),
                     "The id the account has (Q-125, amended 2026-12-24): a fact, the number \
-                        its files on a pool or a mounted home carry, needed where the one its \
-                        name leads to would be another declared account's too. Two accounts \
-                        that would share one are refused, naming both, and never given another; \
-                        once a build gave it, the project's lock list keeps it.",
+                        its files on a pool carry, needed where the one its name leads to would \
+                        be another declared account's too. Two accounts that would share one are \
+                        refused, naming both, and never given another; once a build gave it, the \
+                        project's lock list keeps it.",
                 ),
             ],
         }

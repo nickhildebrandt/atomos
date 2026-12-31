@@ -942,7 +942,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
     // a slot, which another machine shares through a switch; every frame
     // of its cards kept; its vault
     // opened by a credential, the claims left out another; a line to its
-    // daemon; a disk stood in for a file system it mounts. And the
+    // daemon; a disk stood in for a member of its pool. And the
     // prober on the other end of each wire, handed what it asks by.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = temporary.path();
@@ -958,12 +958,15 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
             },
         ],
     );
-    carried.mounts = vec![atomos_config::expectations::wire::StandIn {
-        by_uuid: false,
-        name: "atomos-work".to_owned(),
-        subvolume: None,
-        path: "/srv/work".to_owned(),
-    }];
+    carried.members = super::super::stand_in::drawn(
+        &[atomos_config::expectations::wire::Members {
+            pool: "data".to_owned(),
+            disks: 1,
+            least: 0,
+        }],
+        &[],
+    )
+    .expect("drawn");
     let switched = |name: &str, port: &str| Network::Datagram {
         local: run.join(format!("{name}-{port}.card.sock")),
         remote: run.join(format!("{name}-{port}.switch.sock")),

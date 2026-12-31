@@ -25,8 +25,7 @@ atomos-archive-encoder = { features = ["zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
-# 28).
+# A GPT's CRC-32, the one CRC of atomos (§5d rule 28).
 atomos-checksum = { workspace = true }
 # SHA-256 for a verity partition's hash tree, a GPT's GUIDs and a PCR's
 # measurement, and base64: the policy's (decision 0074); and a UKI's
