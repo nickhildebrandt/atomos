@@ -838,8 +838,8 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     // The floor's unit left nothing -- no TPM, or the unit failed -- or left
     // an index that is not atomos's counter: refused, and nothing written.
     let machine = Machine::new(Some(BEFORE));
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    let count = machine.path(&format!("{directory}/{}", atomos_image::floor::COUNT));
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
+    let count = machine.path(&format!("{directory}/{}", atomos_version_floor::COUNT));
     std::fs::remove_file(&count).expect("removed");
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = || Handing::of(Update::of(NEWER, &machine.key).served(&machine));
@@ -862,7 +862,7 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
     std::fs::remove_dir(&count).expect("removed");
     // Or left what is no count.
     machine.write(
-        &format!("{directory}/{}", atomos_image::floor::COUNT),
+        &format!("{directory}/{}", atomos_version_floor::COUNT),
         [0u8; 7],
     );
     let error = written::written(&machine.updater(), &handing(), common::pass(), SlotName::B)
@@ -882,7 +882,7 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
     // or the TPM refused it: what it said is what the writer says, writing
     // nothing.
     let machine = Machine::new(Some(BEFORE));
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine));
     for said in [
@@ -891,7 +891,7 @@ fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
         "TPM2_NV_Read: 0x921, the TPM is in lockout",
     ] {
         machine.write(
-            &format!("{directory}/{}", atomos_image::floor::FAILED),
+            &format!("{directory}/{}", atomos_version_floor::FAILED),
             said,
         );
         let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
@@ -914,7 +914,7 @@ fn a_minimum_ahead_of_the_clock_holds_a_version_to_the_one_that_runs_alone() {
     // older than the version that runs is refused, as before the minimum.
     let machine = Machine::new(Some(BEFORE));
     let ahead = |day: &str| {
-        atomos_image::floor::count(
+        atomos_version_floor::count(
             day.parse::<atomos_vault::administrator::Day>()
                 .expect("a day")
                 .number(),
@@ -2225,8 +2225,8 @@ fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says
     // unread`); the writer believes no version without the minimum, and
     // asks for nothing: a TPM whose owner another system set, whose unit
     // recorded the refusal, and one whose unit has not run.
-    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
-    let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
+    let directory = atomos_version_floor::DIRECTORY.trim_start_matches('/');
+    let failed = format!("{directory}/{}", atomos_version_floor::FAILED);
     let machine = Machine::new(None);
     machine.write(&failed, "TPM2_NV_Read: 0x9a2, an authorization failure\n");
     let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine));
@@ -2238,7 +2238,7 @@ fn a_machine_whose_minimum_is_unread_is_offered_nothing_whatever_its_report_says
     let refused =
         written::newest(&machine.updater(), &handing, common::pass()).expect_err("no minimum");
     assert!(
-        atomos_error::said(&refused).contains(atomos_image::floor::DIRECTORY),
+        atomos_error::said(&refused).contains(atomos_version_floor::DIRECTORY),
         "{}",
         atomos_error::said(&refused)
     );

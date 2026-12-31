@@ -15,8 +15,8 @@
 //!
 //! Checksums: none.
 
-use atomos_image::floor::proven::Record;
-use atomos_image::floor::{Floor, count, day};
+use atomos_version_floor::proven::Record;
+use atomos_version_floor::{Floor, count, day};
 use atomos_ledger::anchor::Reading;
 use atomos_update::floor::Minimum;
 use atomos_update::kept::{Unleft, anchor_left};
