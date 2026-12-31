@@ -11,6 +11,7 @@
 mod common;
 
 use std::fmt::Write as _;
+use std::path::Path;
 use std::time::{Duration, SystemTime};
 
 use atomos_archive_encoder::{Encoder, Encoding};
@@ -19,6 +20,7 @@ use atomos_engine::openpgp::Keyring;
 use atomos_engine::release::{Evidence, NOTICE, Unverified, Verified, admit, verify};
 use atomos_recipe::source::{Authentication, Source};
 use atomos_recipe::value::{Moment, Sha256};
+use atomos_testkit::timeout::Timeout;
 
 use common::tar::{TIME, gzipped, padded, ustar_block};
 
@@ -2147,4 +2149,319 @@ fn a_forge_s_archive_is_held_to_the_commit_and_date_its_source_names() {
         "it is no tar archive: ",
     );
     disagrees(checked(b"not compressed", &named), "neither xz nor gzip");
+}
+
+/// When a signature [`common::signer`] makes was made: a second after
+/// its key ([`common::signer::KEY_MADE`]), the moment a recipe of a
+/// release signed here says it was released at.
+fn signed_here() -> Moment {
+    moment("2020-09-13T12:26:41Z")
+}
+
+/// The byte a large release is made of, over and over: what it holds says
+/// nothing to how much of it a check holds.
+const UNIFORM: u8 = b'x';
+
+/// How long the large release is, decompressed or not: 64 MiB, so that a
+/// second copy of it stands far above the test binary's own resident
+/// memory, and every gate hashes it in a moment.
+const LARGE: usize = 64 << 20;
+
+/// What makes this test binary the child that verifies the large release
+/// and says how far its resident memory rose: the directory the parent
+/// handed it the release's key, signature and form in.
+const MEASURED: &str = "ATOMOS_ENGINE_RELEASE_MEASURED";
+
+/// The test the child runs.
+const MEASURING: &str = "a_large_release_is_verified_holding_no_second_copy_of_it";
+
+/// A key made here, as a lone key packet, and its binary detached
+/// signature over `length` bytes of [`UNIFORM`] ([`common::signer`]).
+fn uniformly_signed(length: usize) -> (Vec<u8>, Vec<u8>) {
+    common::signer::signed(&[], |digest| {
+        let block = vec![UNIFORM; 1 << 20];
+        for at in (0..length).step_by(block.len()) {
+            digest
+                .update(&block[..block.len().min(length - at)])
+                .expect("fed");
+        }
+    })
+}
+
+/// [`LARGE`] bytes of [`UNIFORM`] as a project publishes them in `form`:
+/// the file itself, or compressed, `gzip` or `xz` (the `xz` preset 1: a
+/// dictionary of 1 MiB, its decoder's window), which it signs
+/// decompressed.
+fn uniform_file(form: &str) -> Vec<u8> {
+    let encoding = match form {
+        "gzip" => Encoding::Gzip(Gzip(1)),
+        "xz" => Encoding::Xz(Xz::preset(1)),
+        _ => return vec![UNIFORM; LARGE],
+    };
+    let mut uniform = std::io::Read::take(std::io::repeat(UNIFORM), LARGE as u64);
+    let mut encoder = Encoder::new(encoding, Vec::new()).expect("an encoder");
+    std::io::copy(&mut uniform, &mut encoder).expect("compressed");
+    encoder.finish().expect("compressed")
+}
+
+/// What a release in `form` ([`uniform_file`]) is signed over.
+fn over(form: &str) -> &'static str {
+    if form == "file" {
+        "file"
+    } else {
+        "decompressed"
+    }
+}
+
+/// A source of the release `file` made here, signed `over` the file or
+/// decompressed by the key in `key`.
+fn uniform_source(file: &[u8], over: &str, key: &[u8]) -> Source {
+    signed_source(file, "", over, key)
+}
+
+/// A source of the release `file` made here, `named` before its kind --
+/// the commit or the date of a forge's archive, or nothing -- signed `over`
+/// the file or decompressed by the key in `key`.
+fn signed_source(file: &[u8], named: &str, over: &str, key: &[u8]) -> Source {
+    let mut keyring = Keyring::default();
+    keyring.read(key).expect("a key");
+    let text = format!(
+        "url: https://example.org/large.tar.gz\nsha256: {}\nsize: {}\n{named}signature:\n  \
+         url: https://example.org/large.sig\n  over: {over}\n  key:\n    file: large.pgp\n    \
+         sha256: {}\n",
+        Sha256::of(file),
+        file.len(),
+        keyring.pins().remove(0)
+    );
+    atomos_yaml::read(&text).expect("a source")
+}
+
+/// What `/proc/self/status` says of this process's resident memory under
+/// `field` -- `VmRSS` now, `VmHWM` at its peak -- in bytes.
+fn resident(field: &str) -> u64 {
+    let status = std::fs::read_to_string("/proc/self/status").expect("its status");
+    let kib: u64 = status
+        .lines()
+        .find_map(|line| line.strip_prefix(field))
+        .and_then(|value| value.trim().strip_suffix(" kB"))
+        .and_then(|value| value.parse().ok())
+        .unwrap_or_else(|| panic!("{field} in kB:\n{status}"));
+    kib << 10
+}
+
+/// The child's half: the large release in the form the parent wrote,
+/// verified, and how far the resident memory rose over what it was before
+/// the check -- its peak less its resident memory then -- written back.
+fn measured(directory: &Path) {
+    let read = |name: &str| std::fs::read(directory.join(name)).expect("handed");
+    let (key, signature, form) = (read("key"), read("signature"), read("form"));
+    let form = std::str::from_utf8(&form).expect("text");
+    let file = uniform_file(form);
+    let source = uniform_source(&file, over(form), &key);
+    let before = resident("VmRSS:");
+    let verified = verify(
+        &source,
+        ("v1.0", Some(&signed_here())),
+        &file,
+        presented(&signature, &key),
+        SystemTime::now(),
+    );
+    let peak = resident("VmHWM:");
+    assert_eq!(verified.expect("verified").signers.len(), 1);
+    std::fs::write(
+        directory.join("grown"),
+        peak.saturating_sub(before).to_string(),
+    )
+    .expect("written");
+}
+
+/// How far the resident memory of a child of this test rose verifying the
+/// large release published in `form` ([`uniform_file`]), signed by the key
+/// in `key` with `signature`.
+fn risen(key: &[u8], signature: &[u8], form: &str) -> u64 {
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-engine-release-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    for (name, bytes) in [
+        ("key", key),
+        ("signature", signature),
+        ("form", form.as_bytes()),
+    ] {
+        std::fs::write(directory.path().join(name), bytes).expect("written");
+    }
+    let output =
+        atomos_testkit::run::test_output(MEASURING, MEASURED, directory.path(), Timeout::Start)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    std::fs::read_to_string(directory.path().join("grown"))
+        .expect("its rise")
+        .parse()
+        .expect("a number")
+}
+
+/// Requirement: a release's file, and a release signed decompressed --
+/// gzip or xz -- is verified holding no second copy of what is signed: a
+/// source of hundreds of megabytes, up to the 4 GiB a release decompresses
+/// to, costs the check no more memory than its parts and the decoder's
+/// window (roadmap M4.158).
+/// Technique: measurement in a child of its own, whose resident memory no
+/// other test shares; the shape held at 64 MiB, the bound an eighth of it
+/// (measured at 1 GiB in measurement 0375). Oracle: the kernel's count of
+/// the child's resident memory (`VmRSS`, `VmHWM`, proc(5)), the signature
+/// made here as RFC 9580 says a signer makes one.
+#[test]
+fn a_large_release_is_verified_holding_no_second_copy_of_it() {
+    if let Some(directory) = std::env::var_os(MEASURED) {
+        measured(Path::new(&directory));
+        return;
+    }
+    let (key, signature) = uniformly_signed(LARGE);
+    let rises: Vec<(&str, u64)> = ["file", "gzip", "xz"]
+        .into_iter()
+        .map(|form| (form, risen(&key, &signature, form)))
+        .collect();
+    for (form, rise) in &rises {
+        eprintln!(
+            "{LARGE} bytes published as {form}, signed over the {}: resident memory rose {rise} \
+             bytes",
+            over(form)
+        );
+    }
+    assert!(
+        rises.iter().all(|(_, rise)| *rise < (LARGE / 8) as u64),
+        "verifying {LARGE} bytes raised the resident memory past an eighth of them: {rises:?} \
+         (the form published, the bytes risen)"
+    );
+}
+
+/// A compression of bytes into one stream of a format.
+type Compressing = fn(&[u8]) -> Vec<u8>;
+
+/// `bytes` xz-compressed, one stream.
+fn xzed(bytes: &[u8]) -> Vec<u8> {
+    let mut encoder = Encoder::new(Encoding::Xz(Xz::preset(1)), Vec::new()).expect("an encoder");
+    std::io::Write::write_all(&mut encoder, bytes).expect("compressed");
+    encoder.finish().expect("compressed")
+}
+
+/// Requirement: what a release signed decompressed decompresses to is
+/// trusted on the verdict over all of it and nothing sooner: its bytes go
+/// to the check alone as they come, so one whose last decompressed byte
+/// differs is refused as not signed, and one whose stream breaks off is
+/// refused as not decompressing -- in either format, and neither verdict
+/// hands a byte of it out (the coordinator's ruling on M4.158, 2026-12-25,
+/// condition 2). Technique: a breaker in the last part, and a stream cut
+/// in half. Oracle: the signature made here over the bytes as they were.
+#[test]
+fn a_release_signed_decompressed_whose_last_part_differs_or_whose_stream_breaks_off_is_refused() {
+    let length = 1 << 20;
+    let (key, signature) = uniformly_signed(length);
+    let release = vec![UNIFORM; length];
+    let mut last_changed = release.clone();
+    last_changed[length - 1] ^= 1;
+    let verified = |file: &[u8]| {
+        verify(
+            &uniform_source(file, "decompressed", &key),
+            ("v1.0", Some(&signed_here())),
+            file,
+            presented(&signature, &key),
+            SystemTime::now(),
+        )
+    };
+    let formats: [Compressing; 2] = [gzipped, xzed];
+    for compressed in formats {
+        let file = compressed(&release);
+        assert_eq!(verified(&file).expect("signed").signers.len(), 1);
+        assert!(matches!(
+            verified(&compressed(&last_changed)),
+            Err(Unverified::Signature { .. })
+        ));
+        disagrees(
+            verified(&file[..file.len() / 2]),
+            "it does not decompress: ",
+        );
+    }
+}
+
+/// The tar inside [`forge_archive`]'s gzip, as its project signs it
+/// decompressed: a pax global header naming `commit`, then a directory and
+/// a file of the time `mtime`.
+fn forge_tar(commit: &str, mtime: u64) -> Vec<u8> {
+    let mut tar = global(commit, mtime);
+    tar.extend(ustar_block(b"k3s/", b'5', 0, 0o775, b"", mtime));
+    tar.extend(ustar_block(b"k3s/go.mod", b'0', 2, 0o664, b"", mtime));
+    tar.extend(padded(b"m\n"));
+    tar.extend([0_u8; 1024]);
+    tar
+}
+
+/// Requirement: a forge's archive signed decompressed is read once -- the
+/// one pass that feeds the signature's check reads its members -- and what
+/// it says is trusted only once the signature holds over all of it: an
+/// archive whose signature fails yields nothing it says, neither its commit
+/// nor its members' dates nor that it is no tar, only that its signature
+/// does not hold; one whose signature holds is held to the commit and the
+/// date its source names (coretech-r110 D7, roadmap M4.158). Technique:
+/// equivalence partitioning of the verdict against what the archive says,
+/// with breakers of the signature (signed over other bytes) and of the
+/// archive (another commit, another date, no tar). Oracle: the signature
+/// made here as RFC 9580 says a signer makes one, and `git archive`'s form
+/// as [`a_forge_s_archive_is_held_to_the_commit_and_date_its_source_names`]
+/// holds it.
+#[test]
+fn a_forge_s_archive_signed_decompressed_says_nothing_before_its_signature_holds() {
+    let commit = "7543011913203918f19d4049d8cc58ab42d67605";
+    let other = "0123456789abcdef0123456789abcdef01234567";
+    let date = 1_796_935_379;
+    let named = format!("revision: {commit}\ndate: 2026-12-10T20:42:59Z\n");
+    let checked = |tar: &[u8], signed: &[u8]| {
+        let (key, signature) = common::signer::signed(&[], |digest| {
+            digest.update(signed).expect("fed");
+        });
+        let file = gzipped(tar);
+        verify(
+            &signed_source(&file, &named, "decompressed", &key),
+            ("v1.0", Some(&signed_here())),
+            &file,
+            presented(&signature, &key),
+            SystemTime::now(),
+        )
+    };
+    let archive = forge_tar(commit, date);
+    // Signed as it is, it is taken; what it says, held to its source.
+    assert_eq!(
+        checked(&archive, &archive).map(|verified| verified.signers.len()),
+        Ok(1)
+    );
+    let another_commit = forge_tar(other, date);
+    disagrees(
+        checked(&another_commit, &another_commit),
+        &format!("its archive names the commit {other}, and the recipe {commit}"),
+    );
+    let another_date = forge_tar(commit, date + 1);
+    disagrees(
+        checked(&another_date, &another_date),
+        "its member k3s/ is of 1796935380 seconds since the epoch",
+    );
+    let no_tar = [1_u8; 512];
+    disagrees(checked(&no_tar, &no_tar), "it is no tar archive: ");
+    // Signed over other bytes, whatever the archive says -- the commit
+    // named, another, another date, no tar at all -- it says nothing: the
+    // verdict is the signature's alone.
+    for tar in [&archive[..], &another_commit, &another_date, &no_tar] {
+        assert!(
+            matches!(
+                checked(tar, b"other bytes"),
+                Err(Unverified::Signature { .. })
+            ),
+            "{:?}",
+            checked(tar, b"other bytes")
+        );
+    }
 }
