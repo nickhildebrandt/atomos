@@ -673,6 +673,21 @@ Whoever can write the vault's file as well as the project's directory can
 still put back an older vault and an older register together, which the
 checkpoint held then does not tell apart, or take both away.
 
+A later version of atomos may grant a right this one does not know, or
+scope a right to a kind of place it does not know. An older machine or
+command reads that grant in the register all the same: the unknown right
+gives nothing there, the rest of the grant and every other act of the
+register are read, and every command that reads the register says it once,
+as `register-right-unknown`, naming the right, the key and the entry, as
+long as a key on the list holds it. It never writes such a right: an act
+that grants one, such as the renewal of a key that holds it, is refused
+before anything is written, and a version that knows the right logs it.
+`full` stands alone in every version: a grant of `full` beside any other
+right, one a version knows or not, is refused by every version alike.
+The project file is read as strictly as every configuration: a command
+refuses a right its version does not know written there, so the command
+line is updated before the project file names a new right.
+
 ## External administrators
 
 A person of another organisation -- a contractor, a service provider's

@@ -74,6 +74,13 @@
 //! holds, and is a signer's the register knows: one that does not is
 //! refused, never passed over, as the log holds only what each acceptor can
 //! judge alike.
+//!
+//! **A right this reader does not know** ([`crate::act::Unknown`]) is held
+//! nowhere: every question above asks an administrator's rights as the
+//! catalogue this reader knows grants them ([`Rights::known`]), so that a
+//! key granted only such rights is an administrator -- a signer the
+//! register knows -- who holds nothing here. A renewal's "the same rights"
+//! compares them as written.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -81,7 +88,7 @@ use std::fmt;
 use atomos_vault::administrator::rights::{Grants, Place, Right};
 use atomos_vault::administrator::{Day, PublicKey, Schemed};
 
-use crate::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed, namespace};
+use crate::act::{Act, ActId, Admission, Body, Kind, Person, Rights, Role, Signed, namespace};
 use crate::identity::{Id, Subject};
 
 /// Where a subject or an administrator's key stands.
@@ -145,8 +152,9 @@ pub struct Administrator {
     pub person: Person,
     /// The key.
     pub key: PublicKey,
-    /// What it holds.
-    pub rights: Grants,
+    /// What it was granted, as written: the rights this reader knows hold,
+    /// and those it does not are held nowhere ([`Rights::known`]).
+    pub rights: Rights,
     /// The day it expires on.
     pub expires: Day,
     /// Where it stands: admitted, suspended or removed.
@@ -158,7 +166,7 @@ impl Administrator {
     /// there, or `full`.
     #[must_use]
     pub fn holds(&self, right: Right) -> bool {
-        holds(&self.rights, right, None)
+        holds(self.rights.known(), right, None)
     }
 }
 
@@ -492,7 +500,7 @@ impl Signer<'_> {
         self.recovery
             || self
                 .administrator
-                .is_some_and(|administrator| holds(&administrator.rights, right, place))
+                .is_some_and(|administrator| holds(administrator.rights.known(), right, place))
     }
 
     /// Whether it is an administrator holding `full`, or the first
@@ -501,7 +509,7 @@ impl Signer<'_> {
         self.founder
             || self
                 .administrator
-                .is_some_and(|administrator| administrator.rights.is_full())
+                .is_some_and(|administrator| administrator.rights.known().is_full())
     }
 }
 
@@ -635,7 +643,7 @@ impl Register {
         if self
             .administrators
             .get(acted)
-            .is_some_and(|held| held.rights.is_full())
+            .is_some_and(|held| held.rights.known().is_full())
         {
             return Err(Refusal::Paper { about: *acted });
         }
@@ -689,7 +697,7 @@ impl Register {
         let carried = self
             .administrators
             .iter()
-            .filter(|(_, held)| held.standing != Standing::Removed && held.rights.is_full())
+            .filter(|(_, held)| held.standing != Standing::Removed && held.rights.known().is_full())
             .map(|(id, _)| *id)
             .collect();
         self.probations.push(Probation {
@@ -717,7 +725,9 @@ impl Register {
     pub fn full_holders(&self) -> BTreeSet<Id> {
         self.administrators
             .iter()
-            .filter(|(_, held)| held.standing == Standing::Admitted && held.rights.is_full())
+            .filter(|(_, held)| {
+                held.standing == Standing::Admitted && held.rights.known().is_full()
+            })
             .map(|(id, _)| *id)
             .collect()
     }
@@ -1193,7 +1203,7 @@ impl Register {
         let need = match (&act.kind, &act.body) {
             (Kind::Grant, Body::Grant { key, rights, .. }) => {
                 fresh(key)?;
-                if self.administrators.is_empty() && !rights.is_full() {
+                if self.administrators.is_empty() && !rights.known().is_full() {
                     return Err(Refusal::Founder);
                 }
                 Need::Granting
@@ -1262,8 +1272,8 @@ impl Register {
     /// one the register takes: `full` granted, and every admitted key
     /// holding `full` named, and nothing else (the coordinator's ruling on
     /// C1 and C2, 2026-12-29).
-    fn succeeded(&self, rights: &Grants, suspends: &BTreeSet<Id>) -> Result<Need, Refusal> {
-        if !rights.is_full() {
+    fn succeeded(&self, rights: &Rights, suspends: &BTreeSet<Id>) -> Result<Need, Refusal> {
+        if !rights.known().is_full() {
             return Err(Refusal::Successor);
         }
         let holders = self.full_holders();
@@ -1282,12 +1292,15 @@ impl Register {
     /// `full` or the recovery key for a suspended key of the same person
     /// and rights; one holder of `full` alone for anything beyond, as a
     /// grant is.
+    /// The rights are compared as written, a right this reader does not
+    /// know by its words, so that a reader that knows it judges the renewal
+    /// alike.
     fn renewed(
         &self,
         kind: &Kind,
         replaces: &Id,
         person: &Person,
-        rights: &Grants,
+        rights: &Rights,
     ) -> Result<Need, Refusal> {
         let old = self
             .administrators

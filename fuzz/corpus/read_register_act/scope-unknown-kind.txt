@@ -1,0 +1,14 @@
+atomos-register-act
+project office
+kind scope
+id 5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d5d
+subject administrator 82f6e4ff36f41cd35f2d0c364bf211da4ddc4a00a09410647e7c87c6be0bf7b2
+right rollout images laptops
+right lock sites berlin
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgrrteQYkytiofIXgK1+jeb9oa/b
+4ESXbj+N2MOa4b2qMAAAAVYXRvbW9zLXJlZ2lzdGVyLXNjb3BlAAAAAAAAAAZzaGE1MTIA
+AABTAAAAC3NzaC1lZDI1NTE5AAAAQI8lNDL4HDndGIteMHnmBot80RQyLnOHKbihPDyBaX
+T5jx/GMMI+wST0SCcoePHSFu5Dn8ezSgWYnUFKvBMelQo=
+-----END SSH SIGNATURE-----

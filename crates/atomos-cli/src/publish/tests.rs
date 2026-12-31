@@ -692,7 +692,7 @@ fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
                 person: Person([1; 16]),
                 key: public,
                 expires: atomos_vault::administrator::Day::at(1_000_000_000),
-                rights: atomos_vault::administrator::rights::Grants::full(),
+                rights: atomos_vault::administrator::rights::Grants::full().into(),
             },
         },
         Act {
@@ -1231,11 +1231,15 @@ fn a_register_taken_away_holds_every_push_back_and_put_back_holds_its_machine_as
         decided(&project, &mut kept, ended, first);
         drop(kept);
         assert_eq!(
-            crate::register::held(&project.file(), crate::vault::begun::Sight::Unopened)
-                .expect("it reads")
-                .read
-                .entries
-                .len(),
+            crate::register::held(
+                &project.file(),
+                crate::vault::begun::Sight::Unopened,
+                &atomos_output::Output::kept(false).0,
+            )
+            .expect("it reads")
+            .read
+            .entries
+            .len(),
             2 + kinds.len() + ended.len()
         );
         assert_eq!(

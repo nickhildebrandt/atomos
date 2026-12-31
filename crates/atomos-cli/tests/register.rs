@@ -16,7 +16,8 @@
 //! every replacement, an act
 //! kept pending finished or discarded by the next command, and the register
 //! following a renewed key in one act -- a renewal it missed finished by the
-//! next run.
+//! next run -- and a grant of a right this version does not know, as a
+//! later version logs it, read with the rest and said once a run.
 
 #[expect(
     dead_code,
@@ -129,16 +130,26 @@ fn recovery(at: &Path) -> Option<PublicKey> {
 /// checkpoint key whose seed the vault keeps -- opened with `key`: what
 /// logs an act the command line never signs, a recovery key's.
 fn writer(at: &Path, key: &Path) -> Kept<key::Composite> {
+    Kept::open(
+        &at.join("atomos.project.register"),
+        checkpoint_key(at, key),
+        "office",
+    )
+    .expect("the register")
+}
+
+/// The checkpoint key of the register in `at`, from the seed its vault
+/// keeps -- opened with `key`.
+fn checkpoint_key(at: &Path, key: &Path) -> key::Composite {
     let vault = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
     let open = atomos_vault::project::Vault::open(&vault, &opened(key)).expect("it opens");
     let held = open.get("register_checkpoint").expect("the seed");
     let seed: [u8; 32] = held.expose_secret().try_into().expect("32 bytes");
-    let signer = key::Composite::new(
+    key::Composite::new(
         &atomos_register::checkpoint::origin("office"),
         &atomos_secret::Key::new(Box::new(seed)),
     )
-    .expect("the checkpoint key");
-    Kept::open(&at.join("atomos.project.register"), signer, "office").expect("the register")
+    .expect("the checkpoint key")
 }
 
 /// An act of the register of `office`, `kind` of the administrator's key
@@ -1270,7 +1281,7 @@ fn a_pending_act_the_project_s_file_does_not_say_is_discarded_and_said() {
     // scope the file does not give, a removal of a key it lists, a recovery
     // key it does not name, and an act nothing keeps pending.
     let acts = [
-        act(Kind::Scope, about, Body::Scope(enrol())),
+        act(Kind::Scope, about, Body::Scope(enrol().into())),
         act(Kind::Removal, about, Body::Bare),
         act(Kind::Recovery, named, Body::Recovery(stranger)),
         act(Kind::Suspend, about, Body::Bare),
@@ -1334,7 +1345,7 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
                 person: atomos_register::act::Person([person; 16]),
                 key: key.clone(),
                 expires: Day::at(4_102_444_800),
-                rights: enrol(),
+                rights: enrol().into(),
             },
         )
     };
@@ -2157,4 +2168,133 @@ fn validate_calls_no_entry_the_command_line_keeps_one_kept_for_nothing() {
             .all(|line| line.contains("holds stale that") && !line.contains("register_checkpoint")),
         "{said}"
     );
+}
+
+/// Verifies: decision 0379. Technique: scenario. Oracle: specification.
+///
+/// A later version's grant, appended to the register as its writer
+/// appends it, then a lock rehearsed and a lock logged by this version: as
+/// the coordinator ruled on finding unknownright-1, the grant's right gives
+/// nothing and is named, once a run by each command that reads the
+/// register however often it reads it, and every act still reads and logs.
+#[test]
+fn a_right_a_later_version_granted_is_said_once_a_run_and_the_register_is_read_on() {
+    let at = administered_project("unknown-right", "");
+    let (ok, said) = admit_machine(&at, "laptop", "endpoint");
+    assert!(ok, "{said}");
+    let ada = common::administrator_key(&at);
+    let kept = writer(&at, &ada);
+    let entry = kept.read().entries.len();
+    let listed = kept.register();
+    let signer = opened(&ada);
+    let person = listed
+        .administrator(&signer.public().expect("public"))
+        .map(|administrator| administrator.person)
+        .expect("ada is listed");
+    // Ada's second key, granted `rollout` and `administer` on the images
+    // laptops by a later version: the same person, so her key alone signs.
+    let second = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+    let public = second.public().expect("public");
+    let granted = act(
+        Kind::Grant,
+        listed.key_id(&public),
+        Body::Grant {
+            person,
+            key: public.clone(),
+            expires: Day::at(4_102_444_800),
+            rights: Grants::full().into(),
+        },
+    );
+    drop(kept);
+    let text = granted.signed(&signer).expect("signed").text();
+    let text = text.replacen(
+        "right full\n",
+        "right rollout\nright administer images laptops\n",
+        1,
+    );
+    appended(&at, &ada, &text);
+    let warning = format!(
+        "warning[register-right-unknown]: this version does not know the right `administer \
+         images laptops` granted to {} at entry {entry}; it gives nothing here",
+        public.fingerprint()
+    );
+    // Rehearsed, read once; logged, read again by the writer: said once.
+    for arguments in [
+        &["device", "lock", "laptop", "-n"][..],
+        &["device", "lock", "laptop"],
+    ] {
+        let (ok, said) = run(&at, arguments, &[PHRASE]);
+        assert!(ok, "{said}");
+        assert_eq!(said.matches(&warning).count(), 1, "{said}");
+    }
+    let read = register(&at);
+    assert_eq!(read.entries.len(), entry + 2);
+    assert_eq!(standing_of(&at, "laptop"), Standing::Locked);
+    let second = read.register.administrator(&public).expect("granted");
+    assert_eq!(
+        second.rights.known(),
+        &Grants::new(vec![Grant {
+            right: Right::Rollout,
+            scope: Scope::Project,
+        }])
+        .expect("grants")
+    );
+    // A later version's scope of Ada's own key to `rollout` and a right
+    // this version does not know (`full` stands alone in every catalogue):
+    // her renewal, of the same rights, is refused before anything is
+    // written.
+    let own = act(
+        Kind::Scope,
+        read.register.key_id(&signer.public().expect("public")),
+        Body::Scope(Grants::full().into()),
+    );
+    let text = own.signed(&signer).expect("signed").text();
+    appended(
+        &at,
+        &ada,
+        &text.replacen("right full\n", "right rollout\nright administer\n", 1),
+    );
+    let files = [at.join("atomos.project.yaml"), ada.clone()];
+    let before: Vec<Vec<u8>> = files
+        .iter()
+        .map(|file| std::fs::read(file).expect("read"))
+        .collect();
+    let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains(&format!(
+            "atomos {} does not know the right `administer` the act grants, and logs no act it \
+             cannot judge whole",
+            env!("CARGO_PKG_VERSION")
+        )) && said.contains("and nothing was written"),
+        "{said}"
+    );
+    let after: Vec<Vec<u8>> = files
+        .iter()
+        .map(|file| std::fs::read(file).expect("read"))
+        .collect();
+    assert_eq!(before, after);
+    assert_eq!(register(&at).entries.len(), entry + 3);
+}
+
+/// `text`, an act of a later version's -- its `right` lines changed after
+/// it was signed -- read, signed anew with the key `key` holds and appended
+/// to the register in `at` as that version's writer appends it.
+fn appended(at: &Path, key: &Path, text: &str) {
+    let later = atomos_register::act::read(text.as_bytes()).expect("it reads");
+    let later = later.act.signed(&opened(key)).expect("signed anew");
+    let root = at.join("atomos.project.register");
+    let mut log = atomos_ledger::log::Log::open(
+        atomos_ledger::store::Directory::open(&root).expect("the store"),
+        checkpoint_key(at, key),
+        &atomos_register::checkpoint::origin("office"),
+    )
+    .expect("the log");
+    let logged = atomos_register::entry::Entry {
+        logged: 1_798_206_842_000,
+        alarms: Vec::new(),
+        act: later,
+    }
+    .text();
+    log.append(&[logged.as_bytes()], None).expect("appended");
 }

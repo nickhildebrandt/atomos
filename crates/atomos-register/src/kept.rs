@@ -8,14 +8,21 @@
 //! Opening it reads every entry back, proven in the tree its head signs,
 //! and replays each through the register's rule ([`Register::apply`]): a
 //! log one of whose entries the rule refuses is no register, and is
-//! refused whole, never read up to the entry. Its writer judges an act --
-//! the rule, then the velocity brake over its own entries -- before it
-//! appends it ([`Kept::offer`]); nothing is appended that it refused, and
-//! nothing counts before it is appended. Where no log is, reading it is
-//! [`Error::Absent`], never an empty register: whether one was begun there
-//! is its keeper's to know -- a project's vault keeps the seed of its
-//! checkpoint key -- and a keeper that knows opens it by [`Kept::reopen`],
-//! which never begins one (D-20261225-0413-3).
+//! refused whole, never read up to the entry. A right or a kind of scope a
+//! grant, a renewal or a scope names that this reader does not know -- a
+//! later version's -- refuses nothing: it is held nowhere, the act's other
+//! rights and every later entry are read, and the read names it while a
+//! key on the list holds it ([`Read::unknown`]), for whoever reads the
+//! register to say (decision
+//! 0379 item 3 as the coordinator ruled on finding unknownright-1,
+//! 2026-12-29). Its writer judges an act -- the rule, then the velocity
+//! brake over its own entries -- before it appends it ([`Kept::offer`]);
+//! nothing is appended that it refused, nothing that carries a right it
+//! does not know, and nothing counts before it is appended. Where no log
+//! is, reading it is [`Error::Absent`], never an empty register: whether
+//! one was begun there is its keeper's to know -- a project's vault keeps
+//! the seed of its checkpoint key -- and a keeper that knows opens it by
+//! [`Kept::reopen`], which never begins one (D-20261225-0413-3).
 //!
 //! A record outside the register that names the register's head it was
 //! judged against -- an entry of the project ledger (decision 0349 as
@@ -24,6 +31,7 @@
 //! register's, a [`Replay`] stands where the register stood, and
 //! [`Read::before`] counts the acts the record's day cannot have missed.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use atomos_brake::limits::Limits;
@@ -32,9 +40,9 @@ use atomos_ledger::hash::{self, Frontier, Hash};
 use atomos_ledger::key::{Signer, Verifier};
 use atomos_ledger::log::{self, Log, Reader};
 use atomos_ledger::store::{Directory, HEAD, Store};
-use atomos_vault::administrator::{Day, GRACE, Schemed};
+use atomos_vault::administrator::{Day, GRACE, PublicKey, Schemed};
 
-use crate::act::{Body, Kind, Signed};
+use crate::act::{ActId, Body, Kind, Signed, Unknown};
 use crate::brake::{self, Alarm, Braked, Counted, Made, Over, Weighed};
 use crate::checkpoint::{Head, origin};
 use crate::entry::{self, Entry};
@@ -81,6 +89,17 @@ pub enum Error {
         /// Why.
         #[source]
         why: Refusal,
+    },
+    /// An act granting a right, or a kind of scope, this version does not
+    /// know, never logged: a writer logs only what it judges whole.
+    #[error(
+        "atomos {version} does not know the right `{right}` the act grants, and logs no act it \
+         cannot judge whole: a version that knows the right logs it",
+        version = env!("CARGO_PKG_VERSION")
+    )]
+    Unknown {
+        /// The right, by its words.
+        right: Unknown,
     },
     /// An act whose entry its reader would refuse, never logged.
     #[error("the act's entry would not read back, and is not logged")]
@@ -185,12 +204,68 @@ fn expired(register: &Register, signed: &Signed, signers: &Signers, now: u64) ->
     })
 }
 
+/// A right, or a kind of scope, that a key on the register's administrator
+/// list holds as granted and this reader does not know: held nowhere, and
+/// named by the entry that granted it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnknownGrant {
+    /// The index in the log, from nought, of the entry that granted it: a
+    /// grant, a renewal or a scope.
+    pub index: u64,
+    /// That entry's act's id.
+    pub act: ActId,
+    /// The administrator's key it was granted to.
+    pub key: PublicKey,
+    /// The right, by its words.
+    pub right: Unknown,
+}
+
+/// Each right that a key `register` lists and has not removed holds as
+/// granted and this reader does not know, named by the entry of `entries`
+/// that last set the key's rights, in the log's order: what a later scope
+/// takes away, or the key's removal, is named no longer.
+fn unknown(register: &Register, entries: &[Entry]) -> Vec<UnknownGrant> {
+    let mut granted = BTreeMap::new();
+    for (index, entry) in (0_u64..).zip(entries) {
+        let act = &entry.act.act;
+        if act.body.rights().is_some() {
+            granted.insert(act.about, (index, act.id));
+        }
+    }
+    let mut unknown: Vec<UnknownGrant> = register
+        .administrators()
+        .filter(|(_, administrator)| administrator.standing != Standing::Removed)
+        .filter_map(|(id, administrator)| {
+            granted
+                .get(id)
+                .map(|&(index, act)| (index, act, administrator))
+        })
+        .flat_map(|(index, act, administrator)| {
+            administrator
+                .rights
+                .unknown()
+                .map(move |right| UnknownGrant {
+                    index,
+                    act,
+                    key: administrator.key.clone(),
+                    right: right.clone(),
+                })
+        })
+        .collect();
+    unknown.sort_by_key(|unknown| unknown.index);
+    unknown
+}
+
 /// The register as read from its log: what it says, what the brake counts,
 /// and the head it was read at.
 #[derive(Debug, Clone)]
 pub struct Read {
     /// What it says.
     pub register: Register,
+    /// Every right, or kind of scope, that a key on its administrator list
+    /// holds as granted and this reader does not know, in the log's order:
+    /// held nowhere, and for whoever reads the register to name.
+    pub unknown: Vec<UnknownGrant>,
     /// Every act it logged, as the brake counts them.
     pub made: Vec<Made>,
     /// Every entry, in the log's order.
@@ -213,6 +288,7 @@ impl Read {
     pub fn empty(project: &str) -> Self {
         Self {
             register: Register::new(project),
+            unknown: Vec::new(),
             made: Vec::new(),
             entries: Vec::new(),
             checkpoint: Checkpoint {
@@ -390,6 +466,7 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
         entries.push(entry);
     }
     Ok(Read {
+        unknown: unknown(&register, &entries),
         register,
         made: made_,
         entries,
@@ -539,23 +616,36 @@ impl<G: Signer> Kept<G> {
         self.log.reader().note()
     }
 
-    /// `signed` judged as [`Kept::offer`] judges it at `now` -- the
-    /// register's rule, a renewal's expiry, the velocity brake against
-    /// `limits` -- and nothing logged: who signed it, and the alerts and
-    /// alarms it would be logged with. What a writer asks before it changes
-    /// anything else the act goes with.
+    /// `signed` judged as [`Kept::offer`] judges it at `now` -- a right it
+    /// grants that this version does not know, the register's rule, a
+    /// renewal's expiry, the velocity brake against `limits` -- and nothing
+    /// logged: who signed it, and the alerts and alarms it would be logged
+    /// with. What a writer asks before it changes anything else the act
+    /// goes with.
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`], [`Error::Uncertified`], [`Error::Under`],
-    /// [`Error::Expired`] and [`Error::Braked`]; [`Error::Log`] where the
-    /// log's tree could not be read.
+    /// [`Error::Unknown`], [`Error::Refused`], [`Error::Uncertified`],
+    /// [`Error::Under`], [`Error::Expired`] and [`Error::Braked`];
+    /// [`Error::Log`] where the log's tree could not be read.
     pub fn weigh(
         &self,
         signed: &Signed,
         now: u64,
         limits: &Limits,
     ) -> Result<(Signers, Vec<Alarm>), Error> {
+        // Reading is narrow, writing exact: a right this version does not
+        // know is held nowhere where it reads one, and never logged by it.
+        if let Some(right) = signed
+            .act
+            .body
+            .rights()
+            .and_then(|rights| rights.unknown().next())
+        {
+            return Err(Error::Unknown {
+                right: right.clone(),
+            });
+        }
         let register = &self.read.register;
         let signers = register.judge(signed, now)?;
         self.certified(signed)?;
@@ -627,9 +717,9 @@ impl<G: Signer> Kept<G> {
     ///
     /// # Errors
     ///
-    /// [`Error::Refused`], [`Error::Uncertified`], [`Error::Under`],
-    /// [`Error::Expired`], [`Error::Braked`] and [`Error::Unwritable`], and
-    /// nothing is logged; and
+    /// [`Error::Unknown`], [`Error::Refused`], [`Error::Uncertified`],
+    /// [`Error::Under`], [`Error::Expired`], [`Error::Braked`] and
+    /// [`Error::Unwritable`], and nothing is logged; and
     /// [`Error::Log`] where the log engine could not append it, the
     /// register as it was.
     pub fn offer(&mut self, signed: Signed, now: u64, limits: &Limits) -> Result<Logged, Error> {
@@ -654,6 +744,8 @@ impl<G: Signer> Kept<G> {
         self.read.roots.push(self.read.checkpoint.root);
         let alarms = entry.alarms.clone();
         self.read.entries.push(entry);
+        // A scope or a removal logged takes a right named before away.
+        self.read.unknown = unknown(&self.read.register, &self.read.entries);
         Ok(Logged {
             index,
             alarms,

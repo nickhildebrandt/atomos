@@ -212,7 +212,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             return journal::command(what, &vault::Asking::new(yes), output);
         }
         Command::Lock { what } => return lock::command(what, yes, output),
-        Command::Ledger { what } => return ledger::command(what),
+        Command::Ledger { what } => return ledger::command(what, output),
         Command::Scan(arguments) => return scan::command(arguments, output),
         Command::Doctor(arguments) => return doctor::command(arguments, output),
         Command::Diff(arguments) => crate::diff::command(arguments, output),

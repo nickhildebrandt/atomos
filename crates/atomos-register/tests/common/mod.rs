@@ -113,7 +113,7 @@ pub(crate) fn grant(register: &Register, key: &PrivateKey, person: Person, right
             person,
             key,
             expires: expires(),
-            rights,
+            rights: rights.into(),
         },
     )
 }
@@ -136,7 +136,7 @@ pub(crate) fn succession(
             person,
             key,
             expires: expires(),
-            rights,
+            rights: rights.into(),
             suspends,
         },
     )
@@ -170,7 +170,7 @@ pub(crate) fn renewal(
             person,
             key,
             expires: "2028-12-25".parse().expect("a day"),
-            rights,
+            rights: rights.into(),
         },
     )
 }

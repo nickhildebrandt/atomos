@@ -260,9 +260,9 @@ fn seen(project: &Path) -> Result<Seen, Error> {
 ///
 /// [`Lost`], [`Unseeded`], a project's file, register or replica that does
 /// not read, and a replica that does not hold.
-pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
+pub(crate) fn command(what: &Ledgers, output: &Output) -> Result<ExitCode, Error> {
     let Ledgers::List { project } = what;
-    let (text, code) = listing(project.as_deref())?;
+    let (text, code) = listing(project.as_deref(), output)?;
     atomos_output::answer(&text);
     Ok(code)
 }
@@ -274,7 +274,7 @@ pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
 /// # Errors
 ///
 /// As [`command`].
-fn listing(project: Option<&Path>) -> Result<(String, ExitCode), Error> {
+fn listing(project: Option<&Path>, output: &Output) -> Result<(String, ExitCode), Error> {
     let project = reading::found(project)?;
     let root = replica_of(&project);
     let seen = seen(&project)?;
@@ -292,7 +292,7 @@ fn listing(project: Option<&Path>) -> Result<(String, ExitCode), Error> {
             ExitCode::from(INCOMPLETE),
         ));
     }
-    let (read, told) = unheld(&project, seen)?;
+    let (read, told) = unheld(&project, seen, output)?;
     let replica = read.with_context(|| format!("{} does not verify", root.display()))?;
     let mut text = listed(&root, &replica);
     if told.untold() {
@@ -342,7 +342,11 @@ fn untold_register(project: &Path) -> String {
 ///
 /// [`Lost`] and [`Unseeded`] as `seen` and the replica say them, and a
 /// register that does not read.
-fn unheld(project: &Path, seen: Seen) -> Result<(Result<Replica, replica::Error>, Begun), Error> {
+fn unheld(
+    project: &Path,
+    seen: Seen,
+    output: &Output,
+) -> Result<(Result<Replica, replica::Error>, Begun), Error> {
     let root = replica_of(project);
     match (seen.seeded, seen.replica) {
         (true, false) => return Err(lost(project, Gone::Replica)),
@@ -354,7 +358,7 @@ fn unheld(project: &Path, seen: Seen) -> Result<(Result<Replica, replica::Error>
         }
         (true, true) => {}
     }
-    let register = crate::register::held(project, Sight::Unopened)?;
+    let register = crate::register::held(project, Sight::Unopened, output)?;
     let origin = replica::origin(register.read.register.project());
     match Replica::unheld(&root, &origin, register.read) {
         Err(replica::Error::Absent { .. }) => Err(lost(project, Gone::Log)),
@@ -430,7 +434,7 @@ fn judged(
             ));
             return Ok(Verdict::Unverifiable);
         }
-        let (read, told) = unheld(project, seen)?;
+        let (read, told) = unheld(project, seen, output)?;
         output.note(&format!(
             "{}: {UNHELD} -- {WITHOUT_KEY}. Whose its head is, and that it was not put back, is \
              not verified; what was verified is its log, its entries and the register",
@@ -451,7 +455,7 @@ fn judged(
         })),
         (true, false) => Err(lost(project, Gone::Replica)),
         (true, true) => {
-            let register = crate::register::held(project, Sight::Opened(&opened))?;
+            let register = crate::register::held(project, Sight::Opened(&opened), output)?;
             let trust = trust(&opened, &vault::beside(project))?;
             match Replica::open(&root, &trust, register.read) {
                 Err(replica::Error::Absent { .. }) => Err(lost(project, Gone::Log)),
@@ -841,7 +845,7 @@ mod tests {
             person,
             key: key.public().expect("a key"),
             expires: "2099-12-31".parse().expect("a day"),
-            rights: Grants::full(),
+            rights: Grants::full().into(),
         };
         log(Acting::Grant, &anna, granted(Person([1; 16]), &anna), &anna);
         log(
@@ -993,7 +997,7 @@ mod tests {
     /// The register the project whose file is `file` keeps, read as a
     /// reader without the vault's key reads it.
     fn held(file: &Path) -> Read {
-        crate::register::held(file, Sight::Unopened)
+        crate::register::held(file, Sight::Unopened, &Output::kept(false).0)
             .expect("the register")
             .read
     }
@@ -1011,14 +1015,17 @@ mod tests {
 
     /// `atomos ledger list` of the project in `directory`.
     fn list(directory: &Path) -> Result<ExitCode, anyhow::Error> {
-        command(&Ledgers::List {
-            project: Some(directory.to_owned()),
-        })
+        command(
+            &Ledgers::List {
+                project: Some(directory.to_owned()),
+            },
+            &Output::kept(false).0,
+        )
     }
 
     /// What `atomos ledger list` of the project in `directory` answers.
     fn list_says(directory: &Path) -> String {
-        let (text, _) = listing(Some(directory)).expect("it says");
+        let (text, _) = listing(Some(directory), &Output::kept(false).0).expect("it says");
         text
     }
 
@@ -1046,7 +1053,8 @@ mod tests {
         // none of it is held to the vault's trust.
         let directory = tempfile::tempdir().expect("a directory");
         let (file, _) = project(directory.path(), true);
-        let (read, told) = unheld(&file, seen(&file).expect("seen")).expect("begun");
+        let (read, told) =
+            unheld(&file, seen(&file).expect("seen"), &Output::kept(false).0).expect("begun");
         assert_eq!(told, crate::vault::begun::Begun::Kept);
         let replica = read.expect("it reads");
         let text = listed(&replica_of(&file), &replica);

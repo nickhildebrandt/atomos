@@ -358,6 +358,14 @@ entries! {
     /// nothing.
     RECOVERY_KEY_USED = "recovery-key-used", Security, Operational, Configuration, None,
         "The recovery key was used, and no owner has confirmed it";
+    /// A grant of the project's admission register names a right, or a
+    /// kind of scope, this version of atomos does not know: a later
+    /// version wrote it. It gives nothing here, and the rest of the
+    /// register is read (decision 0379 item 3 as the coordinator ruled on
+    /// finding unknownright-1, 2026-12-29); said once a run by every command
+    /// that reads the register.
+    REGISTER_RIGHT_UNKNOWN = "register-right-unknown", Security, Operational, Operation, None,
+        "The admission register grants a right this version does not know";
     /// A machine's SSH host certificate ends within
     /// `atomos_vault::ssh::RENEWED_DAYS`, or has ended -- or a build no
     /// owner's key opens the vault for ships none (Q-485, decision 0268):

@@ -231,7 +231,7 @@ impl Office {
                 person,
                 key,
                 expires: self::day(expires),
-                rights,
+                rights: rights.into(),
             },
             by,
             day,
@@ -241,7 +241,7 @@ impl Office {
     /// The administrator's key `key` given `rights` from now, by `by`.
     pub(crate) fn scope(&mut self, key: &PrivateKey, rights: Grants, by: &PrivateKey, day: &str) {
         let about = self.kept.register().key_id(&public(key));
-        self.log(Acting::Scope, about, Acted::Scope(rights), by, day);
+        self.log(Acting::Scope, about, Acted::Scope(rights.into()), by, day);
     }
 
     /// An act of `kind` that carries nothing about the administrator's key

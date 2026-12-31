@@ -97,7 +97,7 @@ fn granted(register: &Register, key: &PrivateKey, person: Person, rights: Grants
             person,
             key,
             expires: "2027-12-25".parse().expect("a day"),
-            rights,
+            rights: rights.into(),
         },
     )
 }
@@ -1169,6 +1169,50 @@ fn a_named_disk_is_erased_once_by_a_fresh_bundle_and_never_by_a_clock_before_it(
     ] {
         assert!(consent.to_string().contains(said), "{consent}");
     }
+}
+
+#[test]
+fn setup_takes_no_key_beside_whose_enrol_a_right_it_does_not_know_stands() {
+    // Requirement: a right a later version grants may be any right, so a
+    // key holding one beside `enrol` holds no `enrol` alone, and Setup
+    // refuses it (roadmap M8.14; decision 0379 item 3 on a right a reader
+    // does not know). Technique: a grant as a later version writes it,
+    // read back with a line this reader knows by its words alone. Oracle:
+    // M8.14's rule, failing closed.
+    let (anna, later) = (key(), key());
+    let mut register = Register::new(PROJECT);
+    let founding = granted(&register, &anna, Person([1; 16]), Grants::full());
+    register
+        .apply(&signed(founding, &anna), LOGGED)
+        .expect("the founding");
+    let enrol = grants(&[(Right::Enrol, Scope::Project)]);
+    let grant = granted(&register, &later, Person([2; 16]), enrol);
+    let text =
+        signed(grant, &anna)
+            .text()
+            .replacen("right enrol\n", "right enrol\nright later-01\n", 1);
+    let read = atomos_register::act::read(text.as_bytes()).expect("it reads");
+    let unknown = read
+        .act
+        .body
+        .rights()
+        .map(|rights| rights.unknown().count());
+    assert_eq!(unknown, Some(1), "{text}");
+    let regranted = read.act.signed(&anna).expect("signed");
+    register
+        .apply(&regranted, LOGGED)
+        .expect("the rule takes it");
+    let place = Place {
+        machine: MACHINE,
+        site: None,
+    };
+    assert_eq!(
+        enrolling(&register, &public(&later), place),
+        Err(Enrolling::Beyond {
+            fingerprint: public(&later).fingerprint(),
+            rights: "`later-01`".to_owned(),
+        })
+    );
 }
 
 #[test]

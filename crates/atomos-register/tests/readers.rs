@@ -9,11 +9,12 @@
 mod common;
 
 use std::collections::BTreeSet;
+use std::fmt::Write as _;
 
 use atomos_brake::class::Class;
 use atomos_brake::limits::{Scope as Counted, Window};
 use atomos_register::act::{
-    self, Act, ActId, Admission, Body, Kind, Person, Role, is_name, namespace,
+    self, Act, ActId, Admission, Body, Kind, Person, Rights, Role, is_name, namespace,
 };
 use atomos_register::brake::{Alarm, Over};
 use atomos_register::checkpoint;
@@ -41,7 +42,7 @@ fn admission() -> Admission {
 }
 
 /// Rights of every scope there is.
-fn rights() -> Grants {
+fn rights() -> Rights {
     Grants::new(vec![
         Grant {
             right: Right::Enrol,
@@ -57,6 +58,7 @@ fn rights() -> Grants {
         },
     ])
     .expect("grants")
+    .into()
 }
 
 /// An act of every field there is, for each kind.
@@ -796,7 +798,7 @@ fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_n
             "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&grant, 9, "right enrol rooms nas"),
+            with_line(&grant, 9, "right rollout rooms"),
             "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
@@ -804,7 +806,7 @@ fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_n
             "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
-            with_line(&grant, 9, "right owner"),
+            with_line(&grant, 9, "right Owner"),
             "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order",
         ),
         (
@@ -828,12 +830,8 @@ fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_n
             "line 6 of the act is not a field, `<name> <value>` of printable characters",
         ),
     ];
-    // A sixth right, where the catalogue has five.
-    let six = grant.replacen(
-        "right rollout\n",
-        "right rollout\nright diagnostics\nright full\nright lock\n",
-        1,
-    );
+    // `full` beside the rights it holds already.
+    let beside = grant.replacen("right rollout\n", "right full\nright rollout\n", 1);
     // Fields that end without a line's end, and no signature after them.
     let open = format!(
         "{}until the next audit",
@@ -842,7 +840,7 @@ fn a_grant_s_a_supersession_s_and_an_unknown_kind_s_lines_are_refused_at_their_n
     let cases: Vec<(String, &str)> = cases
         .into_iter()
         .chain([
-            (six, "line 14 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order"),
+            (beside, "line 9 of the act is not a right, `right <right>` and `machines` or `sites` and their names, one at least, each once and in the catalogue's order"),
             (open, "the act's signatures do not read: line 6 is not a signature, `signature <scheme>` and its armour"),
         ])
         .collect();
@@ -912,7 +910,8 @@ fn an_act_is_bounded_in_its_size_its_keys_its_fields_its_places_and_its_signatur
             right: Right::Lock,
             scope: Scope::Machines(places),
         }])
-        .expect("grants"),
+        .expect("grants")
+        .into(),
     );
     refused_at(
         wide,
@@ -965,6 +964,40 @@ fn a_succession_suspends_at_most_its_bound_of_keys() {
         format!(
             "line {at} of the act is not a key it suspends, `suspends <64 hexadecimal digits>`, \
              each once and in ascending order"
+        )
+    );
+}
+
+/// Verifies: decision 0379. Technique: boundary. Oracle: specification.
+///
+/// A scope's `right` lines: as many as the bound -- a later catalogue's
+/// rights beside the three this one writes -- read, and one more does not,
+/// refused at the line past the bound.
+#[test]
+fn an_act_carries_right_lines_up_to_its_bound() {
+    let scope = signed(every_kind()[4].clone(), &key()).text();
+    let many = |count: usize| {
+        // Beside its own three.
+        let lines = (3..count).fold(String::new(), |mut lines, right| {
+            let _ = writeln!(lines, "right later-{right:02}");
+            lines
+        });
+        scope.replacen("right rollout\n", &format!("right rollout\n{lines}"), 1)
+    };
+    let read = act::read(many(act::RIGHTS).as_bytes()).expect("as many as the bound");
+    assert_eq!(
+        read.act
+            .body
+            .rights()
+            .map(|rights| rights.unknown().count()),
+        Some(act::RIGHTS - 3)
+    );
+    assert_eq!(
+        atomos_error::said(&act::read(many(act::RIGHTS + 1).as_bytes()).expect_err("one more")),
+        format!(
+            "line {} of the act is not a right, `right <right>` and `machines` or `sites` and \
+             their names, one at least, each once and in the catalogue's order",
+            5 + act::RIGHTS + 1
         )
     );
 }
@@ -1206,6 +1239,8 @@ fn the_fuzzer_s_seeds_read_back_as_written_and_say_what_they_were_made_for() {
         ("recovery.txt", Kind::Recovery),
         ("succession.txt", Kind::Succession),
         ("unknown.txt", Kind::Unknown("quarantine".to_owned())),
+        ("grant-unknown-right.txt", Kind::Grant),
+        ("scope-unknown-kind.txt", Kind::Scope),
     ] {
         let bytes = seed("read_register_act", name);
         let read = act::read(&bytes)
@@ -1217,6 +1252,38 @@ fn the_fuzzer_s_seeds_read_back_as_written_and_say_what_they_were_made_for() {
         signature
             .verify(&namespace(&kind), read.act.statement().as_bytes())
             .expect("a signature that holds");
+    }
+    // A later version's grant and scope: a right, and a kind of scope, this
+    // reader does not know, held nowhere and kept by their words beside the
+    // rights it knows.
+    for (name, unknown, known) in [
+        (
+            "grant-unknown-right.txt",
+            "administer images laptops",
+            &[Right::Enrol, Right::Lock][..],
+        ),
+        (
+            "scope-unknown-kind.txt",
+            "rollout images laptops",
+            &[Right::Lock],
+        ),
+    ] {
+        let read = act::read(&seed("read_register_act", name)).expect("it reads");
+        let rights = read.act.body.rights().expect("rights");
+        assert_eq!(
+            rights
+                .unknown()
+                .map(act::Unknown::words)
+                .collect::<Vec<_>>(),
+            [unknown],
+            "{name}"
+        );
+        let held: BTreeSet<Right> = rights.known().iter().map(|grant| grant.right).collect();
+        assert_eq!(
+            held,
+            known.iter().copied().collect::<BTreeSet<_>>(),
+            "{name}"
+        );
     }
     // The fuzzer's first finds: armour the signature's reader takes, wrapped
     // otherwise than an act writes it -- a line of 74 characters, a line of
