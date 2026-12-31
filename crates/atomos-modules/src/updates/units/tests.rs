@@ -132,6 +132,7 @@ fn clustered() -> Config {
         name: "berlin".to_owned(),
         network: "lan".to_owned(),
         network_written: false,
+        founded: false,
         members: Vec::new(),
         address: "192.168.10.2".to_owned(),
         entered: atomos_config::error::Location { line: 1, column: 1 },

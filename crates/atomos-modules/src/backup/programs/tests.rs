@@ -268,6 +268,16 @@ fn files() -> Machine {
     machine
 }
 
+/// The hub's tree, as `Holding::tree` names it for `files`: its root, and
+/// the machine's part -- its own, its pool's and each dataset's parent.
+pub(super) const TREE: [&str; 5] = [
+    "backups/atomos-backups",
+    "backups/atomos-backups/files",
+    "backups/atomos-backups/files/data",
+    "backups/atomos-backups/files/data/srv",
+    "backups/atomos-backups/files/data/atomos-journal",
+];
+
 /// The hub `keeper` at 10.9.0.2, whose pool `backups` holds what it
 /// pulls of `files` at 10.9.0.20, received as `atomos-receive-1`; and
 /// each reaching the other.
@@ -276,7 +286,10 @@ pub(super) fn site() -> (Machine, Machine) {
     let hub = Machine::new("machine=keeper\nkeep=90\nholding=backups\n");
     hub.write(
         "etc/sources/files",
-        "address=10.9.0.20\npools=\"data\"\naccount=atomos-receive-1\n",
+        &format!(
+            "address=10.9.0.20\npools=\"data\"\ntree=\"{}\"\naccount=atomos-receive-1\n",
+            TREE[1..].join(" ")
+        ),
     );
     hub.zfs(&[
         "create",
@@ -286,6 +299,18 @@ pub(super) fn site() -> (Machine, Machine) {
         "available=9000",
         "backups",
     ]);
+    // The tree, as the import of the hub's pool makes it, once, apart.
+    for dataset in TREE {
+        hub.zfs(&[
+            "create",
+            "-u",
+            "-o",
+            "mountpoint=none",
+            "-o",
+            "readonly=on",
+            dataset,
+        ]);
+    }
     let delegated = hub.run("delegate-the-backup", &["hub", "backups"], None);
     assert!(delegated.status.success(), "{}", told(&delegated));
     hub.reaches("10.9.0.20", &machine, "own");
@@ -305,6 +330,19 @@ pub(super) fn pulled(hub: &Machine) -> String {
     let pull = hub.run("pull-a-backup", &["files"], None);
     assert!(pull.status.success(), "{}", told(&pull));
     told(&pull)
+}
+
+/// Each break of `files`' backups no person decided, as its unit of its
+/// own says them (`pull-a-backup files undecided`): whether one stands --
+/// the unit failed --, and what it said.
+pub(super) fn undecided(hub: &Machine) -> (bool, String) {
+    let asked = hub.run("pull-a-backup", &["files", "undecided"], None);
+    let said = told(&asked);
+    match asked.status.code() {
+        Some(0) => (false, said),
+        Some(1) => (true, said),
+        other => panic!("ended {other:?}: {said}"),
+    }
 }
 
 /// A day later than `when`, as seconds and as a snapshot names it.
@@ -763,7 +801,7 @@ mod endpoint {
 mod pulls {
     use atomos_time::program::{JUMPED, UNTRUSTED};
 
-    use super::{MONDAY, days_after, pulled, site, snapshotted, told};
+    use super::{MONDAY, days_after, pulled, site, snapshotted, told, undecided};
 
     /// Where the hub keeps `files`'s `srv`.
     const PARENT: &str = "backups/atomos-backups/files/data/srv";
@@ -777,6 +815,15 @@ mod pulls {
             said.contains(
                 "the dataset data/srv of files is backed up as of atomos-20261215T020000Z"
             ),
+            "{said}"
+        );
+        // A parent that holds no generation is said, never begun in silence
+        // (the coordinator's decision 5 of 2026-12-30 on madeonce).
+        assert!(
+            said.contains(&format!(
+                "<4>{PARENT} holds no generation of what files sent: one begins, whole -- the \
+                 machine's first, or the earlier ones are lost\n"
+            )),
             "{said}"
         );
         let generation = format!("{PARENT}/atomos-20261215T020000Z");
@@ -823,12 +870,9 @@ mod pulls {
         assert!(said.contains("its newest already"), "{said}");
     }
 
-    #[test]
-    fn a_chain_the_machine_broke_begins_a_new_generation_and_lets_the_old_one_go() {
-        let (machine, hub) = site();
-        snapshotted(&machine, MONDAY);
-        pulled(&hub);
-        // The pool made anew: neither snapshot nor bookmark is left.
+    /// The machine `machine`'s `srv` made anew, encrypted as before: neither
+    /// its snapshots nor its bookmarks are left.
+    fn made_anew(machine: &super::Machine) {
         machine.zfs(&["destroy", "-r", "data/srv"]);
         machine.zfs(&[
             "create",
@@ -840,19 +884,127 @@ mod pulls {
             "encryptionroot=data/srv",
             "data/srv",
         ]);
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: state transition (one
+    /// generation; a break, its earlier generation held; past keeping,
+    /// kept whole; the hold released by hand, the person's act; thinned
+    /// and destroyed), the pull and the machine's unit of undecided breaks
+    /// asked at each. Oracle: the owner's rule ("never created empty";
+    /// what is missing is an error), the coordinator's ruling 8 of
+    /// 2026-12-27 (the line an error, the earlier generation never thinned
+    /// while the break is not decided) and his decision 6 of 2026-12-30 on
+    /// madeonce (a unit of its own per machine fails while a hold stands,
+    /// the pull's exit stays truthful).
+    #[test]
+    fn a_chain_the_machine_broke_begins_a_new_generation_and_keeps_the_old_one_whole_until_a_person_decides()
+     {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        made_anew(&machine);
         snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
-        let said = pulled(&hub);
-        assert!(
-            said.contains("<4>files holds neither the snapshot nor the bookmark"),
-            "{said}"
-        );
+        hub.when(days_after(MONDAY, 1, "20261216T020000Z"));
+        let pull = hub.run("pull-a-backup", &["files"], None);
+        let said = told(&pull);
         let old = format!("{PARENT}/atomos-20261215T020000Z@atomos-20261215T020000Z");
         let new = format!("{PARENT}/atomos-20261216T020000Z@atomos-20261216T020000Z");
-        assert_eq!(hub.property(&new, "userrefs"), "1");
+        assert!(
+            said.contains(&format!(
+                "<3>files holds neither the snapshot nor the bookmark the backups of data/srv go \
+                 on from: a new generation begins, whole, beside {PARENT}/atomos-20261215T020000Z, \
+                 which is kept whole: the chain broke\n"
+            )),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "the dataset data/srv of files is backed up as of atomos-20261216T020000Z"
+            ),
+            "the new generation received: {said}"
+        );
+        // Received: the pull ends well, as it pulled. The machine's unit of
+        // its own says the break and fails, what the machine's health shows.
+        assert_eq!(pull.status.code(), Some(0), "{said}");
+        let standing = format!(
+            "<3>{PARENT}/atomos-20261215T020000Z, an earlier generation of what files sent, is \
+             kept whole: the chain broke after atomos-20261215T020000Z: nothing of it is thinned \
+             until a person lets it age out, releasing the hold atomos-broken-chain of {old}\n"
+        );
+        assert_eq!(undecided(&hub), (true, standing.clone()));
+        assert_eq!(hub.property(&new, "userrefs"), "1", "the newest held");
         assert_eq!(
-            hub.property(&old, "userrefs"),
-            "0",
-            "the old generation is kept by keeping alone"
+            hub.zfs(&["holds", "-H", &old]),
+            format!("{old}\tatomos-broken-chain\tMon Dec 14 02:00 2026\n"),
+            "the earlier generation's newest held for the break alone"
+        );
+        // Every pull after ends as it pulled; the unit fails while the
+        // break stands.
+        let again = pulled(&hub);
+        assert!(again.contains("its newest already"), "{again}");
+        assert_eq!(undecided(&hub), (true, standing));
+        // Past keeping: nothing of the earlier generation thinned, said.
+        hub.when(days_after(MONDAY, 200, "20270703T020000Z"));
+        let thinned = hub.run("thin-the-backups", &[], None);
+        assert!(thinned.status.success(), "{}", told(&thinned));
+        assert!(
+            told(&thinned).contains(&format!(
+                "<4>{PARENT}/atomos-20261215T020000Z is kept whole: the chain broke after it, and \
+                 no person has decided the break: nothing of it is thinned\n"
+            )),
+            "{}",
+            told(&thinned)
+        );
+        assert!(hub.holds(&old), "the last copy of what the machine lost");
+        // The person's act: the hold released. Nothing stands; keeping ages
+        // it out then.
+        hub.zfs(&["release", "atomos-broken-chain", &old]);
+        assert_eq!(
+            undecided(&hub),
+            (
+                false,
+                "no break of what files sent waits for a person\n".to_owned()
+            )
+        );
+        let thinned = hub.run("thin-the-backups", &[], None);
+        assert!(thinned.status.success(), "{}", told(&thinned));
+        assert!(!hub.holds(&old), "past keeping");
+        assert!(!hub.holds(&format!("{PARENT}/atomos-20261215T020000Z")));
+        assert!(hub.holds(&new), "the newest of the newest generation");
+        snapshotted(&machine, days_after(MONDAY, 201, "20270704T020000Z"));
+        let said = pulled(&hub);
+        assert!(!said.contains("<3>"), "{said}");
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: state transition at the cut
+    /// point between the hold and the receive. Oracle: the ruling's order
+    /// -- the earlier generation held before the new one is received, so a
+    /// pull cut in between leaves it held, never unheld beside a new one.
+    #[test]
+    fn a_pull_cut_short_after_the_hold_holds_it_once_and_begins_the_new_generation_next_time() {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        pulled(&hub);
+        made_anew(&machine);
+        snapshotted(&machine, days_after(MONDAY, 1, "20261216T020000Z"));
+        let new = format!("{PARENT}/atomos-20261216T020000Z");
+        hub.fails(
+            &format!("receive -u {new}"),
+            "cannot receive: the pull was cut short",
+        );
+        let cut = hub.run("pull-a-backup", &["files"], None);
+        assert_ne!(cut.status.code(), Some(0), "{}", told(&cut));
+        let old = format!("{PARENT}/atomos-20261215T020000Z@atomos-20261215T020000Z");
+        assert!(!hub.holds(&new), "nothing of the new generation");
+        assert_eq!(hub.property(&old, "userrefs"), "2", "held for the break");
+        std::fs::remove_dir_all(hub.at().join("fails")).expect("removed");
+        pulled(&hub);
+        assert!(undecided(&hub).0, "the break stands");
+        assert!(hub.holds(&format!("{new}@atomos-20261216T020000Z")));
+        assert_eq!(
+            hub.zfs(&["holds", "-H", &old]),
+            format!("{old}\tatomos-broken-chain\tMon Dec 14 02:00 2026\n"),
+            "held once, by the break alone"
         );
     }
 
@@ -2226,7 +2378,160 @@ mod restores {
 }
 
 mod delegation {
-    use super::{Machine, files, site, told};
+    use super::{MONDAY, Machine, files, site, snapshotted, told};
+
+    /// The hub's tree as it is: each dataset below the pool, by name.
+    fn tree(hub: &Machine) -> String {
+        hub.zfs(&[
+            "list",
+            "-H",
+            "-o",
+            "name",
+            "-t",
+            "filesystem",
+            "-r",
+            "backups",
+        ])
+    }
+
+    /// Verifies: D-20261225-0413-3 (item 3). Technique: state transition --
+    /// the tree made; a dataset's parent lost; its machine's pool's part
+    /// lost; the whole tree lost. Oracle: the owner's decision ("never made
+    /// again empty; a loss is said and what hangs on it held") and the
+    /// coordinator's decision 5 of 2026-12-30 on madeonce (each dataset's
+    /// parent from the project, never made by a pull): each part not there
+    /// said as an error, nothing of the backup's making one anew, the
+    /// machine it is of given no power to receive -- the delegation ending
+    /// well for the rest of the hub -- and pulled not at all, never a first
+    /// pull into an empty tree -- `zfs list` the same before and after; the
+    /// tree's root lost, nothing granted and the delegation failed.
+    #[test]
+    fn a_part_of_the_hub_s_tree_lost_is_said_and_never_made_anew_nor_pulled_into() {
+        let (machine, hub) = site();
+        snapshotted(&machine, MONDAY);
+        // A dataset's parent lost alone -- the first the pull takes, so
+        // that nothing is received before it: said, and never made by the
+        // pull.
+        hub.zfs(&[
+            "destroy",
+            "-r",
+            "backups/atomos-backups/files/data/atomos-journal",
+        ]);
+        let before = tree(&hub);
+        let made = hub.calls().matches("zfs create").count();
+        let delegated = hub.run("delegate-the-backup", &["hub", "backups"], None);
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        assert!(
+            told(&delegated).contains(
+                "<3>backups/atomos-backups/files/data/atomos-journal, which the import of its \
+                 pool makes once, is not there"
+            ),
+            "{}",
+            told(&delegated)
+        );
+        let pull = hub.run("pull-a-backup", &["files"], None);
+        assert_eq!(pull.status.code(), Some(1), "{}", told(&pull));
+        assert!(
+            told(&pull)
+                .contains("<3>backups/atomos-backups/files/data/atomos-journal, which the import"),
+            "{}",
+            told(&pull)
+        );
+        assert_eq!(
+            hub.calls().matches("zfs create").count(),
+            made,
+            "nothing made"
+        );
+        assert_eq!(tree(&hub), before, "nothing made anew");
+        // Lost before anything was received below it: a generation's held
+        // snapshot is never destroyed by `destroy -r`.
+        hub.zfs(&["destroy", "-r", "backups/atomos-backups/files/data"]);
+        let before = tree(&hub);
+        let granted = hub
+            .calls()
+            .matches("zfs allow -u atomos-receive-1 ")
+            .count();
+        let delegated = hub.run("delegate-the-backup", &["hub", "backups"], None);
+        // The rest of the hub runs: every pull and the thinning require the
+        // delegation, which ends well.
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        assert!(
+            told(&delegated).contains(
+                "<3>backups/atomos-backups/files/data, which the import of its pool makes once, \
+                 is not there: nothing is received below it, and it is not made anew, empty"
+            ),
+            "{}",
+            told(&delegated)
+        );
+        assert_eq!(
+            hub.calls()
+                .matches("zfs allow -u atomos-receive-1 ")
+                .count(),
+            granted,
+            "no power to receive below a tree that is not whole"
+        );
+        assert!(
+            told(&delegated).contains("the hub's accounts hold their powers"),
+            "the rest of the hub's granted"
+        );
+        let pull = hub.run("pull-a-backup", &["files"], None);
+        assert_eq!(pull.status.code(), Some(1), "{}", told(&pull));
+        assert!(
+            told(&pull)
+                .contains("<3>backups/atomos-backups/files/data/atomos-journal, which the import"),
+            "{}",
+            told(&pull)
+        );
+        assert!(!told(&pull).contains("pulled"), "{}", told(&pull));
+        assert_eq!(tree(&hub), before, "nothing made anew");
+
+        hub.zfs(&["destroy", "-r", "backups/atomos-backups"]);
+        let delegated = hub.run("delegate-the-backup", &["hub", "backups"], None);
+        assert_eq!(delegated.status.code(), Some(1), "{}", told(&delegated));
+        assert!(told(&delegated).contains("<3>backups/atomos-backups, which the import"));
+        let pull = hub.run("pull-a-backup", &["files"], None);
+        assert_eq!(pull.status.code(), Some(1), "{}", told(&pull));
+        assert_eq!(tree(&hub), "backups\n", "nothing made anew");
+    }
+
+    /// Verifies: D-20261223-0423-2 and D-20261225-0413-3. Technique: state
+    /// transition -- the tree as the import made it apart; a person's
+    /// `readonly=off` and `mountpoint` on parts of it; the delegation at
+    /// the next start. Oracle: the review of madeonce, finding 7 -- the
+    /// tree's properties are set once, by its making, and the delegation
+    /// reads them: a departure said as a warning, never set back, and the
+    /// machine still given its powers.
+    #[test]
+    fn a_departure_from_the_tree_made_apart_is_said_and_never_set_back() {
+        let (_machine, hub) = site();
+        let delegated = hub.run("delegate-the-backup", &["hub", "backups"], None);
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        assert!(!told(&delegated).contains("<4>"), "{}", told(&delegated));
+        hub.zfs(&["set", "readonly=off", "backups/atomos-backups/files"]);
+        hub.zfs(&["set", "mountpoint=/srv/backups", "backups/atomos-backups"]);
+        let delegated = hub.run("delegate-the-backup", &["hub", "backups"], None);
+        assert!(delegated.status.success(), "{}", told(&delegated));
+        let said = told(&delegated);
+        for (dataset, mountpoint, readonly) in [
+            ("backups/atomos-backups", "/srv/backups", "on"),
+            ("backups/atomos-backups/files", "none", "off"),
+        ] {
+            assert!(
+                said.contains(&format!(
+                    "<4>{dataset} has mountpoint={mountpoint} and readonly={readonly}, where the \
+                     import of its pool made it apart, none and on: a departure, said, and not \
+                     set back\n"
+                )),
+                "{said}"
+            );
+            assert_eq!(hub.property(dataset, "readonly"), readonly);
+            assert_eq!(hub.property(dataset, "mountpoint"), mountpoint);
+        }
+        assert!(
+            said.contains("files is received as atomos-receive-1"),
+            "{said}"
+        );
+    }
 
     #[test]
     fn a_machine_s_accounts_get_their_powers_back_anew_and_a_send_s_hold_is_let_go() {
@@ -2278,19 +2583,28 @@ mod delegation {
         // property below adds one of its own.
         let calls = hub.calls();
         assert_eq!(hub.property("backups/atomos-backups", "readonly"), "on");
-        // Each machine's share reckoned and set by the pools' program, once
-        // its dataset is made and before its account is granted it --
-        // never by a reckoning of the script's own, nor a `zfs get` of it
-        // (the review of poolhardening, finding 4).
+        // Each machine's share reckoned and set by the pools' program
+        // before its account is granted it -- never by a reckoning of the
+        // script's own, nor a `zfs get` of it (the review of poolhardening,
+        // finding 4) -- its dataset made by the import alone, never here.
         let shared = calls
             .find("atomos-pools shared backups backups/atomos-backups/files\n")
             .expect(&calls);
-        let made = calls
-            .find("zfs create -u -o canmount=off backups/atomos-backups/files")
-            .expect(&calls);
         let granted = calls.find("zfs allow -u atomos-receive-1 ").expect(&calls);
-        assert!(made < shared && shared < granted, "{calls}");
-        assert!(!calls.contains("zfs get"), "{calls}");
+        assert!(shared < granted, "{calls}");
+        // What it reads of the tree is whether the import made it apart.
+        assert!(
+            calls
+                .lines()
+                .filter(|call| call.starts_with("zfs get"))
+                .all(|call| call.starts_with("zfs get -H -o value mountpoint ")
+                    || call.starts_with("zfs get -H -o value readonly ")),
+            "{calls}"
+        );
+        // Nothing made from the delegation's first call on: the test's own
+        // making of the tree, as the import makes it, comes before.
+        let delegation = &calls[calls.find("zfs unallow ").expect("taken back")..];
+        assert!(!delegation.contains("zfs create"), "{calls}");
         for call in [
             "zfs unallow -r -u atomos-receive-1 backups",
             "zfs allow -u atomos-receive-1 create,hold,mount,receive:append,release,userprop backups/atomos-backups/files",
@@ -2309,6 +2623,13 @@ mod delegation {
         assert_eq!(
             thinning,
             ["zfs allow -u atomos-thin destroy,mount,userprop backups/atomos-backups"]
+        );
+        // The tree is read, never set: the import made it apart.
+        assert!(
+            !calls.contains("zfs set mountpoint")
+                && !calls.contains("zfs set readonly")
+                && !calls.contains("zfs set canmount"),
+            "{calls}"
         );
         let neither = Machine::new("machine=x\n");
         let said = neither.run("delegate-the-backup", &["both"], None);

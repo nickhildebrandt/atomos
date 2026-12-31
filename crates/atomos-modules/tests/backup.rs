@@ -564,9 +564,15 @@ fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
         ],
         &["hub="],
     );
+    let holding = keeper
+        .backup_carried()
+        .and_then(|backup| backup.holding.as_ref())
+        .expect("the hub's");
     assert!(
-        text(&image, "/etc/atomos/backup/sources/files")
-            .ends_with("address=10.9.0.20\npools=\"data\"\naccount=atomos-receive-1\n"),
+        text(&image, "/etc/atomos/backup/sources/files").ends_with(&format!(
+            "address=10.9.0.20\npools=\"data\"\ntree=\"{}\"\naccount=atomos-receive-1\n",
+            holding.machine_tree(&holding.sources[0]).join(" ")
+        )),
         "{}",
         text(&image, "/etc/atomos/backup/sources/files")
     );
@@ -644,6 +650,94 @@ fn a_hub_pulls_each_machine_as_its_receiving_account_and_thins_with_another() {
         image
             .entry("/etc/systemd/system/atomos-backup-snapshot-backups.service")
             .is_none()
+    );
+}
+
+/// Verifies: D-20261225-0413-3 (item 3). Technique: integration, the
+/// hub built from its configuration. Oracle: the owner's decision -- the
+/// tree a hub receives below made once, by what gives the pool its
+/// datasets as its record says -- and the coordinator's decisions 5 and 6
+/// of 2026-12-30 on madeonce and the review's finding 7: each of its
+/// datasets, a backed-up dataset's parent among them, named from the
+/// project to the import of the hub's pool, each before those below it and
+/// made apart; the pull and the delegation told the machine's part; and
+/// the machine's unit of undecided breaks wanted by its pull.
+#[test]
+fn a_hub_s_tree_is_made_once_by_the_import_of_its_pool_from_the_project() {
+    let (keeper, _) = site(
+        &files("passphrase", ""),
+        "backup:\n  every: 7d\n  keep: 180d\n",
+    );
+    let holding = keeper
+        .backup_carried()
+        .and_then(|backup| backup.holding.as_ref())
+        .expect("the hub's");
+    // Each dataset the machine's backup takes has its parent there, from
+    // the machine's own configuration.
+    let tree = holding.tree();
+    assert_eq!(
+        tree[..3],
+        [
+            "backups/atomos-backups",
+            "backups/atomos-backups/files",
+            "backups/atomos-backups/files/data",
+        ]
+    );
+    assert!(
+        tree.iter()
+            .any(|one| one == "backups/atomos-backups/files/data/srv"),
+        "{tree:?}"
+    );
+    let image = imaged(&keeper);
+    let import = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::storage::import_unit("backups")
+        ),
+    );
+    let start = import
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .expect("the import's start");
+    let apart: Vec<&str> = start
+        .split(' ')
+        .filter_map(|word| word.strip_suffix(atomos_pools_model::acts::APART))
+        .collect();
+    assert_eq!(apart, holding.tree(), "{start}");
+    let source = text(&image, "/etc/atomos/backup/sources/files");
+    assert!(
+        source.contains(&format!(
+            "tree=\"{}\"\n",
+            holding.machine_tree(&holding.sources[0]).join(" ")
+        )),
+        "{source}"
+    );
+    let pull = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_config::schema::backup::pull_unit("files")
+        ),
+    );
+    let undecided = atomos_config::schema::backup::undecided_unit("files");
+    assert!(
+        pull.lines()
+            .any(|line| line.starts_with("Wants=") && line.contains(&undecided)),
+        "{pull}"
+    );
+    let watch = text(&image, &format!("/etc/systemd/system/{undecided}"));
+    assert!(
+        watch.contains("ExecStart=/usr/lib/atomos/pull-a-backup files undecided\n"),
+        "{watch}"
+    );
+    assert!(
+        watch.contains(&format!(
+            "After={} {}\n",
+            atomos_config::schema::backup::DELEGATION_UNIT,
+            atomos_config::schema::backup::pull_unit("files")
+        )),
+        "{watch}"
     );
 }
 
@@ -790,9 +884,12 @@ fn a_second_pool_lists_its_own_datasets_and_none_of_the_first_s() {
         &["photos"],
     );
     // The hub pulls both.
+    let source = text(&imaged(&keeper), "/etc/atomos/backup/sources/files");
     assert!(
-        text(&imaged(&keeper), "/etc/atomos/backup/sources/files")
-            .ends_with("pools=\"data media\"\naccount=atomos-receive-1\n")
+        source.contains("pools=\"data media\"\n")
+            && source.contains(" backups/atomos-backups/files/media/photos")
+            && source.ends_with("\"\naccount=atomos-receive-1\n"),
+        "{source}"
     );
 }
 

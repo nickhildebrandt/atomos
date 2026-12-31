@@ -118,7 +118,7 @@ fn every_member_is_told_the_cluster_and_the_first_founds_it() {
                 cluster.address.as_str(),
                 cluster.founder(),
             ),
-            ("lab", "lab", false, address, "node1"),
+            ("lab", "lab", false, address, Some("node1")),
         );
         assert_eq!(cluster.members, every);
         assert_eq!(
@@ -428,7 +428,8 @@ fn an_even_cluster_is_built_and_said_to_add_no_fault_tolerance() {
     assert_eq!(
         cluster.decided,
         "a server of lab's cluster of 4, a voter of its etcd, founding it where no other member \
-         answers, on lab at 10.9.1.11"
+         answers and its pool's record says it never did -- whether the cluster was founded is \
+         not known to the build, no member's report having reached it, on lab at 10.9.1.11"
     );
     assert!(
         cluster.because.contains("at a fixed address"),
@@ -804,6 +805,64 @@ fn asked_once_assembled(
         Err(atomos_config::error::Error::Unwritten(unwritten)) => unwritten.missing,
         other => panic!("expected choices not written, got {other:?}"),
     }
+}
+
+/// Requirement: acts-r8's corollary 3 to the owner's D-20261225-0413-3 --
+/// no founder after the first founding: once a member reported the cluster
+/// founded, no version names a founder, and every member only joins (the
+/// coordinator's decision 2 of 2026-12-30 on madeonce: the report reaches
+/// the build through the operator's console, and until it does the build
+/// says that it does not know). Technique: state transition of the
+/// project, never reported -> reported founded, each version assembled;
+/// and the one value a report writes. Oracle: corollary 3 and the
+/// decision's words.
+/// Verifies: D-20261225-0413-3
+#[test]
+fn once_a_member_reported_the_cluster_founded_no_version_names_a_founder() {
+    let files = members();
+    let said = |machines: &[atomos_config::schema::Config], index: usize| {
+        atomos_config::decisions::derive(&machines[index])
+            .into_iter()
+            .find(|decision| decision.about == "cluster")
+            .expect("the member said")
+            .decided
+    };
+    // Before: the first member founds, and the build says it does not know.
+    let before = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    let cluster = before[0].cluster.as_ref().expect("a member");
+    assert_eq!((cluster.founded, cluster.founder()), (false, Some("node1")));
+    assert!(
+        said(&before, 0).contains("whether the cluster was founded is not known to the build"),
+        "{}",
+        said(&before, 0)
+    );
+    // After: reported founded, no member founds, each says it joins.
+    let reported = LAB.replace(
+        "      machines: [node1, node2, node3]\n",
+        "      machines: [node1, node2, node3]\n      founded: true\n",
+    );
+    let after = cluster_lab(&reported, three(&files)).expect("the lab assembles");
+    for index in 0..3 {
+        let cluster = after[index].cluster.as_ref().expect("a member");
+        assert_eq!((cluster.founded, cluster.founder()), (true, None));
+        assert!(
+            said(&after, index)
+                .contains("joining whichever member answers, the cluster reported founded"),
+            "{}",
+            said(&after, index)
+        );
+    }
+    // Nothing reports a cluster not founded: `false` is refused.
+    let unreported = LAB.replace(
+        "      machines: [node1, node2, node3]\n",
+        "      machines: [node1, node2, node3]\n      founded: false\n",
+    );
+    let refusal = refused(cluster_lab(&unreported, three(&files)));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        ("sites.cluster.founded", "a cluster said not founded"),
+        "{refusal:?}"
+    );
 }
 
 #[test]

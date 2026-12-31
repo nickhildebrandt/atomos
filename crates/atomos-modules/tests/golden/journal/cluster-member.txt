@@ -4904,7 +4904,7 @@ What to do: Nothing, where the dataset is the one meant. Where it is not, rename
 Subject: A thing the pool's record planned is made, and recorded made
 Defined-By: atomos
 
-The record of what the pool was given -- the user property atomos:made of its root dataset -- holds a thing made in one of its datasets planned and not yet made: the device vault, planned by the pool's creation. Its maker, asked to make it, made it, or holds it already -- a start that ended after its making and before its record --, and it is recorded made, so that it is never made again.
+The record of what the pool was given -- the user property atomos:made of its root dataset -- holds a thing made in one of its datasets planned and not yet made: the device vault, planned by the pool's creation, or a cluster member's etcd data, planned with k3s's dataset. Its maker, asked to make it, made it, or holds it already -- a start that ended after its making and before its record --, and it is recorded made, so that it is never made again: a cluster is never founded again on a member that lost its etcd data.
 
 What to do: Nothing.
 
@@ -4912,17 +4912,17 @@ What to do: Nothing.
 Subject: A thing the pool's record planned was not made
 Defined-By: atomos
 
-The record of what the pool was given holds a thing planned and not yet made -- the device vault --, and its maker, asked to make it, refused: the entry says why. It stays planned, so that the next start asks again; what needs it does not start at this one.
+The record of what the pool was given holds a thing planned and not yet made, and it is not made: the device vault, whose maker, asked to make it, refused; or a cluster member's etcd data, told made where etcd's member directory is not there -- the word is judged by that directory, never taken by itself. The entry says why. It stays planned, so that the next start asks again; what needs it does not start at this one.
 
-What to do: Read the maker's own entry of this start, which says why, and mend that.
+What to do: Read the maker's own entry of this start, which says why, and mend that; for a cluster member, k3s's unit says whether k3s founded or joined.
 
 -- 4e7fcd5ab5f04547a517966e4c88324e
 Subject: A thing the pool's record holds made is told lost where it is not there
 Defined-By: atomos
 
-The record of what the pool was given holds a thing -- the device vault -- made, or has no entry of it though the pool's creation plans it: its maker was told so, and where its file is not there it is lost, never made again. The maker says the loss itself; where the file is there, nothing changes.
+The record of what the pool was given holds a thing -- the device vault, or a cluster member's etcd data -- made, or has no entry of it though the creation of its dataset plans it: its maker was told so, and where it is not there it is lost, never made again. The keyring says the device vault's loss itself; a member that lost its etcd data joins a member that answers and takes the cluster's data from it, and founds no cluster anew. Where the thing is there, nothing changes.
 
-What to do: Read the maker's own entry of this start.
+What to do: Read the maker's own entry of this start; for a cluster member, k3s's unit says whether a member answered.
 
 -- 164b33d63612470b9ba74c16075675ef
 Subject: The maker of a thing the pool's record names did not answer
@@ -5371,6 +5371,14 @@ Defined-By: atomos
 The provider of the person's secrets did not start, and no program of the session can keep or read a secret until it does. The entry says why: the session names no runtime or data directory, a directory of the provider's could not be made the person's, the store's key or the store could not be read, the session bus could not be reached, another program holds `org.freedesktop.secrets` on it, or the provider's socket could not be made.
 
 What to do: Mend what the entry names -- a full or read-only home, a key or store that is no longer the provider's, another keyring started in the session -- and log in again; the person's service manager starts the provider with the session.
+
+-- ffc510f4374341b6ac8b1c02cf111eef
+Subject: The person's secret store is lost
+Defined-By: atomos
+
+The key the person's secret store is sealed under is there, and the store is not: the store is written with its key at the person's first start, so what the person kept in it -- passwords, keys, tokens -- is lost, or was taken away. No store is made again, empty, in its place: the provider does not start, and no program of the session can keep or read a secret until the store is back.
+
+What to do: Put the store back from the person's backups, the file secrets beside its key in the provider's directory, and log in again.
 
 -- 5b477ea469634d0286672843bea13922
 Subject: The person's Secret Service serves their secrets
@@ -8077,6 +8085,7 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
+enable atomos-cluster-founding.socket
 enable k3s.service
 
 # The units the keyboard module runs:

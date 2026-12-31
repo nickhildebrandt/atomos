@@ -202,6 +202,51 @@ profile "atomos-backup-thin" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
 }
+== /etc/apparmor.d/atomos-backup-undecided-files  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-backup-undecided-files service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-backup-undecided-files service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-backup-undecided-files" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/pull-a-backup mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module
+  /dev/zfs rw,
+  /sys/module/zfs/version r,
+  /sys/module/zfs/features.pool/ r,
+  /sys/module/zfs/features.pool/** r,
+  /sys/module/zfs/properties.dataset/ r,
+  /sys/module/zfs/properties.dataset/** r,
+  /sys/module/zfs/properties.pool/ r,
+  /sys/module/zfs/properties.pool/** r,
+  /sys/module/zfs/properties.vdev/ r,
+  /sys/module/zfs/properties.vdev/** r,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-backup-undecided-files",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/backup/authorized_keys  file, 0644, 0:0
 # Written by atomos: who may log in at the backup endpoint, from where, and to what (backup).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -222,6 +267,7 @@ holding=backups
 # Changes here are replaced on the next build; change the configuration instead.
 address=10.9.0.20
 pools="data"
+tree="backups/atomos-backups/files backups/atomos-backups/files/data backups/atomos-backups/files/data/srv backups/atomos-backups/files/data/atomos-journal"
 account=atomos-receive-1
 == /etc/atomos/backup/sshd_config  file, 0644, 0:0
 # Written by atomos: the backup endpoint's SSH server, keys alone (backup, Q-454).
@@ -446,7 +492,7 @@ X-AtomosStartedBecause=the hub, or a machine fetching its backups back, connects
 [Unit]
 Description=Pull the backups of files
 Requires=atomos-backup-delegation.service
-Wants=network-online.target
+Wants=network-online.target atomos-backup-undecided-files.service
 After=atomos-backup-delegation.service atomos-pool-import-backups.service network-online.target
 Requires=atomos-vault-opened.service
 After=atomos-vault-opened.service
@@ -572,6 +618,56 @@ Unit=atomos-backup-thin.service
 
 [Install]
 WantedBy=timers.target
+== /etc/systemd/system/atomos-backup-undecided-files.service  file, 0644, 0:0
+# Written by atomos: the atomos-backup-undecided-files service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Say each break of the backups of files no person decided
+Requires=atomos-backup-delegation.service
+After=atomos-backup-delegation.service atomos-backup-pull-files.service
+
+[Service]
+Type=oneshot
+Slice=base-agent.slice
+OOMScoreAdjust=-999
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
+ExecStart=/usr/lib/atomos/pull-a-backup files undecided
+Restart=no
+User=atomos-receive-1
+Group=atomos-receive-1
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=none
+CapabilityBoundingSet=
+DeviceAllow=/dev/zfs rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.8
 == /etc/systemd/system/multi-user.target.wants/atomos-backup-delegation.service  link to ../atomos-backup-delegation.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-backup-endpoint.service  link to ../atomos-backup-endpoint.service, 0777, 0:0
 == /etc/systemd/system/timers.target.wants/atomos-backup-pull-files.timer  link to ../atomos-backup-pull-files.timer, 0777, 0:0
@@ -715,6 +811,25 @@ made() {
     dataset=$1; shift
     zfs list -H -o name "$dataset" >/dev/null 2>&1 || zfs create -u "$@" "$dataset"
 }
+there() {
+    zfs list -H -o name "$1" >/dev/null 2>&1 && return 0
+    echo "<3>$1, which the import of its pool makes once, is not there: nothing is received below it, and it is not made anew, empty, as though nothing had ever been"
+    return 1
+}
+# What the import made apart, read: a departure said, never set back.
+apart() {
+    for dataset; do
+        mountpoint=$(zfs get -H -o value mountpoint "$dataset")
+        readonly=$(zfs get -H -o value readonly "$dataset")
+        [ "$mountpoint $readonly" = "none on" ] ||
+            echo "<4>$dataset has mountpoint=$mountpoint and readonly=$readonly, where the import of its pool made it apart, none and on: a departure, said, and not set back"
+    done
+}
+whole() {
+    every=0
+    for dataset; do there "$dataset" || every=1; done
+    return "$every"
+}
 taken_back() {
     for account in atomos-backup atomos-snapshot atomos-thin atomos-restore; do zfs unallow -r -u "$account" "$1"; done
 }
@@ -753,30 +868,36 @@ case $role in
         set -f
         for file in $sources; do (. "$file"; zfs unallow -r -u "$account" "$pool"); done
         taken_back "$pool"
-        made "$pool/atomos-backups" -o canmount=off -o mountpoint=none -o readonly=on
+        there "$pool/atomos-backups" || exit 1
+        apart "$pool/atomos-backups"
         sends_let_go "$pool/atomos-backups"
         received=
         for file in $sources; do
             machine=${file##*/}
-            made "$pool/atomos-backups/$machine" -o canmount=off
+            tree=$(. "$file"; echo "$tree")
+            # Said, and that machine given no power to receive: its pull
+            # holds itself, said again, while the rest of the hub runs --
+            # every pull and the thinning require this unit.
+            whole $tree || continue
+            apart $tree
             received="$received $pool/atomos-backups/$machine"
         done
         # Each machine's quota, its even share of nine tenths of the room
         # the pool's datasets have beside its headroom (Q-454, Q-509),
         # reckoned and set by the pools' program through ZFS's library.
         [ -z "$received" ] || /usr/lib/atomos/atomos-pools shared "$pool" $received
-        for file in $sources; do
-            machine=${file##*/}
+        for dataset in $received; do
+            machine=${dataset##*/}
             (
-                . "$file"
-                for held in $pools; do made "$pool/atomos-backups/$machine/$held" -o canmount=off; done
-                zfs allow -u "$account" create,hold,mount,receive:append,release,userprop "$pool/atomos-backups/$machine"
+                . "/etc/atomos/backup/sources/$machine"
+                zfs allow -u "$account" create,hold,mount,receive:append,release,userprop "$dataset"
                 echo "$machine is received as $account"
             )
         done
         zfs allow -u atomos-thin destroy,mount,userprop "$pool/atomos-backups"
         zfs allow -d -u atomos-backup hold,release,send:encrypted "$pool/atomos-backups"
-        echo "the hub's accounts hold their powers over $pool/atomos-backups" ;;
+        echo "the hub's accounts hold their powers over $pool/atomos-backups"
+        ;;
     *) echo "<3>$role is neither machine nor hub"; exit 2 ;;
 esac
 == /usr/lib/atomos/fetch-a-restore  file, 0755, 0:0
@@ -959,12 +1080,35 @@ grammar() {
     [ "$(printf '%s\n' "$2" | grep -cE '^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*(@atomos-[0-9]{8}T[0-9]{6}Z [0-9]+ (-|[A-Za-z0-9+/=]+)|#atomos-[0-9]{8}T[0-9]{6}Z [0-9]+)$' || true)" = "$lines" ] ||
         { echo "<3>$1 listed what no backup's list is"; exit 1; }
 }
+broken() {
+    zfs holds -H "$1" | while read -r _ tag _; do echo "$tag"; done | grep -qx atomos-broken-chain
+}
+undecided() {
+    zfs list -H -o name,userrefs -t snapshot -r "$1" | while read -r snapshot count; do
+        [ "$count" -gt 0 ] && broken "$snapshot" && echo "$snapshot" || true
+    done
+}
+there() {
+    zfs list -H -o name "$1" >/dev/null 2>&1 && return 0
+    echo "<3>$1, which the import of its pool makes once, is not there: nothing is received below it, and it is not made anew, empty, as though nothing had ever been"
+    return 1
+}
 judged() {
     latest=$(date -u -d "@$(($3 + 3))" +%Y%m%dT%H%M%SZ)
     [ "$1" \> "atomos-$latest" ] || return 0
     echo "<4>$2 under a name later than $(date -u -d "@$3" +%Y%m%dT%H%M%SZ), the time $4 trusts, by more than 3 s: a clock that stood ahead named it"
 }
 below="$holding/atomos-backups/$machine"
+# Every break no person has decided yet, said: failed while one stands,
+# what the machine's health shows -- the pull's own end stays its own.
+if [ "${2:-}" = undecided ]; then
+    undecided=$(undecided "$below")
+    [ -n "$undecided" ] || { echo "no break of what $machine sent waits for a person"; exit 0; }
+    for snapshot in $undecided; do
+        echo "<3>${snapshot%@*}, an earlier generation of what $machine sent, is kept whole: the chain broke after ${snapshot#*@}: nothing of it is thinned until a person lets it age out, releasing the hold atomos-broken-chain of $snapshot"
+    done
+    exit 1
+fi
 listed=$(reach "$address" list)
 grammar "$machine" "$listed"
 # A machine that has taken no snapshot yet has nothing to pull: said, and no
@@ -979,6 +1123,9 @@ sent=${sent% }
 for dataset in $sent; do
     case " $pools " in *" ${dataset%/*} "*) ;; *) echo "<3>$machine listed $dataset, of no pool it has"; exit 1 ;; esac
 done
+# The machine's part of the tree, the import's to make, once: nothing of the
+# machine is pulled or kept where it is not there.
+there "$below" || exit 1
 was=$(zfs get -H -o value -s local atomos:backup-datasets "$below" 2>/dev/null || true)
 for dataset in $was; do
     case " $sent " in *" $dataset "*) ;; *) echo "<4>$machine no longer lists $dataset: what this hub holds of it is kept, and judged current no more" ;; esac
@@ -986,7 +1133,11 @@ done
 [ "$sent" = "$was" ] || zfs set "atomos:backup-datasets=$sent" "$below"
 for dataset in $sent; do
     parent="$below/$dataset"
-    zfs list -H -o name "$parent" >/dev/null 2>&1 || zfs create -u -p "$parent"
+    case " $tree " in *" $parent "*) ;; *) echo "<3>$machine listed $dataset, which the project does not back up of it: nothing of it is received"; exit 1 ;; esac
+    # Its place in the tree, the import's to make, once: where it is not
+    # there, nothing of the machine is pulled -- never a first pull into a
+    # tree made anew, empty.
+    there "$parent" || exit 1
     snapshots=$(printf '%s\n' "$listed" | sed -n "s|^$dataset@\([^ ]*\) \(.*\)$|\1 \2|p")
     marks=$(printf '%s\n' "$listed" | sed -n "s|^$dataset#\([^ ]*\) \([0-9]*\)$|\1 \2|p")
     # The newest generation, the one the hub received last, and the
@@ -1039,9 +1190,14 @@ for dataset in $sent; do
         step "$@"
     }
     if [ -z "$have" ]; then
+        echo "<4>$parent holds no generation of what $machine sent: one begins, whole -- the machine's first, or the earlier ones are lost"
         whole
     elif ! printf '%s\n%s\n' "$snapshots" "$marks" | grep -q "^[^ ]* $have\( \|$\)"; then
-        echo "<4>$machine holds neither the snapshot nor the bookmark the backups of $dataset go on from: a new generation begins, whole"
+        # Held before the new generation is received: a pull cut short in
+        # between leaves the earlier one held, never thinned unheld.
+        since=${newest%%	*}
+        broken "$since" || zfs hold atomos-broken-chain "$since"
+        echo "<3>$machine holds neither the snapshot nor the bookmark the backups of $dataset go on from: a new generation begins, whole, beside $generation, which is kept whole: the chain broke"
         whole
     else
         # What the machine took after the snapshot the generation goes on
@@ -1414,6 +1570,14 @@ done < "$list"
 # Changes here are replaced on the next build; change the configuration instead.
 set -euf
 . /etc/atomos/backup/settings
+broken() {
+    zfs holds -H "$1" | while read -r _ tag _; do echo "$tag"; done | grep -qx atomos-broken-chain
+}
+undecided() {
+    zfs list -H -o name,userrefs -t snapshot -r "$1" | while read -r snapshot count; do
+        [ "$count" -gt 0 ] && broken "$snapshot" && echo "$snapshot" || true
+    done
+}
 trusted=0
 now=$(/usr/lib/atomos/atomos-time trusted) || trusted=$?
 case $trusted in
@@ -1429,6 +1593,10 @@ for parent in $(zfs list -H -o name -t filesystem -d 3 "$holding/atomos-backups"
     current=$(printf '%s\n' "$generations" | tail -n 1)
     for generation in $generations; do
         newest=$(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation" | tail -n 1)
+        if [ -n "$newest" ] && broken "$newest"; then
+            echo "<4>$generation is kept whole: the chain broke after it, and no person has decided the break: nothing of it is thinned"
+            continue
+        fi
         for snapshot in $(zfs list -H -o name -t snapshot -s createtxg -d 1 "$generation"); do
             [ "$generation" != "$current" ] || [ "$snapshot" != "$newest" ] || continue
             received=$(zfs get -H -p -o value -s local atomos:backup-received "$snapshot")

@@ -379,6 +379,7 @@ it is one of a closed set, `block` where it holds others.
 | `sites.cluster` | feature | block | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | list of text | Refused: which machines run the site's cluster, each a server and a voter of its etcd; nothing else says which machines are its servers |
 | `sites.cluster.advertised_on` | choice | text | choice-not-written: where the members share several networks at fixed addresses, the one they know each other by; nothing is recommended, as only the operator knows which carries the cluster's traffic; refused written where they share one, which is the cluster's |
+| `sites.cluster.founded` | fact | boolean | not known whether the cluster was founded, which the build says: the first member named founds it only where its own pool's record says etcd's data were never made -- a member whose disk was replaced would found it anew, until a member's report of the founding is written here |
 | `networks` | list | list of block | none, and no network at all |
 | `networks.name` | identity | text | Refused: the network's name, its interface's |
 | `networks.range` | fact | text | none, where somebody else runs it and hands out an address on it |

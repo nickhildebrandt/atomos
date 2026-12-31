@@ -28,6 +28,9 @@ atomos-journal = { workspace = true }
 # What the program decides, without ZFS's libraries: the members, the
 # record, the acts' words and what each makes of ZFS's answers.
 atomos-pools-model = { workspace = true }
+# The founding's connection, taken from the socket systemd hands the act by
+# the one accept (decision 0381).
+atomos-serving = { workspace = true }
 # The keys of an encrypted pool, read from the credentials systemd hands the
 # program into memory that is wiped as it goes (decision 0031), and handed
 # to ZFS from there.

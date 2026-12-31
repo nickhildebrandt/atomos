@@ -10,7 +10,8 @@
 //! the ways out a lease numbers into what a tunnel carries
 //! ([`atomos_node::overlap::program`]); on a member of a site's cluster,
 //! `atomos-node cluster-authorities` lays the cluster's authorities down
-//! and `atomos-node cluster-join` says how k3s joins
+//! and `atomos-node cluster-join` says how k3s joins, and `atomos-node
+//! cluster-founded` tells its pool's record that etcd is up
 //! ([`atomos_node::cluster`]), and `atomos-node cluster-pods` the addresses
 //! its pods send from ([`atomos_node::pods`]).
 
@@ -49,6 +50,10 @@ fn main() -> ExitCode {
             )
         }
         [command] if command == "cluster-authorities" => cluster_authorities(),
+        [command] if command == "cluster-founded" => exit(atomos_node::cluster::recorded(
+            std::path::Path::new(atomos_pools_model::datasets::things::founding::SOCKET),
+            &mut atomos_journal::Process,
+        )),
         [command, range, seconds] if command == "cluster-pods" => {
             match (
                 atomos_node::pods::Network::read(range),
@@ -79,7 +84,7 @@ fn usage() -> ExitCode {
     eprintln!(
         "usage: atomos-node ship-journal | ship-metrics | observe-isolation | \
          observe-overlap | cluster-authorities | cluster-join \
-         founder|member <address>... | cluster-pods <range> <seconds>"
+         founder|member <address>... | cluster-founded | cluster-pods <range> <seconds>"
     );
     ExitCode::from(2)
 }

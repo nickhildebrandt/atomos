@@ -52,6 +52,38 @@ pub const RUNNING_OPTIONS: &str = "umask=0077";
 /// spelt as it spells it.
 pub const ID_FILE: &str = "EFI/ATOMOS/MACHINE.ID";
 
+/// Where on the ESP the GUID of each pool the machine created is kept,
+/// beside its ID: `atomos-pools`' record (Q-370), a line `<pool> <guid>` for
+/// each, written once its pool is created -- and so only by a machine that
+/// ran, whose ID was kept before it (`atomos_pools_model::record`).
+pub const POOLS_FILE: &str = "EFI/ATOMOS/pools.id";
+
+/// The most of [`POOLS_FILE`] that is read to tell whether it names a pool:
+/// a whole line is there once a newline is, and every line is shorter.
+const POOLS_LONGEST: u64 = 4096;
+
+/// Whether the ESP mounted at `at` records a pool the machine created: its
+/// [`POOLS_FILE`] holds a whole line -- one a crash cut short is no record
+/// (`atomos_pools_model::record::read`). A machine whose ESP does ran
+/// before, so an ID it lacks there is lost, never a first start's to make
+/// (the owner's D-20261225-0413-3).
+///
+/// # Errors
+///
+/// What the system said where the file is there and could not be read.
+pub fn names_a_pool(at: &std::path::Path) -> Result<bool, std::io::Error> {
+    use std::io::Read as _;
+    let mut text = Vec::new();
+    match std::fs::File::open(at.join(POOLS_FILE)) {
+        Ok(file) => {
+            file.take(POOLS_LONGEST).read_to_end(&mut text)?;
+            Ok(text.contains(&b'\n'))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// atomos's own directory on the ESP, which [`ID_FILE`] is in: what the
 /// machine keeps of itself before a pool is imported -- its ID, the GUID of
 /// each pool it created, the versions an update does not try again.
@@ -628,8 +660,8 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
 mod tests {
     use super::{
         Entries, Started, a_try_left, alias_of_atomos_s, entries, forgotten, fresh_machine_id,
-        guid, holds_storage, is_version, machine_id, partition_guid, partition_number, staged,
-        staged_entry, staged_in_entries, staged_version, stray,
+        guid, holds_storage, is_version, machine_id, names_a_pool, partition_guid,
+        partition_number, staged, staged_entry, staged_in_entries, staged_version, stray,
     };
 
     /// Verifies: an entry's write cut short is known in `loader/entries/`
@@ -684,6 +716,31 @@ mod tests {
     /// `names` as the directory lists them.
     fn set(names: &[&str]) -> Vec<String> {
         names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: equivalence partitioning of
+    /// the record on a real file system -- none, one line whole, one cut
+    /// short, a path that cannot be opened. Oracle: the owner's rule -- a
+    /// machine whose ESP records a pool it created ran before -- and
+    /// open(2)'s ENOTDIR, said, never taken for no record.
+    #[test]
+    fn a_pool_is_named_by_a_whole_line_and_a_record_unread_is_said() {
+        let at = tempfile::tempdir().expect("a directory");
+        assert!(!names_a_pool(at.path()).expect("no record"));
+        std::fs::create_dir_all(at.path().join(super::DIRECTORY)).expect("its directory");
+        let record = at.path().join(super::POOLS_FILE);
+        std::fs::write(&record, "data 1234").expect("written");
+        assert!(!names_a_pool(at.path()).expect("read"), "a line cut short");
+        std::fs::write(&record, "data 1234\n").expect("written");
+        assert!(names_a_pool(at.path()).expect("read"));
+        // Its directory a file: the record cannot be opened, which is said.
+        let file = tempfile::tempdir().expect("a directory");
+        std::fs::create_dir_all(file.path().join("EFI")).expect("EFI");
+        std::fs::write(file.path().join(super::DIRECTORY), "").expect("a file");
+        assert_eq!(
+            names_a_pool(file.path()).expect_err("unread").kind(),
+            std::io::ErrorKind::NotADirectory
+        );
     }
 
     /// Verifies: REQ-BOOT-207. Technique: syntax. Oracle: specification.

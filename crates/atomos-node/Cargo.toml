@@ -82,6 +82,10 @@ atomos-namespace = { workspace = true }
 # The kernel's neighbour table dumped over route netlink and its entries
 # read, by the one reading of netlink (decision 0312).
 atomos-netlink = { workspace = true }
+# What a member's pool records of etcd's data, asked of the pools' act over
+# its socket before k3s founds a cluster, and told once etcd is up: the one
+# record of what was made, which links no ZFS (D-20261225-0413-3).
+atomos-pools-model = { workspace = true }
 # Whether the machine runs on its battery, which doubles the interval its
 # metrics are read at, by the power service's one reader of the power
 # supplies (performance-and-power).
@@ -118,6 +122,9 @@ thiserror = { workspace = true }
 # The shipper's own coding is atomos-http's, which links zlib's and
 # libzstd's encoders alone (decision 0039, roadmap M7.72).
 atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = true }
+# The test servers standing for the pools' founding act, their connections
+# taken by the one accept (decision 0381).
+atomos-serving = { workspace = true }
 # The crashes of a power cut, injected at each step of the writers' one
 # replacement (CONTRIBUTING.md §5d rule 52).
 atomos-syscall-process = { features = ["fault-injection"], workspace = true }

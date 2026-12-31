@@ -34,6 +34,7 @@
 
 pub mod resume;
 pub mod schedule;
+mod tree;
 
 use std::fmt;
 use std::num::NonZeroU64;
@@ -304,6 +305,21 @@ pub const SNAPSHOTTED: &str = "are snapshotted at one moment";
 /// What a hub's pull says of each dataset it brought up to date.
 pub const PULLED: &str = "is backed up as of";
 
+/// The hold a hub's pull puts on the newest snapshot of a generation whose
+/// chain the machine broke -- it holds neither the snapshot nor the
+/// bookmark the next backup would go on from: a pool made anew, a restore
+/// -- before it receives the new generation beside it (the owner's
+/// D-20261225-0413-3: what a machine lost is never made again empty, and
+/// its last copy is not let go unsaid). The thinning thins nothing of a
+/// generation that carries it, and ZFS destroys no snapshot held; every
+/// pull says it, an error, until a person lets the earlier generation age
+/// out by releasing it.
+pub const BROKEN_CHAIN: &str = "atomos-broken-chain";
+
+/// What a hub's pull says of a generation kept whole under
+/// [`BROKEN_CHAIN`]: the words a claim finds in the journal.
+pub const KEPT_WHOLE: &str = "is kept whole: the chain";
+
 /// How a fetch ends where the hub holds no moment at which it holds every
 /// dataset of the pool yet -- nothing to fetch, which a later pull changes:
 /// `EX_TEMPFAIL` of `sysexits.h`, apart from a fetch refused, which ends 1.
@@ -337,6 +353,16 @@ pub const ENDPOINT_UNIT: &str = "atomos-backup-endpoint.service";
 #[must_use]
 pub fn pull_unit(machine: &str) -> String {
     format!("atomos-backup-pull-{machine}.service")
+}
+
+/// The unit that says each break of the backups of the machine `machine`
+/// no person has decided -- an earlier generation held whole -- and fails
+/// while one stands, started after each of its pulls: the pull's own end
+/// stays its own (the coordinator's decision 6 of 2026-12-30 on madeonce;
+/// the owner's D-20261225-0413-3).
+#[must_use]
+pub fn undecided_unit(machine: &str) -> String {
+    format!("atomos-backup-undecided-{machine}.service")
 }
 
 /// The claim that a hub pulled the machine `machine` (Q-454), which a test
@@ -1795,6 +1821,9 @@ pub struct Source {
     pub network: String,
     /// Its pools, each backed up whole.
     pub pools: Vec<String>,
+    /// The datasets its backup takes, each `<pool>/<dataset>` as its own
+    /// configuration says them (`Config::backed_up`).
+    pub datasets: Vec<String>,
     /// The public half of its endpoint's host key: none until a build made
     /// it.
     pub host_key: Option<String>,

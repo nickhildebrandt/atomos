@@ -107,19 +107,11 @@ pub(super) fn derived(
             };
             // Every pool encrypted, so a vault, whose key it is
             // (`coherence::vault`), gives its endpoint the key it takes.
-            sources.push(Source {
-                name: entry.name.value.to_string(),
-                account: receive_account(sources.len() + 1),
-                address,
-                network: network.clone(),
-                pools: config
-                    .pools
-                    .iter()
-                    .map(|pool| pool.name.value.clone())
-                    .collect(),
-                host_key: None,
-                key: None,
-            });
+            sources.push(source(
+                (*entry, config),
+                receive_account(sources.len() + 1),
+                (address, network.clone()),
+            ));
             reached.push((
                 index,
                 Hub {
@@ -150,6 +142,42 @@ pub(super) fn derived(
         });
     }
     Ok(())
+}
+
+/// The machine of `entry` as its hub knows it, by its `config`: received
+/// as `account`, pulled at `address` on `network`; its pools, and each
+/// dataset its backup takes, `<pool>/<dataset>`, as its own configuration
+/// says them -- what the hub's tree is made of (`Holding::tree`). Its keys
+/// are none until a build made them.
+fn source(
+    (entry, config): (&Entry, &Config),
+    account: String,
+    (address, network): (String, String),
+) -> Source {
+    Source {
+        name: entry.name.value.to_string(),
+        account,
+        address,
+        network,
+        pools: config
+            .pools
+            .iter()
+            .map(|pool| pool.name.value.clone())
+            .collect(),
+        datasets: config
+            .pools
+            .iter()
+            .flat_map(|pool| {
+                let pool = pool.name.value.as_str();
+                config
+                    .backed_up(pool)
+                    .into_iter()
+                    .map(move |(name, _)| format!("{pool}/{name}"))
+            })
+            .collect(),
+        host_key: None,
+        key: None,
+    }
 }
 
 /// Settings of a backup nobody holds, which do nothing: refused where every
