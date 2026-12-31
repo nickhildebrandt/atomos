@@ -30,6 +30,8 @@ const RETENTION: &str = "/etc/systemd/system/atomos-time-retain-journal.service"
 const RETAINED_EVERY: &str = "/etc/systemd/system/atomos-time-retain-journal.timer";
 const SYNCHRONISED: &str =
     "/etc/systemd/system/systemd-journal-flush.service.d/20-atomos-synchronised.conf";
+const FLUSHED_AGAIN: &str =
+    "/etc/systemd/system/var-log-journal.mount.d/20-atomos-flushed-again.conf";
 
 /// The journal kept for `days` by `atomos-time retain-journal` (decision
 /// 0295), told what keeps the machine's clock, `keeper`, and the
@@ -308,6 +310,31 @@ fn journald_is_synchronised_before_it_leaves_the_pool_as_the_machine_stops() {
     assert!(
         !build("", &Nothing).exists(SYNCHRONISED),
         "in memory: nothing to leave, the flush unit as shipped"
+    );
+}
+
+/// Verifies: open-reds bc1cd99fdb (SECURITY). Technique: partition -- a
+/// journal on a pool, one in memory. Oracle: systemd.unit(5): a stop of a
+/// unit stops what requires it, the flush by its `RequiresMountsFor=`
+/// among them, whose stop has journald leave the pool; a start pulls in
+/// what the started unit wants, and nothing that requires it. So the
+/// journal's mount, started again after a stop of anything it requires,
+/// starts the flush again, and journald is back on the pool, never left
+/// in memory unsaid; in memory there is no mount to want it.
+#[test]
+fn the_journal_s_mount_starts_the_flush_again_whenever_it_is_started_again() {
+    let pooled = build_on(EVIDENCE_30_DAYS, WITH_A_POOL, &Nothing);
+    assert_eq!(
+        settings(&text(&pooled, FLUSHED_AGAIN)),
+        ["[Unit]", "Wants=systemd-journal-flush.service"]
+    );
+    assert!(
+        pooled.exists(MOUNT),
+        "the drop-in is over the journal's own mount"
+    );
+    assert!(
+        !build("", &Nothing).exists(FLUSHED_AGAIN),
+        "in memory: no mount, nothing to start again"
     );
 }
 
