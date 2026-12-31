@@ -7,8 +7,8 @@
 //! it moves.
 //!
 //! A verifier is given the manifest's statement as raw bytes, held apart
-//! from every signature after it by their mark alone
-//! ([`atomos_vault::administrator::Schemed::separated`]), and the
+//! from every signature after it by their mark alone, the form's bounds
+//! held ([`atomos_statement::separated`]), and the
 //! administrators who may sign -- on a machine the image's, where the
 //! project reads the publications it keeps its owners -- and answers the
 //! administrator who signed, or why none did. It requires exactly its
@@ -178,7 +178,7 @@ mod tests {
         let verifier = Ed25519 {
             administrators: &administrators,
         };
-        let statement = manifest().statement();
+        let statement = manifest().statement().expect("a statement").text();
         let written = manifest().signed(&key).expect("signed");
         let signed = separated(written.as_bytes()).expect("held apart");
         let today = "2026-12-13".parse().expect("a day");
@@ -223,7 +223,7 @@ mod tests {
         let verifier = Ed25519 {
             administrators: &administrators,
         };
-        let statement = manifest().statement();
+        let statement = manifest().statement().expect("a statement").text();
         let written = manifest().signed(&key).expect("signed");
         let signed = separated(written.as_bytes()).expect("held apart");
         // Past the key's days: no update is taken signed by it, and what it

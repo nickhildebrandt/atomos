@@ -1,6 +1,6 @@
-atomos-register-act
+atomos-statement
+namespace atomos-register/grant
 project office
-kind grant
 id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
 subject administrator 82f6e4ff36f41cd35f2d0c364bf211da4ddc4a00a09410647e7c87c6be0bf7b2
 person 0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a
@@ -13,13 +13,8 @@ right enrol machines gw nas
 right lock sites berlin
 signature ed25519
 -----BEGIN SSH SIGNATURE-----
-U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgq8AzflnA7o4/T0WMChH4b5o+Pb
-2MlG9Zdz1ZSImGCoIAAAAVYXRvbW9zLXJlZ2lzdGVyLWdyYW50AAAAAAAAAAZzaGE1MTIA
-
-
-
-
-
-AABTAAAAC3NzaC1lZDI1NTE5AAAAQL5Yd9uWP/qvoYwrod4cxj1rcBFIfPMbfmu5zBlb53
-aKbbTe488TiuHF+XOEuqyjhjhRIzPCb5ZpXlR2UVRKoQw=
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgN6R9UN9DwFud04f2PNQEB+BXiv
+uVdbEXWx6yXsNDeGkAAAAVYXRvbW9zLXJlZ2lzdGVyL2dyYW50AAAAAAAAAAZzaGE1MTIA
+AABTAAAAC3NzaC1lZDI1NTE5AAAAQIwAQjJGtp6J0w24I1NuNjuJN0AuDoUnm3LWTiaANq
+EeLWtjl5yodxCKLDzsEGE5ifzS0swUdYeit8AkhIsFBgw=
 -----END SSH SIGNATURE-----
