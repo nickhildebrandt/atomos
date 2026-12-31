@@ -170,9 +170,7 @@ impl<'a> Lines<'a> {
             bytes
                 .iter()
                 .enumerate()
-                .filter(|&(at, &byte)| {
-                    byte == b'\n' || (byte == b'\r' && bytes.get(at + 1) != Some(&b'\n'))
-                })
+                .filter(|&(at, _)| ends_line(bytes, at))
                 .map(|(at, _)| at + 1),
         );
         let first = if text.starts_with('\u{feff}') {
@@ -217,6 +215,39 @@ impl<'a> Lines<'a> {
 /// How many characters `text` holds, as a column counts them.
 fn characters(text: &str) -> u64 {
     u64::try_from(text.chars().count()).unwrap_or(u64::MAX)
+}
+
+/// Whether the byte at `at` of `bytes` ends a line: a line feed, or a
+/// carriage return no line feed follows.
+fn ends_line(bytes: &[u8], at: usize) -> bool {
+    bytes[at] == b'\n' || (bytes[at] == b'\r' && bytes.get(at + 1) != Some(&b'\n'))
+}
+
+impl Location {
+    /// The place of the byte at `offset` in `text`, as [`Lines::location`]
+    /// says it, counted in one pass that holds nothing: for a reader that
+    /// names one place and reads no further -- a refusal -- where the index
+    /// of [`Lines`] would hold a start for every line of the text.
+    #[must_use]
+    pub fn in_text(text: &str, offset: usize) -> Self {
+        let offset = text.floor_char_boundary(offset);
+        let bytes = text.as_bytes();
+        let mut line = 1;
+        let mut start = if text.starts_with('\u{feff}') {
+            '\u{feff}'.len_utf8().min(offset)
+        } else {
+            0
+        };
+        for at in (0..offset).filter(|&at| ends_line(bytes, at)) {
+            line += 1;
+            start = at + 1;
+        }
+        Self {
+            line,
+            column: 1 + characters(&text[start..offset]),
+            offset,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -319,5 +350,32 @@ mod tests {
     fn a_span_is_a_range_of_bytes() {
         assert_eq!(Span::new(2, 5).range(), 2..5);
         assert_eq!(Span::at(4), Span::new(4, 4));
+    }
+
+    #[test]
+    fn a_place_counted_without_an_index_is_the_index_s() {
+        // Technique: exhaustive, every offset of texts of each line end, a
+        // byte order mark, characters of one to four bytes, none, and three
+        // offsets past their end. Oracle: `Lines`, which the tests above
+        // hold to the places counted by hand.
+        for text in [
+            "a\nb\r\nc\rd\r\re",
+            "\u{feff}ab: x\ny\n",
+            "a\u{e9}\u{20ac}\u{1f600}\nb\r",
+            "\r\n",
+            "",
+        ] {
+            for offset in 0..text.len() + 3 {
+                assert_eq!(
+                    Location::in_text(text, offset),
+                    Lines::of(text).location(offset),
+                    "{text:?} at {offset}"
+                );
+            }
+        }
+        assert_eq!(
+            Location::in_text("x\r\nk: \u{e9}t\u{e9}", 9),
+            Location::new(2, 6, 9)
+        );
     }
 }
