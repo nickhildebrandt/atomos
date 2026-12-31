@@ -1679,6 +1679,7 @@ const STOP: &[&[&str]] = &[
 
 fn keygen_changed() -> Changed<'static> {
     Changed {
+        out_of_memory: None,
         unit: "sshd-keygen.service",
         name: "20-atomos-test",
         slice: Some(Layer::Agent),
