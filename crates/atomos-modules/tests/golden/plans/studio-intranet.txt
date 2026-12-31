@@ -21,6 +21,7 @@ ingress	Compile the XDP ingress program and attach it: 1:servers/20=early
 journal	Configure the journal: on the pool backups, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 ssh	Close OpenSSH's own server, which nothing starts: an `ssh` block runs it
+ssh	Write OpenSSH's client configuration whole
 identity	Write OS identification: intranet
 locale	Set system locale: C.UTF-8
 networks	Observe servers for a device that reaches this machine directly

@@ -95,13 +95,16 @@ LC_* COLORTERM NO_COLOR` is not taken over -- the environment a client
 brings is the client's (`PermitUserEnvironment no` says it of the rest),
 and a machine's language is its configuration's (`locale`).
 
-Its first line still includes `/etc/ssh/sshd_config.d/*.conf`, OpenSSH's own
-place, which nothing atomos ships writes, `files:` may not, and the
-finished image's audit holds empty -- a package's file there refuses the
-image, the package named (REQ-SEC-22): what a claim's breaker says there on
-a running machine is read before the policy, as `sshd` keeps the
-first value it reads of a keyword, and `sshd -T` -- what every claim below
-asks -- says whether what it read is the policy. Its `Match` blocks come
+Its first line still includes `/etc/ssh/sshd_config.d/*.conf` -- Debian's
+and Fedora's line, which upstream OpenSSH's file has not -- for one reason:
+it is the way in of the claims' breakers. What a breaker says there on a
+running machine is read before the policy, as `sshd` keeps the first value
+it reads of a keyword, and `sshd -T` -- what every claim below asks -- says
+whether what it read is the policy. Nothing atomos ships writes there,
+`files:` may not, and the finished image's audit holds it empty -- a
+package's file there refuses the image, the package named (REQ-SEC-22; the
+coordinator's ruling of 2026-12-24 on the block rsaout, which kept the line
+over writing the breakers into the main file). Its `Match` blocks come
 last, as a `Match` block ends only at the next or at the file's end: SFTP,
 whole, for the accounts `ssh.users` names.
 
@@ -674,14 +677,14 @@ asking, and refuses a key it did not certify where it is told to refuse
   replaces -- are in every image's key revocation list,
   `/etc/atomos/ssh-revoked-hosts.krl` (`PROTOCOL.krl`, each key by its
   blob, which revokes every certificate of it), which the machine's SSH
-  client is told: `RevokedHostKeys` in
-  `/etc/ssh/ssh_config.d/10-atomos.conf`. A list that cannot be read
-  refuses every host key.
+  client is told: `RevokedHostKeys` in `/etc/ssh/ssh_config`
+  ([the machine's own client](#the-machines-own-client)). A list that
+  cannot be read refuses every host key.
 - **The machines trust each other** by `/etc/ssh/ssh_known_hosts`:
   `@cert-authority` for every name below the project's domain -- or, without
   one, each single machine's and pair member's name -- and, through a
   rotation's transition, a second line for the authority it replaced; and
-  `10-atomos.conf` says `StrictHostKeyChecking yes` for the same names --
+  `ssh_config` says `StrictHostKeyChecking yes` for the same names --
   and Ed25519 alone for them: `HostKeyAlgorithms
   ssh-ed25519-cert-v01@openssh.com,ssh-ed25519`, `CASignatureAlgorithms
   ssh-ed25519` and `PubkeyAcceptedAlgorithms` the persons' list, the lines
@@ -944,16 +947,115 @@ Who asks for these lists as a client, and who does not yet:
 - **The backup's client** reaches the endpoints of the project's own
   machines and hubs, and asks for the register's lists alone.
 - **The machine's own `ssh`, towards the project's machines**: its `Host`
-  block in `/etc/ssh/ssh_config.d/10-atomos.conf` asks for the register's
-  key exchange, cipher and MAC alone (`SSH_CLIENT_TRANSPORT`); a server of
-  the project's names that offers none of them is refused before any key
-  is asked for.
-- **A person's `ssh` towards any other server** still offers OpenSSH's
-  defaults today, classical key exchanges among them. That ends with the
-  highest and the middle level as every client's default and an older
-  exchange only by an exception named for one server and acknowledged
-  (D-20261227-1555-8, D-20261227-2253-12; Q-412's form), which is not
-  built yet.
+  block in `/etc/ssh/ssh_config` asks for the register's key exchange,
+  cipher and MAC alone (`SSH_CLIENT_TRANSPORT`); a server of the project's
+  names that offers none of them is refused before any key is asked for.
+- **The machine's own `ssh`, towards every other server**: the register's
+  key exchange alone, its cipher and MAC -- the middle level the owner
+  supports towards the outside is a key exchange's, and with OpenSSH 10.0
+  the highest and the middle are one (D-20261227-1555-8) -- and a classical
+  exchange only towards a server a declared exception over SSH names
+  (D-20261227-2253-12): [the machine's own client](#the-machines-own-client).
+
+## The machine's own client
+
+In every image the module writes `/etc/ssh/ssh_config` whole, as it
+writes `sshd_config`, in the one step `Write OpenSSH's client
+configuration whole` -- harmless where no client is, and found by
+whatever brings OpenSSH's client later, a package's dependency among
+them, as the build's `dpkg --force-confold` keeps it. Wherever the
+configuration says the image carries the client -- the `ssh` block's
+server, which depends on it, the [backup](backup.md)'s, or `packages`
+naming `openssh-client` or `openssh-server` -- `ssh:client` claims it as
+OpenSSH reads it. It includes nothing:
+Debian's file begins with `Include /etc/ssh/ssh_config.d/*.conf`, which
+upstream OpenSSH's has not, and what atomos's client is told must not hang
+on a distribution's line -- under a recipe's OpenSSH the revoked keys would
+be accepted and the project's uncertified machines offered for trust
+(D-20261229-0227). What a package lays in `ssh_config.d` -- systemd's
+`20-systemd-ssh-proxy.conf`, which turns host-key checking off for its own
+names -- is read by nobody.
+
+OpenSSH keeps the first value it reads of a setting, so the file is
+written in that order:
+
+| Part | What it says | Why |
+| --- | --- | --- |
+| Before any `Host` | `HashKnownHosts yes` | A disclosed home -- a disk read, a backup let out -- lists no server its person reaches: what `known_hosts` learns is a hash of each name |
+| | `RevokedHostKeys /etc/atomos/ssh-revoked-hosts.krl`, where the machine trusts the project's authority | Every key the project revoked is refused, whoever asks for it (decision 0268) |
+| `Host` the project's names, first | `StrictHostKeyChecking yes`, Ed25519 and its certificate alone, the register's key exchange, cipher and MAC | A machine of the project is taken by its certificate alone, never asked about; first, so that no exception names one of them -- a server excepted over SSH that the project's names take gets no block of its own, which OpenSSH would never read |
+| `Host` each server a declared exception over SSH names | `KexAlgorithms mlkem768x25519-sha256,curve25519-sha256,ecdh-sha2-nistp384,ecdh-sha2-nistp256,diffie-hellman-group16-sha512`, `Ciphers aes256-gcm@openssh.com,aes128-gcm@openssh.com,aes256-ctr,aes128-ctr`, `MACs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com` | The classical exchanges, and the other ciphers and MACs BSI TR-02102-4 (Tables 3 and 4) recommends, after the register's, so that a server that has the register's agrees them (D-20261227-2253-12); CTR only beside a MAC over what it sealed, no `umac-64`, no `hmac-sha1` |
+| `Host *` | `KexAlgorithms mlkem768x25519-sha256`, `Ciphers aes256-gcm@openssh.com`, `MACs hmac-sha2-512-etm@openssh.com` | The register's lists: no classical exchange, no `hmac-sha1`, no `umac-64`, where OpenSSH's own client offers twelve exchanges, six ciphers and ten MACs |
+| | `RequiredRSASize 2048` | A host key of a foreign server is a signature someone else made, verified with every algorithm in common use from the foreign signatures' floor (D-20261224-1413-3); OpenSSH's own floor is 1024 bits |
+| | `PubkeyAcceptedAlgorithms` the persons' list | A person signs in elsewhere with Ed25519 alone, as at an atomos machine |
+| | `StrictHostKeyChecking ask` | OpenSSH's own: BSI TR-02102-4 section 3.6 asks that the key be checked, not how a first contact is decided |
+
+`HostKeyAlgorithms` is left to OpenSSH for a server outside the project:
+its own list is the foreign signatures' -- Ed25519, ECDSA on P-256, P-384
+and P-521, RSA over SHA-2, each also certified -- which the policy names
+(`SSH_FOREIGN_HOST_KEYS`) and `ssh:client` holds the client to. A list
+written out makes OpenSSH stop preferring the kind of key it already knows
+for a server: a server known by its ECDSA key that shows its Ed25519 one is
+then refused, `Host key verification failed` (measured, OpenSSH 10.0p2).
+Debian's `SendEnv LANG LC_*` and `GSSAPIAuthentication yes` are not taken
+over: a server is not told the person's language, and no atomos machine
+signs in by Kerberos.
+
+**A server without a post-quantum key exchange** -- OpenSSH before 9.9,
+and most other SSH servers today -- is refused before any key is asked
+for, in OpenSSH's own words:
+
+```text
+Unable to negotiate with 192.0.2.7 port 22: no matching key exchange method found. Their offer: curve25519-sha256,ecdh-sha2-nistp256,...
+```
+
+Ask its operator for `mlkem768x25519-sha256` (OpenSSH 9.9 offers it).
+Where that cannot be had yet, the project names that server alone in a
+declared exception over SSH -- the same form a TLS server is excepted in,
+its address's `ssh://` saying the protocol (or `protocol: ssh`) -- and
+acknowledges it, for a year at the most
+([`older-cryptography-excepted`](../warnings/older-cryptography-excepted.md)):
+
+```yaml
+# atomos.project.yaml
+name: office
+sites:
+  - name: berlin
+    timezone: Europe/Berlin
+    people: 8
+machines:
+  - name: laptop
+    instances: one
+cryptographic_exceptions:
+  - server: ssh://legacy.example.net
+    allows: classical_key_agreement
+```
+
+An exception for a server's HTTPS never opens its SSH, nor the other way:
+`validate` refuses a server's exception whose address has no scheme and
+which says no `protocol`, and its finding over SSH is one of its own, by the
+subject `ssh://legacy.example.net`.
+
+Every machine of the project then asks that server, by the name the
+person types -- as it is written there, in small letters: OpenSSH matches
+`LEGACY.example.net` to no such block -- for the classical exchanges, and
+AES-128-GCM or AES in CTR mode beside HMAC-SHA-256, after the register's;
+and no other server. A server that has the register's key exchange but
+not `aes256-gcm@openssh.com` needs the exception all the same. No group
+exchange:
+OpenSSH's client asks for a modulus of 2048 bits at the least, below the
+3000 of BSI TR-02102-4 (section 3.3, remark 1), and no setting raises it;
+no group 14 and nothing over SHA-1 (RFC 9142 section 5). A name the
+person's own `~/.ssh/config` gives another `HostName` is matched by what
+was typed, not by that.
+
+What the file decides is every account's default: OpenSSH reads a
+person's own `~/.ssh/config` and `-o` first, and a person who writes a
+classical exchange there has decided it for their own connections -- or,
+for a machine of the project's, `StrictHostKeyChecking` or another
+`HostKeyAlgorithms`: what is written there wins over the project's `Host`
+block too, and so does another `RevokedHostKeys`: OpenSSH keeps one list,
+the first it reads.
 
 ## Cut to atomos
 
@@ -1051,11 +1153,12 @@ about either.
 | The build's audit of the finished image, Debian's `ssh.service` in it: fit to ship, with a pool and without; with the old drop-in that gave `sshd` the key laid over it, refused as root that may ask the keyring | §12b's rule 8 holds with no exception, and the test is shown able to fail |
 | A configuration that gains a pool changes the server step's key, and every step's built on it | A machine that starts keeping its key is not served the server whose agent read it from `/run/atomos-ssh-host-key` (§13) |
 | A certificate and the authority bound: `HostCertificate /etc/atomos/ssh-host-certificate.pub` after `HostKeyAgent`, the certificate there as bound, `0644`, root's; `/etc/ssh/ssh_known_hosts` `@cert-authority` for the project's names; the revocation list both revoked keys, byte for byte as `atomos_vault::ssh` writes it, and `RevokedHostKeys` naming it. A key not certified yet: no `HostCertificate`, the trust and an empty list all the same. No authority, or no SSH: none of it. A certificate issued again, or a key revoked: another plan | A machine shows what the project certified, trusts the others, and refuses what it revoked (decision 0268) |
-| `sshd_config` written whole: atomos's header, OpenSSH's own directory included first, `Subsystem sftp internal-sftp -p none` in the main part, and last `Match User nick` with `Subsystem sftp internal-sftp`; `/usr/lib/openssh/sftp-server` still there; `sshd -T` itself: the person `subsystem sftp internal-sftp`, any other account `subsystem sftp internal-sftp -p none` | SFTP never through the account's shell, for the accounts named alone (Q-057 as amended); a file a package installed is not this project's to delete |
+| `sshd_config` written whole: atomos's header, `/etc/ssh/sshd_config.d` included first, `Subsystem sftp internal-sftp -p none` in the main part, and last `Match User nick` with `Subsystem sftp internal-sftp`; `/usr/lib/openssh/sftp-server` still there; `sshd -T` itself: the person `subsystem sftp internal-sftp`, any other account `subsystem sftp internal-sftp -p none` | SFTP never through the account's shell, for the accounts named alone (Q-057 as amended); a file a package installed is not this project's to delete |
 | `/etc/nftables.conf` has `iifname "private" tcp dport 22 accept` with its reason, and no `dport 22` without the block | The port is the block's statement, though the firewall writes it |
 | A generated public key is the line in `/etc/atomos/ssh/nick`, and two different keys give two different plans | The account gets the key this build made, and the cache cannot serve the previous one |
 | A build with no key for a `generate` account fails, naming `nick` and `ssh-nick`; validating plans without one | A machine locked against its own operator is a defect, not a configuration |
 | The server is installed by a step of its own, which lets nobody in: `sshd_config` is still the package's own after it | Who may log in is the other step's, so that changing it does not install the server again (Q-106) |
+| `ssh_config` read whole: no `Include`; `HashKnownHosts yes` and `RevokedHostKeys` before any `Host`; the project's names first, by their certificates alone and the register's lists; the server excepted over SSH, the classical exchanges, ciphers and MACs after the register's (an exception over TLS and a site's none; a server the project's names take none); `Host *` the register's lists, `RequiredRSASize 2048`, the persons' keys and `StrictHostKeyChecking ask`; `0644`, root's. A client a package names, no block: the step alone, `Host *` alone and no server's file. No authority: no list and no project block; no SSH at all: the file all the same, `Host *` alone | Every server is asked for what the register says, an older exchange only by a named, acknowledged exception (D-20261227-1555-8, D-20261227-2253-12) |
 
 **The agent and `sshd` themselves (L2).** `sshd_signs_through_the_agent_and_a_client_sees_the_key_sshd_never_holds`
 starts the agent with the very words its unit runs, its paths moved into a
@@ -1111,6 +1214,8 @@ level is the one the code assigns:
 | `ssh:host_certified` | L3 | Where the image carries the machine's [host certificate](#the-host-certificate): the machine's own client -- `ssh -v`, trusting nothing but `/etc/ssh/ssh_known_hosts`, held to the revocation list, `StrictHostKeyChecking yes`, for the machine's last name -- says it took the host by its certificate; the login after is refused and does not matter (one refusal is below `sshd`'s `PerSourcePenalties`, which refuse only from 15 seconds of them, measured). Broken by setting the certificate aside and restarting `sshd`, which then shows the bare key, refused |
 | `ssh:host_uncertified_refused` | L3 | Where the image trusts the project's authority and the project recorded no key of the machine's, so that it carries no certificate: the same client, asked the same, refuses it -- `Host key verification failed`, never taken by a certificate or as a bare key. Broken by trusting the machine's bare key by its name in `ssh_known_hosts` (`ssh-keyscan`), as a client asked would, and mended by taking that line out |
 | `ssh:hosts_revoked` | L2 | For every key the project revoked: OpenSSH's `ssh-keygen -Q` says the revocation list the machine's client reads, `/etc/atomos/ssh-revoked-hosts.krl`, holds it -- `REVOKED`, which refuses its certificates too. Broken by setting the list aside |
+| `ssh:client` | L2 | Wherever the image carries OpenSSH's client: its own reading of `/etc/ssh/ssh_config` (`ssh -G`) for a server outside the project, `atomos-claim.invalid`, is the register's key exchange alone, its cipher and MAC, OpenSSH's own host keys -- the foreign signatures' -- `requiredrsasize 2048`, the persons' keys, `stricthostkeychecking ask` and `hashknownhosts yes`; and for each server a declared exception over SSH names that the project's names do not take, the classical exchanges, ciphers and MACs after the register's. Broken by the file's `Host *` part left out, which leaves OpenSSH's own twelve key exchanges and `hmac-sha1` |
+| `ssh:client_revoking` | L2 | Where the image trusts the project's authority: the same reading for the machine's own last name holds every host key to `/etc/atomos/ssh-revoked-hosts.krl` and takes a machine of the project with `stricthostkeychecking true` and the register's lists (for a class, which has no name of its own, the list alone). Broken by the file without its `RevokedHostKeys` line |
 | `ssh:host_key_kept` | L3 | Where the vault keeps it: the agent's credential is there and not empty, and no host key is left in `/run/atomos-ssh-host-key`, where it was made |
 | `ssh:host_key_sealed` | L3 | Where no vault keeps it: an ESP is mounted at `/efi`, the sealed key is there and not empty, and this boot's key was opened from it (`atomos-ssh-host-key-open.service` active) -- or, on the installation's first start, where nothing was sealed and the opening unit's condition was unmet, made and sealed at this boot (`atomos-ssh-host-key-seal.service` active). A sealed key that did not open fails it -- kept, no key made in its place and the start offering no SSH -- and so does one `atomos-init` refused as not sealed as atomos seals it (`/run/atomos-init/ssh-host-key-refused`, whose reason it says): the machine answers with no key, never with another than it had. A key made at this boot is taken for the first only where `atomos-init` said the ESP kept none and the installation's mark (`/run/atomos-init/ssh-host-key-to-make`); a boot it said nothing of the key at -- a key gone from the ESP, which no start makes anew -- fails it too. Where not, it says each reason, and how each unit ended. Broken by setting the sealed key aside, mended by putting it back |
 | `ssh:host_key_sealing_proven` | L3 | Where no vault keeps it: what puts the key a start sealed on the ESP, `atomos-init keep-the-sealed-host-key`, asked as a sealing counted done before it wrote leaves it -- in a transient unit whose `/run` is empty and to which `/efi` is read-only -- refuses, saying `the sealing left no credential at /run/atomos-ssh-host-key-seal/host.tpm` -- asked before PCR 12, so on every machine whatever its TPM. Broken by mounting `/usr/bin/true` over `atomos-init`, which then says nothing and refuses nothing, mended by unmounting it |
@@ -1309,8 +1414,10 @@ the only copy of the private key. A second build uses what it finds there, so
 clients keep trusting the machine, and nothing in it is ever overwritten.
 
 **The configuration is generated.** Copying a file of your own to
-`/etc/ssh/sshd_config`, or into `/etc/ssh/sshd_config.d/`, with `files` is
-refused: one path, one writer.
+`/etc/ssh/sshd_config`, into `/etc/ssh/sshd_config.d/`, or to the client's
+`/etc/ssh/ssh_config` with `files` is refused: one path, one writer -- a
+server the client must reach by a classical exchange is a declared
+exception's, over SSH.
 
 **Something to get in with.** An account let in with no key at all is
 refused: it would be in the file and locked out of the machine.

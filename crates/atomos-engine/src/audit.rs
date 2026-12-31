@@ -214,9 +214,10 @@
 //!
 //! **A part of sshd's configuration atomos did not write** (the
 //! coordinator's ruling, 2026-12-24, on the block rsaout). The `ssh` module
-//! writes `/etc/ssh/sshd_config` whole, and it includes OpenSSH's own
-//! directory, `/etc/ssh/sshd_config.d`, first -- where the claims' breakers
-//! lay what they break -- and `sshd` takes the first value it reads. So a
+//! writes `/etc/ssh/sshd_config` whole, and it includes
+//! `/etc/ssh/sshd_config.d` first -- Debian's and Fedora's line, which
+//! upstream's file has not, kept as the way in of the claims' breakers, which
+//! lay there what they break -- and `sshd` takes the first value it reads. So a
 //! file there, a package's or a copy's, overrides the policy: an RSA key, a
 //! password, a weaker cipher. atomos writes nothing there, and every file
 //! the finished image has there is refused, the package that ships it
@@ -664,8 +665,8 @@ pub enum Carries {
         key: String,
     },
 
-    /// A file in OpenSSH's own directory of `sshd`'s configuration, which
-    /// atomos never writes and `sshd` reads before atomos's policy.
+    /// A file in the directory `sshd_config` includes first, which atomos
+    /// never writes and `sshd` reads before atomos's policy.
     #[error(
         "{path:?} in the finished image is a part of sshd's configuration atomos did not write \
          ({by}): atomos writes /etc/ssh/sshd_config whole, which includes \
@@ -925,8 +926,8 @@ pub fn no_boot_target_waits_for_the_network(image: &Rootfs) -> Result<(), Carrie
     }
 }
 
-/// OpenSSH's own directory of `sshd`'s configuration, as the image keys
-/// what is in it.
+/// The directory `sshd_config` includes first, as the image keys what is
+/// in it.
 const SSHD_PARTS: &str = "etc/ssh/sshd_config.d/";
 
 /// Where dpkg keeps the list of each package's files.

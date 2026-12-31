@@ -23,6 +23,7 @@ hostname	Set hostname: gw-zurich
 ingress	Compile the XDP ingress program and attach it: 1:zurich-office/10=early,dhcp,storm@10.3.0.0 2:zurich-line=early
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
+ssh	Write OpenSSH's client configuration whole
 identity	Write OS identification: gw-zurich
 networks	Configure DHCP and DNS for network zurich-office
 networks	Observe zurich-line for a network that overlaps what a tunnel carries

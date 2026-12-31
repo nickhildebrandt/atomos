@@ -101,7 +101,7 @@ Decided here and not offered:
   provider with a classical key exchange alone, or TLS 1.2 alone, is
   refused, its refusal naming it and the field to write, unless the project
   declares an exception named for it and acknowledges it
-  (`cryptographic_exceptions`, `server: <host>`, `allows:
+  (`cryptographic_exceptions`, `server: https://<host>`, `allows:
   classical_key_agreement` or `tls_1_2`;
   [`older-cryptography-excepted`](../warnings/older-cryptography-excepted.md)).
   Q-412's exception for a DynDNS provider is this one. Measured 2026-12-28:

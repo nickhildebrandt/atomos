@@ -1212,3 +1212,30 @@ fn a_machine_backed_up_and_its_hub_leave_zfs_s_device_open_and_say_so() {
     ));
     assert_eq!(said("desks"), []);
 }
+
+/// Verifies: REQ-CRYPTO-157. Technique: partition -- a machine whose
+/// backup is carried, and the same without a vault to carry it. Oracle:
+/// specification (the backup reaches the endpoints by OpenSSH's client,
+/// `openssh-client` among its packages).
+///
+/// A machine backed up carries OpenSSH's client, whose configuration the
+/// ssh module then writes whole, as one with an `ssh` block does; one
+/// whose backup no vault carries does not.
+#[test]
+fn a_machine_whose_backup_is_carried_carries_openssh_s_client() {
+    use atomos_config::expectations::ssh_client_carried;
+    let mut machines = site_assembled(
+        &site_project(""),
+        &[("keeper", &keeper()), ("files", &files())],
+    )
+    .expect("the project assembles");
+    let at = machines
+        .iter()
+        .position(|config| config.name.value == "files")
+        .expect("files");
+    let mut files = machines.swap_remove(at);
+    assert!(files.ssh.is_none() && files.packages.is_empty());
+    assert!(ssh_client_carried(&files));
+    files.vault = None;
+    assert!(!ssh_client_carried(&files));
+}

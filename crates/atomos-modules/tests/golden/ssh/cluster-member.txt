@@ -1,0 +1,15 @@
+== /etc/ssh/ssh_config  file, 0644, 0:0
+# Written by atomos: OpenSSH's client, written whole (decision 0268, D-20261227-1555-8, D-20261227-2253-12).
+# Changes here are replaced on the next build; change the configuration instead.
+# A disclosed home lists no server its person reaches: what known_hosts
+# learns is a hash of each name.
+HashKnownHosts yes
+
+# Every other server: the register's lists, a classical exchange never.
+Host *
+    KexAlgorithms mlkem768x25519-sha256
+    Ciphers aes256-gcm@openssh.com
+    MACs hmac-sha2-512-etm@openssh.com
+    RequiredRSASize 2048
+    PubkeyAcceptedAlgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com
+    StrictHostKeyChecking ask

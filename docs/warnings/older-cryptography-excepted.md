@@ -8,16 +8,29 @@ the server or the site it names.
 ## What it says
 
 The project's file names a server in `cryptographic_exceptions` that its
-machines ask (`server:`), or a site they serve (`served:`), with what it
-allows there:
+machines ask (`server:`), or a site they serve (`served:`), the one
+protocol it is for -- TLS or SSH, by the address's scheme (`https://`,
+`ssh://`) or `protocol:`; a site's is TLS -- and what it allows there:
 
 - `classical_key_agreement`: the key is agreed in a classical group --
   X25519, P-384 or P-256 -- after the post-quantum ones, under TLS 1.3 and
   its 256-bit suites;
 - `tls_1_2`: TLS 1.2 as well, its key agreed by ECDHE in one of those
   groups under a 256-bit AEAD suite, for a server that speaks nothing newer
-  -- a server's alone: no server of atomos's speaks TLS 1.2, so a site's is
-  refused.
+  -- a server's over TLS alone: no server of atomos's speaks TLS 1.2, so a
+  site's is refused, and SSH has none.
+
+A server's exception over SSH is the machine's SSH client's: towards that
+server alone it asks for `curve25519-sha256`, `ecdh-sha2-nistp384`,
+`ecdh-sha2-nistp256` and `diffie-hellman-group16-sha512` after
+`mlkem768x25519-sha256`, and for AES-128-GCM and AES in CTR mode beside
+HMAC-SHA-256 after the register's cipher and MAC, in a `Host` block of the
+server's name in `/etc/ssh/ssh_config` -- never a group exchange, whose
+modulus OpenSSH's client takes from 2048 bits, nor group 14, SHA-1 or
+`umac-64` ([the machine's own client](../modules/ssh.md#the-machines-own-client)).
+An exception for a server's HTTPS never opens its SSH, nor the other way:
+the finding of one over SSH is its own, by the subject `ssh://<host>` and
+`protocol: ssh` among its facts, and is acknowledged apart.
 
 Everything else is asked as atomos asks: the highest post-quantum exchange,
 SecP384r1MLKEM1024, between atomos's machines alone; towards the outside
@@ -60,13 +73,15 @@ project declares and acknowledges here.
 ## What to do
 
 Ask the server's operator for a post-quantum key exchange --
-X25519MLKEM768 is enough towards a server of the world's -- or take
+X25519MLKEM768 is enough towards a server of the world's, and for SSH
+`mlkem768x25519-sha256`, which OpenSSH has offered since 9.9 -- or take
 another server of the same trust that has one. Where none can be had yet,
 name that server alone and acknowledge it, with what you know:
 
 ```yaml
 cryptographic_exceptions:
   - server: s3.storage.example.net
+    protocol: tls
     allows: classical_key_agreement
 acknowledge:
   - warning: older-cryptography-excepted

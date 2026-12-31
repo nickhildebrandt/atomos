@@ -449,10 +449,12 @@ proptest::proptest! {
 /// Verifies: a declared exception for a resolver the machine asks over TLS
 /// is refused at its line, as the resolver program asks every resolver at
 /// one level and would never apply it; an exception for any other server
-/// stands. Technique: decision table -- the resolvers atomos knows or a
-/// project's own under its `tls_name`, x an exception naming a resolver by
-/// its address, by the name the resolvers prove, another server, or none.
-/// Oracle: the coordinator's ruling of 2026-12-30 on the machine's one
+/// stands, and so does one over SSH, which the resolver program never
+/// reads. Technique: decision table -- the resolvers atomos knows or a
+/// project's own under its `tls_name`, x an exception over TLS (by
+/// `protocol` or by the `https://` scheme) naming a resolver by its
+/// address, by the name the resolvers prove, another server, or none, and
+/// one over SSH naming a resolver. Oracle: the coordinator's ruling of 2026-12-30 on the machine's one
 /// OpenSSL policy -- an exception accepted and then not applied is worse
 /// than none.
 #[test]
@@ -462,9 +464,16 @@ fn an_exception_for_a_resolver_asked_over_tls_is_refused_at_its_line() {
         "{SERVING}dns:\n  upstream: [203.0.113.53, 203.0.113.54]\n  tls_name: \
          resolver.example.net\n"
     );
+    // A bare host says its protocol in `protocol: tls`; an address with a
+    // scheme says it by the scheme.
     let excepting = |server: &str| {
+        let protocol = if server.contains("://") {
+            ""
+        } else {
+            "\n    protocol: tls"
+        };
         format!(
-            "{SERVED}cryptographic_exceptions:\n  - server: {server}\n    allows: \
+            "{SERVED}cryptographic_exceptions:\n  - server: {server}{protocol}\n    allows: \
              classical_key_agreement\n"
         )
     };
@@ -472,10 +481,13 @@ fn an_exception_for_a_resolver_asked_over_tls_is_refused_at_its_line() {
         (&quad9, Some("9.9.9.9"), true),
         (&quad9, Some("149.112.112.112"), true),
         (&quad9, Some("dns.quad9.net"), true),
+        (&quad9, Some("https://dns.quad9.net"), true),
+        (&quad9, Some("ssh://9.9.9.9"), false),
         (&quad9, Some("s3.storage.example.net"), false),
         (&quad9, None, false),
         (&own, Some("203.0.113.54"), true),
         (&own, Some("resolver.example.net"), true),
+        (&own, Some("ssh://resolver.example.net"), false),
         (&own, Some("dns.quad9.net"), false),
         (&own, None, false),
     ] {

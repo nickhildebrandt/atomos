@@ -63,11 +63,12 @@ as, and the build refused, naming it, where it is not:
 - every root's file is one certificate.
 
 **The project's declared cryptographic exceptions** are this module's to
-write as well, where the project declares any: each server or site the
-project's `cryptographic_exceptions` names, with what it allows below
-atomos's cryptography, acknowledged
+write as well, where the project declares any over TLS: each server or
+site the project's `cryptographic_exceptions` names over TLS, by its host,
+with what it allows below atomos's cryptography, acknowledged
 ([`older-cryptography-excepted`](../warnings/older-cryptography-excepted.md)),
-goes into `/etc/atomos/cryptographic-exceptions`, written by
+goes into `/etc/atomos/cryptographic-exceptions` -- one over SSH is the
+[SSH client's](ssh.md#the-machines-own-client), never this file's -- written by
 `atomos_cryptography::tls::Exceptions` alone. Every client of the machine's
 (`tls::Client::machine`; the time client asks at its category's minimum
 and reads none) and `atomos-time serve` read it; no program keeps a list of its own ([decision

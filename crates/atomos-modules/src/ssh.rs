@@ -104,9 +104,26 @@
 //! rebuilt rather than upgraded, so no package fights over it): Debian's
 //! defines the SFTP subsystem, which may be defined once and which no
 //! fragment can take back. Its first line still includes
-//! `/etc/ssh/sshd_config.d/`, OpenSSH's own place, which nothing atomos
-//! ships writes, `files:` may not and the finished image's audit holds
-//! empty: what a claim's breaker says there is read first, and `sshd -T` says whether what it read is the policy.
+//! `/etc/ssh/sshd_config.d/` -- Debian's and Fedora's line, which upstream's
+//! file has not -- for one reason: it is the claims' breakers' way in, what
+//! they say there being read before the policy, and `sshd -T` saying whether
+//! what it read is the policy. Nothing atomos ships writes there, `files:`
+//! may not, and the finished image's audit holds it empty (the
+//! coordinator's ruling of 2026-12-24 on the block rsaout, 3 (b)).
+//!
+//! `/etc/ssh/ssh_config`, the client's, is written whole too, in every image
+//! -- whatever brings OpenSSH's client, a package's dependency among them,
+//! finds it there, and the build's `dpkg --force-confold` keeps it -- and
+//! claimed wherever the configuration says the client is carried
+//! (`atomos_config::expectations::ssh_client_carried`); it includes
+//! nothing: Debian's begins with an `Include` of `/etc/ssh/ssh_config.d/`,
+//! which upstream's has not, and what atomos's client is told must not hang
+//! on a distribution's line. Every server is held to the project's key
+//! revocation list, a machine of the project taken by its certificate alone;
+//! a server a declared exception over SSH names is asked for the classical
+//! exchanges, ciphers and MACs after the profile's; and every other server
+//! for the cryptography
+//! register's lists (D-20261227-1555-8, D-20261227-2253-12).
 //!
 //! **The port is not configurable.** A non-standard port is obscurity, and the
 //! firewall already decides who may reach it — `reachable_from` is a firewall
@@ -115,12 +132,13 @@
 use std::fmt::Write as _;
 
 use atomos_config::expectations::{
-    SSH_CLIENT_CONFIGURATION, SSH_CLIENT_POLICY, SSH_CLIENT_TRANSPORT, SSH_HOST_CERTIFICATE,
-    SSH_HOST_KEY, SSH_HOST_KEY_AGENT, SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY,
-    SSH_HOST_KEY_HANDED, SSH_HOST_KEY_KEEP, SSH_HOST_KEY_MADE, SSH_HOST_KEY_OPEN,
-    SSH_HOST_KEY_OPENED_SAID, SSH_HOST_KEY_PLACE, SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED_NOW,
-    SSH_HOST_KEY_SEALING_ALLOWED, SSH_HOST_KEY_TO_MAKE, SSH_KNOWN_HOSTS, SSH_POLICY,
-    SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP, SshDirective,
+    SSH_CLIENT_CONFIGURATION, SSH_CLIENT_EXCEPTED, SSH_CLIENT_HASHED, SSH_CLIENT_POLICY,
+    SSH_CLIENT_TRANSPORT, SSH_HOST_CERTIFICATE, SSH_HOST_KEY, SSH_HOST_KEY_AGENT,
+    SSH_HOST_KEY_AGENT_SOCKET, SSH_HOST_KEY_DIRECTORY, SSH_HOST_KEY_HANDED, SSH_HOST_KEY_KEEP,
+    SSH_HOST_KEY_MADE, SSH_HOST_KEY_OPEN, SSH_HOST_KEY_OPENED_SAID, SSH_HOST_KEY_PLACE,
+    SSH_HOST_KEY_SEAL, SSH_HOST_KEY_SEALED_NOW, SSH_HOST_KEY_SEALING_ALLOWED, SSH_HOST_KEY_TO_MAKE,
+    SSH_KNOWN_HOSTS, SSH_POLICY, SSH_REVOKED_HOSTS, SSH_SERVER_CONFIGURATION, SSH_SFTP,
+    SshDirective, ssh_client_excepted, ssh_client_outside, ssh_client_project,
 };
 use atomos_config::layers::Layer;
 use atomos_config::openings::SSH_PORT;
@@ -160,9 +178,10 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     passed: None,
 };
 
-/// The directory OpenSSH's layout includes first, which nothing atomos
-/// ships writes and the finished image's audit holds empty: where a
-/// claim's breaker says what `sshd` reads before the policy.
+/// The directory `sshd_config` includes first -- Debian's and Fedora's
+/// line, which upstream's file has not -- which nothing atomos ships writes
+/// and the finished image's audit holds empty: where a claim's breaker says
+/// what `sshd` reads before the policy, and the line's one reason.
 const INCLUDED: &str = "/etc/ssh/sshd_config.d/*.conf";
 
 /// The one host key a machine has: Ed25519 alone, as whatever a machine makes
@@ -265,10 +284,11 @@ impl Module for Ssh {
 impl Legacy for Ssh {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(ssh) = &config.ssh else {
-            // SSH is off, which is the default and needs no step. Nothing
-            // installs the package for it and nothing opens the port --
-            // and where something else brings the package, its own
-            // server's settings are closed all the same.
+            // SSH is off, which is the default and needs no server's step.
+            // Nothing installs the package for it and nothing opens the
+            // port -- and where something else brings the package, its own
+            // server's settings are closed all the same. The client's are
+            // written in every image.
             return Ok(brought_without_a_block(config)
                 .map(|by| {
                     Step::new(
@@ -281,6 +301,7 @@ impl Legacy for Ssh {
                     .with(CLOSED, by)
                 })
                 .into_iter()
+                .chain([client(config)])
                 .collect());
         };
 
@@ -328,14 +349,38 @@ impl Legacy for Ssh {
         if let Some(authority) = &config.ssh_hosts.authority {
             steps.push(trusting(config, authority, &ssh.users));
         }
+        steps.push(client(config));
         Ok(steps)
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         // The step that names who may log in writes that; the trust step
-        // the authority's files; the other installs the server.
+        // the authority's files; the client's step the client's
+        // configuration; the other installs the server.
         if let Some(authority) = step.inputs.get(AUTHORITY) {
             return trust(build, step, authority);
+        }
+        if let Some(patterns) = step.inputs.get(CLIENT) {
+            let excepted: Vec<&str> = step
+                .inputs
+                .get(EXCEPTED)
+                .map_or("", String::as_str)
+                .lines()
+                .collect();
+            let revoking = step
+                .inputs
+                .get(REVOKING)
+                .is_some_and(|list| !list.is_empty());
+            return systemfile::install(
+                build.image,
+                &SystemFile {
+                    path: SSH_CLIENT_CONFIGURATION.to_owned(),
+                    contents: client_configuration(revoking, patterns, &excepted),
+                    because: "OpenSSH's client, written whole (decision 0268, \
+                              D-20261227-1555-8, D-20261227-2253-12)"
+                        .to_owned(),
+                },
+            );
         }
         if step.inputs.contains_key(CLOSED) {
             return systemfile::install(
@@ -387,18 +432,17 @@ impl Legacy for Ssh {
     }
 }
 
-/// The whole of `sshd`'s configuration: OpenSSH's own directory included
-/// first, then the policy, then who may log in -- the accounts `allowed` --
-/// with the one host key, and its certificate where the machine is
-/// `certified`; last, as a `Match` block ends only at the next or at the
+/// The whole of `sshd`'s configuration: [`INCLUDED`] first, then the
+/// policy, then who may log in -- the accounts `allowed` -- with the one
+/// host key, and its certificate where the machine is `certified`; last, as a `Match` block ends only at the next or at the
 /// file's end, SFTP for the accounts allowed alone.
 fn configuration(allowed: &[&str], certified: bool) -> String {
     let mut contents = String::with_capacity(SSH_POLICY.len() * 48);
     let _ = writeln!(
         contents,
-        "# What is in OpenSSH's own directory is read first: the build refuses an\n\
-         # image with a file there, and sshd -T says whether what it read is the policy.\n\
-         Include {INCLUDED}\n"
+        "# What is in /etc/ssh/sshd_config.d is read first: the claims' breakers alone\n\
+         # write there, the build refuses an image with a file there, and sshd -T says\n\
+         # whether what it read is the policy.\nInclude {INCLUDED}\n"
     );
     for SshDirective { keyword, value, .. } in SSH_POLICY {
         let _ = writeln!(contents, "{keyword} {value}");
@@ -460,8 +504,11 @@ const CLOSED: &str = "closed";
 /// What brings OpenSSH's server into an image of `config` that has no
 /// `ssh` block, where something does: the backup's endpoint, which runs
 /// `sshd` on settings of its own, or the configuration's `packages`. A
-/// package that depends on it is not seen here: its image's audit refuses
-/// Debian's file by name.
+/// package that only depends on it is not seen here: its server is never
+/// started all the same -- the image's preset disables every unit no module
+/// runs (Q-398, `systemd::presets`) -- and Debian's file is left where only
+/// a start by hand would read it. The client's file is written in every
+/// image ([`client`]), so no such package leaves Debian's.
 fn brought_without_a_block(config: &Config) -> Option<&'static str> {
     if config.backup_carried().is_some() {
         Some("the backup's endpoint")
@@ -513,7 +560,6 @@ fn trusting(
     .reads_nothing()
     .writes(Place::path(SSH_KNOWN_HOSTS))
     .writes(Place::path(SSH_REVOKED_HOSTS))
-    .writes(Place::path(SSH_CLIENT_CONFIGURATION))
     .with(AUTHORITY, authority.to_string())
     .with(
         PREVIOUS,
@@ -544,8 +590,8 @@ fn unwritten(error: atomos_vault::ssh::Error) -> Error {
 
 /// The machine's SSH client told to trust the project's authority `key` for
 /// the names `step` carries, and to refuse every key it carries as revoked:
-/// OpenSSH's global `known_hosts`, the key revocation list, and the client
-/// settings that name it.
+/// OpenSSH's global `known_hosts` and the key revocation list, which the
+/// client's configuration names ([`client_configuration`]).
 fn trust(build: &mut Build<'_>, step: &Step, key: &str) -> Result<(), Error> {
     let patterns = step.inputs.get("patterns").map_or("", String::as_str);
     let revoked: Vec<atomos_vault::administrator::PublicKey> = step
@@ -568,16 +614,6 @@ fn trust(build: &mut Build<'_>, step: &Step, key: &str) -> Result<(), Error> {
             contents: trusted(patterns, key, step.inputs.get(PREVIOUS)),
             because: "the project's SSH host authority (decision 0268)".to_owned(),
         },
-    )?;
-    systemfile::install(
-        build.image,
-        &SystemFile {
-            path: SSH_CLIENT_CONFIGURATION.to_owned(),
-            contents: client_configuration(patterns),
-            because: "the project's SSH host keys revoked, and its machines never taken on \
-                      trust (decision 0268)"
-                .to_owned(),
-        },
     )
 }
 
@@ -591,23 +627,92 @@ fn trusted(patterns: &str, key: &str, previous: Option<&String>) -> String {
     }
 }
 
-/// What the machine's own SSH client is told of the project's machines,
-/// `known_hosts`' comma-separated `patterns`: every host key held to the
-/// revocation list; and a machine of the project taken as
-/// [`SSH_CLIENT_POLICY`] says -- by its certificate alone, and Ed25519
-/// alone -- and asked for the cryptography register's key exchange, cipher
-/// and MAC alone ([`SSH_CLIENT_TRANSPORT`]). The `Host` block last:
-/// `ssh_config` reads this file at its start, before its own `Host *`. A
-/// host outside the project is the client's defaults' to take, classical
-/// exchanges among them, until the highest and the middle level are its
-/// default and an older exchange a named exception (D-20261227-1555-8,
-/// D-20261227-2253-12; not built yet).
-fn client_configuration(patterns: &str) -> String {
+/// The input that marks the step writing the client's configuration, and
+/// carries `known_hosts`' comma-separated patterns of the project's
+/// machines where the machine trusts its authority -- empty where not.
+const CLIENT: &str = "client";
+
+/// The input the client's step carries the servers a declared exception
+/// over SSH names in, one a line ([`ssh_client_excepted`]).
+const EXCEPTED: &str = "excepted";
+
+/// The input the client's step carries the revocation list in, where the
+/// machine trusts the project's authority -- whose step writes the list
+/// ([`trust`]) -- and nothing where not.
+const REVOKING: &str = "revoking";
+
+/// The step that writes OpenSSH's client's configuration whole, in every
+/// image -- harmless where no client is, and read by one a package brings
+/// by its dependencies alone: where the machine trusts the project's
+/// authority, every host key held to its revocation list and the project's
+/// machines by its patterns ([`ssh_client_project`]) -- a project of
+/// classes alone has none -- and every server a declared exception over
+/// SSH names that the patterns do not take ([`ssh_client_excepted`]).
+fn client(config: &Config) -> Step {
+    let trusting = config.ssh.is_some() && config.ssh_hosts.authority.is_some();
+    let revoking = if trusting { SSH_REVOKED_HOSTS } else { "" };
+    Step::new(
+        ID,
+        "Write OpenSSH's client configuration whole",
+        crate::limits::WRITES,
+    )
+    .reads_nothing()
+    .writes(Place::path(SSH_CLIENT_CONFIGURATION))
+    .with(CLIENT, ssh_client_project(config).unwrap_or_default())
+    .with(REVOKING, revoking)
+    .with(EXCEPTED, ssh_client_excepted(config).join("\n"))
+}
+
+/// The whole of OpenSSH's client's configuration, in the order a setting's
+/// first value is the one the client keeps. Before any `Host` block, what
+/// holds for every server: the names it learns hashed, and -- where the
+/// machine trusts the project's authority, `revoking` -- every host key held
+/// to the revocation list. Then a machine of the project, `patterns` its
+/// names, comma-separated, where it has any: taken as [`SSH_CLIENT_POLICY`]
+/// says -- by its certificate alone, and Ed25519 alone -- and asked for the
+/// cryptography register's key exchange, cipher and MAC alone
+/// ([`SSH_CLIENT_TRANSPORT`]): first, so that an exception never names one
+/// of its own. Then each server of `excepted`, the classical exchanges,
+/// ciphers and MACs after the register's ([`SSH_CLIENT_EXCEPTED`]). Last,
+/// `Host *`, every other server ([`ssh_client_outside`]).
+fn client_configuration(revoking: bool, patterns: &str, excepted: &[&str]) -> String {
+    let (hashed, yes) = SSH_CLIENT_HASHED;
     let mut out = format!(
-        "RevokedHostKeys {SSH_REVOKED_HOSTS}\n\nHost {}\n",
-        patterns.replace(',', " ")
+        "# A disclosed home lists no server its person reaches: what known_hosts\n\
+         # learns is a hash of each name.\n{hashed} {yes}\n"
     );
-    for (keyword, value) in SSH_CLIENT_POLICY.iter().chain(SSH_CLIENT_TRANSPORT) {
+    if revoking {
+        let _ = writeln!(
+            out,
+            "\n# Every host key the project revoked is refused, whoever asks for it.\n\
+             RevokedHostKeys {SSH_REVOKED_HOSTS}"
+        );
+    }
+    if !patterns.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n# The project's machines, by their certificates alone and the register's lists.\n\
+             Host {}",
+            patterns.replace(',', " ")
+        );
+        for (keyword, value) in SSH_CLIENT_POLICY.iter().chain(SSH_CLIENT_TRANSPORT) {
+            let _ = writeln!(out, "    {keyword} {value}");
+        }
+    }
+    for host in excepted {
+        let _ = writeln!(
+            out,
+            "\n# A declared exception over SSH, acknowledged: {host} has no post-quantum\n\
+             # exchange.\nHost {host}"
+        );
+        for (keyword, value) in SSH_CLIENT_EXCEPTED {
+            let _ = writeln!(out, "    {keyword} {value}");
+        }
+    }
+    out.push_str(
+        "\n# Every other server: the register's lists, a classical exchange never.\nHost *\n",
+    );
+    for (keyword, value) in ssh_client_outside() {
         let _ = writeln!(out, "    {keyword} {value}");
     }
     out
