@@ -577,7 +577,8 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
     let said = std::sync::Mutex::new(said);
     let say = move |priority: Priority,
                     message: &'static atomos_journal::message::Message,
-                    text: &str| {
+                    text: &str,
+                    _: &[atomos_journal::field::Field]| {
         let _ = said
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -675,7 +676,10 @@ fn a_file_made_is_found_by_one_search_once_the_index_caught_up() {
         serving::stop().expect("a stop"),
     );
     let catching_up = CatchingUp::new().expect("the descriptors of catching up");
-    let say = |_: Priority, _: &'static atomos_journal::message::Message, _: &str| {};
+    let say = |_: Priority,
+               _: &'static atomos_journal::message::Message,
+               _: &str,
+               _: &[atomos_journal::field::Field]| {};
     std::thread::scope(|scope| {
         let following = scope.spawn(|| {
             follower::follow(

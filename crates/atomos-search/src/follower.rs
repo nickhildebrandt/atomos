@@ -40,6 +40,8 @@ use std::sync::{PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::entry::FieldName;
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_CHANGES_LOST, SEARCH_DIRECTORIES_UNMARKED, SEARCH_FEED_GRANTED, SEARCH_FEED_NOT_GRANTED,
@@ -59,6 +61,12 @@ use crate::store;
 /// the machine's power gone -- loses at most is walked again at the next
 /// start anyway.
 pub const KEPT_AFTER: Duration = Duration::from_secs(300);
+
+/// The path a line names -- the index's file, the home, or a directory of
+/// it the walk could not list -- personal detail, which no line's text
+/// holds: only fields are pseudonymised when an entry leaves the machine
+/// (decision 0352; the coordinator's ruling on coretech-r107 E-3).
+pub const PATH: FieldName = FieldName::new("ATOMOS_PATH");
 
 /// The asks that the index catch up with the home: made by the thread that
 /// serves the bus, met by the follower, each side woken by an
@@ -191,6 +199,7 @@ pub fn followed(
                     "the feed was granted, for the home and {} datasets beneath it",
                     granted.datasets.len()
                 ),
+                &[],
             );
             return (
                 Home::with_datasets(home, &granted.datasets),
@@ -206,6 +215,7 @@ pub fn followed(
             "the home is followed by the service's own marks, the feed not granted: {}",
             atomos_error::said(&refused)
         ),
+        &[],
     );
     match own() {
         Ok(group) => (
@@ -221,6 +231,7 @@ pub fn followed(
                      {}",
                     atomos_error::said(&errno)
                 ),
+                &[],
             );
             (Home::new(home), None)
         }
@@ -238,9 +249,10 @@ pub enum Error {
     Waited(#[source] Errno),
 }
 
-/// What the follower says, how loud and as which message of the catalogue:
-/// to the journal, as the program says every line.
-pub type Say<'a> = &'a (dyn Fn(Priority, &'static Message, &str) + Sync);
+/// What the follower says, how loud, as which message of the catalogue
+/// and with which fields of its own: to the journal, as the program says
+/// every line.
+pub type Say<'a> = &'a (dyn Fn(Priority, &'static Message, &str, &[Field]) + Sync);
 
 /// The index `index` walked whole, then followed by `source` -- where
 /// there is one -- and kept at `kept`, `kept_after` after the first change
@@ -346,6 +358,7 @@ fn taken_in(
             Priority::Notice,
             &SEARCH_CHANGES_LOST,
             "the kernel's queue of changes overflowed: the home is walked again",
+            &[],
         );
         walked_whole(index, say, "walked again");
         *unmarked = 0;
@@ -416,10 +429,21 @@ fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
         .first_unlisted
         .as_ref()
         .map_or_default(|(path, errno)| {
-            let path = String::from_utf8_lossy(path);
-            let place = if path.is_empty() { "the home" } else { &path };
+            let place = if path.is_empty() {
+                "the home"
+            } else {
+                "a directory"
+            };
             format!(" ({place} first: {})", atomos_error::said(errno))
         });
+    // The directory of the home that could not be listed, personal detail:
+    // a field of its own.
+    let fields: Vec<Field> = walked
+        .first_unlisted
+        .iter()
+        .filter(|(path, _)| !path.is_empty())
+        .map(|(path, _)| Field::new(PATH, &Personal(&*String::from_utf8_lossy(path))))
+        .collect();
     say(
         Priority::Info,
         &SEARCH_HOME_WALKED,
@@ -431,6 +455,7 @@ fn walked_whole(index: &RwLock<Index>, say: Say<'_>, done: &str) {
             walked.unlisted,
             started.elapsed().as_millis()
         ),
+        &fields,
     );
     index
         .write()
@@ -454,6 +479,7 @@ fn said_unmarked(index: &RwLock<Index>, before: usize, say: Say<'_>) -> usize {
                 "{now} directories could not be marked -- the kernel's limit of marks a person \
                  holds -- so changes in them are found at the next session's walk"
             ),
+            &[],
         );
     }
     now
@@ -473,20 +499,17 @@ fn keep(index: &RwLock<Index>, kept: &Path, say: Say<'_>) {
                 kept,
             )
         });
+    let place = [Field::new(PATH, &Personal(kept))];
     match written {
-        Ok(()) => say(
-            Priority::Info,
-            &SEARCH_INDEX_KEPT,
-            &format!("kept the index at {}", kept.display()),
-        ),
+        Ok(()) => say(Priority::Info, &SEARCH_INDEX_KEPT, "kept the index", &place),
         Err(error) => say(
             Priority::Warning,
             &SEARCH_INDEX_NOT_KEPT,
             &format!(
-                "the index could not be kept at {}: {}",
-                kept.display(),
+                "the index could not be kept: {}",
                 atomos_error::said(&error)
             ),
+            &place,
         ),
     }
 }
