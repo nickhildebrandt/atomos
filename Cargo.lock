@@ -147,12 +147,12 @@ name = "atomos-aosh-common"
 version = "0.1.0"
 dependencies = [
  "atomos-aosh-feature-flags",
- "atomos-aosh-util",
  "atomos-aosh-widestring",
  "atomos-syscall",
  "atomos-syscall-process",
  "libc",
  "nix",
+ "rand",
  "thiserror",
 ]
 
@@ -192,8 +192,9 @@ dependencies = [
 name = "atomos-aosh-printf"
 version = "0.1.0"
 dependencies = [
- "atomos-aosh-util",
  "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
  "thiserror",
  "unicode-segmentation",
  "widestring",
@@ -219,7 +220,6 @@ name = "atomos-aosh-util"
 version = "0.1.0"
 dependencies = [
  "atomos-aosh-widestring",
- "rand",
 ]
 
 [[package]]
@@ -246,8 +246,9 @@ version = "0.1.0"
 name = "atomos-aosh-widestring"
 version = "0.1.0"
 dependencies = [
- "atomos-aosh-util",
  "atomos-terminal-text",
+ "atomos-testkit",
+ "proptest",
  "widestring",
 ]
 

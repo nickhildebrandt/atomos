@@ -993,7 +993,7 @@ mod tests {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt as _;
 
-    use atomos_aosh_util::{RngExt as _, SmallRng, property};
+    use proptest::prelude::*;
 
     use super::{
         ENCODE_DIRECT_BASE, ENCODE_DIRECT_END, EXPAND_RESERVED_BASE, IntoCharIter, L,
@@ -1354,95 +1354,62 @@ mod tests {
         assert!(!fish_reserved_codepoint('a'));
     }
 
-    /// A character the decoder may meet: plain text, a kept byte of any value
-    /// (most often the three bytes of a private-use character's UTF-8 and
-    /// the bytes around them), a private-use character of the Shell's own
-    /// range, or one of the Shell's reserved characters.
-    fn drawn_character(random: &mut SmallRng) -> char {
-        let kept = |byte: u8| encode_byte_to_char(byte);
-        match random.random_range(0..8) {
-            0 => char::from(random.random_range(b' '..=b'~')),
-            1 => kept(0xef),
-            2 => kept(random.random_range(0x98..=0x9c)),
-            3 => kept(random.random_range(0x80..=0xbf)),
-            4 => kept(random.random()),
-            5 => char_offset(SPECIAL_KEY_ENCODE_BASE, random.random_range(0..256)),
-            6 => char_offset(RESERVED_CHAR_BASE, random.random_range(0..32)),
-            _ => char::from_u32(random.random_range(0x80..0xd800)).unwrap_or('?'),
+    /// A character the decoder may meet, each of eight kinds an eighth of
+    /// the draws: plain text, a kept byte of any value (four kinds: most
+    /// often the three bytes of a private-use character's UTF-8 and the
+    /// bytes around them), a private-use character of the Shell's own range,
+    /// one of the Shell's reserved characters, or a character beyond ASCII
+    /// below the surrogates.
+    fn characters() -> impl Strategy<Value = char> {
+        prop_oneof![
+            (b' '..=b'~').prop_map(char::from),
+            Just(encode_byte_to_char(0xef)),
+            (0x98_u8..=0x9c).prop_map(encode_byte_to_char),
+            (0x80_u8..=0xbf).prop_map(encode_byte_to_char),
+            any::<u8>().prop_map(encode_byte_to_char),
+            (0_u32..256).prop_map(|offset| char_offset(SPECIAL_KEY_ENCODE_BASE, offset)),
+            (0_u32..32).prop_map(|offset| char_offset(RESERVED_CHAR_BASE, offset)),
+            (0x80_u32..0xd800).prop_map(|code| char::from_u32(code).unwrap_or('?')),
+        ]
+    }
+
+    /// A text of up to 12 characters, each one of [`characters`].
+    fn texts() -> impl Strategy<Value = WString> {
+        proptest::collection::vec(characters(), 0..=12)
+            .prop_map(|characters| characters.into_iter().collect())
+    }
+
+    /// A byte string of up to 16 bytes, most of them no UTF-8: a quarter of
+    /// its bytes 0xEF, which begins the UTF-8 of a private-use character, a
+    /// quarter a continuation byte, the rest any byte.
+    fn byte_strings() -> impl Strategy<Value = Vec<u8>> {
+        proptest::collection::vec(
+            prop_oneof![1 => Just(0xef_u8), 1 => 0x80_u8..=0xbf, 2 => any::<u8>()],
+            0..=16,
+        )
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-SHELL-145. Technique: property (texts of kept bytes,
+        /// private-use and reserved characters in any order). Oracle: relation
+        /// (the decoder reads the same characters from either end).
+        #[test]
+        fn the_decoder_reads_every_text_the_same_from_either_end(text in texts()) {
+            let forward: Vec<char> = decode_with_replacement(&text).collect();
+            let mut backward: Vec<char> = decode_with_replacement(&text).rev().collect();
+            backward.reverse();
+            prop_assert_eq!(forward, backward);
         }
-    }
 
-    /// A text of up to 12 characters, each [`drawn_character`].
-    fn drawn_text(random: &mut SmallRng) -> WString {
-        let length = random.random_range(0..=12);
-        (0..length).map(|_| drawn_character(random)).collect()
-    }
-
-    /// Verifies: REQ-SHELL-145. Technique: property (texts of kept bytes,
-    /// private-use and reserved characters in any order). Oracle: relation
-    /// (the decoder reads the same characters from either end).
-    #[test]
-    fn the_decoder_reads_every_text_the_same_from_either_end() {
-        property(
-            "the_decoder_reads_every_text_the_same_from_either_end",
-            drawn_text,
-            |text| {
-                let forward: Vec<char> = decode_with_replacement(text).collect();
-                let mut backward: Vec<char> = decode_with_replacement(text).rev().collect();
-                backward.reverse();
-                agreeing("forward and backward", &forward, &backward)
-            },
-        );
-    }
-
-    /// Verifies: REQ-SHELL-330. Technique: property (byte strings of up to
-    /// 16 bytes, most of them no UTF-8). Oracle: relation (bytes read into
-    /// text are written back as the same bytes).
-    #[test]
-    fn every_byte_string_read_into_text_is_written_back_whole() {
-        property(
-            "every_byte_string_read_into_text_is_written_back_whole",
-            |random| {
-                let length = random.random_range(0..=16);
-                (0..length)
-                    .map(|_| match random.random_range(0..4) {
-                        0 => 0xef,
-                        1 => random.random_range(0x80..=0xbf),
-                        _ => random.random(),
-                    })
-                    .collect::<Vec<u8>>()
-            },
-            |bytes| {
-                let written = wcs2bytes(&bytes2wcstring(bytes));
-                agreeing("written back and read", &written, bytes)
-            },
-        );
-    }
-
-    /// Whether the two readings `left` and `right` of one value agree: the
-    /// property tests' verdict, which names both where they differ.
-    fn agreeing<T: PartialEq + std::fmt::Debug>(
-        what: &str,
-        left: &T,
-        right: &T,
-    ) -> Result<(), String> {
-        if left == right {
-            Ok(())
-        } else {
-            Err(format!("{what} differ: {left:?} and {right:?}"))
+        /// Verifies: REQ-SHELL-330. Technique: property (byte strings of up to
+        /// 16 bytes, most of them no UTF-8). Oracle: relation (bytes read into
+        /// text are written back as the same bytes).
+        #[test]
+        fn every_byte_string_read_into_text_is_written_back_whole(bytes in byte_strings()) {
+            prop_assert_eq!(wcs2bytes(&bytes2wcstring(&bytes)), bytes);
         }
-    }
-
-    /// Verifies: REQ-SHELL-334. Technique: partition (two readings equal
-    /// and apart). Oracle: the lead's ruling 3 of 2026-12-29 (a refused case
-    /// says what it found).
-    #[test]
-    fn a_property_verdict_names_both_readings_where_they_differ() {
-        assert_eq!(agreeing("both", &1, &1), Ok(()));
-        assert_eq!(
-            agreeing("both", &1, &2),
-            Err("both differ: 1 and 2".to_owned())
-        );
     }
 
     /// Verifies: REQ-SHELL-330. Technique: partition (a callback that stops
