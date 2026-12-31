@@ -127,6 +127,49 @@ fn storage_writes_an_early_key_s_goldens() {
     built(ENCRYPTED_FIRST).golden("storage", "storage/encrypted-first");
 }
 
+/// A project of one network, `lan`, which the internet does not reach into.
+const ONE_NETWORK: &str = "\
+networks:
+  - name: lan
+    range: 192.168.10.0/24
+    internet: outbound
+";
+
+/// A machine reached by SSH from `lan` and with no pool, so that no vault
+/// keeps its host key and the TPM does.
+const SEALED_HOST_KEY: &str = "\
+users:
+  - name: ada
+    service: false
+networks:
+  - network: lan
+    address: dhcp
+ssh:
+  reachable_from: [lan]
+  users:
+    - user: ada
+      keys:
+        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop
+";
+
+#[test]
+fn ssh_writes_a_sealed_host_key_s_goldens() {
+    // The two units that reach the TPM for a host key sealed to it:
+    // `atomos-ssh-host-key-open`, which opens the key PID 1 handed on, and
+    // `atomos-ssh-host-key-seal`, which seals a key made at this start to
+    // the image's policy key for PCR 11 and to PCR 7 and PCR 12 by their
+    // values -- with `atomos-ssh-host-key-directory`, which makes the
+    // sealed key's directory on the ESP, decision 0065's barrier, their
+    // order and their presets. They keep a machine's identity from changing
+    // by itself (D-20261230-0055, D-20261230-0055-8). PCR 7 bound by its
+    // value is why a change atomos makes to db or dbx is to seal the key
+    // again before it (D-20261230-0248): these units do not, nothing does
+    // yet, and until the TPM service's reseal is built (M8.20) a change of
+    // db or dbx leaves the machine without SSH (docs/modules/ssh.md). A
+    // diff here is a change to how the host key is sealed or opened.
+    built_on(ONE_NETWORK, SEALED_HOST_KEY).golden("ssh", "ssh/sealed-host-key");
+}
+
 #[test]
 fn hostname_writes_its_goldens() {
     built_assembled(common::projects::machine(NAMED, "gate", "").expect("assembled"))
