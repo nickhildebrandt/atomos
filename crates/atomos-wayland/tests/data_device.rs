@@ -12,10 +12,13 @@
 
 mod common;
 
+use std::io::PipeReader;
 use std::os::fd::AsFd as _;
 
+use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::UNREAD_DESCRIPTORS;
 use atomos_testkit::kernel_user;
+use atomos_wayland::clients::passing::{ASKED_PASSES, ASKER_PASSES, HELD_PASSES};
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
@@ -25,15 +28,17 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSu
 use atomos_wayland_server::Resource;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
+use wayland_client::protocol::wl_data_offer::WlDataOffer;
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
 
-use common::World;
 use common::client::Event;
 use common::server::{ForeignSeat, Grants, Quiet, Server};
 use common::transfer::{
-    Selected, offered_types, partitions, pipe, primary_selection_of, primary_source_events,
-    read_all, selection_of, serial, source_events, transfer_events, write_and_close,
+    Devices, Selected, offered_types, partitions, pipe, primary_selection_of,
+    primary_source_events, read_all, selection_of, serial, source_events, transfer_events,
+    write_and_close,
 };
+use common::{Seated, World};
 
 /// `wl_data_source.error`'s codes, as wayland.xml numbers them.
 const INVALID_ACTION_MASK: u32 = 0;
@@ -517,6 +522,180 @@ fn a_send_to_a_source_that_holds_a_message_s_worth_unread_waits_for_its_reading(
     assert_eq!(read_all(reader), b"copied text");
     world.assert_neighbour_served(&mut theirs.neighbour);
     assert_eq!(world.take_dropped(), []);
+}
+
+/// The world's own client, given the focus, made the clipboard's source,
+/// then holding a message's worth of descriptors passed it unread --
+/// DMA-BUF format tables it asked for and did not read --, so that what is
+/// asked of its source waits: the source, and the client's devices.
+fn unreading_source(world: &mut World) -> (WlDataSource, Devices) {
+    let ours = world.devices();
+    let _focused = world.focus_ours();
+    let source = copied(world, &ours.manager, &ours.device);
+    let dmabuf: ZwpLinuxDmabufV1 = world.bind(4);
+    let _ = world.heard();
+    let queue = world.queue();
+    for _ in 0..UNREAD_DESCRIPTORS {
+        dmabuf.get_default_feedback(&queue, ());
+    }
+    world.pump_unread();
+    (source, ours)
+}
+
+/// A neighbour of the world's, seated, given the keyboard's focus: the
+/// clipboard's offer it is made, and its devices.
+fn focused_neighbour(world: &mut World) -> (Seated, WlDataOffer, Devices) {
+    let mut theirs = world.seated_neighbour();
+    let devices = world.neighbour_devices(&mut theirs);
+    world
+        .server
+        .seat
+        .set_keyboard_focus(Some(&theirs.surface_on_server));
+    let heard = world.neighbour_heard(&mut theirs.neighbour);
+    let offer = selection_of(&heard, &devices.device)
+        .and_then(Selected::offer)
+        .expect("the clipboard offered to the client with the focus");
+    (theirs, offer, devices)
+}
+
+/// `theirs` asks `offer` for its text, the compositor turning while the
+/// world's client reads nothing: the end it reads.
+fn pasting(world: &mut World, theirs: &mut Seated, offer: &WlDataOffer) -> PipeReader {
+    let (reader, writer) = pipe();
+    offer.receive("text/plain".to_owned(), writer.as_fd());
+    theirs.neighbour.sent();
+    drop(writer);
+    world.pump_unread();
+    reader
+}
+
+/// Whether `reader` reads its end now -- every writer closed, nothing
+/// written --, asked without waiting: a paste refused, where one waiting
+/// would hold the compositor's writer.
+fn ended_at_once(reader: &PipeReader) -> bool {
+    let mut asked = [PollFd::new(reader, PollFlags::IN)];
+    let now = atomos_syscall::time::Timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    atomos_syscall::event::poll(&mut asked, Some(&now)).expect("polled") == 1
+        && read_all(reader.try_clone().expect("a duplicate")).is_empty()
+}
+
+/// The world's client reads at last: each `send` its source is asked, in
+/// order, answered with its place, and what each of `readers` reads, in
+/// the same order.
+fn each_send_answered(
+    world: &mut World,
+    source: &WlDataSource,
+    readers: Vec<PipeReader>,
+) -> Vec<Vec<u8>> {
+    let sends = source_events(world.heard(), &source.id());
+    assert_eq!(
+        sends.len(),
+        readers.len(),
+        "a send for each waiting: {sends:?}"
+    );
+    for (place, send) in sends.into_iter().enumerate() {
+        let wl_data_source::Event::Send { mime_type, fd } = send else {
+            panic!("the source was asked to send");
+        };
+        assert_eq!(mime_type, "text/plain");
+        write_and_close(fd, format!("paste {place}").as_bytes());
+    }
+    readers.into_iter().map(read_all).collect()
+}
+
+/// What each of `count` pastes read, in order.
+fn pastes(count: usize) -> Vec<Vec<u8>> {
+    (0..count)
+        .map(|place| format!("paste {place}").into_bytes())
+        .collect()
+}
+
+/// Verifies: R22.64 (the coordinator's ruling of 2026-12-31: no client
+/// gets another ended). Technique: scenario, boundary -- its breaker is an
+/// asker's share left out (`clients::passing::ASKER_PASSES`), with which the
+/// flood waits to the bound of all askers, or both bounds, with which it
+/// ends the source. Oracle: the source's `send`s; what each receiver reads.
+///
+/// One client asks the clipboard of a source whose client reads nothing,
+/// again and again, past what ends a client: [`ASKER_PASSES`] of its pastes
+/// wait, every one after is refused -- its pipe reads the data's end at
+/// once --, and the source's client is not ended. A third client's paste
+/// waits beside them, and once the source reads, it is asked for each
+/// waiting, and the third client reads what it wrote.
+#[test]
+fn one_client_flooding_a_source_that_reads_nothing_is_refused_and_ends_no_one() {
+    let mut world = World::through_clients();
+    let (source, _ours) = unreading_source(&mut world);
+    let (mut flooding, offer, _flooding_devices) = focused_neighbour(&mut world);
+    let mut waiting: Vec<_> = (0..ASKER_PASSES)
+        .map(|_| pasting(&mut world, &mut flooding, &offer))
+        .collect();
+    assert!(waiting.iter().all(|reader| !ended_at_once(reader)));
+    for _ in 0..=HELD_PASSES {
+        let refused = pasting(&mut world, &mut flooding, &offer);
+        assert!(ended_at_once(&refused), "refused past its share");
+    }
+    assert_eq!(world.take_dropped(), [], "the source's client lives");
+    let (mut third, their_offer, _third_devices) = focused_neighbour(&mut world);
+    waiting.push(pasting(&mut world, &mut third, &their_offer));
+    assert_eq!(
+        each_send_answered(&mut world, &source, waiting),
+        pastes(ASKER_PASSES + 1)
+    );
+    world.assert_neighbour_served(&mut flooding.neighbour);
+    world.assert_neighbour_served(&mut third.neighbour);
+    assert_eq!(world.take_dropped(), [], "no client ended");
+}
+
+/// Verifies: R22.64 (the coordinator's ruling of 2026-12-31: no client
+/// gets another ended). Technique: scenario, boundary -- its breaker is the
+/// bound of all askers left out (`clients::passing::ASKED_PASSES`), with
+/// which the last asker's pastes wait. Oracle: the source's `send`s; what
+/// each receiver reads.
+///
+/// Several clients ask the clipboard of a source whose client reads
+/// nothing, each its share, [`ASKER_PASSES`]: those of the first
+/// [`ASKED_PASSES`] wait, the last client's are refused, and the source's
+/// client is not ended. Once it reads, it is asked for each waiting; the
+/// last client's paste asked again arrives.
+#[test]
+fn several_clients_asking_a_source_that_reads_nothing_share_one_bound_and_end_no_one() {
+    let mut world = World::through_clients();
+    let (source, _ours) = unreading_source(&mut world);
+    let mut waiting = Vec::new();
+    let mut askers = Vec::new();
+    for _ in 0..ASKED_PASSES / ASKER_PASSES {
+        let (mut asker, offer, devices) = focused_neighbour(&mut world);
+        for _ in 0..ASKER_PASSES {
+            let reader = pasting(&mut world, &mut asker, &offer);
+            assert!(!ended_at_once(&reader), "within its share and the bound");
+            waiting.push(reader);
+        }
+        askers.push((asker, devices));
+    }
+    let (mut last, offer, _last_devices) = focused_neighbour(&mut world);
+    for _ in 0..ASKER_PASSES {
+        let refused = pasting(&mut world, &mut last, &offer);
+        assert!(ended_at_once(&refused), "refused past the bound of all");
+    }
+    assert_eq!(world.take_dropped(), [], "the source's client lives");
+    assert_eq!(
+        each_send_answered(&mut world, &source, waiting),
+        pastes(ASKED_PASSES)
+    );
+    let again = pasting(&mut world, &mut last, &offer);
+    assert_eq!(
+        each_send_answered(&mut world, &source, vec![again]),
+        pastes(1)
+    );
+    for (asker, _) in &mut askers {
+        world.assert_neighbour_served(&mut asker.neighbour);
+    }
+    world.assert_neighbour_served(&mut last.neighbour);
+    assert_eq!(world.take_dropped(), [], "no client ended");
 }
 
 /// Verifies: R22.64. Technique: fault-injection. Oracle: unix(7),
