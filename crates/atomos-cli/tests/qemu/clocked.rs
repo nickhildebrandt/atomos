@@ -1373,6 +1373,12 @@ fn saved_machine(
             &machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
                 identity: bench(at),
+                // And as every PC atomos runs on, it has an IOMMU (Intel's,
+                // as QEMU emulates it): a machine that shows no sign of a
+                // hypervisor is judged as one of its own, whose devices the
+                // IOMMU must translate (`hardening:kernel/devices_translated`,
+                // REQ-PERIPHERAL-101), among the claims its start answers.
+                iommu: machine::Iommu::Intel,
                 clock: Some(clock.clone()),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![
