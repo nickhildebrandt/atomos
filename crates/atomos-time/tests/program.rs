@@ -51,7 +51,7 @@ fn context(directory: &std::path::Path) -> Context {
         status: directory.join("status"),
         socket: directory.join("steer"),
         resolvers: directory.join("resolv.conf"),
-        suffixes: std::path::PathBuf::from(atomos_publicsuffix::DEBIAN),
+        suffixes: std::path::PathBuf::from(atomos_publicsuffix::LIST),
         key_exchange: atomos_ntp::key_exchange::PORT,
         saved: directory.join("clock"),
     }
