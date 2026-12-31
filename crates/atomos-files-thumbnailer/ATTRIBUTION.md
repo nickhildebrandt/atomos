@@ -18,7 +18,7 @@ asks gnome-desktop's thumbnail factory, which runs the thumbnailers
 helper of atomos's own (decision 0139): it decodes PNG and JPEG with the
 memory-safe Rust decoders glycin uses, `png` and `zune-jpeg` (decision
 0235), confined by `atomos-confinement`'s layers, and answers
-in the protocol of `atomos_files_model::thumbnail`. What it takes from
+in the protocol of `atomos_files_thumbnailer_interface`. What it takes from
 upstream is the behaviour the model ports -- the content types served, the
 size limit and the sizes of the freedesktop.org Thumbnail Managing
 Standard -- rather than any code; its own code, its list of system calls

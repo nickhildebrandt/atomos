@@ -2028,6 +2028,7 @@ dependencies = [
  "atomos-error",
  "atomos-files-model",
  "atomos-files-thumbnailer",
+ "atomos-files-thumbnailer-interface",
  "atomos-gettext",
  "atomos-journal",
  "atomos-layout",
@@ -2058,6 +2059,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-desktop-entry",
  "atomos-error",
+ "atomos-files-thumbnailer-interface",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -2078,7 +2080,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-confinement",
  "atomos-error",
- "atomos-files-model",
+ "atomos-files-thumbnailer-interface",
  "atomos-metadata",
  "atomos-picture",
  "atomos-picture-loader",
@@ -2091,6 +2093,15 @@ dependencies = [
  "png",
  "tempfile",
  "zune-jpeg",
+]
+
+[[package]]
+name = "atomos-files-thumbnailer-interface"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]

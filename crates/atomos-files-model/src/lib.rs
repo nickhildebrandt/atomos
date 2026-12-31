@@ -20,8 +20,9 @@
 //! - which mounted [`drives`] the sidebar lists;
 //! - what the snapshots of a dataset kept of a file: its earlier
 //!   [`versions`], and where a place in one is now;
-//! - how a thumbnail is made: the [`thumbnail`]er's protocol, and the
-//!   helper started to decode an image Files must not trust.
+//! - how a thumbnail is made: which files get one, at what size, and the
+//!   [`thumbnail`]er started to decode an image Files must not trust,
+//!   asked in its protocol, `atomos_files_thumbnailer_interface`'s.
 //!
 //! What a person reads is a message identifier of upstream's ([`messages`]),
 //! filled by `atomos_gettext::filled`; the program translates it. The

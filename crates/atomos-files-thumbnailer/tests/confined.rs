@@ -36,8 +36,8 @@ use atomos_confinement::layers::{
 };
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
-use atomos_files_model::thumbnail::{self, Answer, Refusal, Request};
 use atomos_files_thumbnailer::{LIMITS, given, system_calls, work};
+use atomos_files_thumbnailer_interface::{self as protocol, Answer, Refusal, Request};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall_process::Errno;
@@ -354,7 +354,7 @@ fn answer_on(channel: &mut UnixStream) -> Vec<u8> {
     let mut answer = Vec::new();
     let mut byte = [0_u8; 1];
     loop {
-        match thumbnail::answer_length(&answer) {
+        match protocol::answer_length(&answer) {
             Ok(Some(length)) if length <= answer.len() => return answer,
             Err(_) => return answer,
             _ => {}
@@ -457,7 +457,7 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
         std::fs::write(&path, &bytes).expect("the image written");
         let image = std::fs::File::open(&path).expect("the image opened");
         let (after, answer) = traced_work(&image)?;
-        let answered = thumbnail::read(&answer);
+        let answered = protocol::read(&answer);
         let expected = match (&answered, refused) {
             (Ok(Answer::Made(_)), None) => true,
             (Ok(Answer::Refused(refusal)), Some(expected)) => *refusal == expected,

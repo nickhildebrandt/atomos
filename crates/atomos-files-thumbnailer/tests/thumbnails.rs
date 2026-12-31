@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Thumbnails made as Files makes them: the thumbnailer started, confined
-//! by its own list, asked and ended by Files's model
-//! (`atomos_files_model::thumbnail::make`), end to end -- what it makes of
-//! each format and size, what it refuses and that the parent goes on; the
-//! client's deadline and its reading of a helper that ends early or
-//! answers what does not read, with programs of the test's in the helper's
-//! place; and the work itself in the test's process, where an image can be
-//! made endless or unreadable.
+//! Thumbnails made as Files makes them: the thumbnailer started as Files's
+//! model starts it, confined by its own list, asked in the protocol of
+//! `atomos_files_thumbnailer_interface` and ended, end to end -- what it
+//! makes of each format and size, what it refuses and that the parent
+//! goes on; and the work itself in the test's process, where an image can
+//! be made endless or unreadable. The model's client -- its deadline, its
+//! stop and its reading of a helper that ends early or answers what does
+//! not read -- is tested by `atomos-files-model`'s tests, with programs of
+//! the test's in the helper's place: the thumbnailer links nothing of the
+//! model.
 
 mod common;
 
@@ -16,14 +18,13 @@ use std::io::{Read, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use atomos_confinement::launch::{Helper, Program};
+use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::system_calls::AllowList;
-use atomos_files_model::thumbnail::{
-    self, Answer, Error, MAXIMUM_IMAGE_BYTES, Malformed, Refusal, Request, Stop, Thumbnail, make,
-};
 use atomos_files_thumbnailer::{SYSTEM_CALLS, decode, fitted, orientation, serve, system_calls};
+use atomos_files_thumbnailer_interface::{
+    Answer, MAXIMUM_IMAGE_BYTES, Refusal, Request, Thumbnail, answer_length, read,
+};
 use atomos_metadata::Orientation;
 use atomos_picture::protocol::{self, Colour, Request as PictureRequest};
 use atomos_syscall::process::ChildStatus;
@@ -48,17 +49,70 @@ fn written(directory: &TempDir, name: &str, bytes: &[u8]) -> PathBuf {
     path
 }
 
-/// The thumbnail the thumbnailer makes of `bytes` at `size`.
-fn made_of(bytes: &[u8], size: u32) -> Result<Thumbnail, Error> {
+/// The thumbnailer's answer for the image at `image` at `size`, asked as
+/// Files's model asks it: the image opened as the model opens it, the
+/// helper handed it, its end of the channel and a pipe of the test's for
+/// its standard error, in the model's environment; the request written,
+/// the answer read whole -- no byte past the length its header says --
+/// within an answer's time, and the helper ended.
+fn asked(image: &Path, size: u32) -> Answer {
+    let file = launch::opened(image, MAXIMUM_IMAGE_BYTES)
+        .unwrap_or_else(|error| panic!("the image: {}", atomos_error::said(&error)));
+    let (mut channel, theirs) = UnixStream::pair().expect("a channel");
+    let environment = launch::environment();
+    let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
+    let (standard_error_read, standard_error) = std::io::pipe().expect("a pipe");
+    let mut helper = Helper::start(&Program {
+        path: Path::new(HELPER),
+        arguments: &[],
+        descriptors: &[
+            (file.as_fd(), 0),
+            (theirs.as_fd(), 1),
+            (standard_error.as_fd(), 2),
+        ],
+        environment: &environment,
+    })
+    .unwrap_or_else(|error| panic!("the thumbnailer: {}", atomos_error::said(&error)));
+    drop(theirs);
+    drop(standard_error);
+    drop(file);
+    channel
+        .write_all(&Request::new(size).expect("a size").bytes())
+        .expect("the request");
+    // Read on a thread of its own, so that a helper that never answers
+    // fails the test at an answer's time: its end closes the channel, and
+    // the reading with it.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    let reading = std::thread::spawn(move || {
+        let mut answer = Vec::new();
+        let mut byte = [0; 1];
+        while answer_length(&answer)
+            .is_ok_and(|length| length.is_none_or(|length| length > answer.len()))
+            && channel.read(&mut byte).is_ok_and(|count| count == 1)
+        {
+            answer.push(byte[0]);
+        }
+        let _ = sender.send(answer);
+    });
+    let answer = receiver.recv_timeout(Timeout::Answer.duration());
+    let ended = helper.end();
+    reading.join().expect("the reading ended");
+    drop(standard_error_read);
+    let answer = answer.unwrap_or_else(|_| {
+        panic!(
+            "no answer within {:?}: {ended:?}",
+            Timeout::Answer.duration()
+        )
+    });
+    read(&answer)
+        .unwrap_or_else(|malformed| panic!("the answer: {}", atomos_error::said(&malformed)))
+}
+
+/// The thumbnailer's answer for `bytes` at `size`.
+fn made_of(bytes: &[u8], size: u32) -> Answer {
     let directory = directory();
     let image = written(&directory, "image", bytes);
-    make(
-        Path::new(HELPER),
-        &image,
-        size,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    )
+    asked(&image, size)
 }
 
 /// The pixel of `thumbnail` at `x`, `y`.
@@ -76,24 +130,24 @@ fn near(pixel: [u8; 4], expected: [u8; 4], tolerance: u8) -> bool {
 }
 
 /// The refusal `made` is, if it is one.
-fn refusal(made: &Result<Thumbnail, Error>) -> Option<Refusal> {
+fn refusal(made: &Answer) -> Option<Refusal> {
     match made {
-        Err(Error::Refused { refusal }) => Some(*refusal),
-        _ => None,
+        Answer::Refused(refusal) => Some(*refusal),
+        Answer::Made(_) => None,
     }
 }
 
 /// What `made` was, for a failure's message: not its pixels.
-fn summary(made: &Result<Thumbnail, Error>) -> String {
+fn summary(made: &Answer) -> String {
     match made {
-        Ok(thumbnail) => format!(
+        Answer::Made(thumbnail) => format!(
             "a thumbnail of {} by {}, stride {}, {} bytes",
             thumbnail.width,
             thumbnail.height,
             thumbnail.stride,
             thumbnail.pixels.len()
         ),
-        Err(error) => atomos_error::said(error),
+        Answer::Refused(refusal) => format!("refused: {refusal}"),
     }
 }
 
@@ -105,7 +159,7 @@ fn a_png_and_a_jpeg_are_made_into_thumbnails_of_every_size_files_asks_for() {
     ] {
         for size in [128, 256, 512, 1024] {
             let made = made_of(&bytes, size);
-            let Ok(thumbnail) = &made else {
+            let Answer::Made(thumbnail) = &made else {
                 panic!("the {format} at {size}: {}", summary(&made))
             };
             assert_eq!(
@@ -160,15 +214,9 @@ fn a_thumbnail_is_made_while_the_user_holds_many_descriptors_in_flight() {
         atomos_syscall::net::SendFlags::NOSIGNAL,
     )
     .expect("64 descriptors in flight");
-    let made = make(
-        Path::new(HELPER),
-        &image,
-        32,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
+    let made = asked(&image, 32);
     drop(unread);
-    let Ok(thumbnail) = &made else {
+    let Answer::Made(thumbnail) = &made else {
         panic!("the thumbnail: {}", summary(&made))
     };
     assert_eq!((thumbnail.width, thumbnail.height), (32, 24));
@@ -177,21 +225,14 @@ fn a_thumbnail_is_made_while_the_user_holds_many_descriptors_in_flight() {
 #[test]
 fn an_image_no_larger_than_the_size_keeps_its_own_and_a_line_keeps_a_pixel() {
     let made = made_of(&images::png(40, 30), 256);
-    let Ok(thumbnail) = &made else {
+    let Answer::Made(thumbnail) = &made else {
         panic!("a small PNG: {}", summary(&made))
     };
     assert_eq!((thumbnail.width, thumbnail.height), (40, 30));
-    // Waited for without a deadline: as long as it takes.
     let directory = directory();
     let image = written(&directory, "line", &images::png(3000, 2));
-    let line = make(
-        Path::new(HELPER),
-        &image,
-        256,
-        Duration::MAX,
-        &Stop::default(),
-    );
-    let Ok(line) = &line else {
+    let line = asked(&image, 256);
+    let Answer::Made(line) = &line else {
         panic!("a line: {}", summary(&line))
     };
     assert_eq!((line.width, line.height), (256, 1));
@@ -201,7 +242,7 @@ fn an_image_no_larger_than_the_size_keeps_its_own_and_a_line_keeps_a_pixel() {
 fn transparency_is_kept_straight_and_never_premultiplied() {
     let colour = [200, 100, 50, 128];
     let made = made_of(&images::uniform_png(8, 8, colour), 256);
-    let Ok(thumbnail) = &made else {
+    let Answer::Made(thumbnail) = &made else {
         panic!("a translucent PNG: {}", summary(&made))
     };
     assert!(
@@ -248,7 +289,7 @@ fn a_corrupt_image_or_another_format_is_refused_and_the_parent_goes_on() {
     assert_eq!(refusal(&cut), Some(Refusal::Corrupt), "{}", summary(&cut));
     // And the next image is made, by the next helper.
     let made = made_of(&png, 32);
-    assert!(made.is_ok(), "{}", summary(&made));
+    assert!(matches!(made, Answer::Made(_)), "{}", summary(&made));
 }
 
 #[test]
@@ -273,246 +314,11 @@ fn a_huge_declared_size_is_refused_before_its_pixels_are_allocated_and_one_at_th
     );
     // The control: at the limit, 512 MiB decoded, the image is made.
     let at = made_of(&images::grey_png(16384, 8192), 1024);
-    let Ok(thumbnail) = &at else {
+    let Answer::Made(thumbnail) = &at else {
         panic!("a PNG at the limit: {}", summary(&at))
     };
     assert_eq!((thumbnail.width, thumbnail.height), (1024, 512));
     assert_eq!(pixel(thumbnail, 512, 256), [0, 0, 0, 255]);
-}
-
-/// A program of the test's in the helper's place: a shell script of
-/// `body`, written by a process of its own (§5d rule 36).
-fn script(directory: &TempDir, body: &str) -> PathBuf {
-    let path = directory.path().join("helper");
-    atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
-    path
-}
-
-/// Whether a child of this process runs `/bin/sleep` for `seconds`.
-fn sleeping(seconds: &str) -> bool {
-    let tasks = std::fs::read_dir("/proc/self/task").expect("the threads");
-    tasks
-        .filter_map(|task| std::fs::read_to_string(task.ok()?.path().join("children")).ok())
-        .flat_map(|children| {
-            children
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
-        .filter_map(|child| std::fs::read(format!("/proc/{child}/cmdline")).ok())
-        .any(|line| line == format!("/bin/sleep\0{seconds}\0").as_bytes())
-}
-
-#[test]
-fn a_helper_that_has_not_answered_by_the_deadline_is_ended() {
-    let directory = directory();
-    let helper = script(&directory, "exec /bin/sleep 3601");
-    let image = written(&directory, "image", &images::png(8, 8));
-    let made = make(&helper, &image, 256, Duration::ZERO, &Stop::default());
-    assert!(
-        matches!(
-            made,
-            Err(Error::Deadline {
-                within: Duration::ZERO
-            })
-        ),
-        "{}",
-        summary(&made)
-    );
-    assert!(!sleeping("3601"), "the helper outlived its deadline");
-    assert_eq!(
-        made.expect_err("refused").to_string(),
-        "the thumbnailer had not answered within 0ns, and was ended"
-    );
-}
-
-/// A helper running as its asker goes -- a window closed -- is ended at
-/// once, before its deadline, and its call waits for it: the call ends with
-/// the helper's end by `SIGKILL`, which only its reaping tells, never with
-/// the deadline's.
-#[test]
-fn a_helper_running_as_its_asker_goes_is_ended_and_waited_for() {
-    let directory = directory();
-    let started = directory.path().join("started");
-    atomos_testkit::told::pipe(&started);
-    let helper = script(
-        &directory,
-        &format!(
-            "echo started > '{}'\nexec /bin/sleep 3604",
-            started.display()
-        ),
-    );
-    let image = written(&directory, "image", &images::png(8, 8));
-    let stop = Stop::default();
-    let asker = stop.clone();
-    // A deadline of its own, an answer's: a stop that ended nothing fails
-    // the test as the deadline's end, never as a wait without one.
-    let call =
-        std::thread::spawn(move || make(&helper, &image, 256, Timeout::Answer.duration(), &asker));
-    assert_eq!(
-        atomos_testkit::told::told("the helper's start", &started, Timeout::Answer),
-        "started\n"
-    );
-    stop.stop();
-    let made = call.join().expect("the call ended");
-    assert!(
-        matches!(
-            made,
-            Err(Error::Ended {
-                status: ChildStatus::Killed(Signal::KILL)
-            })
-        ),
-        "{}",
-        summary(&made)
-    );
-}
-
-#[test]
-fn a_helper_that_ends_before_it_answers_is_said_with_how_it_ended() {
-    let directory = directory();
-    let image = written(&directory, "image", &images::png(8, 8));
-    let made = make(
-        Path::new("/bin/true"),
-        &image,
-        256,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert!(
-        matches!(
-            made,
-            Err(Error::Ended {
-                status: ChildStatus::Exited(0)
-            })
-        ),
-        "{}",
-        summary(&made)
-    );
-    // One that ends with half the request unread, which the kernel says as
-    // a reset of the channel.
-    let helper = script(&directory, "/usr/bin/head -c 4 <&1 >/dev/null");
-    let made = make(
-        &helper,
-        &image,
-        256,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert!(
-        matches!(
-            made,
-            Err(Error::Ended {
-                status: ChildStatus::Exited(0)
-            })
-        ),
-        "{}",
-        summary(&made)
-    );
-    // One that reads the request, closes its channel and lives on is
-    // ended, and said so.
-    let helper = script(
-        &directory,
-        "/usr/bin/head -c 8 <&1 >/dev/null\nexec 1>&-\nexec /bin/sleep 3602",
-    );
-    let made = make(
-        &helper,
-        &image,
-        256,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert!(
-        matches!(
-            made,
-            Err(Error::Ended {
-                status: ChildStatus::Killed(Signal::KILL)
-            })
-        ),
-        "{}",
-        summary(&made)
-    );
-    assert!(!sleeping("3602"), "the helper outlived its channel");
-}
-
-#[test]
-fn an_answer_that_does_not_read_or_is_larger_than_asked_for_is_refused() {
-    let directory = directory();
-    let image = written(&directory, "image", &images::png(8, 8));
-    // A thumbnail of two by one, its eight bytes of pixels.
-    let two_by_one = "printf 'ATMT\\000\\002\\000\\000\\000\\001\\000\\000\\000\\010\\000\\000\\000\
-                      \\001\\002\\003\\004\\005\\006\\007\\010'\nexec /bin/sleep 3603";
-    let helper = script(&directory, two_by_one);
-    let made = make(
-        &helper,
-        &image,
-        2,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert_eq!(
-        made.as_ref().ok(),
-        Some(&Thumbnail {
-            width: 2,
-            height: 1,
-            stride: 8,
-            pixels: vec![1, 2, 3, 4, 5, 6, 7, 8],
-        }),
-        "{}",
-        summary(&made)
-    );
-    let larger = make(
-        &helper,
-        &image,
-        1,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert!(
-        matches!(
-            larger,
-            Err(Error::Answer(Malformed::Larger {
-                width: 2,
-                height: 1,
-                size: 1
-            }))
-        ),
-        "{}",
-        summary(&larger)
-    );
-    let helper = script(&directory, "printf 'ATMX'\nexec /bin/sleep 3603");
-    let magic = make(
-        &helper,
-        &image,
-        256,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert!(
-        matches!(magic, Err(Error::Answer(Malformed::Magic))),
-        "{}",
-        summary(&magic)
-    );
-    // A refusal and a byte after it.
-    let helper = script(&directory, "printf 'ATMT\\006!'\nexec /bin/sleep 3603");
-    let trailing = make(
-        &helper,
-        &image,
-        256,
-        Timeout::Answer.duration(),
-        &Stop::default(),
-    );
-    assert!(
-        matches!(
-            trailing,
-            Err(Error::Answer(Malformed::Length {
-                expected: 5,
-                length: 6
-            }))
-        ),
-        "{}",
-        summary(&trailing)
-    );
-    assert!(!sleeping("3603"), "a helper outlived its answer");
 }
 
 #[test]
@@ -549,14 +355,14 @@ fn a_helper_whose_parent_closes_its_channel_without_ending_it_ends() {
         .expect("the request");
     let mut answer = Vec::new();
     let mut byte = [0; 1];
-    while thumbnail::answer_length(&answer)
+    while answer_length(&answer)
         .expect("an answer")
         .is_none_or(|length| length > answer.len())
     {
         channel.read_exact(&mut byte).expect("its answer");
         answer.push(byte[0]);
     }
-    assert!(matches!(thumbnail::read(&answer), Ok(Answer::Made(_))));
+    assert!(matches!(read(&answer), Ok(Answer::Made(_))));
     drop(channel);
     // It leaves its wait, says why on its standard error -- a pipe of the
     // test's -- and its end is a call off its list.
@@ -666,10 +472,7 @@ fn a_request_that_is_none_is_refused_and_the_helper_waits_for_its_end() {
         ours.shutdown(std::net::Shutdown::Write).expect("its end");
         let mut answer = Vec::new();
         ours.read_to_end(&mut answer).expect("the answer");
-        assert_eq!(
-            thumbnail::read(&answer),
-            Ok(Answer::Refused(Refusal::Request))
-        );
+        assert_eq!(read(&answer), Ok(Answer::Refused(Refusal::Request)));
         // Its channel closed, not its end: the work ends, and says why.
         let ended = serving.join().expect("the work ended");
         assert_eq!(ended.kind(), std::io::ErrorKind::UnexpectedEof);
@@ -687,10 +490,7 @@ fn a_helper_waits_past_whatever_its_parent_sends_after_the_answer_until_the_chan
     ours.shutdown(std::net::Shutdown::Write).expect("its end");
     let mut answer = Vec::new();
     ours.read_to_end(&mut answer).expect("the answer");
-    assert_eq!(
-        thumbnail::read(&answer),
-        Ok(Answer::Refused(Refusal::Request))
-    );
+    assert_eq!(read(&answer), Ok(Answer::Refused(Refusal::Request)));
     let ended = serving.join().expect("the work ended");
     assert_eq!(ended.kind(), std::io::ErrorKind::UnexpectedEof);
 }
@@ -731,7 +531,7 @@ fn a_helper_whose_channel_fails_as_it_waits_ends_its_work_with_the_failure() {
     let ended = serve(&mut std::io::empty(), &mut channel);
     assert_eq!(ended.kind(), std::io::ErrorKind::ConnectionReset);
     assert_eq!(
-        thumbnail::read(&channel.answered),
+        read(&channel.answered),
         Ok(Answer::Refused(Refusal::Request))
     );
 }
