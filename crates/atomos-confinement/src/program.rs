@@ -23,9 +23,10 @@
 //!    stack, and no dump of its memory, which would be a file in the tree.
 //!    Each a bound, soft and hard alike, the same on every build machine
 //!    but where the machine's own hard limit is lower; the descriptors and
-//!    the stack a pair each, soft and hard, held exactly or refused by name
-//!    where the machine's hard limit is lower (decision 0139 as amended
-//!    2026-12-26). The time a program action may take is its step's limit
+//!    the stack a pair each, soft and hard, held exactly where the
+//!    machine's hard limit is at least the pair's (decision 0139 as amended
+//!    2026-12-26) and lowered to it where it is not, never refused (acts-r9,
+//!    2026-12-30 07:42). The time a program action may take is its step's limit
 //!    (decision 0051), and the tree's space and inodes the bound of its
 //!    upper layer (Q-308, roadmap M15.11): neither is a limit of a process.
 //! 2. [`crate::layers::forbid_privileges`]: `no_new_privs` -- what a file's
@@ -240,25 +241,26 @@ const DOMAIN: Domain = Domain {
 /// this process's hard limit is below it already -- a small machine's
 /// `RLIMIT_NPROC`, which the kernel derives from its memory, or one its
 /// administrator set -- that limit holds, as raising it needs a capability
-/// no program action has. A pair is what a build sees, and the same on
-/// every machine: where this process's hard limit is below the pair's, the
-/// action is refused by name, never shown a lower one.
+/// no program action has. So does a pair's: the same on every machine
+/// whose hard limit is at least its own, and lowered to the machine's
+/// where it is not -- a machine is never refused for its settings
+/// (acts-r9, 2026-12-30 07:42), and what a build sees of a lowered one is
+/// in the sandbox's description.
 ///
 /// # Errors
 ///
 /// [`Error::Beyond`] for a limit above 2^63 - 1, before any is set;
-/// [`Error::Below`] for a pair above this process's hard limit;
 /// [`Error::Limit`] naming the limit the kernel refused.
 pub fn limit_resources(limits: &Limits) -> Result<(), Error> {
-    let pairs = [
+    let mut pairs = [
         (Resource::Nofile, "RLIMIT_NOFILE", limits.descriptors),
         (Resource::Stack, "RLIMIT_STACK", limits.stack),
     ];
-    for &(resource, word, pair) in &pairs {
-        let machine = atomos_syscall_process::limit::getrlimit(resource)
+    for (resource, word, pair) in &mut pairs {
+        let machine = atomos_syscall_process::limit::getrlimit(*resource)
             .map_err(refused(word))?
             .maximum;
-        held(word, machine, pair)?;
+        *pair = within(machine, *pair);
     }
     layers::set_limits(&[
         (
@@ -289,29 +291,19 @@ fn refused(resource: &'static str) -> impl FnOnce(atomos_syscall_process::Errno)
     move |source| Error::Limit { resource, source }
 }
 
-/// Whether the pair `limit` of the limit `resource` names can be held
-/// where the machine's hard limit is `machine` -- `None` for none, as for
-/// the pair: a hard limit at least the pair's, as raising one needs a
-/// capability no program action has, and a lower one would show a build
-/// another machine than every other build machine shows it.
-///
-/// # Errors
-///
-/// [`Error::Below`], naming the limit, the machine's and the pair's.
-fn held(resource: &'static str, machine: Option<u64>, limit: Rlimit) -> Result<(), Error> {
-    let below = match (machine, limit.maximum) {
-        (None, _) => false,
-        (Some(_), None) => true,
-        (Some(machine), Some(needed)) => machine < needed,
+/// The pair `limit` where the machine's hard limit is `machine` -- `None`
+/// for none, as for the pair: as it is where the machine's is at least its
+/// own, and its hard and soft limits lowered to the machine's where it is
+/// not, as raising one needs a capability no program action has.
+fn within(machine: Option<u64>, limit: Rlimit) -> Rlimit {
+    let lower = |bound: Option<u64>| match (machine, bound) {
+        (None, bound) => bound,
+        (Some(machine), None) => Some(machine),
+        (Some(machine), Some(bound)) => Some(machine.min(bound)),
     };
-    if below {
-        Err(Error::Below {
-            resource,
-            machine,
-            needed: limit.maximum,
-        })
-    } else {
-        Ok(())
+    Rlimit {
+        current: lower(limit.current),
+        maximum: lower(limit.maximum),
     }
 }
 
@@ -466,7 +458,7 @@ mod tests {
     use atomos_syscall_process::limit::Resource;
 
     use super::{
-        LEFT_TO_THE_KERNEL, SOCKET, SOCKETPAIR, denied, filter, held, lowered, past_the_floor,
+        LEFT_TO_THE_KERNEL, SOCKET, SOCKETPAIR, denied, filter, lowered, past_the_floor, within,
     };
     use crate::system_calls::REFUSED;
 
@@ -692,48 +684,40 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-BUILD-723. Technique: boundary -- a machine's hard
-    /// limit below, at and above a pair's, and none on either side. Oracle:
-    /// setrlimit(2), which refuses a hard limit raised without
-    /// `CAP_SYS_RESOURCE`: a pair is held where the machine's is at least
-    /// its own, and refused by name, never lowered, where it is not.
+    /// Verifies: REQ-BUILD-723; acts-r9's addendum of 2026-12-30 07:42 (a
+    /// machine is never refused for its settings). Technique: boundary --
+    /// a machine's hard limit below, at and above a pair's, and none on
+    /// either side. Oracle: setrlimit(2), which refuses a hard limit raised
+    /// without `CAP_SYS_RESOURCE`: a pair is held as it is where the
+    /// machine's is at least its own, and lowered to the machine's, soft
+    /// and hard, where it is not.
     #[test]
-    fn a_pair_above_the_machine_s_hard_limit_is_refused_never_lowered() {
+    fn a_pair_above_the_machine_s_hard_limit_is_lowered_to_it() {
         use atomos_syscall_process::limit::Rlimit;
 
-        use crate::layers::Error;
-
-        let pair = |hard: Option<u64>| Rlimit {
-            current: Some(1024),
+        let pair = |current: Option<u64>, hard: Option<u64>| Rlimit {
+            current,
             maximum: hard,
         };
-        let open = pair(Some(1 << 19));
-        assert!(held("RLIMIT_NOFILE", Some(1 << 19), open).is_ok());
-        assert!(held("RLIMIT_NOFILE", Some(1 << 20), open).is_ok());
-        assert!(held("RLIMIT_NOFILE", None, open).is_ok());
-        assert!(held("RLIMIT_STACK", None, pair(None)).is_ok());
-        let refused = held("RLIMIT_NOFILE", Some(4096), open).expect_err("below");
-        assert!(matches!(
-            refused,
-            Error::Below {
-                resource: "RLIMIT_NOFILE",
-                machine: Some(4096),
-                needed: Some(524_288),
-            }
-        ));
+        let open = pair(Some(1024), Some(1 << 19));
+        assert_eq!(within(Some(1 << 19), open), open);
+        assert_eq!(within(Some(1 << 20), open), open);
+        assert_eq!(within(None, open), open);
+        let stack = pair(Some(8 << 20), None);
+        assert_eq!(within(None, stack), stack);
         assert_eq!(
-            atomos_error::said(&refused),
-            "this machine's hard limit of RLIMIT_NOFILE is 4096, below the 524288 every build has: \
-             start the build with that hard limit or more (systemd's `LimitNOFILE=` and \
-             `LimitSTACK=`, a shell's `ulimit -H`), for a build is never shown a lower one"
+            within(Some(4096), open),
+            pair(Some(1024), Some(4096)),
+            "the hard limit lowered, the soft one below it kept"
         );
-        assert!(matches!(
-            held("RLIMIT_STACK", Some(8 << 20), pair(None)),
-            Err(Error::Below {
-                machine: Some(8_388_608),
-                needed: None,
-                ..
-            })
-        ));
+        assert_eq!(
+            within(Some(512), open),
+            pair(Some(512), Some(512)),
+            "both lowered"
+        );
+        assert_eq!(
+            within(Some(4 << 20), stack),
+            pair(Some(4 << 20), Some(4 << 20))
+        );
     }
 }
