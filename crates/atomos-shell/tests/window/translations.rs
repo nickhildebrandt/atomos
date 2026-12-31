@@ -18,7 +18,9 @@ use atomos_shell::overview::Overview;
 use atomos_shell_model::desktop::{Client, Event};
 
 use crate::panel::{clock, menu_window, opened, panel};
-use crate::{looks, registered, said, state, test, texts, told, until_undrained, window};
+use crate::{
+    looks, overview_told, registered, said, state, test, texts, told, until_undrained, window,
+};
 
 pub(crate) fn translations_tests() -> Vec<Test> {
     vec![test(
@@ -44,8 +46,9 @@ fn the_shell_in_german() {
             Event::Workspaces {
                 count: 2,
                 active: 0,
+                position: 0,
             },
-            Event::Overview { shown: 1 },
+            overview_told(1),
         ],
     );
     until_undrained("the overview shown", || overview.is_visible());

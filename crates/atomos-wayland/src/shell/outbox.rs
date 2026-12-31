@@ -49,10 +49,17 @@ pub(super) struct State {
     pub(super) windows: BTreeMap<u32, Window>,
     /// How many workspaces there are, and the active one's index.
     pub(super) workspaces: (u32, u32),
+    /// Where the desktop is along the workspaces, in 256ths of one.
+    pub(super) position: i32,
     /// The window with the focus, 0 none.
     pub(super) focus: u32,
     /// Whether the overview is shown.
     pub(super) overview: bool,
+    /// Whether a window is dragged in the overview.
+    pub(super) dragging: bool,
+    /// How far the overview is open, in 256ths: 0 the desktop, 256 the
+    /// overview wholly open.
+    pub(super) progress: i32,
     /// The switcher's entries and choice.
     pub(super) switching: Switching,
     /// The window the close dialog is shown over, 0 none.
@@ -68,8 +75,11 @@ impl State {
         Self {
             windows: BTreeMap::new(),
             workspaces: (1, 0),
+            position: 0,
             focus: 0,
             overview: false,
+            dragging: false,
+            progress: 0,
             switching: Switching::default(),
             close_dialog: 0,
             captions: Vec::new(),
@@ -297,21 +307,15 @@ impl Outbox {
         let switcher_waits = state.switching.windows.iter().any(unknown);
         let close_dialog_waits = unknown(&state.close_dialog);
         let captions_waits = state.captions.iter().any(|(window, _)| unknown(window));
-        let (count, active) = state.workspaces;
         let values = [
-            (false, Event::Workspaces { count, active }),
+            (false, workspaces_event(state)),
             (
                 focus_waits,
                 Event::Focus {
                     window: state.focus,
                 },
             ),
-            (
-                false,
-                Event::Overview {
-                    shown: u32::from(state.overview),
-                },
-            ),
+            (false, overview_event(state)),
             (switcher_waits, switcher_event(&state.switching)),
             (
                 close_dialog_waits,
@@ -337,6 +341,31 @@ impl Outbox {
     }
 }
 
+/// The overview as `state` holds it, as told: 0 left, 1 shown, 2 shown
+/// with a window dragged in it; and how far it is open, as the wire's
+/// fixed-point number carries it, in 256ths.
+fn overview_event(state: &State) -> Event {
+    Event::Overview {
+        shown: match (state.overview, state.dragging) {
+            (false, _) => 0,
+            (true, false) => 1,
+            (true, true) => 2,
+        },
+        progress: f64::from(state.progress) / 256.0,
+    }
+}
+
+/// The workspaces as `state` holds them, as told: the position as the
+/// wire's fixed-point number carries it, in 256ths.
+fn workspaces_event(state: &State) -> Event {
+    let (count, active) = state.workspaces;
+    Event::Workspaces {
+        count,
+        active,
+        position: f64::from(state.position) / 256.0,
+    }
+}
+
 /// The first number in `set` at least `from`.
 fn first(set: &BTreeSet<u32>, from: u32) -> Option<u32> {
     set.range(from..).next().copied()
@@ -356,11 +385,9 @@ pub(super) fn wire_bytes(event: &Event) -> usize {
             Event::Window { app_id, title, .. } => {
                 4 * WORD + string(app_id.as_str()) + string(title.as_str())
             }
-            Event::WindowClosed { .. }
-            | Event::Focus { .. }
-            | Event::Overview { .. }
-            | Event::CloseDialog { .. } => WORD,
-            Event::Workspaces { .. } => 2 * WORD,
+            Event::WindowClosed { .. } | Event::Focus { .. } | Event::CloseDialog { .. } => WORD,
+            Event::Overview { .. } => 2 * WORD,
+            Event::Workspaces { .. } => 3 * WORD,
             Event::Switcher { windows, .. } => WORD + padded(windows.len()) + WORD,
             Event::Captions { windows } => WORD + padded(windows.len()),
             Event::Done => 0,
@@ -399,8 +426,12 @@ mod tests {
             }
             Event::WindowClosed { window } => format!("closed {window}"),
             Event::Focus { window } => format!("focus {window}"),
-            Event::Overview { shown } => format!("overview {shown}"),
-            Event::Workspaces { count, active } => format!("workspaces {count} {active}"),
+            Event::Overview { shown, progress } => format!("overview {shown} {progress}"),
+            Event::Workspaces {
+                count,
+                active,
+                position,
+            } => format!("workspaces {count} {active} {position}"),
             Event::Switcher { windows, chosen } => format!("switcher {windows:?} {chosen}"),
             Event::CloseDialog { window } => format!("close dialog {window}"),
             Event::Captions { windows } => format!("captions {windows:?}"),
@@ -448,14 +479,21 @@ mod tests {
         assert_eq!(wire_bytes(&empty), 8 + 4 + (4 + 4) + (4 + 4) + 4 + 4 + 4);
         assert_eq!(wire_bytes(&Event::WindowClosed { window: 3 }), 12);
         assert_eq!(wire_bytes(&Event::Focus { window: 3 }), 12);
-        assert_eq!(wire_bytes(&Event::Overview { shown: 1 }), 12);
+        assert_eq!(
+            wire_bytes(&Event::Overview {
+                shown: 1,
+                progress: 1.0
+            }),
+            16
+        );
         assert_eq!(wire_bytes(&Event::CloseDialog { window: 3 }), 12);
         assert_eq!(
             wire_bytes(&Event::Workspaces {
                 count: 2,
-                active: 1
+                active: 1,
+                position: 0.5,
             }),
-            16
+            20
         );
         assert_eq!(
             wire_bytes(&Event::Switcher {
@@ -516,9 +554,9 @@ mod tests {
             third,
             [
                 "window 5 \"org.example.App\" \"five\" 0 attention",
-                "workspaces 1 0",
+                "workspaces 1 0 0",
                 "focus 5",
-                "overview 0",
+                "overview 0 0",
             ]
         );
         let fourth = lines(&outbox.piece(&state, budget));
@@ -590,8 +628,8 @@ mod tests {
             rest,
             [
                 "window 20 \"org.example.App\" \"twenty\" 0",
-                "workspaces 1 0",
-                "overview 0",
+                "workspaces 1 0 0",
+                "overview 0 0",
                 "done",
             ]
         );
@@ -644,6 +682,7 @@ mod tests {
         state.focus = 4;
         outbox.stale(Changed::Focus);
         state.overview = true;
+        state.progress = 128;
         outbox.stale(Changed::Overview);
         let budget = wire_bytes(&Event::WindowClosed { window: 1 })
             + wire_bytes(&super::window_event(4, &titled("x")))
@@ -657,7 +696,10 @@ mod tests {
                 "done"
             ]
         );
-        assert_eq!(lines(&outbox.piece(&state, budget)), ["overview 1", "done"]);
+        assert_eq!(
+            lines(&outbox.piece(&state, budget)),
+            ["overview 1 0.5", "done"]
+        );
         assert!(!outbox.is_waiting());
     }
 
@@ -719,8 +761,8 @@ mod tests {
             Shown(u32, usize),
             Closed(u32),
             Focus(u32),
-            Overview(bool),
-            Workspaces(u32, u32),
+            Overview(bool, bool, i32),
+            Workspaces(u32, u32, i32),
             Switcher(Vec<u32>),
             /// The close dialog shown over the window of this number, 0
             /// none.
@@ -735,8 +777,10 @@ mod tests {
                 3 => (window.clone(), 0..4_usize).prop_map(|(window, title)| Step::Shown(window, title)),
                 1 => window.clone().prop_map(Step::Closed),
                 1 => (0..=12_u32).prop_map(Step::Focus),
-                1 => any::<bool>().prop_map(Step::Overview),
-                1 => (1..4_u32, 0..3_u32).prop_map(|(count, active)| Step::Workspaces(count, active)),
+                1 => (any::<bool>(), any::<bool>(), 0..=256_i32)
+                    .prop_map(|(shown, dragging, progress)| Step::Overview(shown, dragging, progress)),
+                1 => (1..4_u32, 0..3_u32, 0..768_i32)
+                    .prop_map(|(count, active, position)| Step::Workspaces(count, active, position)),
                 1 => prop::collection::vec(window.clone(), 0..4).prop_map(Step::Switcher),
                 1 => (0..=12_u32).prop_map(Step::CloseDialog),
                 1 => prop::collection::vec(window, 0..4).prop_map(Step::Captions),
@@ -858,7 +902,6 @@ mod tests {
 
         /// The view a component that knows `state` holds.
         fn known(state: &State) -> View {
-            let (count, active) = state.workspaces;
             View {
                 windows: state
                     .windows
@@ -871,14 +914,9 @@ mod tests {
                     })
                     .collect(),
                 values: BTreeMap::from([
-                    ("workspaces", line(&Event::Workspaces { count, active })),
+                    ("workspaces", line(&super::super::workspaces_event(state))),
                     ("focus", state.focus.to_string()),
-                    (
-                        "overview",
-                        line(&Event::Overview {
-                            shown: u32::from(state.overview),
-                        }),
-                    ),
+                    ("overview", line(&super::super::overview_event(state))),
                     (
                         "switcher",
                         line(&super::super::super::switcher_event(&state.switching)),
@@ -916,12 +954,15 @@ mod tests {
                     state.focus = window;
                     outbox.stale(Changed::Focus);
                 }
-                Step::Overview(shown) => {
+                Step::Overview(shown, dragging, progress) => {
                     state.overview = shown;
+                    state.dragging = dragging;
+                    state.progress = progress;
                     outbox.stale(Changed::Overview);
                 }
-                Step::Workspaces(count, active) => {
+                Step::Workspaces(count, active, position) => {
                     state.workspaces = (count, active);
+                    state.position = position;
                     outbox.stale(Changed::Workspaces);
                 }
                 Step::Switcher(windows) => {

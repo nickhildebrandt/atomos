@@ -242,6 +242,16 @@ pub(super) struct Management {
     pub(super) changes: Vec<ShellChange>,
     /// The workspaces the shell was last told.
     pub(super) told_workspaces: Option<ShellChange>,
+    /// Where the desktop was along the workspaces when the shell was last
+    /// told, in 256ths of a workspace.
+    pub(super) told_position: Option<i32>,
+    /// How far the overview was open when the shell was last told, in
+    /// 256ths of the way.
+    pub(super) told_progress: Option<i32>,
+    /// Where the desktop is along the workspaces (`super::slide`).
+    pub(super) slide: super::slide::Slide,
+    /// The desktop's own swipe under way, where one is.
+    pub(super) swipe: Option<super::slide::Swipe>,
     /// The focus the shell was last told.
     pub(super) told_focus: Option<ShellChange>,
     /// The window the close dialog was last recorded over, where one was.
@@ -906,13 +916,22 @@ impl Desktop {
 
     /// Shows the workspace numbered `index`, the last where there is no
     /// such workspace: the window used most recently on it is focused, or
-    /// none; the workspaces are settled.
+    /// none; the workspaces are settled. The desktop slides there over the
+    /// one duration (`super::slide`).
     pub fn show_workspace(&mut self, index: usize) {
+        let duration_us = self.animated(atomos_motion::MICROSECONDS);
+        self.show_workspace_within(index, duration_us);
+    }
+
+    /// Shows the workspace numbered `index` as [`Self::show_workspace`]
+    /// does, the desktop sliding there in `duration_us`.
+    pub(super) fn show_workspace_within(&mut self, index: usize, duration_us: i64) {
         let index = index.min(self.management.workspaces.last());
         if self.management.workspaces.active() == index {
             return;
         }
         self.management.workspaces.show(index);
+        self.slide_within(index, duration_us);
         self.changed = Changed::Places;
         self.pointer.stale = true;
         let next = self.recent.iter().find(|id| {
@@ -928,9 +947,19 @@ impl Desktop {
     }
 
     /// Moves the window of `window` to the workspace numbered `index` and
-    /// shows it there, focused (`move-to-workspace-*`).
+    /// shows it there, focused (`move-to-workspace-*`): it stays where it
+    /// is on the display while the desktop slides beneath it. On another
+    /// display than the primary, it stays shown there as the primary's
+    /// workspace changes (`Desktop::move_to_workspace`).
     pub fn carry_to_workspace(&mut self, window: &ObjectId, index: usize) {
+        let shown = self.management.workspaces.active();
         self.move_to_workspace(window, index, true);
+        let elsewhere = self.index_of(window).is_some_and(|at| {
+            self.windows[at].location.is_some() && !self.is_on_primary(&self.windows[at])
+        });
+        if !elsewhere && self.management.workspaces.active() != shown {
+            self.carry_along(window);
+        }
     }
 
     /// Asks the client of the window of `window` to close it, and whether
@@ -967,11 +996,22 @@ impl Desktop {
     /// Moves the window of `window` to the workspace numbered `index`, the
     /// last where there is no such workspace, showing that workspace where
     /// `follow` says so; the focus stays on the workspace shown otherwise.
+    /// A window on another display than the primary shows every workspace
+    /// and is moved to none: followed, the workspace asked for is shown
+    /// with it (`super::slide`).
     pub(super) fn move_to_workspace(&mut self, window: &ObjectId, index: usize, follow: bool) {
         let Some(at) = self.index_of(window) else {
             return;
         };
         let index = index.min(self.management.workspaces.last());
+        let placed = &self.windows[at];
+        if placed.part.is_none() && placed.location.is_some() && !self.is_on_primary(placed) {
+            if follow {
+                self.show_workspace(index);
+                self.focus(window, super::Ground::Input);
+            }
+            return;
+        }
         if self.windows[at].part.is_some() || self.windows[at].workspace == index {
             return;
         }
@@ -992,15 +1032,43 @@ impl Desktop {
     }
 
     /// The workspaces settled as gnome-shell's tracker settles them, the
-    /// windows renumbered with them; the shell is told what changed.
+    /// windows renumbered with them; the shell is told what changed. A
+    /// window on another display than the primary, shown on every
+    /// workspace, holds none, as gnome-shell's tracker passes over a window
+    /// on all workspaces. While the desktop slides between workspaces, or
+    /// the fingers hold it, an empty one is added at the end where one is
+    /// wanted, which moves no workspace, but none is taken away -- that
+    /// would renumber those drawn moving --, and they are settled whole
+    /// once it rests (`super::slide`).
+    ///
+    /// Each workspace is found occupied once: a window on one that a
+    /// window of the primary display already holds is passed over. The
+    /// workspaces are settled at every window mapped, and which display a
+    /// window is on is read from its surfaces' geometry: read for every
+    /// window, a flood of an application's windows is charged time
+    /// quadratic in their number (the shell's test of two hundred
+    /// windows).
     pub(super) fn settle_workspaces(&mut self) {
-        let occupied: Vec<usize> = self
-            .windows
-            .iter()
-            .filter(|window| window.location.is_some() && window.part.is_none())
-            .map(|window| window.workspace)
-            .collect();
-        let renumbering = self.management.workspaces.settle(occupied);
+        let mut occupied: Vec<usize> = Vec::new();
+        for window in &self.windows {
+            if window.location.is_none()
+                || window.part.is_some()
+                || occupied.contains(&window.workspace)
+            {
+                continue;
+            }
+            if self.is_on_primary(window) {
+                occupied.push(window.workspace);
+            }
+        }
+        let mut settled = self.management.workspaces;
+        let renumbering = settled.settle(occupied.iter().copied());
+        if !renumbering.is_identity() && self.is_sliding() {
+            self.management.workspaces.grow(occupied);
+            self.tell_workspaces();
+            return;
+        }
+        self.management.workspaces = settled;
         if !renumbering.is_identity() {
             // A window not shown takes the workspace shown when it is shown
             // again, and the shell's own stand on none.
@@ -1019,12 +1087,21 @@ impl Desktop {
                 }
             }
         }
+        if !renumbering.is_identity() {
+            self.rest_at_active();
+        }
+        self.tell_workspaces();
+    }
+
+    /// Records for the shell the workspaces as they are, where they changed.
+    fn tell_workspaces(&mut self) {
         let change = self.told_workspaces();
         if self.management.told_workspaces.as_ref() != Some(&change) {
             self.management.told_workspaces = Some(change.clone());
             self.record(change);
             self.changed = Changed::Places;
         }
+        self.tell_position();
     }
 }
 

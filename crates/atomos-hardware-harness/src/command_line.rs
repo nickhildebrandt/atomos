@@ -255,6 +255,18 @@ pub static WINDOW_SWITCHER: Command = claimed(
     &SAMPLED,
     "Judge that the window switcher fades out at the display rate",
 );
+/// `workspace-switch`.
+pub static WORKSPACE_SWITCH: Command = claimed(
+    Claim::WorkspaceSwitch,
+    &SAMPLED,
+    "Judge that the desktop slides to the next workspace by a key at the display rate",
+);
+/// `workspace-swipe`.
+pub static WORKSPACE_SWIPE: Command = claimed(
+    Claim::WorkspaceSwipe,
+    &SAMPLED,
+    "Judge that a three-finger swipe goes on to the next workspace at the display rate",
+);
 /// `files-resize`.
 pub static FILES_RESIZE: Command = claimed(
     Claim::FilesResize,
@@ -431,7 +443,7 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 42] = [
+pub static CLAIMS: [&Command; 44] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -445,6 +457,8 @@ pub static CLAIMS: [&Command; 42] = [
     &POINTER_MOTIONS,
     &OVERVIEW,
     &WINDOW_SWITCHER,
+    &WORKSPACE_SWITCH,
+    &WORKSPACE_SWIPE,
     &FILES_RESIZE,
     &FILES_RESIZE_REFERENCE,
     &TYPED_AT_ONCE,
@@ -642,7 +656,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list`,
 /// `sweep` and `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 48] = [
+static COMMANDS: [&Command; 50] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -656,6 +670,8 @@ static COMMANDS: [&Command; 48] = [
     &POINTER_MOTIONS,
     &OVERVIEW,
     &WINDOW_SWITCHER,
+    &WORKSPACE_SWITCH,
+    &WORKSPACE_SWIPE,
     &FILES_RESIZE,
     &FILES_RESIZE_REFERENCE,
     &TYPED_AT_ONCE,

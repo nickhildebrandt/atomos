@@ -73,8 +73,8 @@ pub enum Error {
         /// How many it named.
         count: usize,
     },
-    /// `overview` was neither 0 nor 1.
-    #[error("the overview was said to be {shown}, neither 0 nor 1")]
+    /// `overview` was none of 0, 1 and 2.
+    #[error("the overview was said to be {shown}, none of 0, 1 and 2")]
     Overview {
         /// What it was said to be.
         shown: u32,
@@ -143,17 +143,27 @@ pub enum Event {
         /// Its number, or 0.
         window: u32,
     },
-    /// Whether the overview is shown: 1 shown, 0 left.
+    /// Whether the overview is shown: 1 shown, 2 shown with a window
+    /// dragged in it, 0 left; and how far it is open.
     Overview {
-        /// 1 or 0.
+        /// 2, 1 or 0.
         shown: u32,
+        /// How far the overview is open, in 256ths of the way -- the
+        /// wire's fixed-point number exactly: 0 the desktop, 256 the
+        /// overview wholly open, between while it opens or leaves.
+        progress: i32,
     },
-    /// The workspaces: how many, and the active one's index.
+    /// The workspaces: how many, the active one's index, and where the
+    /// desktop is along them.
     Workspaces {
         /// How many there are.
         count: u32,
         /// The active one's index.
         active: u32,
+        /// Where the desktop is along the workspaces, in 256ths of one --
+        /// the wire's fixed-point number exactly: the active one's index at
+        /// rest, between two while the desktop moves.
+        position: i32,
     },
     /// The switcher's entries, 32-bit numbers in the host's byte order, and
     /// the chosen one's index; no entries: the switcher is not shown.
@@ -219,10 +229,15 @@ pub struct Changes {
     pub windows: bool,
     /// The workspaces' count or the active one changed.
     pub workspaces: bool,
+    /// Where the desktop is along the workspaces changed.
+    pub position: bool,
     /// The focus moved.
     pub focus: bool,
-    /// The overview was opened or left.
+    /// The overview was opened or left, or a window's drag in it began or
+    /// ended.
     pub overview: bool,
+    /// How far the overview is open changed.
+    pub progress: bool,
     /// The switcher's entries or its choice changed.
     pub switcher: bool,
     /// The window the close dialog is shown over changed.
@@ -237,8 +252,10 @@ impl Changes {
     pub const fn any(&self) -> bool {
         self.windows
             || self.workspaces
+            || self.position
             || self.focus
             || self.overview
+            || self.progress
             || self.switcher
             || self.close_dialog
             || self.captions
@@ -250,8 +267,11 @@ impl Changes {
 pub struct Desktop {
     windows: BTreeMap<u32, Window>,
     workspaces: (u32, u32),
+    position: i32,
     focus: u32,
     overview: bool,
+    dragging: bool,
+    progress: i32,
     switcher: Vec<u32>,
     chosen: u32,
     close_dialog: u32,
@@ -265,8 +285,11 @@ impl Default for Desktop {
         Self {
             windows: BTreeMap::new(),
             workspaces: (1, 0),
+            position: 0,
             focus: 0,
             overview: false,
+            dragging: false,
+            progress: 0,
             switcher: Vec::new(),
             chosen: 0,
             close_dialog: 0,
@@ -306,6 +329,13 @@ impl Desktop {
         self.workspaces.1
     }
 
+    /// Where the desktop is along the workspaces: the active one's index
+    /// at rest, between two while it moves from one to the other.
+    #[must_use]
+    pub fn workspace_position(&self) -> f64 {
+        f64::from(self.position) / 256.0
+    }
+
     /// The window with the focus, where one has it and is known.
     #[must_use]
     pub fn focus(&self) -> Option<u32> {
@@ -316,6 +346,24 @@ impl Desktop {
     #[must_use]
     pub const fn overview(&self) -> bool {
         self.overview
+    }
+
+    /// How far the overview is open, from 0 the desktop to 1 the overview
+    /// wholly open, between while it opens or leaves -- under the
+    /// person's fingers or on the desktop's motion: how far the compositor
+    /// draws the component, told for the component's own use. Held to
+    /// that range, whatever was told.
+    #[must_use]
+    pub fn overview_progress(&self) -> f64 {
+        (f64::from(self.progress) / 256.0).clamp(0.0, 1.0)
+    }
+
+    /// Whether a window is dragged in the overview: the workspace strip is
+    /// shown however many workspaces there are, as gnome-shell shows its
+    /// thumbnails while a window is dragged.
+    #[must_use]
+    pub const fn window_dragged(&self) -> bool {
+        self.dragging
     }
 
     /// The running applications' identifiers, each once, in the order their
@@ -453,8 +501,19 @@ impl Desktop {
                 self.windows.remove(&window);
             }
             Event::Focus { window } => self.focus = window,
-            Event::Overview { shown } => self.overview = shown == 1,
-            Event::Workspaces { count, active } => self.workspaces = (count, active),
+            Event::Overview { shown, progress } => {
+                self.overview = shown >= 1;
+                self.dragging = shown == 2;
+                self.progress = progress;
+            }
+            Event::Workspaces {
+                count,
+                active,
+                position,
+            } => {
+                self.workspaces = (count, active);
+                self.position = position;
+            }
             Event::Switcher { windows, chosen } => {
                 self.switcher = windows
                     .as_chunks::<4>()
@@ -486,8 +545,10 @@ impl Desktop {
         Changes {
             windows: self.windows != before.windows,
             workspaces: self.workspaces != before.workspaces,
+            position: self.position != before.position,
             focus: self.focus != before.focus,
-            overview: self.overview != before.overview,
+            overview: self.overview != before.overview || self.dragging != before.dragging,
+            progress: self.progress != before.progress,
             switcher: self.switcher != before.switcher || self.chosen != before.chosen,
             close_dialog: self.close_dialog != before.close_dialog,
             captions: self.captions != before.captions,
@@ -531,7 +592,8 @@ impl Client {
     /// array that is no list of numbers within [`WINDOWS`],
     /// [`Error::Captions`] and [`Error::TooManyCaptions`] for a captions'
     /// array that is no list of pairs within [`WINDOWS`], and
-    /// [`Error::Overview`] for an overview neither shown nor left, and
+    /// [`Error::Overview`] for an overview neither shown, shown with a
+    /// window dragged, nor left, and
     /// [`Error::Attention`] for a window's attention neither 1 nor 0. The
     /// group is dropped whole: nothing of it is applied.
     pub fn receive(&mut self, event: Event) -> Result<(), Error> {
@@ -553,7 +615,7 @@ impl Client {
                     count: windows.len() / 8,
                 })
             }
-            Event::Overview { shown } if *shown > 1 => Err(Error::Overview { shown: *shown }),
+            Event::Overview { shown, .. } if *shown > 2 => Err(Error::Overview { shown: *shown }),
             Event::Window {
                 window, attention, ..
             } if *attention > 1 => Err(Error::Attention {
@@ -656,9 +718,13 @@ mod tests {
             Event::Workspaces {
                 count: 3,
                 active: 1,
+                position: 256,
             },
             Event::Focus { window: 7 },
-            Event::Overview { shown: 1 },
+            Event::Overview {
+                shown: 1,
+                progress: 256,
+            },
             Event::Switcher {
                 windows: entries(&[9, 7]),
                 chosen: 1,
@@ -670,8 +736,10 @@ mod tests {
             Changes {
                 windows: true,
                 workspaces: true,
+                position: true,
                 focus: true,
                 overview: true,
+                progress: true,
                 switcher: true,
                 close_dialog: true,
                 captions: false,
@@ -884,8 +952,11 @@ mod tests {
             Err(Error::TooManyCaptions { count: WINDOWS + 1 })
         );
         assert_eq!(
-            client.receive(Event::Overview { shown: 2 }),
-            Err(Error::Overview { shown: 2 })
+            client.receive(Event::Overview {
+                shown: 3,
+                progress: 256,
+            }),
+            Err(Error::Overview { shown: 3 })
         );
         assert_eq!(
             client.receive(Event::Window {
@@ -963,12 +1034,19 @@ mod tests {
 
     #[test]
     fn the_overview_is_left_and_the_workspaces_change() {
-        let (mut client, _) = heard(vec![Event::Overview { shown: 1 }]);
+        let (mut client, _) = heard(vec![Event::Overview {
+            shown: 1,
+            progress: 256,
+        }]);
         for event in [
-            Event::Overview { shown: 0 },
+            Event::Overview {
+                shown: 0,
+                progress: 0,
+            },
             Event::Workspaces {
                 count: 2,
                 active: 1,
+                position: 128,
             },
         ] {
             client
@@ -976,7 +1054,58 @@ mod tests {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
         let changes = client.done();
-        assert!(changes.overview && changes.workspaces);
+        assert!(changes.overview && changes.workspaces && changes.position);
         assert!(!client.desktop().overview());
+        assert!((client.desktop().workspace_position() - 0.5).abs() < f64::EPSILON);
+        // The desktop moving on, and nothing else: the position alone.
+        client
+            .receive(Event::Workspaces {
+                count: 2,
+                active: 1,
+                position: 256,
+            })
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let changes = client.done();
+        assert!(changes.position && !changes.workspaces);
+        assert!((client.desktop().workspace_position() - 1.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn how_far_the_overview_is_open_is_its_own_change_held_from_nought_to_one() {
+        let (mut client, changes) = heard(vec![Event::Overview {
+            shown: 1,
+            progress: 128,
+        }]);
+        assert!(changes.overview && changes.progress);
+        assert!((client.desktop().overview_progress() - 0.5).abs() < f64::EPSILON);
+        for (progress, held) in [(-64, 0.0), (320, 1.0), (256, 1.0)] {
+            client
+                .receive(Event::Overview { shown: 1, progress })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let changes = client.done();
+            assert!(changes.progress && !changes.overview, "{progress}");
+            assert!((client.desktop().overview_progress() - held).abs() < f64::EPSILON);
+        }
+    }
+
+    #[test]
+    fn a_window_dragged_in_the_overview_is_told_as_the_overview_s_change() {
+        let (mut client, _) = heard(vec![Event::Overview {
+            shown: 1,
+            progress: 256,
+        }]);
+        assert!(client.desktop().overview() && !client.desktop().window_dragged());
+        for (shown, dragged) in [(2, true), (1, false)] {
+            client
+                .receive(Event::Overview {
+                    shown,
+                    progress: 256,
+                })
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let changes = client.done();
+            assert!(changes.overview && !changes.workspaces);
+            assert!(client.desktop().overview());
+            assert_eq!(client.desktop().window_dragged(), dragged);
+        }
     }
 }
