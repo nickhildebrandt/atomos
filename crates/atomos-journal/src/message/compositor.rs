@@ -1418,9 +1418,9 @@ messages! {
                       workspaces, the keys typed and the buttons pressed are held for it in their \
                       order, and handed on to it once that frame shows it. They were dropped, \
                       never handed on to another, for the reason the entry says: said as a notice \
-                      where the keyboard went to another first (a question, the lock screen, a \
-                      menu, the windows as the overview was left, nobody while the session was \
-                      away), as a warning where no frame read the part's picture within the bound, \
+                      where the keyboard went to another first (a question, the lock screen, the \
+                      windows as the overview was left, nobody while the session was away), as a \
+                      warning where no frame read the part's picture within the bound, \
                       its window went, or more was given than is held. Where they went as they \
                       were handed on is a debug line of no message. No entry names a key or says \
                       how many were held, which could tell a password's length.",
