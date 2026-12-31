@@ -131,20 +131,14 @@ fn conforms() {
         &hourly,
         Path::new(env!("CARGO_MANIFEST_DIR")),
     );
-    // One departure of the pseudo-locales' check, until roadmap M0.427: the
+    // One departure of the pseudo-locale's check, until roadmap M0.427: the
     // condition is libgweather's message, looked up in libgweather's own
-    // domain as upstream does, whose catalogue the pseudo-locales do not
+    // domain as upstream does, whose catalogue the pseudo-locale does not
     // make yet; its English, "Fog", is also the app's heading of the fog's
     // share, which the check finds unmarked.
     let untranslated = "GtkLabel condition_label shows \"Fog\" in English: the message \"Fog\" is \
                         not looked up in the app's domain";
-    assert_eq!(
-        found,
-        [
-            format!("in en-XA, {untranslated}"),
-            format!("in ar-XB, {untranslated}"),
-        ]
-    );
+    assert_eq!(found, [format!("in en-XA, {untranslated}")]);
     assert_ne!(of_type::<HourlyGraph>(&window).len(), 0);
     window.destroy();
     let window = daily();

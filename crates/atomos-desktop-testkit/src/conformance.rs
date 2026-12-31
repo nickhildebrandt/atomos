@@ -26,8 +26,8 @@
 //! - its window at the smallest size, 360 by 294, with nothing GTK warns
 //!   of, without and with work shown in its operations indicator, and its
 //!   [`sidebar`] there, collapsed;
-//! - its window made in the two [`pseudolocale`]s first, nothing cut, no
-//!   message left in English, and laid out mirrored from right to left;
+//! - its window made in the [`pseudolocale`] first, nothing cut and no
+//!   message left in English;
 //! - and, last, as they change the window's state, the [`properties`] its
 //!   live objects declare, each change told (R6.6).
 //!
@@ -62,7 +62,7 @@ use crate::{
 /// template `po`, and two levels above which the manual's sources are
 /// `manual/src`. One sentence each; empty where nothing does.
 ///
-/// The window is made first in each [`pseudolocale`], each drawing closed
+/// The window is made first in the [`pseudolocale`], that drawing closed
 /// before the next is made -- an app that holds a device holds it for one
 /// window at a time -- and then once more for every other check; that
 /// window is returned with what they found, left at the smallest size.

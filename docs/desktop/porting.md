@@ -219,7 +219,7 @@ icons the about dialog shows:
    what makes the main window, `conformance::violations(&PROGRAM,
    &application, &made, Path::new(env!("CARGO_MANIFEST_DIR")))`, which
    returns the window and what it found, asserted empty -- the window
-   drawn in the two pseudo-locales among it (R9.8) -- and its second,
+   drawn in the pseudo-locale among it (R9.8) -- and its second,
    `conformance::every_language`, with the app's main views, which holds
    each at 360×294 in every language the app ships, asserted empty (or,
    for either call, the exact departures a later step removes, with the

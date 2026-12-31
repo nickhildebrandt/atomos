@@ -89,8 +89,9 @@ fn a_translation_that_cannot_name_a_file_gives_way_to_english() {
 }
 
 /// Verifies: R9.2, R9.8. Technique: partition. Oracle: specification (a
-/// placeholder is kept through every translation, the pseudo-locales'
-/// too, and filled with the time).
+/// placeholder is kept through every translation, the pseudo-locale's
+/// too, and filled with the time). Over every pseudo-locale, which is
+/// `en-XA` alone.
 #[test]
 fn a_pseudo_locale_s_message_names_a_file_with_its_time() {
     let at = stamp(&MOMENT);

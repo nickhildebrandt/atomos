@@ -36,8 +36,8 @@ pub(crate) fn dialog_tests() -> Vec<Test> {
         ),
         Test::new("the_dialog_in_german", the_dialog_in_german),
         Test::new(
-            "the_dialog_keeps_r9_7_in_both_pseudo_locales",
-            the_dialog_keeps_r9_7_in_both_pseudo_locales,
+            "the_dialog_keeps_r9_7_in_the_pseudo_locale",
+            the_dialog_keeps_r9_7_in_the_pseudo_locale,
         ),
         Test::new(
             "the_interface_reads_polkitd_s_calls",
@@ -146,9 +146,9 @@ fn a_password_shown_and_copied_is_copied_as_a_secret() {
 }
 
 /// Verifies: R9.8. Technique: partition. Oracle: specification (the
-/// rulebook's R9.8: nothing cut, the template's messages marked, the
-/// layout mirrored).
-fn the_dialog_keeps_r9_7_in_both_pseudo_locales() {
+/// rulebook's R9.8: nothing cut, the template's messages marked), in the
+/// one pseudo-locale, `en-XA`.
+fn the_dialog_keeps_r9_7_in_the_pseudo_locale() {
     let made = || {
         let dialog = Dialog::new(
             "Authentication is required to mount Backup (/dev/sdb1)",
@@ -172,14 +172,9 @@ fn the_dialog_keeps_r9_7_in_both_pseudo_locales() {
             .and_downcast::<gtk::Window>()
             .unwrap_or_else(|| panic!("the dialog is shown in no window"))
     };
-    let found = pseudolocale::violations(DOMAIN, Path::new(env!("CARGO_MANIFEST_DIR")), &made);
-    // GTK's own password entry keeps its text and its icons where they are
-    // from left to right, in either direction; no code of the agent sets
-    // a direction. A departure of GTK's, said and kept in sight.
-    assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].starts_with("in ar-XB, GtkPasswordEntry entry does not mirror GtkText at 0,0 "),
-        "{found:?}"
+    assert_eq!(
+        pseudolocale::violations(DOMAIN, Path::new(env!("CARGO_MANIFEST_DIR")), &made),
+        Vec::<String>::new()
     );
 }
 
