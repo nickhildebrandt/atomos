@@ -920,9 +920,7 @@ fn every_claim_cleans_up_however_it_ends() {
     }
     // Each end on exit is set the one way, which holds the `TERM` off while
     // it runs (ESC-23): the prelude's, and every one a claim sets of its
-    // own, which cleans up in it -- but the pool probe's, a single `rm` of
-    // its own file in a subshell run in the background, which sets no
-    // `TERM` trap and so runs it on the `TERM` itself.
+    // own, which cleans up in it.
     assert!(
         prelude
             .contains("trap 'trap \"\" TERM; cleanup' EXIT; trap 'start_unended; exit 124' TERM; "),
@@ -938,11 +936,6 @@ fn every_claim_cleans_up_however_it_ends() {
                 .strip_suffix('\'')
                 .and_then(|before| Some(&before[before.rfind("trap '")? + "trap '".len()..]))
                 .unwrap_or_else(|| panic!("{}: its end on exit in words: {own}", claim.id));
-            if set.starts_with("rm -f \"$at/.atomos-attack-probe\" ")
-                && own[..at].contains("probe() { at=$1; trap '")
-            {
-                continue;
-            }
             let name = set.strip_prefix("trap \"\" TERM; ").unwrap_or_else(|| {
                 panic!("{}: its end on exit holds the TERM off: {set}", claim.id)
             });
@@ -1701,10 +1694,11 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
     assert!(
         script.contains(
             "taken() { cleanup; zfs destroy -r data/atomos-attack >/dev/null 2>&1; rm -f \
-             \"$journaled/.atomos-attack-journal\"; for writer in ${writers:-}; do wait \
-             \"${writer%%:*}\" 2>/dev/null; rm -f \"/run/atomos-attack-probe.${writer##*/}\"; \
-             done; zpool wait -t free data; zpool sync data; zpool sync data; }; trap 'trap \
-             \"\" TERM; taken' EXIT; trap 'exit 124' TERM;"
+             \"$journaled/.atomos-attack-journal\"; for kept in ${started:-}; do rm -f \
+             \"/run/atomos-attack-probe.${kept##*/}\"; at=${placed[$kept]:-}; [ -z \"$at\" ] \
+             || rm -f \"$at/.atomos-attack-probe\" \"$at/.atomos-attack-probe.new\"; \
+             done; zpool wait -t free data; zpool sync data; zpool sync data; }; trap 'trap \"\" \
+             TERM; taken' EXIT; trap 'exit 124' TERM;"
         ),
         "{script}"
     );
