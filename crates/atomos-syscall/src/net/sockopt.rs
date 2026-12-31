@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
-use super::{AddressFamily, SocketAddrUnix, SocketType};
+use super::{AddressFamily, Protocol, SocketAddrUnix, SocketType};
 use crate::process::{Gid, Uid};
 use crate::raw;
 
@@ -755,6 +755,19 @@ pub fn socket_domain(socket: impl AsFd) -> Result<AddressFamily, Errno> {
 pub fn socket_type(socket: impl AsFd) -> Result<SocketType, Errno> {
     let kind: libc::c_int = raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_TYPE)?;
     Ok(SocketType::from_raw(kind))
+}
+
+/// `getsockopt(SO_PROTOCOL)`: the socket's protocol within its family --
+/// a netlink socket's family of the kernel's, `NETLINK_NETFILTER` among
+/// them -- or none where it was made with the family's own, nought.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` for a descriptor of no socket.
+pub fn socket_protocol(socket: impl AsFd) -> Result<Option<Protocol>, Errno> {
+    let protocol: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_PROTOCOL)?;
+    Ok((protocol != 0).then(|| Protocol::of(protocol)))
 }
 
 /// `getsockopt(SO_ERROR)`: the error the socket holds, cleared as it is
@@ -1800,5 +1813,27 @@ mod tests {
             super::socket_timeout(&left, Timeout::Send),
             Ok(Some(Duration::from_secs(3)))
         );
+    }
+
+    /// Verifies: REQ-SYSCALL-1. Technique: partition, a socket of a
+    /// family's protocol, one of the family's own and no socket. Oracle:
+    /// observation.
+    /// A netlink socket of netfilter's says its protocol, a Unix stream
+    /// socket none, and a descriptor of no socket is refused.
+    #[test]
+    fn a_socket_says_its_protocol_and_one_of_the_family_s_own_none() {
+        let netfilter = crate::net::netlink::socket(
+            crate::net::netlink::NETFILTER,
+            crate::net::Waiting::Returns,
+        )
+        .expect("made");
+        assert_eq!(
+            super::socket_protocol(&netfilter),
+            Ok(Some(crate::net::netlink::NETFILTER))
+        );
+        let (stream, _other) = UnixStream::pair().expect("a pair");
+        assert_eq!(super::socket_protocol(&stream), Ok(None));
+        let file = std::fs::File::open("/dev/null").expect("opened");
+        assert_eq!(super::socket_protocol(&file), Err(Errno::NOTSOCK));
     }
 }

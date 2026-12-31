@@ -723,7 +723,8 @@ atomos-testkit = { path = "../crates/atomos-testkit" }
 atomos-feeds = { path = "../crates/atomos-feeds" }
 # A request of the packet filter's owner, read as the interface types it
 # and admitted against a declaration by the caller's user
-# (`read_firewall_requests`, roadmap M21.19).
+# (`read_firewall_requests`, roadmap M21.19); the build's declaration, read
+# from its file (`read_firewall_declaration`, roadmap M21.59).
 atomos-firewall = { path = "../crates/atomos-firewall" }
 atomos-firewall-interface = { path = "../crates/atomos-firewall-interface" }
 # Unbound's answer over its control socket, as the threat feeds' loader
@@ -4059,6 +4060,10 @@ path = "targets/judge_parts_evidence.rs"
 [[bin]]
 name = "read_firewall_requests"
 path = "targets/read_firewall_requests.rs"
+
+[[bin]]
+name = "read_firewall_declaration"
+path = "targets/read_firewall_declaration.rs"
 
 [[bin]]
 name = "read_subordinate_ids"

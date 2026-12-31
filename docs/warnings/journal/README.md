@@ -395,6 +395,16 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`files-stars-not-moved`](#files-stars-not-moved) | `atomos-files` | The stars of files moved could not follow them |
 | [`files-trash-not-listed`](#files-trash-not-listed) | `atomos-files` | The trash of another file system could not be listed |
 | [`files-backup-keeping-not-read`](#files-backup-keeping-not-read) | `atomos-files` | What the backup keeps of earlier versions could not be read |
+| [`firewall-not-serving`](#firewall-not-serving) | `atomos-firewall` | The firewall's owner could not serve, and ended |
+| [`firewall-taken`](#firewall-taken) | `atomos-firewall` | The firewall's owner took the table |
+| [`firewall-socket-not-kept`](#firewall-socket-not-kept) | `atomos-firewall` | The firewall's owner could not have its socket kept |
+| [`firewall-change-held`](#firewall-change-held) | `atomos-firewall` | A caller's change of a firewall's set is held |
+| [`firewall-change-refused`](#firewall-change-refused) | `atomos-firewall` | A caller's change of a firewall's set was refused |
+| [`firewall-drift`](#firewall-drift) | `atomos-firewall` | The packet filter differs from the build's declaration |
+| [`firewall-drift-ended`](#firewall-drift-ended) | `atomos-firewall` | A difference of the packet filter from the declaration is gone |
+| [`firewall-writer-absent`](#firewall-writer-absent) | `atomos-firewall` | A writer of a firewall's set has no account on the image |
+| [`firewall-connection-ended`](#firewall-connection-ended) | `atomos-firewall` | A connection to the firewall's owner was ended |
+| [`firewall-stopping`](#firewall-stopping) | `atomos-firewall` | The firewall's owner stopped |
 | [`forecasts-service-not-started`](#forecasts-service-not-started) | `atomos-forecasts` | The forecasts service could not start |
 | [`forecasts-connection-turned-away`](#forecasts-connection-turned-away) | `atomos-forecasts` | A connection to the forecasts service was turned away |
 | [`forecasts-swept`](#forecasts-swept) | `atomos-forecasts` | Forecasts no longer needed were taken away |
@@ -5820,6 +5830,126 @@ Files says beside a file's earlier versions what the backup does on the machine 
 ### What to do
 
 See whether /etc/atomos/backup/settings and the pool's list in /etc/atomos/backup/datasets are there and readable, and what the image's backup settings say (`atomos validate`).
+
+## firewall-not-serving
+
+**The firewall's owner could not serve, and ended.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e97248da28e74250bbeb752c768028f7`
+
+### What it says
+
+atomos-firewall, the one program whose socket the kernel lets change the table of atomos, ended with status 1: the build's declaration could not be read, the table could not be taken -- another socket owns it, which the entry names by its port, or the kernel holds it otherwise than declared --, the socket systemd hands it was not there, or its loop failed. The entry says which, with every cause under it. Until it serves, no program's request for a set's elements is held; the table and its elements stay as they are, owned by no socket where none is kept.
+
+### What to do
+
+Where another socket owns the table, find the process that holds it -- `ss --netlink` names the port -- and end it: the table is then an orphan, which the owner's next start adopts with its elements. A declaration that does not read is a fault of the image as built: install the image again from its build, and report it where it persists.
+
+## firewall-taken
+
+**The firewall's owner took the table.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ae5f2fa1ce414846bfb701018902c10a`
+
+### What it says
+
+atomos-firewall declared the table of atomos owned by its socket and persistent, with every set the build declares, in one transaction, and read it back as declared. The entry says the table, the socket's netlink port, and whether the socket is the one systemd kept across the owner's restart -- the table was owned throughout where that socket owned it as the owner started -- or a new one, which created the table or adopted it as an orphan with its elements.
+
+### What to do
+
+Nothing: the kernel refuses every change of the table from any other socket while the owner's is open.
+
+## firewall-socket-not-kept
+
+**The firewall's owner could not have its socket kept.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=988c993eed6343dabdc0ce14da299c49`
+
+### What it says
+
+atomos-firewall handed its socket, which owns the table, to systemd's file-descriptor store, and systemd did not take it, or no store was there to take it. The table is owned while the owner runs; between its end and its next start it is an orphan, which any process with CAP_NET_ADMIN may change or adopt, and `nft flush ruleset` deletes. The entry says why.
+
+### What to do
+
+The owner's unit keeps one descriptor (FileDescriptorStoreMax=1): a unit changed by hand to keep none is a fault, mended by installing the image again. Report it where it persists.
+
+## firewall-change-held
+
+**A caller's change of a firewall's set is held.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d48b04f076c463a9703dbc170e15189`
+
+### What it says
+
+A program whose user the build declares a writer of a set asked atomos-firewall to add elements to it or take elements from it; the change was committed as one transaction and the set's elements read back hold it. The entry names the set, the caller's uid and how many elements were added and taken away.
+
+### What to do
+
+Nothing: the set holds what its writer asked.
+
+## firewall-change-refused
+
+**A caller's change of a firewall's set was refused.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9892e0375db84777a7fa1b059ec35879`
+
+### What it says
+
+A program asked atomos-firewall to change a set's elements, and was refused: its user writes no set or not that one, the build declares no such set, an element says no value of the set's key or asks for a timeout the set does not take, or the kernel did not take the change or did not hold it when it was read back. The entry names the caller's uid and why; the caller is told the same. Nothing of a refused change is in the set. A user's refusals are counted across all its connections and said at its first, second, fourth refusal and on, each entry with the count so far, so that no caller, however often it connects again, outnumbers the owner's own entries within the journal's limit of the unit's lines; an owner's own failure is said each time.
+
+### What to do
+
+A refusal of the kernel's names its errno: a full set (ENFILE) holds its declared size, and takes elements again as others time out or are taken away. A caller refused who should be served is a fault of the build's declaration and the image's accounts: report it.
+
+## firewall-drift
+
+**The packet filter differs from the build's declaration.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b363048021a54691919dc0e1f06dda15`
+
+### What it says
+
+atomos-firewall read the kernel's packet filter back -- at its start and at each change of a table or a set the kernel announced, whoever made it -- and found it differs from what the build declares: the declared table not there, not owned by the owner's socket and persistent, or dormant; a declared set missing or declared otherwise; a set or a table no one declared, made by another program with CAP_NET_ADMIN, with its owner's port where a socket owns it. The entry says each difference once, as it is found; firewall-drift-ended says when it is gone. An entry at the error level says that the packet filter could not be read back at all.
+
+### What to do
+
+A table or a set no one declared was made by a program of the machine with CAP_NET_ADMIN: find it by its owner's port (`ss --netlink`) or by the table's name, and remove the program, or declare what it needs in the configuration. The declared table otherwise than declared is a fault of the kernel or of the image: report it with the entry.
+
+## firewall-drift-ended
+
+**A difference of the packet filter from the declaration is gone.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aeffaf2fcb814dfdb0487b528c14f145`
+
+### What it says
+
+A difference atomos-firewall said with firewall-drift is no longer there when the kernel's packet filter was read back again: a table or a set no one declared was taken away, or the declared one is as declared again. The entry says which.
+
+### What to do
+
+Nothing.
+
+## firewall-writer-absent
+
+**A writer of a firewall's set has no account on the image.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8d74b731a9944cf688270305e94f239b`
+
+### What it says
+
+The build's declaration names an account whose programs may ask for a set's elements, and the image's /etc/passwd has no such account. It writes nothing; the set's other writers are served. The entry names the account and the set.
+
+### What to do
+
+An image whose module lays the program but not its account is a fault of the version: report it with the entry.
+
+## firewall-connection-ended
+
+**A connection to the firewall's owner was ended.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=86dc95bc8e8f41fb8ec6d49db7a65293`
+
+### What it says
+
+atomos-firewall ended a connection to its socket, or did not serve one: its peer sent what is no call of the interface, a message longer than the owner reads, or descriptors; its socket failed; or the kernel could not say who connected. The entry names the caller's uid where it is known, and why. The owner's other connections are served as before.
+
+### What to do
+
+A program of the image ended so has a fault of its own: report it with the entry. Another program is refused rightly.
+
+## firewall-stopping
+
+**The firewall's owner stopped.** · Said by `atomos-firewall` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=846dab42abba42bd9ef0be26f9747285`
+
+### What it says
+
+atomos-firewall ended as systemd asked it to stop. The entry says whether the socket that owns the table was handed to systemd's file-descriptor store under `netlink`; systemd answers no hand-over, and keeps the socket only where the owner's unit lets it (FileDescriptorStoreMax=1, FileDescriptorStorePreserve=yes). Kept, the table stays owned and unchanged until the owner starts again and takes it on the same socket; otherwise it is an orphan meanwhile. No request for a set's elements is held until the next start.
+
+### What to do
+
+Nothing: systemd starts the owner again for its next caller, or at the next boot.
 
 ## forecasts-service-not-started
 

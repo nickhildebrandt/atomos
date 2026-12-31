@@ -1246,10 +1246,21 @@ dependencies = [
 name = "atomos-firewall"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
+ "atomos-error",
+ "atomos-event-loop",
  "atomos-firewall-interface",
+ "atomos-journal",
+ "atomos-json",
  "atomos-netlink",
+ "atomos-peer",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-terminal-text",
+ "atomos-varlink",
+ "atomos-version",
+ "serde",
  "thiserror",
 ]
 
@@ -1259,6 +1270,8 @@ version = "0.1.0"
 dependencies = [
  "atomos-json",
  "atomos-namespace",
+ "atomos-syscall-process",
+ "atomos-terminal-text",
  "atomos-varlink",
  "thiserror",
 ]

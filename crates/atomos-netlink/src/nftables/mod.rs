@@ -39,6 +39,18 @@ const GET_SET: u16 = SUBSYSTEM | 0x0a;
 const NEW_SET_ELEMENT: u16 = SUBSYSTEM | 0x0c;
 const GET_SET_ELEMENT: u16 = SUBSYSTEM | 0x0d;
 
+/// `NFT_MSG_DELTABLE`, `NFT_MSG_DELSET`, `NFT_MSG_DESTROYTABLE` and
+/// `NFT_MSG_DESTROYSET`: a table or a set gone, as a commit announces it.
+const DELETE_TABLE: u16 = SUBSYSTEM | 0x02;
+const DELETE_SET: u16 = SUBSYSTEM | 0x0b;
+const DESTROY_TABLE: u16 = SUBSYSTEM | 0x1a;
+const DESTROY_SET: u16 = SUBSYSTEM | 0x1d;
+
+/// `NFNLGRP_NFTABLES`: the group whose members hear every change of
+/// `nf_tables` a transaction commits, whoever made it -- a table, a set,
+/// an element made or taken away.
+pub const GROUP: u32 = 7;
+
 /// The size of `struct nfgenmsg`.
 const HEADER: usize = 4;
 
@@ -200,6 +212,44 @@ impl NetlinkDeserializable for NfTables {
     }
 }
 
+/// A change of the namespace's tables or of their sets, as [`GROUP`]
+/// announces it: a table or a set made, changed or gone. An element's
+/// change is no such change, and is passed over
+/// ([`crate::Announcement`]); what changed is read again by a dump, never
+/// from the announcement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Changed {
+    /// A table.
+    Table,
+    /// A set.
+    Set,
+}
+
+impl Changed {
+    /// The change a message of `message_type` announces, where it is one.
+    fn of(message_type: u16) -> Option<Self> {
+        match message_type {
+            NEW_TABLE | DELETE_TABLE | DESTROY_TABLE => Some(Self::Table),
+            NEW_SET | DELETE_SET | DESTROY_SET => Some(Self::Set),
+            _ => None,
+        }
+    }
+}
+
+impl NetlinkDeserializable for Changed {
+    type Error = Malformed;
+
+    fn deserialize(header: &NetlinkHeader, _: &[u8]) -> Result<Self, Malformed> {
+        Self::of(header.message_type).ok_or(Malformed)
+    }
+}
+
+impl crate::Announcement for Changed {
+    fn reads(message_type: u16, _: &[u8]) -> bool {
+        Self::of(message_type).is_some()
+    }
+}
+
 /// The request for every table of every family (`NFT_MSG_GETTABLE`,
 /// `NFPROTO_UNSPEC`, asked as a dump).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -227,7 +277,7 @@ mod tests {
     };
     use proptest::prelude::{any, proptest};
 
-    use super::{NfTables, Table, TableFamily, Tables};
+    use super::{Changed, NfTables, Table, TableFamily, Tables};
     use crate::attributes::{Malformed, Writer};
     use crate::{Heard, Requests};
 
@@ -283,6 +333,48 @@ mod tests {
             ),
             (TableFamily::Ipv6, true, false, None)
         );
+    }
+
+    /// Verifies: REQ-NETLINK-25. Technique: partition, each message type
+    /// of a table's and a set's change, a rule's destruction (the number
+    /// beside a set's), an element's, a commit's and another subsystem's. Oracle: specification,
+    /// `linux/netfilter/nf_tables.h` and `linux/netfilter/nfnetlink.h`.
+    /// The group's announcements of a table or a set made, changed or gone
+    /// are read as such, in order; an element's change and another
+    /// subsystem's message are passed over; the group is the kernel's.
+    #[test]
+    fn a_table_s_or_a_set_s_change_is_heard_and_an_element_s_passed_over() {
+        let message = |message_type: u16| {
+            let mut bytes = Vec::new();
+            let length = 16_u32 + 4;
+            bytes.extend_from_slice(&length.to_ne_bytes());
+            bytes.extend_from_slice(&message_type.to_ne_bytes());
+            bytes.extend_from_slice(&[0; 10]);
+            bytes.extend_from_slice(&[1, 0, 0, 0]);
+            bytes
+        };
+        let datagram = [
+            0x0a00, 0x0a02, 0x0a1a, 0x0a09, 0x0a0b, 0x0a1d, 0x0a1c, 0x0a0c, 0x0a0e, 0x0a10, 0x0100,
+        ]
+        .into_iter()
+        .flat_map(message)
+        .collect::<Vec<_>>();
+        let mut heard = Vec::new();
+        crate::announced::<Changed>(&datagram, |changed| heard.push(changed))
+            .expect("announcements");
+        assert_eq!(
+            heard,
+            [
+                Changed::Table,
+                Changed::Table,
+                Changed::Table,
+                Changed::Set,
+                Changed::Set,
+                Changed::Set
+            ]
+        );
+        assert_eq!(Changed::deserialize(&header(0x0a0c), &[]), Err(Malformed));
+        assert_eq!(super::GROUP, libc::NFNLGRP_NFTABLES.cast_unsigned());
     }
 
     /// Verifies: REQ-NETLINK-25, REQ-NETLINK-4. Technique: partition. Oracle: specification.
