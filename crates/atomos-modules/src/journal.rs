@@ -113,6 +113,10 @@ const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
 /// synchronise before it leaves the pool.
 const SYNCHRONISED: &str = "20-atomos-synchronised";
 
+/// The drop-in over the journal's mount, without `.conf`, that starts
+/// [`FLUSH`] again whenever the mount is started again.
+const FLUSHED_AGAIN: &str = "20-atomos-flushed-again";
+
 /// The input saying how many days an entry is kept.
 const KEEP: &str = "keep";
 
@@ -200,6 +204,11 @@ impl Legacy for Journal {
             step = step.writes(Place::path(format!(
                 "{}/{FLUSH}.d/{SYNCHRONISED}.conf",
                 systemd::DIRECTORY
+            )));
+            step = step.writes(Place::path(format!(
+                "{}/{}.d/{FLUSHED_AGAIN}.conf",
+                systemd::DIRECTORY,
+                kept_on_the_pool()
             )));
         }
         for timer in [
@@ -311,6 +320,7 @@ impl Legacy for Journal {
         )?;
         if !pool.is_empty() {
             synchronised_before_it_leaves(build)?;
+            flushed_again_with_its_place(build)?;
         }
         systemd::timer(
             build.image,
@@ -365,6 +375,60 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
             start: &[],
             then: &[],
             stop: &SYNCHRONISED_STOP,
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+            reload_cleared: false,
+        },
+    )
+}
+
+/// The mount unit of the journal's dataset, [`DIRECTORY`]: what
+/// [`FLUSH`] requires (`RequiresMountsFor=`, systemd's own unit).
+fn kept_on_the_pool() -> String {
+    format!(
+        "{}.mount",
+        atomos_config::schema::mounts::escaped_path(DIRECTORY)
+    )
+}
+
+/// [`FLUSH`] started again whenever the journal's mount is: a stop of
+/// anything the mount requires -- the pool's import, the barrier before
+/// the pools (`atomos-pcrphase-pools.service`), the mount itself -- takes
+/// the flush with it (`RequiresMountsFor=`), whose stop has journald leave
+/// the pool for memory (`journalctl --smart-relinquish-var`); a start
+/// propagates to nothing that requires the started unit, so once the
+/// mount was back journald kept writing to memory, at most
+/// `RuntimeMaxUse=`, and lost its oldest entries to the next flood or the
+/// next power loss, unsaid (open-reds bc1cd99fdb: a breaker stopped the
+/// barrier; an administrator's hand or a unit stopped and started again
+/// does the same). The mount wants the flush, ordered after it already,
+/// so the journal is on the pool again as soon as its place is.
+fn flushed_again_with_its_place(build: &mut Build<'_>) -> Result<(), Error> {
+    let mount = kept_on_the_pool();
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: &mount,
+            name: FLUSHED_AGAIN,
+            slice: None,
+            because: &[
+                "journald back on the pool as soon as its place is: a stop of anything the",
+                "journal's mount requires takes the flush with it, whose stop has journald",
+                "leave the pool for memory, and a start propagates to nothing that requires",
+                "the started unit -- so the mount wants the flush (open-reds bc1cd99fdb).",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            bound_to: &[],
+            wants: &[FLUSH],
+            part_of: &[],
+            start_before: &[],
+            start: &[],
+            then: &[],
+            stop: &[],
             credentials: &[],
             environment: &[],
             groups: &[],
