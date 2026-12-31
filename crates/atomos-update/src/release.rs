@@ -11,13 +11,13 @@
 //! the root hash of the UKI's signed command line, never from the name of a
 //! file on the ESP; and the writer holds an update's manifest to what the
 //! UKI it brings says ([`Stated::of_uki`]). One reader for both, and for
-//! the version PID 1 says at start: [`atomos_init::slot::field`], after `os-release(5)`.
+//! the version PID 1 says at start: [`atomos_boot_disk::slot::field`], after `os-release(5)`.
 
 /// Where the running system's `os-release` is, under the root: in `/usr`,
 /// which dm-verity verifies. `/etc/os-release` is the image's link to it.
 pub const FILE: &str = "usr/lib/os-release";
 
-use atomos_init::slot::{VERSION, field};
+use atomos_boot_disk::slot::{VERSION, field};
 
 /// What an image's `os-release` says of it that an update is held to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,7 +49,7 @@ impl Stated {
     #[must_use]
     pub fn of_uki(uki: &[u8]) -> Option<Self> {
         let release =
-            atomos_image::uki::carried(uki, atomos_image::uki::Section::OsRelease).ok()?;
+            atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::OsRelease).ok()?;
         Some(Self::read(std::str::from_utf8(release).ok()?))
     }
 }
@@ -60,7 +60,7 @@ impl Stated {
 /// no UKI with one.
 #[must_use]
 pub fn root_hash(uki: &[u8]) -> Option<[u8; 32]> {
-    let line = atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline).ok()?;
+    let line = atomos_boot_disk::uki::carried(uki, atomos_boot_disk::uki::Section::Cmdline).ok()?;
     let named = atomos_image_names::parameter(
         std::str::from_utf8(line).ok()?,
         atomos_image_names::ROOT_HASH,

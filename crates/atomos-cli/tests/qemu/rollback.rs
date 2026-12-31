@@ -163,9 +163,9 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
 /// its `efi` line starts -- and the image's own command line.
 fn armed(at: &Path) -> (PathBuf, String) {
     let fitted = signed_test_image(at);
-    let carried = |section: atomos_image::uki::Section| {
+    let carried = |section: atomos_boot_disk::uki::Section| {
         String::from_utf8_lossy(
-            atomos_image::uki::carried(&fitted, section)
+            atomos_boot_disk::uki::carried(&fitted, section)
                 .unwrap_or_else(|why| panic!("the test image's {}: {why}", section.word())),
         )
         .trim()
@@ -181,7 +181,10 @@ fn armed(at: &Path) -> (PathBuf, String) {
     let entry = TRIAL
         .replace("@SORT_KEY@", value_of(&running, "sort-key"))
         .replace("@UKI@", value_of(&running, "efi"))
-        .replace("@OPTIONS@", &carried(atomos_image::uki::Section::Cmdline));
+        .replace(
+            "@OPTIONS@",
+            &carried(atomos_boot_disk::uki::Section::Cmdline),
+        );
     assert!(
         !entry.contains('@'),
         "a placeholder left unfilled:\n{entry}"

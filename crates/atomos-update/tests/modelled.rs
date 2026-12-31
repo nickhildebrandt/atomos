@@ -9,7 +9,7 @@
 //! (`common::Machine`), the writer and the ESP's code as they ship; the
 //! boot loader is the one model of systemd-boot's choice
 //! (`atomos_image::read::started_in`) and its count's rename
-//! (`atomos_init::esp::boot_count`).
+//! (`atomos_boot_disk::esp::boot_count`).
 //!
 //! **A power cut in a process** is the machine's persistent state as it
 //! stood when it came: the ESP and slot B taken as they are at the
@@ -40,8 +40,8 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use atomos_boot_disk::esp::boot_count;
 use atomos_image::entries;
-use atomos_init::esp::boot_count;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::machine::SlotName;
 use atomos_update::written;
@@ -148,7 +148,7 @@ fn put_back(machine: &Machine, held: &BTreeMap<PathBuf, Vec<u8>>) {
 /// over the ESP's UKIs, its entries and its `loader.conf`.
 fn uki_started_next(machine: &Machine) -> String {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
-    for directory in [atomos_image::disk::BOOT_IMAGES, entries::ENTRIES] {
+    for directory in [atomos_boot_disk::esp::BOOT_IMAGES, entries::ENTRIES] {
         let Ok(listed) = std::fs::read_dir(machine.esp().join(directory)) else {
             continue;
         };
@@ -337,7 +337,9 @@ fn holds(machine: &Machine, update: &Update, modelled: Modelled) -> Result<(), S
             "the newer version's UKIs count the tries left as {counts:?}, the model {modelled_counts:?}"
         ));
     }
-    let running = machine.esp().join(atomos_image::disk::boot_image(RUNNING));
+    let running = machine
+        .esp()
+        .join(atomos_boot_disk::disk::boot_image(RUNNING));
     if !running.is_file() {
         return Err(format!(
             "the running version's UKI is gone: {}",
@@ -472,7 +474,7 @@ fn the_update_and_its_fallback_hold_to_their_model_through_cuts_aborts_and_start
 fn in_place_first(machine: &Machine, update: &Update) {
     let newer = entries::Version::new(NEWER).expect("a moment");
     machine.write(
-        &format!("efi/{}", atomos_image::disk::boot_image(NEWER)),
+        &format!("efi/{}", atomos_boot_disk::disk::boot_image(NEWER)),
         &update.uki,
     );
     machine.write(

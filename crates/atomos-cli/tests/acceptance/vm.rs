@@ -425,7 +425,7 @@ pub(crate) fn every_pool_claim_holds(round: &impl AsRef<Transcript>) {
 /// sectors: the test image on its ESP, as `atomos test` starts a disk, the
 /// pool created on the partition the installer marked as its member, and
 /// every claim it makes held.
-pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Size) {
+pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_boot_disk::sector::Size) {
     let configuration = at.join("runner.atomos.yaml");
     in_its_project(at, VM_CONFIGURATION);
     std::fs::copy(

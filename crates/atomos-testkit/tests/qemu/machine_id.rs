@@ -57,7 +57,7 @@ fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_th
         &image,
         (&system, &written),
         &[atomos_fat::write::File {
-            path: atomos_init::esp::ID_FILE,
+            path: atomos_boot_disk::esp::ID_FILE,
             contents: NOT_AN_ID,
         }],
     );
@@ -67,7 +67,7 @@ fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_th
         said.contains(&format!(
             "atomos-init: the machine ID is made for this boot, because it could not be kept on \
              the ESP: /mnt/merged/efi/{} is not a machine ID, and is left as it is",
-            atomos_init::esp::ID_FILE
+            atomos_boot_disk::esp::ID_FILE
         )),
         "atomos-init did not say why the ID is not kept:\n{said}"
     );
@@ -85,7 +85,7 @@ fn an_esp_whose_machine_id_file_is_no_id_is_left_as_it_is_and_not_mounted_for_th
     let left: Vec<&[u8]> = esp
         .files
         .iter()
-        .filter(|(path, _)| path.eq_ignore_ascii_case(atomos_init::esp::ID_FILE))
+        .filter(|(path, _)| path.eq_ignore_ascii_case(atomos_boot_disk::esp::ID_FILE))
         .map(|(_, contents)| contents.as_slice())
         .collect();
     assert_eq!(left, [NOT_AN_ID], "the file is not as it was");

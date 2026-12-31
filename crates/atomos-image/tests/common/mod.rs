@@ -11,7 +11,7 @@
 
 pub(crate) mod squashfs_reader;
 
-use atomos_image::gpt::Guid;
+use atomos_boot_disk::gpt::Guid;
 use atomos_image::squashfs::{Content, Node};
 
 /// An identifier a caller would have derived, ending in `last`. Written out
@@ -38,14 +38,14 @@ pub(crate) fn place(name: &str) -> tempfile::TempDir {
 /// checks behind the checksums.
 pub(crate) fn resealed(
     front: &[u8],
-    sector: atomos_image::sector::Size,
+    sector: atomos_boot_disk::sector::Size,
     change: impl FnOnce(&mut [u8]),
 ) -> Vec<u8> {
     let one = usize::try_from(sector.bytes()).expect("a sector");
     let mut changed = front.to_vec();
     change(&mut changed);
-    let entries =
-        atomos_checksum::IEEE.checksum(&changed[2 * one..atomos_image::gpt::front_bytes(sector)]);
+    let entries = atomos_checksum::IEEE
+        .checksum(&changed[2 * one..atomos_boot_disk::gpt::front_bytes(sector)]);
     changed[one + 88..one + 92].copy_from_slice(&entries.to_le_bytes());
     changed[one + 16..one + 20].fill(0);
     let header = atomos_checksum::IEEE.checksum(&changed[one..one + 92]);
