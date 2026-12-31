@@ -101,25 +101,6 @@ pub struct Refusal {
     pub reason: Reason,
 }
 
-/// A refusal as the journal says it: `refused <name> to <hardware
-/// address> at <address>: <why>`, the hardware address `-` where Kea wrote
-/// none.
-impl std::fmt::Display for Refusal {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "refused {} to {} at {}: {}",
-            self.name,
-            self.hardware.as_ref().map_or_else(
-                || "-".to_owned(),
-                atomos_ingress_definition::leases::written
-            ),
-            self.address,
-            self.reason.said()
-        )
-    }
-}
-
 /// The lease that holds a name, by what makes it that lease and no later
 /// one at its address: its address and its client's card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
