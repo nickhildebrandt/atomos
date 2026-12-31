@@ -117,6 +117,19 @@ impl TextState {
                 )
             )
     }
+
+    /// Whether the field takes a secret by its purpose: a password or a
+    /// PIN, as the protocol names them -- what lets its client mark its
+    /// surface protected ([`crate::protected_surface`]). Unlike
+    /// [`Self::is_sensitive`], which withholds what it cannot read, a
+    /// purpose this version does not know grants nothing.
+    #[must_use]
+    pub const fn is_secret(&self) -> bool {
+        matches!(
+            self.purpose,
+            WEnum::Value(ContentPurpose::Password | ContentPurpose::Pin)
+        )
+    }
 }
 
 /// One text input's state: what its client set and not yet committed,
@@ -255,6 +268,23 @@ impl TextInputState {
                 instance.current.enabled && instance.entered.as_ref() == Some(focus)
             })
             .map(|(input, _)| input.clone())
+    }
+
+    /// The state, as its client committed it last, of the text input that
+    /// takes text ([`Self::active`]) where it entered `surface`: none
+    /// where `surface` has not the focus, or no text input of its client
+    /// is enabled on it.
+    #[must_use]
+    pub fn field_on(&self, surface: &WlSurface) -> Option<TextState> {
+        let inner = locked(&self.inner);
+        if inner.focus.as_ref() != Some(surface) {
+            return None;
+        }
+        inner.inputs.iter().find_map(|(_, instance)| {
+            let instance = locked(instance);
+            (instance.current.enabled && instance.entered.as_ref() == Some(surface))
+                .then(|| instance.current.clone())
+        })
     }
 }
 
@@ -477,5 +507,39 @@ mod tests {
             );
         }
         assert!(!TextState::default().is_sensitive());
+    }
+
+    /// Verifies: REQ-COMPOSITOR-26. Technique: partition, of the purposes
+    /// and hints. Oracle: specification -- the user interface library's
+    /// design, section 12 A10, a password-purpose field grants its client
+    /// the protected mark: a password and a PIN alone, whatever the hint; a
+    /// purpose this version does not name, hidden or sensitive text of
+    /// another purpose grant nothing.
+    #[test]
+    fn a_password_or_a_pin_alone_is_a_secret() {
+        let field = |hint: ContentHint, purpose: WEnum<ContentPurpose>| TextState {
+            hint,
+            purpose,
+            ..TextState::default()
+        };
+        for purpose in [ContentPurpose::Password, ContentPurpose::Pin] {
+            for hint in [ContentHint::NONE, ContentHint::HIDDEN_TEXT] {
+                assert!(
+                    field(hint, WEnum::Value(purpose)).is_secret(),
+                    "{purpose:?}"
+                );
+            }
+        }
+        for purpose in [
+            WEnum::Value(ContentPurpose::Normal),
+            WEnum::Value(ContentPurpose::Digits),
+            WEnum::Value(ContentPurpose::Terminal),
+            WEnum::Unknown(14),
+        ] {
+            for hint in [ContentHint::SENSITIVE_DATA, ContentHint::HIDDEN_TEXT] {
+                assert!(!field(hint, purpose).is_secret(), "{purpose:?}");
+            }
+        }
+        assert!(!TextState::default().is_secret());
     }
 }

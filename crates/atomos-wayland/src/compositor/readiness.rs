@@ -56,7 +56,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::Resource as _;
 
 use super::{CompositorHandler, with_inner};
-use crate::access::ClientAccess;
+use crate::access::{ClientAccess, SaidOnce};
 use crate::linux_dmabuf::{Dmabuf, Plane};
 
 /// Why a content update applies without its buffer's writers waited for.
@@ -170,7 +170,7 @@ pub(crate) fn tell<D: CompositorHandler>(
             .and_then(|client| {
                 client
                     .get_data::<ClientAccess>()
-                    .map(ClientAccess::first_unready)
+                    .map(|access| access.first_said(SaidOnce::Unready))
             })
             .unwrap_or(true);
         if first {
