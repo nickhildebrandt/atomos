@@ -16,7 +16,8 @@
 //! open a tab with the view and the equation, in the new window where the
 //! session kept none. `app.new-window` opens a window of one new tab, where
 //! the windows hold fewer tabs than the session keeps
-//! ([`Session::has_room`]); each tab is a workspace of its own (roadmap
+//! ([`Session::has_room`]), after the windows the session kept where its
+//! file is not read yet; each tab is a workspace of its own (roadmap
 //! M12.54). The kit opens the settings as the program is launched, before
 //! anything of the Calculator's runs, so that a missing schema is said on
 //! the command line and the program ends, rather than GLib aborting it, and
@@ -300,9 +301,7 @@ fn actions(application: &adw::Application, session: &Session) {
     let new_window = gio::ActionEntry::builder("new-window")
         .activate(move |application: &adw::Application, _, _| {
             if let Some(settings) = program::settings(application) {
-                Window::added(application, &settings, &opening)
-                    .iter()
-                    .for_each(GtkWindowExt::present);
+                new_window(application, &settings, &opening);
             }
         })
         .build();
@@ -313,6 +312,20 @@ fn actions(application: &adw::Application, session: &Session) {
         })
         .build();
     application.add_action_entries([new_window, quit]);
+}
+
+/// A window of one new tab, shown, where `session` has room for it
+/// (`app.new-window`). Asked of a program the desktop starts for it alone,
+/// the windows the session kept open first -- or, where it kept none, the
+/// new window they make, which is the one asked: a window made before the
+/// session is read would hold none of them, and none would be kept.
+pub fn new_window(application: &adw::Application, settings: &gio::Settings, session: &Session) {
+    if !session.is_read() && !reopened(application, settings, session).1 {
+        return;
+    }
+    Window::added(application, settings, session)
+        .iter()
+        .for_each(GtkWindowExt::present);
 }
 
 /// Quits: the session keeps every window, and the kit's quit closes every

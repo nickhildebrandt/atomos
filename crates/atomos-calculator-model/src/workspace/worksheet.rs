@@ -200,6 +200,43 @@ pub struct KeptWindow {
     pub sheets: Vec<Worksheet>,
 }
 
+/// The windows a running program knows its file of kept windows to hold.
+/// A file not read yet is never written over: what it holds is not known,
+/// and windows written in its place -- none, where the program was asked
+/// to quit before any window opened -- would lose the windows it kept.
+#[derive(Debug, Clone, Default)]
+pub enum Known {
+    /// The file is not read yet; nothing is written over it.
+    #[default]
+    Unread,
+    /// The newest windows taken in this run: the file's as it was read --
+    /// none where it could not be -- or ones written since.
+    Taken(Vec<KeptWindow>),
+}
+
+impl Known {
+    /// The windows known, where the file was read.
+    #[must_use]
+    pub fn windows(&self) -> Option<&[KeptWindow]> {
+        match self {
+            Self::Unread => None,
+            Self::Taken(windows) => Some(windows),
+        }
+    }
+
+    /// Takes `windows` as the newest to write, and answers them: none,
+    /// and nothing taken, where the file is not read yet.
+    pub fn take(&mut self, windows: Vec<KeptWindow>) -> Option<Vec<KeptWindow>> {
+        match self {
+            Self::Unread => None,
+            Self::Taken(known) => {
+                known.clone_from(&windows);
+                Some(windows)
+            }
+        }
+    }
+}
+
 impl Worksheet {
     /// The worksheet's entries, each line ended.
     #[must_use]

@@ -133,6 +133,30 @@ messages! {
         finding: None,
     };
 
+    /// A pending session, or windows of one, was not taken into the
+    /// session read.
+    TEXT_EDITOR_PENDING_NOT_TAKEN = Message {
+        id: 0x57bf_6c25_c560_4cf0_b24e_bc00_6493_6e99,
+        name: "text-editor-pending-not-taken",
+        subject: "Windows kept beside the Text Editor's session were not taken in",
+        explanation: "A Text Editor that quit before it had read its session \
+                      file wrote the windows it was opening beside it, as \
+                      session.json.pending- and sixteen hexadecimal digits, \
+                      rather than write over a file it had not read. The \
+                      next start takes them into the session it reads. This \
+                      one could not be read, for the reason the entry says, \
+                      and is set aside under its name and .refused; or it \
+                      held more windows than the session has room for, and \
+                      those past the room are not restored; or, taken in, \
+                      it could not be deleted, and the next write of the \
+                      session tries again.",
+        remedy: "Nothing the drafts directory holds is lost. Where the entry \
+                 names a cause of the disk, see to it; a pending session of \
+                 another form is a defect of atomos: report it with the file \
+                 set aside.",
+        finding: None,
+    };
+
     /// The refused session file could not be set aside.
     TEXT_EDITOR_SESSION_NOT_SET_ASIDE = Message {
         id: 0x8d8d_0584_95a4_4300_b925_b497_fc5a_a87e,

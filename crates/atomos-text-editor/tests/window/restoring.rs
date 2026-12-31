@@ -18,6 +18,8 @@ mod opening;
 pub(super) mod session_file;
 #[path = "restoring/shown.rs"]
 pub(super) mod shown;
+#[path = "restoring/unread.rs"]
+mod unread;
 
 use std::cell::Cell;
 use std::io::Write as _;
@@ -163,6 +165,7 @@ pub(super) fn restoring_tests() -> Vec<Test> {
     .into_iter()
     .chain(reading_tests())
     .chain(opening::opening_tests())
+    .chain(unread::unread_tests())
     .collect()
 }
 
@@ -1521,7 +1524,7 @@ fn last_window_restored() {
 }
 
 /// Makes a FIFO at `path`: reading it waits until it is written.
-fn made_fifo(path: &Path) {
+pub(super) fn made_fifo(path: &Path) {
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
         path,
@@ -1534,7 +1537,7 @@ fn made_fifo(path: &Path) {
 
 /// Writes `text` into the FIFO at `path` once a reader has opened it:
 /// opened without waiting, it refuses a writer until then.
-fn handed_over(path: &Path, text: &[u8]) {
+pub(super) fn handed_over(path: &Path, text: &[u8]) {
     use atomos_syscall::fs::{Mode, OFlags};
     until("the FIFO handed over", || {
         atomos_syscall::fs::open(path, OFlags::WRONLY | OFlags::NONBLOCK, Mode::empty())

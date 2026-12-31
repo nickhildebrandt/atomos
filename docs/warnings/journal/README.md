@@ -864,6 +864,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`text-editor-draft-not-deleted`](#text-editor-draft-not-deleted) | `atomos-text-editor` | A draft of the Text Editor could not be deleted |
 | [`text-editor-draft-not-listed`](#text-editor-draft-not-listed) | `atomos-text-editor` | A draft is not listed in the Text Editor's session |
 | [`text-editor-session-not-read`](#text-editor-session-not-read) | `atomos-text-editor` | The Text Editor's session could not be read |
+| [`text-editor-pending-not-taken`](#text-editor-pending-not-taken) | `atomos-text-editor` | Windows kept beside the Text Editor's session were not taken in |
 | [`text-editor-session-not-set-aside`](#text-editor-session-not-set-aside) | `atomos-text-editor` | The Text Editor's refused session could not be set aside |
 | [`text-editor-session-not-written`](#text-editor-session-not-written) | `atomos-text-editor` | The Text Editor's session could not be written |
 | [`text-editor-ignore-rules-not-read`](#text-editor-ignore-rules-not-read) | `atomos-text-editor` | A .gitignore file was not taken by the Text Editor's folder pane |
@@ -11377,6 +11378,18 @@ The Text Editor keeps its windows, its drafts and its history in one file, sessi
 ### What to do
 
 Nothing is lost that the drafts directory holds. Where the entry names a cause of the disk, see to it; a file of another form is a defect of atomos: report it with the file set aside.
+
+## text-editor-pending-not-taken
+
+**Windows kept beside the Text Editor's session were not taken in.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=57bf6c25c5604cf0b24ebc0064936e99`
+
+### What it says
+
+A Text Editor that quit before it had read its session file wrote the windows it was opening beside it, as session.json.pending- and sixteen hexadecimal digits, rather than write over a file it had not read. The next start takes them into the session it reads. This one could not be read, for the reason the entry says, and is set aside under its name and .refused; or it held more windows than the session has room for, and those past the room are not restored; or, taken in, it could not be deleted, and the next write of the session tries again.
+
+### What to do
+
+Nothing the drafts directory holds is lost. Where the entry names a cause of the disk, see to it; a pending session of another form is a defect of atomos: report it with the file set aside.
 
 ## text-editor-session-not-set-aside
 
