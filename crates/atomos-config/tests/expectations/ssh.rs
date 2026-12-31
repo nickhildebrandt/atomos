@@ -1043,7 +1043,18 @@ fn on_trial_the_barrier_that_starts_the_machine_again_holds_the_claim() {
 fn decided_by_the_record(
     check: &Check,
     at: &std::path::Path,
-    manager: (&str, &str),
+    (action, before): (&str, &str),
+    measured: (Option<&str>, Option<&str>),
+) -> (bool, String) {
+    decided_by_the_record_after(check, at, (action, before, ""), measured)
+}
+
+/// [`decided_by_the_record`], systemd's manager saying of the barrier the
+/// units before it as well: the third of `manager`.
+pub(super) fn decided_by_the_record_after(
+    check: &Check,
+    at: &std::path::Path,
+    manager: (&str, &str, &str),
     (record, value): (Option<&str>, Option<&str>),
 ) -> (bool, String) {
     let Check::CommandSucceeds { argv } = check else {
@@ -1056,7 +1067,7 @@ fn decided_by_the_record(
     atomos_testkit::executable::write(
         bin.join("systemctl"),
         "#!/bin/sh\ncase \"$3\" in\nFailureAction) echo \"$ACTION\";;\n\
-         Before) echo \"$BEFORE\";;\n*) echo \"failed-$4\";;\nesac\n",
+         Before) echo \"$BEFORE\";;\nAfter) echo \"$AFTER\";;\n*) echo \"failed-$4\";;\nesac\n",
         0o755,
     );
     for (file, content) in [(&measured, record), (&pcr, value)] {
@@ -1086,6 +1097,7 @@ fn decided_by_the_record(
         .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
         .env("ACTION", manager.0)
         .env("BEFORE", manager.1)
+        .env("AFTER", manager.2)
         .output()
         .expect("sh runs");
     (
