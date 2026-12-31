@@ -48,9 +48,25 @@ fn declared(source: &str) -> Vec<Spanned<Variable>> {
     atomos_config::schema::variables::declared("gw.yaml", source).expect("the list reads")
 }
 
+/// What a build hands a resolution: the grant to run each command
+/// (R139-7). These are the engine's tests of a build's resolution.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the engine's own tests of a build's resolution, which runs what the build's grant lets it"
+)]
+fn the_build_s_grant() -> variables::Commands {
+    variables::Commands::Run(variables::Granted::to_the_build())
+}
+
 fn resolve(source: &str, beside: &Path) -> Resolved {
-    variables::resolve("gw.yaml", &declared(source), beside, None)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    variables::resolve(
+        "gw.yaml",
+        &declared(source),
+        beside,
+        None,
+        the_build_s_grant(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// The machine `gw`'s file `source`, read with `values` for its variables:
@@ -183,6 +199,7 @@ variables:
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("nothing this process holds is in the child");
     assert!(
@@ -241,6 +258,7 @@ variables:
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("a command that fails is a build that does not start");
     let said = refused.to_string();
@@ -273,6 +291,7 @@ variables:
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("a program that does not exist");
     let said = error.to_string();
@@ -304,6 +323,7 @@ variables:
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("nowhere to run");
     let said = error.to_string();
@@ -335,6 +355,7 @@ fn a_file_that_is_a_pipe_is_refused_rather_than_read_from() {
         &declared("variables:\n  - name: v\n    file: ./pipe\n"),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("not a file");
     let said = error.to_string();
@@ -369,6 +390,7 @@ fn a_file_whose_link_leads_out_of_the_project_is_refused_and_one_that_stays_is_r
             &declared(&format!("variables:\n  - name: v\n    file: {path}\n")),
             &directory,
             None,
+            the_build_s_grant(),
         )
         .expect_err("no file of the project");
         let said = error.to_string();
@@ -386,6 +408,7 @@ fn a_file_whose_link_leads_out_of_the_project_is_refused_and_one_that_stays_is_r
         &declared("variables:\n  - name: v\n    file: in\n"),
         &directory.join("gone"),
         None,
+        the_build_s_grant(),
     )
     .expect_err("no directory");
     let said = atomos_error::said(&error);
@@ -422,6 +445,7 @@ fn a_value_larger_than_any_a_configuration_holds_is_refused_where_it_came_from()
             &declared(&format!("variables:\n  - name: v\n    {source}\n")),
             &directory,
             None,
+            the_build_s_grant(),
         )
         .expect_err("more than a value");
         let said = error.to_string();
@@ -473,6 +497,7 @@ variables:
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("there is no such file");
     let said = error.to_string();
@@ -765,8 +790,14 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     for variable in &mut sourceless {
         variable.value.value = None;
     }
-    let error = variables::resolve("gw.yaml", &sourceless, &directory, None)
-        .expect_err("a variable with no source");
+    let error = variables::resolve(
+        "gw.yaml",
+        &sourceless,
+        &directory,
+        None,
+        the_build_s_grant(),
+    )
+    .expect_err("a variable with no source");
     assert!(
         error.to_string().contains("nothing"),
         "{}",
@@ -783,7 +814,7 @@ fn a_variable_that_the_check_step_would_have_refused_is_refused_here_too() {
     for variable in &mut empty {
         variable.value.command = Some(Vec::new());
     }
-    let error = variables::resolve("gw.yaml", &empty, &directory, None)
+    let error = variables::resolve("gw.yaml", &empty, &directory, None, the_build_s_grant())
         .expect_err("a command with no program in it");
     assert!(
         error.to_string().contains("empty"),
@@ -811,6 +842,7 @@ variables:
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("not UTF-8");
     let said = error.to_string();
@@ -932,8 +964,14 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
         let source = format!(
             "variables:\n  - name: info\n    command: [/usr/bin/printf, '{printed}']\n    parse: yaml\n"
         );
-        let error = variables::resolve("gw.yaml", &declared(&source), &directory, None)
-            .expect_err("not a value YAML can hold");
+        let error = variables::resolve(
+            "gw.yaml",
+            &declared(&source),
+            &directory,
+            None,
+            the_build_s_grant(),
+        )
+        .expect_err("not a value YAML can hold");
         let said = error.to_string();
         assert!(said.starts_with("gw.yaml:4:12: "), "at `parse`: {said}");
         assert!(said.contains("info"), "{said}");
@@ -957,6 +995,7 @@ fn output_that_is_not_what_it_was_said_to_be_is_refused_at_the_variable() {
         ),
         &directory,
         None,
+        the_build_s_grant(),
     )
     .expect_err("a null is no value");
     let said = error.to_string();
@@ -1034,7 +1073,8 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
             "gw.yaml",
             &declared(NOTHING_TO_RUN),
             &directory,
-            Some(record),
+            Some(variables::Taking::Whole(record)),
+            the_build_s_grant(),
         )
     };
     let resolved =
@@ -1112,10 +1152,67 @@ fn a_build_from_a_record_takes_a_command_s_value_and_holds_a_file_to_its_digest(
     // there.
     std::fs::write(directory.join("VERSION"), VERSION).expect("the file again");
     assert!(matches!(
-        *variables::resolve("gw.yaml", &declared(NOTHING_TO_RUN), &directory, None)
-            .expect_err("run")
-            .error,
+        *variables::resolve(
+            "gw.yaml",
+            &declared(NOTHING_TO_RUN),
+            &directory,
+            None,
+            the_build_s_grant()
+        )
+        .expect_err("run")
+        .error,
         variables::Error::Unstartable { .. }
+    ));
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: equivalence partitioning over a
+/// variable's origin -- a literal, a file, a command that cannot run -- in
+/// a raise's reading, which takes the record's commands alone; and over the
+/// file, as recorded and changed since. Oracle: D-20261230-0800 -- a
+/// command's value is the record's and runs nothing; a file is read as it
+/// is now, never held to the record's digest; and a command the record
+/// names otherwise is refused as for a build from a record.
+#[test]
+fn a_raise_takes_a_command_s_value_from_the_record_and_reads_a_file_as_it_is() {
+    let directory = beside("a-raise-from-a-record");
+    let changed = "{major: 3}\n";
+    std::fs::write(directory.join("VERSION"), changed).expect("the file, changed since");
+    let record = [
+        recorded(
+            "revision",
+            "/usr/bin/atomos-no-such-program rev-parse HEAD",
+            atomos_json::json!("0123abc"),
+        ),
+        recorded_file("release", "the file VERSION", VERSION.as_bytes()),
+        recorded("site", "a literal", atomos_json::json!("hamburg")),
+    ];
+    let resolve = |record: &[atomos_engine::manifest::Variable]| {
+        variables::resolve(
+            "gw.yaml",
+            &declared(NOTHING_TO_RUN),
+            &directory,
+            Some(variables::Taking::Commands(record)),
+            NOT_RUN,
+        )
+    };
+    let resolved =
+        resolve(&record).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(resolved.values["revision"], text("0123abc"));
+    assert_eq!(
+        resolved.values["release"],
+        Datum::Table(BTreeMap::from([("major".to_owned(), Datum::Number(3))]))
+    );
+    assert_eq!(resolved.values["site"], text("berlin"));
+    let had: Vec<Had> = resolved.how.iter().map(|filled| filled.had).collect();
+    assert_eq!(had, [Had::Taken, Had::Read, Had::Written]);
+    let elsewhere = [recorded(
+        "revision",
+        "/usr/bin/atomos-no-such-program describe",
+        atomos_json::json!("v1"),
+    )];
+    assert!(matches!(
+        *resolve(&elsewhere).expect_err("another command").error,
+        variables::Error::Elsewhere { .. }
     ));
 }
 
@@ -1134,7 +1231,8 @@ fn a_build_from_a_record_refuses_a_variable_the_record_does_not_name_so() {
                 "variables:\n  - name: revision\n    command: [/usr/bin/git, rev-parse, HEAD]\n",
             ),
             &directory,
-            Some(record),
+            Some(variables::Taking::Whole(record)),
+            the_build_s_grant(),
         )
         .expect_err("refused")
         .to_string()
@@ -1198,8 +1296,14 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     let key = a_private_key();
     std::fs::write(directory.join("site.key"), &key).expect("the file");
     let refused = |source: &str, record: Option<&[atomos_engine::manifest::Variable]>| {
-        let error = variables::resolve("gw.yaml", &declared(source), &directory, record)
-            .expect_err("refused");
+        let error = variables::resolve(
+            "gw.yaml",
+            &declared(source),
+            &directory,
+            record.map(variables::Taking::Whole),
+            the_build_s_grant(),
+        )
+        .expect_err("refused");
         assert!(
             matches!(*error.error, variables::Error::Keyed { .. }),
             "{source}"
@@ -1246,13 +1350,19 @@ fn a_private_key_in_a_value_the_record_writes_whole_is_refused_naming_the_vault(
     );
     // A file is the project's source, and its record its digest: read.
     let file = "variables:\n  - name: tls\n    file: site.key\n";
-    let resolved = variables::resolve("gw.yaml", &declared(file), &directory, None)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let resolved = variables::resolve(
+        "gw.yaml",
+        &declared(file),
+        &directory,
+        None,
+        the_build_s_grant(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(resolved.values["tls"], text(key.trim_end()));
     let written = variables::written("gw.yaml", &resolved.how[0]);
     assert_eq!(
         written,
-        recorded_file("tls", "the file site.key", key.as_bytes())
+        Some(recorded_file("tls", "the file site.key", key.as_bytes()))
     );
 }
 
@@ -1275,15 +1385,27 @@ variables:
   - name: logged-command
     command: [/usr/bin/printf, '%s%s', command-, value-qx7]
 ";
-    let resolved = variables::resolve("gw.yaml", &declared(source), &directory, None)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let resolved = variables::resolve(
+        "gw.yaml",
+        &declared(source),
+        &directory,
+        None,
+        the_build_s_grant(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let record: Vec<_> = resolved
         .how
         .iter()
-        .map(|filled| variables::written("gw.yaml", filled))
+        .filter_map(|filled| variables::written("gw.yaml", filled))
         .collect();
-    variables::resolve("gw.yaml", &declared(source), &directory, Some(&record))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    variables::resolve(
+        "gw.yaml",
+        &declared(source),
+        &directory,
+        Some(variables::Taking::Whole(&record)),
+        the_build_s_grant(),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     // Every line said, whatever its message, and the variables resolved.
     let logged: Vec<String> = heard
         .heard()
@@ -1420,5 +1542,280 @@ proptest::proptest! {
         let back = variables::recalled(&read).expect("a value");
         let same = |one: &Datum, other: &Datum| format!("{one:?}") == format!("{other:?}");
         proptest::prop_assert!(same(&back, &value), "{back:?} and {value:?}");
+    }
+}
+
+/// What a reading that builds no image hands a resolution: no command is
+/// run, each standing in in the first form.
+const NOT_RUN: variables::Commands = variables::Commands::NotRun(variables::StandIn::First);
+
+/// Verifies: REQ-CONFIG-724. Technique: equivalence partitioning over a
+/// variable's source -- a literal, a file, a command that would leave a
+/// mark, a command whose program is not there -- resolved by a reading
+/// that builds no image. Oracle: R139-7's rule -- no process starts: no
+/// mark, no refusal of a program never started; a literal and a file are
+/// what a build reads; a command's variable is its stand-in, said as a
+/// command's value not run here with its program and arguments, its
+/// declaration whole, and written into no record.
+#[test]
+fn a_reading_that_builds_no_image_starts_no_command_and_says_each_as_not_run() {
+    let directory = beside("not-run");
+    std::fs::write(directory.join("VERSION"), "2.4.1\n").expect("a file to read");
+    let mark = directory.join("mark");
+    let source = format!(
+        "\
+variables:
+  - name: literal
+    value: kept
+  - name: version
+    file: VERSION
+  - name: marked
+    command: [/usr/bin/touch, {}]
+    working_directory: sub
+    timeout: unlimited
+    parse: yaml
+  - name: absent
+    command: [/usr/bin/atomos-no-such-program, --version]
+",
+        mark.display()
+    );
+    let resolved = variables::resolve("gw.yaml", &declared(&source), &directory, None, NOT_RUN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!mark.exists(), "the command was not started");
+    assert_eq!(resolved.values["literal"], text("kept"));
+    assert_eq!(resolved.values["version"], Datum::Text("2.4.1".to_owned()));
+    for name in ["marked", "absent"] {
+        assert_eq!(
+            resolved.values[name],
+            text(&variables::StandIn::First.of(name)),
+            "{name} stands in"
+        );
+    }
+    let how: BTreeMap<&str, &variables::Filled> = resolved
+        .how
+        .iter()
+        .map(|filled| (filled.name.as_str(), filled))
+        .collect();
+    assert_eq!(
+        [
+            how["literal"].had,
+            how["version"].had,
+            how["marked"].had,
+            how["absent"].had
+        ],
+        [Had::Written, Had::Read, Had::NotRun, Had::NotRun]
+    );
+    assert_eq!(
+        how["marked"].said(),
+        format!(
+            "a command's value, not run here: /usr/bin/touch {}",
+            mark.display()
+        )
+    );
+    assert_eq!(
+        how["marked"].declared.as_deref(),
+        Some(
+            format!(
+                "/usr/bin/touch {}, in \"sub\", no time limit, read as YAML",
+                mark.display()
+            )
+            .as_str()
+        )
+    );
+    assert_eq!(
+        how["absent"].declared.as_deref(),
+        Some(
+            "/usr/bin/atomos-no-such-program --version, in the file's directory, 60 s, read as text"
+        )
+    );
+    assert_eq!(how["literal"].declared, None);
+    assert_eq!(variables::written("gw.yaml", how["marked"]), None);
+    assert!(variables::written("gw.yaml", how["literal"]).is_some());
+}
+
+/// Verifies: REQ-CONFIG-724. Technique: the two forms of a stand-in, of
+/// one name. Oracle: their definition -- each names the variable and says
+/// it is not run here, and they differ in their brackets alone, so that a
+/// field reads either the same way and what a value feeds is what differs.
+#[test]
+fn the_two_stand_ins_name_the_variable_and_differ_in_their_brackets_alone() {
+    let (first, second) = (
+        variables::StandIn::First.of("release"),
+        variables::StandIn::Second.of("release"),
+    );
+    assert_eq!(first, "<release: a command's value, not run here>");
+    assert_eq!(second, "[release: a command's value, not run here]");
+    assert_eq!(first.len(), second.len());
+}
+
+/// One variable a property declares: a literal, a file, or a command that
+/// leaves its mark, by its number, where it runs.
+#[derive(Debug, Clone)]
+enum Declared {
+    /// A literal of this value.
+    Literal(Datum),
+    /// A file of this text, read as it is.
+    File(String),
+    /// A command that makes a mark of its own.
+    Command,
+}
+
+/// `value`, written where `like` is: a place in a file, as a variable
+/// read from one has.
+fn written_as<T>(value: T, like: &Spanned<Variable>) -> Spanned<T> {
+    Spanned::new(value, like.defined)
+}
+
+/// `declared` as variables `v0`, `v1` and on: each file's text the file
+/// `file-<n>` in `directory`, written here, and each command's mark the
+/// file `mark-<n>` in its directory `marks`.
+fn as_variables(declared: &[Declared], directory: &Path) -> Vec<Spanned<Variable>> {
+    let placed = self::declared("variables:\n  - name: placed\n    value: 1\n");
+    let like = &placed[0];
+    std::fs::create_dir_all(directory.join("marks")).expect("the marks' directory");
+    declared
+        .iter()
+        .enumerate()
+        .map(|(index, declared)| {
+            let (value, file, command) = match declared {
+                Declared::Literal(datum) => (Some(written_as(datum.clone(), like)), None, None),
+                Declared::File(text) => {
+                    let named = format!("file-{index}");
+                    std::fs::write(directory.join(&named), text).expect("the file's text");
+                    (None, Some(written_as(named, like)), None)
+                }
+                Declared::Command => (
+                    None,
+                    None,
+                    Some(vec![
+                        written_as("/usr/bin/touch".to_owned(), like),
+                        written_as(
+                            directory
+                                .join("marks")
+                                .join(format!("mark-{index}"))
+                                .display()
+                                .to_string(),
+                            like,
+                        ),
+                    ]),
+                ),
+            };
+            written_as(
+                Variable {
+                    name: written_as(format!("v{index}"), like),
+                    value,
+                    file,
+                    command,
+                    working_directory: None,
+                    timeout: None,
+                    parse: None,
+                },
+                like,
+            )
+        })
+        .collect()
+}
+
+/// Any list a property declares: literals of every kind, files and
+/// commands mixed.
+fn any_declared() -> impl proptest::strategy::Strategy<Value = Vec<Declared>> {
+    use proptest::strategy::Strategy as _;
+    proptest::collection::vec(
+        proptest::prop_oneof![
+            any_value().prop_map(Declared::Literal),
+            proptest::prelude::any::<String>().prop_map(Declared::File),
+            proptest::strategy::Just(Declared::Command),
+        ],
+        0..FIELDS.len(),
+    )
+}
+
+/// The fields of a machine's file a property's variables feed, the n-th
+/// variable the n-th: text, a choice of words and two kinds, so that a
+/// value can be refused by each in its own way.
+const FIELDS: [&str; 5] = ["description", "keyboard", "locale", "sleep", "target"];
+
+/// A machine's file whose field `FIELDS[n]` is the variable `v<n>`, one
+/// for each of `count`.
+fn feeding(count: usize) -> String {
+    FIELDS
+        .iter()
+        .take(count)
+        .enumerate()
+        .map(|(index, field)| format!("{field}: ${{v{index}}}\n"))
+        .collect::<Vec<_>>()
+        .concat()
+}
+
+/// What of `read` is refused, less what is refused at a place in
+/// `standing`: each refusal left, as it is said.
+fn refused_but_at(
+    read: Result<project::ImageFile, atomos_config::error::Error>,
+    standing: &[atomos_config::substitution::Standing],
+) -> Option<String> {
+    let (left, _) = read.err()?.parted(|file, at| {
+        file == "gw.atomos.yaml" && standing.iter().any(|stands| stands.location == at)
+    });
+    left.map(|left| left.to_string())
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-CONFIG-724. Technique: property over generated lists
+    /// of variables, literals of every kind, files and commands mixed, each
+    /// feeding a field of a machine's file. Oracle: R139-7's invariant -- a
+    /// reading without the build's grant starts no process, gives every
+    /// literal and file the value a reading with it gives, and every
+    /// command's variable its stand-in, not run; the reading with the grant
+    /// runs each command once; and what the machine's file is refused,
+    /// read with each, is the same refusals less exactly those at a place
+    /// a value not run stands.
+    #[test]
+    fn a_reading_without_the_grant_starts_nothing_and_differs_from_a_build_s_in_commands_alone(
+        declared in any_declared()
+    ) {
+        let directory = beside("property");
+        let variables = as_variables(&declared, &directory);
+        let not_run = variables::resolve("gw.yaml", &variables, &directory, None, NOT_RUN);
+        let marks = || {
+            std::fs::read_dir(directory.join("marks")).expect("listed").count()
+        };
+        proptest::prop_assert_eq!(marks(), 0, "nothing was started");
+        let ran = variables::resolve("gw.yaml", &variables, &directory, None, the_build_s_grant());
+        proptest::prop_assert_eq!(not_run.is_ok(), ran.is_ok());
+        let (Ok(not_run), Ok(ran)) = (not_run, ran) else {
+            return Ok(());
+        };
+        let commands = declared.iter().filter(|declared| matches!(declared, Declared::Command)).count();
+        proptest::prop_assert_eq!(marks(), commands, "the build ran each");
+        for ((declared, not_run), ran) in declared.iter().zip(&not_run.how).zip(&ran.how) {
+            match declared {
+                Declared::Literal(_) | Declared::File(_) => {
+                    proptest::prop_assert_eq!(format!("{:?}", not_run.value), format!("{:?}", ran.value));
+                    let had = if matches!(declared, Declared::File(_)) { Had::Read } else { Had::Written };
+                    proptest::prop_assert_eq!(not_run.had, had);
+                }
+                Declared::Command => {
+                    proptest::prop_assert_eq!(not_run.had, Had::NotRun);
+                    proptest::prop_assert_eq!(&not_run.value, &text(&variables::StandIn::First.of(&not_run.name)));
+                    proptest::prop_assert_eq!(ran.had, Had::Ran);
+                }
+            }
+        }
+        let source = feeding(declared.len());
+        let not_run_names: BTreeSet<String> = not_run
+            .how
+            .iter()
+            .filter(|filled| filled.had == Had::NotRun)
+            .map(|filled| filled.name.clone())
+            .collect();
+        let standing = atomos_config::substitution::standing("gw.atomos.yaml", &source, &not_run_names)
+            .expect("the file reads");
+        proptest::prop_assert_eq!(standing.len(), not_run_names.len(), "each value not run stands once");
+        let read = |values| project::image_with("gw.atomos.yaml", &source, &Scope { own: Some(values), project: None });
+        proptest::prop_assert_eq!(
+            refused_but_at(read(&not_run.values), &standing),
+            refused_but_at(read(&ran.values), &standing)
+        );
     }
 }

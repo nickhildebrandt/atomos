@@ -1221,6 +1221,64 @@ fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
     );
 }
 
+/// Verifies: REQ-CONFIG-724. Technique: specification-based, with a
+/// breaker -- a caller of the build's grant written outside the files its
+/// row grants, and the same in a file it grants. Oracle: the coordinator's
+/// ruling 1 of 2026-12-31 on the review's decision 3 -- Rust's privacy
+/// cannot hold a constructor to one module of another crate, so the build's
+/// grant is held by its type and by the owners fence: `Granted::to_the_build`
+/// and `build::granted` are rows of the repository's table, each refused by
+/// Clippy wherever no lift stands, and a lift that calls the grant's
+/// constructor is found in any file the row does not grant -- a reading of
+/// `validate` that took the grant fails the `lint` stage -- and stands in
+/// the file it grants (R139-7).
+#[test]
+fn the_build_s_grant_is_held_to_its_owners_and_a_new_caller_is_found() {
+    held_to(
+        "atomos_engine::variables::Granted::to_the_build",
+        &[
+            "crates/atomos-cli/src/build/mod.rs",
+            "crates/atomos-engine/tests/variables.rs",
+        ],
+    );
+    held_to(
+        "atomos_cli::build::granted",
+        &[
+            "crates/atomos-cli/src/build/tests.rs",
+            "crates/atomos-cli/src/install/mod.rs",
+            "crates/atomos-cli/src/program.rs",
+            "crates/atomos-cli/src/publish/mod.rs",
+            "crates/atomos-cli/src/reading/tests.rs",
+            "crates/atomos-cli/src/testing/mod.rs",
+        ],
+    );
+    let table =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+            .expect("the table read");
+    let caller = "#[expect(clippy::disallowed_methods, reason = \"the build's grant\")]\nfn \
+                  granted() -> atomos_engine::variables::Granted {\n    \
+                  atomos_engine::variables::Granted::to_the_build()\n}\n";
+    let found = |path: &str| -> Vec<String> {
+        let mut tree = Tree::new();
+        tree.insert(TABLE, table.as_bytes());
+        tree.insert(path, caller.as_bytes());
+        (RULE.check)(&tree)
+            .into_iter()
+            .filter(|finding| finding.path == path)
+            .map(|finding| format!("{}: {}", finding.line, finding.message))
+            .collect()
+    };
+    assert!(
+        !found("crates/atomos-cli/src/validate.rs").is_empty(),
+        "a reading of validate that took the grant is found"
+    );
+    assert_eq!(
+        found("crates/atomos-cli/src/build/mod.rs"),
+        Vec::<String>::new(),
+        "the file the row grants"
+    );
+}
+
 /// Verifies: no program of an image opens a userfaultfd: the one way to
 /// one, `Userfaultfd::open` of atomos-syscall, is a row of the
 /// repository's table, refused by Clippy in every file but the process

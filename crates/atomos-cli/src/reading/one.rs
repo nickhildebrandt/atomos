@@ -234,24 +234,30 @@ impl Resolution {
             asked,
         )
         .map_err(|unassembled| match unassembled {
-            atomos_config::project::told::Unassembled::Refused(refused) => Error::from(refused),
+            atomos_config::project::told::Unassembled::Refused(refused) => {
+                self.waited(refused.into())
+            }
             atomos_config::project::told::Unassembled::Told(told) if whole => {
-                Error::from(told.refusal)
+                self.waited(told.refusal.into())
             }
             atomos_config::project::told::Unassembled::Told(told) => {
                 let said = told.to_string();
-                Error::from(told.refusal).context(said)
+                self.waited(told.refusal.into()).context(said)
             }
         })?;
+        // A refusal at a value not run waits for the build, said as such
+        // (R139-7): no refusal of another machine's file.
         let refused: Vec<Elsewhere> = one
             .refused
             .into_iter()
-            .map(|(of, refusal)| Elsewhere {
-                machines: of
-                    .into_iter()
-                    .map(|index| files[index].0.name.value.to_string())
-                    .collect(),
-                refusal,
+            .filter_map(|(of, refusal)| {
+                Some(Elsewhere {
+                    machines: of
+                        .into_iter()
+                        .map(|index| files[index].0.name.value.to_string())
+                        .collect(),
+                    refusal: self.standing_left(refusal)?,
+                })
             })
             .collect();
         let refused = if whole {

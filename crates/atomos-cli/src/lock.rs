@@ -680,9 +680,49 @@ fn raise(
         programs,
         cache,
         cache_size,
+        from_record,
     } = what;
     let project = crate::reading::found(config.as_deref())?;
-    let places = crate::reading::places(Some(&project))?;
+    let root = crate::program::cache_root(cache.as_ref())?;
+    // A raise runs a command a variable names only for a value it fetches
+    // with itself, and fetches with none a configuration gives (R139-7):
+    // a command's value is taken from a record of the project's builds
+    // (D-20261230-0800) -- the one `--from-record` names, or the newest the
+    // cache keeps -- and refused where none holds it, before anything is
+    // made. No record is looked for where no variable is a command's.
+    let record = if crate::reading::commanded(&project)? {
+        match from_record {
+            Some(path) => Some((path.clone(), valued_from(path)?)),
+            None => newest_record(&root, &project)?,
+        }
+    } else {
+        None
+    };
+    let taken = record.as_ref().map(|(path, recorded)| {
+        let said = format!(
+            "a variable's command takes its value from the record {}, built {}",
+            path.display(),
+            recorded.built
+        );
+        output.note(&said);
+        said
+    });
+    if let Some((_, recorded)) = record {
+        crate::reading::taking_commands(&project, recorded.variables)?;
+    }
+    let unvalued = |error: Error| unvalued(error, (&project, &root), taken.as_deref());
+    // A machine's file is read by the first that asks it: the places, or
+    // the values of every file of the project.
+    let refused = |error: Error| {
+        if error.is::<crate::reading::Waits>() || unrecorded(&error) {
+            unvalued(error)
+        } else {
+            error
+        }
+    };
+    let places = crate::reading::places(Some(&project)).map_err(refused)?;
+    let filled = crate::reading::filled_of(&places).map_err(refused)?;
+    crate::reading::valued(filled).map_err(unvalued)?;
     let path = kept_beside(&project);
     let read = text_at(&path)?;
     let before = parsed(&path, Whose::Project, read.as_deref())?.unwrap_or_default();
@@ -690,7 +730,6 @@ fn raise(
     if places.len() > 1 {
         crate::derived::for_the_project(&places, &asking, output)?;
     }
-    let root = crate::program::cache_root(cache.as_ref())?;
     let images = images_of(&root, &project, &places)?;
     // One hold on the cache for every machine raised, and one collection
     // once the raise ends, whether it went through or not ([`Commanding`]):
@@ -720,6 +759,12 @@ fn raise(
                     fresh: false,
                     record: None,
                     lock: Taken::Raising(lock),
+                    // A raise runs a command only for a value it fetches
+                    // with itself, and fetches with none a configuration
+                    // gives (R139-7): each command's value is the record's,
+                    // and a build of a value not had is refused, naming the
+                    // variable and `atomos build` ([`crate::build`]).
+                    commands: crate::reading::NOT_RUNNING,
                 },
                 &asking,
             )?;
@@ -729,6 +774,103 @@ fn raise(
         })
     })?;
     concluded(&path, (read.as_deref(), &before), raised, output)
+}
+
+/// The newest finished record of the project whose file is `project` among
+/// the roots of the cache at `root` (D-20261230-0800), read for its values
+/// ([`valued_from`]): a build's record its build registered, in place and
+/// still holding what it held -- the one written last; none where the
+/// cache keeps none.
+///
+/// # Errors
+///
+/// The newest that does not read as a record, said naming it: an older one
+/// is never taken in its place.
+fn newest_record(
+    root: &Path,
+    project: &Path,
+) -> Result<Option<(PathBuf, atomos_engine::recorded::Valued)>, Error> {
+    let ours = crate::reading::project_named(project);
+    let newest = atomos_cache::roots::Roots::of(root)
+        .all()
+        .into_iter()
+        .filter_map(|found| found.root.ok())
+        .filter(|kept| kept.live() && kept.project.as_ref().is_some_and(|of| of.file == ours))
+        .filter_map(|kept| match kept.anchor {
+            atomos_cache::roots::Anchor::File(path) => Some(path),
+            atomos_cache::roots::Anchor::Named(_) => None,
+        })
+        // A record whose moment cannot be read is the oldest.
+        .max_by_key(|path| {
+            std::fs::metadata(path)
+                .and_then(|file| file.modified())
+                .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
+        });
+    newest
+        .map(|path| {
+            let recorded = valued_from(&path)?;
+            Ok((path, recorded))
+        })
+        .transpose()
+}
+
+/// The moment and the variables of the record at `path`, whichever atomos
+/// wrote it: all a raise takes of it ([`atomos_engine::recorded::Valued`]).
+///
+/// # Errors
+///
+/// The record does not read, or is none, said naming it.
+fn valued_from(path: &Path) -> Result<atomos_engine::recorded::Valued, Error> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("reading the record {}", path.display()))?;
+    atomos_engine::recorded::Valued::read(&text).with_context(|| {
+        format!(
+            "taking a command's value from the record {}",
+            path.display()
+        )
+    })
+}
+
+/// What a raise says where the project of `project` cannot be read with a
+/// value for each of its variables, `error`: a command's it took from no
+/// record -- the cache at `root` keeps none of the project's builds -- or
+/// one the record `taken` does not hold as declared now, as a variable
+/// changed since that build is not taken from it (D-20261230-0800).
+fn unvalued(error: Error, (project, root): (&Path, &Path), taken: Option<&str>) -> Error {
+    let from = taken.map_or_else(
+        || {
+            format!(
+                "the cache at {} keeps no finished record of its builds",
+                root.display()
+            )
+        },
+        str::to_owned,
+    );
+    error.context(format!(
+        "{}: a raise runs no variable's command, and takes its value from a record of the \
+         project's builds -- {from}, and none holds a value of it as it is declared now: \
+         `atomos build` runs it, and leaves the record the next raise takes",
+        project.display()
+    ))
+}
+
+/// Whether `error` refuses a variable a record does not hold as it is
+/// declared now: not named, named as filled from elsewhere, or named with
+/// no value ([`atomos_engine::variables::Taking::Commands`]).
+fn unrecorded(error: &Error) -> bool {
+    use atomos_engine::variables::Error as Variable;
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<atomos_engine::variables::Unresolved>()
+            .is_some_and(|unresolved| {
+                matches!(
+                    *unresolved.error,
+                    Variable::Unrecorded { .. }
+                        | Variable::Elsewhere { .. }
+                        | Variable::Unvalued { .. }
+                )
+            })
+    })
 }
 
 /// The lock list at `path`, `before` as it was -- its file's text `read` --
@@ -1822,6 +1964,7 @@ mod tests {
             programs: crate::command_line::arguments::Programs::default(),
             cache: Some(at.join(cache)),
             cache_size: None,
+            from_record: None,
         }
     }
 
@@ -1978,5 +2121,66 @@ mod tests {
             "{refused}"
         );
         assert!(!unused.exists(), "collected as the failed raise ended");
+    }
+
+    /// Verifies: REQ-CONFIG-724. Technique: partition over the roots of a
+    /// cache -- none, one of the project held by a name, one of another
+    /// project's record, the project's record. Oracle: D-20261230-0800 --
+    /// a raise takes the project's newest finished record: a root held by
+    /// a name is no record, and another project's is not its.
+    #[test]
+    fn the_project_s_record_is_found_among_the_roots_and_nothing_else_is() {
+        use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root, Roots};
+        let temporary = directory();
+        let at = temporary.path();
+        let project = at.join("atomos.project.yaml");
+        std::fs::write(&project, "name: office\n").expect("a project");
+        let other = at.join("other.yaml");
+        std::fs::write(&other, "name: other\n").expect("another project");
+        let root = at.join("cache");
+        let rooted = |anchor: Anchor, of: &Path| {
+            let identity = match &anchor {
+                Anchor::File(path) => Some(Identity::of(path).expect("read")),
+                Anchor::Named(_) => None,
+            };
+            Roots::of(&root)
+                .register(
+                    &Root {
+                        anchor,
+                        identity,
+                        project: Some(Project {
+                            file: std::fs::canonicalize(of).expect("there"),
+                            name: "office".to_owned(),
+                        }),
+                        references: BTreeSet::new(),
+                    },
+                    Registration::Replacing,
+                )
+                .expect("registered");
+        };
+        assert!(
+            super::newest_record(&root, &project)
+                .expect("none")
+                .is_none()
+        );
+        rooted(Anchor::Named("scan".to_owned()), &project);
+        let theirs = at.join("theirs.manifest.json");
+        std::fs::write(&theirs, "{}").expect("written");
+        rooted(Anchor::File(theirs), &other);
+        assert!(
+            super::newest_record(&root, &project)
+                .expect("none")
+                .is_none(),
+            "a name and another project's record are none of the project's records"
+        );
+        let ours = at.join("gw.manifest.json");
+        std::fs::write(&ours, "{}").expect("written");
+        rooted(Anchor::File(ours.clone()), &project);
+        let refused = super::newest_record(&root, &project).expect_err("no record of a build");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.contains("gw.manifest.json"),
+            "the record that does not read, named: {said}"
+        );
     }
 }
