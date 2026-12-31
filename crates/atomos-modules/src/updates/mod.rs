@@ -126,7 +126,10 @@ const NO_FAILURE_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// Its pass is the file it leaves on a passing verdict alone
 /// ([`atomos_image::floor::PASS`]), which `boot-complete.target` asserts:
 /// the unit runs alone in a PID namespace of its own, and systemd 257 may
-/// count it as done while the check still runs (roadmap M9.101).
+/// count it as done while the check still runs (roadmap M9.101). Its
+/// program says its act done itself, after the pass (roadmap M24.107): a
+/// start counted done before that word is a failed one, which keeps
+/// `boot-complete.target` from being reached and starts the fallback.
 const FLOOR_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: FLOOR,
     prerequisites: &[systemd::Prerequisite::Tpm],
