@@ -26,7 +26,10 @@
 //!   measurement system.
 //!
 //! No kind writes a decimal symbol for a binary value or the reverse: the
-//! symbols are the kind's own and nothing else can name one.
+//! symbols are the kind's own and nothing else can name one. A size a
+//! person writes is read by the one reader beside the writers, [`size`]:
+//! a whole number and a unit's symbol written out, `4GiB` or `4GB`, never a
+//! bare `4G`, which could be either.
 //!
 //! **Precision** ([`Figure`]): in its unit, a value below 100 is written
 //! with one decimal and from 100 on with none ("6.4 GB", "31.0 GiB",
@@ -75,6 +78,7 @@ mod measure;
 pub mod paper;
 mod parts;
 mod share;
+pub mod size;
 mod symbols;
 mod temperature;
 
