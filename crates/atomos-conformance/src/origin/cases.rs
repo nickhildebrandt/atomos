@@ -548,7 +548,7 @@ pub(super) const BREAKERS: &[Case] = &[
             FIRST,
             (
                 "crates/atomos-a/ATTRIBUTION.md",
-                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- `up:share/b.p` -> `share/gone.p`\n- own -> `src/lib.rs`\n",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Licence\n\nMIT.\n\n## What atomos changed\n\nIt holds.\n\n## Changes taken\n\nNone.\n\n## Upstream tests\n\nNone.\n\n## Names\n\nNone.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs` -- unchanged but for names\n- `up:share/b.p` -> `share/gone.p` -- unchanged but for names\n- own -> `src/lib.rs`\n",
             ),
             FIRST_SOURCES[0],
             FIRST_SOURCES[1],
