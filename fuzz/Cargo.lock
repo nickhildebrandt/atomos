@@ -1035,6 +1035,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-arguments",
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-bus-policy",
