@@ -667,6 +667,23 @@ fn an_exception_lifts_narrows_and_adds_only_what_its_case_names() {
         Exception::RealtimeGrant
             .because()
             .contains("ProcSubset=pid stays")
+    ); // atomos's own polkit: the other users' processes it decides for
+    // lifted, ProcSubset kept, and no call beyond the baseline's.
+    let authority = ProgramManifest {
+        exception: Some(Exception::Authority),
+        ..plain()
+    };
+    assert_eq!(
+        authority.walls().decided(),
+        baseline_as(|directive, value| match directive {
+            "ProtectProc" => Vec::new(),
+            _ => kept(directive, value),
+        })
+    );
+    assert!(
+        Exception::Authority
+            .because()
+            .contains("ProcSubset=pid stays")
     );
 }
 

@@ -60,6 +60,7 @@ made through the one account module and named in the build's decisions
 | `atomos-ingress` | [`ingress`](../modules/ingress.md) | a machine with an interface to attach the XDP program to, for its pins |
 | `atomos-node` | [`telemetry`](../modules/telemetry.md) | a machine that ships its journal, for its cursor |
 | `atomos-time`, `atomos-time-steer`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process and its steerer -- the steerer's numbered by its name, which no other account is given, as the journal's retention takes its records by it (decision 0295); a machine that serves time, its server |
+| `atomos-authority` | [`authority`](../modules/authority.md) | every machine, atomos's own polkit (decision 0297 point 4) |
 | `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
 | `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
 | `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |
@@ -92,6 +93,7 @@ that exists only while it runs and is found by name meanwhile (Q-232).
 | `/etc/atomos/time.yaml`; `atomos-time.service`, `atomos-time-steer.socket`, `atomos-time-steer.service` and `atomos-time-wait.service` | On every machine: where the clock comes from — the routers of its networks first, then PTB's, Netnod's and TimeNL's servers over NTS, or `time.servers` —, the image's date as the earliest the clock is set to, and the hypervisor's clock on a virtual machine; the synchronising process with no capability, the steerer with `CAP_SYS_TIME` alone, and `time-sync.target` reached once the kernel says the clock is set | [`time`](../modules/time.md) |
 | `/usr/lib/clock-epoch`, empty, dated the image's date; `/var/lib/systemd/timesync/`, the time service's | On every machine: the least time PID 1 starts the clock at (Q-244), and where the time service keeps the last time its clock was known synchronised, which it raises the clock to as it starts -- on the pool where there is one, never waited for | [`time`](../modules/time.md#the-clock-at-start) |
 | `atomos-time-serve.socket`, `atomos-time-serve.service`; `/etc/atomos/credentials.d/atomos-time-serve` | On a machine that serves time to a network: the server, `atomos-time serve`, on sockets systemd binds at each served address -- NTP on 123, and NTS's key exchange on 4460 where the instance has a domain and the vault opens at boot -- open to the served networks alone, under an account of its own with no capability; and the keyring's table that issues it its certificate | [`time`](../modules/time.md#the-server) |
+| `/usr/lib/atomos-authority/table.json`; `/usr/share/dbus-1/system.d/atomos-authority.conf`, `/usr/share/dbus-1/system-services/org.freedesktop.PolicyKit1.service`; `atomos-authority.service` | On every machine: the image's polkit actions compiled into the authority's table at build, the system bus's policy that lets the authority's account alone own polkit's name, and the file that has the bus start it, through systemd, for the name's first call | [`authority`](../modules/authority.md) |
 | `/etc/udev/rules.d/70-atomos-ptp-kvm.rules` | On a virtual machine's image: the hypervisor's clock readable by the time service's group, which Debian leaves root's alone | [`time`](../modules/time.md) |
 | `/etc/systemd/system.conf.d/90-atomos-watchdog.conf` | systemd keeps the hardware watchdog, a minute, where the machine has one | [`health`](../modules/health.md) |
 | `/etc/smartd.conf`, `/etc/default/smartmontools` | What `smartd` watches -- every disk, read alone, none changed -- and that it keeps waiting where there is no disk | [`health`](../modules/health.md) |
@@ -121,6 +123,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `atomos-time.service`, `atomos-time-steer.socket`, `atomos-time-wait.service` | enabled, on every machine: the synchronising process as the account `atomos-time`, the steerer started by its socket, and the wait that reaches `time-sync.target` where anything can set the clock (a server it reaches, or the hypervisor's) | [`time`](../modules/time.md) |
 | `atomos-time-serve.socket`, `atomos-time-serve.service` | enabled, on a machine that serves time: the server as the account `atomos-time-serve`, handed its sockets by the socket unit | [`time`](../modules/time.md#the-server) |
 | `dbus.service` | as Debian ships and enables it, on every image now | [`bus`](../modules/bus.md) |
+| `atomos-authority.service` | started by the system bus for polkit's name's first call, on every machine: atomos's own polkit as the account `atomos-authority` | [`authority`](../modules/authority.md) |
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-node-health.service` | enabled: the temperatures, the fans and the memory controllers' error counters watched, each change said once, by `atomos-node-health`, a user of the moment granted nothing | [`health`](../modules/health.md) |
 | `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`sleep`](../modules/sleep.md) |
@@ -175,6 +178,11 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the power service, which keeps the power profiles and powers the machine
   off on an empty battery, whatever the image ([sleep](../modules/sleep.md),
   [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
+- **`atomos-authority`**, as `/usr/lib/atomos/atomos-authority`, on every
+  machine: atomos's own polkit, which logind, systemd and every mechanism
+  ask on the system bus
+  ([decision 0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md)
+  point 4).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

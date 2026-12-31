@@ -58,6 +58,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -82,6 +83,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-keyring.service",
@@ -121,6 +123,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service",
             "atomos-ingress.service",
@@ -184,6 +187,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service"
         ]
@@ -195,6 +199,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
+            "atomos-authority.service",
             "smartmontools.service",
             "atomos-power.service"
         ]

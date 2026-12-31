@@ -20,6 +20,10 @@
 # is a fault of the product, said first and apart; one of any other
 # service is to be judged before it is written in. Not edited by hand. A
 # row: the profile, a tab, the access, a tab, what it reached.
+atomos-authority	read	/etc/passwd
+atomos-authority	read	/run/systemd/sessions/%L
+atomos-authority	read	/run/systemd/users/%U
+atomos-authority	read	/usr/lib/atomos-authority/table.json
 atomos-connection-table	read	/etc/atomos/connection-share
 atomos-device-errors-data	execute	/usr/sbin/zpool
 atomos-device-errors-data	read	/etc/hostid
