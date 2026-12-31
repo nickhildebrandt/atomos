@@ -21,7 +21,9 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display
-none
+egl-headless,rendernode=/dev/dri/renderD128
+-vnc
+vnc=unix:screen.sock
 -chardev
 socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/kiosk/serial.log
 -serial
@@ -45,4 +47,4 @@ user,ipv6=off,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:12:34:56,speed=1000,duplex=full,addr=0x03
 -device
-VGA,addr=0x01
+virtio-vga-gl,xres=1280,yres=800,addr=0x01

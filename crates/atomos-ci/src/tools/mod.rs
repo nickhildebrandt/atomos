@@ -20,7 +20,10 @@
 //! - **the page**, `docs/host-tools.md`, written from it ([`page`]).
 //!
 //! A row is six fields, tab-separated: its kind, its name, its version or
-//! `-`, the stages that need it -- stage names, `all`, `compile` for every
+//! `-` -- a cargo program's and a script's program's always pinned, a
+//! Debian package's pinned where its version moves what a stage judges (a
+//! Debian version, kept verbatim, which the package must be installed at),
+//! no other kind's -- the stages that need it -- stage names, `all`, `compile` for every
 //! stage that compiles, `workspace` for those that compile every crate,
 //! the atomos Desktop's among them, `tests` for the stages that run the
 //! tests of crates, and `by-hand` for none: a tool of a measurement done by
@@ -55,7 +58,8 @@ pub const PAGE: &str = "docs/host-tools.md";
 /// What a row is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
-    /// A Debian package, installed by `ci/host-setup.sh`.
+    /// A Debian package, installed by `ci/host-setup.sh`: at the version
+    /// pinned, where one is.
     Package,
     /// A program cargo installs, at the version pinned.
     Cargo,
@@ -213,17 +217,29 @@ impl Pin {
 }
 
 /// The settings `ci/host-setup.sh` makes, by the names the list gives them.
-pub const SETTINGS: [&str; 5] = [
+pub const SETTINGS: [&str; 6] = [
     "subordinate-ids",
     "pipewire-session",
     "perf-events",
     "dirty-ceiling",
     "ptrace-scope",
+    "render-node",
 ];
 
 /// Yama's scope of `ptrace(2)`, which the setting `ptrace-scope` sets to 1
 /// on a gate host: a process traces its descendants alone.
 const PTRACE_SCOPE: &str = "/proc/sys/kernel/yama/ptrace_scope";
+
+/// vgem's render node, as udev names it by its device's path (systemd's
+/// `60-drm.rules`: `dri/by-path/$env{ID_PATH}-render`), which the setting
+/// `render-node` holds where it opens for reading and writing. vgem has no
+/// hardware: it registers a platform device of its own, `vgem`
+/// (`platform_device_register_simple`, Linux 6.12's `vgem_drv.c`), bound to
+/// no platform driver, so its node is known by that device's path --
+/// `platform-vgem`, as udev made it on a build VM booted on Debian's generic
+/// kernel with vgem loaded (vgemroute, 2026-12-24) -- and not by a driver's
+/// link in sysfs, which it has none of.
+pub const VGEM_RENDER_NODE: &str = "/dev/dri/by-path/platform-vgem-render";
 
 /// The one row of memory the list may name: the room for the biggest single
 /// guest a tier boots beside what the host keeps
@@ -247,6 +263,9 @@ pub const MEMORY: [&str; 4] = [
     "/proc/sys/vm/dirty_bytes",
     "/proc/sys/vm/dirty_ratio",
 ];
+
+/// The running kernel's release, as `uname -r` says it.
+const KERNEL: &str = "/proc/sys/kernel/osrelease";
 
 /// PipeWire's session socket, as Debian installs it.
 const SESSION_DAEMON: &str = "/usr/lib/systemd/user/pipewire.socket";
@@ -469,7 +488,9 @@ const TOOLS_FORM: atomos_tsv::Form<6> =
 ///
 /// A row out of the form: a column missing, empty or one too many, an
 /// unknown kind, stage, setting or toolchain, a cargo program or a program
-/// without a version, a toolchain or a package with one, a name twice.
+/// without a version, a row of another kind than those and a package with
+/// one, a package's version that is no Debian version (Debian Policy
+/// 5.6.12, as [`atomos_debian::version::read`] reads it), a name twice.
 pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
     let mut tools: Vec<Tool> = Vec::new();
     for row in TOOLS_FORM.rows(text) {
@@ -487,16 +508,27 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
             .find(|known| known.word() == *kind)
             .ok_or_else(|| wrong(format!("unknown kind {kind:?}")))?;
         let version = (*version != "-").then(|| (*version).to_owned());
-        if matches!(kind, Kind::Cargo | Kind::Program) != version.is_some() {
-            return Err(wrong(format!(
-                "a {} row names {}",
-                kind.word(),
-                if version.is_some() {
-                    "no version, but -"
-                } else {
-                    "its version"
+        // A cargo program and a script's program are always pinned, a
+        // Debian package where its row pins it, nothing else ever.
+        match (kind, &version) {
+            (Kind::Cargo | Kind::Program, None) => {
+                return Err(wrong(format!("a {} row names its version", kind.word())));
+            }
+            (Kind::Package, Some(pinned)) => {
+                if let Err(refused) = atomos_debian::version::read(pinned) {
+                    return Err(wrong(format!(
+                        "a package row pins no Debian version: {}",
+                        atomos_error::said(&refused)
+                    )));
                 }
-            )));
+            }
+            (Kind::Cargo | Kind::Program, Some(_)) | (_, None) => {}
+            (_, Some(_)) => {
+                return Err(wrong(format!(
+                    "a {} row names no version, but -",
+                    kind.word()
+                )));
+            }
         }
         if kind == Kind::Setting && !SETTINGS.contains(name) {
             return Err(wrong(format!("unknown setting {name:?}")));
@@ -589,8 +621,9 @@ pub fn read_file(path: &Path) -> Result<Vec<Tool>, Error> {
 /// What the machine has, as the preflight looks at it.
 #[derive(Debug, Clone, Default)]
 pub struct Host {
-    /// The Debian packages installed, as dpkg's status says them.
-    pub packages: BTreeSet<String>,
+    /// The Debian packages installed, each with its version, as dpkg's
+    /// status says them ([`installed`]).
+    pub packages: BTreeMap<String, String>,
     /// Why dpkg's status does not read, where it does not.
     pub unread: Option<status::Error>,
     /// The directories a program is found in, in order: `PATH`.
@@ -624,6 +657,9 @@ pub struct Host {
     /// What [`MEMORY`]'s files say, in their order: what the host keeps
     /// beside its guests is read from them.
     pub memory: [String; 4],
+    /// The running kernel's release, as `/proc/sys/kernel/osrelease` says
+    /// it.
+    pub kernel: String,
     /// The size of a page in bytes, which `/proc/zoneinfo` counts in: none
     /// where the C library could not say it.
     pub page: Option<u64>,
@@ -672,7 +708,7 @@ impl Host {
         let directories = Directories::of(|name| variable(name.word()));
         let (packages, unread) = match installed(&text(status::PATH)) {
             Ok(packages) => (packages, None),
-            Err(why) => (BTreeSet::new(), Some(why)),
+            Err(why) => (BTreeMap::new(), Some(why)),
         };
         Self {
             packages,
@@ -703,6 +739,7 @@ impl Host {
             writeback: WRITEBACK.map(|file| text(file).trim().to_owned()),
             ptrace_scope: text(PTRACE_SCOPE).trim().to_owned(),
             memory: MEMORY.map(text),
+            kernel: text(KERNEL).trim().to_owned(),
             page: atomos_syscall_process::memory::page_size()
                 .ok()
                 .and_then(|page| u64::try_from(page).ok()),
@@ -740,16 +777,22 @@ fn listening(table: &str, path: &Path) -> bool {
 
 /// The packages dpkg's status file says are installed and settled
 /// ([`status::Status::settled`]): one on hold as much as any other, as
-/// atomos-debian reads the file (decision 0273).
+/// atomos-debian reads the file (decision 0273) -- each with its version as
+/// the file writes it, empty where its paragraph names none.
 ///
 /// # Errors
 ///
 /// [`status::Error`], for a status file that does not read.
-pub fn installed(text: &str) -> Result<BTreeSet<String>, status::Error> {
+pub fn installed(text: &str) -> Result<BTreeMap<String, String>, status::Error> {
     Ok(status::read(text)?
         .into_iter()
         .filter(|package| package.status.settled())
-        .map(|package| package.name.to_owned())
+        .map(|package| {
+            (
+                package.name.to_owned(),
+                package.version().unwrap_or_default().to_owned(),
+            )
+        })
         .collect())
 }
 
@@ -800,8 +843,15 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
                     atomos_error::said(error)
                 ));
             }
-            if !host.packages.contains(&tool.name) {
+            let Some(installed) = host.packages.get(&tool.name) else {
                 return Some("not installed".to_owned());
+            };
+            // A pinned package at its version, as dpkg writes it: the
+            // version is kept verbatim, as apt installs it by name.
+            if let Some(pinned) = &tool.version
+                && installed != pinned
+            {
+                return Some(format!("installed at {installed}, pinned {pinned}"));
             }
             let (_, program) = STATICALLY_LINKED
                 .iter()
@@ -866,6 +916,11 @@ fn lacks(tool: &Tool, host: &Host) -> Option<String> {
         // of a run is the exit of its runner, which no process the run
         // starts may steer (attack-r14-1).
         Kind::Setting if tool.name == "ptrace-scope" => wide_ptrace(host),
+        // vgem's render node, which every machine with a screen is drawn
+        // on, open to the person.
+        Kind::Setting if tool.name == "render-node" => {
+            render_node_lacks(Path::new(VGEM_RENDER_NODE), &host.kernel)
+        }
         // perf-events: a setting of measurements done by hand, which no
         // stage asks for (`by-hand`).
         Kind::Setting => None,
@@ -994,6 +1049,47 @@ fn unbounded_writeback(host: &Host) -> Option<String> {
             unset.join(", and ")
         )
     })
+}
+
+/// What the machine has instead of vgem's render node at `node` open for
+/// reading and writing (the setting `render-node`), where it lacks it, on
+/// the running kernel `kernel`: the node there and refused -- the person
+/// in no group `render` -- or not there, and what udev names beside it in
+/// its directory, or that there is no such directory: no DRM device has a
+/// node, as on Debian's cloud kernel, which has no DRM at all.
+fn render_node_lacks(node: &Path, kernel: &str) -> Option<String> {
+    let refused = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(node)
+        .err()?;
+    if refused.kind() != std::io::ErrorKind::NotFound {
+        return Some(format!(
+            "{} is there and not to be opened for reading and writing: {}",
+            node.display(),
+            atomos_error::said(&refused)
+        ));
+    }
+    let directory = node.parent().unwrap_or(node);
+    let mut beside: Vec<String> = std::fs::read_dir(directory).map_or_default(|entries| {
+        entries
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect()
+    });
+    beside.sort();
+    let there = if beside.is_empty() {
+        format!(
+            "{} names no device: no DRM device has a node",
+            directory.display()
+        )
+    } else {
+        format!("{} names {}", directory.display(), beside.join(", "))
+    };
+    Some(format!(
+        "{} is not there: vgem is not loaded on the running kernel, {kernel}; {there}",
+        node.display()
+    ))
 }
 
 /// Every row of `tools` one of `stages` needs that this machine lacks.

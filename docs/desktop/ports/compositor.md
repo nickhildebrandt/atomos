@@ -478,8 +478,9 @@ The desktop-quality research of 2026-12-18 (DQ-22; its strands stability §2.3, 
   The device glue on a virtio GPU in QEMU
   (`on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame`):
   the pointer moved over the bare background changes no picture of the
-  screen -- QEMU's picture is the scanned-out frame alone, and on QEMU's
-  standard VGA, with no plane, every move shows in it --, the compositor
+  screen -- QEMU's VNC server sends the scanned-out frame alone and the
+  cursor plane's image apart from it, and on a card with no plane every
+  move shows in the frame --, the compositor
   says it shows the pointer on the cursor planes and counts the moves
   shown there; the cursor-plane hotspot capability refused by vkms; on
   hardware the laptop's `pointer-latency` and `touchpad-latency` claims

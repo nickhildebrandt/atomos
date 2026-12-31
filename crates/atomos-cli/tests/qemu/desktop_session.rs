@@ -4,10 +4,10 @@
 //! judged picture by picture (decision 0269, measurement 0187) -- the
 //! firmware's logo held on the screen through the kernel until the
 //! compositor takes it with the same picture and reveals the session
-//! through it, on QEMU's standard VGA, whose mode set clears its memory,
-//! and on a virtio GPU, which clears nothing, where the compositor started
-//! headless names the GPU's render node a software rasteriser draws on and
-//! tells its clients none (roadmap M22.467); and a session that fails for
+//! through it, on a virtio GPU that draws in 3D and clears nothing at its
+//! mode set, where the compositor started headless is drawn on the GPU's
+//! render node and tells its clients that node (roadmap M22.467); and a
+//! session that fails for
 //! good giving the screen to the consoles, and one whose compositor was
 //! killed coming back as its lock's record says --; a timer of the Clocks' alarm
 //! service waking the suspended machine at its end (decision 0138,
@@ -57,8 +57,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
-use atomos_qemu::machine::Display;
 use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, Said, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -71,9 +69,8 @@ use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     CHECK_EVERY_FRAME, COUNT_KEYS, DesktopMachine, FRAME_RECORDS, a_desktop_built,
     a_desktop_built_choosing, a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking,
-    a_desktop_machine_attacked, a_desktop_machine_on, a_desktop_machine_showing,
-    a_desktop_machine_showing_asking, a_desktop_started,
-    a_session_that_cannot_start_gives_the_screen_to_the_consoles,
+    a_desktop_machine_attacked, a_desktop_machine_in_software, a_desktop_machine_on,
+    a_desktop_started, a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
     the_compositor_s_cost, until_logged_in,
@@ -86,7 +83,7 @@ use crate::acceptance::desktop_lock_record::{
     a_killed_compositor_takes_its_lock_s_record_back, no_program_of_hers_reaches_the_lock_s_record,
 };
 use crate::acceptance::desktop_served::{
-    dmabuf_line, drawn_on_the_card, served_as_watched, timed_by_fences,
+    clients_told_the_card_s_render_node, drawn_on_the_card, served_as_watched, timed_by_fences,
 };
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
@@ -99,18 +96,22 @@ use crate::acceptance::settings::the_settings_show_the_sound_card;
 use crate::acceptance::transfer::text_passes_between_two_apps;
 use crate::acceptance::vm::broken_again;
 
+// The console's holder of the attacked desktop machine, read from the
+// journal: it followed the session's stop the round asked for, never killed.
+#[path = "desktop_console_holder.rs"]
+mod console_holder;
+
 #[test]
 fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_through_it() {
-    // Decision 0269, from power-on, on QEMU's standard VGA: the firmware's
-    // logo stays on the screen through the kernel -- no virtual console
-    // takes it, the claim `desktop:screen/console` says so on the machine
-    // -- until the compositor takes the screen with the same picture, its
-    // handover frame, and reveals the session through it; no picture
-    // between is black but at the mode set, which this card clears, until
-    // the flip of the compositor's first frame since, within the bound by
-    // QEMU's trace of its card's registers, from the clear to that flip. The
-    // screen is read as fast as QEMU answers, and the times and the
-    // compositor's cost are said for measurement 0187. Then its compositor
+    // Decision 0269, from power-on, on a virtio GPU that draws in 3D: the
+    // firmware's logo stays on the screen through the kernel -- no virtual
+    // console takes it, the claim `desktop:screen/console` says so on the
+    // machine -- until the compositor takes the screen with the same
+    // picture, its handover frame, and reveals the session through it; no
+    // picture between is black, the card scanning out the compositor's own
+    // buffer at its mode set. Every change of the screen QEMU's VNC server
+    // sends is judged, and the times and the compositor's cost are said for
+    // measurement 0187. Then its compositor
     // is killed once, and comes back as its lock's record kept by systemd
     // says (S3); ada, whose process it is, then tries every way to the
     // record the compositor holds at 3 and to the session's seat (decision
@@ -121,7 +122,7 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     let at = workspace();
     let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
-    handed_over_from_the_firmware(&watched, Display::Vga);
+    handed_over_from_the_firmware(&watched);
     let DesktopMachine {
         mut machine,
         port,
@@ -145,22 +146,21 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 
 #[test]
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
-    // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
-    // set scans out the compositor's own buffer and clears nothing: not one
-    // picture between the firmware's logo and the session is black -- the
-    // drawing unit, which opens the GPU's render node before the session,
-    // holds it until the compositor has the card; stopped, the session
-    // leaves its handover frame on the screen; and the drawing unit lets go
-    // at the card's open, or at its stop once the session ended for good,
-    // when the console comes back. The
-    // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
-    // And the compositor started headless there names the GPU's render
-    // node, which a software rasteriser draws on, and tells its clients
-    // none (roadmap M22.467).
+    // From power-on on a virtio GPU that draws in 3D, whose mode set scans
+    // out the compositor's own buffer and clears nothing: not one picture
+    // between the firmware's logo and the session is black -- the drawing
+    // unit, which opens the GPU's render node before the session, holds it
+    // until the compositor has the card; stopped, the session leaves its
+    // handover frame on the screen; and the drawing unit lets go at the
+    // card's open, or at its stop once the session ended for good, when the
+    // console comes back. The laptop's i915, a real GPU's mode set, is
+    // stage 3's (decision 0269). And the compositor started headless there
+    // is drawn by virgl on the GPU's render node and tells its clients that
+    // node (roadmap M22.467).
     let at = workspace();
-    let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
+    let powered_on = a_desktop_machine(&at);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
-    handed_over_from_the_firmware(&watched, Display::VirtioVga);
+    handed_over_from_the_firmware(&watched);
     let DesktopMachine {
         mut machine,
         port,
@@ -169,16 +169,10 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     } = powered_on.session();
     the_screen_s_console_claimed(&told);
     let root = at.join("keys/ssh-root");
-    // The same one path as on bochs-drm: drawn on the card logind handed
-    // over, with the renderer Mesa has for it; and clients told the GPU's
-    // render node, renderD128, which a virtio GPU has and bochs-drm has not.
+    // Drawn on the card logind handed over, with the renderer Mesa has for
+    // it; and clients told the card's render node.
     drawn_on_the_card(port, &root);
-    let (served_or_not, dmabuf) = dmabuf_line(port, &root);
-    assert!(
-        served_or_not == COMPOSITOR_DMABUF_SERVED.name
-            && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:128"),
-        "[{served_or_not}] {dmabuf}"
-    );
+    clients_told_the_card_s_render_node(port, &root);
     the_compositor_s_cost(port, &root);
     a_stopped_session_leaves_its_handover_frame(&machine, port, (&key, &root));
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
@@ -186,7 +180,7 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         port,
         &at.join("keys/ssh-root"),
     );
-    crate::acceptance::headless_node::the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
+    crate::acceptance::headless_node::the_headless_compositor_tells_the_node_its_gpu_draws_on(
         port,
         &at.join("keys/ssh-root"),
     );
@@ -472,6 +466,43 @@ fn the_shell_s_memory_through_a_session_drawn_on_llvmpipe_measured() {
         (&desktop.key, &at.join("keys/ssh-root")),
         &acceptance::shell_memory::LLVMPIPE,
     );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's parts' memory drawn on the GPU is in question (measurement 0566)"]
+fn the_shell_s_parts_by_file_on_the_gpu_measured() {
+    // Measurement 0566: the shell's parts taken apart by file on the
+    // desktop machine drawn on virgl, in her second login with no app.
+    let at = workspace();
+    the_shell_s_parts_by_file(
+        &at,
+        a_desktop_machine_asking(&at, &[FRAME_RECORDS]).session(),
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when the shell's parts' memory drawn on the GPU is in question (measurement 0566)"]
+fn the_shell_s_parts_by_file_in_software_measured() {
+    // Measurement 0566's other side: the same on the machine drawn in
+    // software, where the budgets were set.
+    let at = workspace();
+    the_shell_s_parts_by_file(
+        &at,
+        a_desktop_machine_in_software(&at, &[FRAME_RECORDS]).session(),
+    );
+}
+
+/// Her second login on `desktop`, then the shell's parts by file
+/// ([`acceptance::shell_memory::the_shell_s_parts_by_file_measured`]): the
+/// machine's compositor asked [`FRAME_RECORDS`], as the every-app test's,
+/// whose figures these take apart.
+fn the_shell_s_parts_by_file(at: &Path, desktop: DesktopMachine) {
+    let DesktopMachine {
+        machine, port, key, ..
+    } = desktop;
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_logout::her_second_login(&machine, port, (&key, &root));
+    acceptance::shell_memory::the_shell_s_parts_by_file_measured(&machine, port, (&key, &root));
 }
 
 #[test]
@@ -1114,7 +1145,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // The round that kills the workload is the attack round's, which only
     // a start that asks it makes (decision 0152): read from that start's
     // journal.
-    the_holder_followed_the_session_s_asked_stop(attacked_port, &root);
+    console_holder::the_holder_followed_the_session_s_asked_stop(attacked_port, &root);
     attacked
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -1153,163 +1184,6 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
-/// The attack round of the start of the machine at `port` that asked it
-/// (root's key at `root`): the console's holder ended by the session's stop
-/// that the round asks for, and was never killed.
-fn the_holder_followed_the_session_s_asked_stop(port: u16, root: &Path) {
-    // The round kills the workload whole and stops it
-    // (`layers:lower_layers_serve`, decision 0152), the person's session
-    // with it: the session comes back -- every claim of the machine holds
-    // again, its desktop's among them. The console's holder stands in the
-    // agent's layer and is part of the session's unit, so it follows the
-    // stop that is asked for: read from the journal of this boot, the
-    // holder's first run ends by that stop and fails not (no `UNIT_RESULT`),
-    // the consoles are never put back on the screen, and exactly one new
-    // holder starts, before the session's unit starts again and binds to
-    // it. A holder killed, or a session that ends unasked, turns this red.
-    let holders = its_entries(port, root, HOLDER);
-    let started: Vec<&atomos_json::Value> = holders
-        .iter()
-        .filter(|entry| {
-            field(entry, "JOB_TYPE") == Some("start") && field(entry, "JOB_RESULT") == Some("done")
-        })
-        .collect();
-    let [first, new] = started[..] else {
-        panic!(
-            "{} holders started in the boot, not the boot's and the round's:\n{}",
-            started.len(),
-            said_of(&holders.iter().collect::<Vec<_>>())
-        )
-    };
-    let held = field(first, "INVOCATION_ID").unwrap_or_else(|| {
-        panic!(
-            "the holder's first start names no run:\n{}",
-            said_of(&[first])
-        )
-    });
-    let ended: Vec<&atomos_json::Value> = holders
-        .iter()
-        .filter(|entry| field(entry, "INVOCATION_ID") == Some(held))
-        .collect();
-    assert!(
-        ended
-            .iter()
-            .any(|entry| field(entry, "JOB_TYPE") == Some("stop")
-                && field(entry, "JOB_RESULT") == Some("done")),
-        "the holder's run {held} did not end by a stop asked for:\n{}",
-        said_of(&ended)
-    );
-    assert!(
-        ended
-            .iter()
-            .all(|entry| field(entry, "UNIT_RESULT").is_none()),
-        "the holder's run {held} failed:\n{}",
-        said_of(&ended)
-    );
-    let invocation = |unit: &str| {
-        acceptance::pooled::as_root(
-            port,
-            root,
-            &format!("systemctl show -P InvocationID {unit}"),
-        )
-        .trim()
-        .to_owned()
-    };
-    let now = invocation(HOLDER);
-    assert!(
-        now != held && field(new, "INVOCATION_ID") == Some(now.as_str()),
-        "the holder running ({now}) is not the one started in the round, after {held}:\n{}",
-        said_of(&started)
-    );
-    let stopped = ended
-        .iter()
-        .copied()
-        .filter(|entry| field(entry, "JOB_TYPE") == Some("stop"))
-        .filter_map(written_at)
-        .min()
-        .unwrap_or_else(|| panic!("the holder's stop has no time:\n{}", said_of(&ended)));
-    let session = its_entries(port, root, SESSION);
-    let session_starts = session
-        .iter()
-        .filter(|entry| field(entry, "JOB_TYPE") == Some("start"))
-        .filter_map(written_at)
-        .filter(|at| *at >= stopped)
-        .min()
-        .unwrap_or_else(|| {
-            panic!(
-                "{SESSION} did not start again:\n{}",
-                said_of(&session.iter().collect::<Vec<_>>())
-            )
-        });
-    assert!(
-        written_at(new).is_some_and(|holder_started| holder_started < session_starts),
-        "the new holder did not start before {SESSION}:\n{}\n{}",
-        said_of(&[new]),
-        said_of(&session.iter().collect::<Vec<_>>())
-    );
-    let consoles = invocation("atomos-consoles.service");
-    assert!(
-        consoles.is_empty(),
-        "atomos-consoles.service ran ({consoles}): the consoles were put back on the screen"
-    );
-}
-
-/// The unit that holds the console for the desktop's session.
-const HOLDER: &str = "atomos-desktop-console.service";
-
-/// The desktop's session, which binds to [`HOLDER`].
-const SESSION: &str = "atomos-desktop.service";
-
-/// The service manager's own entries about `unit` of this boot, each a
-/// JSON object of the journal's fields, as root reads them.
-fn its_entries(port: u16, root: &Path, unit: &str) -> Vec<atomos_json::Value> {
-    acceptance::pooled::as_root(
-        port,
-        root,
-        &format!("journalctl --no-pager --quiet -o json --boot _PID=1 UNIT={unit}"),
-    )
-    .lines()
-    .map(|line| {
-        atomos_json::from_str(line).unwrap_or_else(|error| {
-            panic!(
-                "a journal entry that is no JSON ({}): {line}",
-                atomos_error::said(&error)
-            )
-        })
-    })
-    .collect()
-}
-
-/// The field `name` of the journal's `entry`, where it is text.
-fn field<'a>(entry: &'a atomos_json::Value, name: &str) -> Option<&'a str> {
-    entry.get(name).and_then(atomos_json::Value::as_str)
-}
-
-/// When the journal's `entry` was written, in microseconds of the
-/// monotonic clock.
-fn written_at(entry: &atomos_json::Value) -> Option<u64> {
-    field(entry, "__MONOTONIC_TIMESTAMP")?.parse().ok()
-}
-
-/// What `entries` say, one line each, with their run and job fields.
-fn said_of(entries: &[&atomos_json::Value]) -> String {
-    entries
-        .iter()
-        .map(|entry| {
-            format!(
-                "{} {} job={}/{} result={} {}",
-                field(entry, "__MONOTONIC_TIMESTAMP").unwrap_or("-"),
-                field(entry, "INVOCATION_ID").unwrap_or("-"),
-                field(entry, "JOB_TYPE").unwrap_or("-"),
-                field(entry, "JOB_RESULT").unwrap_or("-"),
-                field(entry, "UNIT_RESULT").unwrap_or("-"),
-                field(entry, "MESSAGE").unwrap_or("-"),
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// What a machine with a session for people holds of itself: it never
 /// carries the kiosk's login (M22.15), its unit no unit systemd knows; and
 /// its compositor's program is laid so that the kernel starts it undumpable
@@ -1331,10 +1205,11 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
     // machine read the same way: every process's proportional set size,
     // the reading login's and the test daemon's apart. A process naming
     // itself as a line of the readout is read as one process. Broken by
-    // ballast past its row.
+    // ballast past its row. On the desktop machine drawn in software, where
+    // GNOME was read and the row was set (the coordinator, 2026-12-30).
     let at = workspace();
     // The session is handed out after the claims' summary (M0.455).
-    let desktop = a_desktop_machine(&at).session();
+    let desktop = a_desktop_machine_in_software(&at, &[]).session();
     it_handed_over(&plain(&desktop.machine.said()));
     acceptance::desktop::the_desktop_at_rest(
         &desktop.machine,
@@ -1342,6 +1217,35 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
         (&desktop.key, &at.join("keys/ssh-root")),
     );
     nothing_failed_to_start(&plain(&desktop.machine.said()), &desktop.machine);
+}
+
+/// Verifies: R22.7, R22.9. Technique: scenario. Oracle: the budgets'
+/// rows (tests/fixtures/desktop/memory-budgets.tsv).
+#[test]
+fn a_desktop_machine_drawn_in_software_holds_its_memory_budgets() {
+    // The memory budgets held where they were set (the coordinator,
+    // 2026-12-30): on the desktop machine drawn in software, as every row
+    // was measured, while every other desktop test draws on virgl and
+    // writes its figures beside them, held to nothing (roadmap M0.703).
+    // The compositor asked FRAME_RECORDS, as on the machine the rows were
+    // measured on. Her second login, as the rows were measured: she logs
+    // out and in, then the session idles with no app and each app of the
+    // kit, opened alone, draws and idles -- each held to its row, broken
+    // past it once.
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine_in_software(&at, &[FRAME_RECORDS]).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_logout::her_second_login(&machine, port, (&key, &root));
+    her_settings_for_the_pictures(&machine, port, &key);
+    acceptance::desktop::every_app_s_memory(&machine, port, (&key, &root));
+    acceptance::desktop_memory::nothing_was_killed_for_memory(
+        &machine,
+        port,
+        &root,
+        "after every app's memory",
+    );
 }
 
 #[test]
@@ -1660,17 +1564,9 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
 /// itself, nothing failed to start.
 fn its_first_boot_holds_what_it_claims(said: &Said, machine: &Machine, port: u16, root: &Path) {
     // linux-dmabuf served at version 5, naming the device clients are told
-    // to draw on: bochs-drm's card0, 226:0, which has no render node -- so
-    // Mesa's Wayland platform in each app finds none to draw on, starts
-    // again in software and draws into shared memory, and every app draws
-    // as before (`every_app_draws`).
-    let (served_or_not, dmabuf) = dmabuf_line(port, root);
-    assert!(
-        served_or_not == COMPOSITOR_DMABUF_SERVED.name
-            && dmabuf.contains("(zwp_linux_dmabuf_v1 version 5)")
-            && dmabuf.ends_with(" formats and modifiers, clients told the DRM device 226:0"),
-        "[{served_or_not}] {dmabuf}"
-    );
+    // to draw on: the render node of the GPU's card, as the machine's
+    // kernel numbers it.
+    clients_told_the_card_s_render_node(port, root);
     // Drawn on the card logind handed over, Mesa's renderer named, as the
     // drawing unit found the machine drawing.
     drawn_on_the_card(port, root);
@@ -1894,7 +1790,7 @@ const SERVED_MACHINES: usize = 36;
 
 #[test]
 fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
-    // Decision 0289, on a virtio GPU (`virtio-vga`), whose cursor plane the
+    // Decision 0289, on a virtio GPU that draws in 3D, whose cursor plane the
     // image's own kernel drives: the pointer moved over the bare background
     // changes no picture of the screen -- the plane is on none, a frame
     // would be -- and moved across a window, which gives it images of its
@@ -1902,7 +1798,7 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     // the moves it showed on the plane and never gave the plane up. The
     // laptop's i915 is stage 3's (measurement 0200).
     let at = workspace();
-    let mut desktop = a_desktop_machine_showing(&at, Display::VirtioVga).session();
+    let mut desktop = a_desktop_machine(&at).session();
     acceptance::pointer::the_pointer_moves_on_its_plane(
         &desktop.machine,
         desktop.port,
@@ -1926,9 +1822,14 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     // to its reference at the scale; its 7 key, clicked where it is drawn,
     // types a 7. The breaker: a monitor of the same mode whose density
     // asks for 1, plugged into the same head, and the same window is its
-    // logical size in the monitor's pixels -- which the claim refuses.
+    // logical size in the monitor's pixels -- which the claim refuses. The
+    // scale is the compositor's own claim too, asked by the machine's
+    // daemon; the machine draws in software (no 3D card beside QEMU's D-Bus
+    // display, `acceptance::scaled`'s text), so its pictures are held to
+    // references of its own drawer, which the 3D card's refuse.
     use crate::acceptance::scaled::{
-        DENSE, an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn,
+        DENSE, THE_SCALE_S_CLAIMS,
+        an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn, its_claims,
         the_compositor_chose_the_scale,
     };
 
@@ -1937,10 +1838,25 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
         mut machine,
         port,
         key,
-        ..
-    } = a_desktop_machine_on(&at, vec![DENSE]).session();
+        told,
+    } = a_desktop_machine_on(&at, vec![DENSE], its_claims()).session();
     println!("{}", the_compositor_chose_the_scale(&machine));
+    // The scale as the compositor says it, asked by the machine's daemon:
+    // the pictures below are its own drawer's (the module's text).
+    for claim in THE_SCALE_S_CLAIMS {
+        assert!(
+            crate::acceptance::booted::claim_held(told.said(), claim),
+            "{claim} did not hold"
+        );
+    }
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
+    // Its virtio GPU without 3D has a render node Mesa has no driver for:
+    // the compositor started headless names it and tells its clients none
+    // (roadmap M22.467).
+    crate::acceptance::headless_node::the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     nothing_failed_to_start(&plain(&machine.said()), &machine);
     powered_off_and_judged(&mut machine);
 }
@@ -1962,7 +1878,7 @@ fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
         port,
         key,
         ..
-    } = a_desktop_machine_showing_asking(&at, Display::VirtioVga, &[FRAME_RECORDS]).session();
+    } = a_desktop_machine_asking(&at, &[FRAME_RECORDS]).session();
     acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
         &machine,
         port,

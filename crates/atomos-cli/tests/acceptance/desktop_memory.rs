@@ -121,9 +121,17 @@ echo \"dm-bufio $(cat /sys/module/dm_bufio/parameters/current_allocated_bytes 2>
 df -k -t tmpfs --output=used,target | tail -n +2 | sed 's/^/tmpfs /'
 ";
 
-/// The line of each render node of the machine and its driver.
+/// The line of each render node of the machine and its driver, and of
+/// each card node and its driver (`card-node`), its connectors left out;
+/// and whether a virtio GPU draws in 3D, as the kernel's virtio-gpu said
+/// its features at its start (`virtio-gpu +virgl`, or `-virgl` for a card
+/// without 3D, which makes a render node all the same).
 const RENDER_NODES: &str = "for n in /sys/class/drm/renderD*; do [ -e \"$n\" ] && \
-     echo \"render-node ${n##*/} $(basename \"$(readlink -f $n/device/driver)\")\"; done; true";
+     echo \"render-node ${n##*/} $(basename \"$(readlink -f $n/device/driver)\")\"; done; \
+     for n in /sys/class/drm/card*; do case ${n##*/} in *-*) ;; *) [ -e \"$n/device\" ] && \
+     echo \"card-node ${n##*/} $(basename \"$(readlink -f $n/device/driver)\")\";; esac; done; \
+     echo \"virtio-gpu $(journalctl -k -b -o cat | grep -m 1 -o -E '[-+]virgl ')\"; \
+     true";
 
 /// The shell function that says what [`Process`] reads, of the process
 /// `$1`: one line each, every line starting with a word and the process.
@@ -242,8 +250,11 @@ pub(crate) struct Process {
 /// ([`gpu::read`]).
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Device {
+    /// Its node, as the descriptor's link names it: `/dev/dri/renderD128`.
+    pub(crate) node: String,
     /// Its driver; [`UNNAMED`] where the `fdinfo` names none: a driver
-    /// that keeps no statistics, as bochs-drm, a display's alone, does.
+    /// that keeps no statistics, as a display's alone may, or virtio-gpu's,
+    /// which says none of its descriptors.
     pub(crate) driver: String,
     /// The work its render engine ran for the process, in nanoseconds or
     /// cycles as the driver counts ([`gpu::render`]); `None` where the
@@ -258,16 +269,19 @@ pub(crate) const UNNAMED: &str = "unnamed";
 /// says it, its lines parted by `;`: `None` where the descriptor was
 /// closed before it was read, which leaves it empty. `line` is the
 /// readout's line, for a failure's message.
-fn device(fdinfo: &str, line: &str) -> Option<Device> {
+fn device(node: &str, fdinfo: &str, line: &str) -> Option<Device> {
     if fdinfo.trim().is_empty() {
         return None;
     }
+    let node = node.to_owned();
     match gpu::read(&fdinfo.replace(';', "\n")) {
         Ok(client) => Some(Device {
+            node,
             render: gpu::render(&client).map(|(_, work)| work),
             driver: client.driver,
         }),
         Err(gpu::Error::NoDriver) => Some(Device {
+            node,
             driver: UNNAMED.to_owned(),
             render: None,
         }),
@@ -312,8 +326,12 @@ pub(crate) fn processes(said: &str) -> Vec<Process> {
             "drm" => {
                 // `drm <pid> <node> <fdinfo>`: the fdinfo's own lines hold
                 // spaces and tabs.
-                let fdinfo = line.splitn(4, ' ').nth(3).unwrap_or_default();
-                process.devices.extend(device(fdinfo, line));
+                let mut parts = line.splitn(4, ' ').skip(2);
+                let (node, fdinfo) = (
+                    parts.next().unwrap_or_default(),
+                    parts.next().unwrap_or_default(),
+                );
+                process.devices.extend(device(node, fdinfo, line));
             }
             _ => {}
         }
@@ -2139,10 +2157,12 @@ mod tests {
             process.devices,
             [
                 Device {
+                    node: "/dev/dri/renderD128".to_owned(),
                     driver: "i915".to_owned(),
                     render: Some(0),
                 },
                 Device {
+                    node: "/dev/dri/card0".to_owned(),
                     driver: UNNAMED.to_owned(),
                     render: None,
                 },

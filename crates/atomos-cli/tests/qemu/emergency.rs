@@ -200,7 +200,7 @@ fn started_with_a_screen(at: &Path, workspace: &Path) -> Machine {
         workspace,
         &machine::Machine {
             disks: vec![booted_from(&started_from(at))],
-            display: machine::Display::Vga,
+            display: machine::Display::OF_A_MACHINE,
             ..described(workspace)
         },
     )
@@ -358,7 +358,7 @@ fn a_desktop_machine_s_emergency_mode_is_said_on_its_screen() {
         &at,
         &machine::Machine {
             disks: vec![booted_from(&started_from(&at))],
-            display: machine::Display::Vga,
+            display: machine::Display::OF_A_MACHINE,
             ..acceptance::desktop::its_hardware(&at, user_network())
         },
     );

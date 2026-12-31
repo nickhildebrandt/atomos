@@ -23,7 +23,9 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display
-none
+egl-headless,rendernode=/dev/dri/renderD128
+-vnc
+vnc=unix:beside/files.screen.sock
 -no-reboot
 -chardev
 socket,id=serial,path=beside/files.own-line.sock,server=on,wait=off,logfile=<run>/beside/files.own-line.serial.log
@@ -68,4 +70,4 @@ file,id=port1,path=<run>/beside/files.transcript,append=on
 -device
 virtserialport,chardev=port1,name=de.ts13.atomos.transcript
 -device
-VGA,addr=0x01
+virtio-vga-gl,xres=1280,yres=800,addr=0x01

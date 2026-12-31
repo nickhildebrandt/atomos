@@ -14,14 +14,17 @@
 //! keeps and the units `ci/adopted/<upstream>.units` records, each
 //! upstream once however many crates follow it; each upstream of a
 //! generated crate by its tags; and each crate of crates.io that
-//! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]). When each is
+//! `Cargo.lock` or `fuzz/Cargo.lock` pins ([`dependencies`]); and each
+//! Debian package `ci/tools.tsv` pins, by the indexes of Debian 13's suites
+//! ([`debian`]). When each is
 //! due is the intake's rule ([`atomos_intake::rule::due`]): a release taken
 //! a week after it came out -- where a line it changes speaks of security
 //! too, for that is the project's own word, which opens no fast lane (rule
 //! 2 as amended 2026-12-30): such an item is urgent, opened and said the
-//! day it is first found. Its deadline is [`items::ROUTINE_DAYS`], or
-//! [`items::URGENT_DAYS`] where urgent, after the later of its due day and
-//! the day first found.
+//! day it is first found. Its deadline is [`items::ROUTINE_DAYS`],
+//! [`items::PROMPT_DAYS`] where a pinned host package's security update
+//! of QEMU or Mesa is behind, or [`items::URGENT_DAYS`] where urgent,
+//! after the later of its due day and the day first found.
 //!
 //! Beside the versions, the dates (decision 0412 point 3): each dated fact
 //! the checkout holds -- a row of the register of technology choices, a
@@ -62,6 +65,7 @@
 pub mod archive;
 pub mod comparison;
 pub mod dates;
+pub mod debian;
 pub mod dependencies;
 pub mod feeds;
 pub mod items;
@@ -177,6 +181,10 @@ pub enum Error {
         #[source]
         error: published::Unpublished,
     },
+    /// The list of tools, whose pinned rows are watched, could not be
+    /// read.
+    #[error("{} could not be read", atomos_ci::tools::LIST)]
+    Tools(#[source] atomos_ci::tools::Malformed),
 }
 
 /// What a run said: the changes of the items, a line each, and what it
@@ -493,6 +501,91 @@ fn unread_previous(previous: &BTreeMap<Key, Item>, read: &World) -> BTreeSet<(St
         .collect()
 }
 
+/// The items the watch's `state` keeps: none before its first run.
+///
+/// # Errors
+///
+/// [`Error`]: the file could not be read, or is out of its form.
+fn kept_items(state: &Path) -> Result<BTreeMap<Key, items::Item>, Error> {
+    Ok(match read_if_there(state, ITEMS)? {
+        Some(text) => items::read(&text).map_err(|error| Error::Kept {
+            path: state.join(ITEMS),
+            error,
+        })?,
+        None => BTreeMap::new(),
+    })
+}
+
+/// What Debian's suites ask of the rows a checkout's list pins.
+struct Suites {
+    /// The rows: none where the checkout has no list.
+    rows: Vec<debian::Pinned>,
+    /// The items found.
+    found: Vec<Found>,
+    /// The suites read, as sources.
+    read: BTreeSet<String>,
+    /// The suites not read, as sources, each with why.
+    unread: BTreeMap<String, String>,
+}
+
+impl Suites {
+    /// Its items joined to what the run `read`, its suites to the sources
+    /// read or not, and every row to the crates not read where a suite was
+    /// not read: the rows.
+    fn joined(self, read: &mut World) -> Vec<debian::Pinned> {
+        read.current.extend(self.found);
+        read.read_sources.extend(self.read);
+        if !self.unread.is_empty() {
+            for row in &self.rows {
+                read.unread_crates
+                    .insert((atomos_ci::tools::LIST.to_owned(), row.name.clone()));
+            }
+        }
+        read.unread_sources.extend(self.unread);
+        self.rows
+    }
+}
+
+/// The rows the list of the checkout at `root` pins, each looked up in
+/// Debian's suites through `upstreams` on `today` ([`debian`]); no suite
+/// asked where no row is pinned.
+///
+/// # Errors
+///
+/// [`Error`]: the list could not be read.
+fn suites(root: &Path, upstreams: &dyn Upstreams, today: Date) -> Result<Suites, Error> {
+    // A checkout without the list watches no host package.
+    let rows = match read_if_there(root, atomos_ci::tools::LIST)? {
+        Some(text) => debian::pinned(&atomos_ci::tools::read(&text).map_err(Error::Tools)?),
+        None => Vec::new(),
+    };
+    let mut suites = Suites {
+        rows,
+        found: Vec::new(),
+        read: BTreeSet::new(),
+        unread: BTreeMap::new(),
+    };
+    if suites.rows.is_empty() {
+        return Ok(suites);
+    }
+    for suite in &debian::SUITES {
+        let found = upstreams.debian_index(suite).and_then(|index| {
+            debian::behind(&suites.rows, suite, &index, today)
+                .map_err(upstreams::unread_by(&suite.index()))
+        });
+        match found {
+            Ok(found) => {
+                suites.found.extend(found);
+                suites.read.insert(suite.source());
+            }
+            Err(unread) => {
+                suites.unread.insert(suite.source(), said_whole(unread));
+            }
+        }
+    }
+    Ok(suites)
+}
+
 /// The watch run over the checkout at `root`, reading through
 /// `upstreams` at `now`, its items and the days its sources were read kept
 /// in `state`, and its tables published there, each standing for two of
@@ -518,14 +611,9 @@ pub fn watch(
     let pinned =
         dependencies::pinned(&locks).map_err(|(lock, error)| Error::Lock { lock, error })?;
     let mut read_world = reading(root, upstreams, &watched, &pinned, today);
+    let rows = suites(root, upstreams, today)?.joined(&mut read_world);
     let items_path = state.join(ITEMS);
-    let previous = match read_if_there(state, ITEMS)? {
-        Some(text) => items::read(&text).map_err(|error| Error::Kept {
-            path: items_path.clone(),
-            error,
-        })?,
-        None => BTreeMap::new(),
-    };
+    let previous = kept_items(state)?;
     // Reached where each lock or crate the item names has: a lock by its
     // pins, a crate by what it follows now, by its kind's rule -- however
     // the crates that follow the upstream are grouped now; a crate that
@@ -535,6 +623,9 @@ pub fn watch(
         key.directory.split(" and ").all(|part| {
             if dependencies::LOCKS.contains(&part) {
                 return dependencies::reached(&pinned, &key.upstream, &key.release);
+            }
+            if part == atomos_ci::tools::LIST {
+                return debian::reached(&rows, &key.upstream, &key.release);
             }
             watched
                 .iter()
@@ -806,7 +897,7 @@ mod tests {
     use jiff::{SignedDuration, Timestamp};
 
     use super::feeds::{Commit, Entry, Tag};
-    use super::items::Urgency;
+    use super::items::{Said, Urgency};
     use super::upstreams::{Files, Unread, Upstreams};
     use super::{Error, ITEMS, READ, run, watch, watched};
 
@@ -824,8 +915,17 @@ mod tests {
 
     /// A network that lists crate `lib` at 1.0.0 and 1.1.0 -- the second
     /// changing nothing followed -- a crate `dep` the locks pin at 0.1.0
-    /// and 0.2.0, and nothing else: every other question unread.
-    struct Stand;
+    /// and 0.2.0, and nothing else: every other question unread -- and
+    /// Debian's suites as `debian` says: none read where it is none; where
+    /// it is `Some(security)`, `libepoxy0` at 1.5.10-3 in `trixie`, nothing
+    /// in `trixie-updates`, and `trixie-security` read, listing nothing,
+    /// where `security`, else unread.
+    struct Stand {
+        debian: Option<bool>,
+    }
+
+    /// [`Stand`] with no Debian suite read.
+    const STAND: Stand = Stand { debian: None };
 
     fn unread(what: &str) -> Unread {
         Unread {
@@ -881,6 +981,19 @@ mod tests {
 
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
             Ok(url.to_owned())
+        }
+
+        fn debian_index(&self, suite: &super::debian::Suite) -> Result<String, Unread> {
+            match (self.debian, suite.name) {
+                (None, _) | (Some(false), "trixie-security") => Err(unread(&suite.index())),
+                (Some(_), "trixie") => Ok(format!(
+                    "Package: libepoxy0\nVersion: 1.5.10-3\nArchitecture: amd64\n\
+                     Filename: pool/main/libe/libepoxy/libepoxy0_1.5.10-3_amd64.deb\n\
+                     SHA256: {}\n\n",
+                    "0".repeat(64)
+                )),
+                (Some(_), _) => Ok(String::new()),
+            }
         }
     }
 
@@ -1093,7 +1206,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        let first = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let first = watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         let opened: Vec<String> = first
             .said
             .iter()
@@ -1127,12 +1240,12 @@ mod tests {
             kept.contains(&format!("{TODAY}\t\"crates.io dep\"\n")),
             "{kept}"
         );
-        let second = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let second = watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         assert_eq!(second.said, []);
         // One of the two crates follows 1.1.0: the other's lag is carried
         // into its own item, the day first found and the deadline kept.
         follow(&root, "crates/atomos-a");
-        let regrouped = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let regrouped = watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         let said: Vec<(&str, &str)> = regrouped
             .said
             .iter()
@@ -1148,7 +1261,7 @@ mod tests {
         );
         follow(&root, "crates/atomos-b");
         written(&root, &[("Cargo.lock", &lock(&[("dep", "0.2.0")]))]);
-        let third = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let third = watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         let closed: Vec<&str> = third.said.iter().map(|said| said.change.word()).collect();
         assert_eq!(closed, ["CLOSED", "CLOSED"]);
         assert_eq!(third.open, 0);
@@ -1171,7 +1284,7 @@ mod tests {
             "2099-01-29\t\"git https://git.example/protocols\"\n",
         )
         .expect("written");
-        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let report = watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         assert!(report.lines().iter().any(|line| line.starts_with(
             "STALE\tgit https://git.example/protocols: last read 2099-01-29, past its lifetime"
         )));
@@ -1201,6 +1314,93 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-DEP-295, REQ-DEP-274.
+    /// Technique: scenario -- a checkout whose list pins `libepoxy0`: no
+    /// suite read, nothing opened and each suite said unread; a newer
+    /// version in Debian's main suite is a routine item of the list,
+    /// fourteen days from the day found, while the security suite unread
+    /// is said and keeps it, even once the row has moved; read again, the
+    /// moved row closes it. Oracle: the coordinator's ruling of 2026-12-30
+    /// (block virgltests' review, finding 3) and decision 0147.
+    #[test]
+    fn a_pinned_host_package_behind_debian_s_suite_is_an_item_of_the_list() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        checkout(&root);
+        let row = |version: &str| {
+            format!(
+                "package\tlibepoxy0\t{version}\teffect\tci/host-setup.sh\tthe drawer of every 3D \
+                 screen\n"
+            )
+        };
+        // A run of the watch on a network whose Debian suites are as
+        // `debian` says ([`Stand`]).
+        let run = |debian| watch(&root, &state, &Stand { debian }, now(TODAY), PERIOD);
+        written(&root, &[("ci/tools.tsv", &row("1.5.10-2"))]);
+        let unread = run(None).expect("ran");
+        let opened = unread
+            .said
+            .iter()
+            .filter(|said| said.item.key.directory == "ci/tools.tsv")
+            .count();
+        let lines = unread.lines();
+        let mut suites: Vec<&str> = lines
+            .iter()
+            .filter_map(|line| line.strip_prefix("UNREAD\tDebian "))
+            .filter_map(|line| line.split_once(':'))
+            .map(|(suite, _)| suite)
+            .collect();
+        suites.sort_unstable();
+        assert_eq!(
+            (opened, suites),
+            (0, vec!["trixie", "trixie-security", "trixie-updates"])
+        );
+        let first = run(Some(false)).expect("ran");
+        let item = first
+            .said
+            .iter()
+            .find(|said| said.item.key.directory == "ci/tools.tsv")
+            .expect("an item of the list");
+        assert_eq!(
+            (
+                item.change.word(),
+                item.item.key.upstream.as_str(),
+                item.item.key.release.as_str(),
+                item.item.urgency,
+                item.item.deadline
+            ),
+            (
+                "OPENED",
+                "libepoxy0",
+                "1.5.10-3",
+                Urgency::Routine,
+                date(2099, 2, 15)
+            )
+        );
+        assert!(first.lines().iter().any(|line| line.starts_with(
+            "UNREAD\tDebian trixie-security: never read; \"https://security.debian.org/"
+        )));
+        written(&root, &[("ci/tools.tsv", &row("1.5.10-3"))]);
+        let kept = run(Some(false)).expect("ran");
+        // What was said of ci/tools.tsv's items: each change and release.
+        let of_tools = |said: &[Said]| -> Vec<(String, String)> {
+            said.iter()
+                .filter(|said| said.item.key.directory == "ci/tools.tsv")
+                .map(|said| (said.change.word().to_owned(), said.item.key.release.clone()))
+                .collect()
+        };
+        assert_eq!(of_tools(&kept.said), []);
+        let closed = run(Some(true)).expect("ran");
+        assert_eq!(
+            of_tools(&closed.said),
+            [("CLOSED".to_owned(), "1.5.10-3".to_owned())]
+        );
+        written(&root, &[("ci/tools.tsv", "package\tlibepoxy0\n")]);
+        assert!(matches!(run(Some(true)), Err(Error::Tools(_))));
+    }
+
     /// Verifies: REQ-DEP-274.
     /// Technique: fault injection -- a dependency whose index cannot be
     /// asked keeps its item and is said; a crate a lock pins that the index
@@ -1212,7 +1412,7 @@ mod tests {
         let state = directory.path().join("state");
         std::fs::create_dir_all(&state).expect("made");
         checkout(&root);
-        watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         written(
             &root,
             &[
@@ -1223,7 +1423,7 @@ mod tests {
                 ("fuzz/Cargo.lock", &lock(&[("unasked", "1.0.0")])),
             ],
         );
-        let report = watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        let report = watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         let said: Vec<(&str, &str, Urgency, Date)> = report
             .said
             .iter()
@@ -1264,7 +1464,7 @@ mod tests {
             &root,
             &[("Cargo.lock", &lock(&[("listed-nowhere", "1.0.0")]))],
         );
-        watch(&root, &state, &Stand, now(TODAY), PERIOD).expect("ran");
+        watch(&root, &state, &STAND, now(TODAY), PERIOD).expect("ran");
         let key = super::Key::new(
             "Cargo.lock",
             "listed-nowhere",
@@ -1280,7 +1480,7 @@ mod tests {
             "{items}"
         );
         let later = TODAY.checked_add(jiff::Span::new().days(5)).expect("a day");
-        let report = watch(&root, &state, &Stand, now(later), PERIOD).expect("ran");
+        let report = watch(&root, &state, &STAND, now(later), PERIOD).expect("ran");
         assert!(
             report
                 .said
@@ -1324,7 +1524,7 @@ mod tests {
             std::fs::create_dir_all(&state).expect("made");
             checkout(&root);
             change(&root, &state);
-            watch(&root, &state, &Stand, now(TODAY), PERIOD).expect_err("no verdict")
+            watch(&root, &state, &STAND, now(TODAY), PERIOD).expect_err("no verdict")
         };
         assert!(matches!(
             failed(&|root, _| std::fs::remove_file(root.join("fuzz/Cargo.lock")).expect("removed")),
@@ -1410,7 +1610,7 @@ mod tests {
         written(&root, &[(REGISTER, &register("2098-12-15"))]);
         let said = |state: &Path, day: Date| {
             std::fs::create_dir_all(state).expect("made");
-            watch(&root, state, &Stand, now(day), PERIOD)
+            watch(&root, state, &STAND, now(day), PERIOD)
                 .expect("ran")
                 .said
                 .into_iter()

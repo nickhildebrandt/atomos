@@ -21,7 +21,9 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display
-none
+egl-headless,rendernode=/dev/dri/renderD128
+-vnc
+vnc=unix:screen.sock
 -chardev
 socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/router/serial.log
 -serial
@@ -59,4 +61,4 @@ socket,id=port0,path=asked.sock,server=on,wait=off
 -device
 virtserialport,chardev=port0,name=de.ts13.atomos.testd
 -device
-VGA,addr=0x01
+virtio-vga-gl,xres=1280,yres=800,addr=0x01

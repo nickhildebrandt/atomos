@@ -57,7 +57,8 @@
 //! node of the GPU, so that no close of its own is the device's last before
 //! it has the card (`crate::drawing`). Whichever renderer Mesa makes on the
 //! card, the compositor says one line, `draws with <renderer> on <node>`,
-//! ending `, on the GPU` or, as a warning, `, in software`, which the
+//! then its GL version, ending `, on the GPU` or, as a warning,
+//! `, in software`, which the
 //! hardware harness's driver keeps in each trend row; no branch of this
 //! module depends on which.
 //!
@@ -994,7 +995,11 @@ impl Kms {
         // Said at once: what draws the frames is the compositor's start's,
         // before any monitor is read.
         let renderer = renderer_on(&card)?;
-        let (priority, message, line) = drawn_with(renderer.name(), renderer.is_software(), path);
+        let (priority, message, line) = drawn_with(
+            (renderer.name(), renderer.version()),
+            renderer.is_software(),
+            path,
+        );
         let node = path.display().to_string();
         let fields = [(RENDERER, renderer.name()), (NODE, node.as_str())];
         atomos_journal::record(&Entry::new(priority, message, &line).with(&fields));
@@ -2479,15 +2484,17 @@ const ON_THE_GPU: &str = ", on the GPU";
 const IN_SOFTWARE: &str = ", in software";
 
 /// The entry that names the renderer `name` drawing on the DRM node
-/// `node`, a software rasteriser where `software`: a warning then, as every
-/// frame costs the processor.
-fn drawn_with(name: &str, software: bool, node: &Path) -> Said {
+/// `node` by the GL `version` it was made with, said once per start, a
+/// software rasteriser where `software`: a warning then, as every frame
+/// costs the processor.
+fn drawn_with((name, version): (&str, &str), software: bool, node: &Path) -> Said {
     if software {
         (
             Priority::Warning,
             &COMPOSITOR_DRAWS_IN_SOFTWARE,
             format!(
-                "{DRAWS_WITH}{name} on {}{IN_SOFTWARE}: every frame costs the processor",
+                "{DRAWS_WITH}{name} on {} by {version}{IN_SOFTWARE}: every frame costs the \
+                 processor",
                 node.display()
             ),
         )
@@ -2495,7 +2502,10 @@ fn drawn_with(name: &str, software: bool, node: &Path) -> Said {
         (
             Priority::Info,
             &COMPOSITOR_DRAWS_ON_THE_GPU,
-            format!("{DRAWS_WITH}{name} on {}{ON_THE_GPU}", node.display()),
+            format!(
+                "{DRAWS_WITH}{name} on {} by {version}{ON_THE_GPU}",
+                node.display()
+            ),
         )
     }
 }

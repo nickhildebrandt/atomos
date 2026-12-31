@@ -2,11 +2,12 @@
 
 //! What is on a machine's screen, and keys pressed on its keyboard.
 //!
-//! Asked of QEMU over its machine protocol, QMP, on a socket of the
-//! machine's own: `screendump` writes what the display shows as a picture,
-//! and `send-key` presses keys the way a keyboard does -- by where they are,
-//! not by what they say, which is what makes the layout the machine has
-//! loaded matter.
+//! A screen is read over QEMU's VNC server, one connection a machine held
+//! for its life ([`crate::rfb`], [`crate::qemu::Machine::screen`]), as a
+//! [`Picture`]; keys are pressed over QEMU's machine protocol, QMP, on a
+//! socket of the machine's own: `send-key` presses keys the way a keyboard
+//! does -- by where they are, not by what they say, which is what makes the
+//! layout the machine has loaded matter.
 //!
 //! Nothing here asserts.
 
@@ -27,14 +28,12 @@ pub enum Error {
     /// QEMU could not be asked.
     #[error(transparent)]
     Monitor(#[from] monitor::Error),
-    /// The picture QEMU wrote could not be read.
-    #[error("{}: {why}", file.display())]
-    Unread {
-        /// Where it was written.
-        file: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
+    /// The machine's screen could not be read over its VNC server.
+    #[error(transparent)]
+    Rfb(#[from] crate::rfb::Error),
+    /// The machine has no screen to read.
+    #[error("the machine has no screen: its display is none")]
+    NoScreen,
     /// The header ends before its four fields.
     #[error("the header ends before its four fields")]
     Headless,
@@ -81,6 +80,24 @@ pub enum Error {
         /// what the caller of [`reference()`] names.
         remedy: &'static str,
     },
+    /// The references of a directory were blessed under another drawer
+    /// than the one that drew the pictures held to them ([`drawn_by`]):
+    /// never a pass, nor a skip.
+    #[error(
+        "the references beside {} were blessed drawn by {recorded:?}, and this run's pictures \
+         are drawn by {here:?}: bless them here (ATOMOS_BLESS=1) and look at every picture \
+         written, or run on a host whose drawer is the recorded one",
+        file.display()
+    )]
+    OtherDrawer {
+        /// The key of the references.
+        file: PathBuf,
+        /// The drawer it records, as written there; none where there is
+        /// no key.
+        recorded: String,
+        /// This run's.
+        here: String,
+    },
     /// A key that is no name, which would be read as more JSON.
     #[error("{key:?} is not a key QEMU names")]
     Unnamed {
@@ -101,8 +118,8 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// Read a binary PPM, which is what QEMU's `screendump` writes: `P6`, the
-    /// width, the height and a largest value of 255, then the pixels.
+    /// Read a binary PPM, which is what a reference holds, compressed: `P6`,
+    /// the width, the height and a largest value of 255, then the pixels.
     ///
     /// # Errors
     ///
@@ -201,8 +218,8 @@ impl Picture {
         }
     }
 
-    /// The picture as a binary PPM, as QEMU's `screendump` writes one:
-    /// what [`Picture::from_ppm`] reads back as this picture.
+    /// The picture as a binary PPM: what [`Picture::from_ppm`] reads back
+    /// as this picture, and what a reference is, compressed.
     #[must_use]
     pub fn ppm(&self) -> Vec<u8> {
         let mut out = format!("P6\n{} {}\n255\n", self.width, self.height).into_bytes();
@@ -367,24 +384,6 @@ pub fn console_rows_of(text: &str, width: usize) -> Vec<usize> {
 /// below where a float would round one away.
 fn count(n: usize) -> f64 {
     f64::from(u32::try_from(n).unwrap_or(u32::MAX))
-}
-
-/// What the machine's display shows now.
-///
-/// # Errors
-///
-/// [`Error`] when QEMU cannot be asked, or what it wrote is not a picture.
-pub fn shown(socket: &Path, file: &Path) -> Result<Picture, Error> {
-    let _ = std::fs::remove_file(file);
-    Qmp::connect(socket)?.execute(&format!(
-        r#"{{"execute":"screendump","arguments":{{"filename":"{}"}}}}"#,
-        file.display()
-    ))?;
-    let bytes = std::fs::read(file).map_err(|why| Error::Unread {
-        file: file.to_owned(),
-        why,
-    })?;
-    Picture::from_ppm(&bytes)
 }
 
 /// How a reference a test writes is made: by the test itself.
@@ -561,6 +560,97 @@ fn unreadable(file: &Path, remedy: &'static str) -> impl FnOnce(std::io::Error) 
 pub fn reference(file: &Path, remedy: &'static str) -> Result<Picture, Error> {
     let compressed = std::fs::read(file).map_err(unreadable(file, remedy))?;
     decoded(file, &compressed, remedy)
+}
+
+/// What drew the pictures a test holds to its references: the renderer the
+/// machine's Mesa names on its virtio GPU, as its compositor said it --
+/// `virgl (LLVMPIPE (LLVM 19.1.7, 256 bits))`, the host's own renderer in
+/// brackets -- and the host's Mesa that drew virglrenderer's commands
+/// ([`atomos_qemu::render::MESA`]). A picture's pixels are this drawer's,
+/// a level here and there apart from another's; so the references of a
+/// directory are blessed under one, recorded beside them ([`DRAWER`]), and
+/// held only to pictures it drew.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Drawer {
+    /// The renderer the machine's Mesa names.
+    pub renderer: String,
+    /// The host's Mesa, as dpkg writes its version.
+    pub host_mesa: &'static str,
+}
+
+impl Drawer {
+    /// The drawer of a machine on this host whose Mesa names `renderer`:
+    /// this host's Mesa is the version `ci/tools.tsv` pins, which the
+    /// preflight holds it to.
+    #[must_use]
+    pub fn on_this_host(renderer: &str) -> Self {
+        Self {
+            renderer: renderer.to_owned(),
+            host_mesa: atomos_qemu::render::MESA,
+        }
+    }
+
+    /// Its record, as [`DRAWER`] holds it: a row of each, tab-separated.
+    #[must_use]
+    pub fn recorded(&self) -> String {
+        format!(
+            "renderer\t{}\nhost-mesa\t{}\n",
+            self.renderer, self.host_mesa
+        )
+    }
+}
+
+/// The file beside a directory's references that records their drawer
+/// ([`Drawer::recorded`]).
+pub const DRAWER: &str = "drawer.tsv";
+
+/// Whether the references in `references` were blessed under `drawer`, the
+/// one that drew this run's pictures: their [`DRAWER`] is its record. A
+/// golden of the one compare-or-bless ([`golden::compared`]): where the run
+/// blesses, the record is written as the pictures are, so that every
+/// reference blessed is keyed by its drawer.
+///
+/// # Errors
+///
+/// Not blessing, [`Error::OtherDrawer`] where the record names another
+/// drawer or there is none; [`Error::Golden`] where it cannot be read, or,
+/// blessing, written.
+pub fn drawn_by(references: &Path, drawer: &Drawer) -> Result<(), Error> {
+    keyed(references, drawer, golden::Mode::asked())
+}
+
+/// Whether the references in `references` were blessed under `drawer`, as
+/// [`drawn_by`] judges it, read alone and never written, whether or not the
+/// run blesses: references of other pictures than the run's own, which a
+/// test holds its pictures' drawer to as a breaker.
+///
+/// # Errors
+///
+/// [`Error::OtherDrawer`] where the record names another drawer or there
+/// is none; [`Error::Golden`] where it cannot be read.
+pub fn recorded_for(references: &Path, drawer: &Drawer) -> Result<(), Error> {
+    keyed(references, drawer, golden::Mode::Compare)
+}
+
+/// [`drawn_by`], in `mode`.
+fn keyed(references: &Path, drawer: &Drawer, mode: golden::Mode) -> Result<(), Error> {
+    let file = references.join(DRAWER);
+    let here = drawer.recorded();
+    let other = |recorded: String| Error::OtherDrawer {
+        file: file.clone(),
+        recorded,
+        here: here.clone(),
+    };
+    match golden::compared(mode, &file, here.as_bytes(), |recorded| {
+        Some(Judged::Differs(
+            String::from_utf8_lossy(recorded).into_owned(),
+        ))
+    }) {
+        Ok(_) => Ok(()),
+        Err(golden::Error::Differs { difference, .. }) => Err(other(difference)),
+        Err(golden::Error::Missing { .. }) => Err(other(String::new())),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Press each key once, in order, as QEMU names keys: `y`, `ret`, `shift`.
@@ -977,6 +1067,136 @@ impl std::fmt::Display for Region {
             "x {}..={}, y {}..={}",
             self.left, self.right, self.top, self.bottom
         )
+    }
+}
+
+/// Why a wait on a machine's screen ended without what it waited for
+/// ([`settled`], [`first_that`]): the screen never stood still, or never
+/// showed what was asked, within the patience -- with its last pictures
+/// kept among the machine's files and where it moved ([`Recent::kept`]) --
+/// or the screen could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum Waited {
+    /// It changed in the part looked at until the patience ran out.
+    #[error(
+        "the screen did not stand still for {still_for:?} within {patience:?}; its last \
+         pictures, kept, and where it moved:\n{kept}"
+    )]
+    Unsettled {
+        /// How long it was to stand still.
+        still_for: std::time::Duration,
+        /// How long it was waited for.
+        patience: std::time::Duration,
+        /// What [`Recent::kept`] said.
+        kept: String,
+    },
+    /// No picture it showed held of what was asked.
+    #[error(
+        "never shown within {patience:?}; the screen is mostly {commonest:?}; its last \
+         pictures, kept, and where it moved:\n{kept}"
+    )]
+    NeverShown {
+        /// How long it was waited for.
+        patience: std::time::Duration,
+        /// The commonest colour of the last picture, and its share.
+        commonest: ([u8; 3], f64),
+        /// What [`Recent::kept`] said.
+        kept: String,
+    },
+    /// The screen could not be read.
+    #[error(transparent)]
+    Unread(#[from] Error),
+}
+
+/// The screen of `machine` once the part of it `looked_at` makes of a
+/// picture has not changed for `still_for`, waited for within `patience`:
+/// what a test holds to a reference once what it did has been drawn whole.
+/// Each change QEMU's VNC server sends is judged as it comes, in the part
+/// looked at alone -- an idle desktop can redraw a part of itself by
+/// itself, a graph or a clock, which the test leaves out of what it looks
+/// at as it leaves it out of its reference -- and the screen is still where
+/// no change of that part came for `still_for`. The picture answered is
+/// one QEMU answered a request for the whole screen with, after the
+/// stillness: a change in the last refresh before the stillness was judged
+/// is in it, or the wait goes on.
+///
+/// # Errors
+///
+/// [`Waited::Unsettled`] where it never stood still within `patience`,
+/// with its last pictures kept as `unsettled-<n>.ppm`; [`Waited::Unread`]
+/// where the screen could not be read.
+pub fn settled(
+    machine: &crate::qemu::Machine,
+    still_for: std::time::Duration,
+    patience: std::time::Duration,
+    looked_at: impl Fn(&Picture) -> Picture,
+) -> Result<Picture, Waited> {
+    let deadline = std::time::Instant::now() + patience;
+    let mut recent = Recent::begun();
+    let mut picture = machine.screen()?;
+    recent.saw(&picture);
+    let mut seen = looked_at(&picture);
+    let mut since = std::time::Instant::now();
+    loop {
+        let still_until = since + still_for;
+        if still_until > deadline {
+            return Err(Waited::Unsettled {
+                still_for,
+                patience,
+                kept: recent.kept(machine, "unsettled"),
+            });
+        }
+        let changed = machine.screen_changed(still_until)?;
+        picture = if changed.is_some() {
+            machine.shown()?
+        } else {
+            // Still for as long as asked, as far as the updates sent say:
+            // asked whole once more, after the stillness.
+            machine.screen()?
+        };
+        recent.saw(&picture);
+        let now = looked_at(&picture);
+        if now != seen {
+            seen = now;
+            since = std::time::Instant::now();
+        } else if changed.is_none() {
+            return Ok(picture);
+        }
+    }
+}
+
+/// The first screen of `machine` that `shows` holds of, waited for within
+/// `patience`: the screen now, and then each change of it QEMU's VNC server
+/// sends, judged as it comes -- for a screen that means something before it
+/// stands still, an app's window drawn, and one that may never stand still,
+/// as a graph redrawn each second does not.
+///
+/// # Errors
+///
+/// [`Waited::NeverShown`] where no picture held of it within `patience`,
+/// with its last pictures kept as `never-shown-<n>.ppm`; [`Waited::Unread`]
+/// where the screen could not be read.
+pub fn first_that(
+    machine: &crate::qemu::Machine,
+    patience: std::time::Duration,
+    shows: impl Fn(&Picture) -> bool,
+) -> Result<Picture, Waited> {
+    let deadline = std::time::Instant::now() + patience;
+    let mut recent = Recent::begun();
+    let mut picture = machine.screen()?;
+    loop {
+        if shows(&picture) {
+            return Ok(picture);
+        }
+        recent.saw(&picture);
+        if machine.screen_changed(deadline)?.is_none() {
+            return Err(Waited::NeverShown {
+                patience,
+                commonest: picture.commonest(),
+                kept: recent.kept(machine, "never-shown"),
+            });
+        }
+        picture = machine.shown()?;
     }
 }
 
@@ -1715,5 +1935,87 @@ mod tests {
             .to_string(),
             "x 1..=3, y 2..=4"
         );
+    }
+
+    /// Technique: state transition over the key of a directory of
+    /// references -- none, blessed, this drawer's, another renderer's,
+    /// another host Mesa's, blessed again. Oracle: the record's rows, and a
+    /// run that does not bless refused by another drawer with the remedy,
+    /// never passed.
+    #[test]
+    fn references_are_held_only_to_pictures_their_blessed_drawer_drew() {
+        use super::{DRAWER, Drawer, Error};
+        let directory = tempfile::tempdir().expect("a directory");
+        let references = directory.path().join("desktop");
+        let here = Drawer::on_this_host("virgl (LLVMPIPE (LLVM 19.1.7, 256 bits))");
+        assert_eq!(here.host_mesa, atomos_qemu::render::MESA);
+        assert_eq!(
+            here.recorded(),
+            format!(
+                "renderer\tvirgl (LLVMPIPE (LLVM 19.1.7, 256 bits))\nhost-mesa\t{}\n",
+                atomos_qemu::render::MESA
+            )
+        );
+        // No key: refused, naming none.
+        let unkeyed = super::keyed(&references, &here, Mode::Compare).expect_err("refused");
+        assert!(
+            matches!(&unkeyed, Error::OtherDrawer { recorded, .. } if recorded.is_empty()),
+            "{unkeyed:?}"
+        );
+        // Blessed: the record written beside them, then held.
+        super::keyed(&references, &here, Mode::Bless).expect("blessed");
+        assert_eq!(
+            std::fs::read_to_string(references.join(DRAWER)).expect("the record"),
+            here.recorded()
+        );
+        super::keyed(&references, &here, Mode::Compare).expect("held");
+        super::drawn_by(&references, &here).expect("held as the run asks");
+        // Another renderer, and another host's Mesa: each refused, with
+        // both drawers and the remedy said.
+        for other in [
+            Drawer::on_this_host("virgl (AMD Radeon 780M (radeonsi, gfx1103_r1, LLVM 19.1.7))"),
+            Drawer {
+                host_mesa: "25.2.6-1",
+                ..here.clone()
+            },
+        ] {
+            let refused = super::keyed(&references, &other, Mode::Compare).expect_err("refused");
+            let said = refused.to_string();
+            assert!(
+                matches!(&refused, Error::OtherDrawer { recorded, here: theirs, .. }
+                    if *recorded == here.recorded() && *theirs == other.recorded()),
+                "{said}"
+            );
+            assert!(said.contains("bless them here (ATOMOS_BLESS=1)"), "{said}");
+            assert!(
+                said.contains("run on a host whose drawer is the recorded one"),
+                "{said}"
+            );
+        }
+        // Blessed under another drawer, the record is that drawer's.
+        let other = Drawer::on_this_host("virgl (llvmpipe (LLVM 20.1.8, 256 bits))");
+        super::keyed(&references, &other, Mode::Bless).expect("blessed again");
+        super::keyed(&references, &other, Mode::Compare).expect("held");
+        // Read alone, as a breaker reads another machine's references:
+        // held where the record is the drawer's, refused where it is
+        // another's or there is none, and never written.
+        super::recorded_for(&references, &other).expect("held");
+        assert!(matches!(
+            super::recorded_for(&references, &here),
+            Err(Error::OtherDrawer { .. })
+        ));
+        let elsewhere = directory.path().join("elsewhere");
+        assert!(matches!(
+            super::recorded_for(&elsewhere, &here),
+            Err(Error::OtherDrawer { .. })
+        ));
+        assert!(!elsewhere.join(DRAWER).exists(), "a reading wrote a record");
+        // A record that cannot be read is said as the golden's.
+        let unreadable = directory.path().join("a-file");
+        std::fs::write(&unreadable, b"").expect("a file");
+        assert!(matches!(
+            super::keyed(&unreadable, &here, Mode::Compare),
+            Err(Error::Golden(_))
+        ));
     }
 }

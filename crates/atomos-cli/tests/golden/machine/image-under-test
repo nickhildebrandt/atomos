@@ -21,7 +21,9 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display
-none
+egl-headless,rendernode=/dev/dri/renderD128
+-vnc
+vnc=unix:image.screen.sock
 -no-reboot
 -chardev
 file,id=serial,path=<run>/image.own-line.serial.log
@@ -82,4 +84,4 @@ file,id=port2,path=<run>/image.transcript,append=on
 -device
 virtserialport,chardev=port2,name=de.ts13.atomos.transcript
 -device
-VGA,addr=0x01
+virtio-vga-gl,xres=1280,yres=800,addr=0x01

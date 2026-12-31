@@ -391,7 +391,7 @@ answers by ending at once (`X-AtomosStopAnswered=`).
 | `systemd_runs::a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes` (atomos-modules) | L1 | Root's install case, the first of its own PID namespace, is stopped by `SIGTERM` and says why (`X-AtomosStopAnswered=`), never `KillSignal=SIGKILL` |
 | `atomos_installer::installation::tests::a_front_end_is_refused_by_the_compiler_only_for_saying_nothing_of_how_it_confirms` | L1 | `FrontEnd::confirmed` has no default: the documentation's `compile_fail` front end and its compiling twin differ by that method alone |
 | `desktop::atomos_setup_s_lines_are_drawn_on_the_screen_of_a_machine_a_session_draws_on` (`tests/desktop.rs`) | L2 | On a desktop image Setup's unit wants and is ordered after `atomos-consoles.service`; not on a machine without a session; the breaker takes the drop-in away |
-| `installed_by_setup::a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen` | QEMU | The medium of a desktop machine, started as a person starts it on QEMU's standard VGA at 4 GiB: the consoles' lines drawn on the screen once Setup runs, the blank disk left blank (the case that installs a desktop waits for 05-setupstream) |
+| `installed_by_setup::a_desktop_machine_started_into_setup_draws_setup_s_lines_on_its_screen` | QEMU | The medium of a desktop machine, started as a person starts it on a virtio GPU that draws in 3D at 4 GiB: the consoles' lines drawn on the screen once Setup runs, the blank disk left blank (the case that installs a desktop waits for 05-setupstream) |
 
 ## Pitfalls
 

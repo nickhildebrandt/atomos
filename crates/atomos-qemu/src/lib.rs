@@ -10,9 +10,10 @@
 //! [`reservation`] of the memory machines are given, held while they run
 //! where their run admits machines by what they are given; its
 //! [`launch`]: the machine started with its TPM, and the one wait for what
-//! it says; and a recorded disk's [`write_log`], every write, flush and
+//! it says; a recorded disk's [`write_log`], every write, flush and
 //! discard its device handed QEMU, and the disk rebuilt from it to each
-//! point a power cut may leave it at.
+//! point a power cut may leave it at; and the [`render`] node a screen that
+//! draws in 3D is drawn on.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -43,6 +44,7 @@ pub mod directory;
 pub mod launch;
 pub mod machine;
 pub mod monitor;
+pub mod render;
 pub mod reservation;
 pub mod serial;
 pub mod tpm;

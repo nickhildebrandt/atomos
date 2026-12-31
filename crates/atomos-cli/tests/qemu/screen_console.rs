@@ -88,7 +88,7 @@ fn the_boot_s_time_on_a_screen_console() {
                     &atomos_qemu::machine::Machine {
                         disks: vec![atomos_testkit::qemu::booted_from(&started_from(&one))],
                         ports: vec![atomos_testkit::qemu::asked(&one)],
-                        display: Display::VirtioVga,
+                        display: Display::OF_A_MACHINE,
                         ..its_hardware(&one, network)
                     },
                 )

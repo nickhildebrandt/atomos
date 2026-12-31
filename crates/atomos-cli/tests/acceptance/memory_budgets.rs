@@ -21,10 +21,11 @@
 //! `drm-usage-stats` (a descriptor of the GPU alone is not enough: the
 //! laptop's compositor held the card and drew in software, 2026-12-22). A
 //! driver whose render engine that reader does not know is not judged, as
-//! the harness's own claim does not judge it. The test's own machine has no GPU -- its
-//! screen is QEMU's VGA, bochs-drm, with no render node -- so there it says
-//! that each draws in software, and through what; the check bites only
-//! where a test boots on a GPU.
+//! the harness's own claim does not judge it -- virtio-gpu's, the test's
+//! own machine's, keeps no such count -- yet each must hold a GPU's device:
+//! one that holds none draws in software where the machine has a GPU, and
+//! is refused. So on the test's machine, whose virtio GPU draws in 3D,
+//! every app and the compositor hold its render node.
 
 #![expect(
     clippy::print_stdout,
@@ -185,16 +186,41 @@ fn budget_of(budgets: &[Budget], what: &str) -> u64 {
     )
 }
 
+/// The driver a virtio GPU's nodes name in a readout: the PCI device's.
+const VIRTIO: &str = "virtio-pci";
+
 /// The machine's render nodes of a GPU's driver, as a readout's
-/// `render-node` lines say them.
+/// `render-node` lines say them, and the card nodes of those drivers
+/// (`card-node`): a GPU's nodes, each its name and its driver. A virtio GPU
+/// the kernel said draws nothing in 3D (`virtio-gpu -virgl`) is none: it
+/// makes a render node all the same.
 fn gpus(said: &str) -> Vec<String> {
-    said.lines()
-        .filter_map(|line| line.strip_prefix("render-node "))
-        .filter(|node| {
-            node.split_whitespace()
-                .nth(1)
-                .is_some_and(|driver| !SOFTWARE_DRIVERS.contains(&driver))
-        })
+    let without_3d = said
+        .lines()
+        .any(|line| line.trim_end() == "virtio-gpu -virgl");
+    let of = |kind: &str| -> Vec<&str> {
+        said.lines()
+            .filter_map(|line| line.strip_prefix(kind))
+            .collect()
+    };
+    let driver = |node: &str| {
+        node.split_whitespace()
+            .nth(1)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let renders: Vec<&str> = of("render-node ")
+        .into_iter()
+        .filter(|node| !SOFTWARE_DRIVERS.contains(&driver(node).as_str()))
+        .filter(|node| !(without_3d && driver(node) == VIRTIO))
+        .collect();
+    let cards = of("card-node ")
+        .into_iter()
+        .filter(|card| renders.iter().any(|node| driver(node) == driver(card)));
+    renders
+        .iter()
+        .copied()
+        .chain(cards)
         .map(str::to_owned)
         .collect()
 }
@@ -208,18 +234,28 @@ fn drew_on_a_gpu(process: &Process) -> bool {
 }
 
 /// A device `process` holds of a GPU's driver whose render engine the
-/// reader of `drm-usage-stats` does not know, or which keeps no statistics:
-/// what it draws with there is not judged.
-fn unjudged_gpu(process: &Process) -> Option<&str> {
+/// reader of `drm-usage-stats` does not know, or which keeps no statistics
+/// -- virtio-gpu's, which names no driver in its descriptors' `fdinfo`,
+/// held at one of the machine's `gpus`' nodes ([`gpus`]) -- said by its
+/// driver, or by its node where it names none: what it draws with there
+/// is not judged.
+fn unjudged_gpu(process: &Process, gpus: &[String]) -> Option<String> {
+    let a_gpu_s = |node: &str| {
+        gpus.iter()
+            .filter_map(|gpu| gpu.split_whitespace().next())
+            .any(|name| node.strip_prefix("/dev/dri/") == Some(name))
+    };
     process
         .devices
         .iter()
-        .find(|device| {
-            device.render.is_none()
-                && device.driver != UNNAMED
-                && !SOFTWARE_DRIVERS.contains(&device.driver.as_str())
+        .filter(|device| device.render.is_none())
+        .find_map(|device| {
+            if device.driver == UNNAMED {
+                a_gpu_s(&device.node).then(|| device.node.clone())
+            } else {
+                (!SOFTWARE_DRIVERS.contains(&device.driver.as_str())).then(|| device.driver.clone())
+            }
         })
-        .map(|device| device.driver.as_str())
 }
 
 /// Its threads of Mesa's software rasteriser.
@@ -246,7 +282,7 @@ fn drawn_as_it_may(process: &Process, gpus: &[String], who: &str) -> Result<Stri
     if drew_on_a_gpu(process) {
         return Ok(format!("on the GPU: {}", held.join(", ")));
     }
-    if let Some(driver) = unjudged_gpu(process) {
+    if let Some(driver) = unjudged_gpu(process, gpus) {
         return Ok(format!(
             "on {driver}, whose render engine's work is not known: not judged ({})",
             held.join(", ")
@@ -267,11 +303,45 @@ fn drawn_as_it_may(process: &Process, gpus: &[String], who: &str) -> Result<Stri
         Ok(format!("{software}, as a machine with no GPU must"))
     } else {
         Err(format!(
-            "the machine has a GPU (render node {}), and {who} ({}) draws {software} \
+            "the machine has a GPU (its nodes {}), and {who} ({}) draws {software} \
              (rulebook R20.1)",
-            gpus.join(", render node "),
+            gpus.join(", "),
             process.name
         ))
+    }
+}
+
+/// How a machine's figures are held: to their budgets, on a machine drawn
+/// in software, where every budget was set (the fixture's header); or
+/// measured and written alone, held to nothing, on a machine drawn on its
+/// GPU, whose budgets wait for roadmap M0.703 (the coordinator, 2026-12-30:
+/// the budgets are not raised, and nothing is waved through).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Figures {
+    /// Each figure held to its row, and the breakers run.
+    HeldToTheirBudgets,
+    /// Each figure said, held to no row; no breaker.
+    Written,
+}
+
+/// `kib` of `what` held as `held` asks: within its budget of `budget` KiB
+/// ([`within`]), or written alone. Answers what is said of it; why not
+/// where it is past its budget.
+fn held_to(held: Figures, what: &str, kib: u64, budget: u64) -> Result<String, String> {
+    match held {
+        Figures::HeldToTheirBudgets => within(what, kib, budget).map(|()| {
+            format!(
+                "{what}: {}, within its budget of {}",
+                memory::held(kib),
+                memory::held(budget)
+            )
+        }),
+        Figures::Written => Ok(format!(
+            "{what}: {}, drawn on the GPU: written and held to no budget, the budget of {} \
+             being one of a machine drawn in software (roadmap M0.703)",
+            memory::held(kib),
+            memory::held(budget)
+        )),
     }
 }
 
@@ -405,13 +475,16 @@ fn own_process<'a>(all: &[&'a Process], main_pid: &str, app: &str) -> Result<&'a
 /// with. Says each process's memory, threads, DRM devices and largest
 /// mappings.
 ///
-/// With `broken`, the breakers too: ballast past the app's margin, moved
+/// Held as `held` asks ([`Figures`]): to its budget on a machine drawn in
+/// software, written alone on one drawn on its GPU. With `broken`, on a
+/// machine whose figures are held, the breakers too: ballast past the
+/// app's margin, moved
 /// into the unit's control group, makes the app past its budget; and on a
 /// machine with no GPU, the app's own process, judged as if the machine had
 /// one, draws as it may not. `ask` runs a script as the person, `read`
 /// reads the machine's memory, saying when.
 pub(crate) fn an_app_s_memory(
-    budgets: &[Budget],
+    (budgets, held): (&[Budget], Figures),
     (app, unit): (&Program, &str),
     broken: bool,
     ask: &dyn Fn(&str, &str) -> String,
@@ -439,8 +512,11 @@ pub(crate) fn an_app_s_memory(
         all.len(),
         memory::held(budget)
     );
-    within(app.name, pss, budget).unwrap_or_else(|why| panic!("{why}"));
-    if !broken {
+    println!(
+        "{}",
+        held_to(held, app.name, pss, budget).unwrap_or_else(|why| panic!("{why}"))
+    );
+    if !broken || held == Figures::Written {
         return;
     }
     if gpus.is_empty() {
@@ -703,13 +779,17 @@ fn the_compositor_s_drawing(said: &str) -> String {
 /// in transparent huge pages, the kernel set to give them only where asked
 /// ([`in_no_huge_page`], decision 0443).
 ///
+/// Held as `held` asks ([`Figures`]): to the budgets on a machine drawn in
+/// software, written alone on one drawn on its GPU, where the breakers
+/// are not run.
+///
 /// Then the breakers: ballast past every margin in the person's service
 /// manager makes the machine and her other processes past their budgets;
 /// the same ballast moved by root (`as_root`) into the compositor's control
 /// group makes the compositor's login session past its own. `ask` runs a
 /// script as the person, `read` reads the machine's memory, saying when.
 pub(crate) fn the_session_s_memory(
-    budgets: &[Budget],
+    (budgets, held): (&[Budget], Figures),
     ask: &dyn Fn(&str, &str) -> String,
     as_root: &dyn Fn(&str) -> String,
     read: &dyn Fn(&str) -> String,
@@ -717,16 +797,8 @@ pub(crate) fn the_session_s_memory(
     let said = read("the session idle with no app");
     println!("the compositor draws {}", the_compositor_s_drawing(&said));
     let person = the_person_s(&said);
-    let (held, account) = accounted(&said, &person);
+    let (held_kib, account) = accounted(&said, &person);
     in_no_huge_page(&said);
-    let rows = [
-        ("the idle session's machine", SESSION),
-        ("the compositor's login session", COMPOSITOR_SESSION),
-        ("the shell's parts", SHELL_PARTS),
-        ("the sum of the person's other processes", SESSION_PROCESSES),
-    ];
-    let figures =
-        |held: u64, person: &Person| [held, person.compositor, person.shell, person.others];
     println!(
         "{SESSION}: the machine's memory, accounted:\n{account}  budgets: {} held, {} \
          for the compositor's login session, {} for the shell's parts, {} for the \
@@ -736,12 +808,44 @@ pub(crate) fn the_session_s_memory(
         memory::held(budget_of(budgets, SHELL_PARTS)),
         memory::held(budget_of(budgets, SESSION_PROCESSES))
     );
-    for ((what, row), kib) in rows.iter().zip(figures(held, &person)) {
-        within(what, kib, budget_of(budgets, row)).unwrap_or_else(|why| panic!("{why}"));
+    for ((what, row), kib) in SESSION_ROWS.iter().zip(figures(held_kib, &person)) {
+        println!(
+            "{}",
+            held_to(held, what, kib, budget_of(budgets, row)).unwrap_or_else(|why| panic!("{why}"))
+        );
     }
+    if held == Figures::HeldToTheirBudgets {
+        the_session_s_breakers(budgets, (&said, &person, held_kib), ask, as_root, read);
+    }
+}
+
+/// The session's rows, each with what it says.
+const SESSION_ROWS: [(&str, &str); 4] = [
+    ("the idle session's machine", SESSION),
+    ("the compositor's login session", COMPOSITOR_SESSION),
+    ("the shell's parts", SHELL_PARTS),
+    ("the sum of the person's other processes", SESSION_PROCESSES),
+];
+
+/// The figures of [`SESSION_ROWS`], in their order: the machine's `kib`
+/// held and `person`'s parts.
+const fn figures(kib: u64, person: &Person) -> [u64; 4] {
+    [kib, person.compositor, person.shell, person.others]
+}
+
+/// The breakers of [`the_session_s_memory`], on the session `said` idle,
+/// `person`'s parts read from it and the machine holding `held_kib`.
+fn the_session_s_breakers(
+    budgets: &[Budget],
+    (said, person, held_kib): (&str, &Person, u64),
+    ask: &dyn Fn(&str, &str) -> String,
+    as_root: &dyn Fn(&str) -> String,
+    read: &dyn Fn(&str) -> String,
+) {
+    let rows = SESSION_ROWS;
     let ballast_mib = rows
         .iter()
-        .zip(figures(held, &person))
+        .zip(figures(held_kib, person))
         .map(|((_, row), kib)| past(budget_of(budgets, row), kib))
         .max()
         .unwrap_or(BALLAST_EXCESS_MIB);
@@ -947,7 +1051,10 @@ pub(crate) fn the_desktop_s_memory_at_rest(
 mod tests {
     use std::fmt::Write as _;
 
-    use super::{COMPOSITOR_SESSION, Person, budgets, in_no_huge_page, own_process, the_person_s};
+    use super::{
+        COMPOSITOR_SESSION, Figures, Person, budgets, drawn_as_it_may, gpus, held_to,
+        in_no_huge_page, own_process, the_person_s,
+    };
     use crate::acceptance::desktop_memory::{Process, processes};
 
     /// A readout's lines of one process: its name, owner, control group
@@ -962,6 +1069,100 @@ mod tests {
     }
 
     const UNIT: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-x.service";
+
+    /// Requirement: a figure of a machine drawn in software is held to its
+    /// budget; one of a machine drawn on its GPU is written and held to
+    /// none, whatever it is (the coordinator, 2026-12-30). Technique:
+    /// partition -- within and past the budget, each way. Oracle: the
+    /// budget's own bound.
+    #[test]
+    fn a_figure_is_held_to_its_budget_in_software_and_written_alone_on_the_gpu() {
+        let budget = 90 * 1024;
+        assert_eq!(
+            held_to(
+                Figures::HeldToTheirBudgets,
+                "the shell's parts",
+                80 * 1024,
+                budget
+            ),
+            Ok("the shell's parts: 80\u{a0}MiB, within its budget of 90\u{a0}MiB".to_owned())
+        );
+        assert!(
+            held_to(
+                Figures::HeldToTheirBudgets,
+                "the shell's parts",
+                183 * 1024,
+                budget
+            )
+            .is_err()
+        );
+        assert_eq!(
+            held_to(Figures::Written, "the shell's parts", 183 * 1024, budget),
+            Ok(
+                "the shell's parts: 183\u{a0}MiB, drawn on the GPU: written and held to no \
+                budget, the budget of 90\u{a0}MiB being one of a machine drawn in software \
+                (roadmap M0.703)"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Requirement: on a machine with a GPU, a process that holds the
+    /// GPU's node draws on it where its driver keeps no statistics --
+    /// virtio-gpu's names no driver in its descriptors -- and is not
+    /// judged; one that holds a display's card alone draws in software,
+    /// and is refused (rulebook R20.1). Technique: partition -- the GPU's
+    /// card node, its render node, a display's card beside it, no node;
+    /// a display's card on a machine without a render node is no GPU, nor
+    /// a virtio GPU the kernel said has no 3D. Oracle: the readout's nodes
+    /// and their drivers; virtio-gpu's features as the kernel says them.
+    #[test]
+    fn a_gpu_whose_driver_names_none_of_its_descriptors_is_held_and_not_judged() {
+        let nodes = "render-node renderD128 virtio-pci\ncard-node card0 virtio-pci\n\
+                     card-node card1 bochs-drm\n";
+        assert_eq!(
+            gpus(nodes),
+            ["renderD128 virtio-pci", "card0 virtio-pci"],
+            "a display's card is no GPU's node"
+        );
+        assert_eq!(gpus("card-node card0 bochs-drm\n"), Vec::<String>::new());
+        assert_eq!(
+            gpus(&format!("{nodes}virtio-gpu +virgl \n")),
+            ["renderD128 virtio-pci", "card0 virtio-pci"],
+            "a virtio GPU that draws in 3D is a GPU"
+        );
+        assert_eq!(
+            gpus(&format!("{nodes}virtio-gpu -virgl \n")),
+            Vec::<String>::new(),
+            "a virtio GPU without 3D is none, though it makes a render node"
+        );
+        let holding = |node: &str| {
+            processes(&format!(
+                "process 7 atomos-composit\ndrm 7 /dev/dri/{node} pos:\t0;flags:\t02100002;\n"
+            ))
+            .pop()
+            .expect("the process")
+        };
+        for node in ["card0", "renderD128"] {
+            assert_eq!(
+                drawn_as_it_may(&holding(node), &gpus(nodes), "the compositor"),
+                Ok(format!(
+                    "on /dev/dri/{node}, whose render engine's work is not known: not judged \
+                     (unnamed (no render engine's work said))"
+                ))
+            );
+        }
+        assert_eq!(
+            drawn_as_it_may(&holding("card1"), &gpus(nodes), "the compositor"),
+            Err(
+                "the machine has a GPU (its nodes renderD128 virtio-pci, card0 virtio-pci), and \
+                 the compositor (atomos-composit) draws in software on a DRM device whose render \
+                 engine ran nothing for it: unnamed (no render engine's work said) (rulebook \
+                 R20.1)"
+                    .to_owned()
+            )
+        );
+    }
 
     #[test]
     fn an_app_s_own_process_is_its_unit_s_main_process_whatever_shares_its_name() {

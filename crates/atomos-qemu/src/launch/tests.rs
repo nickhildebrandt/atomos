@@ -21,8 +21,8 @@ use super::{
     unconnected, unstarted, whole_lines,
 };
 use crate::machine::{
-    Accelerator, BLOCK, Bus, Disk, Display, End, Format, Identity, Iommu, Machine, Port, Processor,
-    Reboot, Serial, Sound, Start, TESTD_PORT, Written, mebibytes,
+    Accelerator, BLOCK, Bus, Disk, Display, End, Format, Identity, Iommu, MODE, Machine, Port,
+    Processor, Reboot, Serial, Sound, Start, TESTD_PORT, Written, mebibytes,
 };
 use crate::serial::HALTED;
 use crate::tpm::{SWTPM_SETUP, Tpm};
@@ -60,9 +60,12 @@ fn machine(directory: &Path, disks: Vec<Disk>) -> Machine {
             end: End::Socket(directory.join("asked.sock")),
         }],
         display: Display::None,
+        mode: MODE,
         monitors: None,
         traced: None,
         iommu: Iommu::None,
+        screen: directory.join("screen.sock"),
+        render_node: None,
         sound: Sound::None,
         measurement: None,
     }
@@ -454,15 +457,18 @@ fn a_machine_without_a_line_or_with_one_not_there_says_so() {
         unlistened.monitor().file_name(),
         Some(std::ffi::OsStr::new("qmp.sock"))
     );
+    // A machine without a screen has no screen's address.
+    assert_eq!(unlistened.screen(), None);
 }
 
 /// Requirement: every socket of a machine this process reaches -- the line
-/// it types on, the line to its daemon, QMP -- is reached at its address
-/// through the machine's directory, however deep that lies (CONTRIBUTING
-/// §5d rule 40), and what a machine before left at its name is taken away
-/// as it is launched. Technique: partition of a machine's lines -- one QEMU
-/// listens on, one it connects to, a harness's line beside its own.
-/// Oracle: the addresses, by the directory's descriptor, and no file left.
+/// it types on, the line to its daemon, QMP, its screen -- is reached at
+/// its address through the machine's directory, however deep that lies
+/// (CONTRIBUTING §5d rule 40), and what a machine before left at its name
+/// is taken away as it is launched. Technique: partition of a machine's
+/// lines -- one QEMU listens on, one it connects to, a harness's line
+/// beside its own -- and of its screens, none and one. Oracle: the
+/// addresses, by the directory's descriptor, and no file left.
 #[test]
 fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_left_over() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -471,7 +477,7 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
         .join("a-directory-that-lies-deeper-than-a-socket-s-address-holds".repeat(2));
     std::fs::create_dir_all(&at).expect("made");
     // What a machine before left at each socket.
-    for left in ["serial.sock", "asked.sock", "qmp.sock"] {
+    for left in ["serial.sock", "asked.sock", "qmp.sock", "screen.sock"] {
         std::fs::write(at.join(left), b"left behind").expect("written");
     }
     let lines = prepared(&machine(&at, Vec::new())).expect("prepared");
@@ -499,6 +505,19 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
     }
     assert!(fd(&lines.monitor).ends_with("qmp.sock"));
     assert!(!at.join("qmp.sock").exists());
+    // A machine without a screen has no screen's socket, and leaves what
+    // is at its name alone.
+    assert_eq!(lines.screen, None);
+    assert!(at.join("screen.sock").exists());
+    let screened = prepared(&Machine {
+        display: Display::VirtioVga,
+        ..machine(&at, Vec::new())
+    })
+    .expect("prepared");
+    screened.cleared();
+    let screen = screened.screen.as_deref().expect("a screen's address");
+    assert!(fd(screen).ends_with("screen.sock"), "{}", screen.display());
+    assert!(!at.join("screen.sock").exists(), "none left over");
     // A line QEMU connects to is none this process types at.
     let connecting = Machine {
         serial: Serial::Socket {

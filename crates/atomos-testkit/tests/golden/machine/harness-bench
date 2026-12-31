@@ -21,7 +21,9 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display
-none
+egl-headless,rendernode=/dev/dri/renderD128
+-vnc
+vnc=unix:screen.sock
 -smbios
 file=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/bench/bios.smbios
 -smbios
@@ -63,4 +65,4 @@ nvme,drive=disk4,addr=0x05,serial=ATOMOS-NVME-3
 -device
 i6300esb,addr=0x1e
 -device
-VGA,addr=0x01
+virtio-vga-gl,xres=1280,yres=800,addr=0x01

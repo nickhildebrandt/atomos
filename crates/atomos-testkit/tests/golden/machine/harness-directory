@@ -21,7 +21,9 @@ on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny
 -nodefaults
 -no-user-config
 -display
-none
+egl-headless,rendernode=/dev/dri/renderD128
+-vnc
+vnc=unix:screen.sock
 -chardev
 socket,id=serial,path=own-line.sock,server=on,wait=off,logfile=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/initless/serial.log
 -serial
@@ -41,4 +43,4 @@ if=none,id=disk0,format=raw,file.driver=vvfat,file.dir=/var/tmp/atomos-qemu-0a1b
 -device
 ide-hd,drive=disk0,bus=ide.0
 -device
-VGA,addr=0x01
+virtio-vga-gl,xres=1280,yres=800,addr=0x01
