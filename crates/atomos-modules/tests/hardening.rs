@@ -7,6 +7,10 @@
 //! test that only asked one of them would let them drift apart.
 
 mod common;
+// The one loader of the enforced profiles, a step of its own wherever a
+// profile is enforced.
+#[path = "hardening/loader.rs"]
+mod loader;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -365,12 +369,16 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                     continue;
                 }
                 // A unit of atomos's own the unit module writes carries the
-                // baseline in itself, as `atomos-ingress.service` does.
+                // baseline in itself, as `atomos-ingress.service` does; one
+                // declared through its constructor says the same directives
+                // and no comment (roadmap M3.325), its exposure's ceiling
+                // among them, as the authority's does.
                 let own = image
                     .read(&format!("/etc/systemd/system/{unit}"))
                     .is_some_and(|unit| {
-                        String::from_utf8_lossy(unit)
-                            .contains("\n# Decided by atomos, not by the service (§12).\n")
+                        let unit = String::from_utf8_lossy(unit);
+                        unit.contains("\n# Decided by atomos, not by the service (§12).\n")
+                            || unit.contains("\nX-AtomosExposure=")
                     });
                 assert!(
                     own || image.exists(&format!(
@@ -654,7 +662,8 @@ fn the_step_says_which_of_the_two_it_is() {
     let registry = atomos_modules::registry().expect("it registers");
     let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
 
-    // Its own, and the one loader: the status agent is enforced (0302).
+    // Its own, and the one loader: the status agent (0302) and atomos's
+    // own authority (0297 point 4) are enforced.
     let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
     // The kernel's settings, then the one loader of the enforced profiles.
     assert_eq!(steps.len(), 2);
@@ -662,73 +671,6 @@ fn the_step_says_which_of_the_two_it_is() {
         steps[0].step.summary,
         "Harden kernel settings, and enable IP forwarding"
     );
-}
-
-/// Verifies: STD-SEC-77, M4.9 (the coordinator's ruling of 2026-12-30 on
-/// simpler-r31 E2). Technique: partition -- a machine with a pool, whose
-/// ARC's unit is enforced beside the status agent's, and one without, whose
-/// status agent alone is (decision 0302) -- and every machine of every
-/// example project. Oracle: the claims' own list
-/// (`expectations::enforced_on`).
-///
-/// Where a unit is enforced -- on every machine, the status agent's -- the
-/// module plans a step of its own that lays the one loader of the enforced
-/// profiles, naming exactly the profiles the claims ask enforced there.
-#[test]
-fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
-    for example in common::every_example_machine() {
-        let (config, _) = common::assembled_as_built(&example);
-        let plan = common::plan_of(&example);
-        let named: Vec<&str> = plan::steps_of(&plan, atomos_modules::hardening::ID)
-            .iter()
-            .filter_map(|planned| planned.step.inputs.get("enforced"))
-            .map(String::as_str)
-            .collect();
-        let profiles: Vec<String> = expectations::enforced_on(&config)
-            .iter()
-            .map(|unit| unit.trim_end_matches(".service").to_owned())
-            .collect();
-        // Never none: the status agent every machine runs is enforced.
-        assert_eq!(named, [profiles.join(" ").as_str()], "{example}");
-    }
-    // Neither sleeps: the way to sleep is held under a profile (decision 0400).
-    let pooled = common::alone(
-        "sleep: never\npools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: \
-         srv\n        path: /srv\n",
-    );
-    let registry = atomos_modules::registry().expect("it registers");
-    // Every machine loads one: the status agent it runs is enforced
-    // (decision 0302); a pool's sizing joins it.
-    for (config, enforced) in [
-        (
-            &pooled,
-            &["atomos-node-status", "atomos-zfs-arc", "atomos-zfs-hostid"][..],
-        ),
-        (&consumer(), &["atomos-node-status"][..]),
-    ] {
-        let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
-        let steps = plan::steps_of(&plan, atomos_modules::hardening::ID);
-        let loading: Vec<_> = steps
-            .iter()
-            .filter(|planned| planned.step.inputs.contains_key("enforced"))
-            .collect();
-        assert_eq!(loading.len(), 1, "{} steps", steps.len());
-        for planned in loading {
-            assert_eq!(
-                planned.step.summary,
-                "Load the enforced AppArmor profiles at each start"
-            );
-            let profiles: Vec<String> = expectations::enforced_on(config)
-                .iter()
-                .map(|unit| unit.trim_end_matches(".service").to_owned())
-                .collect();
-            assert_eq!(
-                planned.step.inputs.get("enforced"),
-                Some(&profiles.join(" "))
-            );
-            assert_eq!(profiles, enforced);
-        }
-    }
 }
 
 /// The units of `list` the image `image` lays, by their unit files under

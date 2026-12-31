@@ -15,6 +15,7 @@
 //! rule tested only from the side that should succeed is not tested.
 
 mod asks;
+pub mod authority;
 mod backup;
 mod base;
 pub mod blocklist;
@@ -92,22 +93,23 @@ pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
-    CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
-    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
-    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
-    NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
-    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED,
-    Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
-    STOPPED_DROP_IN, STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind,
-    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
-    UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
-    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
-    holding, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit, researched,
-    resolver_unit_file, stopped_with_the_machine, udisks_declared, udisks_mount_options,
-    under_its_ceiling, undriven_graphics_rules, unprofiled_on,
+    AS_SHIPPED, AUTHORITY_UNIT, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT,
+    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
+    CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console,
+    ConsoleSession, CredentialImport, DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted,
+    GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
+    GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS,
+    MASKED_UNITS, MESSAGE_DROP_IN, NAMING, NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE,
+    PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
+    RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
+    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, STOPPED_DROP_IN, STOPPED_SAYS,
+    STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES,
+    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
+    enforced_on, graphics_device_rules, holding, kernel_command_line, parser_on, pattern_matches,
+    profiles_loader_unit, researched, resolver_unit_file, stopped_with_the_machine,
+    udisks_declared, udisks_mount_options, under_its_ceiling, undriven_graphics_rules,
+    unprofiled_on,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
@@ -2717,7 +2719,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(storage::derive(config));
     out.extend(state::derive(config));
     out.extend(backup::derive(config));
-    out.push(machine_id(config));
+    out.push(base::machine_id(config));
     out.extend(sockets::derive(config));
     out.extend(storage::mounts::derive(config));
     out.extend(journal::derive(config));
@@ -2729,6 +2731,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(health::derive());
     out.extend(power::derive());
     out.extend(bus::derive());
+    out.extend(authority::derive());
     out.extend(memory::derive(config));
     out.extend(nss::derive());
     out.extend(base::derive(config));
@@ -2761,19 +2764,6 @@ fn system_or_site<T>(
         Origin::in_the_project(site, Some(crate::schema::at(value)))
     } else {
         Origin::placed(own, value)
-    }
-}
-
-/// That the machine runs with the ID `atomos-init` kept on the ESP it booted
-/// from (Q-149).
-fn machine_id(config: &Config) -> Expectation {
-    Expectation {
-        breaker: Breaker::OfItsKind,
-        id: "boot:machine_id_kept".to_owned(),
-        // What the machine's own init did, read back from the running machine.
-        level: Level::Three,
-        origin: Origin::placed("target", &config.target),
-        check: Check::MachineIdKept,
     }
 }
 
