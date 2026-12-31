@@ -1109,13 +1109,16 @@ profile "atomos-keyring" {
   /var/lib/atomos-keyring/vault rwkl,
   /var/lib/atomos-keyring/vault/ rwkl,
   /var/lib/atomos-keyring/vault/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-early
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
   /run/systemd/tpm2-pcr-public-key.pem/** r,
   /run/systemd/tpm2-pcr-signature.json r,
   /run/systemd/tpm2-pcr-signature.json/ r,
   /run/systemd/tpm2-pcr-signature.json/** r,
+  /run/atomos-early r,
+  /run/atomos-early/ r,
+  /run/atomos-early/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -1284,6 +1287,48 @@ profile "atomos-node-health" {
   /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/hwmon0/temp1_crit r,
   /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/hwmon0/temp1_input r,
   /sys/devices/system/edac/mc/ r,
+}
+== /etc/apparmor.d/atomos-pcrphase-pools
+# Written by atomos: the AppArmor profile of the atomos-pcrphase-pools service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pcrphase-pools service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pcrphase-pools" flags=(attach_disconnected, attach_disconnected.path=/atomos-disconnected) {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/bin/varlinkctl mr,
+  # It asks systemd's measuring service to measure, over its socket (BindReadOnlyPaths=/run/systemd/io.systemd.PCRExtend).
+  /run/systemd/io.systemd.PCRExtend w,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # systemd's program asks the kind of what no mount of its own namespace holds as it ends (its own PID namespace, its own /run), attached beneath a place of no file (attach_disconnected.path).
+  /atomos-disconnected r,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pcrphase-pools",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
 }
 == /etc/apparmor.d/atomos-pool-create-state
 # Written by atomos: the AppArmor profile of the atomos-pool-create-state service, compiled from its manifest as its unit is (decision 0323).

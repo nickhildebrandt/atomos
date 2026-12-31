@@ -318,6 +318,9 @@ atomos-node-overlap.service 1.2
     PrivateNetwork
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
+atomos-pcrphase-pools.service 1.0
+    UserOrDynamicUser
+    RestrictAddressFamilies_AF_UNIX
 atomos-pool-create-backups.service 1.5
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_SYS_ADMIN

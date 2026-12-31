@@ -682,8 +682,9 @@ X-AtomosExposure=1.5
 [Unit]
 Description=Create the pool system at the machine's first start
 DefaultDependencies=no
+Requires=atomos-pcrphase-pools.service
 Conflicts=shutdown.target
-After=systemd-modules-load.service systemd-udev-trigger.service
+After=systemd-modules-load.service systemd-udev-trigger.service atomos-pcrphase-pools.service
 Before=shutdown.target
 RequiresMountsFor=/efi/EFI/ATOMOS
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
@@ -751,9 +752,9 @@ X-AtomosStartedBecause=the pool is created at the first start, before its import
 [Unit]
 Description=Import the pool system
 DefaultDependencies=no
-Requires=atomos-pool-create-system.service
+Requires=atomos-pool-create-system.service atomos-pcrphase-pools.service
 Conflicts=shutdown.target
-After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-system.service
+After=systemd-modules-load.service systemd-udev-trigger.service atomos-pool-create-system.service atomos-pcrphase-pools.service
 Before=shutdown.target
 RequiresMountsFor=/efi/EFI/ATOMOS
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target

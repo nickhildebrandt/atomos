@@ -2019,10 +2019,11 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
 /// pool whose key the vault keeps, beside the ARC's unit. Oracle:
 /// specification (the coordinator's rulings of 2026-12-29).
 ///
-/// Where the pool keeps the device vault, its two units are enforced as
-/// well as the ARC's, each claimed ordered after the one loader of the
-/// three, which is held under its ceiling; neither is debt, as no enforced
-/// unit is ([`an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader`]).
+/// Where the pool keeps the device vault, its two units and the barrier
+/// before the pools (D-20261230-0038-3) are enforced as well as the ARC's,
+/// each claimed ordered after the one loader of the four, which is held
+/// under its ceiling; none is debt, as no enforced unit is
+/// ([`an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader`]).
 #[test]
 fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     use atomos_config::expectations::{UnitHolding, enforced_on, holding};
@@ -2047,11 +2048,16 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
         [
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
+            "atomos-pcrphase-pools.service",
             "atomos-zfs-arc.service",
         ]
     );
     let expectations = claims(&kept);
-    for profile in ["atomos-device-vault-kept", "atomos-device-vault-record"] {
+    for profile in [
+        "atomos-device-vault-kept",
+        "atomos-device-vault-record",
+        "atomos-pcrphase-pools",
+    ] {
         claim(
             &expectations,
             &format!("hardening:apparmor/enforced/{profile}"),
@@ -2070,6 +2076,37 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
+    );
+    // The barrier's run is never repeated by the breaker: a second
+    // measurement would move PCR 11 past every phase signed after it, so
+    // its profile alone is taken away and loaded again; the device vault's
+    // units are stopped and started again.
+    let breaker = |profile: &str| {
+        let Breaker::Commands { breaks, mends } = &claim(
+            &expectations,
+            &format!("hardening:apparmor/enforced/{profile}"),
+        )
+        .breaker
+        else {
+            panic!("broken by commands");
+        };
+        (breaks.clone(), mends.clone())
+    };
+    assert_eq!(
+        breaker("atomos-pcrphase-pools"),
+        (
+            "printf %s atomos-pcrphase-pools > /sys/kernel/security/apparmor/.remove".to_owned(),
+            "systemctl restart atomos-apparmor-profiles.service".to_owned()
+        )
+    );
+    let (breaks, mends) = breaker("atomos-device-vault-kept");
+    assert!(
+        breaks.ends_with("systemctl stop atomos-device-vault-kept.service"),
+        "{breaks}"
+    );
+    assert!(
+        mends.ends_with("systemctl restart atomos-device-vault-kept.service"),
+        "{mends}"
     );
 }
 
