@@ -8,33 +8,35 @@ on 8 cores and the machine's memory
                                 cargo fmt -- --check; the commit tier's over what a change touched, the driver's own program: cargo xtask __job format/rustfmt
    3  lint/rules                2 cores, 7.3 GiB; the feature tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask __job lint/rules
-   4  unsafe/rules              1 core, 2 GiB; the feature tier runs it
+   4  lint/selection            1 core, 512 MiB; the feature tier runs it
+                                the affected stage's reading of the crates over the index: every place that names the repository's root, the driver's own program: cargo xtask __job lint/selection
+   5  unsafe/rules              1 core, 2 GiB; the feature tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask __job unsafe/rules
-   5  deps/legacy               1 core, 1 GiB; the feature tier runs it
+   6  deps/legacy               1 core, 1 GiB; the feature tier runs it
                                 bash ci/legacy.sh deps
-   6  deps/rules                1 core, 512 MiB; the feature tier runs it
+   7  deps/rules                1 core, 512 MiB; the feature tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask __job deps/rules
-   7  deps/graph                1 core, 512 MiB; the feature tier runs it
+   8  deps/graph                1 core, 512 MiB; the feature tier runs it
                                 what Cargo resolved for both workspaces: licences, sources, C libraries, the dependency tables' page, the driver's own program: cargo xtask __job deps/graph
-   8  deps/shipped              1 core, 512 MiB; the feature tier runs it
+   9  deps/shipped              1 core, 512 MiB; the feature tier runs it
                                 cargo deny over each shipped program's graph (ci/deny-shipped.toml), the driver's own program: cargo xtask __job deps/shipped
-   9  deps/deny                 1 core, 512 MiB; the feature tier runs it
+  10  deps/deny                 1 core, 512 MiB; the feature tier runs it
                                 cargo deny over the workspace's graph, the driver's own program: cargo xtask __job deps/deny
-  10  deps/deny-fuzz            1 core, 512 MiB; the feature tier runs it
+  11  deps/deny-fuzz            1 core, 512 MiB; the feature tier runs it
                                 cargo deny over the fuzz targets' graph, the driver's own program: cargo xtask __job deps/deny-fuzz
-  11  deps/audit                1 core, 512 MiB; the feature tier runs it
+  12  deps/audit                1 core, 512 MiB; the feature tier runs it
                                 cargo audit against the advisory snapshot, the driver's own program: cargo xtask __job deps/audit
-  12  deps/machete              1 core, 512 MiB; the feature tier runs it
+  13  deps/machete              1 core, 512 MiB; the feature tier runs it
                                 cargo machete over the crates and the fuzz targets, the driver's own program: cargo xtask __job deps/machete
-  13  deps/derived              1 core, 512 MiB; the feature tier runs it
+  14  deps/derived              1 core, 512 MiB; the feature tier runs it
                                 the files derived where a tree is put together held to their derivation, byte for byte, the driver's own program: cargo xtask __job deps/derived
-  14  deps/binding              1 core, 512 MiB; the feature tier runs it
+  15  deps/binding              1 core, 512 MiB; the feature tier runs it
                                 the C libraries' bindings generated again and compared byte for byte, the driver's own program: cargo xtask __job deps/binding
-  15  secrets/scan              1 core, 512 MiB; the feature tier runs it
+  16  secrets/scan              1 core, 512 MiB; the feature tier runs it
                                 the scope's files and every version its commits wrote, read with git, the driver's own program: cargo xtask __job secrets/scan
-  16  docs/rules                1 core, 2 GiB; the feature tier runs it
+  17  docs/rules                1 core, 2 GiB; the feature tier runs it
                                 the repository's rules over the index, the driver's own program: cargo xtask __job docs/rules
-  17  docs/style                1 core, 512 MiB; the feature tier runs it
+  18  docs/style                1 core, 512 MiB; the feature tier runs it
                                 vale over manual/src, in manual/, the driver's own program: cargo xtask __job docs/style
   18  rustdoc/changed           1 core, 8 GiB, builds in target/rustdoc-edited; the feature tier runs it
                                 cargo doc --no-deps over each package a path the change made differ from its base lies in, every warning of rustdoc's an error, the driver's own program: cargo xtask __job rustdoc/changed
