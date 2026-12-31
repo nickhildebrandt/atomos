@@ -1440,7 +1440,7 @@ fn zfs_s_device_is_claimed_root_s_alone_and_broken_by_openzfs_s_rule_alone() {
         );
         let asked = claim(&pooled, id);
         assert_eq!(asked.check, check, "{id}");
-        assert_eq!(asked.origin.field, "pools.name", "{id}");
+        assert_eq!(asked.origin.field(), "pools.name", "{id}");
         if id != "storage:zfs_device" {
             assert_eq!(asked.breaker, Breaker::OfItsKind, "{id}");
         }

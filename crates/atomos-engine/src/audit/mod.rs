@@ -1542,7 +1542,9 @@ pub fn every_firmware_file_has_one_owner(image: &Rootfs) -> Result<(), Carries> 
                         digests
                             .entry(file)
                             .or_insert_with(|| {
-                                atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
+                                atomos_hexadecimal::encode(atomos_cryptography::digest::content(
+                                    bytes,
+                                ))
                             })
                             .as_str()
                             == sha256.as_str()

@@ -132,6 +132,10 @@ const CONFIGURATION: &str = "[sssd]\ndomains = local\n\n[domain/local]\nid_provi
 /// each question asked of it by the recorder, its replies held to the
 /// fixture atomos's reader is tested against.
 #[test]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn debian_s_sssd_answers_as_recorded() {
     let at = workspace();
     let payload = recorder_s_payload(&at);
