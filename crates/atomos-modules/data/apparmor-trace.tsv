@@ -630,6 +630,7 @@ atomos-update-raise	read	/usr/lib/locale/C.utf8/LC_TELEPHONE
 atomos-update-raise	read	/usr/lib/locale/C.utf8/LC_TIME
 atomos-update-raise	read	/usr/lib/os-release
 atomos-zfs-arc	read	/etc/atomos/zfs-arc-share
+atomos-zfs-hostid	read	/etc/machine-id
 unbound	read	/etc/ssl/openssl.cnf
 unbound	read	/etc/unbound/atomos.d/
 unbound	read	/etc/unbound/atomos.d/10-private.conf

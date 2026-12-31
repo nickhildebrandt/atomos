@@ -50,8 +50,8 @@ use crate::acceptance::slotted::KEEPING;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
 
-/// The unit whose profile is enforced: the ARC's sizing, on every machine
-/// with a pool.
+/// The unit whose profile is enforced here: the ARC's, on every machine
+/// with a pool, beside the host ID's.
 const UNIT: &str = atomos_config::schema::storage::ARC_UNIT;
 
 /// The profile of [`UNIT`], named as the unit is.
@@ -1166,7 +1166,7 @@ fn confined_test(enforced: &[String]) -> String {
 /// starts, its process runs under containerd's profile in enforce mode, as
 /// the kernel says it in the process's `/proc/<pid>/attr/current`, and the
 /// kernel holds no profile but containerd's and the image's enforced ones
-/// -- the member's every unit of `ENFORCED`, its pool's ARC and its device
+/// -- the member's every unit of `ENFORCED`, its pool's ARC and host ID's and its device
 /// vault's two --, each enforcing: the parser, on the member for containerd as for the
 /// enforced profiles' loader, was run by those two alone; and every claim
 /// holds, the parser's among them.

@@ -54,7 +54,7 @@ const POOL: &str = indoc! {"
 /// beside `/var` and one below it, which `/var` already covers, and a
 /// person, whose home their session writes. Oracle:
 /// the state model's `BESIDE_VAR`, written down -- `atomos-init`'s own
-/// files (decision 0054, Q-273) and the account databases' lock PID 1 takes
+/// files and the host ID's unit's (decision 0054, Q-273) and the account databases' lock PID 1 takes
 /// for a dynamic user (`lckpwdf(3)`), and k3s's link to a member's
 /// kubeconfig, and nothing a start's programs make, which they write under
 /// `/run` (the SSH host key, the connection table's files, a member's

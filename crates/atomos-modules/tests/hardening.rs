@@ -721,7 +721,7 @@ fn the_one_loader_is_a_step_of_its_own_where_a_profile_is_enforced() {
                 planned.step.inputs.get("enforced"),
                 Some(&profiles.join(" "))
             );
-            assert_eq!(profiles, ["atomos-zfs-arc"]);
+            assert_eq!(profiles, ["atomos-zfs-arc", "atomos-zfs-hostid"]);
         }
     }
 }
