@@ -8,7 +8,8 @@
 //! nothing of the file left behind.
 //!
 //! The destination is a small tmpfs of the test's own, in a user and mount
-//! namespace where the test is root and may mount one: a disk's free space
+//! namespace where the test holds the capabilities to mount one, its user
+//! mapped to itself (`common::namespaces`): a disk's free space
 //! is too large to fill, and not the test's to fill. The namespaces are
 //! unshared by `main` before any thread is made, which the kernel requires;
 //! a libtest harness starts its threads first.
@@ -27,11 +28,10 @@ use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::extraction::{self, Request};
 use atomos_archive_manager_model::time::Utc;
 use atomos_archive_methods::Zstd;
-use atomos_syscall::mount::{MountFlags, MountPropagationFlags, UnmountFlags};
-use atomos_syscall_process::thread::UnshareFlags;
+use atomos_syscall::mount::{MountFlags, UnmountFlags};
 use atomos_test_harness::{Failed, Threads, Trial};
 
-use common::{opened, said, scratch, tree};
+use common::{namespaces, opened, said, scratch, tree};
 
 /// The room the destination's file system has: 4 MiB.
 const ROOM: u64 = 4 << 20;
@@ -58,30 +58,6 @@ fn main() -> ExitCode {
             },
         )]
     })
-}
-
-/// This process, which has no other thread yet, given a user namespace in
-/// which it is root, mapped to its user and group, and a mount namespace of
-/// its own, every mount in it private.
-fn namespaces() -> Result<(), String> {
-    let (user, group) = (
-        atomos_syscall::process::geteuid().as_raw(),
-        atomos_syscall::process::getegid().as_raw(),
-    );
-    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS)
-        .map_err(|errno| format!("unshare: {}", said(&errno)))?;
-    for (file, written) in [
-        ("/proc/self/setgroups", "deny".to_owned()),
-        ("/proc/self/uid_map", format!("0 {user} 1")),
-        ("/proc/self/gid_map", format!("0 {group} 1")),
-    ] {
-        fs::write(file, written).map_err(|error| format!("{file}: {}", said(&error)))?;
-    }
-    atomos_syscall::mount::mount_change(
-        "/",
-        MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
-    )
-    .map_err(|errno| format!("/ made private: {}", said(&errno)))
 }
 
 /// Verifies: REQ-SEC-24. Technique: boundary. Oracle: specification.
