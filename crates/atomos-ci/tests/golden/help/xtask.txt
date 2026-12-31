@@ -808,9 +808,10 @@ Operands:
                               'unsafe', 'deps', 'secrets', 'docs', 'contract',
                               'clippy', 'docbuild', 'replay', 'models',
                               'affected', 'mechanism', 'coverage', 'flakes',
-                              'fuzz', 'effect', 'package', 'readme', 'bench',
-                              'outstanding', 'measurements', 'mutation',
-                              'budgets', 'candidate', or 'sanitizers'
+                              'counts', 'fuzz', 'effect', 'package', 'readme',
+                              'bench', 'outstanding', 'measurements',
+                              'mutation', 'budgets', 'candidate', or
+                              'sanitizers'
 
 Exit status:
    0  if what was asked was done and holds
@@ -950,9 +951,10 @@ Operands:
                               'unsafe', 'deps', 'secrets', 'docs', 'contract',
                               'clippy', 'docbuild', 'replay', 'models',
                               'affected', 'mechanism', 'coverage', 'flakes',
-                              'fuzz', 'effect', 'package', 'readme', 'bench',
-                              'outstanding', 'measurements', 'mutation',
-                              'budgets', 'candidate', or 'sanitizers'
+                              'counts', 'fuzz', 'effect', 'package', 'readme',
+                              'bench', 'outstanding', 'measurements',
+                              'mutation', 'budgets', 'candidate', or
+                              'sanitizers'
 
 Exit status:
    0  if what was asked was done and holds
