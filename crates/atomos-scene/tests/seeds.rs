@@ -112,7 +112,7 @@ fn every_item() -> Scene {
             },
             items: vec![Item::Opacity(Opacity {
                 alpha: 128,
-                items: vec![Item::Node(Node(1))],
+                items: vec![Item::Node(Node(1).at(-5, 12))],
             })],
         }),
         Item::Layer(Layer {
@@ -130,7 +130,10 @@ fn every_item() -> Scene {
 /// A tree of three with a node no fragment draws, at a scale of 1.5.
 fn with_a_node_undrawn() -> Scene {
     let empty = |nodes: &[u32]| {
-        let items = nodes.iter().map(|&node| Item::Node(Node(node))).collect();
+        let items = nodes
+            .iter()
+            .map(|&node| Item::Node(Node(node).at(0, 0)))
+            .collect();
         Fragment::new(Area::new(0, 0, 1, 1).expect("ordered"), items).expect("a fragment")
     };
     let mut scene = Scene::new(Scale::from_120ths(180).expect("from 1 to 4"), Node(5));
@@ -177,7 +180,7 @@ fn fragments_to_the_bound() -> Scene {
         )
         .expect("the last");
     for node in (0..MOST_DEPTH).rev() {
-        let next = vec![Item::Node(Node(node + 1))];
+        let next = vec![Item::Node(Node(node + 1).at(0, 0))];
         scene
             .insert(
                 Node(node),
