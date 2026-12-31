@@ -310,6 +310,13 @@ pub enum Cause {
          build (roadmap M24.11)"
     )]
     Uncertified,
+    /// A file the plan installs is there already, installed by the build:
+    /// the plan lays only what the build did not.
+    #[error(
+        "{} is installed already: the plan lays only a file the build did not install",
+        .0.display()
+    )]
+    Installed(PathBuf),
     /// A file the step makes empty is a file of the release: the release is
     /// never changed.
     #[error("{0} is a file of the release, which a build never changes")]
@@ -510,11 +517,7 @@ fn taken(
                 .filter(|bits| *bits <= 0o777)
                 .ok_or_else(|| Cause::Mode(mode.clone()))?;
             let (from, to) = (at(from), made_for(root, to)?);
-            std::fs::copy(&from, &to).map_err(|cause| Cause::Uncopied {
-                from,
-                to: to.clone(),
-                cause,
-            })?;
+            installed(&from, &to)?;
             std::fs::set_permissions(&to, std::os::unix::fs::PermissionsExt::from_mode(bits))
                 .map_err(unmoded(&to))
         }
@@ -524,6 +527,33 @@ fn taken(
         }
         Step::SeparateDebug => Ok(debug::separated(root, variables, start)?),
     }
+}
+
+/// The file `from` copied to `to`, made where nothing is: what the plan
+/// lays -- a file of a build that installs nothing itself, or one of the
+/// release an install does not lay -- never takes the place of what the
+/// build installed.
+fn installed(from: &Path, to: &Path) -> Result<(), Cause> {
+    let uncopied = |cause| Cause::Uncopied {
+        from: from.to_owned(),
+        to: to.to_owned(),
+        cause,
+    };
+    let mut source = std::fs::File::open(from).map_err(uncopied)?;
+    let mut made = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(to)
+        .map_err(|error| {
+            if error.kind() == std::io::ErrorKind::AlreadyExists {
+                Cause::Installed(to.to_owned())
+            } else {
+                uncopied(error)
+            }
+        })?;
+    std::io::copy(&mut source, &mut made)
+        .map(drop)
+        .map_err(uncopied)
 }
 
 /// The empty file `file`, the plan's `path`, made where none is.

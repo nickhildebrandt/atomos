@@ -353,11 +353,13 @@ const TAGS: [(&str, &[u8]); 4] = [
 /// program of `data/proofs/<library>/` -- a foreign project's own suite is
 /// never run, at most read as the model of these (the owner,
 /// D-20261225-0414-8). The C library's first, against the toolchain's root
-/// alone; then MPFR's, laid with GMP's; then OpenSSL's; and the line's
-/// Clang's, against the root alone, for what the compiler of every program
-/// gets right or wrong whatever library it calls (measurement 0513), so
-/// that its red names the compiler.
-pub const PROOFS: [Proof; 4] = [
+/// alone; then MPFR's, laid with GMP's; then OpenSSL's; then libpsl's,
+/// laid with OpenSSL's, whose SHA-1 holds the Public Suffix List the image
+/// carries to the list the library compiles in (D-20261229-0227); and the
+/// line's Clang's, against the root alone, for what the compiler of every
+/// program gets right or wrong whatever library it calls (measurement
+/// 0513), so that its red names the compiler.
+pub const PROOFS: [Proof; 5] = [
     Proof {
         name: "glibc",
         laid: &[],
@@ -435,6 +437,16 @@ pub const PROOFS: [Proof; 4] = [
                 libraries: &["ssl", "crypto"],
             },
         ],
+    },
+    Proof {
+        name: "libpsl",
+        laid: &["libpsl", "openssl"],
+        programs: &[Program {
+            file: "list.c",
+            language: Language::C,
+            text: include_str!("../data/proofs/libpsl/list.c"),
+            libraries: &["psl", "crypto"],
+        }],
     },
     Proof {
         name: "clang",

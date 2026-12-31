@@ -4,10 +4,20 @@
 # list, list/public_suffix_list.dat (file time 2026-08-01T20:12:43Z, 10231
 # suffixes, 8 exceptions, 281 wildcards, SHA-1 ecd73e51..., as `psl
 # --print-info` of the evidence build says), compiled at build time by
-# src/psl-make-dafsa into suffixes_dafsa.h (src/meson.build:1-5, so the
-# build runs python3). No distribution-wide file is named (psl_distfile
-# stays '', meson_options.txt:9-10, src/meson.build:30): the library reads
-# no file at run time, and the data is as old as the release.
+# src/psl-make-dafsa into suffixes_dafsa.h (src/meson.build:1-6, so the
+# build runs python3), which compiles in the SHA-1 of the file it read
+# (src/psl-make-dafsa:503-521). No distribution-wide file is named
+# (psl_distfile stays '', meson_options.txt:9-10, src/meson.build:16): the
+# library reads no file at run time, and the data is as old as the release.
+# The same file is laid on every image whose base is laid from the line
+# (D-20261229-0227; roadmap M24.108): atomos-time and the DHCP client read
+# it at /usr/share/publicsuffix/public_suffix_list.dat
+# (atomos_publicsuffix::LIST), and meson's install lays nothing of list/
+# (its destination holds the outputs below alone, atomos-build18,
+# 2026-12-31), so the plan lays it from the release (its `from`): one signed
+# source for the library and the file, since the list's own repository
+# publishes no signed release. The line's proof of libpsl holds the file
+# laid to the list compiled in, by their SHA-1 (data/proofs/libpsl/list.c).
 # runtime=no: no IDNA library (libidn2, ICU, libidn are not in the base;
 # libidn2 and libunistring dropped, debianexit report 1.10): libpsl then
 # lower-cases ASCII only, and curl has no IDN anyway (--without-libidn2).
@@ -20,7 +30,7 @@
 # What meson install lays with no option to leave it out (meson.build has
 # none; the release's autotools build none either, tools/Makefile.am:1,
 # src/Makefile.am:28,32): the `psl` program (tools/meson.build:1-7),
-# psl-make-dafsa, a Python script (src/meson.build:70-71; its first line
+# psl-make-dafsa, a Python script (src/meson.build:56-57; its first line
 # is `#!/usr/bin/env python`), and their manual pages. No consumer needs
 # either program; they are declared development, never shipped
 # (CONTRIBUTING 12a/12c forbid deleting them).
@@ -53,7 +63,7 @@ build:
         reason: {row: M24.18}
       - set: builtin
         value: "true"
-        verified_in: ["meson_options.txt:5-7", "meson.build:122", "src/meson.build:1-5,51"]
+        verified_in: ["meson_options.txt:5-7", "meson.build:122", "src/meson.build:1-6,37"]
         reason: {row: M24.18}
       - set: docs
         value: "false"
@@ -74,6 +84,11 @@ outputs:
       licence: MIT AND BSD-3-Clause AND MPL-2.0
     - link: /usr/lib/libpsl.so.5
       target: libpsl.so.5.3.8
+    - file: /usr/share/publicsuffix/public_suffix_list.dat
+      mode: "0644"
+      from: list/public_suffix_list.dat
+      reason: {decision: D-20261229-0227}
+      licence: MPL-2.0
   development:
     - file: /usr/include/libpsl.h
       mode: "0644"

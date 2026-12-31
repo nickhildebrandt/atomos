@@ -1160,8 +1160,8 @@ fn a_library_is_proved_in_the_system_its_recipes_lay() {
     let at = |title: &str| asked.iter().position(|asked| asked == title).expect(title);
     assert_eq!(
         written.proofs.len(),
-        4,
-        "glibc's, MPFR's, OpenSSL's and the line's Clang's"
+        5,
+        "glibc's, MPFR's, OpenSSL's, libpsl's and the line's Clang's"
     );
     let toolchain_root = std::ptr::from_ref(&built[&Item::Toolchain].realised.destination).addr();
     for proof in &written.proofs {

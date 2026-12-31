@@ -135,7 +135,7 @@ fn a_server_named_by_the_resolver_is_exchanged_with_asked_and_recorded() {
         status: directory.path().join("status"),
         socket: directory.path().join("steer"),
         resolvers: directory.path().join("resolv.conf"),
-        suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
+        suffixes: PathBuf::from(atomos_publicsuffix::LIST),
         key_exchange,
         saved: directory.path().join("clock"),
     };
@@ -327,7 +327,7 @@ fn a_server_is_asked_only_over_the_keys_an_nts_exchange_agreed() {
             status: place.join("status"),
             socket: place.join("steer"),
             resolvers: place.join("resolv.conf"),
-            suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
+            suffixes: PathBuf::from(atomos_publicsuffix::LIST),
             key_exchange,
             saved: place.join("clock"),
         };

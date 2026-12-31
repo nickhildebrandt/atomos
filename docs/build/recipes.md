@@ -36,7 +36,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go`, `gn` or `configure` (a configure script of FFmpeg's design: FFmpeg's, libvpx's; [below](#ffmpeg-and-its-codecs)) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
-| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. A file may be declared to open no libraries (`opens_no_libraries`, with its reason): the lay reads what the build installed there as an object and refuses it where it takes `dlopen` or `dlmopen` from another, or is no object, so that a switch that keeps such loading out of a build is held by what the build made -- giac's library, whose `insmod` and grobx loader are off by `disable: dl` alone (decision 0204). |
+| `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. A file the plan lays rather than the build says where it is taken from (`from`): each file of a cargo, Go or GN build, which install nothing themselves, and a file of the release that a build which installs itself does not install, which also says why it is laid (`reason`, [below](#a-file-of-the-release-an-install-does-not-lay)). No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. A file may be declared to open no libraries (`opens_no_libraries`, with its reason): the lay reads what the build installed there as an object and refuses it where it takes `dlopen` or `dlmopen` from another, or is no object, so that a switch that keeps such loading out of a build is held by what the build made -- giac's library, whose `insmod` and grobx loader are off by `disable: dl` alone (decision 0204). |
 
 Every claim about the release -- a switch, the licence, a constraint, the
 platform, the install's targets, a library's link -- carries `verified_in`:
@@ -1168,30 +1168,30 @@ regenerated before a bootstrap, `create` an empty file, `run` a program,
 `capture` a program's output as the build system's record, `hold` the
 record to the switches asked, `accepts` the configuring script held to
 taking every switch, `certificate` and `configure` the kernel's module
-certificate and configuration laid, `install` a file the build left,
-`link` a link made, `separate-debug` the debug information split off. A
-word or a group in parentheses followed by `?` is there at most once, by
-`*` any number of times, by `+` at least once; without one, once. A test
-holds every recipe of `data/recipes` to its row, the toolchain's planned
-for an image as the line's are, and a property test every recipe the
-format's generated forms write
-(`crates/atomos-base-line/tests/recipes.rs`); in the toolchain itself its
-recipes are planned by its passes, which its own golden holds ([the
-toolchain](toolchain.md)).
+certificate and configuration laid, `install` a file the build left or one
+of the release its install does not lay, `link` a link made,
+`separate-debug` the debug information split off. A word or a group in
+parentheses followed by `?` is there at most once, by `*` any number of
+times, by `+` at least once; without one, once. A test holds every recipe
+of `data/recipes` to its row, the toolchain's planned for an image as the
+line's are, and a property test every recipe the format's generated forms
+write (`crates/atomos-base-line/tests/recipes.rs`); in the toolchain
+itself its recipes are planned by its passes, which its own golden holds
+([the toolchain](toolchain.md)).
 
 | Kind | Its plan's steps |
 | --- | --- |
-| `autotools` | `unpack*` `remove?` `(remove? create* run)?` `accepts?` `run` `hold?` `run` `run` `separate-debug` |
-| `meson` | `unpack*` `remove?` `run` `hold` `run` `run` `separate-debug` |
-| `cmake` | `unpack*` `remove?` `run` `hold` `run` `run` `separate-debug` |
-| `make` | `unpack*` `remove?` `run` `capture` `hold` `run` `run` `separate-debug` |
-| `makefile` | `unpack*` `remove?` `capture` `hold` `run` `run` `separate-debug` |
+| `autotools` | `unpack*` `remove?` `(remove? create* run)?` `accepts?` `run` `hold?` `run` `run` `install*` `separate-debug` |
+| `meson` | `unpack*` `remove?` `run` `hold` `run` `run` `install*` `separate-debug` |
+| `cmake` | `unpack*` `remove?` `run` `hold` `run` `run` `install*` `separate-debug` |
+| `make` | `unpack*` `remove?` `run` `capture` `hold` `run` `run` `install*` `separate-debug` |
+| `makefile` | `unpack*` `remove?` `capture` `hold` `run` `run` `install*` `separate-debug` |
 | `cargo` | `unpack*` `remove?` `capture` `hold` `run` `run?` `install*` `link*` `separate-debug` |
-| `kernel` | `unpack*` `remove?` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` |
-| `headers` | `unpack*` `remove?` `run` |
+| `kernel` | `unpack*` `remove?` `certificate` `configure` `run` `hold` `run` `run` `run*` `install` `install*` |
+| `headers` | `unpack*` `remove?` `run` `install*` |
 | `go` | `unpack*` `remove?` `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
 | `gn` | `remove?` `run` `capture` `capture?` `hold` `run` `install*` `link*` `separate-debug` |
-| `configure` | `remove?` `run` `capture` `hold` `run` `run` `separate-debug` |
+| `configure` | `remove?` `run` `capture` `hold` `run` `run` `install*` `separate-debug` |
 
 A `remove` before the build takes away what the release adds and the build
 needs not. An autotools build's group in parentheses bootstraps a tag
@@ -1214,7 +1214,9 @@ argument, holds it, runs the release's ninja of its targets, then installs
 and links what it declares ([Chromium](#chromium)).
 A `configure` build runs `/source/configure` in `/build`, captures the files
 it records what it took in, holds them, then runs make and make's install
-there.
+there. A build that installs itself is followed by an `install` of each
+file of its release it declares and does not install, taken from the
+release's top ([below](#a-file-of-the-release-an-install-does-not-lay)).
 
 ### Its inputs
 
@@ -1347,6 +1349,42 @@ its `.pc` -- so its direct `link` users are built again and the cut-off
 works one level down; it pays fully for a rebuild of the same version
 (basebuildplan §3.2).
 
+### A file of the release an install does not lay
+
+A recipe lays what its project's install lays. Where an image needs a file
+of the release that the install does not lay, the recipe declares it as an
+output with where it lies in the release (`from`, relative to the
+release's top, climbing no higher) and why it is laid (`reason`, of a
+switch's kinds). The plan lays it after the build's install, with the mode
+the output says (`install /source/<from> as /destination<path>`), and only
+where the install laid nothing at that path: the runner refuses to install
+over a file the build installed
+(`atomos_recipe_runner::Cause::Installed`), so that what the recipe adds
+never takes the place of what its project installs unseen. It is an
+addition to the project's install that the recipe states and the golden of
+the line's plans shows (`laid from the release: ... -- <reason>`), as it
+shows every switch's reason. A `from` without its reason is refused at its
+line, and so is a reason on any other output -- a file cargo, Go or GN
+leaves is what the build makes, not an addition (REQ-BUILD-793).
+
+libpsl's is the first: its meson build compiles the Public Suffix List of
+its release, `list/public_suffix_list.dat`, into the library
+(`builtin=true`) and installs nothing of `list/`
+(`src/meson.build:43,56-57@0.23.3`, `tools/meson.build:6,14@0.23.3`), and
+the time service and the DHCP client read the list as a file at
+`/usr/share/publicsuffix/public_suffix_list.dat`
+(`atomos_publicsuffix::LIST`), where Debian's optional `publicsuffix`
+package laid it. So the recipe lays the release's file there, `0644`,
+MPL-2.0 (the list's own licence, its first lines), with the reason
+D-20261229-0227 (roadmap M24.108): one signed release for the library
+and the file, since the list's own repository publishes no signed release,
+and the file the same bytes the library compiles in. That last is the
+proof of libpsl's to hold ([the proofs](#the-proofs-of-the-libraries)):
+`psl-make-dafsa` compiles in the SHA-1 of the file it read
+(`src/psl-make-dafsa:503-521@0.23.3`), which `psl_builtin_sha1sum()`
+returns, and the proof computes the SHA-1 of the file the image carries
+by the line's OpenSSL and holds the two equal.
+
 ## What was built, and what was read back
 
 Each of the three plans was run as printed on a build VM, with the host's
@@ -1403,6 +1441,7 @@ its form `atomos_recipe::proof`:
 | glibc | nothing: the root's own | `formatting.c` (printf and scanf, REQ-BUILD-749), `conversion.c` (strtod and printf at binary64's boundaries, and 200,000 round trips, REQ-BUILD-750), `memory.c` (the string and memory functions at every alignment, and `_FORTIFY_SOURCE=3`'s refusals, REQ-BUILD-751), `locale.c` (C.UTF-8 and iconv, REQ-BUILD-752), `threads.c` (threads, setuid across them, nice, REQ-BUILD-753), `loader.c` (the loader's search and its tunables, REQ-BUILD-754) |
 | mpfr | gmp, mpfr | `format.c` (`mpfr_sprintf` and `mpfr_vsprintf`, REQ-BUILD-747), `rounding.c` (each rounding mode, and decision 0131's per-thread flags, REQ-BUILD-748) |
 | openssl | openssl | `algorithms.c` (the default and legacy providers and known answers -- among them each algorithm atomos-openssl fetches by its name, which a test of that crate, `tests/proved.rs`, reads from its code and finds here, so that one fetched without its answer is red -- REQ-BUILD-755), `handshake.c` (TLS 1.3, 1.2, and at security level 0 1.1 and 1.0, between its own client and server, REQ-BUILD-756) |
+| libpsl | libpsl, openssl | `list.c` (the Public Suffix List the image carries at `/usr/share/publicsuffix/public_suffix_list.dat` is the list the library compiles in: their SHA-1, the file's by the line's OpenSSL, equal, and the file read by the library with the built-in list's counts and answers, REQ-BUILD-792; [above](#a-file-of-the-release-an-install-does-not-lay)) |
 | clang | nothing: the root's own | `handed.c` (doubles handed on by a program's own variadic function of each frame, to `vsnprintf` alone: the compiler's requirement, REQ-BUILD-766, so that its red names the compiler) |
 
 **Where it runs: in the system the library ships in.** A proof is a
@@ -1495,6 +1534,7 @@ line's compile line against the system, and run with it as root):
 | --- | --- | --- |
 | glibc | `formatting.c` 51 cases, `conversion.c` 41, `memory.c` 1,455,132, `threads.c` 22, `loader.c` 12: each holds. `locale.c` fails: `setlocale(LC_ALL, "C.UTF-8")` is refused -- glibc's `make install` installs no locale, and the root the line lays has no `/usr/lib/locale/C.utf8` | with C.UTF-8 compiled into the root by its own `localedef` from its own `localedata`, `locale.c`'s 22 cases hold; with that root less `/usr/lib/gconv` -- a split that left the converters out -- 5 of them fail (`iconv_open` refused for ISO-8859-1, ISO-8859-15, UTF-16LE and EUC-JP) |
 | openssl | `algorithms.c` 39 cases -- the known answers of AES-256-GCM-SIV, AES-128-SIV, AES-256-SIV, TLS13-KDF, ML-KEM-1024, ML-DSA-87 and DH among them (atomos-build2) -- and `handshake.c` 6 (TLS 1.3 by `TLS_AES_256_GCM_SHA384` over X25519MLKEM768, 1.2, 1.1 and 1.0): each holds | built `no-legacy`: 4 fail -- the legacy provider, MD4, DES and RC4 -- and the handshakes hold; built `no-tls1`: the TLS 1.0 handshake fails, `no protocols available`, and the 39 known answers hold |
+| libpsl | `list.c` 16 cases, over the file the recipe's plan lays (atomos-build18, 2026-12-31: libpsl 0.23.3 built by its plan's meson steps with Debian's Clang 19.1.7 and the line's flags, the file laid by its `install` step, the program run with the file bound at its path and the build host's OpenSSL 3.5.10 standing in for the line's): holds | one line appended to the file: 1 fails, its SHA-1 `98c800c6...` against the built-in `ecd73e51...`; the build host's own Debian list (2025-03-28) in its place: 4 fail, the digest and the three counts; no file at the path: 3 fail |
 
 So the proof of glibc fails the line's run until the root carries
 C.UTF-8 -- what the sandbox's `LC_ALL` names for every build and the

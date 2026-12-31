@@ -282,7 +282,11 @@ An operator is the **registrable domain** a server is named in: its public
 suffix and one label more, by the Public Suffix List as Debian's
 `publicsuffix` installs it (`/usr/share/publicsuffix/public_suffix_list.dat`;
 the `time` module adds the package with the image integration, M5.156, as
-the DHCP client's search-domain check needs it too, roadmap M21.8), read
+the DHCP client's search-domain check needs it too, roadmap M21.8;
+*amended 2026-12-31, publicsuffixfile, D-20261229-0227: on an image whose
+base is laid from the recipes the base line's libpsl recipe lays the file
+at that path from its signed release, the list the library compiles in;
+`atomos_publicsuffix::LIST` names the path*), read
 by the one reader atomos has, `atomos-publicsuffix` -- a leaf crate, the
 DHCP client's reader of the list until then, taken out of `atomos-dhcp`
 so that the time service depends on no DHCP. An operator

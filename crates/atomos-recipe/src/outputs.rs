@@ -14,6 +14,14 @@
 //! statement, never a mask an image lays over it, so that nothing can copy
 //! from it -- systemd's factory `pam.d` and `nsswitch.conf`, which
 //! `systemd-tmpfiles` would copy into an empty `/etc`.
+//!
+//! A file says where it is taken from (`from`) where the plan, not the
+//! build, lays it: every file of a build that installs nothing itself
+//! (cargo's, Go's, GN's), and a file of the release that a build which
+//! installs itself does not install -- libpsl's Public Suffix List, which
+//! its meson build compiles in and never installs. Such a file of the
+//! release says why it is laid (`reason`), as a switch does: it is the
+//! recipe's addition to what its project installs.
 
 use std::fmt::Write as _;
 
@@ -145,22 +153,31 @@ pub struct Output {
     pub owner: Option<(Name, Name)>,
     /// Its licence where it differs from the release's.
     pub licence: Option<Licence>,
+    /// Why the plan lays it, for a file of the release that a build which
+    /// installs itself does not install; none for every other output
+    /// (`super::Contradiction::UnreasonedFrom`).
+    pub reason: Option<Reason>,
 }
 
 /// What an output is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    /// A file, with its mode, and where in the build tree it is taken from
-    /// for a build that installs nothing itself (cargo's).
+    /// A file, with its mode, and where it is taken from where the plan
+    /// lays it: for a build that installs nothing itself (cargo's), and
+    /// for a file of the release that a build which installs itself does
+    /// not install.
     File {
         /// Its mode as shipped, which the output is given whatever the
         /// release's install left: libtool and OpenSSL install a shared
         /// library `0755`, and a library is not run (M24.2's evidence
         /// build; Debian's `dh_fixperms` makes it `0644` likewise).
         mode: Mode,
-        /// Where the build leaves it, relative to the directory the build
-        /// runs in: a cargo recipe's package directory (`../bzlib.h` is a
-        /// file of the release beside it), never above the release's own
+        /// Where the plan takes it from: for a build that installs nothing
+        /// itself, where the build leaves it, relative to the directory the
+        /// build runs in -- a cargo recipe's package directory
+        /// (`../bzlib.h` is a file of the release beside it); for one that
+        /// installs itself, a file of the release, relative to its top
+        /// (`list/public_suffix_list.dat`). Never above the release's own
         /// directory ([`super::Contradiction::FromOutsideSource`]).
         from: Option<Word>,
         /// Why it loads no library itself at run time, where it is declared
@@ -235,6 +252,12 @@ pub enum Misdeclared {
          grants the capability it needs"
     )]
     Capabilities(String),
+    /// A reason on an output the plan does not take from anywhere.
+    #[error(
+        "{0} says why it is laid (reason), and only a file the plan takes from the release \
+         says that, with where it is taken from (from)"
+    )]
+    Reasoned(String),
 }
 
 impl TryFrom<String> for Mode {
@@ -278,6 +301,8 @@ struct RawOutput {
     licence: Option<Licence>,
     #[serde(default)]
     opens_no_libraries: Option<Reason>,
+    #[serde(default)]
+    reason: Option<Reason>,
     /// Read only to be refused by its own reason, rather than as a field
     /// no output has.
     #[serde(default)]
@@ -333,6 +358,9 @@ impl TryFrom<RawOutput> for Output {
         if raw.capabilities.is_some() {
             return Err(Misdeclared::Capabilities(path.to_string()));
         }
+        if raw.reason.is_some() && !matches!(kind, Kind::File { from: Some(_), .. }) {
+            return Err(Misdeclared::Reasoned(path.to_string()));
+        }
         let owner = match (raw.owner, raw.group) {
             (None, None) => None,
             (Some(owner), Some(group)) => Some((owner, group)),
@@ -345,6 +373,7 @@ impl TryFrom<RawOutput> for Output {
             kind,
             owner,
             licence: raw.licence,
+            reason: raw.reason,
         })
     }
 }
@@ -452,6 +481,48 @@ mod tests {
                 "runtime link /c -> a",
                 "development directory /b"
             ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-793. Technique: partition. Oracle: specification.
+    ///
+    /// A file the plan takes from the release says why it is laid, and no
+    /// other output says a reason (D-20261229-0227: libpsl's list, which
+    /// its build never installs): a file with `from` and a reason, and a
+    /// reason on a file without `from`, a link and a directory.
+    #[test]
+    fn only_a_file_taken_from_somewhere_says_why_it_is_laid() {
+        let laid = output(
+            "file: /usr/share/publicsuffix/public_suffix_list.dat\nmode: \"0644\"\nfrom: \
+             list/public_suffix_list.dat\nreason: {decision: D-20261229-0227}\nlicence: MPL-2.0\n",
+        )
+        .expect("a file of the release");
+        assert_eq!(
+            laid.reason.map(|reason| reason.at("0.23.3")),
+            Some("decision D-20261229-0227".to_owned())
+        );
+        assert!(
+            matches!(laid.kind, Kind::File { from: Some(ref from), .. } if from.as_str() == "list/public_suffix_list.dat")
+        );
+        let reason = "reason: {decision: D-20261229-0227}\n";
+        for text in [
+            format!("file: /a\nmode: \"0644\"\n{reason}"),
+            format!("link: /a\ntarget: b\n{reason}"),
+            format!("directory: /a\n{reason}"),
+        ] {
+            let refused = output(&text).expect_err(&text);
+            assert!(
+                refused.to_string().contains(
+                    "/a says why it is laid (reason), and only a file the plan takes from the \
+                     release says that, with where it is taken from (from)"
+                ),
+                "{text}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+        assert_eq!(
+            output("file: /a\nmode: \"0644\"\n").expect("a file").reason,
+            None
         );
     }
 

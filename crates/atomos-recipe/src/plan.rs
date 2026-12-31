@@ -2006,15 +2006,18 @@ fn headers(given: &Given<'_>) -> Vec<Step> {
     )]
 }
 
-/// What a build that installs nothing itself (cargo's, Go's, GN's) leaves
-/// to the plan: each file it declares taken from where the build left it, then
-/// each link made -- to it, as a link's target is there by then.
+/// What a build leaves to the plan: for one that installs nothing itself
+/// (cargo's, Go's, GN's), each file it declares taken from where the build
+/// left it, then each link made -- to it, as a link's target is there by
+/// then; for one that installs itself, each file of the release it declares
+/// and does not install (a `from`, relative to the release's top), after
+/// the install, its links the install's own.
 fn installed(recipe: &Recipe) -> Vec<Step> {
-    let directory = match &recipe.build {
-        Build::Cargo(cargo) => within(Some(cargo.directory())),
-        Build::Go(go) => within(go.directory()),
-        Build::Gn(_) => format!("{SOURCE}/{}", super::system::GN_OUT),
-        _ => return Vec::new(),
+    let (directory, linked) = match &recipe.build {
+        Build::Cargo(cargo) => (within(Some(cargo.directory())), true),
+        Build::Go(go) => (within(go.directory()), true),
+        Build::Gn(_) => (format!("{SOURCE}/{}", super::system::GN_OUT), true),
+        _ => (SOURCE.to_owned(), false),
     };
     let files = recipe
         .outputs
@@ -2035,7 +2038,7 @@ fn installed(recipe: &Recipe) -> Vec<Step> {
         .outputs
         .all()
         .filter_map(|output| match &output.kind {
-            Kind::Link { target } => Some(Step::Link {
+            Kind::Link { target } if linked => Some(Step::Link {
                 path: format!("{DESTINATION}{}", output.path),
                 target: target.to_string(),
             }),
@@ -2207,6 +2210,169 @@ tag_tree:
         );
         assert!(record.log.is_none());
         assert_eq!(record.linked, Some(linked));
+    }
+
+    /// Verifies: REQ-BUILD-793. Technique: partition. Oracle: specification.
+    ///
+    /// A build that installs itself lays a file of its release it does not
+    /// install as the plan's own step, after the build's install and before
+    /// the debug information is separated, taken from the release's top;
+    /// the links it declares are its install's, never the plan's
+    /// (publicsuffixfile: libpsl's list, D-20261229-0227) -- the recipes
+    /// page's table of a plan's steps by kind.
+    #[test]
+    fn a_file_of_the_release_an_install_does_not_lay_is_laid_after_it() {
+        let line = Line {
+            baseline: atomos_hardware::level::BASELINE,
+            profile: PROFILE,
+            layout: LAYOUT,
+        };
+        let text = GN
+            .replace(
+                "watch:\n  chromium: Stable\n",
+                "watch:\n  github: example/mt\n",
+            )
+            .split("build:\n")
+            .next()
+            .expect("the recipe's head")
+            .to_owned()
+            + "build:\n  meson:\n    switches:\n      - set: builtin\n        value: \"true\"\n        \
+               verified_in: [meson_options.txt:5-7]\n        reason: {row: M24.18}\nprofile:\n  \
+               kept: \"its project's release\"\noutputs:\n  runtime:\n    - file: \
+               /usr/lib/libmt.so.1\n      mode: \"0644\"\n    - link: /usr/lib/libmt.so\n      \
+               target: libmt.so.1\n    - file: /usr/share/mt/list.dat\n      mode: \"0644\"\n      \
+               from: list/list.dat\n      reason: {decision: D-20261229-0227}\n";
+        let recipe = crate::read("gnt", &text).expect("a recipe");
+        let planned = plan(&recipe, &line);
+        let last: Vec<String> = planned.steps[planned.steps.len() - 3..]
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            last,
+            [
+                "run in /source: meson install -C /build --no-rebuild --destdir /destination",
+                "install /source/list/list.dat as /destination/usr/share/mt/list.dat 0644",
+                "separate the debug information of every ELF file under /destination",
+            ]
+        );
+        assert!(
+            !planned
+                .steps
+                .iter()
+                .any(|step| matches!(step, Step::Link { .. })),
+            "{:?}",
+            planned.steps
+        );
+    }
+
+    /// Verifies: REQ-BUILD-793. Technique: partition. Oracle: specification.
+    ///
+    /// A build that installs nothing itself -- cargo's, Go's -- has each
+    /// file it declares laid from where the build left it, below the
+    /// directory the build runs in, and each link made by the plan: the
+    /// other side of the partition whose installing half
+    /// `a_file_of_the_release_an_install_does_not_lay_is_laid_after_it`
+    /// holds.
+    #[test]
+    fn a_build_that_installs_nothing_has_its_files_laid_and_linked_by_the_plan() {
+        let line = Line {
+            baseline: atomos_hardware::level::BASELINE,
+            profile: PROFILE,
+            layout: LAYOUT,
+        };
+        let head = GN
+            .replace(
+                "watch:\n  chromium: Stable\n",
+                "watch:\n  github: example/mt\n",
+            )
+            .split("build:\n")
+            .next()
+            .expect("the recipe's head")
+            .to_owned();
+        let outputs = "profile:\n  kept: \"its project's release\"\noutputs:\n  runtime:\n    - \
+                       file: /usr/bin/mt\n      mode: \"0755\"\n      from: out/mt\n    - link: \
+                       /usr/bin/mtt\n      target: mt\n";
+        for (build, from) in [
+            ("cargo:\n  directory: crate\n", "/source/crate/out/mt"),
+            (
+                "go:\n  programs:\n    - package: ./cmd/mt\n      name: mt\n      verified_in: \
+                 [Makefile:1]\n  switches:\n    - disable: cgo\n      verified_in: [Makefile:1]\n      \
+                 reason: {upstream: [Makefile:1]}\n",
+                "/source/out/mt",
+            ),
+        ] {
+            let text = format!(
+                "{head}build:\n  {}{outputs}",
+                build.replace("\n  ", "\n    ")
+            );
+            let recipe = crate::read("gnt", &text)
+                .unwrap_or_else(|refused| panic!("{text}: {}", atomos_error::said(&refused)));
+            let planned = plan(&recipe, &line);
+            let laid: Vec<String> = planned
+                .steps
+                .iter()
+                .filter(|step| matches!(step, Step::Install { .. } | Step::Link { .. }))
+                .map(ToString::to_string)
+                .collect();
+            assert_eq!(
+                laid,
+                [
+                    format!("install {from} as /destination/usr/bin/mt 0755"),
+                    "link /destination/usr/bin/mtt -> mt".to_owned(),
+                ],
+                "{build}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-BUILD-793. Technique: partition. Oracle: specification.
+    ///
+    /// A file without `from` where cargo builds, a reason on a file cargo
+    /// leaves, and a file of the release without its reason where meson
+    /// builds are each refused at the recipe, named by the file.
+    #[test]
+    fn a_from_or_a_reason_where_its_build_has_none_is_refused() {
+        let head = GN
+            .replace(
+                "watch:\n  chromium: Stable\n",
+                "watch:\n  github: example/mt\n",
+            )
+            .split("build:\n")
+            .next()
+            .expect("the recipe's head")
+            .to_owned();
+        let cargo = "build:\n  cargo:\n    directory: crate\n";
+        let meson = "build:\n  meson:\n    switches:\n      - set: builtin\n        value: \
+                     \"true\"\n        verified_in: [meson_options.txt:5-7]\n        reason: {row: \
+                     M24.18}\n";
+        let file = "profile:\n  kept: \"its project's release\"\noutputs:\n  runtime:\n    - \
+                    file: /usr/share/mt/list.dat\n      mode: \"0644\"\n";
+        for (build, more, says) in [
+            (
+                cargo,
+                "",
+                "/usr/share/mt/list.dat: a file says where the build leaves it (from) where \
+                 cargo, go or gn builds, which install nothing themselves",
+            ),
+            (
+                cargo,
+                "      from: out/list.dat\n      reason: {row: M24.18}\n",
+                "/usr/share/mt/list.dat: a file cargo, go or gn leaves is what the build makes \
+                 and says no reason",
+            ),
+            (
+                meson,
+                "      from: list/list.dat\n",
+                "/usr/share/mt/list.dat: a file of the release the build does not install says \
+                 why it is laid (reason), as a switch says why it is set",
+            ),
+        ] {
+            let text = format!("{head}{build}{file}{more}");
+            let refused = crate::read("gnt", &text).expect_err(&text);
+            let said = atomos_error::said(&refused);
+            assert!(said.contains(says), "{text}: {said}");
+        }
     }
 
     /// Requirement: a GN recipe that holds no target's link to flags has

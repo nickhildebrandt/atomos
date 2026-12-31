@@ -243,7 +243,10 @@ arm removed and nothing else.
    way out's place stay M21.10's.)*
 7. **Public suffixes refused as search domains and as the domain**
    (`suffixes`): Debian's Public Suffix List
-   (`/usr/share/publicsuffix/public_suffix_list.dat`), its rules of both
+   (`/usr/share/publicsuffix/public_suffix_list.dat`; *amended 2026-12-31:
+   Debian's `publicsuffix` on an image laid from Debian's packages,
+   libpsl's recipe output on one laid from the recipes, see the note under
+   Consequences*), its rules of both
    sections, internationalised rules held as Punycode (RFC 3492, the
    crate's own encoder), wildcards and exceptions; a top-level domain the
    list has a rule under is public; no implicit `*` rule beyond that
@@ -295,7 +298,9 @@ arm removed and nothing else.
   owner's rule refuses.
 - **The routes of a lease in `main`**: TunnelVision.
 - **libpsl through its C library**: a binding for a lookup of a few
-  hundred lines; the list's file is Debian's either way.
+  hundred lines; the list's file is Debian's either way. *(Amended
+  2026-12-31: the file is laid at the same path either way, Debian's or
+  libpsl's recipe output; see the note under Consequences.)*
 
 ## Consequences
 
@@ -312,6 +317,12 @@ arm removed and nothing else.
   whether a machine is stationary; a wired network is the machine's own
   only with 802.1X; see the note at the top.)*
 - `publicsuffix` is a package of every image that learns an address.
+  *(Amended 2026-12-31, publicsuffixfile, D-20261229-0227: the file is the
+  base line's, laid by libpsl's recipe from its signed release -- the list
+  the library compiles in -- on every image whose base is laid from the
+  recipes; Debian's package lays it at the same path only on an image
+  still laid from Debian's packages. `atomos_publicsuffix::LIST` names the
+  path.)*
 - Fuzzed: `read_dhcp4_message`, `read_dhcp4_datagram`, `read_arp_packet`,
   `read_domain_search`, `read_public_suffix_list` and the sequence target
   `drive_dhcp4_client`, which drives the client, conflict detection and

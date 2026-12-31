@@ -42,13 +42,19 @@ certificate valid again.
 
 It installs `ca-certificates`, the authorities NTS checks a certificate
 against, and `publicsuffix`, the list an operator is told by: a server's
-registrable domain is its operator. `atomos-time wait` is how a unit that
-judges by the clock asks the kernel whether it is set -- the updater's
-among them ([updates](updates.md)). `atomos-time trusted` is how what
-destroys by the clock -- the [backup](backup.md)'s thinning -- asks for the
-time it may take: the time in seconds where the record's clock keeps time
-by the rule the server answers by (below), `6` and the time where the
-clock jumped ahead in this boot, and `5` and nothing where no time is
+registrable domain is its operator. The list's path is
+`/usr/share/publicsuffix/public_suffix_list.dat`
+(`atomos_publicsuffix::LIST`); on an image whose base is laid from the
+recipes the base line's libpsl recipe lays it there from its signed
+release, the list the library compiles in (D-20261229-0227, [the
+recipes](../build/recipes.md#a-file-of-the-release-an-install-does-not-lay)).
+`atomos-time wait` is how a unit that judges by the clock asks the kernel
+whether it is set -- the updater's among them ([updates](updates.md)).
+`atomos-time trusted` is how what destroys by the clock -- the
+[backup](backup.md)'s thinning -- asks for the time it may take: the time
+in seconds where the record's clock keeps time by the rule the server
+answers by (below), `6` and the time where the clock jumped ahead in this
+boot, and `5` and nothing where no time is
 trusted, each but the first said at the warning level. The status record
 carries what that needs, written by the synchronising process alone: this
 boot's last trusted moment, the wall clock and `CLOCK_BOOTTIME` read

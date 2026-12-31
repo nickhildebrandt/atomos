@@ -1460,16 +1460,16 @@ mod tests {
             status: directory.join("status"),
             socket: directory.join("steer"),
             resolvers: directory.join("resolv.conf"),
-            suffixes: PathBuf::from(atomos_publicsuffix::DEBIAN),
+            suffixes: PathBuf::from(atomos_publicsuffix::LIST),
             key_exchange: 1,
             saved: directory.join("clock"),
         }
     }
 
-    /// Debian's Public Suffix List, as the build machine and an image
-    /// have it.
+    /// The Public Suffix List where every image carries it, Debian's on
+    /// the build machine.
     pub(super) fn debian_suffixes() -> SuffixList {
-        program::suffixes(Path::new(atomos_publicsuffix::DEBIAN))
+        program::suffixes(Path::new(atomos_publicsuffix::LIST))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
