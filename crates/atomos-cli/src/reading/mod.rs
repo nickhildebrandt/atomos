@@ -44,7 +44,7 @@ use anyhow::{Context as _, Error};
 use atomos_config::error::Location;
 use atomos_config::inputs;
 use atomos_config::substitution::Standing;
-use atomos_config::warnings::{Said, Warning};
+use atomos_config::warnings::{self, Said, Warning};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_engine::variables::{Commands, StandIn};
 use atomos_output::{Output, Route, Summary};
@@ -689,7 +689,7 @@ fn reminded(
     )?;
     reminders.extend(atomos_config::schema::recovery::notices(
         display,
-        (read.recovery.as_ref(), &read.administrators),
+        read.recovery.as_ref(),
         today,
     )?);
     let root = crate::admin::sheet::root(project);
@@ -714,11 +714,39 @@ pub(crate) fn own_public_key() -> Option<atomos_vault::administrator::PublicKey>
 }
 
 /// What [`located`] found to say of the project's administrators' keys, said
-/// as the command's other warnings are: at its end.
+/// as the command's other warnings are: at its end ([`to_say`]).
 pub(crate) fn remind(output: &Output, reminders: &[Warning]) {
-    for reminder in reminders {
+    for reminder in to_say(output, reminders) {
         warn(output, reminder);
     }
+}
+
+/// Of `reminders`, what this run says -- each said or answered by the
+/// command, `diff --json` among them: every one but a use of the recovery
+/// key confirmed that this computer has said already, as such a use is said
+/// once on each computer, at its first command after the confirmation
+/// ([`crate::brake::unsaid`]); the others first, the closings last. Where
+/// this computer cannot keep what it said, why is said, once in the run.
+pub(crate) fn to_say<'a>(output: &Output, reminders: &'a [Warning]) -> Vec<&'a Warning> {
+    let (closings, mut said): (Vec<&Warning>, Vec<&Warning>) = reminders
+        .iter()
+        .partition(|reminder| reminder.entry.id == warnings::RECOVERY_KEY_USE_CONFIRMED.id);
+    let (unsaid, unkept) = crate::brake::unsaid(
+        closings
+            .iter()
+            .map(|closing| closing.text.clone())
+            .collect(),
+        crate::brake::said_list().as_deref(),
+    );
+    said.extend(
+        closings
+            .into_iter()
+            .filter(|closing| unsaid.contains(&closing.text)),
+    );
+    if let Some(why) = crate::brake::UNKEPT.first(unkept) {
+        output.note(&why);
+    }
+    said
 }
 
 /// Whether the file `named` is a configuration -- text -- rather than an

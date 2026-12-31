@@ -2708,8 +2708,8 @@ fn a_planned_publication_is_held_back_and_a_record_that_does_not_read_pushes_not
 }
 
 #[test]
-fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_approval_handed() {
-    use atomos_brake::ledger::{Acted, Block, Record};
+fn a_publication_past_its_count_is_pushed_and_recorded_as_exceeded_and_no_approval_handed() {
+    use atomos_brake::ledger::{Acted, Record};
     let project = Project::new();
     let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
     // Five publications by nick in the last hour, the most a lone
@@ -2733,9 +2733,10 @@ fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_appro
     }
     crate::brake::keep(&file, "gw", &ledger).expect("kept");
     let image = project.built("20240101t0000z", "13.1", 1);
-    // Pushed all the same, so that the machine blocks it and says so --
-    // this one of the test's own does not brake -- with no approval to
-    // hand over; recorded as blocked, which every run alerts of first.
+    // Pushed, with no approval to hand over: its signer holds `full`, whom
+    // no count blocks (decision 0418), so the machine writes it -- this one
+    // of the test's own does not brake -- and it is recorded as exceeded,
+    // which every run reminds of first until an owner confirms it.
     project.published(&image, &machine).expect("pushed");
     assert_eq!(machine.written().len(), 1);
     assert_eq!(machine.state.borrow().approvals, [None]);
@@ -2746,11 +2747,11 @@ fn a_publication_its_count_blocks_is_pushed_and_recorded_as_blocked_and_no_appro
             .last()
             .and_then(|entry| entry.acted())
             .map(|acted| (acted.class, acted.outcome.clone())),
-        Some((Class::Publications, Outcome::Blocked(Block::Count)))
+        Some((Class::Publications, Outcome::Exceeded))
     );
-    let alerts = crate::brake::alerts(&file, &crate::brake::now());
+    let alerts = crate::brake::told(&file, &crate::brake::now()).alerts;
     assert!(
-        alerts[0].starts_with("gw: 1 publication by nick blocked until approved"),
+        alerts[0].starts_with("gw: 1 publications by nick done past a limit of the velocity brake"),
         "{alerts:?}"
     );
 }
