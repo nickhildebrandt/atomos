@@ -858,7 +858,7 @@ pub(crate) fn build(
     };
     let lock = crate::lock::updated(&route, steps.locking, (&image, built.lock.as_ref()))?;
     let settings = (config.derived_settings.as_ref(), machine.settings());
-    let earlier = placed_with_record(
+    placed_with_record(
         (&route, &leg.keys()),
         (steps.recording, steps.placing),
         (placing, &cache, settings),
@@ -877,7 +877,7 @@ pub(crate) fn build(
                 signed_in: &place.shared_keys(),
                 for_the_project: &for_the_project,
                 written: &written,
-                why: ran_because(earlier.as_ref(), &built),
+                why: ran_because(&built),
                 lock,
             },
             &route,
@@ -970,11 +970,13 @@ struct Done<'a> {
 /// The files [`beside_the_images`] names, written whole before the images
 /// take their places and put in place with them, so that nothing said
 /// afterwards -- into a closed pipe, onto a full disk -- can leave a new image
-/// beside the last one's record (§13, Q-084). Answers the record it
-/// replaces, read before it is: the build before, which says why a step ran
-/// (Q-312). What the build used of `cache` is its root, registered by the
-/// record's bytes before the record is put in place: a build killed between
-/// the two leaves the record before it, and its root, as they were. The
+/// beside the last one's record (§13, Q-084). The record it replaces, read
+/// before it is -- the build before -- explains why each step ran (Q-312),
+/// in `manifest` before it is written: what the build says when it ends is
+/// what its record keeps ([`ran_because`]). What the build used of `cache`
+/// is its root, registered by the record's bytes before the record is put
+/// in place: a build killed between the two leaves the record before it,
+/// and its root, as they were. The
 /// record is laid with the [`durations`] of every step `route` ended before
 /// it, each step of the plan's under its key in `keys`. Beside them the
 /// settings `derived` of a single virtual machine, or, where it derived none,
@@ -993,7 +995,7 @@ fn placed_with_record(
         &mut atomos_engine::manifest::Manifest,
         &atomos_image::disk::OwnedSystem,
     ),
-) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
+) -> Result<(), Error> {
     manifest.durations = durations(route, keys);
     if let Some(stale) = stale_settings(named, derived.is_some(), given) {
         placing.take_away(&stale);
@@ -1001,6 +1003,7 @@ fn placed_with_record(
     let earlier = std::fs::read_to_string(named.record())
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
+    manifest.explained_by(earlier.as_ref());
     let beside = beside_the_images(named, manifest, system, derived);
     route.run(recording, || {
         cache.registered(&named.record(), manifest.json().as_bytes())?;
@@ -1009,7 +1012,7 @@ fn placed_with_record(
             .try_for_each(|(path, bytes)| placing.write(path, bytes))
     })?;
     route.run(placing_step, || placing.place())?;
-    Ok(earlier)
+    Ok(())
 }
 
 /// The settings an earlier build of a single virtual machine derived beside
@@ -1260,18 +1263,11 @@ pub(crate) fn sandbox_for(root: &Path) -> Result<atomos_engine::sandbox::Sandbox
         .context("preparing the build sandbox")
 }
 
-/// Why the steps of `built` that ran did, as the record of the build before,
-/// `earlier`, explains it (Q-312); none where every step came from the cache.
-fn ran_because(
-    earlier: Option<&atomos_engine::recorded::Recorded>,
-    built: &atomos_engine::build::Built,
-) -> Option<Summary> {
-    let archive = built.manifest.archive.as_ref();
-    why_ran(&atomos_engine::miss::explained(
-        &built.manifest.steps,
-        archive.and_then(|archive| archive.state.as_deref()),
-        earlier,
-    ))
+/// Why the steps of `built` that ran did, as its record says it, explained
+/// by the record of the build before ([`placed_with_record`], Q-312); none
+/// where every step came from the cache.
+fn ran_because(built: &atomos_engine::build::Built) -> Option<Summary> {
+    why_ran(&atomos_engine::miss::said(&built.manifest.steps))
 }
 
 /// The steps that ran and why, each run of steps with one reason a row:

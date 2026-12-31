@@ -14,12 +14,12 @@ use atomos_engine::facility::{self, Recipes};
 use atomos_engine::index::Catalogue;
 use atomos_engine::openpgp::Keyring;
 use atomos_engine::resolve::Universe;
-use atomos_engine::store::{Cache, Retention};
+use atomos_engine::store::{Cache, Retention, Unserved};
 use atomos_engine::upstream::Unfetched;
 use atomos_journal::event::inherited;
 use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
-use atomos_modulekit::facility::{Made, Package, Pinned};
+use atomos_modulekit::facility::{Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::heard::{Heard, Told, listen};
 
@@ -367,7 +367,11 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
         .expect("written");
     result.link("/usr/sbin/zfs", "zpool").expect("linked");
     let key = [7; 32];
-    assert!(facility::built(&cache, &key).is_none(), "nothing kept yet");
+    assert_eq!(
+        facility::built(&cache, &key).err(),
+        Some(Unserved::Absent),
+        "nothing kept yet"
+    );
     facility::keep(&cache, &key, &result);
     let found = facility::built(&cache, &key).expect("kept");
     assert_eq!(found.entries(), result.entries());
@@ -378,16 +382,19 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
     cache
         .keep_recipe_result(&[8; 32], b"not a layer")
         .expect("kept");
-    assert!(
-        facility::built(&cache, &[8; 32]).is_none(),
+    assert_eq!(
+        facility::built(&cache, &[8; 32]).err(),
+        Some(Unserved::Unreadable),
         "a layer that does not read"
     );
     // A store that keeps nothing keeps nothing, and says nothing of it.
     facility::keep(&Cache::none(), &key, &result);
-    assert!(
+    assert_eq!(
         Cache::at(directory.path())
             .map(Cache::fresh)
-            .is_ok_and(|fresh| facility::built(&fresh, &key).is_none())
+            .map(|fresh| facility::built(&fresh, &key).err())
+            .ok(),
+        Some(Some(Unserved::Unasked))
     );
 }
 
@@ -436,7 +443,11 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
         taken,
     )
     .expect("a result");
-    std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
+    std::fs::write(
+        directory.join(format!("made-{name}")),
+        format!("{:?}", made.made()),
+    )
+    .expect("said");
 }
 
 /// Requirement: two builds that ask for one recipe at once build it once --
@@ -612,7 +623,10 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
     // Nothing kept: built, inside the span.
     let heard = listen();
     let built = facility::recipe(&cache, ("a recipe", &[5; 32]), building, taken);
-    assert_eq!(built.map(|(_, made, ())| made).ok(), Some(Made::Built));
+    assert_eq!(
+        built.map(|(_, made, ())| made).ok(),
+        Some(facility::Found::Built(Unserved::Absent))
+    );
     assert_eq!(
         told_of_the_recipe(&heard),
         ["enter recipe", "build", "built", "exit recipe"]
@@ -641,7 +655,10 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
         drop(held);
         asking.join().expect("the asking build ended")
     });
-    assert_eq!(found.map(|(_, made, ())| made).ok(), Some(Made::Kept));
+    assert_eq!(
+        found.map(|(_, made, ())| made).ok(),
+        Some(facility::Found::Served)
+    );
     assert_eq!(
         told_of_the_recipe(&heard),
         ["waits", "enter recipe", "found", "exit recipe"]
@@ -668,8 +685,9 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
         told_of_the_recipe(&heard),
         ["enter recipe", "build", "exit recipe"]
     );
-    assert!(
-        facility::built(&cache, &[7; 32]).is_none(),
+    assert_eq!(
+        facility::built(&cache, &[7; 32]).err(),
+        Some(Unserved::Absent),
         "a failed build keeps nothing"
     );
 }
@@ -1067,7 +1085,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     };
     let built = |supplies: Option<&atomos_engine::run::Supplies<'_>>| {
         let mut image = Rootfs::new();
-        atomos_engine::run::watched(
+        let report = atomos_engine::run::watched(
             &plan,
             &registry,
             &mut image,
@@ -1083,14 +1101,11 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         )
         .expect("built");
         assert_eq!(image.read("/recipe"), Some(&b"installed"[..]));
+        report
     };
-    built(Some(&supplies));
-    let asked = |made| facility::Asked {
-        what: "the test's recipe".to_owned(),
-        digest: [1; 32],
-        made,
-    };
-    assert_eq!(recipes.asked(), [asked(Made::Built), asked(Made::Kept)]);
+    let report = built(Some(&supplies));
+    noted_by_the_step_that_asked(&report.recipes);
+    assert_eq!(recipes.asked(), []);
     assert_eq!(
         said(),
         [
@@ -1127,6 +1142,34 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             "ran /usr/bin/dpkg --audit under PackageModule dated None",
             "no facility"
         ]
+    );
+}
+
+/// What the step of [`a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one`]
+/// asked for, as `recipes` -- the run's report -- notes it, the step's own
+/// as its record keeps it and nothing the build gave every step: each
+/// environment and recipe made, then served (an environment refused for
+/// its list, or whose laying failed, is no result).
+fn noted_by_the_step_that_asked(recipes: &[Vec<facility::Asked>]) {
+    let asked = |found| facility::Asked {
+        what: "the test's recipe".to_owned(),
+        digest: [1; 32],
+        found,
+    };
+    let laid = recipes.iter().flatten().next().expect("asked");
+    let environment = |found| facility::Asked {
+        what: "the Debian environment (required, 3 packages)".to_owned(),
+        digest: laid.digest,
+        found,
+    };
+    assert_eq!(
+        recipes,
+        [vec![
+            environment(facility::Found::Built(Unserved::Absent)),
+            environment(facility::Found::Served),
+            asked(facility::Found::Built(Unserved::Absent)),
+            asked(facility::Found::Served)
+        ]]
     );
 }
 
@@ -1708,15 +1751,18 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
         ]
     };
     let said = |prebuilt: &atomos_engine::build::Prebuilt| {
-        let asked: Vec<(String, [u8; 32], Made)> = (prebuilt.asked.iter())
-            .map(|asked| (asked.what.clone(), asked.digest, asked.made))
+        let asked: Vec<(String, [u8; 32], facility::Found)> = (prebuilt.asked.iter())
+            .map(|asked| (asked.what.clone(), asked.digest, asked.found))
             .collect();
         (prebuilt.steps, asked, prebuilt.kept.clone())
     };
     let recipe = |made| vec![("the test's recipe".to_owned(), [9; 32], made)];
     let built =
         recipes_alone(modules(false), &cache, &signer).unwrap_or_else(|why| panic!("{why}"));
-    assert_eq!(said(&built), (2, recipe(Made::Built), vec![]));
+    assert_eq!(
+        said(&built),
+        (2, recipe(facility::Found::Built(Unserved::Absent)), vec![])
+    );
     // Its step's whole result in the cache, signed with this key: the
     // recipe is not asked again, and the step is said.
     let kept = recipes_alone(modules(false), &cache, &signer).expect("kept");
@@ -1730,7 +1776,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     let other =
         atomos_engine::secure_boot::Signer::new(&other_key, &other_certificate).expect("a signer");
     let found = recipes_alone(modules(false), &cache, &other).expect("found");
-    assert_eq!(said(&found), (2, recipe(Made::Kept), vec![]));
+    assert_eq!(said(&found), (2, recipe(facility::Found::Served), vec![]));
     // A recipe whose build fails fails the build, saying why.
     let fresh = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let why = recipes_alone(

@@ -802,6 +802,7 @@ fn built() -> Built {
         key: key.to_owned(),
         cost: (!outcome.from_the_cache()).then(atomos_engine::accounting::Cost::default),
         outcome,
+        recipes: Vec::new(),
     };
     let outcomes = [Outcome::FromTheCache, Outcome::Ran(Miss::Absent)];
     Built {
@@ -854,10 +855,11 @@ fn built() -> Built {
 
 #[test]
 fn a_build_says_why_its_steps_ran_from_the_build_before() {
-    let first = ran_because(None, &built()).expect("a step ran");
+    let mut first = built();
+    first.manifest.explained_by(None);
     let mut expected = Summary::new("Why steps ran");
     expected.row(["Write files", "no build here before"]);
-    assert_eq!(first, expected);
+    assert_eq!(ran_because(&first), Some(expected));
 
     let earlier = Recorded::earlier(
         &manifest::Manifest {
@@ -868,8 +870,9 @@ fn a_build_says_why_its_steps_ran_from_the_build_before() {
                     module: "files",
                     summary: summary.to_owned(),
                     key: key.to_owned(),
-                    outcome: Outcome::Ran(Miss::Absent),
+                    outcome: Outcome::Ran(Miss::FirstBuild),
                     cost: Some(atomos_engine::accounting::Cost::default()),
+                    recipes: Vec::new(),
                 })
                 .collect(),
             ..crate::slot::tests::a_record_of("gw")
@@ -877,9 +880,17 @@ fn a_build_says_why_its_steps_ran_from_the_build_before() {
         .json(),
     )
     .expect("a record");
+    let mut second = built();
+    second.manifest.explained_by(Some(&earlier));
     let mut expected = Summary::new("Why steps ran");
     expected.row(["Write files", "the step changed"]);
-    assert_eq!(ran_because(Some(&earlier), &built()), Some(expected));
+    assert_eq!(ran_because(&second), Some(expected));
+    // Every step from the cache: nothing said.
+    let mut cached = built();
+    for step in &mut cached.manifest.steps {
+        step.outcome = Outcome::FromTheCache;
+    }
+    assert_eq!(ran_because(&cached), None);
 }
 
 /// Verifies: REQ-BUILD-19. Technique: partition. Oracle: specification
@@ -902,6 +913,7 @@ fn the_summary_says_the_steps_bound_with_its_basis_or_why_not() {
             Outcome::Ran(Miss::Absent)
         },
         cost,
+        recipes: Vec::new(),
     };
     let took = |key: &str, microseconds: u64| manifest::Timing {
         step: "Write files".to_owned(),
@@ -1384,14 +1396,13 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
     // derives none of: taken away with its files in place (roadmap
     // M11.8).
     std::fs::write(named.settings(), "hostname: gw\n").expect("written");
-    let earlier = super::placed_with_record(
+    super::placed_with_record(
         (&route, &BTreeMap::new()),
         steps,
         (placing::Placing::default(), &caching, (None, None)),
         (&named, &mut built.manifest, &built.system),
     )
     .expect("placed");
-    assert!(earlier.is_none(), "no record before it");
     assert!(!named.settings().exists(), "taken away");
     assert_eq!(
         std::fs::read(named.record()).expect("placed"),
@@ -1470,6 +1481,10 @@ fn the_record_keeps_each_step_that_ended_with_the_time_its_line_said() {
     }
 }
 
+/// Verifies: REQ-ENGINE-12. Technique: state transition -- no record
+/// before, then the record of the same build before. Oracle: what the build
+/// says of why each step ran ([`ran_because`]), which its record keeps line
+/// for line.
 #[test]
 fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
     let directory = tempfile::Builder::new()
@@ -1486,11 +1501,12 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
     )
     .expect("taken");
     let caching = crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
-    let mut built = built();
     // A single virtual machine's, whose settings the build derived and
     // placed beside the rest (roadmap M11.8).
     let derived = atomos_settings::Settings::derived("office", "gw", ["lan"]);
-    let placed = |built: &mut Built| {
+    // A build placed, each a build of its own; what it says of why its
+    // steps ran, and what its record keeps of it.
+    let placed = |mut built: Built| {
         let route = atomos_output::Output::new(false).route("Build gw");
         let read = route.add("Read configuration and resolve variables");
         let steps = (
@@ -1509,12 +1525,27 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
             ),
             (&named, &mut built.manifest, &built.system),
         )
-        .expect("placed")
+        .expect("placed");
+        let said = ran_because(&built).expect("a step ran");
+        let record: atomos_json::Value =
+            atomos_json::from_str(&std::fs::read_to_string(named.record()).expect("its record"))
+                .expect("JSON");
+        let kept: Vec<atomos_json::Value> = (record["steps"].as_array().expect("its steps"))
+            .iter()
+            .filter(|step| step["from_cache"] == false)
+            .map(|step| step["ran_because"].clone())
+            .collect();
+        (said, kept, built)
     };
     // The first build: no build before it, and its files in place.
-    assert!(placed(&mut built).is_none());
-    for (path, _) in
-        super::beside_the_images(&named, &built.manifest, &built.system, Some(&derived))
+    let (said, kept, once) = placed(built());
+    let mut first = Summary::new("Why steps ran");
+    first.row(["Write files", "no build here before"]);
+    assert_eq!(
+        (said, kept),
+        (first, vec![atomos_json::json!("first_build")])
+    );
+    for (path, _) in super::beside_the_images(&named, &once.manifest, &once.system, Some(&derived))
     {
         assert!(path.is_file(), "{}", path.display());
     }
@@ -1540,8 +1571,15 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
             .collect::<Vec<_>>(),
         [Some("Read configuration and resolve variables")]
     );
-    // The next: the record it replaces read first, the build before.
-    assert!(placed(&mut built).is_some());
+    // The next: the record it replaces read first, the build before, of
+    // the same steps -- its result let go from the cache.
+    let (said, kept, _) = placed(built());
+    let mut next = Summary::new("Why steps ran");
+    next.row([
+        "Write files",
+        "the same step, its result let go from the cache",
+    ]);
+    assert_eq!((said, kept), (next, vec![atomos_json::json!("let_go")]));
 }
 
 #[test]

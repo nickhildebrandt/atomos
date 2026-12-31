@@ -50,6 +50,7 @@ use serde::de::IgnoredAny;
 
 use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
 use crate::mirror::{Mirrors, PassedOver};
+use crate::miss::{Miss, Outcome};
 use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
@@ -146,15 +147,68 @@ struct Whole {
     _vault_entries: IgnoredAny,
 }
 
-/// A step as the record writes it: the step, whether its result came from
-/// the cache, and what its programs held of the memory where it ran.
+/// A step as the record writes it ([`crate::manifest::Step`]): the step,
+/// whether its result came from the cache and where it ran why, what its
+/// programs held of the memory there, and the recipes it asked for -- read
+/// only where whether it ran and why agree ([`Stepped`]).
 #[derive(Deserialize)]
-struct Stepped {
-    #[serde(flatten)]
-    step: Step,
+#[serde(deny_unknown_fields)]
+struct Row {
+    module: String,
+    summary: String,
+    key: String,
     from_cache: bool,
     #[serde(default)]
+    ran_because: Option<Miss>,
+    #[serde(default)]
     cost: Option<Spent>,
+    #[serde(default)]
+    recipes: Vec<crate::facility::Asked>,
+}
+
+/// A step of the record, read: one from the cache, which says neither why
+/// it ran nor what it asked for, or one that ran, which says why -- a record
+/// that says another is of no build's writing.
+#[derive(Deserialize)]
+#[serde(try_from = "Row")]
+struct Stepped {
+    step: Step,
+    cost: Option<Spent>,
+}
+
+/// Why a step of a record is of no build's writing: whether it ran and why
+/// disagree ([`Stepped`]).
+#[derive(Debug, thiserror::Error)]
+enum Disagreeing {
+    /// From the cache, it says why it ran or what it asked for.
+    #[error("the step {0:?} came from the cache, and says why it ran or what it asked for")]
+    Cached(String),
+    /// It ran, and says not why.
+    #[error("the step {0:?} ran, and says not why")]
+    Unexplained(String),
+}
+
+impl TryFrom<Row> for Stepped {
+    type Error = Disagreeing;
+
+    fn try_from(row: Row) -> Result<Self, Disagreeing> {
+        let outcome = match (row.from_cache, row.ran_because) {
+            (true, None) if row.recipes.is_empty() => Outcome::FromTheCache,
+            (false, Some(miss)) => Outcome::Ran(miss),
+            (true, _) => return Err(Disagreeing::Cached(row.summary)),
+            (false, None) => return Err(Disagreeing::Unexplained(row.summary)),
+        };
+        Ok(Self {
+            step: Step {
+                module: row.module,
+                summary: row.summary,
+                key: row.key,
+                outcome,
+                recipes: row.recipes,
+            },
+            cost: row.cost,
+        })
+    }
 }
 
 /// Of a step's cost, what a run expects of it besides its time.
@@ -180,12 +234,13 @@ impl From<Whole> for Recorded {
             .filter_map(|took| Some((took.key.as_deref()?, took.microseconds)))
             .collect();
         let expected = (whole.steps.iter())
-            .filter(|stepped| !stepped.from_cache)
+            .filter(|stepped| !stepped.step.outcome.from_the_cache())
             .filter_map(|stepped| {
                 let Step {
                     module,
                     summary,
                     key,
+                    ..
                 } = &stepped.step;
                 let memory_bytes = (stepped.cost.as_ref())
                     .and_then(|cost| cost.memory_peak_bytes)
@@ -227,7 +282,7 @@ impl From<Whole> for Recorded {
 }
 
 /// One step of the plan, as the record names it.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     /// The module that did it.
     pub module: String,
@@ -235,6 +290,12 @@ pub struct Step {
     pub summary: String,
     /// Its key, whole.
     pub key: String,
+    /// Its result from the cache, or why the build said it ran
+    /// ([`crate::manifest::Step::outcome`]).
+    pub outcome: Outcome,
+    /// Every recipe it asked for where it ran, each served or built and
+    /// why ([`crate::manifest::Step::recipes`]).
+    pub recipes: Vec<crate::facility::Asked>,
 }
 
 /// The archive's state a record names, and the release files it is the
@@ -530,7 +591,7 @@ fn differing(now: &Variable, then: &Variable) -> String {
 }
 
 /// A SHA-256 written in hex, as bytes.
-fn unhex(text: &str) -> Option<[u8; 32]> {
+pub(crate) fn unhex(text: &str) -> Option<[u8; 32]> {
     atomos_hexadecimal::decode(text).ok()
 }
 
@@ -831,6 +892,7 @@ mod tests {
     use crate::keys::Key;
     use crate::manifest::{Archive, Builder, Package, Toolchain, Variable};
     use crate::mirror::Mirrors;
+    use crate::miss::{Miss, Outcome};
     use crate::plan::{self, Plan};
     use crate::upstream::{Named, ReleaseFile, Unfetched, state_of};
 
@@ -912,6 +974,8 @@ mod tests {
                 module: "packages".to_owned(),
                 summary: "Install packages: vim".to_owned(),
                 key: Key::root().to_string(),
+                outcome: Outcome::Ran(Miss::FirstBuild),
+                recipes: Vec::new(),
             }],
             packages: vec![package("vim", "1")],
             // What [`written`]'s record says the step took when it ran.
@@ -1134,6 +1198,157 @@ mod tests {
         assert_eq!(Recorded::earlier("{}"), None, "no record at all");
     }
 
+    /// Verifies: REQ-ENGINE-12, REQ-ENGINE-13. Technique: partition -- every
+    /// kind of reason a step ran for, a step from the cache, and every way a
+    /// recipe's result came: served, or built for each reason the store did
+    /// not serve it. Oracle: relation (a round trip) -- what the build
+    /// writes, its record's one reader reads back equal.
+    #[test]
+    fn every_reason_a_step_ran_and_every_recipe_s_making_is_read_back_as_written() {
+        use crate::facility::{Asked, Found};
+        use crate::store::Unserved;
+        let reasons = [
+            Miss::Unasked,
+            Miss::AfterPackages,
+            Miss::ArchiveUnknown,
+            Miss::Absent,
+            Miss::FirstBuild,
+            Miss::AtomosChanged {
+                was: "0.0.1".to_owned(),
+            },
+            Miss::ArchiveMoved,
+            Miss::StepChanged,
+            Miss::BuiltOnChanged {
+                step: "Install packages: vim".to_owned(),
+            },
+            Miss::LetGo,
+        ];
+        let made = [
+            Found::Served,
+            Found::Built(Unserved::Unkept),
+            Found::Built(Unserved::Unasked),
+            Found::Built(Unserved::Absent),
+            Found::Built(Unserved::Unreadable),
+        ];
+        // A recipe's result, and the environment one builds in, each made
+        // every way.
+        let recipes: Vec<Asked> = (made.iter().zip(1_u8..))
+            .flat_map(|(found, byte)| {
+                [
+                    Asked {
+                        what: format!("recipe {byte}"),
+                        digest: [byte; 32],
+                        found: *found,
+                    },
+                    Asked {
+                        what: "the Debian environment (required, 3 packages)".to_owned(),
+                        digest: [byte.wrapping_add(100); 32],
+                        found: *found,
+                    },
+                ]
+            })
+            .collect();
+        let steps: Vec<crate::manifest::Step> = std::iter::once(Outcome::FromTheCache)
+            .chain(reasons.into_iter().map(Outcome::Ran))
+            .zip(0_u8..)
+            .map(|(outcome, at)| crate::manifest::Step {
+                module: "files",
+                summary: format!("step {at}"),
+                key: atomos_hexadecimal::encode([at]),
+                cost: (!outcome.from_the_cache()).then(crate::accounting::Cost::default),
+                recipes: if outcome.from_the_cache() {
+                    Vec::new()
+                } else {
+                    recipes.clone()
+                },
+                outcome,
+            })
+            .collect();
+        let record = crate::manifest::Manifest {
+            steps: steps.clone(),
+            ..crate::manifest::tests::a_record()
+        };
+        let read = Recorded::earlier(&record.json()).expect("read");
+        let written: Vec<Step> = steps
+            .into_iter()
+            .map(|step| Step {
+                module: step.module.to_owned(),
+                summary: step.summary,
+                key: step.key,
+                outcome: step.outcome,
+                recipes: step.recipes,
+            })
+            .collect();
+        assert_eq!(read.steps, written);
+    }
+
+    /// Verifies: REQ-ENGINE-12. Technique: partition -- a step from the
+    /// cache that says why it ran, one that says what it asked for, one
+    /// that ran and says not why, a field no build writes, and a recipe
+    /// whose key is no SHA-256. Oracle:
+    /// specification (decision 0082: a record of another form is read as
+    /// none; a step's `from_cache` and `ran_because` are one fact).
+    #[test]
+    fn a_step_whose_from_cache_and_reason_disagree_is_no_record_s() {
+        let reading = |change: fn(&mut atomos_json::Value)| -> Result<Recorded, Refusal> {
+            read(&written(change))
+        };
+        assert_eq!(reading(|_| {}).map(|recorded| recorded.steps.len()), Ok(1));
+        let refused = |change: fn(&mut atomos_json::Value), why: &str| {
+            let said = reading(change).expect_err("refused").0;
+            assert!(said.contains(why), "{said}");
+        };
+        refused(
+            |value| value["steps"][0]["from_cache"] = true.into(),
+            "the step \"Install packages: vim\" came from the cache, and says why it ran",
+        );
+        refused(
+            |value| {
+                value["steps"][0]["from_cache"] = true.into();
+                value["steps"][0]
+                    .as_object_mut()
+                    .expect("a step")
+                    .remove("ran_because");
+                value["steps"][0]["recipes"] = atomos_json::json!([
+                    {"what": "a recipe", "key": "ab".repeat(32), "made": "served"}
+                ]);
+            },
+            "came from the cache, and says why it ran or what it asked for",
+        );
+        refused(
+            |value| {
+                value["steps"][0]
+                    .as_object_mut()
+                    .expect("a step")
+                    .remove("ran_because");
+            },
+            "the step \"Install packages: vim\" ran, and says not why",
+        );
+        refused(
+            |value| value["steps"][0]["ran_because"] = "faster".into(),
+            "unknown variant, expected one of `unasked`",
+        );
+        refused(
+            |value| value["steps"][0]["why"] = "faster".into(),
+            "unknown field, expected",
+        );
+        refused(
+            |value| {
+                value["steps"][0]["recipes"] = atomos_json::json!([
+                    {"what": "a recipe", "key": "zz", "made": "served"}
+                ]);
+            },
+            "`zz` is no SHA-256",
+        );
+        assert_eq!(
+            Recorded::earlier(&written(
+                |value| value["steps"][0]["from_cache"] = true.into()
+            )),
+            None,
+            "the build before's record of another form is none"
+        );
+    }
+
     /// Verifies: REQ-BUILD-742. Technique: partition. Oracle: specification.
     ///
     /// A step that ran, its memory measured; one from the cache; one that ran
@@ -1148,6 +1363,10 @@ mod tests {
             cached["summary"] = "Restored".into();
             cached["key"] = "ab".into();
             cached["from_cache"] = true.into();
+            cached
+                .as_object_mut()
+                .expect("a step")
+                .remove("ran_because");
             let mut untimed = step;
             untimed["summary"] = "Untimed".into();
             untimed["key"] = "cd".into();
@@ -1199,8 +1418,9 @@ mod tests {
                 module: "packages",
                 summary: "Install packages: vim".to_owned(),
                 key: key.clone(),
-                outcome: crate::miss::Outcome::Ran(crate::miss::Miss::Absent),
+                outcome: Outcome::Ran(Miss::FirstBuild),
                 cost: Some(crate::accounting::Cost::default()),
+                recipes: Vec::new(),
             }],
             // What the step took, which a build from the record does not
             // take, and the next build expects of it.

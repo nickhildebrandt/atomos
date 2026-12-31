@@ -181,6 +181,8 @@ mod clocked;
 // The flagship built twice, one file byte for byte (§13).
 #[path = "qemu/reproduced.rs"]
 mod reproduced;
+#[path = "qemu/reasoned.rs"]
+mod reasoned;
 // Every example built once from a checkout, a test each (M15.116); and built
 // again from its cache, where it was built and from a fresh checkout: no step
 // runs (M15.90).

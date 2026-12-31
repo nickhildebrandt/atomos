@@ -15,8 +15,11 @@
 //!
 //! What the run knew of a step is carried by the step itself, as its
 //! [`Outcome`], from the run through the build's manifest, as the build
-//! holds it until it ends, to [`explained`]: a reason is never matched to
-//! its step by counting.
+//! holds it until it ends, to [`explain`], which gives each step the reason
+//! the build says, in its place: a reason is never matched to its step by
+//! counting. The record keeps it as the build said it (`ran_because`, beside
+//! `from_cache`), so that what a change built again, and why, is read from
+//! the records of every kept build ([`said`] reads it back).
 
 use crate::manifest;
 use crate::recorded::Recorded;
@@ -40,8 +43,11 @@ impl Outcome {
     }
 }
 
-/// Why a step ran.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Why a step ran: written in the record as its kind, `"step_changed"`,
+/// or, where the kind names more, as `{"built_on_changed": {"step":
+/// "..."}}`.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Miss {
     /// The cache was not asked: a build told to be fresh.
     Unasked,
@@ -94,18 +100,44 @@ impl std::fmt::Display for Miss {
     }
 }
 
-/// Each step that ran, by its summary, and why: [`Miss::Absent`] explained
-/// by the record of the build before, `earlier`, where there is one.
+/// Each step that ran given the reason the build says, in its place:
+/// [`Miss::Absent`] explained by the record of the build before, `earlier`,
+/// where there is one -- never left as it is -- and every other reason as
+/// the run knew it.
 ///
 /// `steps` are this build's, in the plan's order, as its manifest names
 /// them, each with its [`Outcome`]; `archive` is the state of the archive
 /// this build stood on, where it knew one.
+pub fn explain(steps: &mut [manifest::Step], archive: Option<&str>, earlier: Option<&Recorded>) {
+    let reasons = reasons(steps, archive, earlier);
+    for (step, why) in steps.iter_mut().zip(reasons) {
+        if let Some(why) = why {
+            step.outcome = Outcome::Ran(why);
+        }
+    }
+}
+
+/// Each step that ran, by its summary, and why, as `steps` say it: what the
+/// build says when it ends, once it [`explain`]ed them, and what its record
+/// keeps.
 #[must_use]
-pub fn explained(
+pub fn said(steps: &[manifest::Step]) -> Vec<(String, Miss)> {
+    steps
+        .iter()
+        .filter_map(|step| match &step.outcome {
+            Outcome::FromTheCache => None,
+            Outcome::Ran(miss) => Some((step.summary.clone(), miss.clone())),
+        })
+        .collect()
+}
+
+/// For each of `steps`, in its place, the reason [`explain`] gives it:
+/// none for a step from the cache.
+fn reasons(
     steps: &[manifest::Step],
     archive: Option<&str>,
     earlier: Option<&Recorded>,
-) -> Vec<(String, Miss)> {
+) -> Vec<Option<Miss>> {
     let first_changed = earlier.and_then(|earlier| {
         steps
             .iter()
@@ -119,11 +151,10 @@ pub fn explained(
     steps
         .iter()
         .enumerate()
-        .filter_map(|(at, step)| match &step.outcome {
-            Outcome::FromTheCache => None,
-            Outcome::Ran(miss) => Some((at, step, miss)),
-        })
-        .map(|(at, step, miss)| {
+        .map(|(at, step)| {
+            let Outcome::Ran(miss) = &step.outcome else {
+                return None;
+            };
             let why = match (miss, earlier) {
                 (Miss::Absent, None) => Miss::FirstBuild,
                 (Miss::Absent, Some(earlier)) if earlier.atomos != crate::recorded::ATOMOS => {
@@ -143,16 +174,28 @@ pub fn explained(
                 },
                 (other, _) => other.clone(),
             };
-            (step.summary.clone(), why)
+            Some(why)
         })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Miss, Outcome, explained};
+    use super::{Miss, Outcome, explain, said};
     use crate::manifest;
     use crate::recorded::Recorded;
+
+    /// Each of `steps` that ran, by its summary, with the reason
+    /// [`explain`] gives it: what the build says.
+    fn explained(
+        steps: &[manifest::Step],
+        archive: Option<&str>,
+        earlier: Option<&Recorded>,
+    ) -> Vec<(String, Miss)> {
+        let mut steps = steps.to_vec();
+        explain(&mut steps, archive, earlier);
+        said(&steps)
+    }
 
     fn step(summary: &str, key: &str, outcome: Outcome) -> manifest::Step {
         manifest::Step {
@@ -161,6 +204,7 @@ mod tests {
             key: key.to_owned(),
             cost: (!outcome.from_the_cache()).then(crate::accounting::Cost::default),
             outcome,
+            recipes: Vec::new(),
         }
     }
 
