@@ -1747,6 +1747,40 @@ mod tests {
         );
     }
 
+    /// A write a stop left where else the machine writes -- the brake's
+    /// ledger's tree beneath atomos's directory -- and a name of the same
+    /// form in a directory the machine does not write, which stays: their
+    /// paths.
+    fn left_beneath_and_elsewhere(file: &File) -> (String, String) {
+        let deep = format!(
+            "{}/brake/tile/0/{}deep",
+            esp::DIRECTORY,
+            esp::STAGING_PREFIX
+        );
+        let foreign = format!("EFI/other/{}foreign", esp::STAGING_PREFIX);
+        let mut esp = atomos_fat::edit::Editor::open(file, 0, BYTES).expect("FAT32");
+        for path in [&deep, &foreign] {
+            esp.put(path, b"left").expect("put");
+        }
+        (deep, foreign)
+    }
+
+    /// What [`left_beneath_and_elsewhere`] left, once repaired: nothing in
+    /// the brake's ledger's tree, and the name in a directory the machine
+    /// does not write, `foreign`, as it was.
+    fn forgotten_beneath_and_left_elsewhere(esp: &atomos_fat::edit::Editor<'_>, foreign: &str) {
+        assert_eq!(
+            esp.names(&format!("{}/brake/tile/0", esp::DIRECTORY))
+                .expect("listed"),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            esp.file(foreign, WHOLE).expect("read"),
+            Some(b"left".to_vec()),
+            "a directory the machine does not write is left as it is"
+        );
+    }
+
     /// Verifies: REQ-FILE-1, REQ-FILE-6. Technique: fault injection on the
     /// volume -- the two states a stopped write leaves in atomos's own
     /// directory and in the entries' on FAT: its name of its own on the
@@ -1807,21 +1841,7 @@ mod tests {
             false,
         );
         let alias = an_entry_s_rename_cut_short(&file, &renamed, text.len());
-        // Where else the machine writes: the brake's ledger's tree beneath
-        // atomos's directory; and a name of the form in a directory the
-        // machine does not write, which stays.
-        let deep = format!(
-            "{}/brake/tile/0/{}deep",
-            esp::DIRECTORY,
-            esp::STAGING_PREFIX
-        );
-        let foreign = format!("EFI/other/{}foreign", esp::STAGING_PREFIX);
-        {
-            let mut esp = atomos_fat::edit::Editor::open(&file, 0, BYTES).expect("FAT32");
-            for path in [&deep, &foreign] {
-                esp.put(path, b"left").expect("put");
-            }
-        }
+        let (deep, foreign) = left_beneath_and_elsewhere(&file);
         let before = in_use(&file);
         atomos_fat::edit::Editor::open(&file, 0, BYTES)
             .expect("FAT32")
@@ -1868,16 +1888,7 @@ mod tests {
         );
         // The version's entry whole: the alias's clusters were its own.
         assert_eq!(esp.file(&system, WHOLE).expect("read"), Some(text.to_vec()));
-        assert_eq!(
-            esp.names(&format!("{}/brake/tile/0", esp::DIRECTORY))
-                .expect("listed"),
-            Vec::<String>::new()
-        );
-        assert_eq!(
-            esp.file(&foreign, WHOLE).expect("read"),
-            Some(b"left".to_vec()),
-            "a directory the machine does not write is left as it is"
-        );
+        forgotten_beneath_and_left_elsewhere(&esp, &foreign);
         assert_eq!(
             in_use(&file),
             before - 1,

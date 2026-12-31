@@ -731,7 +731,7 @@ mod tests {
     /// it, the one prefix every writer of the ESP stages under.
     #[test]
     fn where_the_machine_writes_on_the_esp_is_where_pid_1_forgets_what_a_stop_left() {
-        assert_eq!(super::ENTRIES, atomos_image::installer::ENTRIES);
+        assert_eq!(super::ENTRIES, atomos_image::entries::ENTRIES);
         assert_eq!(
             super::STAGED_IN,
             [(super::DIRECTORY, true), (super::ENTRIES, false)]
