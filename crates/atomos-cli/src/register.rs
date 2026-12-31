@@ -1044,7 +1044,7 @@ fn admission(
 ) -> Result<Admission, Error> {
     let name = |what: &str, written: &str| {
         anyhow::ensure!(
-            atomos_brake::kept::is_name(written, atomos_brake::kept::NAME),
+            atomos_dns::name::is_name(written, atomos_brake::kept::NAME),
             "{what} {written:?} is no name the register writes: lowercase letters, digits and \
              hyphens, a letter first, no hyphen last, at most {} bytes",
             atomos_brake::kept::NAME

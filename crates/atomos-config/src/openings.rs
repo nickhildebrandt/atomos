@@ -753,12 +753,11 @@ impl Of {
     #[must_use]
     pub const fn ports(&self, protocol: Protocol) -> Ports {
         match (self, protocol) {
-            (Self::Resolver, _) => Ports::Fixed(&[(
-                crate::schema::dns::CLEAR_PORT,
-                "the resolver this machine runs",
-            )]),
+            (Self::Resolver, _) => {
+                Ports::Fixed(&[(atomos_dns::PORT, "the resolver this machine runs")])
+            }
             (Self::ResolverOverTcp, _) => Ports::Fixed(&[(
-                crate::schema::dns::CLEAR_PORT,
+                atomos_dns::PORT,
                 "the same, for an answer too long for one packet",
             )]),
             (Self::Dhcp, _) => Ports::Fixed(&[(DHCP_PORT, "the addresses this machine hands out")]),
@@ -796,7 +795,7 @@ impl Of {
                 unwritten: Unwritten::Never,
             },
             (Self::Reflector, _) => Ports::Fixed(&[
-                (MDNS_PORT, "the reflector's multicast DNS"),
+                (atomos_mdns::browse::PORT, "the reflector's multicast DNS"),
                 (SSDP_PORT, "the reflector's SSDP"),
                 (
                     REFLECTOR_SEARCH_PORT,
@@ -1452,9 +1451,6 @@ fn reflected(config: &Config) -> Vec<Opening> {
     }
     out
 }
-
-/// Multicast DNS's port (RFC 6762 section 3).
-pub const MDNS_PORT: u16 = 5353;
 
 /// SSDP's port (UDA 2.0 section 1.1.2).
 pub const SSDP_PORT: u16 = 1900;

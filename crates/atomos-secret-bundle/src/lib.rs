@@ -100,11 +100,12 @@
 
 #![forbid(unsafe_code)]
 
-use atomos_brake::kept::{NAME, is_name};
+use atomos_brake::kept::NAME;
 use atomos_cryptography::hpke::{
     self, ENCAPSULATED_KEY, EncapsulatedKey, PrivateKey, PublicKey, RecipientContext, SenderContext,
 };
 use atomos_cryptography::seal;
+use atomos_dns::name::is_name;
 use atomos_register::act;
 use atomos_register::standing::Standing;
 use atomos_secret::{KEY, Key};
