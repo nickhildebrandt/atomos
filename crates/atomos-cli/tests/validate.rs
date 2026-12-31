@@ -52,6 +52,13 @@ mod plane;
 // The refusals of the fields that hold a URL, a seam of their own.
 #[path = "validate/addresses.rs"]
 mod addresses;
+// What of a project's directory nothing the build reads, a seam of its own
+// (decision 0375).
+#[path = "validate/unreferenced.rs"]
+mod unreferenced;
+// An acknowledgement copied into another project, a seam of its own.
+#[path = "validate/acknowledged.rs"]
+mod acknowledged;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -617,25 +624,6 @@ fn a_machine_its_tpm_opens_holds_validate_where_nothing_escrows_its_key() {
         "warning[unlock-key-without-escrow] holds the build until it is acknowledged",
         &format!("--> the project's file, line {line}, machines.name"),
         &format!("digest: {OFFICE_ESCROWED_NOWHERE}"),
-    ] {
-        assert!(said.contains(words), "{words}:\n{said}");
-    }
-}
-
-/// Verifies: REQ-VAULT-340. Technique: equivalence partitioning, end to
-/// end. Oracle: the coordinator's rule of 2026-12-26 (fix round 1 of
-/// keyrefusal) -- a finding raised at a line of the project's file names
-/// the project among its facts, so the office's acknowledgement, copied
-/// with its file into a project of another name, answers nothing there:
-/// the finding holds it again, its facts said to have changed.
-fn the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there() {
-    let (_at, project) = office_changed("copied-elsewhere", |text| {
-        text.replacen("\nname: office\n", "\nname: elsewhere\n", 1)
-    });
-    let said = refused(&project);
-    for words in [
-        "warning[unlock-key-without-escrow] holds the build until it is acknowledged",
-        "the facts it was given for have changed",
     ] {
         assert!(said.contains(words), "{words}:\n{said}");
     }
@@ -2843,7 +2831,7 @@ const TESTS: &[Test] = &[
     },
     Test {
         name: "the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there",
-        body: the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there,
+        body: acknowledged::the_office_s_acknowledgement_copied_into_another_project_answers_nothing_there,
     },
     Test {
         name: "a_workload_s_image_is_pinned_by_its_digest",
@@ -2940,6 +2928,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "one_machine_validated_reads_every_machine_and_each_says_its_own_fault",
         body: one_machine_validated_reads_every_machine_and_each_says_its_own_fault,
+    },
+    Test {
+        name: "the_files_of_a_project_nothing_reads_are_said_once_as_a_note",
+        body: unreferenced::the_files_of_a_project_nothing_reads_are_said_once_as_a_note,
     },
     Test {
         name: "a_machine_s_file_is_read_as_its_project_reads_it",
