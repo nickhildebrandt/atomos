@@ -91,6 +91,7 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::single_pixel_buffer::server::wp_single_pixel_buffer_manager_v1::WpSinglePixelBufferManagerV1::interface(),
         atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1::interface(),
         atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1::interface(),
+        atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_manager_v1::AtomosProtectedSurfaceManagerV1::interface(),
     ]
 }
 
@@ -1406,6 +1407,145 @@ mod tests {
             );
             assert!(driver.is_still_serving(), "{name}");
         }
+    }
+
+    /// Verifies: REQ-COMPOSITOR-25, REQ-COMPOSITOR-26. Technique:
+    /// state-transition. Oracle: specification.
+    ///
+    /// The seeds of `drive_protected_surface` reach what each is named
+    /// for: a mark granted while a secret's field has the focus and applied
+    /// by the commit, then cleared by the next; a mark refused, the surface
+    /// left unmarked; a mark cleared as its object ends; a second
+    /// protection object of one surface, `already_constructed`; a mark
+    /// after the surface went, `no_surface`; and a surface marked whose
+    /// subsurface is left out with it.
+    #[test]
+    fn the_protected_surface_seeds_reach_their_states() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_protected_surface/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let protecting = || {
+            Driver::new(
+                Access::Public,
+                &[
+                    "wl_compositor",
+                    "wl_subcompositor",
+                    "atomos_protected_surface_manager_v1",
+                ],
+            )
+            .expect("the harness")
+        };
+        let marked =
+            |driver: &Driver| crate::protected_surface::is_marked(&driver.harness().surfaces[0]);
+        // The last two records, the clear and its commit, four bytes.
+        let granted = seed("a-mark-granted-and-cleared.bin");
+        let (applied, cleared) = granted.split_at(granted.len() - 4);
+        let mut driver = protecting();
+        assert_eq!(driver.run(applied), Ending::Served);
+        assert!(marked(&driver));
+        assert_eq!(driver.run(cleared), Ending::Served);
+        assert!(!marked(&driver));
+        assert_eq!(driver.harness().protections_granted, 1);
+        assert_eq!(driver.harness().protections_refused, 0);
+        let mut driver = protecting();
+        // Refused, then the manager let go: what it made lives on.
+        assert_eq!(driver.run(&seed("a-mark-refused.bin")), Ending::Served);
+        assert!(!marked(&driver));
+        assert!(!crate::protected_surface::is_protected(
+            &driver.harness().surfaces[0]
+        ));
+        assert_eq!(driver.harness().protections_granted, 0);
+        assert_eq!(driver.harness().protections_refused, 1);
+        let ended = seed("a-mark-cleared-by-its-object-s-end.bin");
+        let (applied, ended) = ended.split_at(ended.len() - 4);
+        let mut driver = protecting();
+        assert_eq!(driver.run(applied), Ending::Served);
+        assert!(marked(&driver));
+        assert_eq!(driver.run(ended), Ending::Served);
+        assert!(!marked(&driver));
+        // A subsurface is left out with the surface it hangs from, its own
+        // state unmarked.
+        let mut driver = protecting();
+        assert_eq!(
+            driver.run(&seed("a-marked-surface-s-subsurface.bin")),
+            Ending::Served
+        );
+        let surfaces = &driver.harness().surfaces;
+        assert!(!crate::protected_surface::is_marked(&surfaces[1]));
+        assert!(crate::protected_surface::is_protected(&surfaces[0]));
+        assert!(crate::protected_surface::is_protected(&surfaces[1]));
+        for (name, interface) in [
+            (
+                "a-second-protection-object.bin",
+                "atomos_protected_surface_manager_v1",
+            ),
+            (
+                "a-mark-after-the-surface-went.bin",
+                "atomos_protected_surface_v1",
+            ),
+        ] {
+            let mut driver = protecting();
+            assert_eq!(
+                driver.run(&seed(name)),
+                Ending::Ended(Some((interface.to_owned(), 0))),
+                "{name}"
+            );
+            assert!(driver.is_still_serving(), "{name}");
+        }
+    }
+
+    /// Verifies: REQ-COMPOSITOR-26. Technique: state-transition. Oracle:
+    /// specification -- the coordinator's ruling on the design's review,
+    /// section 12 A10: a mark is the tree's it was granted in.
+    ///
+    /// The seed `a-marked-subsurface-leaves-its-tree.bin` of
+    /// `drive_protected_surface`, record by record.
+    #[test]
+    fn a_marked_subsurface_s_mark_lapses_as_it_leaves_its_tree_and_is_asked_anew() {
+        let leaving = std::fs::read(format!(
+            "{}/../../fuzz/corpus/drive_protected_surface/a-marked-subsurface-leaves-its-tree.bin",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the seed");
+        let mut driver = Driver::new(
+            Access::Public,
+            &[
+                "wl_compositor",
+                "wl_subcompositor",
+                "atomos_protected_surface_manager_v1",
+            ],
+        )
+        .expect("the harness");
+        // A marked subsurface leaves its tree: its mark lapses as its
+        // wl_subsurface goes, stays lapsed as it joins the tree again and
+        // both commit, and a mark asked there anew is granted and applies.
+        // The records: the tree made and the subsurface marked, applied by
+        // its parent's commit (18 bytes); its wl_subsurface destroyed (2);
+        // made a subsurface again, both committed (8); marked anew and
+        // committed (6).
+        let (marked_there, rest) = leaving.split_at(18);
+        let (left, rest) = rest.split_at(2);
+        let (joined, marked_anew) = rest.split_at(8);
+        let child = |driver: &Driver| {
+            let surfaces = &driver.harness().surfaces;
+            (
+                crate::protected_surface::is_marked(&surfaces[1]),
+                crate::protected_surface::is_protected(&surfaces[1]),
+            )
+        };
+        assert_eq!(driver.run(marked_there), Ending::Served);
+        assert_eq!(child(&driver), (true, true), "marked in its tree");
+        assert_eq!(driver.run(left), Ending::Served);
+        assert_eq!(child(&driver), (false, false), "its tree left");
+        assert_eq!(driver.run(joined), Ending::Served);
+        assert_eq!(child(&driver), (false, false), "a tree joined");
+        assert_eq!(driver.run(marked_anew), Ending::Served);
+        assert_eq!(child(&driver), (true, true), "marked anew");
+        assert_eq!(driver.harness().protections_granted, 2);
     }
 
     /// The objects of a client of the compositor, the seat, the shell and

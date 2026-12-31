@@ -21,7 +21,8 @@ what can start, so it lands while F6 (b) to (e) hold only M22.488, M22.610
 and M22.611; open with the owner: F2's reading of what the processor computes, F3 (a) to (c),
 F4, F5 (b), F6 (b) to (e), F8 (a) to (d) and F9, each marked below; point
 6's order amended 2026-12-30 by the coordinator (D-20261230-0739), its
-verdict fine-grained signals ·
+verdict fine-grained signals; point 8's protected surfaces ruled
+2026-12-31 by the coordinator on the design's review, section 12 A10 ·
 **Research:** the uikit study of 2026-12-26 (block uikitdesign over six
 strands: inventory, frameworks, drawing, text, system, tools), kept with the
 project's coordination records; the design's sections are cited as
@@ -259,7 +260,16 @@ is stated here as decided.
    where a prototype at fractional scale shows that clipping and stacking
    hold; a surface may be left out of screenshots and casts, granted only
    to a password field or a program whose description declares a security
-   role. The compositor interprets nothing rich from an application: no
+   role. **Ruled 2026-12-31** (the coordinator, on the design's review,
+   section 12 A10, and the review of block uiprotectedsurface): a PIN's
+   field grants the mark as a password's does; the reason is asked when
+   the mark is, and the mark stays while its surface stays in the tree of
+   subsurfaces it was granted in -- a marked surface that leaves that tree
+   loses its mark, and the surfaces under it theirs; each grant is said
+   in the journal at notice, once of a client's connection, each refusal
+   at warning (`atomos_protected_surface_v1`, roadmap M22.491); and the
+   person is to be told by the screenshot's own result that a protected
+   window was left out. The compositor interprets nothing rich from an application: no
    path, glyph, program or scene (0113's line). Resolving keys in the
    compositor is F6 (b), open.
 9. **Text.** Shaping by harfrust; fonts and outlines by skrifa and
