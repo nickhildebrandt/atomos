@@ -749,6 +749,54 @@ fn said_beside(written: Result<(), Failure>, said: &mut Vec<Said>) {
     }
 }
 
+/// The keyring's status as systemd is told it (`STATUS=`): what the vault
+/// and its device vault say ([`Kept::status`]), and after it, once the
+/// NetworkManager agent said anything, what the agent says
+/// (`crate::networkmanager`). Each part has its one writer -- the start's
+/// word on the device vault (`crate::decided`) the first, the agent the
+/// second -- and each change tells the whole, so that neither part covers
+/// the other: `vault:device_vault_kept` reads the first,
+/// `vault:known_to_networkmanager` the second, whichever was said last.
+/// Kept here, beside [`Kept::status`], whose words are its first part.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Status {
+    vault: String,
+    agent: Option<String>,
+}
+
+impl Status {
+    /// What `vault` says, the agent nothing yet.
+    #[must_use]
+    pub fn new(vault: String) -> Self {
+        Self { vault, agent: None }
+    }
+
+    /// The whole, as systemd is told it: the vault's part, and the agent's
+    /// after a semicolon where it said anything.
+    #[must_use]
+    pub fn whole(&self) -> String {
+        match &self.agent {
+            Some(agent) => format!("{}; {agent}", self.vault),
+            None => self.vault.clone(),
+        }
+    }
+
+    /// The vault's part now `vault`: the whole, where that changed it, to
+    /// be told.
+    pub fn vault_says(&mut self, vault: String) -> Option<String> {
+        (self.vault != vault).then(|| {
+            self.vault = vault;
+            self.whole()
+        })
+    }
+
+    /// The agent's part now `agent`: the whole, to be told.
+    pub fn agent_says(&mut self, agent: &str) -> String {
+        self.agent = Some(agent.to_owned());
+        self.whole()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::{Path, PathBuf};
@@ -761,7 +809,7 @@ mod tests {
     };
     use atomos_syscall_process::replacement::Unflushed;
 
-    use super::{Failure, Refusal, failed, said_beside};
+    use super::{Failure, Refusal, Status, failed, said_beside};
 
     #[test]
     fn a_directory_not_synced_is_kept_and_said_and_any_other_failure_keeps_nothing() {
@@ -853,6 +901,35 @@ mod tests {
                 .0
                 .to_string()
                 .contains("nothing is taken for lost")
+        );
+    }
+
+    /// Verifies: REQ-NET-19. Technique: state transition -- the vault's
+    /// word and the agent's in either order. Oracle: decision 0032 (the
+    /// keyring says NetworkManager took it) and the start's word on the
+    /// device vault (D-20261225-0413-3), each said in the one status.
+    #[test]
+    fn the_status_says_the_vault_s_word_and_the_agent_s_whichever_came_last() {
+        let mut status = Status::new("The vault is open, 4 entries".to_owned());
+        assert_eq!(status.whole(), "The vault is open, 4 entries");
+        let asked = "NetworkManager asks it for its networks' secrets";
+        assert_eq!(
+            status.agent_says(asked),
+            "The vault is open, 4 entries; NetworkManager asks it for its networks' secrets"
+        );
+        // The device vault made after the agent spoke: the agent's word
+        // kept after the vault's new one.
+        let made = "The vault is open, 4 entries, and 0 kept on this machine";
+        assert_eq!(
+            status.vault_says(made.to_owned()),
+            Some(format!("{made}; {asked}"))
+        );
+        // Nothing changed: nothing to tell.
+        assert_eq!(status.vault_says(made.to_owned()), None);
+        // The agent's next word replaces its last, the vault's kept.
+        assert_eq!(
+            status.agent_says("the bus ended its connection"),
+            format!("{made}; the bus ended its connection")
         );
     }
 }

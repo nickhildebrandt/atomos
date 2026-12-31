@@ -47,7 +47,7 @@ use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_journal::{Journal, Priority, Said};
 use atomos_serving::accepting::{Accepted, Accepting};
 
-use crate::device_vault::{Kept, Refusal};
+use crate::device_vault::{Kept, Refusal, Status};
 use crate::keep::Refused;
 
 /// Where the start's two units ask.
@@ -102,9 +102,10 @@ pub struct Decider {
     /// [`crate::PROCESSES`] -- or, where a test is the one asking, a
     /// directory of the test's own that says the unit it stands for.
     pub processes: PathBuf,
-    /// The keyring's status as it stands, which the NetworkManager agent
-    /// tells systemd as well: [`Kept::status`].
-    pub status: Arc<Mutex<String>>,
+    /// The keyring's status as it stands, whose first part the start's
+    /// word sets ([`Kept::status`]) and whose second the NetworkManager
+    /// agent does.
+    pub status: Arc<Mutex<Status>>,
     /// The entries of the vault, which the status counts.
     pub entries: usize,
     /// systemd, as the keyring's unit names it: told the status anew once
@@ -263,9 +264,8 @@ fn asked(
         .status
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    if *standing != status {
-        decider.systemd.clone().tell(&format!("STATUS={status}"));
-        *standing = status;
+    if let Some(whole) = standing.vault_says(status) {
+        decider.systemd.clone().tell(&format!("STATUS={whole}"));
     }
     answered
 }
