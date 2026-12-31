@@ -1,31 +1,24 @@
 # Attribution
 
-This crate's code is atomos's own. Three of its files are made by others'
-programs or taken from another project, and are named here with where they
-come from (CONTRIBUTING.md §11: a file under another licence than its
-crate's names it in the crate's attribution).
-
-## Debian's kernel configuration
-
-`data/configurations/debian-6.12.122-1-amd64.config` is the configuration
-Debian built its kernel 6.12.122 for amd64 with, as its package
-`linux-image-6.12.122+deb13-amd64` 6.12.122-1 installs it at
-`/boot/config-6.12.122+deb13-amd64`, taken unchanged, byte for byte, as the
-configuration the line's kernel starts from (roadmap M24.13, the recipe
-`data/recipes/linux.yaml`, which pins its SHA-256). The package's
-`copyright` file names the Linux kernel's files and Debian's packaging
-`GPL-2` ("version 2 as published by the Free Software Foundation"); the
-file is a record of Kconfig's answers, written by Kconfig. It is carried
-in the repository as the line's data and read when the kernel is built
-(`atomos_base_line::configuration`), held to its pin: it is compiled
-into no program of atomos's.
+This crate's code is atomos's own, and so are the kernel's fragments
+under `data/configurations/`: atomos's answers to Linux's Kconfig, each
+group with its reason (roadmap M24.106), written once by Kconfig's
+`make savedefconfig`. Some of its test fixtures are written by others'
+programs, and are named here with where they come from (CONTRIBUTING.md
+§11: a file under another licence than its crate's names it in the
+crate's attribution).
 
 ## What the line's kernel took
 
 `tests/fixtures/effective/linux-7.3.10.config` is the `.config` Linux
-7.3.10's Kconfig wrote from the configuration above with the recipe's
-switches after it (`make olddefconfig`), kept as the effective switches'
-golden.
+7.3.10's Kconfig wrote from the recipe's fragments with its switches after
+them (`make olddefconfig`), kept as the effective switches' golden;
+`tests/fixtures/kernel/defconfig-7.3.10` is what Kconfig's `make savedefconfig`
+wrote of it (its `.sha256` beside it names the golden it was made of),
+`tests/fixtures/kernel/previous.config` the `.config` the golden replaced,
+and `tests/fixtures/kernel/listnewconfig-7.3.10.txt` what
+`make listnewconfig` said of that previous resolution: Kconfig's output,
+not its code.
 
 ## kernel-hardening-checker's report
 
