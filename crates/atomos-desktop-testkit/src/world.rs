@@ -57,7 +57,8 @@ use std::time::{Duration, Instant};
 
 use atomos_display_scale::Scale;
 use atomos_event_loop::{
-    EventLoop, Generic, PostAction, Readiness, Received, Refused, Sender, TimeoutAction, Timer,
+    EventLoop, Generic, Moment, PostAction, Readiness, Received, Refused, Sender, TimeoutAction,
+    Timer,
 };
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
@@ -709,7 +710,7 @@ fn turned(served: &mut Served, said: &Mutex<Vec<String>>) {
 impl Served {
     /// A refresh: every frame callback waiting answered, and the next
     /// refresh due ([`FRAME`]).
-    fn refreshed(_: Instant, served: &mut Self) -> TimeoutAction {
+    fn refreshed(_: Moment, served: &mut Self) -> TimeoutAction {
         served.compositor.frame();
         TimeoutAction::ToDuration(until_next_refresh(served.compositor.started.elapsed()))
     }

@@ -46,13 +46,14 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_secret_service::program::{
     self, CALLERS, MOST_CONNECTIONS, NAME, Places, SOCKET, Unidentified, identified,
-    identified_peer, refusal, serve, told,
+    identified_peer, judged, serve, told,
 };
 use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::process::Signal;
 use atomos_testkit::peers::own_uid;
 
 use common::{
@@ -212,11 +213,14 @@ impl Provider {
         let socket = places.runtime.join(SOCKET);
         let (sender, ended) = mpsc::channel();
         std::thread::spawn(move || {
+            // No stop signal ends it, on a thread beside the test's: the
+            // session's bus does (tests/stop.rs stops it).
             let _ = sender.send(serve(
                 &places,
                 &processes,
                 &mut Systemd::default(),
                 &mut journal,
+                &[],
             ));
         });
         monitor.provider_named();
@@ -617,7 +621,8 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
                 &places(&other, &bus),
                 &machine(),
                 &mut Systemd::default(),
-                &mut journal
+                &mut journal,
+                &[],
             ),
             1
         );
@@ -660,11 +665,8 @@ fn the_secrets_are_kept_sealed_across_a_restart_and_one_provider_serves_at_a_tim
     assert_eq!(mode(&data.join("key")), 0o600, "the key");
     assert_eq!(mode(&data.join(FILE)), 0o600, "the store");
     assert_eq!(mode(&data), 0o700, "the data directory");
-    assert_eq!(
-        mode(&directory.path().join("run")),
-        0o700,
-        "the runtime directory"
-    );
+    let runtime = directory.path().join("run");
+    assert_eq!(mode(&runtime), 0o700, "the runtime directory");
 
     let bus = watched_bus();
     let mut monitor = Monitor::of(&bus);
@@ -1192,24 +1194,31 @@ fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
 #[test]
 fn a_connection_is_refused_to_a_stranger_and_an_untold_user() {
     let (ours, _theirs) = UnixStream::pair().expect("a pair");
-    let caller = atomos_peer::Caller::of(&ours).expect("named");
+    let caller = || atomos_peer::Caller::of(&ours);
     let uid = own_uid();
     let stranger = uid.wrapping_add(1);
     assert_eq!(CALLERS, [atomos_peer::Rule::AnyUser]);
     // The test's own user, as another person's provider sees it.
     let kind = atomos_peer::Stranger::of(uid);
     assert_eq!(
-        refusal(Ok(&caller), stranger),
+        judged(caller(), stranger)
+            .err()
+            .map(|refusal| atomos_error::said(&refusal)),
         Some(format!(
             "the caller rule 0 admits runs as {kind}, not as the person the service serves"
         ))
     );
     let untold = atomos_peer::Refusal::Untold(std::io::Error::other("no peer"));
     assert_eq!(
-        refusal(Err(&untold), uid).as_deref(),
+        judged(Err(untold), uid)
+            .err()
+            .map(|refusal| atomos_error::said(&refusal))
+            .as_deref(),
         Some("the kernel could not say who connected: no peer")
     );
-    assert_eq!(refusal(Ok(&caller), uid), None);
+    // The person's own: the caller handed on, its user the one connected.
+    let own = judged(caller(), uid).expect("admitted");
+    assert_eq!(own.user().uid(), uid);
 }
 
 /// Requirement: the owner's D-20261225-0413-3 -- what the person kept is
@@ -1256,7 +1265,8 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
             },
             &machine(),
             &mut Systemd::default(),
-            &mut journal
+            &mut journal,
+            &[]
         ),
         1
     );
@@ -1304,6 +1314,40 @@ fn a_store_lost_beside_its_key_is_said_and_nothing_is_served_in_its_place() {
     assert_eq!(owned[0].boolean(), Some(false), "{owned:?}");
 }
 
+/// Verifies: REQ-SEC-250. Technique: partition. Oracle: the journal's
+/// content rule (CONTRIBUTING §12d).
+///
+/// A stop signal's source made beside another thread -- libtest's -- is
+/// refused before anything else: one sent to the process could reach a
+/// thread that does not block it. Nothing of the provider's is made.
+#[test]
+fn a_stop_signal_beside_another_thread_is_refused_before_anything() {
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let base = directory.path();
+    let mut journal = Recording::default();
+    let unbussed = Places {
+        data: base.join("data"),
+        runtime: base.join("run"),
+        bus: "unix:path=/nonexistent".to_owned(),
+    };
+    let stoppable = serve(
+        &unbussed,
+        &machine(),
+        &mut Systemd::default(),
+        &mut journal,
+        &[Signal::TERM],
+    );
+    assert_eq!(stoppable, 1);
+    assert_eq!(journal.said(), [SECRET_SERVICE_NOT_STARTED.id]);
+    let text = &journal.entries[0].text;
+    assert!(
+        text.starts_with("the provider's loop could not be made: ")
+            && text.contains("the signals cannot be blocked in every thread"),
+        "{journal:?}"
+    );
+    assert!(!base.join("data").exists());
+}
+
 /// Verifies: REQ-SEC-250. Technique: partition -- a data directory below a
 /// file, a bus not there, a short key, a foreign store, a runtime directory
 /// below a file and the sockets in the way. Oracle: the journal's content
@@ -1318,7 +1362,13 @@ fn a_start_that_cannot_be_says_why() {
     let started = |places: &Places| {
         let mut journal = Recording::default();
         assert_eq!(
-            serve(places, &machine(), &mut Systemd::default(), &mut journal),
+            serve(
+                places,
+                &machine(),
+                &mut Systemd::default(),
+                &mut journal,
+                &[]
+            ),
             1
         );
         assert_eq!(
@@ -1439,7 +1489,13 @@ fn a_directory_of_the_provider_s_opened_to_others_is_refused_as_it_is_found() {
     let started = |places: &Places| {
         let mut journal = Recording::default();
         assert_eq!(
-            serve(places, &machine(), &mut Systemd::default(), &mut journal),
+            serve(
+                places,
+                &machine(),
+                &mut Systemd::default(),
+                &mut journal,
+                &[]
+            ),
             1
         );
         assert_eq!(

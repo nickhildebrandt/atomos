@@ -21,7 +21,11 @@
 //! as many comparisons going down: three among the children and one with
 //! the entry, on half the levels (measurement 0524). A deadline is kept exactly, to the nanosecond
 //! of [`Instant`]: an entry is due when the time asked about reaches it,
-//! never before and never a tick later.
+//! never before and never a tick later. A store keeps the moments of one
+//! clock: an [`Instant`] of the monotonic clock by default, or any other
+//! reading that is ordered -- the boot clock's time since the machine
+//! booted, as a [`Duration`](std::time::Duration), for the loop's timers
+//! that count the time it was suspended.
 //!
 //! The store reads no clock: whoever holds it says what the time is --
 //! [`Deadlines::take_due`] is handed it --, so that a loop on a test's clock
@@ -59,13 +63,13 @@ struct Place<T> {
 
 /// A node of the heap: an entry's order, and its place.
 #[derive(Debug, Clone, Copy)]
-struct Node {
-    deadline: Instant,
+struct Node<D> {
+    deadline: D,
     insertion: u64,
     place: usize,
 }
 
-impl Node {
+impl<D: Ord + Copy> Node<D> {
     /// Whether it is handed out before `other`: the earlier deadline, and of
     /// two equal ones the earlier insertion.
     fn before(&self, other: &Self) -> bool {
@@ -73,12 +77,14 @@ impl Node {
     }
 }
 
-/// Deadlines, each kept with a value of `T` until it is due or cancelled.
+/// Deadlines, each a moment `D` of one clock -- an [`Instant`] unless the
+/// store says another --, each kept with a value of `T` until it is due or
+/// cancelled.
 #[derive(Debug)]
-pub struct Deadlines<T> {
+pub struct Deadlines<T, D = Instant> {
     /// The entries held, as a heap of their order: each node handed out no
     /// later than its children.
-    heap: Vec<Node>,
+    heap: Vec<Node<D>>,
     /// The places, held or vacant.
     places: Vec<Place<T>>,
     /// The places no entry holds, the last vacated taken first.
@@ -87,13 +93,13 @@ pub struct Deadlines<T> {
     insertions: u64,
 }
 
-impl<T> Default for Deadlines<T> {
+impl<T, D> Default for Deadlines<T, D> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T> Deadlines<T> {
+impl<T, D> Deadlines<T, D> {
     /// A store holding nothing.
     #[must_use]
     pub const fn new() -> Self {
@@ -105,9 +111,23 @@ impl<T> Deadlines<T> {
         }
     }
 
+    /// How many entries are held.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.heap.len()
+    }
+
+    /// Whether no entry is held.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.heap.is_empty()
+    }
+}
+
+impl<T, D: Ord + Copy> Deadlines<T, D> {
     /// `value` kept until `deadline` -- one already reached is due at the
     /// next [`take_due`](Self::take_due) --; the key it is cancelled by.
-    pub fn insert(&mut self, deadline: Instant, value: T) -> DeadlineKey {
+    pub fn insert(&mut self, deadline: D, value: T) -> DeadlineKey {
         let insertion = self.insertions;
         self.insertions += 1;
         let position = self.heap.len();
@@ -150,7 +170,7 @@ impl<T> Deadlines<T> {
     /// after those inserted before -- in one move along the heap's height
     /// rather than two; its new key, by which alone it is found from here
     /// on. `None` where `key` finds no entry: nothing is changed.
-    pub fn reschedule(&mut self, key: DeadlineKey, deadline: Instant) -> Option<DeadlineKey> {
+    pub fn reschedule(&mut self, key: DeadlineKey, deadline: D) -> Option<DeadlineKey> {
         let insertion = self.insertions;
         let held = self
             .places
@@ -174,7 +194,7 @@ impl<T> Deadlines<T> {
 
     /// The earliest deadline held.
     #[must_use]
-    pub fn next_deadline(&self) -> Option<Instant> {
+    pub fn next_deadline(&self) -> Option<D> {
         self.heap.first().map(|node| node.deadline)
     }
 
@@ -182,24 +202,12 @@ impl<T> Deadlines<T> {
     /// with its deadline: called until it answers `None`, it hands out every
     /// entry due by `now` in the order of their deadlines and, of equal
     /// ones, of their insertion.
-    pub fn take_due(&mut self, now: Instant) -> Option<(Instant, T)> {
+    pub fn take_due(&mut self, now: D) -> Option<(D, T)> {
         let first = *self.heap.first().filter(|node| node.deadline <= now)?;
         self.remove(0);
         self.vacant.push(first.place);
         let value = self.places[first.place].value.take()?;
         Some((first.deadline, value))
-    }
-
-    /// How many entries are held.
-    #[must_use]
-    pub fn len(&self) -> usize {
-        self.heap.len()
-    }
-
-    /// Whether no entry is held.
-    #[must_use]
-    pub fn is_empty(&self) -> bool {
-        self.heap.is_empty()
     }
 
     /// The node at `position` taken out of the heap, the last node put in
@@ -269,7 +277,7 @@ impl<T> Deadlines<T> {
     }
 
     /// `node` laid at `position`, and its place told where it lies.
-    fn set(&mut self, position: usize, node: Node) {
+    fn set(&mut self, position: usize, node: Node<D>) {
         self.heap[position] = node;
         self.places[node.place].position = position;
     }

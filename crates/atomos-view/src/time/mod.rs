@@ -113,7 +113,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::task::Waker;
 use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, LoopHandle, TimeoutAction, make_ping};
+use atomos_event_loop::{EventLoop, LoopHandle, Moment, TimeoutAction, make_ping};
 use atomos_journal::Journal;
 use atomos_monotonic::Now;
 use atomos_syscall_process::Errno;
@@ -940,11 +940,16 @@ impl<S: 'static> MainLoop<S> {
         let clock = Arc::clone(&self.clock);
         let inserted = self.core.handle.insert_source(
             atomos_event_loop::Timer::from_duration(first),
-            move |deadline, inbox: &mut Inbox<S>| {
+            move |fired, inbox: &mut Inbox<S>| {
                 inbox.timer(number);
-                again.map_or(TimeoutAction::Drop, |period| {
-                    TimeoutAction::ToInstant(next_after(deadline, clock.now(), period))
-                })
+                // On the monotonic clock, the one clock's: told a moment of
+                // it, and fired again at one.
+                match (again, fired) {
+                    (Some(period), Moment::Monotonic(deadline)) => TimeoutAction::ToMoment(
+                        Moment::Monotonic(next_after(deadline, clock.now(), period)),
+                    ),
+                    _ => TimeoutAction::Drop,
+                }
             },
         );
         let token = inserted?;

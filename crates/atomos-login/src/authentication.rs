@@ -24,9 +24,9 @@
 //!
 //! A helper a module starts -- `unix_chkpwd`, a program of `pam_exec`'s --
 //! inherits the thread's signal mask, the daemon's, in which `SIGTERM` and
-//! `SIGINT` are blocked for the main thread to wait for: when the daemon
-//! is stopped, such a helper is ended by the `SIGKILL` systemd sends what
-//! is left of the unit.
+//! `SIGINT` are blocked for the main thread's loop to read: when the
+//! daemon is stopped, such a helper is ended by the `SIGKILL` systemd
+//! sends what is left of the unit.
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};

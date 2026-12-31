@@ -20,7 +20,7 @@ use std::io::Write as _;
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_event_loop::{EventLoop, Generic, PostAction, TimeoutAction, Timer};
+use atomos_event_loop::{EventLoop, Generic, Moment, PostAction, TimeoutAction, Timer};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -333,6 +333,9 @@ fn a_timer_s_lateness_and_a_ready_dispatch_s_time_are_measured() {
         .insert_source(
             Timer::from_duration(PERIOD),
             |deadline, late: &mut Vec<Duration>| {
+                let Moment::Monotonic(deadline) = deadline else {
+                    panic!("a timer of the monotonic clock fired for {deadline:?}");
+                };
                 let now = Instant::now();
                 assert!(now >= deadline, "fired before its deadline");
                 late.push(now - deadline);

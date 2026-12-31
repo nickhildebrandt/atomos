@@ -22,6 +22,11 @@
 //! is not read. A connection whose peer sends what is no call, a message
 //! longer than [`LONGEST`], or descriptors, is ended.
 //!
+//! **Each caller is named and admitted once**, as its connection is
+//! accepted, and held to the socket's caps by the serving core's census
+//! ([`caps`], decision 0136 item 8 as amended 2026-12-31): one over a cap,
+//! or whom no rule admits, is ended at once, and said.
+//!
 //! **A failure to accept rests the socket** (atomos-serving's accepting,
 //! decision 0381). A connection the process cannot take -- out of
 //! descriptors, say -- leaves the socket ready at every wait, and the loop
@@ -46,6 +51,7 @@ use atomos_journal::{Priority, Said};
 use atomos_json::{Map, Value, json};
 use atomos_network_plan::{InterfaceName, Plan};
 use atomos_serving::accepting::{Accepted, Accepting, Polled};
+use atomos_serving::{Caps, Census, Place};
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
@@ -114,7 +120,7 @@ enum Stream {
     },
 }
 
-/// Why a connection could not be taken, or was ended.
+/// Why a connection was ended.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The connection failed, or its peer sent what it may not.
@@ -123,9 +129,6 @@ pub enum Error {
     /// A reply came where calls are answered.
     #[error("a reply came where calls are answered")]
     Reply,
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
 }
 
 /// The calls of one connection read in one round at most: the others wait
@@ -139,11 +142,11 @@ pub const CALLS: usize = 16;
 #[derive(Debug)]
 struct Caller {
     connection: Connection,
+    /// Its place among the socket's caps, given back as it is dropped.
+    _place: Place,
     user: atomos_peer::User,
     who: String,
     scope: Scope,
-    /// Whether it is root or an account of the table.
-    listed: bool,
     stream: Option<Stream>,
     /// Whether a call of its waits for a transaction.
     waiting: bool,
@@ -179,12 +182,26 @@ impl Caller {
     }
 }
 
+/// A caller as the table's rules admitted it, as its connection was
+/// accepted: its user, who it is, what it may do, and whether it is
+/// listed -- root or an account of the table, for whom the socket's
+/// reserve is kept ([`caps`]).
+#[derive(Debug)]
+struct Row {
+    user: atomos_peer::User,
+    who: String,
+    scope: Scope,
+    listed: bool,
+}
+
 /// The socket and its connections.
 #[derive(Debug)]
 pub struct Server {
     /// The socket's accepting, for the loop's own wait: a failure to
     /// accept rests it out of that wait.
     polled: Polled<UnixListener>,
+    /// The connections held, counted against the socket's caps.
+    census: Census<atomos_peer::User>,
     scopes: Scopes,
     /// Who may ask: the table's rules ([`Scopes::rules`]).
     rules: Vec<atomos_peer::Rule<'static>>,
@@ -315,20 +332,46 @@ fn seen(seen: &mut BTreeMap<u32, u64>, uid: u32, generation: u64) {
     *latest = (*latest).max(generation);
 }
 
-/// The most connections `uid` -- `listed`, root or an account of the table
-/// -- holds, where the connections `held`, each its uid and whether it is
-/// listed, leave it no room for another: one listed holds [`PER_ACCOUNT`]
-/// of its own, anyone else [`CONNECTIONS`] with everyone unlisted. None
-/// where there is room.
-fn full(held: &[(u32, bool)], (uid, listed): (u32, bool)) -> Option<usize> {
-    let (holds, most) = if listed {
-        let own = held.iter().filter(|(of, _)| *of == uid);
-        (own.count(), PER_ACCOUNT)
-    } else {
-        let anyone = held.iter().filter(|(_, listed)| !listed);
-        (anyone.count(), CONNECTIONS)
-    };
-    (holds >= most).then_some(most)
+/// The socket's caps: [`CONNECTIONS`] of everyone's and [`PER_ACCOUNT`] of
+/// one uid's, and [`PER_ACCOUNT`] past the total for each of the `listed`
+/// -- root and the accounts of the table --, whom no other caller keeps
+/// out: the reserve is theirs alone, and none of them holds more of it than
+/// its own.
+#[must_use]
+pub fn caps(listed: u32) -> Caps {
+    Caps::new(CONNECTIONS, PER_ACCOUNT).with_reserve(PER_ACCOUNT.get().saturating_mul(listed))
+}
+
+/// The caller on the other end of `stream`, as the kernel names it
+/// (`atomos-peer`, decision 0216) and the table's `rules` admit it -- the
+/// rules of the user alone, so that no file of the machine is read --, its
+/// row in `scopes`; why not where no rule admits it.
+fn row(
+    stream: &UnixStream,
+    scopes: &Scopes,
+    rules: &[atomos_peer::Rule<'static>],
+) -> Result<Row, atomos_peer::Refusal> {
+    let admitted = atomos_peer::Caller::of(stream)
+        .and_then(|peer| peer.admitted(&atomos_peer::Roots::machine(), rules))?;
+    Ok(row_of(admitted.user(), admitted.rule(), scopes))
+}
+
+/// The caller `user` whom the rule at `rule` of [`Scopes::rules`]
+/// admitted: its row in `scopes`.
+fn row_of(user: atomos_peer::User, rule: usize, scopes: &Scopes) -> Row {
+    let (who, scope, listed) = scopes.row(rule, user.uid());
+    Row {
+        user,
+        who,
+        scope,
+        listed,
+    }
+}
+
+/// Whether the caller of `row` may take a place of the socket's reserve
+/// ([`caps`]): where it is listed -- root or an account of the table.
+fn reserved(row: &Row) -> bool {
+    row.listed
 }
 
 /// The refusal of a stream past [`SUBSCRIPTIONS`].
@@ -435,15 +478,6 @@ fn handed(
     });
     caller.waiting = !oneway;
     None
-}
-
-/// The connection `stream` the socket accepted, and the caller on its other
-/// end, as the kernel says it (`atomos-peer`, decision 0216): the caller
-/// the table of decision 0136 point 6 admits.
-fn taken(stream: UnixStream) -> Result<(atomos_peer::Caller, Connection), Error> {
-    let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let caller = atomos_peer::Caller::of(&connection)?;
-    Ok((caller, connection))
 }
 
 /// What one round of serving reads and changes besides the connection it
@@ -610,7 +644,8 @@ impl Server {
     }
 
     /// The socket `listener` listens on, called `socket` in what is said of
-    /// it.
+    /// it: each caller named and admitted as it is accepted, by the
+    /// table's rules ([`Scopes::rules`]), and held to [`caps`].
     ///
     /// # Errors
     ///
@@ -624,6 +659,7 @@ impl Server {
         let polled = Polled::new(Accepting::new(listener, socket)).map_err(io::Error::other)?;
         Ok(Self {
             polled,
+            census: Census::new(caps(scopes.listed())),
             rules: scopes.rules(),
             scopes,
             callers: BTreeMap::new(),
@@ -751,53 +787,48 @@ impl Server {
         Ok(())
     }
 
-    /// The connection `stream`, held, its caller named and admitted: one
-    /// of root and of each account of the table past [`PER_ACCOUNT`] of its
-    /// own, and one of anyone past [`CONNECTIONS`] together, ended at once.
+    /// The connection `stream`, its caller named and admitted, and held to
+    /// the socket's caps ([`caps`]): one whom no rule admits, or past a
+    /// cap, ended at once, and said.
     fn held(&mut self, stream: UnixStream) {
-        let taken = taken(stream).and_then(|(peer, connection)| {
-            // The table's rules are the user's alone: no file of the
-            // machine is read.
-            Ok((
-                peer.admitted(&atomos_peer::Roots::machine(), &self.rules)?,
-                connection,
-            ))
-        });
-        let (admitted, connection) = match taken {
-            Ok(taken) => taken,
-            Err(error) => {
+        let row = match row(&stream, &self.scopes, &self.rules) {
+            Ok(row) => row,
+            Err(refusal) => {
                 self.notes.push((
                     Priority::Error,
                     crate::journal::connection_refused(),
-                    said(&error),
+                    said(&refusal),
                 ));
                 return;
             }
         };
-        let (user, uid) = (admitted.user(), admitted.user().uid());
-        let (who, scope, listed) = self.scopes.row(admitted.rule(), uid);
-        let held: Vec<(u32, bool)> = self
-            .callers
-            .values()
-            .map(|caller| (caller.user.uid(), caller.listed))
-            .collect();
-        if let Some(most) = full(&held, (uid, listed)) {
-            self.notes.push((
-                Priority::Warning,
-                crate::journal::connection_refused(),
-                format!("a connection of {who} was ended at once: it holds {most} already"),
-            ));
-            return;
-        }
+        let place = match self.census.admit(&row.user, || reserved(&row)) {
+            Ok(place) => place,
+            Err(full) => {
+                self.notes.push((
+                    Priority::Warning,
+                    crate::journal::connection_refused(),
+                    format!(
+                        "a connection of {} was ended at once: {}",
+                        row.who,
+                        said(&full)
+                    ),
+                ));
+                return;
+            }
+        };
+        let Row {
+            user, who, scope, ..
+        } = row;
         self.next += 1;
         self.callers.insert(
             self.next,
             Caller {
-                connection,
+                connection: Connection::new(stream, LONGEST, Descriptors::Refused),
+                _place: place,
                 user,
                 who,
                 scope,
-                listed,
                 stream: None,
                 waiting: false,
                 allowance: QUEUE,
@@ -915,7 +946,96 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONNECTIONS, PER_ACCOUNT, REFUSED, full, replied};
+    use std::os::unix::net::UnixStream;
+
+    use atomos_serving::{Census, Full, Source};
+
+    use super::{REFUSED, caps, replied, reserved, row_of};
+    use crate::scope::{ACCOUNTS, CONNECTIONS, PER_ACCOUNT, Scopes};
+
+    /// A user by its ID alone: the kernel names the socket's callers, and
+    /// a test is one user.
+    #[derive(Debug, Clone, Copy)]
+    struct Uid(u32);
+
+    impl Source for Uid {
+        /// Wide enough that no two of the test's users share both their
+        /// counters, as the socket's census's users seldom do.
+        const COUNTERS: usize = 1 << 16;
+
+        const NAME: &'static str = "user";
+
+        fn number(&self) -> u128 {
+            u128::from(self.0)
+        }
+    }
+
+    /// An image's accounts: three of the table, and root.
+    const PASSWD: &str = "\
+root:x:0:0:root:/root:/bin/sh
+atomos-firewall:x:961:961::/:/usr/sbin/nologin
+atomos-kea-leases:x:962:962::/:/usr/sbin/nologin
+atomos-node:x:963:963::/:/usr/sbin/nologin
+";
+
+    /// Verifies: REQ-NET-298. Technique: boundary. Oracle: specification.
+    ///
+    /// The socket's census, held to the caps of the table's listed callers,
+    /// each place asked by the server's own row and rule for its reserve:
+    /// 64 connections of uids of no row fill it, and such a uid is refused
+    /// past them; the firewall's writer still holds its 8, and no ninth,
+    /// and so do the other accounts of the table and root -- root's 8 the
+    /// reserve's last.
+    #[test]
+    fn the_listed_hold_their_reserve_past_everyone_s_total_and_no_more() {
+        let scopes = Scopes::of(PASSWD, ACCOUNTS);
+        assert_eq!(scopes.listed(), 4, "three accounts of the table, and root");
+        let census = Census::new(caps(scopes.listed()));
+        let (stream, _peer) = UnixStream::pair().expect("a pair");
+        let user = atomos_peer::User::of(&stream).expect("the test's user");
+        let rules = scopes.rules();
+        let admit = |uid: u32| {
+            let rule = atomos_peer::judged_process(uid, 0, &atomos_peer::Roots::machine(), &rules)
+                .expect("anyone is admitted");
+            let row = row_of(user, rule, &scopes);
+            census.admit(&Uid(uid), || reserved(&row))
+        };
+        let per = PER_ACCOUNT.get();
+        let mut held = Vec::new();
+        for uid in 1000..1008 {
+            for _ in 0..per {
+                held.push(admit(uid).expect("a place of the total"));
+            }
+        }
+        assert_eq!(
+            held.len(),
+            usize::try_from(CONNECTIONS.get()).expect("a count")
+        );
+        for uid in [1008, 1000] {
+            assert_eq!(admit(uid).err(), Some(Full::Total(CONNECTIONS)));
+        }
+        // The firewall's writer is never kept out by anyone's connections.
+        for _ in 0..per {
+            held.push(admit(961).expect("a place of the reserve"));
+        }
+        assert_eq!(
+            admit(961).err(),
+            Some(Full::Source {
+                source_name: "user",
+                cap: PER_ACCOUNT,
+            })
+        );
+        for uid in [962, 963, 0] {
+            for _ in 0..per {
+                held.push(admit(uid).expect("a place of the reserve"));
+            }
+        }
+        // The reserve is held whole: nobody more, listed or not.
+        for uid in [0, 961, 1008] {
+            assert_eq!(admit(uid).err(), Some(Full::Total(CONNECTIONS)));
+        }
+        assert_eq!(held.len(), 64 + 4 * 8);
+    }
 
     /// Verifies: REQ-OBSERVE-286. Technique: fault injection. Oracle:
     /// specification.
@@ -932,26 +1052,5 @@ mod tests {
                 .and_then(|reason| reason.as_str()),
             Some("no randomness")
         );
-    }
-
-    #[test]
-    fn an_account_is_never_kept_out_by_the_connections_of_anyone() {
-        // Anyone's places all taken, by uids without a row.
-        let mut held: Vec<(u32, bool)> = (0..CONNECTIONS)
-            .map(|index| (2000 + u32::try_from(index).expect("small"), false))
-            .collect();
-        assert_eq!(full(&held, (3000, false)), Some(CONNECTIONS));
-        // The firewall's writer, of the table, has its own.
-        for _ in 0..PER_ACCOUNT {
-            assert_eq!(full(&held, (900, true)), None);
-            held.push((900, true));
-        }
-        assert_eq!(full(&held, (900, true)), Some(PER_ACCOUNT));
-        // Another account's, and root's, are apart from its.
-        assert_eq!(full(&held, (901, true)), None);
-        assert_eq!(full(&held, (0, true)), None);
-        // An account's connections take no place of anyone's.
-        held.retain(|(_, listed)| *listed);
-        assert_eq!(full(&held, (3000, false)), None);
     }
 }

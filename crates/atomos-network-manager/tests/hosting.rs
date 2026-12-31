@@ -313,12 +313,17 @@ fn an_engine_that_ends_again_is_started_after_waits_that_double_to_their_bound()
         sent(&mut engines, &mut engine, &engine_reply(&[]), now),
         Heard::default()
     );
-    // Served as long as the bound: the waits begin anew.
+    // Served as long as the bound: the waits begin anew, and double again.
     now += LAST_RESTART;
     drop(engine);
     let ended = engines.read(now);
     warned(&ended);
     assert_eq!(engines.due(), Some(now + FIRST_RESTART));
+    now += FIRST_RESTART;
+    engines.steer(&up, now);
+    drop(hosting.engine());
+    engines.read(now);
+    assert_eq!(engines.due(), Some(now + 2 * FIRST_RESTART));
 }
 
 /// Verifies: REQ-NET-810. Technique: partition. Oracle: specification.
