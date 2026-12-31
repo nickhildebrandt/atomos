@@ -237,8 +237,9 @@ pub enum Forwarding<'a> {
     /// resolvers and runs no network, on a network a machine of its project
     /// runs (`networks.named_by`). It asks its own resolver too, as every
     /// machine whose networks name it one does (Q-053 as amended by the
-    /// coordinator's decision of 2026-12-22 on item 11.8, open with the
-    /// owner against his Q-242; roadmap M3.196's first sentence), so that
+    /// coordinator's decision of 2026-12-22 on item 11.8, which the owner's
+    /// answer to cp-1 confirmed, D-20261231-1858-2; roadmap M3.196's first
+    /// sentence), and checks every answer itself, so that
     /// what it asks the project's is encrypted and proven (Q-634;
     /// D-20261224-0545: from 2027-01-15 always).
     Project,
