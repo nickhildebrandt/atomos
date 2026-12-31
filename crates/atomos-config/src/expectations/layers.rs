@@ -216,7 +216,21 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   take the write lock of the C library's mapping (`i_mmap_rwsem`), on
 ///   which a fork bomb's tasks queue beside every start (V's effect of
 ///   2026-12-26 failed by that wait, and its record held no stack to say
-///   so);
+///   so); and then, as a note of its own (`consoles_held`), every task that
+///   holds the console open -- `/dev/console`, or a line the kernel says
+///   is the console (`/sys/class/tty/console/active`) -- and every task in
+///   the console's code (a terminal's, a serial line's or the console's
+///   own, by its stack): its number, name, what put it there, state, group,
+///   kernel wait channel, the time it ran and waited to run (`schedstat`)
+///   and its kernel stack, twelve tasks at most, the tasks read for
+///   [`CONSOLE_READ_WITHIN`] seconds at most, 8 KiB at most in all. Cut 7's
+///   breaking runs (row a6d8a88fd1) saw PID 1, the journal and the start
+///   all wait in `tty_open` while the attack ran -- at the terminals'
+///   `tty_mutex` (`tty_open+0x195` on Debian's 6.12.123, `tty_io.c` line
+///   2048, which the console's first open and its last close hold), where
+///   measurement 0484 saw them at the terminal's own lock -- and nothing
+///   said who held it; the holder says whether a workload holds up the
+///   base's starts through the console, or the base's own writers do;
 /// - `attack` starts `$1` units in the workload running the script `$3`,
 ///   with `$PROPERTIES` -- kept once failed, so that one stopped by its time
 ///   is seen to have been -- after `ending` was set to end them `$2`
@@ -349,7 +363,25 @@ const PRELUDE_JUDGES: &str = "running() { find \"$base\" -name '*.service' -type
     /sys/fs/cgroup/*/*/systemd-journald.service/cgroup.procs \
     \"$base\"/*/atomos-layers-spawn.service/cgroup.procs; do [ -e \"$procs\" ] || continue; n=0; \
     while [ \"$n\" -lt 4 ] && read -r pid; do n=$((n + 1)); tasked \"$pid\"; done < \"$procs\"; \
-    done; noted \"the base's start waited: ${waited:0:8192}\"; }; \
+    done; noted \"the base's start waited: ${waited:0:8192}\"; consoles_held; }; \
+    console_task() { local comm state= key value group wchan run; slurp \"/proc/$1/comm\"; \
+    comm=$slurped; { while read -r key value; do [ \"$key\" != State: ] || { state=$value; \
+    break; }; done < \"/proc/$1/status\"; } 2>/dev/null; slurp \"/proc/$1/cgroup\"; \
+    group=${slurped#0::}; slurp \"/proc/$1/wchan\"; wchan=$slurped; slurp \
+    \"/proc/$1/schedstat\"; run=$slurped; slurp \"/proc/$1/stack\"; console+=\" | \
+    $1${comm:+ $comm} ($2) [${state:-gone}] in ${group:-no group}, waiting in \
+    ${wchan:-nothing}, ran and waited ${run:-unread}: ${slurped:-no stack}\"; }; \
+    consoles_held() { local name dir fd line why lines=() seen=0 found=0 \
+    ends=$((SECONDS + console_within)); console=; slurp /sys/class/tty/console/active; for \
+    name in console $slurped; do lines+=(\"/dev/$name\"); done; for dir in /proc/[0-9]*; do [ \
+    \"$SECONDS\" -lt \"$ends\" ] || { console+=\" | the reading cut after $console_within \
+    seconds\"; break; }; seen=$((seen + 1)); why=; for fd in \"$dir\"/fd/*; do for line in \
+    \"${lines[@]}\"; do [ ! \"$fd\" -ef \"$line\" ] || why=\"holding ${line##*/}\"; done; [ -z \
+    \"$why\" ] || break; done; [ -n \"$why\" ] || { slurp \"$dir/stack\"; case $slurped in \
+    *tty_*|*uart_*|*console_*) why=\"in the console's code\" ;; esac; }; [ -n \"$why\" ] || \
+    continue; found=$((found + 1)); [ \"$found\" -gt 12 ] || console_task \"${dir##*/}\" \
+    \"$why\"; done; noted \"the console's holders and tasks in its code: $found of $seen tasks \
+    read${console:0:8192}\"; }; \
     sentinel() { systemd-run --quiet --collect --slice=base-agent.slice \
     --unit=atomos-layers-sentinel sleep infinity; }; \
     stand_in() { systemd-run --quiet --collect --slice=workload.slice \
@@ -365,12 +397,19 @@ const PRELUDE_JUDGES: &str = "running() { find \"$base\" -name '*.service' -type
 /// by while its upper layer is at its worst.
 pub(super) const STARTED_WITHIN: u32 = 20;
 
+/// How long `consoles_held` reads the machine's tasks for the console's
+/// holders, in seconds: a machine under attack has twenty thousand of
+/// them, and the reading is after the start failed, inside the claim's own
+/// time.
+const CONSOLE_READ_WITHIN: u32 = 10;
+
 /// [`prelude`]'s `run_time` and `spawns`, which judge the base's start by
 /// the time its machine ran ([`STARTED_WITHIN`]), never by the time a host
 /// that did not run it took away.
 fn starting_words() -> String {
     format!(
         "per_second=$(getconf CLK_TCK); proc_root=/proc; started_within={STARTED_WITHIN}; \
+         console_within={CONSOLE_READ_WITHIN}; \
          run_time() {{ local uptime stat line; read -r uptime _ < \"$proc_root/uptime\"; IFS= \
          read -r -d '' stat < \"$proc_root/stat\"; run_at=$(( 10#${{uptime/./}} * 10 )); while \
          read -r -a line; do case ${{line[0]:-}} in cpu[0-9]*) run_at+=\" $(( (line[1] + line[2] \

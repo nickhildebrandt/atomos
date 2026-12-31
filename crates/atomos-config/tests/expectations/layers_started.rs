@@ -3,7 +3,8 @@
 //! The base's start judged by the time its machine ran, never by the time
 //! a host that did not run it took away (REQ-BOOT-244): the prelude's
 //! `spawns` over a stand-in of the kernel's accounting, and a claim out of
-//! its time reading what its unended start waits on.
+//! its time reading what its unended start waits on, and who holds the
+//! console it waits for.
 
 use atomos_test_world::answer::{HOSTED, Taken};
 
@@ -240,6 +241,251 @@ fn a_claim_the_test_daemon_did_not_tell_of_its_machine_fails_saying_so() {
             "{told:?}"
         );
     }
+}
+
+/// Verifies: REQ-BOOT-214. Technique: partition. Oracle: proc(5): a
+/// task's `fd/` links to what it holds open, `status`'s `State:`, its
+/// cgroup v2 line `0::<path>`, `wchan`, `schedstat` and kernel `stack`; and
+/// the kernel's `/sys/class/tty/console/active`, the lines the console is.
+#[test]
+fn a_start_in_the_base_that_does_not_end_names_who_holds_the_console_and_who_waits_in_it() {
+    // Cut 7's breaking runs (row a6d8a88fd1): PID 1, the journal and the
+    // start each waited in `tty_open` (at `tty_mutex`), and nothing said
+    // who held it. The prelude's `consoles_held` over a machine stood
+    // in for. Partitions: a task waiting in the terminal's code; one holding
+    // a line the kernel says is the console, and one holding `/dev/console`
+    // itself, each named by what it holds; one in the serial driver's code
+    // with nothing open; one holding only `/dev/null` and waiting elsewhere,
+    // and one gone between the listing and its reading, neither named but
+    // both read.
+    let named = [
+        (
+            "1",
+            "systemd",
+            "",
+            "D (disk sleep)",
+            "/init.scope",
+            TTY_OPEN,
+        ),
+        (
+            "317",
+            "systemd-journal",
+            "ttyS0",
+            "R (running)",
+            "/system.slice/systemd-journald.service",
+            "[<0>] n_tty_write+0x3c1/0x520\n",
+        ),
+        (
+            "4021",
+            "16",
+            "console",
+            "R (running)",
+            "/workload.slice/atomos-attack-4.service",
+            "[<0>] tty_buffer_flush+0x2b/0xa0\n[<0>] tty_release+0x104/0x530\n",
+        ),
+        (
+            "4022",
+            "bash",
+            "null",
+            "S (sleeping)",
+            "/workload.slice/atomos-attack-1.service",
+            "[<0>] do_wait+0x5e/0xf0\n",
+        ),
+        (
+            "4023",
+            "kworker/0:1",
+            "",
+            "D (disk sleep)",
+            "/",
+            "[<0>] uart_wait_until_sent+0x9c/0x130\n",
+        ),
+    ];
+    let mut tasks: Vec<_> = named
+        .iter()
+        .map(|&(pid, comm, holds, state, group, stack)| Task {
+            wchan: if pid == "1" {
+                "tty_lock_interruptible"
+            } else {
+                ""
+            },
+            holds: (!holds.is_empty()).then_some(holds),
+            ..Task::new(pid, comm, state, group, stack)
+        })
+        .collect();
+    tasks.push(Task::gone("77"));
+    let read = named
+        .iter()
+        .filter(|(pid, ..)| *pid != "4022")
+        .map(|(pid, comm, holds, state, group, stack)| {
+            let why = if holds.is_empty() {
+                "in the console's code".to_owned()
+            } else {
+                format!("holding {holds}")
+            };
+            let wchan = if *pid == "1" {
+                "tty_lock_interruptible"
+            } else {
+                "nothing"
+            };
+            format!(
+                " | {pid} {comm} ({why}) [{state}] in {group}, waiting in {wchan}, ran and \
+                 waited 8000 2000 12: {}",
+                stack.trim_end().replace('\n', "; ")
+            )
+        })
+        .collect::<Vec<_>>()
+        .concat();
+    assert_eq!(
+        held_over(&tasks, ""),
+        format!("the console's holders and tasks in its code: 4 of 6 tasks read{read}\n")
+    );
+}
+
+/// Verifies: REQ-BOOT-214. Technique: boundary. Oracle: specification.
+#[test]
+fn the_console_s_holders_are_named_twelve_at_most_in_8_kib_and_in_their_time() {
+    // Fourteen waiting: twelve named, every one counted.
+    let many: Vec<_> = (100..114)
+        .map(|pid| {
+            Task::new(
+                &pid.to_string(),
+                "systemd-run",
+                "D (disk sleep)",
+                "/",
+                TTY_OPEN,
+            )
+        })
+        .collect();
+    let said = held_over(&many, "");
+    assert!(
+        said.starts_with("the console's holders and tasks in its code: 14 of 14 tasks read | 100 "),
+        "{said}"
+    );
+    assert_eq!(said.matches(" | ").count(), 12, "{said}");
+    assert!(
+        said.contains(" | 111 ") && !said.contains(" | 112 "),
+        "{said}"
+    );
+    // Stacks past every bound: what the tasks are ends at 8 KiB.
+    let deep = "[<0>] tty_open+0x195/0x4a0\n".repeat(200);
+    let deep: Vec<_> = (100..103)
+        .map(|pid| {
+            Task::new(
+                &pid.to_string(),
+                "systemd-run",
+                "D (disk sleep)",
+                "/",
+                &deep,
+            )
+        })
+        .collect();
+    let said = held_over(&deep, "");
+    let named = said
+        .strip_prefix("the console's holders and tasks in its code: 3 of 3 tasks read")
+        .and_then(|rest| rest.strip_suffix('\n'))
+        .expect("one note");
+    assert_eq!(named.len(), 8192, "{named}");
+    // A reading given no time reads no task.
+    assert_eq!(
+        held_over(&many, "console_within=0; "),
+        "the console's holders and tasks in its code: 0 of 0 tasks read | the reading cut after \
+         0 seconds\n"
+    );
+}
+
+/// A kernel stack waiting at the terminal's lock to open it.
+const TTY_OPEN: &str = "[<0>] tty_lock_interruptible+0x36/0x80\n[<0>] tty_open+0x245/0x5f0\n";
+
+/// A task of a machine stood in for, as `/proc/<pid>` says it.
+struct Task {
+    pid: String,
+    comm: String,
+    state: String,
+    group: String,
+    stack: String,
+    wchan: &'static str,
+    holds: Option<&'static str>,
+    gone: bool,
+}
+
+impl Task {
+    /// A task by its number, name, state, group and kernel stack, holding
+    /// nothing open and waiting in nothing the kernel names.
+    fn new(pid: &str, comm: &str, state: &str, group: &str, stack: &str) -> Self {
+        Self {
+            pid: pid.to_owned(),
+            comm: comm.to_owned(),
+            state: state.to_owned(),
+            group: group.to_owned(),
+            stack: stack.to_owned(),
+            wchan: "",
+            holds: None,
+            gone: false,
+        }
+    }
+
+    /// A task gone between `/proc`'s listing and its reading: its
+    /// directory and nothing in it.
+    fn gone(pid: &str) -> Self {
+        Self {
+            gone: true,
+            ..Self::new(pid, "", "", "", "")
+        }
+    }
+}
+
+/// What the prelude's `consoles_held` noted over `tasks` -- the console
+/// `/dev/console`, and `tty0` and `ttyS0` as the kernel says it is, each a
+/// file of a stand-in `/dev` beside `null` -- `before` said first.
+fn held_over(tasks: &[Task], before: &str) -> String {
+    let prelude = super::floor_prelude();
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let (proc, sys, dev) = (at.join("proc"), at.join("sys"), at.join("dev"));
+    std::fs::create_dir_all(sys.join("console")).expect("the stand-in's sys");
+    std::fs::write(sys.join("console/active"), "tty0 ttyS0\n").expect("the console's lines");
+    std::fs::create_dir_all(&dev).expect("the stand-in's dev");
+    for device in ["console", "tty0", "ttyS0", "null"] {
+        std::fs::write(dev.join(device), "").expect("a device");
+    }
+    for task in tasks {
+        let dir = proc.join(&task.pid);
+        std::fs::create_dir_all(&dir).expect("a task");
+        if task.gone {
+            continue;
+        }
+        for (file, said) in [
+            ("comm", format!("{}\n", task.comm)),
+            (
+                "status",
+                format!("Name:\t{}\nState:\t{}\n", task.comm, task.state),
+            ),
+            ("cgroup", format!("0::{}\n", task.group)),
+            ("wchan", task.wchan.to_owned()),
+            ("schedstat", "8000 2000 12\n".to_owned()),
+            ("stack", task.stack.clone()),
+        ] {
+            std::fs::write(dir.join(file), said).expect("what the task is");
+        }
+        if let Some(held) = task.holds {
+            std::fs::create_dir_all(dir.join("fd")).expect("its descriptors");
+            std::os::unix::fs::symlink(dev.join(held), dir.join("fd/3")).expect("one held");
+        }
+    }
+    let script = prelude
+        .replace("/proc/", &format!("{}/", proc.display()))
+        .replace("/sys/class/tty/", &format!("{}/", sys.display()))
+        .replace("\"/dev/$name\"", &format!("\"{}/$name\"", dev.display()));
+    let ran = atomos_testkit::run::command("bash")
+        .args([
+            "-c",
+            &format!("{script}trap - EXIT; noted() {{ echo \"$*\"; }}; {before}consoles_held"),
+        ])
+        .env("LC_ALL", "C")
+        .output()
+        .expect("bash runs");
+    assert!(ran.status.success(), "{ran:?}");
+    String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
 /// The processors' accounting, in ticks of a hundredth of a second, each

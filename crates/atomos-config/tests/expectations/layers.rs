@@ -2491,7 +2491,9 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
     // journal's and the start's own processes -- five of them, of which four
     // are read -- each with its name, wait channel and stack, one of them
     // gone, the processors' pressure and the workload's tasks, memory and
-    // throttle; and once over a stack too long, held to 8 KiB.
+    // throttle; and once over a stack too long, held to 8 KiB. No task of
+    // the stand-in holds the console or is in its code, which its own note
+    // says after it.
     let prelude = floor_prelude();
     let stood = |at: &std::path::Path, stack: &str| {
         let (proc, groups) = (at.join("proc"), at.join("cgroup"));
@@ -2561,7 +2563,8 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
              rwsem_down_write_slowpath: {stack} | 901 systemd-run, waiting in \
              rwsem_down_write_slowpath: {stack} | 902 systemd-run, waiting in \
              rwsem_down_write_slowpath: {stack} | 999 , waiting in nothing: no stack | 903 \
-             systemd-run, waiting in rwsem_down_write_slowpath: {stack}\nstuck over\n"
+             systemd-run, waiting in rwsem_down_write_slowpath: {stack}\nthe console's holders and \
+             tasks in its code: 0 of 6 tasks read\nstuck over\n"
         )
     );
     // A stack past every bound: the note ends at 8 KiB of what was read.
@@ -2569,7 +2572,11 @@ fn a_start_in_the_base_that_does_not_end_notes_what_it_waited_on_once_and_bounde
     let said = stood(directory.path(), &"[<0>] x\n".repeat(4096));
     let noted = said
         .strip_prefix("the base's start waited: ")
-        .and_then(|rest| rest.strip_suffix("\nstuck over\n"))
+        .and_then(|rest| {
+            rest.strip_suffix(
+                "\nthe console's holders and tasks in its code: 0 of 6 tasks read\nstuck over\n",
+            )
+        })
         .expect("one note");
     assert_eq!(noted.len(), 8192, "{noted}");
 }
