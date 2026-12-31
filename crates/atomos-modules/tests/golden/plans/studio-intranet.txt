@@ -17,6 +17,7 @@ keyring	Install the libraries atomos-keyring links
 networks	Install NetworkManager to manage the interfaces
 services	Install nginx, which intranet runs
 account	Realise the 1 resource(s) account declares
+authority	Realise the 5 resource(s) authority declares
 backup	Realise the 6 resource(s) backup declares
 hostname	Set hostname: intranet
 ingress	Compile the XDP ingress program and attach it: 1:servers/20=early

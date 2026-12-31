@@ -527,6 +527,39 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
   `login1.power-off` and `login1.reboot`), is ordinary (the coordinator,
   2026-12-24 19:20): it adds a line of text to the message of a shutdown
   the same person may already start.
+- **2026-12-26, authority (M4.125, its first slice): the daemon.**
+  `atomos-authority` answers polkit's interface by the model, resolving
+  the caller and the subject through the kernel and logind: a process is
+  told by its number and start time together, read while its pidfd is
+  held, and refused where it ended meanwhile. The table names no
+  administrator and nobody without the prompt (D-20261231-0133, which
+  amends the coordinator's R3-2 of 2026-12-30): until 44-rootatscreen's
+  certificate check stands, the administrator's one way to root, every
+  administrator's (`auth_admin*`) challenge and every challenge of an
+  action that grants root is refused, with one sentence that says what
+  to do instead; only a person's own challenges and the presence check
+  reach the prompt dialog. Until the protected dialog is wired, a check that
+  would ask a person is refused at once with its reason under the result
+  detail `de.ts13.atomos.Authority.reason`, and no check waits, so a
+  cancellation finds none. The presence check of point 4 is the model's
+  (`decide::check`): a caller's own process and an action the image lacks
+  are challenged as `auth_self`, never kept; root's and a mechanism's
+  check of such an action stays polkit's "not registered". Every answer
+  carries its source, so that an access record of a package's or the
+  project's refusal says which. **Two departures from polkit's interface,
+  ours** (review of the slice; the coordinator, 2026-12-26): a caller that
+  may not ask the check it asks -- another process, or details, by
+  anybody but root or the action's owner -- and an action the image lacks
+  are answered as a refusal, `is_authorized` false with its reason, where
+  polkit answers `NotAuthorized` and `Failed` errors: every check is
+  decided and recorded alike, and a caller reads either as "no". The
+  caller is resolved as a connection's subject is, refused where its
+  process runs as another user than it connected as -- a set-user-ID
+  program's across its exec -- so that no caller passes as root, or as an
+  action's owner, by what it became after it connected. The console
+  switch's rule refuses everyone but the active session and the login
+  daemon (0293 rule 2), whatever logind's own defaults
+  (`allow_inactive` yes, `allow_any` `auth_admin_keep`, systemd v263).
 - **2026-12-27, trustedcapture (M22.83): what a capture leaves out.**
   The trusted roles are one list, `ShellRole::is_trusted`: the lock
   screen, the login screen and the Prompt role (the question and its
