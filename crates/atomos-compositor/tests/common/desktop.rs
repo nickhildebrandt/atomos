@@ -5,6 +5,7 @@
 
 use atomos_compositor::desktop::{Before, FrameTime};
 use atomos_compositor::session::Screen;
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy as _;
@@ -82,4 +83,30 @@ pub(crate) fn settled<S: Screen>(world: &mut World<S>) {
 /// The compositor's id of the surface of the application's `window`.
 pub(crate) fn server_id(world: &World, window: &Window) -> ObjectId {
     held(world, window).toplevel.wl_surface().id()
+}
+
+/// The middle of `rect`.
+pub(crate) fn middle(rect: Rectangle<Logical>) -> (f64, f64) {
+    (
+        f64::from(rect.location.x) + f64::from(rect.size.width) / 2.0,
+        f64::from(rect.location.y) + f64::from(rect.size.height) / 2.0,
+    )
+}
+
+/// The overview of `world` wholly open on its primary display of 320 by
+/// 240, its windows in the lower part of it and its strip of workspaces
+/// along the top; the strip's workspaces, left to right.
+pub(crate) fn overview_with_a_strip<S: Screen>(world: &mut World<S>) -> Vec<Rectangle<Logical>> {
+    world.session.desktop_mut().set_overview(true);
+    world.until_session(
+        |session| session.desktop().overview_progress() >= 1.0,
+        "the overview open",
+    );
+    world.session.desktop_mut().set_overview_areas(
+        Rectangle::new(Point::new(0, 40), Size::new(320, 160)),
+        Rectangle::new(Point::new(0, 0), Size::new(320, 36)),
+        Rectangle::default(),
+    );
+    settled(world);
+    world.session.desktop().thumbnails()
 }

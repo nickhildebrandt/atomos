@@ -24,11 +24,15 @@ use atomos_shell_model::{Date, Weekday};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use crate::{drained, looks, registered, state, test, told, until_undrained};
+use crate::{drained, looks, overview_told, registered, state, test, told, until_undrained};
 
 pub(crate) fn panel_tests() -> Vec<Test> {
     vec![
         test("panel::the_top_bar", the_top_bar),
+        test(
+            "panel::the_dots_fit_the_activities_button_for_one_to_ten_workspaces",
+            the_dots_fit_the_activities_button_for_one_to_ten_workspaces,
+        ),
         test(
             "panel::a_button_s_fill_is_whole_at_every_scale",
             a_button_s_fill_is_whole_at_every_scale,
@@ -154,6 +158,89 @@ pub(crate) fn menu_window(menu: &DateMenu) -> gtk::Window {
     window
 }
 
+/// For one to ten workspaces the Activities button holds a dot a
+/// workspace: at rest the active one alone wide, the others alike; half
+/// way between two, those two alike, narrower than the wide one and wider
+/// than the others, the row as wide as at rest within a pixel a dot; and
+/// the row whole within the button and the bar, at every count.
+///
+/// Verifies: M22.7. Technique: boundary. Oracle: gnome-shell 51.0
+/// `WorkspaceIndicators._updateExpansion` (`js/ui/panel.js:178-195`).
+fn the_dots_fit_the_activities_button_for_one_to_ten_workspaces() {
+    let (state, _) = state();
+    let mut client = Client::new();
+    let (panel, _, _) = panel(&state);
+    picture::presented(&panel).unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let bar = panel.height();
+    let measured =
+        |widget: &gtk::Widget, orientation: gtk::Orientation| widget.measure(orientation, -1).1;
+    // From ten down, so that each count is a change the state takes.
+    for count in (1..=10_u32).rev() {
+        let active = count / 2;
+        let at = |client: &mut Client, position: i32| {
+            told(
+                &state,
+                client,
+                vec![Event::Workspaces {
+                    count,
+                    active,
+                    position,
+                }],
+            );
+            panel.dots().widths()
+        };
+        let index = usize::try_from(active).unwrap_or(usize::MAX);
+        let rest = at(&mut client, i32::try_from(active * 256).unwrap_or(i32::MAX));
+        assert_eq!(rest.len(), usize::try_from(count).unwrap_or(usize::MAX));
+        let wide = rest[index];
+        let narrow = rest.iter().copied().fold(wide, f64::min);
+        for (number, width) in rest.iter().enumerate() {
+            if number == index {
+                assert!(count == 1 || *width > narrow, "{count}: {rest:?}");
+            } else {
+                assert!((width - narrow).abs() < f64::EPSILON, "{count}: {rest:?}");
+            }
+        }
+        if count > 1 {
+            // Half way to the next, or from the one before at the last.
+            let (low, position) = if active + 1 < count {
+                (index, active * 256 + 128)
+            } else {
+                (index - 1, active * 256 - 128)
+            };
+            let mid = at(&mut client, i32::try_from(position).unwrap_or(i32::MAX));
+            let (one, other) = (mid[low], mid[low + 1]);
+            assert!((one - other).abs() < f64::EPSILON, "{count}: {mid:?}");
+            assert!(one > narrow && one < wide, "{count}: {mid:?}");
+            let (row, row_at_rest) = (mid.iter().sum::<f64>(), rest.iter().sum::<f64>());
+            assert!(
+                (row - row_at_rest).abs() <= 2.0,
+                "{count}: {mid:?} {rest:?}"
+            );
+        }
+        // The row whole in the button, the button within the bar.
+        let dots = panel.dots().upcast::<gtk::Widget>();
+        let activities = panel.activities().upcast::<gtk::Widget>();
+        let gaps = 5.0 * f64::from(count - 1);
+        let row = rest.iter().sum::<f64>() + gaps;
+        #[expect(clippy::cast_possible_truncation, reason = "a few dots' width")]
+        let whole = row.ceil() as i32;
+        assert!(
+            measured(&dots, gtk::Orientation::Horizontal) >= whole,
+            "{count}"
+        );
+        assert!(
+            measured(&activities, gtk::Orientation::Horizontal)
+                >= measured(&dots, gtk::Orientation::Horizontal),
+            "{count}"
+        );
+        assert!(
+            measured(&activities, gtk::Orientation::Vertical) <= bar,
+            "{count}"
+        );
+    }
+}
+
 fn the_top_bar() {
     let (state, asked) = state();
     let mut client = Client::new();
@@ -163,10 +250,10 @@ fn the_top_bar() {
         vec![Event::Workspaces {
             count: 3,
             active: 1,
+            position: 256,
         }],
     );
     let (panel, clock, _) = panel(&state);
-    panel.dots().settle();
     assert_eq!(clock.text(), "Mar 5\u{2002}09\u{2236}41");
     looks(&panel, "panel");
     let dots = panel.dots().widths();
@@ -176,22 +263,42 @@ fn the_top_bar() {
     panel.activities().emit_clicked();
     drained();
     assert_eq!(*asked.borrow(), [Request::SetOverview(true)]);
-    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    told(&state, &mut client, vec![overview_told(1)]);
     assert!(panel.activities().is_active());
     panel.activities().emit_clicked();
     assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
-    // A workspace more: the dots ease to the new one.
+    // A workspace more, the desktop a quarter of the way from the second
+    // to the fourth's neighbour: the dots stand where the compositor says,
+    // the wide one shrinking as the next grows, and move by nothing of
+    // their own.
     told(
         &state,
         &mut client,
         vec![Event::Workspaces {
             count: 4,
-            active: 3,
+            active: 2,
+            position: 320,
         }],
     );
-    until_undrained("the dots moved", || {
-        (panel.dots().position() - 3.0).abs() < f64::EPSILON
-    });
+    assert!((panel.dots().position() - 1.25).abs() < f64::EPSILON);
+    let dots = panel.dots().widths();
+    assert_eq!(dots.len(), 4);
+    assert!(dots[1] > dots[2] && dots[2] > dots[0], "{dots:?}");
+    assert!((dots[0] - dots[3]).abs() < f64::EPSILON, "{dots:?}");
+    // At rest on the third: it alone is wide.
+    told(
+        &state,
+        &mut client,
+        vec![Event::Workspaces {
+            count: 4,
+            active: 2,
+            position: 512,
+        }],
+    );
+    drained();
+    assert!((panel.dots().position() - 2.0).abs() < f64::EPSILON);
+    let dots = panel.dots().widths();
+    assert!(dots[2] > dots[1] && (dots[1] - dots[0]).abs() < f64::EPSILON);
     // The day changes: the calendar follows, and made again only then.
     let made = std::rc::Rc::new(std::cell::Cell::new(0));
     panel.calendar().days().connect_items_changed({

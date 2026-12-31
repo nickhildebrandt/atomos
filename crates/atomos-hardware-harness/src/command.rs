@@ -83,6 +83,12 @@ pub enum Claim {
     Overview,
     /// The window switcher's popup fades out at the display rate.
     WindowSwitcher,
+    /// The desktop slides to the next workspace by a key at the display
+    /// rate.
+    WorkspaceSwitch,
+    /// The desktop goes on to the next workspace at the display rate as a
+    /// touchpad's three fingers that swiped across are lifted.
+    WorkspaceSwipe,
     /// Files' grid over 10,000 files keeps the display rate while its
     /// window is resized a pixel a refresh.
     FilesResize,
@@ -167,7 +173,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 42] = [
+    pub const ALL: [Self; 44] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -181,6 +187,8 @@ impl Claim {
         Self::PointerMotions,
         Self::Overview,
         Self::WindowSwitcher,
+        Self::WorkspaceSwitch,
+        Self::WorkspaceSwipe,
         Self::FilesResize,
         Self::FilesResizeReference,
         Self::TypedAtOnce,
@@ -229,6 +237,8 @@ impl Claim {
             Self::PointerMotions => crate::claims::pointer_motions::CLAIM,
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
+            Self::WorkspaceSwitch => crate::claims::animation::Animation::WorkspaceSwitch.word(),
+            Self::WorkspaceSwipe => crate::claims::animation::Animation::WorkspaceSwipe.word(),
             Self::FilesResize => "files-resize",
             Self::FilesResizeReference => "files-resize-reference",
             Self::TypedAtOnce => crate::claims::at_once::Way::Typed.word(),
@@ -278,6 +288,8 @@ impl Claim {
                 | Self::TouchpadLatency
                 | Self::Overview
                 | Self::WindowSwitcher
+                | Self::WorkspaceSwitch
+                | Self::WorkspaceSwipe
                 | Self::AppMotion
                 | Self::ClickAfterDrag
                 | Self::Lid
@@ -323,6 +335,8 @@ impl Claim {
             Self::PointerMotions => &["motions-played"],
             Self::Overview
             | Self::WindowSwitcher
+            | Self::WorkspaceSwitch
+            | Self::WorkspaceSwipe
             | Self::FilesResize
             | Self::FilesResizeReference
             | Self::AppMotion => &["dropped"],
@@ -740,7 +754,7 @@ mod tests {
     fn the_claims_that_act_in_a_session_are_guarded() {
         // The claims by their words; `data/guards` holds them for the
         // controller too (`guard`'s test).
-        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches";
+        const ACTING: &str = "gpu pointer-latency touchpad-latency overview window-switcher workspace-switch workspace-swipe app-motion click-after-drag lid app-memory app-starts app-starts-uncached app-searches";
         const RESTARTING: &str =
             "app-motion click-after-drag app-memory app-starts app-starts-uncached app-searches";
         let acting: Vec<&str> = Claim::ALL

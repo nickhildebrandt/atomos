@@ -50,8 +50,14 @@ fn event() -> impl Strategy<Value = Event> {
         ),
         (0_u32..8).prop_map(|window| Event::WindowClosed { window }),
         (0_u32..8).prop_map(|window| Event::Focus { window }),
-        (0_u32..3).prop_map(|shown| Event::Overview { shown }),
-        (0_u32..5, 0_u32..5).prop_map(|(count, active)| Event::Workspaces { count, active }),
+        (0_u32..4, -64_i32..320).prop_map(|(shown, progress)| Event::Overview { shown, progress }),
+        (0_u32..5, 0_u32..5, 0_i32..1280).prop_map(|(count, active, position)| {
+            Event::Workspaces {
+                count,
+                active,
+                position,
+            }
+        }),
         (proptest::collection::vec(any::<u8>(), 0..20), 0_u32..6)
             .prop_map(|(windows, chosen)| Event::Switcher { windows, chosen }),
         (0_u32..8).prop_map(|window| Event::CloseDialog { window }),
