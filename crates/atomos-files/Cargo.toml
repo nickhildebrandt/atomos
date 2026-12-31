@@ -113,10 +113,11 @@ atomos-desktop-testkit = { workspace = true }
 atomos-files-thumbnailer = { workspace = true }
 # The desktop's smallest size (R23.7), which the window is held to.
 atomos-layout = { workspace = true }
-# The person's search service's names of Files -- its identifier and the
-# actions it asks Files for -- held to Files' own (decision 0205 point 8),
-# and the question the window tests' stand-in answers: the service's
-# interface crate, never the service (§5d rule 4).
+# The person's search service's names of Files -- its identifier, the
+# actions it asks Files for and the type of what it hands with a result --
+# held to Files' own (decision 0205 point 8), and the question the window
+# tests' stand-in answers: the service's interface crate, never the service
+# (§5d rule 4).
 atomos-search-interface = { workspace = true }
 # A file a test moves as a person would, by the one move
 # (atomos_syscall_process::replacement::moved).

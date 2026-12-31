@@ -31,7 +31,10 @@ in front, found from the overview's search, served below the app's path
 **Amended by:** [0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
 (2026-12-31, D-20261231-1818, which replaces D-20261224-1434-6: the
 commands' point 7 stands on the AI interface's own way, not on its
-absence)
+absence) · **Amendment proposed 2026-12-31** by the coordinator (block
+searchfocus, below point 3; awaits the owner, Q-736): search results and
+the commands served as `de.ts13.atomos.DesktopShell.SearchProvider1`,
+GNOME's methods with the activation token in the time stamp's place
 
 ## Context
 
@@ -101,14 +104,14 @@ the two standard interfaces (M22.12); the dock reads
 
    | Kind | Interface | Declared |
    |---|---|---|
-   | Search results | `org.gnome.Shell.SearchProvider2` (GNOME's, its semantics kept) | `Implements=` |
+   | Search results | `org.gnome.Shell.SearchProvider2` (GNOME's, its semantics kept) -- proposed amendment below, awaits the owner (Q-736) | `Implements=` |
    | Live items: an ongoing task -- a running timer or stopwatch, a ringing alarm, the next alarm | `de.ts13.atomos.Shell.LiveItems1` | `Implements=` |
    | Date-menu entries: world clocks, the weather | `de.ts13.atomos.Shell.DateMenu1` | `Implements=` |
    | Media controls | `org.mpris.MediaPlayer2` (MPRIS 2.2) | `Implements=` and the player's `DesktopEntry` property |
    | Quick actions | the Desktop Entry Specification's `Actions=`, run by `org.freedesktop.Application.ActivateAction` | the entry itself |
    | Notifications | `org.freedesktop.Notifications` 1.2 and `org.gtk.Notifications` (decision 0205's rows, M22.12) | GNOME's `X-GNOME-UsesNotifications=true`, which Settings lists |
    | Actions on files, which Files and the viewers offer (added 2026-12-23, [decision 0329](0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)) | the app's own action, run by `org.freedesktop.Application.ActivateAction` with the files' URIs | `Implements=de.ts13.atomos.FileAction1` and the entry's group of that name |
-   | The commands of the app in front, found from the overview's search (added 2026-12-26, amendment below) | `org.gnome.Shell.SearchProvider2` (GNOME's semantics kept) at `<the app's path>/commands` | `Implements=de.ts13.atomos.DesktopShell.Commands1` |
+   | The commands of the app in front, found from the overview's search (added 2026-12-26, amendment below) | `org.gnome.Shell.SearchProvider2` (GNOME's semantics kept) at `<the app's path>/commands` -- proposed amendment below, awaits the owner (Q-736) | `Implements=de.ts13.atomos.DesktopShell.Commands1` |
 
    atomos's own two interfaces are named under the shell's name, as GNOME
    names the interface its shell asks of apps, and carry their major
@@ -125,6 +128,44 @@ the two standard interfaces (M22.12); the dock reads
    > and no former name kept (decision 0082). The component this record
    > calls "the shell" is the desktop shell, its word in every current
    > text (CONTRIBUTING's glossary).
+
+   > **Proposed amendment: a proposal of the coordinator's, 2026-12-31**
+   > (block searchfocus, roadmap M22.793; it awaits the owner, whose
+   > question is [Q-736](../QUESTIONS.md); the two rows of the table
+   > above stay as the owner has them until the owner answers). Search
+   > results, and the commands of the app in front at
+   > `<the app's path>/commands`, are served as
+   > `de.ts13.atomos.DesktopShell.SearchProvider1`, atomos's own
+   > interface under the desktop shell's name, as this point names
+   > atomos's own interfaces:
+   >
+   > - *GNOME's methods and their meaning kept*: `GetInitialResultSet`,
+   >   `GetSubsearchResultSet`, `GetResultMetas`, `ActivateResult` and
+   >   `LaunchSearch` ask and answer what GNOME's
+   >   `org.gnome.Shell.SearchProvider2` asks and answers.
+   > - *The token in the time stamp's place*: `ActivateResult` and
+   >   `LaunchSearch` end in `s activation_token`, the
+   >   `xdg_activation_v1` token of the person's act (empty for none),
+   >   where GNOME's end in `u timestamp`, an X11 time stamp no Wayland
+   >   compositor reads; the provider hands it on, so that the window the
+   >   result opens has the keyboard at once (the rulebook's R22.88).
+   > - *GNOME's own interface said and not taken*: an image's entry whose
+   >   `Implements=` names `org.gnome.Shell.SearchProvider2` is no
+   >   provider; the desktop shell says it to the journal
+   >   (`shell-search-provider-not-taken`) and asks it nothing.
+   > - *The reason*: one name must not carry two signatures. Under
+   >   GNOME's name, a provider or a caller that follows GNOME's text
+   >   would be answered `org.freedesktop.DBus.Error.InvalidArgs` by
+   >   every one that follows ours, and the other way round; under its own
+   >   name the difference is said where a reader of the introspection
+   >   meets it. A new name starts at version 1, by the version rule
+   >   above.
+   >
+   > The code serves this since 2026-12-31, by the coordinator's ruling
+   > on the review of the block searchfocus. Where the owner answers Q-736
+   > the other way -- GNOME's interface exactly, no token --, the name and
+   > every provider go back with it, and a window opened from the search
+   > may need a click before it takes the keyboard.
 4. **The two own interfaces have one shape**, the alarm service's
    (decision 0138): `GetItems() -> aa{sv}` and the signal
    `ItemsChanged(aa{sv})`, every item whole after any change, never a
@@ -337,7 +378,8 @@ from the shell; GNOME has neither.
 
 1. **Declared by `Implements=de.ts13.atomos.DesktopShell.Commands1`**, a
    declaration as `FileAction1` is, not a D-Bus interface of its own:
-   an app that declares it serves `org.gnome.Shell.SearchProvider2`,
+   an app that declares it serves `org.gnome.Shell.SearchProvider2`
+   (proposed amendment below point 3, awaits the owner, Q-736),
    GNOME's semantics kept, over the commands of its active window, at
    `<the app's path>/commands` -- beside its own search provider at its
    path, so that Files' file results and Files' commands are two

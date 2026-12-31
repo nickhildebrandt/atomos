@@ -1400,6 +1400,11 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         (&key, &root),
     );
     acceptance::search::the_apps_answer_the_search(&machine, port, &key);
+    // The brief searchfocus (the rulebook's R22.88): what a person opens
+    // from the overview's search -- a text file by Return and by a click,
+    // and Files' search by the section's heading -- has the keyboard at
+    // once; with its token lost, the Text Editor takes none of the keys.
+    acceptance::search::what_the_search_opens_has_the_keyboard(&machine, port, &key);
     // Roadmap M22.738 (the owner, 2026-12-29): files-resize's way into a
     // folder -- Super, its name, Return, at once -- opens the folder, ten
     // times, every second time as the overview's component starts.

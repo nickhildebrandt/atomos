@@ -6,7 +6,8 @@
 //! atomos's own -- live items and date-menu entries -- read bounded from
 //! what a provider sends, the time an item shows drawn from the one moment
 //! the provider gave, and the search's results and their descriptions as
-//! `org.gnome.Shell.SearchProvider2` hands them over.
+//! the search's interface ([`SEARCH`], GNOME's `SearchProvider2` with the
+//! activation token) hands them over.
 //!
 //! What another process sends is untrusted (the rulebook, R18.2): every
 //! text is bounded, a list holds at most [`ITEMS`] items, an item whose
@@ -27,8 +28,39 @@ use std::fmt;
 use atomos_namespace::ReverseDomainName;
 use atomos_palette::Accent;
 
-/// The search interface, GNOME's.
-pub const SEARCH: &str = "org.gnome.Shell.SearchProvider2";
+/// The search interface, atomos's own under the desktop shell's name
+/// (the coordinator's ruling of 2026-12-31 on the block searchfocus;
+/// decision 0262's amendment below point 3, proposed, awaits the owner,
+/// Q-736): GNOME's [`GNOME_SEARCH`] in its methods and their
+/// meaning, but `ActivateResult` and `LaunchSearch` end in the activation
+/// token of the person's act, `s`, where GNOME's end in an X11 time stamp,
+/// `u` -- another signature, so another name: a provider written to
+/// GNOME's text is never called with what it does not take.
+pub const SEARCH: &str = atomos_namespace::name!("DesktopShell", "SearchProvider1").word();
+
+/// GNOME Shell's search interface, `org.gnome.Shell.SearchProvider2`,
+/// which the shell does not take: an entry that names it is said, and
+/// asked nothing ([`not_taken`]).
+pub const GNOME_SEARCH: &str = "org.gnome.Shell.SearchProvider2";
+
+/// The interfaces an entry may name by `Implements=` that the shell does
+/// not take, though they are a kind's elsewhere: GNOME's search.
+pub const NOT_TAKEN: [&str; 1] = [GNOME_SEARCH];
+
+/// The interfaces of `implements` the shell does not take ([`NOT_TAKEN`]),
+/// each once, in the order of [`NOT_TAKEN`]: what an entry that names one
+/// meant to provide is not asked of it, and the shell says so.
+#[must_use]
+pub fn not_taken<S: AsRef<str>>(implements: &[S]) -> Vec<&'static str> {
+    NOT_TAKEN
+        .into_iter()
+        .filter(|refused| {
+            implements
+                .iter()
+                .any(|interface| interface.as_ref() == *refused)
+        })
+        .collect()
+}
 
 /// The live items' interface.
 pub const LIVE_ITEMS: ReverseDomainName = atomos_namespace::name!("DesktopShell", "LiveItems1");
@@ -706,10 +738,48 @@ mod tests {
         );
     }
 
+    /// Verifies: R21.6. Technique: scenario, the one interface the shell
+    /// asks and the search service serves, named on both sides (the
+    /// service links no GLib, so names it again). Oracle: the shell's own.
+    #[test]
+    fn the_search_service_serves_the_interface_the_shell_asks() {
+        assert_eq!(crate::provided::SEARCH, atomos_search_interface::INTERFACE);
+    }
+
     mod declaration {
         use crate::provided::{
-            COMMANDS, DATE_MENU, FILE_ACTION, Kind, LIVE_ITEMS, MEDIA, Provider, SEARCH,
+            COMMANDS, DATE_MENU, FILE_ACTION, GNOME_SEARCH, Kind, LIVE_ITEMS, MEDIA, Provider,
+            SEARCH, not_taken,
         };
+
+        /// Verifies: R14.3. Technique: partition -- GNOME's search named
+        /// alone, beside a kind, twice, and not at all. Oracle:
+        /// specification (the coordinator's ruling of 2026-12-31 on
+        /// searchfocus, decision 0262's amendment below point 3, proposed,
+        /// Q-736: atomos's signature under its own name, GNOME's not taken and
+        /// said).
+        #[test]
+        fn gnome_s_search_is_no_kind_and_is_said_as_not_taken() {
+            assert_ne!(SEARCH, GNOME_SEARCH);
+            assert_eq!(SEARCH, "de.ts13.atomos.DesktopShell.SearchProvider1");
+            assert_eq!(
+                Kind::declared(&[GNOME_SEARCH]),
+                std::collections::BTreeSet::new()
+            );
+            assert_eq!(not_taken(&[GNOME_SEARCH]), [GNOME_SEARCH]);
+            assert_eq!(
+                not_taken(&[GNOME_SEARCH, LIVE_ITEMS.word(), GNOME_SEARCH]),
+                [GNOME_SEARCH]
+            );
+            assert_eq!(
+                Kind::declared(&[GNOME_SEARCH, LIVE_ITEMS.word()])
+                    .into_iter()
+                    .collect::<Vec<_>>(),
+                [Kind::LiveItems]
+            );
+            assert_eq!(not_taken(&[SEARCH, LIVE_ITEMS.word()]), Vec::<&str>::new());
+            assert_eq!(not_taken::<&str>(&[]), Vec::<&str>::new());
+        }
 
         /// Verifies: R14.3. Technique: partition, known, unknown and
         /// repeated interfaces. Oracle: specification (decision 0262's

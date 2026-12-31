@@ -5,7 +5,7 @@
 //! ([`atomos_search::command_line`]), which answers `--help` and
 //! `--version` too; a service of the person's session that holds every
 //! name of their home in memory and answers the shell's search for file
-//! names on the session bus (`org.gnome.Shell.SearchProvider2`, decision
+//! names on the session bus (`de.ts13.atomos.DesktopShell.SearchProvider1`, decision
 //! 0262), as the one provider of them.
 //!
 //! At its start, while it has one thread, it opens the home, asks the

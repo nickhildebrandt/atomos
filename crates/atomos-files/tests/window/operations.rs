@@ -16,7 +16,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_activation::{self as activation, Request};
+use atomos_activation::{self as activation, Activation, Request};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_desktop_testkit::activation::{App, Apps, tokens};
 use atomos_desktop_testkit::harness::Test;
@@ -1324,7 +1324,7 @@ fn opened() {
             .block_on(activation::ask(
                 VIEWER,
                 Request::Open(&[uri.to_string()]),
-                given,
+                Activation::of_act(given),
             ))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
         let (uris, data) = viewer.opened().remove(before);

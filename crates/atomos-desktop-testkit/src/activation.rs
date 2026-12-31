@@ -51,7 +51,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Request};
+use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Activation, Request};
 use atomos_arguments::APP_SERVICE_NAME;
 use atomos_desktop_entry::entry::{Flag, List};
 use atomos_desktop_kit::program::Program;
@@ -589,15 +589,26 @@ pub fn violations(
 }
 
 /// Asks the app registered as `identifier` on the session bus for
-/// `request` with `token`, as a launcher asks it, and runs the main context
-/// until it answered: the app, in this process, answers there.
+/// `request` on the grounds `activation` says, as a launcher asks it, and
+/// runs the main context until it answered: the app, in this process,
+/// answers there.
 ///
 /// # Errors
 ///
 /// What the bus or the app answered: an app that opens no files answers
 /// `Open` with `org.freedesktop.DBus.Error.NotSupported`.
-pub fn ask(identifier: &str, request: Request<'_>, token: Option<&str>) -> Result<(), glib::Error> {
-    glib::MainContext::default().block_on(activation::ask(identifier, request, token))
+pub fn ask(
+    identifier: &str,
+    request: Request<'_>,
+    activation: Activation,
+) -> Result<(), glib::Error> {
+    glib::MainContext::default().block_on(activation::ask(identifier, request, activation))
+}
+
+/// The person's act as the tests hand it an app: with [`TOKEN`].
+#[must_use]
+pub fn by_act() -> Activation {
+    Activation::of_act(Some(TOKEN))
 }
 
 /// Whether `application`, handed an empty command line as
@@ -691,7 +702,7 @@ pub fn started_by_the_bus(
         &connection,
         identifier,
         request,
-        Some(TOKEN),
+        by_act(),
     ));
     surely(&format!("{identifier} refused the call"), answer);
     // An app may make its window after it answered -- the Text Editor
@@ -1035,7 +1046,7 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
     for window in &hidden {
         window.set_visible(false);
     }
-    let activated = ask(&identifier, Request::Activate, Some(TOKEN));
+    let activated = ask(&identifier, Request::Activate, by_act());
     if let Err(error) = &activated {
         found.push(format!(
             "Activate was refused: {}",
@@ -1065,7 +1076,7 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
         .contains(gio::ApplicationFlags::HANDLES_OPEN)
     {
         let uris = ["file:///".to_owned()];
-        match ask(&identifier, Request::Open(&uris), Some(TOKEN)) {
+        match ask(&identifier, Request::Open(&uris), by_act()) {
             Err(error) if error.matches(gio::DBusError::NotSupported) => {}
             Err(error) => found.push(format!(
                 "an app that opens no files refused Open other than as unsupported: {}",

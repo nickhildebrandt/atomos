@@ -4,3 +4,4 @@ Name=Hidden Helper
 Exec=/usr/bin/true
 DBusActivatable=true
 NoDisplay=true
+Implements=org.gnome.Shell.SearchProvider2;

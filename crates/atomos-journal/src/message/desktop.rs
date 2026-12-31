@@ -138,7 +138,7 @@ messages! {
         category: Reliability,
         title: "An app's search provider could not be served",
         explanation: "An app that offers results to the shell's search \
-                      serves the interface org.gnome.Shell.SearchProvider2 on \
+                      serves the interface de.ts13.atomos.DesktopShell.SearchProvider1 on \
                       the session bus. It could not be registered there, for \
                       the reason the entry says, and the shell's search shows \
                       nothing of this app until it starts again; the app \

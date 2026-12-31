@@ -2,7 +2,7 @@
 
 //! The search provider as the shell asks it (decision 0262): over the
 //! private bus, from a connection of the test's own, each method of
-//! `org.gnome.Shell.SearchProvider2` -- a calculation's and a conversion's
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` -- a calculation's and a conversion's
 //! value from the answers helper, nothing for what has none, nothing
 //! within the shell's deadline from a helper that does not answer or is
 //! not there, and the expression the result opens in a tab of its own.
@@ -330,7 +330,7 @@ fn started_for_a_search() {
             SCHEMA.word(),
             OBJECT,
             "ActivateResult",
-            &("2+2", vec!["2", "+", "2"], 0_u32).to_variant(),
+            &("2+2", vec!["2", "+", "2"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
@@ -411,8 +411,10 @@ fn queued() {
     );
 }
 
-/// Verifies: R21.6. Technique: state transition (a result activated, the
-/// search launched, each into a tab of its own in the open window).
+/// Verifies: R21.6, R22.88. Technique: state transition (a result
+/// activated, the search launched, each into a tab of its own in the open
+/// window, the second with the person's token, which the window takes as
+/// its startup ID, the first with none, which sets none).
 /// Oracle: specification (`SearchProvider2`'s `ActivateResult` and
 /// `LaunchSearch`; research central-search §5: "Open in Calculator hands
 /// over the expression"; decision 0262 point 5). The application is not
@@ -424,6 +426,7 @@ fn opened_by_the_search() {
     let application = registered();
     assert!(application.windows().is_empty(), "windows left");
     let window = window(View::Basic);
+    let handed = atomos_desktop_kit::presenting::taken_by(&window);
     let own = Shell::connected().unwrap_or_else(|error| panic!("{}", said(&error)));
     let registration = search_provider::register(
         own.connection(),
@@ -447,20 +450,30 @@ fn opened_by_the_search() {
             &name,
             OBJECT,
             "ActivateResult",
-            &("2+3", vec!["2+3"], 0_u32).to_variant(),
+            &("2+3", vec!["2+3"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the expression's tab", || window.sheets().len() == 2);
     assert_eq!(shown(), "2+3");
+    assert_eq!(
+        *handed.borrow(),
+        Vec::<String>::new(),
+        "a startup ID set where no token was handed"
+    );
     shell
         .asked(
             &name,
             OBJECT,
             "LaunchSearch",
-            &(vec!["1", "+", "1"], 0_u32).to_variant(),
+            &(vec!["1", "+", "1"], "the-person-s-act").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the search's tab", || window.sheets().len() == 3);
+    assert_eq!(
+        *handed.borrow(),
+        ["the-person-s-act"],
+        "the person's token is not the window's"
+    );
     // The oracle is upstream's, GNOME Calculator 51.1 read at its source:
     // `launch_search` joins the terms by spaces (search-provider.vala:52)
     // and starts `--equation "1 + 1"` (:210), which `activate` sets as the
@@ -497,7 +510,7 @@ fn served() {
     assert!(
         entry
             .lines()
-            .any(|line| line == "Implements=org.gnome.Shell.SearchProvider2;"),
+            .any(|line| line == "Implements=de.ts13.atomos.DesktopShell.SearchProvider1;"),
         "the entry declares the provider"
     );
     let alone = adw::Application::new(None::<&str>, gio::ApplicationFlags::NON_UNIQUE);

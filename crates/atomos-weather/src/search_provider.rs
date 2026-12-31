@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The search provider: `org.gnome.Shell.SearchProvider2` (version 2),
+//! The search provider: `de.ts13.atomos.DesktopShell.SearchProvider1`,
 //! which the shell's search asks for the places kept and the current
 //! location (GNOME Weather 50.0's `WeatherSearchProvider`,
 //! `src/service/searchProvider.ts`; decision 0206 point 8).
@@ -25,6 +25,7 @@
 use std::time::Instant;
 
 use adw::prelude::*;
+use atomos_desktop_kit::presenting;
 use atomos_forecasts_interface::call::Method;
 use atomos_places::{Coordinates, Place, Table};
 use atomos_shell_interface::search::{
@@ -163,12 +164,23 @@ async fn answered(
                 .collect();
             Ok(Answer::Metas(metas(sources, wanted).await))
         }
-        Call::Activate(Activate { identifier, .. }) => {
-            application.activate_action("show-place", Some(&identifier.to_variant()));
+        // The window the action shows takes the person's token
+        // (`presenting`): the action runs in this process, where no
+        // platform data reaches it.
+        Call::Activate(Activate {
+            identifier,
+            activation,
+            ..
+        }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action("show-place", Some(&identifier.to_variant()));
+            });
             Ok(Answer::Done)
         }
-        Call::Launch(Launch { terms, .. }) => {
-            application.activate_action("show-search", Some(&terms.join(" ").to_variant()));
+        Call::Launch(Launch { terms, activation }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action("show-search", Some(&terms.join(" ").to_variant()));
+            });
             Ok(Answer::Done)
         }
     }

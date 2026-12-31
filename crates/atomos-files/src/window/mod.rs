@@ -369,6 +369,13 @@ impl Window {
         self.slot().map(|slot| slot.browser())
     }
 
+    /// Goes on with the search the window shows: its search's entry holds
+    /// the keyboard, the cursor after the terms, so that what the person
+    /// types next refines them (the kit's `PathBar::search_on`).
+    pub fn search_on(&self) {
+        self.imp().path_bar.search_on();
+    }
+
     /// Runs `act` on the tab shown; nothing where the window has no tab.
     pub(crate) fn in_slot(&self, act: impl FnOnce(&Slot)) {
         if let Some(slot) = self.slot() {

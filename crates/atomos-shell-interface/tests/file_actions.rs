@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::rc::Rc;
 
+use atomos_activation::Activation;
 use atomos_desktop_testkit::activation::{App, REFUSAL};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::until_undrained as until;
@@ -545,7 +546,11 @@ fn handed_as_granted() {
     let reading = ok(App::served(&format!("{PREFIX}Reader")));
     let writing = ok(App::served(&format!("{PREFIX}Writer")));
     let run = |declared: &Declared, files: &[gio::File]| {
-        glib::MainContext::default().block_on(file_actions::run(declared, files, Some("t1")))
+        glib::MainContext::default().block_on(file_actions::run(
+            declared,
+            files,
+            Activation::of_act(Some("t1")),
+        ))
     };
     let uris = |files: &[&gio::File]| -> Vec<String> {
         files.iter().map(|file| file.uri().to_string()).collect()
@@ -667,7 +672,7 @@ fn never_answering() {
     let folder = gio::File::for_path(env!("CARGO_TARGET_TMPDIR"));
     let waiting = glib::spawn_future_local({
         let folder = folder.clone();
-        async move { file_actions::run(&waiting_action, &[folder], None).await }
+        async move { file_actions::run(&waiting_action, &[folder], Activation::Unprompted).await }
     });
     until("the silent app is asked", || !kept.borrow().is_empty());
     // While it does not answer, the menu is made and another app runs.
@@ -678,7 +683,11 @@ fn never_answering() {
         gio::content_type_is_a,
     );
     assert_eq!(offered.shown.len(), 1);
-    ok(glib::MainContext::default().block_on(file_actions::run(&reader, &[folder], None)));
+    ok(glib::MainContext::default().block_on(file_actions::run(
+        &reader,
+        &[folder],
+        Activation::Unprompted,
+    )));
     assert_eq!(answering.action_parameters().len(), 1);
     assert!(kept.borrow().len() == 1, "the silent app was asked once");
     waiting.abort();

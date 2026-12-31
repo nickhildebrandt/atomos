@@ -234,6 +234,33 @@ Recommended: (d). It is the only option that removes the unconfined
 process rather than excusing it, and the measurement says a server's login
 needs none. Until (d) is built, (c) with the tests' stand-in.
 
+## Q-736 -- Is the search's interface atomos's own, its results opened with the person's activation token?
+
+The owner's, open (block searchfocus, 2026-12-31; roadmap M22.793; the
+coordinator's proposal below point 3 of [decision
+0262](decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md)).
+0262 has search results and the commands of the app in front served as
+GNOME's `org.gnome.Shell.SearchProvider2`, its semantics kept. So that
+what a person opens from the overview's search has the keyboard at once
+(the rulebook's R22.88), `ActivateResult` and `LaunchSearch` carry the
+activation token of the person's act where GNOME's carry an X11 time
+stamp: another signature, and one name must not carry two -- under
+GNOME's name a provider or a caller that follows GNOME's text would be
+answered `InvalidArgs`. By the coordinator's ruling of 2026-12-31 the
+code serves `de.ts13.atomos.DesktopShell.SearchProvider1` and says an
+entry that names GNOME's interface to the journal, asking it nothing;
+0262's two rows stay as the owner wrote them until this is answered.
+
+- **(a) Its own name.** `de.ts13.atomos.DesktopShell.SearchProvider1`:
+  GNOME's methods and their meaning, the token in the time stamp's
+  place; a foreign app that knows only GNOME's search shows no results.
+- **(b) GNOME's interface exactly.** The name and every provider go back
+  to `org.gnome.Shell.SearchProvider2` with its time stamp, and a window
+  opened from the search may need a click before it takes the keyboard.
+
+Recommended: (a). The block searchfocus does not join before this is
+answered.
+
 ## Settled
 
 | | Decision, and where it now lives |

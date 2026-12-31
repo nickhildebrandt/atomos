@@ -11,7 +11,7 @@ use std::process::ExitStatus;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_activation::Request;
+use atomos_activation::{Activation, Request};
 use atomos_calculator::application::PROGRAM;
 use atomos_calculator::search_provider::SHOW_EQUATION;
 use atomos_calculator::session::Session;
@@ -340,9 +340,13 @@ pub(crate) fn answers_a_launcher() {
     let asked = |request, token| {
         activation::ask(PROGRAM.identifier.word(), request, token).map_err(|error| said(&error))
     };
-    assert_eq!(asked(Request::Activate, Some(activation::TOKEN)), Ok(()));
+    assert_eq!(asked(Request::Activate, activation::by_act()), Ok(()));
     let uris = ["file:///nothing".to_owned()];
-    let refused = activation::ask(PROGRAM.identifier.word(), Request::Open(&uris), None);
+    let refused = activation::ask(
+        PROGRAM.identifier.word(),
+        Request::Open(&uris),
+        Activation::Unprompted,
+    );
     assert!(
         refused
             .as_ref()
@@ -353,7 +357,7 @@ pub(crate) fn answers_a_launcher() {
         name: "quit",
         parameter: None,
     };
-    assert_eq!(asked(quit, None), Ok(()));
+    assert_eq!(asked(quit, Activation::Unprompted), Ok(()));
     wait::until("the program's end", || status.get().is_some());
     let ended = status.get();
     assert_eq!(ended.and_then(|ended| ended.code()), Some(0), "{ended:?}");

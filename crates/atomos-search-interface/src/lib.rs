@@ -9,9 +9,12 @@
 //! a folder, and it asks Files to open what was found -- each by this
 //! crate, never by the service's own (CONTRIBUTING §5d rule 4).
 //!
-//! - [`provider`]: GNOME Shell's `org.gnome.Shell.SearchProvider2`, its
-//!   semantics kept (decision 0262), at [`PATH`] under [`NAME`]; and Files
-//!   asked to open a result or to search ([`OPEN_FILE`], [`SEARCH`]).
+//! - [`provider`]: the desktop shell's search interface, [`INTERFACE`] --
+//!   GNOME Shell's `SearchProvider2` in its methods and their meaning
+//!   (decision 0262), under atomos's own name since its signature is not
+//!   GNOME's -- at [`PATH`] under [`NAME`]; and Files asked to open a
+//!   result or to search ([`OPEN_FILE`], [`SEARCH`]), with the activation
+//!   token of the person's act.
 //! - [`find`]: the service's own interface's [`FIND`]: the names beneath a
 //!   folder the index holds that match what a person typed, as Files'
 //!   search asks for them, or the word that the index does not hold the
@@ -49,8 +52,13 @@ pub const NAME: ReverseDomainName = atomos_namespace::name!("Search");
 /// Its object.
 pub const PATH: &str = atomos_namespace::reverse_domain_path!("Search");
 
-/// The interface the shell asks: GNOME's, decision 0262.
-pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
+/// The interface the shell asks: its search's, atomos's own under the
+/// desktop shell's name (the coordinator's ruling of 2026-12-31 on
+/// searchfocus; decision 0262's amendment below point 3, proposed, awaits
+/// the owner, Q-736) -- `atomos_shell_model::provided::SEARCH`, which this
+/// crate, linking no GLib, cannot name, and which a test of the shell's
+/// model holds equal.
+pub const INTERFACE: &str = atomos_namespace::reverse_domain!("DesktopShell", "SearchProvider1");
 
 /// The service's own interface: its index.
 pub const INDEX: &str = atomos_namespace::reverse_domain!("Search", "Index1");

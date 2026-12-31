@@ -168,7 +168,7 @@ fn folders_given() {
             activation::ask(
                 application::PROGRAM.identifier.word(),
                 Request::Open(&[gio::File::for_path(&top).uri().to_string()]),
-                Some(activation::TOKEN),
+                activation::by_act(),
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             until("the launcher's folder's window", || {

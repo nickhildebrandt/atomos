@@ -363,8 +363,10 @@ fn searched_for(port: u16, key: &Path, mark: &str) {
             "busctl --user --timeout={timeout}s call {SEARCH} de.ts13.atomos.Search.Index1 CatchUp"
         ),
     );
-    let provider =
-        format!("busctl --user --timeout={timeout}s call {SEARCH} org.gnome.Shell.SearchProvider2");
+    let provider = format!(
+        "busctl --user --timeout={timeout}s call {SEARCH} \
+         de.ts13.atomos.DesktopShell.SearchProvider1"
+    );
     let results = as_ada(
         port,
         key,

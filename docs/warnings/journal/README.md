@@ -865,6 +865,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`shell-app-not-started`](#shell-app-not-started) | `atomos-shell` | An app the person asked the shell for could not be started |
 | [`shell-provider-not-answered`](#shell-provider-not-answered) | `atomos-shell` | A provider of the shell did not answer |
 | [`shell-provider-action-failed`](#shell-provider-action-failed) | `atomos-shell` | What the person chose of a provider could not be done |
+| [`shell-search-provider-not-taken`](#shell-search-provider-not-taken) | `atomos-shell` | An app's search provider is GNOME's, which the shell does not take |
 | [`shell-name-not-owned`](#shell-name-not-owned) | `atomos-shell` | The shell does not own its name on the session bus |
 | [`shell-quick-setting-not-answered`](#shell-quick-setting-not-answered) | `atomos-shell` | An owner of a quick setting refused or did not answer |
 | [`shell-keep-awake-not-held`](#shell-keep-awake-not-held) | `atomos-shell` | Keeping the machine awake was asked, and nothing is held |
@@ -11485,6 +11486,18 @@ A provider's item or search result is acted on by its provider: the shell asks i
 
 Try it again. Where the provider keeps refusing, report the entry as a defect of the provider.
 
+## shell-search-provider-not-taken
+
+**An app's search provider is GNOME's, which the shell does not take.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5cb5c22166114e39a09b467d0de96616`
+
+### What it says
+
+The overview's search asks the apps whose desktop entries the image installed and which name the search's interface by Implements=: atomos's own, de.ts13.atomos.DesktopShell.SearchProvider1, which opens a result with the activation token of the person's act, so that the window it shows has the keyboard. The entry this one names names GNOME's, org.gnome.Shell.SearchProvider2, which opens a result with a time stamp in that place; the shell asks nothing of it, and the overview's search shows none of this app's results. The app itself works.
+
+### What to do
+
+Nothing for the person. An app of atomos's own that names GNOME's interface is a defect of atomos: report the entry. A foreign app's results come to the search once it serves atomos's interface and names it.
+
 ## shell-name-not-owned
 
 **The shell does not own its name on the session bus.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b7253f6c4bf348d38a06e7ef9740bfb1`
@@ -14591,7 +14604,7 @@ See whether the person's dconf database (~/.config/dconf/user) can be written an
 
 ### What it says
 
-An app that offers results to the shell's search serves the interface org.gnome.Shell.SearchProvider2 on the session bus. It could not be registered there, for the reason the entry says, and the shell's search shows nothing of this app until it starts again; the app itself works.
+An app that offers results to the shell's search serves the interface de.ts13.atomos.DesktopShell.SearchProvider1 on the session bus. It could not be registered there, for the reason the entry says, and the shell's search shows nothing of this app until it starts again; the app itself works.
 
 ### What to do
 

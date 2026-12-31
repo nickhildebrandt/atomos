@@ -38,8 +38,7 @@ use atomos_dbus::specified::{
 };
 use atomos_search_interface::provider::{self as interface, Call};
 use atomos_search_interface::{
-    CATCH_UP, FIND, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, NAME, OPEN_FILE, PATH, PEER,
-    SEARCH, Unmade, find,
+    CATCH_UP, FIND, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, NAME, PATH, PEER, Unmade, find,
 };
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall_process::Errno;
@@ -306,17 +305,17 @@ impl Served<'_> {
         let asked = match asked {
             Call::Initial { terms } | Call::Subsearch { terms } => Asked::Results(terms),
             Call::Metas { identifiers } => Asked::Metas(identifiers),
-            Call::Activate { identifier } => {
+            Call::Activate { identifier, token } => {
                 if let Err(malformed) = provider::read(&self.home, &identifier) {
                     let refused = Message::error(&call, INVALID_ARGS, &malformed.to_string())?;
                     return Ok((!quiet).then_some(refused));
                 }
-                let opening = interface::asked_of_files(OPEN_FILE, identifier)?;
+                let opening = interface::opened_by_files(identifier, token)?;
                 self.connection.send(&opening, SENDING)?;
                 return returned(&call, quiet);
             }
-            Call::Launch { terms } => {
-                let searching = interface::asked_of_files(SEARCH, terms.join(" "))?;
+            Call::Launch { terms, token } => {
+                let searching = interface::searched_by_files(terms.join(" "), token)?;
                 self.connection.send(&searching, SENDING)?;
                 return returned(&call, quiet);
             }

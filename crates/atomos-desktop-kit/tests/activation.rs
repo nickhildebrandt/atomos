@@ -16,8 +16,9 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_activation::{self as activation, Request};
+use atomos_activation::{self as activation, Activation, Request};
 use atomos_desktop_kit::label::Label;
+use atomos_desktop_kit::presenting;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::until_undrained;
@@ -89,6 +90,10 @@ fn main() -> ExitCode {
             "what_an_app_serves_is_served_before_its_name_is_taken",
             served_before_the_name,
         ),
+        Test::new(
+            "a_window_presented_for_an_act_takes_its_token_once_before_it_shows",
+            presented_for_an_act,
+        ),
     ];
     Harness::new(tests)
         .run()
@@ -158,13 +163,13 @@ fn asked() {
     let ask = |request, token| {
         glib::MainContext::default().block_on(activation::ask(identifier.word(), request, token))
     };
-    ask(Request::Activate, Some("token-1"))
+    ask(Request::Activate, Activation::of_act(Some("token-1")))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let uris = [
         "file:///home/ada/notes.txt".to_owned(),
         "file:///home/ada/song.mp3".to_owned(),
     ];
-    ask(Request::Open(&uris), Some("token-2"))
+    ask(Request::Open(&uris), Activation::of_act(Some("token-2")))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let three = 3_i32.to_variant();
     ask(
@@ -172,7 +177,7 @@ fn asked() {
             name: "zoom",
             parameter: Some(&three),
         },
-        None,
+        Activation::Unprompted,
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     until_undrained("the app is asked three times", || asked.all().len() == 3);
@@ -193,7 +198,7 @@ fn open_refused() {
         .block_on(activation::ask(
             CLOSED.identifier.word(),
             Request::Open(&uris),
-            None,
+            Activation::Unprompted,
         ))
         .expect_err("an app that opens no files");
     assert!(refusal.matches(gio::DBusError::NotSupported), "{refusal:?}");
@@ -233,7 +238,11 @@ fn unreached() {
         atomos_namespace::name!("KitTest", "Nowhere"),
     ] {
         let unknown = glib::MainContext::default()
-            .block_on(activation::ask(name.word(), Request::Activate, None))
+            .block_on(activation::ask(
+                name.word(),
+                Request::Activate,
+                Activation::Unprompted,
+            ))
             .expect_err("a name nobody owns, which the bus cannot start");
         assert!(
             unknown.matches(gio::DBusError::ServiceUnknown),
@@ -304,4 +313,68 @@ fn served_before_the_name() {
         move |_, _, path| plain_served.borrow_mut().push(path.to_owned())
     });
     assert_eq!(*plain_served.borrow(), [activation::object_path(PLAIN)]);
+}
+
+/// The windows' maps, in order, by each window's name.
+type Maps = Rc<RefCell<Vec<&'static str>>>;
+
+/// A window whose maps are seen, and the tokens it takes as its startup ID
+/// (`presenting::taken_by`).
+fn window_watched(maps: &Maps, name: &'static str) -> (gtk::Window, presenting::Taken) {
+    let window = gtk::Window::new();
+    window.connect_map({
+        let maps = maps.clone();
+        move |_| maps.borrow_mut().push(name)
+    });
+    let taken = presenting::taken_by(&window);
+    (window, taken)
+}
+
+/// A search provider's own action shows its window by the kit's
+/// `presenting` (R22.88): the token handed is set as the first window's
+/// startup ID as it is shown, used once, taken at once by a window shown
+/// already, and never left for a window shown after the act -- neither one
+/// no window took, nor where none was handed.
+fn presented_for_an_act() {
+    let maps: Maps = Rc::default();
+    let ((first, first_took), (second, second_took), (third, third_took)) = (
+        window_watched(&maps, "first"),
+        window_watched(&maps, "second"),
+        window_watched(&maps, "third"),
+    );
+    let returned = presenting::handing("the-person-s-act".to_owned(), || {
+        presenting::present(&first);
+        presenting::present(&second);
+        "done"
+    });
+    assert_eq!(returned, "done");
+    assert_eq!(maps.take(), ["first", "second"]);
+    assert_eq!(first_took.take(), ["the-person-s-act"]);
+    assert_eq!(second_took.take(), Vec::<String>::new());
+    // A window shown already takes the next act's token at once.
+    presenting::handing("the-next-act".to_owned(), || presenting::present(&first));
+    assert_eq!(first_took.take(), ["the-next-act"]);
+    // None handed, one no window took, and none after the act: none set.
+    presenting::handing(String::new(), || presenting::present(&second));
+    presenting::handing("taken-by-none".to_owned(), || ());
+    presenting::present(&third);
+    assert_eq!(maps.take(), ["third"]);
+    for took in [&first_took, &second_took, &third_took] {
+        assert_eq!(took.take(), Vec::<String>::new());
+    }
+    // An act within another hands its own token, and the outer one's stays
+    // for the outer act's window.
+    let (inner, inner_took) = window_watched(&maps, "inner");
+    presenting::handing("the-outer-act".to_owned(), || {
+        presenting::handing("the-inner-act".to_owned(), || presenting::present(&inner));
+        presenting::present(&second);
+    });
+    assert_eq!(maps.take(), ["inner"]);
+    assert_eq!(inner_took.take(), ["the-inner-act"]);
+    assert_eq!(second_took.take(), ["the-outer-act"]);
+    // A token is taken by the window presented, not by another watched one.
+    assert_eq!(first_took.take(), Vec::<String>::new());
+    for window in [first, second, third, inner] {
+        window.destroy();
+    }
 }

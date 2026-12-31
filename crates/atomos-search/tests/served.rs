@@ -4,7 +4,7 @@
 //! decision 0262, roadmap M22.48): the provider served on a session bus
 //! of the test's own -- atomos's own broker, as the images run it -- asked
 //! by a connection of the test's own as the shell asks, each method of
-//! `org.gnome.Shell.SearchProvider2` answered from an index of a home of
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` answered from an index of a home of
 //! the test's own; a result opened and the search launched by asking
 //! Files, which a connection of the test's own stands in for; and the
 //! index followed by the person's own marks and kept at the session's
@@ -22,7 +22,7 @@ use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER};
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
@@ -80,9 +80,10 @@ fn served(
     (stop, serving)
 }
 
-/// The interface the shell asks: GNOME's, decision 0262.
+/// The interface the shell asks: its search's, atomos's own (decision
+/// 0262's amendment below point 3, proposed, awaits the owner, Q-736).
 const SEARCH_PROVIDER: ReverseDomainName =
-    ReverseDomainName::standard(Standard::Gnome, "org.gnome.Shell.SearchProvider2");
+    atomos_namespace::name!("DesktopShell", "SearchProvider1");
 
 /// A call of the provider's `member` with `body`.
 fn asked(member: &str, body: Vec<Value>) -> Message {
@@ -123,7 +124,7 @@ fn uri(home: &Path, path: &str) -> String {
     format!("file://{}/{path}", home.display())
 }
 
-/// Requirement: each method of `org.gnome.Shell.SearchProvider2` is
+/// Requirement: each method of `de.ts13.atomos.DesktopShell.SearchProvider1` is
 /// answered on the session bus from the index (decision 0262: GNOME's
 /// semantics kept; decision 0205, point 8; roadmap M22.48). Technique:
 /// equivalence partitioning -- one call of each method, a narrower query,
@@ -237,14 +238,44 @@ fn every_method_of_the_provider_is_answered_on_the_bus_from_the_index() {
     serving.join().expect("served").expect("ended as asked");
 }
 
+/// What Files was asked: the action, its parameter, and the platform
+/// data's strings by their keys.
+type AskedOfFiles = (String, Value, Vec<(String, String)>);
+
+/// The strings of a platform data's `a{sv}`, by their keys, in order.
+fn texts_of(platform: &Value) -> Vec<(String, String)> {
+    platform
+        .array()
+        .expect("platform data")
+        .items()
+        .iter()
+        .map(|entry| {
+            let Value::DictEntry(entry) = entry else {
+                panic!("no entry: {entry:?}")
+            };
+            let (key, value) = &**entry;
+            (
+                key.string().expect("a key").to_owned(),
+                value
+                    .variant()
+                    .and_then(Value::string)
+                    .expect("a text")
+                    .to_owned(),
+            )
+        })
+        .collect()
+}
+
 /// Requirement: a result is opened, and the search launched, by Files --
 /// the provider links no GLib (decision 0238: an app asked through
 /// `org.freedesktop.Application`; roadmap M22.48) -- and an identifier the
 /// provider did not give opens nothing. Technique: partitions -- a
 /// result, an identifier of another home, the launch. Oracle: Files is
-/// asked `ActivateAction("open-file", [<uri>], {})` and
-/// `ActivateAction("search", [<terms>], {})` without waiting for an
-/// answer; the foreign identifier is refused as `InvalidArgs`.
+/// asked `ActivateAction("open-file", [(<uri>, <token>)], {})` and
+/// `ActivateAction("search", [<terms>], {activation-token: <token>, ..})`
+/// without waiting for an answer, the token of the person's act the shell
+/// handed going on whole (the rulebook's R22.88); the foreign identifier
+/// is refused as `InvalidArgs`.
 #[test]
 fn a_result_is_opened_and_the_search_launched_by_files() {
     let home = home();
@@ -265,7 +296,7 @@ fn a_result_is_opened_and_the_search_launched_by_files() {
         .call(
             &asked(
                 "ActivateResult",
-                vec![result.as_str().into(), strings(&["cafe"]), Value::Uint32(7)],
+                vec![result.as_str().into(), strings(&["cafe"]), "token-1".into()],
             ),
             Timeout::Answer.duration(),
         )
@@ -278,7 +309,7 @@ fn a_result_is_opened_and_the_search_launched_by_files() {
                 vec![
                     "file:///home/somebody/x".into(),
                     strings(&[]),
-                    Value::Uint32(7),
+                    "token-2".into(),
                 ],
             ),
             Timeout::Answer.duration(),
@@ -293,12 +324,12 @@ fn a_result_is_opened_and_the_search_launched_by_files() {
         .call(
             &asked(
                 "LaunchSearch",
-                vec![strings(&["caf", "mar"]), Value::Uint32(7)],
+                vec![strings(&["caf", "mar"]), "token-3".into()],
             ),
             Timeout::Answer.duration(),
         )
         .expect("answered");
-    let asked_of_files: Vec<(String, String)> = (0..2)
+    let asked_of_files: Vec<AskedOfFiles> = (0..2)
         .map(|_| {
             let call = next_of(&mut files, Kind::MethodCall);
             assert_eq!(
@@ -313,17 +344,27 @@ fn a_result_is_opened_and_the_search_launched_by_files() {
             let action = body[0].string().expect("an action").to_owned();
             let parameter = body[1].array().expect("parameters").items()[0]
                 .variant()
-                .and_then(Value::string)
-                .expect("a text")
-                .to_owned();
-            (action, parameter)
+                .expect("a parameter")
+                .clone();
+            (action, parameter, texts_of(&body[2]))
         })
         .collect();
     assert_eq!(
         asked_of_files,
         [
-            ("open-file".to_owned(), result),
-            ("search".to_owned(), "caf mar".to_owned()),
+            (
+                "open-file".to_owned(),
+                Value::Struct(vec![result.as_str().into(), "token-1".into()]),
+                Vec::new()
+            ),
+            (
+                "search".to_owned(),
+                Value::from("caf mar"),
+                vec![
+                    ("activation-token".to_owned(), "token-3".to_owned()),
+                    ("desktop-startup-id".to_owned(), "token-3".to_owned()),
+                ]
+            ),
         ],
         "the foreign identifier asked nothing of Files"
     );
@@ -361,7 +402,7 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
     assert!(
         described.body().expect("a body")[0]
             .string()
-            .is_some_and(|xml| xml.contains("org.gnome.Shell.SearchProvider2"))
+            .is_some_and(|xml| xml.contains("de.ts13.atomos.DesktopShell.SearchProvider1"))
     );
     shell
         .call(&standard(PEER, "Ping"), Timeout::Answer.duration())
@@ -409,9 +450,9 @@ fn the_object_answers_the_standard_interfaces_and_refuses_what_it_is_not() {
         asked("GetInitialResultSet", vec!["a".into()]),
         asked(
             "ActivateResult",
-            vec!["file:///elsewhere".into(), strings(&[]), Value::Uint32(0)],
+            vec!["file:///elsewhere".into(), strings(&[]), "".into()],
         ),
-        asked("LaunchSearch", vec![strings(&["x"]), Value::Uint32(0)]),
+        asked("LaunchSearch", vec![strings(&["x"]), "".into()]),
     ] {
         shell
             .send(

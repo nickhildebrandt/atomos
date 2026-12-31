@@ -2,7 +2,7 @@
 
 //! The search provider as the shell asks it: over the private bus, from a
 //! connection of the test's own, each method of
-//! `org.gnome.Shell.SearchProvider2` -- the results of the places kept,
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` -- the results of the places kept,
 //! their names and their forecasts as the service holds them, asked with
 //! `Held` and never `Forecast`, and the place or the search they open.
 
@@ -239,8 +239,9 @@ fn metas() {
 }
 
 /// `ActivateResult` shows the place in the window, `LaunchSearch` opens
-/// the places search with the shell's terms; the current location is a
-/// result while it is known.
+/// the places search with the shell's terms -- the person's token, where
+/// the call hands one, set as the window's startup ID, none where it hands
+/// none (R22.88) --; the current location is a result while it is known.
 fn activated() {
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let settings = in_oslo("hourly");
@@ -251,12 +252,13 @@ fn activated() {
     drained();
     // The window the shell's activation shows: the command line has opened
     // none in the tests' application.
-    let _opened = crate::window_with(&settings);
+    let opened = crate::window_with(&settings);
+    let handed = atomos_desktop_kit::presenting::taken_by(&opened);
     let shell = shell();
     let _ = asked(
         &shell,
         "ActivateResult",
-        &("place:NO/Bergen", vec!["bergen"], 0_u32).to_variant(),
+        &("place:NO/Bergen", vec!["bergen"], "").to_variant(),
     );
     let window = application
         .windows()
@@ -266,14 +268,24 @@ fn activated() {
     until_undrained("Bergen's forecast", || {
         window.shown() == Shown::Place("NO/Bergen".to_owned()) && !window.busy()
     });
+    assert_eq!(
+        *handed.borrow(),
+        Vec::<String>::new(),
+        "a startup ID set where no token was handed"
+    );
     let _ = asked(
         &shell,
         "LaunchSearch",
-        &(vec!["tromso"], 0_u32).to_variant(),
+        &(vec!["tromso"], "the-person-s-act").to_variant(),
     );
     let popover = window.popover();
     until_undrained("the search", || popover.is_visible());
     assert_eq!(popover.entry().text(), "tromso");
+    assert_eq!(
+        *handed.borrow(),
+        ["the-person-s-act"],
+        "the person's token is not the window's"
+    );
     popover.popdown();
     // The current location, not known, is named but not described.
     let meta = |shell: &gio::DBusConnection| {
@@ -310,7 +322,7 @@ fn activated() {
     let _ = asked(
         &shell,
         "ActivateResult",
-        &("current", vec!["weather"], 0_u32).to_variant(),
+        &("current", vec!["weather"], "").to_variant(),
     );
     until_undrained("the current location", || window.shown() == Shown::Current);
     application.activate_action("show-place", Some(&"rubbish".to_variant()));
@@ -442,7 +454,7 @@ fn at_the_application_s_path() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         entry.lines().any(|line| line
-            == "Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.DesktopShell.DateMenu1;"),
+            == "Implements=de.ts13.atomos.DesktopShell.SearchProvider1;de.ts13.atomos.DesktopShell.DateMenu1;"),
         "the entry declares the provider"
     );
 }

@@ -13,6 +13,7 @@ mod imp;
 
 use std::collections::BTreeSet;
 
+use atomos_activation::Activation;
 use atomos_gettext::filled;
 use atomos_shell_model::desktop::{Changes, Desktop};
 use atomos_shell_model::dock::{self, App};
@@ -442,7 +443,7 @@ impl State {
         asked: u64,
     ) -> Result<(), launch::Error> {
         let started = match atomos_activation::activatable(info) {
-            Some(name) => launch::activate(bus, &name, token).await,
+            Some(name) => launch::activate(bus, &name, Activation::of_act(token)).await,
             None => Err(launch::Error::Activatable {
                 id: info.id().map_or_default(String::from),
             }),

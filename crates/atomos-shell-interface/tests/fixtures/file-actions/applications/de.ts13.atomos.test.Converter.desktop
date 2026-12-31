@@ -4,7 +4,7 @@ Type=Application
 Name=Converter
 DBusActivatable=true
 NoDisplay=true
-Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.FileAction1;
+Implements=de.ts13.atomos.DesktopShell.SearchProvider1;de.ts13.atomos.FileAction1;
 
 [de.ts13.atomos.FileAction1]
 Name=Convert...

@@ -6,4 +6,4 @@ Exec=/usr/bin/true
 DBusActivatable=true
 Icon=folder
 Keywords=folder;manager;
-Implements=org.gnome.Shell.SearchProvider2;
+Implements=de.ts13.atomos.DesktopShell.SearchProvider1;

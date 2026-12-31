@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 
 use adw::prelude::*;
-use atomos_activation::Request;
+use atomos_activation::{Activation, Request};
 use atomos_desktop_testkit::activation;
 use atomos_testkit::run;
 use atomos_testkit::timeout::Timeout;
@@ -214,12 +214,12 @@ pub(super) fn quiet(name: &str, errors: &str, told: &[String]) {
 /// its session file `state` then names; and it runs the desktop entry's
 /// action, a third window.
 pub(super) fn launcher_asked(state: &Path, uri: &str) {
-    activation::ask(SCHEMA.word(), Request::Activate, Some(activation::TOKEN))
+    activation::ask(SCHEMA.word(), Request::Activate, activation::by_act())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     activation::ask(
         SCHEMA.word(),
         Request::Open(&[uri.to_owned()]),
-        Some(activation::TOKEN),
+        activation::by_act(),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the session naming the file a launcher handed", || {
@@ -231,7 +231,7 @@ pub(super) fn launcher_asked(state: &Path, uri: &str) {
             name: "new-window",
             parameter: None,
         },
-        None,
+        Activation::Unprompted,
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the desktop entry's new window", || {

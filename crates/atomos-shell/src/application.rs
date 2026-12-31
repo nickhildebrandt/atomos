@@ -23,7 +23,9 @@ use adw::prelude::*;
 use atomos_arguments::Invocation;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
-use atomos_journal::message::shell::SHELL_COMPOSITOR_CONNECTION_LOST;
+use atomos_journal::message::shell::{
+    SHELL_COMPOSITOR_CONNECTION_LOST, SHELL_SEARCH_PROVIDER_NOT_TAKEN,
+};
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_shell_interface::declaration;
@@ -448,7 +450,9 @@ fn reach_providers(state: &State, role: Role, installed: &Path) {
 }
 
 /// The providers declared beneath `installed`, reached on `bus` by the
-/// component `role`: the top bar follows them, the overview asks them; a
+/// component `role`: the top bar follows them, the overview asks them --
+/// and says to `journal` each entry that names an interface the shell does
+/// not take, GNOME's search, once, as the one component that searches --; a
 /// bus that could not be reached is said to `journal`, and nothing is
 /// provided.
 pub fn providers_on(
@@ -463,7 +467,20 @@ pub fn providers_on(
             let declared = providers::declared(installed);
             match role {
                 Role::Panel => state.provided().follow(&bus, declared),
-                Role::Overview | Role::Switcher | Role::CloseDialog => {
+                Role::Overview => {
+                    for (desktop_id, interface) in providers::not_taken(installed) {
+                        journal.say(
+                            Priority::Notice,
+                            &SHELL_SEARCH_PROVIDER_NOT_TAKEN,
+                            format_args!(
+                                "{desktop_id} names {interface}, which the shell does not \
+                                 take: the search asks it nothing"
+                            ),
+                        );
+                    }
+                    state.provided().reach_on(&bus, declared);
+                }
+                Role::Switcher | Role::CloseDialog => {
                     state.provided().reach_on(&bus, declared);
                 }
             }

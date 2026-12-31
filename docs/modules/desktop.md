@@ -579,7 +579,7 @@ opens, and **the browser** it opens in, offline.
     that directive's filter lets pass, where it answers `openat2(2)`
     `ENOSYS` (roadmap M22.741); its hidden entry,
     `de.ts13.atomos.Search.desktop`, declares it the desktop shell's provider of the
-    overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
+    overview's file results (`Implements=de.ts13.atomos.DesktopShell.SearchProvider1`),
     under Files' name and icon.
   - *The feed of a home's changes*, `atomos-search-feed`: an instance of
     `atomos-search-feed@.service` for each connection to

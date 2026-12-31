@@ -16,7 +16,7 @@
 //! private socket least of all -- reaches the app. An entry that is not
 //! activatable is neither offered in the dock or the search nor started.
 
-use atomos_activation::Request;
+use atomos_activation::{Activation, Request};
 
 /// Why an app could not be started.
 #[derive(Debug, thiserror::Error)]
@@ -48,8 +48,9 @@ pub enum Error {
     },
 }
 
-/// Asks the app named `name` on `bus` to come up, handed the activation
-/// `token` where there is one.
+/// Asks the app named `name` on `bus` to come up, on the grounds
+/// `activation` says: the person's act, its token handed on where there is
+/// one.
 ///
 /// # Errors
 ///
@@ -57,9 +58,9 @@ pub enum Error {
 pub async fn activate(
     bus: &gio::DBusConnection,
     name: &str,
-    token: Option<&str>,
+    activation: Activation,
 ) -> Result<(), Error> {
-    atomos_activation::ask_on(bus, name, Request::Activate, token)
+    atomos_activation::ask_on(bus, name, Request::Activate, activation)
         .await
         .map_err(|source| Error::Activate {
             name: name.to_owned(),

@@ -576,6 +576,16 @@ fn modes_switched() {
     // Searching again selects what is searched, so that typing replaces it.
     bar.search();
     assert_eq!(search.selection_bounds(), Some((0, 6)));
+    // Going on with a search another place began -- its query set from
+    // outside, the keyboard elsewhere -- focuses the entry with the cursor
+    // after the terms and nothing selected, so that typing refines them.
+    bar.edit_location();
+    bar.set_query("annual");
+    bar.search_on();
+    assert_eq!(shown().0, Mode::Search);
+    assert!(focus_in(&window, &search));
+    assert_eq!(search.selection_bounds(), None);
+    assert_eq!(search.position(), 6);
     // Editing the location ends the search.
     bar.edit_location();
     assert_eq!(

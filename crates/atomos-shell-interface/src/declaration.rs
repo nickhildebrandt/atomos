@@ -7,12 +7,14 @@
 //! declares anything, never one in the person's own data directory nor in
 //! one a process added to `XDG_DATA_DIRS`; and it declares it for the app
 //! its desktop file ID names, reached on the bus by that name, at the path
-//! of that name.
+//! of that name. An interface the shell does not take -- GNOME's search,
+//! whose signature atomos's own does not keep -- is read beside the kinds
+//! ([`Declaration::not_taken`]), so that it is said, never asked.
 
 use std::collections::BTreeSet;
 use std::path::{Component, Path, PathBuf};
 
-use atomos_shell_model::provided::Kind;
+use atomos_shell_model::provided::{self, Kind};
 use gio::prelude::*;
 
 /// The desktop entry's key that lists the interfaces its app serves.
@@ -33,14 +35,20 @@ pub struct Declaration {
     pub bus_name: String,
     /// Its app's object path.
     pub path: String,
-    /// The kinds it declares, at least one.
+    /// The kinds it declares; none where it names only what the shell
+    /// does not take.
     pub kinds: BTreeSet<Kind>,
+    /// The interfaces it names that the shell does not take
+    /// ([`provided::NOT_TAKEN`]): what it meant to provide by them is asked
+    /// of it nowhere.
+    pub not_taken: Vec<&'static str>,
 }
 
 /// What `info` declares: where it is a desktop entry whose file lies
 /// beneath `installed` -- [`INSTALLED`], or a test's own directory --
 /// named without a `..` that could lead out of it, whose ID makes a bus
-/// name, and which declares a kind.
+/// name, and which declares a kind or names an interface the shell does
+/// not take.
 #[must_use]
 pub fn of(info: &gio::AppInfo, installed: &Path) -> Option<Declaration> {
     let entry = info.downcast_ref::<gio_unix::DesktopAppInfo>()?;
@@ -58,7 +66,8 @@ pub fn of(info: &gio::AppInfo, installed: &Path) -> Option<Declaration> {
         .map(ToString::to_string)
         .collect();
     let kinds = Kind::declared(&implements);
-    if kinds.is_empty() {
+    let not_taken = provided::not_taken(&implements);
+    if kinds.is_empty() && not_taken.is_empty() {
         return None;
     }
     let desktop_id = info.id()?.to_string();
@@ -68,6 +77,7 @@ pub fn of(info: &gio::AppInfo, installed: &Path) -> Option<Declaration> {
         path: atomos_activation::object_path(&bus_name),
         bus_name,
         kinds,
+        not_taken,
         desktop_id,
     })
 }

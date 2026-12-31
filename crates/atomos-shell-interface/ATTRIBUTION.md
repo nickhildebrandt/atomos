@@ -12,8 +12,13 @@ in a date menu. Their shape follows **GNOME Shell**'s own provider
 interface, `org.gnome.Shell.SearchProvider2` (`main` at commit `9f080c59`,
 <https://gitlab.gnome.org/GNOME/gnome-shell>,
 `data/dbus-interfaces/org.gnome.ShellSearchProvider2.xml`): a list of
-`a{sv}` dictionaries answered by a method and named by string keys. GNOME
-is named here as the origin only.
+`a{sv}` dictionaries answered by a method and named by string keys. The
+search's interface, `de.ts13.atomos.DesktopShell.SearchProvider1`, is that
+interface's introspection under atomos's own name, its time stamp the
+activation token (`search`; decision 0262's amendment below point 3,
+proposed by the coordinator on 2026-12-31, awaits the owner, Q-736). GNOME
+is named here as
+the origin only.
 
 ## Licence
 

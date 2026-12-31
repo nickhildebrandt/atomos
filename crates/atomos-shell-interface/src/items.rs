@@ -2,7 +2,7 @@
 
 //! A provider's items as `GVariant`s and back: an `a{sv}` an item, an
 //! `aa{sv}` a list -- the form they take on the bus -- and the
-//! descriptions `org.gnome.Shell.SearchProvider2`'s `GetResultMetas`
+//! descriptions `de.ts13.atomos.DesktopShell.SearchProvider1`'s `GetResultMetas`
 //! answers, read. Each value is handed to the engine by the type it came
 //! with ([`Value`]), which bounds and checks it
 //! ([`atomos_shell_model::provided`]).

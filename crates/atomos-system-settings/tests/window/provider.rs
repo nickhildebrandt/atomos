@@ -2,7 +2,7 @@
 
 //! The search provider as the shell asks it (decision 0262): over the
 //! private bus, from a connection of the test's own, each method of
-//! `org.gnome.Shell.SearchProvider2` -- the pages a search finds, by the
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` -- the pages a search finds, by the
 //! window's own search over the one table of pages, their names,
 //! descriptions and icons, and the page or the search they open.
 
@@ -113,21 +113,24 @@ fn metas() {
     );
 }
 
-/// Verifies: R21.6. Technique: state transition (a result activated, a
-/// search launched, a result that names no page). Oracle: specification
-/// (`SearchProvider2`'s `ActivateResult` and `LaunchSearch`; decision 0262
-/// point 5: the application's own actions).
+/// Verifies: R21.6, R22.88. Technique: state transition (a result
+/// activated with no token, which sets no startup ID; a result that names
+/// no page, whose token no window takes and none keeps; a search launched
+/// with the person's token, which the window takes as its startup ID).
+/// Oracle: specification (`SearchProvider2`'s `ActivateResult` and
+/// `LaunchSearch`; decision 0262 point 5: the application's own actions).
 fn opened_by_the_search() {
     let directory = scratch("sources-");
     let window = window_on(nowhere(directory.path()));
     window.show_panel(Panel::Sound);
+    let handed = atomos_desktop_kit::presenting::taken_by(&window);
     let shell = shell();
     shell
         .asked(
             SCHEMA.word(),
             OBJECT,
             "ActivateResult",
-            &("datetime", vec!["time"], 0_u32).to_variant(),
+            &("datetime", vec!["time"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the page is shown", || {
@@ -138,23 +141,33 @@ fn opened_by_the_search() {
             SCHEMA.word(),
             OBJECT,
             "ActivateResult",
-            &("nothing", vec!["no"], 0_u32).to_variant(),
+            &("nothing", vec!["no"], "taken-by-none").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(window.shown(), Some(Panel::DateTime));
     assert_eq!(search_provider::panel_of("nothing"), None);
+    assert_eq!(
+        *handed.borrow(),
+        Vec::<String>::new(),
+        "a startup ID set where no window was shown for it"
+    );
     shell
         .asked(
             SCHEMA.word(),
             OBJECT,
             "LaunchSearch",
-            &(vec!["time", "zone"], 0_u32).to_variant(),
+            &(vec!["time", "zone"], "the-person-s-act").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let entry: gtk::SearchEntry = part(&window, "search_entry");
     until("the search is opened with the terms", || {
         entry.text() == "time zone"
     });
+    assert_eq!(
+        *handed.borrow(),
+        ["the-person-s-act"],
+        "the person's token is not the window's"
+    );
     window.destroy();
 }
 
@@ -176,7 +189,7 @@ fn served_once() {
     assert!(
         entry
             .lines()
-            .any(|line| line == "Implements=org.gnome.Shell.SearchProvider2;"),
+            .any(|line| line == "Implements=de.ts13.atomos.DesktopShell.SearchProvider1;"),
         "the entry declares the provider"
     );
     let alone = adw::Application::new(None::<&str>, gio::ApplicationFlags::NON_UNIQUE);
@@ -233,7 +246,7 @@ fn started_for_a_search() {
             SCHEMA.word(),
             OBJECT,
             "ActivateResult",
-            &("sound", vec!["sound"], 0_u32).to_variant(),
+            &("sound", vec!["sound"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(

@@ -1991,7 +1991,7 @@ fn launched_folders() {
         activation::ask(
             PROGRAM.identifier.word(),
             Request::Open(uris),
-            Some(activation::TOKEN),
+            activation::by_act(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     };
@@ -2027,7 +2027,7 @@ fn launched_folders() {
             name: application::OPEN_FOLDERS,
             parameter: Some(&uris.to_variant()),
         },
-        Some(activation::TOKEN),
+        activation::by_act(),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the window", || application.windows().len() == 1);

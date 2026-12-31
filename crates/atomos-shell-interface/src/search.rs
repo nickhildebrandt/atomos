@@ -1,12 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The search's interface as a provider serves it:
-//! `org.gnome.Shell.SearchProvider2`, GNOME's, its semantics kept
-//! (decision 0262 point 3), written once for every app that provides
+//! The search's interface as a provider serves it: [`SEARCH`], atomos's
+//! own under the desktop shell's name, GNOME's `SearchProvider2` in its
+//! methods and their meaning (decision 0262's amendment below point 3,
+//! proposed, awaits the owner, Q-736), written once for
+//! every app that provides
 //! results -- its introspection, its five calls read to their arguments,
 //! and its answers written in the one shape the shell reads
 //! ([`crate::items::metas`]), so that no provider writes a description's
 //! dictionary of its own.
+//!
+//! `ActivateResult` and `LaunchSearch` end in the activation token of the
+//! person's act -- the empty string where the shell has none -- where
+//! GNOME's end in an X11 time stamp: the same word, that a person asked and
+//! when, in the form a Wayland compositor judges it by, so that the window
+//! a provider shows for it takes the focus (the rulebook's R22.88; the
+//! brief searchfocus). Another signature is another name (the
+//! coordinator's ruling of 2026-12-31): a provider written to GNOME's
+//! text is never called with what it does not take, and the shell says an
+//! entry that names GNOME's interface and asks it nothing.
 //!
 //! A provider answers each call with an [`Answer`] of the call's kind:
 //! [`register`] serves it at the application's object path, holding
@@ -15,13 +27,16 @@
 
 use std::future::Future;
 
+use atomos_activation::Activation;
 use atomos_shell_model::provided::{Meta, SEARCH};
 use gio::prelude::*;
 
 /// The interface's introspection, GNOME Shell's
-/// `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml`.
+/// `data/dbus-interfaces/org.gnome.Shell.SearchProvider2.xml` under
+/// atomos's name, with the activation token in the place of its time
+/// stamp.
 pub const XML: &str = r#"<node>
-  <interface name="org.gnome.Shell.SearchProvider2">
+  <interface name="de.ts13.atomos.DesktopShell.SearchProvider1">
     <method name="GetInitialResultSet">
       <arg type="as" name="terms" direction="in"/>
       <arg type="as" name="results" direction="out"/>
@@ -38,11 +53,11 @@ pub const XML: &str = r#"<node>
     <method name="ActivateResult">
       <arg type="s" name="identifier" direction="in"/>
       <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
+      <arg type="s" name="activation_token" direction="in"/>
     </method>
     <method name="LaunchSearch">
       <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
+      <arg type="s" name="activation_token" direction="in"/>
     </method>
   </interface>
 </node>"#;
@@ -89,27 +104,29 @@ pub struct Metas {
 }
 
 /// `ActivateResult`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Activate {
     /// The result.
     pub identifier: String,
     /// The query's terms.
     pub terms: Vec<String>,
-    /// The time of the person's action.
-    pub timestamp: u32,
+    /// The person's act, with the token the shell handed where it handed
+    /// one.
+    pub activation: Activation,
 }
 
 /// `LaunchSearch`'s arguments.
-#[derive(Debug, Clone, PartialEq, Eq, glib::Variant)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Launch {
     /// The query's terms.
     pub terms: Vec<String>,
-    /// The time of the person's action.
-    pub timestamp: u32,
+    /// The person's act, with the token the shell handed where it handed
+    /// one.
+    pub activation: Activation,
 }
 
 /// A call of the interface, read to its arguments.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Call {
     /// `GetInitialResultSet`.
     Initial(Initial),
@@ -148,8 +165,23 @@ impl gio::prelude::DBusMethodCall for Call {
             "GetInitialResultSet" => arguments(method, &parameters).map(Self::Initial),
             "GetSubsearchResultSet" => arguments(method, &parameters).map(Self::Subsearch),
             "GetResultMetas" => arguments(method, &parameters).map(Self::Metas),
-            "ActivateResult" => arguments(method, &parameters).map(Self::Activate),
-            "LaunchSearch" => arguments(method, &parameters).map(Self::Launch),
+            "ActivateResult" => arguments(method, &parameters).map(
+                |(identifier, terms, token): (String, Vec<String>, String)| {
+                    Self::Activate(Activate {
+                        identifier,
+                        terms,
+                        activation: Activation::of_act(Some(&token)),
+                    })
+                },
+            ),
+            "LaunchSearch" => {
+                arguments(method, &parameters).map(|(terms, token): (Vec<String>, String)| {
+                    Self::Launch(Launch {
+                        terms,
+                        activation: Activation::of_act(Some(&token)),
+                    })
+                })
+            }
             _ => Err(glib::Error::new(
                 gio::DBusError::UnknownMethod,
                 &format!("{SEARCH} has no method {method}"),
@@ -235,6 +267,7 @@ where
 
 #[cfg(test)]
 mod tests {
+    use atomos_activation::Activation;
     use atomos_shell_model::provided::{Meta, SEARCH};
     use gio::prelude::DBusMethodCall;
     use glib::prelude::*;
@@ -274,20 +307,35 @@ mod tests {
             }))
         );
         assert_eq!(
-            read("ActivateResult", ("a", terms.clone(), 7_u32).to_variant()).ok(),
+            read("ActivateResult", ("a", terms.clone(), "t7").to_variant()).ok(),
             Some(Call::Activate(Activate {
                 identifier: "a".to_owned(),
                 terms: terms.clone(),
-                timestamp: 7
+                activation: Activation::of_act(Some("t7"))
             }))
         );
         assert_eq!(
-            read("LaunchSearch", (terms.clone(), 9_u32).to_variant()).ok(),
+            read("LaunchSearch", (terms.clone(), "t9").to_variant()).ok(),
             Some(Call::Launch(Launch {
-                terms,
-                timestamp: 9
+                terms: terms.clone(),
+                activation: Activation::of_act(Some("t9"))
             }))
         );
+        // The empty token is the shell's word that it has none.
+        assert_eq!(
+            read("LaunchSearch", (terms.clone(), "").to_variant()).ok(),
+            Some(Call::Launch(Launch {
+                terms: terms.clone(),
+                activation: Activation::Tokenless
+            }))
+        );
+        // GNOME's time stamp is no token: such a call reads as no call of
+        // this interface.
+        let stamped = read("ActivateResult", ("a", terms, 7_u32).to_variant())
+            .err()
+            .unwrap_or_else(|| panic!("(sasu) read as (sass)"));
+        assert!(stamped.matches(gio::DBusError::InvalidArgs));
+        assert_eq!(stamped.message(), "ActivateResult takes (sass), not (sasu)");
         let wrong = read("GetInitialResultSet", ("a",).to_variant())
             .err()
             .unwrap_or_else(|| panic!("(s) read as (as)"));
@@ -299,7 +347,7 @@ mod tests {
         assert!(unknown.matches(gio::DBusError::UnknownMethod));
         assert_eq!(
             unknown.message(),
-            "org.gnome.Shell.SearchProvider2 has no method GetItems"
+            "de.ts13.atomos.DesktopShell.SearchProvider1 has no method GetItems"
         );
     }
 

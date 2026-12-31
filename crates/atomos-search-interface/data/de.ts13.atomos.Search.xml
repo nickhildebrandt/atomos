@@ -1,19 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The person's search service on the session bus (decision 0205, roadmap
-     M22.48): the interface org.gnome.Shell.SearchProvider2, the service's
+     M22.48): the interface de.ts13.atomos.DesktopShell.SearchProvider1, the service's
      own de.ts13.atomos.Search.Index1, and the two interfaces every object
      answers. Written from the interface's specification -- its methods,
      their arguments' types, directions and names, which a provider must
-     answer to as GNOME's documentation of search providers states them --
-     from the service's own, and from the D-Bus specification's for the
-     last two; no text of GNOME Shell's own description of the interface
-     (its comments and documentation) is reproduced. CatchUp answers once
-     the index has taken in every change of the home made before the
-     call; Find answers with the names beneath a folder the index holds
-     that match a text, and the folders beneath it it holds closed, as
-     Files' search asks for them (roadmap M22.54). -->
+     answer to as GNOME's documentation of search providers states them,
+     the activation token of the person's act in the place of GNOME's X11
+     time stamp (the brief searchfocus) -- from the service's own, and
+     from the D-Bus specification's for the last two; no text of GNOME
+     Shell's own description of the interface (its comments and
+     documentation) is reproduced. CatchUp answers once the index has
+     taken in every change of the home made before the call; Find answers
+     with the names beneath a folder the index holds that match a text,
+     and the folders beneath it it holds closed, as Files' search asks for
+     them (roadmap M22.54). -->
 <node>
-  <interface name="org.gnome.Shell.SearchProvider2">
+  <interface name="de.ts13.atomos.DesktopShell.SearchProvider1">
     <method name="GetInitialResultSet">
       <arg type="as" name="terms" direction="in"/>
       <arg type="as" name="results" direction="out"/>
@@ -30,11 +32,11 @@
     <method name="ActivateResult">
       <arg type="s" name="identifier" direction="in"/>
       <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
+      <arg type="s" name="activation_token" direction="in"/>
     </method>
     <method name="LaunchSearch">
       <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
+      <arg type="s" name="activation_token" direction="in"/>
     </method>
   </interface>
   <interface name="de.ts13.atomos.Search.Index1">

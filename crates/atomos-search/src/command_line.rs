@@ -27,8 +27,8 @@ static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 pub static SERVE: Command = Command {
     description: "Holds every name of the home in memory, follows the home's changes and \
                   answers the shell's search for file names on the session bus \
-                  (org.gnome.Shell.SearchProvider2) until the session ends. The home is \
-                  HOME's; the bus is DBUS_SESSION_BUS_ADDRESS's, else the one in \
+                  (de.ts13.atomos.DesktopShell.SearchProvider1) until the session ends. The \
+                  home is HOME's; the bus is DBUS_SESSION_BUS_ADDRESS's, else the one in \
                   XDG_RUNTIME_DIR.",
     exits: &EXITS,
     ..Command::named("serve", "Serve the search of the person's home")

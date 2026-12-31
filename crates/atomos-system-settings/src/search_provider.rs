@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The search provider: `org.gnome.Shell.SearchProvider2`, which the
+//! The search provider: `de.ts13.atomos.DesktopShell.SearchProvider1`, which the
 //! shell's search asks for the Settings' pages (decision 0262; GNOME
 //! Settings' `shell/cc-search-provider.c`), declared by the desktop
 //! entry's `Implements=` and served at the application's own path.
@@ -26,6 +26,7 @@
 use std::time::Duration;
 
 use adw::prelude::*;
+use atomos_desktop_kit::presenting;
 use atomos_journal::Priority;
 use atomos_journal::message::system_settings::SYSTEM_SETTINGS_PANEL_UNKNOWN;
 use atomos_shell_interface::search::{self, Activate, Answer, Call, Initial, Launch, Subsearch};
@@ -101,12 +102,23 @@ fn answered(application: &adw::Application, call: Call) -> Answer {
         Call::Metas(search::Metas { identifiers }) => {
             Answer::Metas(identifiers.into_iter().map(meta).collect())
         }
-        Call::Activate(Activate { identifier, .. }) => {
-            application.activate_action(SHOW_PANEL, Some(&identifier.to_variant()));
+        // The window the action shows takes the person's token
+        // (`presenting`): the action runs in this process, where no
+        // platform data reaches it.
+        Call::Activate(Activate {
+            identifier,
+            activation,
+            ..
+        }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action(SHOW_PANEL, Some(&identifier.to_variant()));
+            });
             Answer::Done
         }
-        Call::Launch(Launch { terms, .. }) => {
-            application.activate_action(SHOW_SEARCH, Some(&terms.join(" ").to_variant()));
+        Call::Launch(Launch { terms, activation }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action(SHOW_SEARCH, Some(&terms.join(" ").to_variant()));
+            });
             Answer::Done
         }
     }

@@ -69,7 +69,7 @@ use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_mounts::Mount;
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_namespace::ReverseDomainName;
 use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
@@ -860,10 +860,7 @@ fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<
     let terms = Value::Array(Array::new(Type::String, vec![term.into()]).expect("an as"));
     let call = Message::method_call(PATH, "GetInitialResultSet")
         .and_then(|call| {
-            call.with_interface(ReverseDomainName::standard(
-                Standard::Gnome,
-                "org.gnome.Shell.SearchProvider2",
-            ))
+            call.with_interface(atomos_namespace::name!("DesktopShell", "SearchProvider1"))
         })
         .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(vec![terms]))

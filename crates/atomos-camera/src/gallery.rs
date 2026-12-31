@@ -20,7 +20,7 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
-use atomos_activation::{self as activation, Request};
+use atomos_activation::{self as activation, Activation, Request};
 
 use crate::places::Places;
 
@@ -111,7 +111,11 @@ pub async fn open(widget: &impl IsA<gtk::Widget>, capture: &Capture) -> Result<(
         std::slice::from_ref(&file),
     );
     let uris = vec![file.uri().to_string()];
-    activation::ask(&bus_name, Request::Open(&uris), token.as_deref())
-        .await
-        .map_err(Error::Refused)
+    activation::ask(
+        &bus_name,
+        Request::Open(&uris),
+        Activation::of_act(token.as_deref()),
+    )
+    .await
+    .map_err(Error::Refused)
 }

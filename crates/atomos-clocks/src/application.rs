@@ -20,6 +20,7 @@
 
 use adw::prelude::*;
 use atomos_clocks_interface::files;
+use atomos_desktop_kit::presenting;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_WINDOW_NOT_OPENED;
@@ -155,7 +156,7 @@ pub fn started(registered: Result<(), glib::Error>) {
 /// Shows the window, made the first time with the system's clock.
 fn activated(application: &adw::Application, settings: &gio::Settings) {
     if let Some(window) = window_of(application) {
-        window.present();
+        presenting::present(&window);
         return;
     }
     opened(application, settings, Clock::system(locale::words()));
@@ -170,7 +171,7 @@ fn shown(application: &adw::Application, page: &str) -> Option<Window> {
     }
     let window = window_of(application)?;
     window.set_page(page);
-    window.present();
+    presenting::present(&window);
     Some(window)
 }
 
@@ -184,7 +185,7 @@ pub fn opened(
     match clock {
         Ok(clock) => {
             let window = Window::new(application, settings, &clock, desktop_interface());
-            window.present();
+            presenting::present(&window);
             // Read after the window is shown, so that it shows at once; the
             // reading runs on by itself, its end waited for by nobody.
             let _reading = window

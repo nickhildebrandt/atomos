@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The search provider: `org.gnome.Shell.SearchProvider2`, which the
+//! The search provider: `de.ts13.atomos.DesktopShell.SearchProvider1`, which the
 //! shell's search asks for a calculation or a conversion of units typed
 //! into it (decision 0262; research central-search §4.2 and §5; GNOME
 //! Calculator 51's `search-provider/search-provider.vala`), declared by
@@ -64,6 +64,7 @@ use atomos_calculator_model::answers::WAIT;
 use atomos_calculator_model::answers::answer::Answer;
 use atomos_calculator_model::answers::answerer::{Answerer, Bounds, Failure};
 use atomos_calculator_model::answers::question::Question;
+use atomos_desktop_kit::presenting;
 use atomos_journal::Priority;
 use atomos_journal::message::calculator::{
     CALCULATOR_SEARCH_NOT_ANSWERED, CALCULATOR_SEARCH_NOT_ASKABLE,
@@ -306,12 +307,23 @@ async fn answered(application: &adw::Application, answers: &Answers, call: Call)
             }
             Answered::Metas(metas)
         }
-        Call::Activate(Activate { identifier, .. }) => {
-            application.activate_action(SHOW_EQUATION, Some(&identifier.to_variant()));
+        // The window the action shows takes the person's token
+        // (`presenting`): the action runs in this process, where no
+        // platform data reaches it.
+        Call::Activate(Activate {
+            identifier,
+            activation,
+            ..
+        }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action(SHOW_EQUATION, Some(&identifier.to_variant()));
+            });
             Answered::Done
         }
-        Call::Launch(Launch { terms, .. }) => {
-            application.activate_action(SHOW_EQUATION, Some(&terms.join(" ").to_variant()));
+        Call::Launch(Launch { terms, activation }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action(SHOW_EQUATION, Some(&terms.join(" ").to_variant()));
+            });
             Answered::Done
         }
     }

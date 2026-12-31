@@ -36,7 +36,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use atomos_activation::{self as activation, Request};
+use atomos_activation::{self as activation, Activation, Request};
 use atomos_shell_model::file_action::{self, Access, Declared, FileAction, Malformed, Offer};
 use atomos_shell_model::provided::{FILE_ACTION, Kind};
 use gio::prelude::*;
@@ -491,8 +491,8 @@ async fn checked(file: &gio::File, access: Access) -> Result<(), Error> {
     Ok(())
 }
 
-/// Hands `files` to `declared`'s app, which runs its action on them, with
-/// the activation token `token`: each file checked as the action declares,
+/// Hands `files` to `declared`'s app, which runs its action on them, on the
+/// grounds `activation` says: each file checked as the action declares,
 /// then `ActivateAction` asked on the session bus with their URIs.
 ///
 /// # Errors
@@ -504,7 +504,7 @@ async fn checked(file: &gio::File, access: Access) -> Result<(), Error> {
 pub async fn run(
     declared: &Declared,
     files: &[gio::File],
-    token: Option<&str>,
+    activation: Activation,
 ) -> Result<(), Error> {
     for file in files {
         checked(file, declared.action.access()).await?;
@@ -520,7 +520,7 @@ pub async fn run(
             name: declared.action.action(),
             parameter: Some(&parameter),
         },
-        token,
+        activation,
     )
     .await
     .map_err(|source| Error::Run {
@@ -529,8 +529,8 @@ pub async fn run(
     })
 }
 
-/// Hands `files` to `declared`'s app as [`run`] does, with the activation
-/// `token` of `context` where it made one; where the action does not run,
+/// Hands `files` to `declared`'s app as [`run`] does, for the person's act,
+/// with the activation `token` of `context` where it made one; where the action does not run,
 /// the token is withdrawn, so that no window waits on it.
 ///
 /// # Errors
@@ -542,7 +542,7 @@ pub async fn launched(
     context: &gio::AppLaunchContext,
     token: Option<&str>,
 ) -> Result<(), Error> {
-    let ran = run(declared, files, token).await;
+    let ran = run(declared, files, Activation::of_act(token)).await;
     if ran.is_err()
         && let Some(token) = token
     {

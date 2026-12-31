@@ -308,8 +308,8 @@ fn a_provider_s_result_opened_by_return(machine: &Machine, port: u16, key: &Path
         port,
         key,
         &format!(
-            "busctl --user --timeout={} call {SETTINGS} {} org.gnome.Shell.SearchProvider2 \
-             GetInitialResultSet as 1 power",
+            "busctl --user --timeout={} call {SETTINGS} {} \
+             de.ts13.atomos.DesktopShell.SearchProvider1 GetInitialResultSet as 1 power",
             Timeout::Start.duration().as_secs(),
             atomos_activation::object_path(SETTINGS)
         ),

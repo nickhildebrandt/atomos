@@ -83,7 +83,10 @@
 //! - [`credentials`]: who sent a message on the bus, as the bus says --
 //!   the user and a pidfd of the process --, asked through GDBus;
 //! - [`watchdog`]: the watchdog of the app's main loop, which says what the
-//!   loop was doing where it did not answer for a quarter of a second.
+//!   loop was doing where it did not answer for a quarter of a second;
+//! - [`presenting`]: a window an app's own action shows for a person's act
+//!   that came through its search provider, with the act's activation
+//!   token, so that it takes the keyboard.
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".
 //!
@@ -126,6 +129,7 @@ pub mod numbers;
 pub mod operations;
 pub mod order;
 pub mod pointer;
+pub mod presenting;
 pub mod program;
 pub mod search;
 pub mod settings;

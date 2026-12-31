@@ -1852,7 +1852,7 @@ Name=Files\n\
 Icon=de.ts13.atomos.Files\n\
 Exec=/usr/lib/atomos/atomos-search serve\n\
 NoDisplay=true\n\
-Implements=org.gnome.Shell.SearchProvider2;\n";
+Implements=de.ts13.atomos.DesktopShell.SearchProvider1;\n";
 
 /// The step of the module's that holds ada's account to what every login
 /// together may, as the planner makes it, with its id set to `uid`.

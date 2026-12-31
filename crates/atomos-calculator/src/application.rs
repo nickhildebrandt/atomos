@@ -28,6 +28,7 @@ use std::ops::ControlFlow;
 use adw::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
+use atomos_desktop_kit::presenting;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
 use crate::command_line;
@@ -271,7 +272,9 @@ pub fn reopened(
     let was_kept = newest.is_some();
     let newest = newest.unwrap_or_else(|| Window::new(application, settings, session));
     opened.iter().for_each(GtkWindowExt::present);
-    newest.present();
+    // The newest takes the token of a search's act, where one is held
+    // (`presenting`): the window the person asked for is the one in front.
+    presenting::present(&newest);
     if let Some(said) = said {
         newest.toast(&said);
     }
@@ -292,7 +295,7 @@ fn actions(application: &adw::Application, session: &Session) {
             if let Some(settings) = program::settings(application) {
                 let window = launched(application, &settings, &entering, true);
                 window.enter(expression.and_then(glib::Variant::str));
-                window.present();
+                presenting::present(&window);
             }
         })
         .build();

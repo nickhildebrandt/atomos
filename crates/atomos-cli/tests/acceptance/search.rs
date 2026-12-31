@@ -10,7 +10,10 @@
 //! each instance it started ending successfully (roadmap M22.627). And the
 //! apps that answer the shell's search -- the Calculator, the Clocks and the
 //! Settings -- each started by its activation and answering (roadmap
-//! M22.52).
+//! M22.52). And what a person opens from the overview's search has the
+//! keyboard at once: a text file by Return and by a click, and Files'
+//! search by the section's heading (the rulebook's R22.88; the brief
+//! searchfocus).
 
 #![expect(
     clippy::print_stdout,
@@ -21,17 +24,22 @@ use std::path::Path;
 
 use atomos_test_world::refusal::Borne;
 use atomos_testkit::qemu::Machine;
+use atomos_testkit::screen::{self, Button, Picture};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::alarms::Desktop;
-use crate::acceptance::desktop::{as_ada, every_app_stopped};
+use crate::acceptance::desktop::{
+    PARKED, SCREEN, as_ada, as_ada_until, every_app_stopped, first_screen_that, settled,
+};
+use crate::acceptance::desktop_apps::{focused_by_the_person, open_in};
+use crate::acceptance::desktop_logout::{RECORD, focused};
 
 /// The journal of the person's search service.
 const SERVICE: &str = "_SYSTEMD_USER_UNIT=atomos-search.service";
 
 /// The shell's call of the provider, for the terms after it.
 const SEARCHED: &str = "busctl --user call de.ts13.atomos.Search /de/ts13/atomos/Search \
-                        org.gnome.Shell.SearchProvider2 GetInitialResultSet as 1";
+                        de.ts13.atomos.DesktopShell.SearchProvider1 GetInitialResultSet as 1";
 
 /// The service's own call that answers once its index has taken in every
 /// change of the home made before it (`atomos_search_interface::CATCH_UP`),
@@ -359,7 +367,7 @@ pub(crate) fn what_anybody_sends_the_feed_ends_each_of_its_instances_successfull
 /// OCR). The apps are stopped again at the end, as the next steps find
 /// them.
 pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Path) {
-    const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
+    const INTERFACE: &str = "de.ts13.atomos.DesktopShell.SearchProvider1";
     let _ = every_app_stopped(machine, port, key);
     let call = |name: &str, method: &str, arguments: &str| {
         format!(
@@ -407,7 +415,8 @@ pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Pat
             "{name} did not find {result}: {found}"
         );
         let unit = format!("app-{name}.service");
-        let activated = call(name, "ActivateResult", &format!("sasu {result} {terms} 0"));
+        // No token: a call of busctl is no person's act on the shell.
+        let activated = call(name, "ActivateResult", &format!("sass {result} {terms} ''"));
         // The Clocks add the place to the world clocks once their window
         // has read its places, which may be after the call's answer: the
         // date menu's own word of the change is waited for, listened to
@@ -464,4 +473,388 @@ pub(crate) fn the_apps_answer_the_search(machine: &Machine, port: u16, key: &Pat
         "the answers helper runs unconfined, or not at all: {helper}"
     );
     let _ = every_app_stopped(machine, port, key);
+}
+
+/// The note the overview's search opens: its name, found by the search
+/// service alone -- no app, no other provider's result -- so that the
+/// first result, the one Return opens, is it.
+const NOTE: &str = "focuszzzzzzzzzzzzzzzzzzzzzzzz";
+
+/// What is typed after Super to find the note: one letter four times,
+/// which the note's name holds 24 times. A key the guest reads late is
+/// repeated by its own (the second run of this test typed "zqfoocusnote"
+/// and found nothing); the search finds a name by a part of it, and a
+/// letter repeated up to 20 times more still names the note alone.
+const TYPED: [&str; 4] = ["z"; 4];
+
+/// The note's file, from `ada`'s home, and its URI.
+const NOTE_FILE: &str = "~/Notes/focuszzzzzzzzzzzzzzzzzzzzzzzz.txt";
+
+/// The folder the overview's search opens in Files: its name, which holds
+/// the letter [`FOCUS_FOLDER_TYPED`] 24 times and the note's name none, as the
+/// note's holds none of it.
+const FOCUS_FOLDER: &str = "focusxxxxxxxxxxxxxxxxxxxxxxxx";
+
+/// What is typed after Super to find the folder, as [`TYPED`] finds the
+/// note.
+const FOCUS_FOLDER_TYPED: [&str; 4] = ["x"; 4];
+
+/// The Text Editor, which opens a text file, and Files.
+const EDITOR: &str = "de.ts13.atomos.TextEditor";
+
+/// Files, whose window "search in Files" opens.
+const FILES: &str = "de.ts13.atomos.Files";
+
+/// The colour the overview draws the result Return opens in while the
+/// search's entry has the keyboard -- the shell's `style.css`,
+/// `row.default-result`, `#4c4c50`.
+const DEFAULT_RESULT: [u8; 3] = [0x4c, 0x4c, 0x50];
+
+/// The narrowest a result's row is drawn, in pixels: the results take the
+/// overview's width but its sides, 900 pixels of a 1280 pixels wide
+/// screen; an icon or a letter of its colour is a few.
+const RESULT_WIDTH: usize = 400;
+
+/// The top bar's height in pixels, whose clock changes by itself: what a
+/// key changed is read below it.
+const TOP_BAR_ROWS: usize = 32;
+
+/// The fewest pixels four letters change below the top bar where Files'
+/// window, which the compositor's record says has the focus, takes them:
+/// four glyphs in its search's entry are some 150, the hits a narrower
+/// search shows more. It holds that the window changed after the keys, not
+/// that they reached the entry -- a key the window took elsewhere changes
+/// pixels too, as QEMU run 4 of the block searchfocus showed before Files'
+/// `search_on`; that the letters stand in the entry is Files' window test
+/// `searched`'s.
+const TYPED_CHANGE: usize = 64;
+
+/// How a round opens what it opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SearchWay {
+    /// Super, the note's name and Return: the default result by the keys.
+    Keys,
+    /// Super, the note's name and a click on the default result.
+    Mouse,
+    /// Super, the note's name and a click on the section's heading -- the
+    /// search service's name and icon --: Files' window searching for the
+    /// name (`LaunchSearch`).
+    SearchInFiles,
+    /// Super, the folder's name and Return: the folder in Files' window,
+    /// which Files asks of itself with the token (`Open`).
+    Folder,
+    /// A breaker: the note's result opened as the shell opened it before
+    /// the brief searchfocus, its token lost -- `ActivateResult` asked with
+    /// the empty token, as busctl asks it, no person's act behind it.
+    LostToken,
+    /// A breaker: the note's result opened with a token of the form the
+    /// compositor makes but which it never made -- 32 hexadecimal digits
+    /// drawn in the guest, so that none is written here.
+    FalseToken,
+}
+
+impl SearchWay {
+    /// Every way, in the order the rounds take them.
+    const ALL: [Self; 6] = [
+        Self::Keys,
+        Self::Mouse,
+        Self::SearchInFiles,
+        Self::Folder,
+        Self::LostToken,
+        Self::FalseToken,
+    ];
+
+    /// The app whose window the way opens.
+    const fn opens(self) -> &'static str {
+        match self {
+            Self::SearchInFiles | Self::Folder => FILES,
+            Self::Keys | Self::Mouse | Self::LostToken | Self::FalseToken => EDITOR,
+        }
+    }
+
+    /// Whether it opens with no person's token behind it: a breaker, whose
+    /// window shows without the focus.
+    const fn breaker(self) -> bool {
+        matches!(self, Self::LostToken | Self::FalseToken)
+    }
+
+    /// The letter the round types four times once the window shows: its
+    /// own, so that what one round typed is never taken for another's; the
+    /// note's text, "note", holds none of them, nor does "wwww", what a
+    /// breaker's round types once the person gave the focus.
+    const fn letter(self) -> &'static str {
+        match self {
+            Self::Keys => "k",
+            Self::Mouse => "m",
+            Self::SearchInFiles | Self::Folder => "w",
+            Self::LostToken => "l",
+            Self::FalseToken => "f",
+        }
+    }
+}
+
+/// Verifies: R22.88. Technique: scenario, with two breakers. Oracle:
+/// observation -- the compositor's record of the windows, which names the
+/// window with the focus, the note's own file, saved by the keys, and the
+/// screen of Files' window, changed by the keys.
+///
+/// What a person opens from the overview's search has the keyboard at once
+/// (the rulebook's R22.88; the brief searchfocus, after foldtrainb44's run
+/// where a file opened from the search took 100 keys and showed none): a
+/// text file found by its name and opened by Return, and by a click on its
+/// result, opens in the Text Editor with the focus -- the compositor's
+/// record says so, and the letters typed then stand in the file once
+/// Ctrl+S saved it --; the section's heading opens Files' window
+/// searching, and a folder found opens in Files' window, each with the
+/// focus by the record, and the window changes after the letters typed --
+/// which holds no more than that it took keys: that they stand in its
+/// search's entry is Files' window test's, `searched`. The breakers: the
+/// result opened with its token lost, or with a false one, opens the Text
+/// Editor without the focus, and the letters typed then reach no document
+/// -- given the focus by the person's own Alt+Tab after, the editor saves
+/// the next letters and not those.
+pub(crate) fn what_the_search_opens_has_the_keyboard(machine: &Machine, port: u16, key: &Path) {
+    let _ = every_app_stopped(machine, port, key);
+    as_ada(
+        port,
+        key,
+        &format!(
+            "mkdir -p ~/Notes/{FOCUS_FOLDER} && printf 'note\\n' > {NOTE_FILE} && \
+             busctl --user --timeout={}s {CAUGHT_UP}",
+            Timeout::Answer.duration().as_secs()
+        ),
+        "the note and the folder were not made and taken in by the search",
+    );
+    // Each round types one letter four times, its own, and looks for the
+    // four: a key read late is repeated, and more of a letter still holds
+    // four.
+    for way in SearchWay::ALL {
+        let _ = every_app_stopped(machine, port, key);
+        let opened = way.opens();
+        opened_by(machine, port, key, way);
+        let record = as_ada_until(
+            port,
+            key,
+            &format!("cat {RECORD} 2>/dev/null; true"),
+            &format!("{way:?}: the record never said a window of {opened} open"),
+            |said| {
+                open_in(said).iter().any(|app| app == opened)
+                    && (way.breaker() || focused(said).as_deref() == Some(opened))
+            },
+        );
+        println!(
+            "search focus, {way:?}: {opened} open, the focus {:?}",
+            focused(&record)
+        );
+        let letters = [way.letter(); 4];
+        let typed = letters.concat();
+        // The window shown whole before the keys: a window takes the focus
+        // as it shows, and its content may load a moment after.
+        let before = settled(machine, "the window shown");
+        machine
+            .press(&letters)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        if opened == FILES {
+            let after = settled(machine, "the letters typed into Files");
+            let changed = changed_below_the_bar(&before, &after);
+            println!(
+                "search focus, {way:?}: the letters changed {changed} pixels of Files' window"
+            );
+            assert!(
+                changed >= TYPED_CHANGE,
+                "{way:?}: the letters typed changed {changed} pixels of Files' window, not \
+                 {TYPED_CHANGE}: the window the record says has the focus did not change \
+                 after the keys"
+            );
+            continue;
+        }
+        let marker = if way.breaker() {
+            // Shown without the focus, as a window no act of the person's
+            // asked for: the person gives it, and types again.
+            assert_ne!(
+                focused(&record).as_deref(),
+                Some(EDITOR),
+                "{way:?}: the Text Editor took the focus with no true token"
+            );
+            focused_by_the_person(machine, port, key, EDITOR);
+            machine
+                .press(&["w", "w", "w", "w"])
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            "wwww"
+        } else {
+            typed.as_str()
+        };
+        machine
+            .press_together(&["ctrl", "s"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let saved = as_ada_until(
+            port,
+            key,
+            &format!("cat {NOTE_FILE}"),
+            &format!("{way:?}: the note never held {marker:?}"),
+            |said| said.contains(marker),
+        );
+        println!(
+            "search focus, {way:?}: the note saved as {:?}",
+            saved.trim()
+        );
+        if way.breaker() {
+            assert!(
+                !saved.contains(way.letter()),
+                "{way:?}: the letters typed before the person gave the focus reached the note: \
+                 {saved:?}"
+            );
+        }
+        as_ada(
+            port,
+            key,
+            &format!("printf 'note\\n' > {NOTE_FILE}"),
+            "the note was not written again",
+        );
+    }
+    let _ = every_app_stopped(machine, port, key);
+    as_ada(
+        port,
+        key,
+        &format!("rm {NOTE_FILE} && rmdir ~/Notes/{FOCUS_FOLDER}"),
+        "the note and the folder were not removed",
+    );
+}
+
+/// How many pixels below the top bar differ between `before` and `after`.
+fn changed_below_the_bar(before: &Picture, after: &Picture) -> usize {
+    let from = TOP_BAR_ROWS * before.width;
+    before.pixels[from..]
+        .iter()
+        .zip(&after.pixels[from.min(after.pixels.len())..])
+        .filter(|(one, other)| {
+            one.iter()
+                .zip(other.iter())
+                .any(|(was, is)| was.abs_diff(*is) > 2)
+        })
+        .count()
+}
+
+/// What `way` opens, opened from the search as it says.
+fn opened_by(machine: &Machine, port: u16, key: &Path, way: SearchWay) {
+    if way.breaker() {
+        // A press first, as the person's last act before: the compositor
+        // keeps its record still from the last window's close until the
+        // person presses something, and the press comes before the call,
+        // so it voids no token -- none is true.
+        machine
+            .press(&["shift"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let token = if way == SearchWay::FalseToken {
+            "\"$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \\n')\""
+        } else {
+            "''"
+        };
+        as_ada(
+            port,
+            key,
+            &format!(
+                "busctl --user --timeout={} call de.ts13.atomos.Search /de/ts13/atomos/Search \
+                 de.ts13.atomos.DesktopShell.SearchProvider1 ActivateResult sass \
+                 \"file://$HOME/Notes/{NOTE}.txt\" 1 {NOTE} {token}",
+                Timeout::Answer.duration().as_secs()
+            ),
+            "the note's result was not activated",
+        );
+        return;
+    }
+    // The pointer let rest off the results, so that no result is drawn
+    // hovered in place of the one Return opens. Each connection to QEMU's
+    // monitor is let go before the next is made: it serves one at a time.
+    screen::point(&mut machine.monitor().expect("QMP"), PARKED, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let searched = if way == SearchWay::Folder {
+        FOCUS_FOLDER_TYPED
+    } else {
+        TYPED
+    };
+    let typed: Vec<&str> = std::iter::once("meta_l").chain(searched).collect();
+    machine
+        .press(&typed)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    if matches!(way, SearchWay::Keys | SearchWay::Folder) {
+        machine
+            .press(&["ret"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        return;
+    }
+    let found = first_screen_that(machine, "the note's result marked to open", |picture| {
+        default_result(picture).is_some()
+    });
+    let (left, top, middle) =
+        default_result(&found).unwrap_or_else(|| panic!("no result marked to open"));
+    // The heading stands left of the results, its top at theirs: its icon
+    // of 48 pixels 12 pixels left of them (the shell's `overview::section`).
+    let at = if way == SearchWay::Mouse {
+        middle
+    } else {
+        (left.saturating_sub(12 + 24), top + 24)
+    };
+    screen::click(
+        &mut machine.monitor().expect("QMP"),
+        at,
+        SCREEN,
+        Button::Left,
+        1,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// Where `picture` shows the result Return opens: its left edge, its top
+/// and its middle; none where it shows none. Its colour is found in a few
+/// pixels elsewhere too -- an icon's, the bar's -- so the row is the band
+/// of rows whose longest stretch of it is at least half the widest one,
+/// which is the result's own, far wider than anything else of that colour.
+fn default_result(picture: &Picture) -> Option<(u32, u32, (u32, u32))> {
+    let marked = |x: usize, y: usize| {
+        picture.pixels[y * picture.width + x]
+            .iter()
+            .zip(DEFAULT_RESULT)
+            .all(|(is, wanted)| is.abs_diff(wanted) <= 2)
+    };
+    // Each row's longest stretch of the colour: its start and its length.
+    let stretches: Vec<(usize, usize)> = (0..picture.height)
+        .map(|y| {
+            let (mut longest, mut start, mut length) = ((0, 0), 0, 0);
+            for x in 0..picture.width {
+                if marked(x, y) {
+                    if length == 0 {
+                        start = x;
+                    }
+                    length += 1;
+                    if length > longest.1 {
+                        longest = (start, length);
+                    }
+                } else {
+                    length = 0;
+                }
+            }
+            longest
+        })
+        .collect();
+    let widest = stretches.iter().map(|&(_, length)| length).max()?;
+    // A result's row is far wider than an icon or a letter.
+    if widest < RESULT_WIDTH {
+        return None;
+    }
+    let band: Vec<usize> = (0..picture.height)
+        .filter(|&y| stretches[y].1 * 2 >= widest)
+        .collect();
+    let (top, bottom) = (*band.first()?, *band.last()?);
+    let left = band.iter().map(|&y| stretches[y].0).min()?;
+    let right = band
+        .iter()
+        .map(|&y| stretches[y].0 + stretches[y].1)
+        .max()?;
+    let pixel = |value: usize| u32::try_from(value).unwrap_or(u32::MAX);
+    Some((
+        pixel(left),
+        pixel(top),
+        (pixel(left.midpoint(right)), pixel(top.midpoint(bottom))),
+    ))
 }

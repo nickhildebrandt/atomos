@@ -92,7 +92,10 @@ carrying their own.
 - `src/service/searchProvider.ts` (Copyright (c) 2013 Giovanni Campagna),
   `src/service/main.ts` (Copyright (c) 2012 Giovanni Campagna) and
   `data/ShellSearchProvider2.xml` -> `src/search_provider.rs`, served by
-  the application itself.
+  the application itself under the desktop shell's own name,
+  `de.ts13.atomos.DesktopShell.SearchProvider1`, its time stamp the
+  activation token (decision 0262's amendment below point 3, proposed by
+  the coordinator on 2026-12-31, awaits the owner, Q-736).
 - `data/style.css` and `data/style-dark.css` -> `data/style.css`, the
   dark rules under the window's `dark` class.
 - `data/org.gnome.Weather.gschema.xml`, `data/org.gnome.Weather.desktop.in.in`,

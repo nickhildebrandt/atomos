@@ -130,7 +130,7 @@ pub fn search_entry() -> String {
          Icon={FILES_IDENTIFIER}\n\
          Exec={search} serve\n\
          NoDisplay=true\n\
-         Implements=org.gnome.Shell.SearchProvider2;\n"
+         Implements=de.ts13.atomos.DesktopShell.SearchProvider1;\n"
     )
 }
 

@@ -80,6 +80,18 @@ impl PathBar {
         entry.select_region(0, -1);
     }
 
+    /// Goes on with the search the bar shows: the search entry shown and
+    /// focused, the cursor after what it holds and nothing selected, so
+    /// that what the person types next refines it -- for a search another
+    /// place began, as the desktop shell's "search in Files" begins one
+    /// (the review of the block searchfocus, finding 4).
+    pub fn search_on(&self) {
+        self.set_mode(Mode::Search);
+        let entry = &self.imp().search_entry;
+        entry.grab_focus();
+        entry.set_position(-1);
+    }
+
     /// Edits the location as text: the location entry shown and focused,
     /// all of it selected. The app's `Ctrl+L` calls it.
     pub fn edit_location(&self) {

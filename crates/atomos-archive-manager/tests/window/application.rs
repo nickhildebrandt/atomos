@@ -154,7 +154,7 @@ fn archives_given() {
             activation::ask(
                 application::PROGRAM.identifier.word(),
                 Request::Open(std::slice::from_ref(&uri)),
-                Some(activation::TOKEN),
+                activation::by_act(),
             )
             .unwrap_or_else(|error| panic!("{}", said(&error)));
             until("the launcher's archive's window", || {
@@ -181,7 +181,7 @@ fn archives_given() {
             activation::ask(
                 application::PROGRAM.identifier.word(),
                 Request::Open(std::slice::from_ref(&again)),
-                Some(activation::TOKEN),
+                activation::by_act(),
             )
             .unwrap_or_else(|error| panic!("{}", said(&error)));
             drained();

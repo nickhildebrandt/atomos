@@ -7,8 +7,8 @@
 use std::path::Path;
 
 use atomos_activation::{
-    ACTIVATABLE, ACTIVATE, ACTIVATE_ACTION, ACTIVATION_TOKEN, INTERFACE, LONGEST_NAME, OPEN,
-    Request, STARTUP_ID, activatable, ask, bus_name, for_content_type, object_path, platform_data,
+    ACTIVATABLE, ACTIVATE, ACTIVATE_ACTION, ACTIVATION_TOKEN, Activation, INTERFACE, LONGEST_NAME,
+    OPEN, Request, STARTUP_ID, Token, activatable, ask, bus_name, for_content_type, object_path,
 };
 use atomos_testkit::timeout::Timeout;
 use gio::prelude::AppInfoExt;
@@ -119,7 +119,7 @@ fn an_id_without_the_desktop_suffix_is_refused() {
 
 #[test]
 fn the_activate_request_carries_only_platform_data() {
-    let (method, parameters) = Request::Activate.call(platform_data(None));
+    let (method, parameters) = Request::Activate.call(Activation::Unprompted.platform_data());
     assert_eq!(method, ACTIVATE);
     assert_eq!(parameters.type_().as_str(), "(a{sv})");
     assert_eq!(parameters.print(false).as_str(), "({},)");
@@ -128,7 +128,7 @@ fn the_activate_request_carries_only_platform_data() {
 #[test]
 fn the_open_request_carries_uris_then_platform_data() {
     let uris = ["a".to_owned(), "b".to_owned()];
-    let (method, parameters) = Request::Open(&uris).call(platform_data(None));
+    let (method, parameters) = Request::Open(&uris).call(Activation::Unprompted.platform_data());
     assert_eq!(method, OPEN);
     assert_eq!(parameters.type_().as_str(), "(asa{sv})");
     assert_eq!(parameters.print(false).as_str(), "(['a', 'b'], {})");
@@ -141,7 +141,7 @@ fn the_action_request_boxes_its_parameter() {
         name: "zoom",
         parameter: Some(&parameter),
     };
-    let (method, parameters) = request.call(platform_data(None));
+    let (method, parameters) = request.call(Activation::Unprompted.platform_data());
     assert_eq!(method, ACTIVATE_ACTION);
     assert_eq!(parameters.type_().as_str(), "(sava{sv})");
     assert_eq!(parameters.print(false).as_str(), "('zoom', [<7>], {})");
@@ -153,7 +153,7 @@ fn an_action_without_parameter_sends_an_empty_array() {
         name: "quit",
         parameter: None,
     };
-    let (method, parameters) = request.call(platform_data(None));
+    let (method, parameters) = request.call(Activation::Unprompted.platform_data());
     assert_eq!(method, ACTIVATE_ACTION);
     assert_eq!(parameters.type_().as_str(), "(sava{sv})");
     assert_eq!(parameters.child_value(1).n_children(), 0);
@@ -163,23 +163,59 @@ fn an_action_without_parameter_sends_an_empty_array() {
 #[test]
 fn strings_holding_a_nul_are_sent_empty() {
     let uris = ["file:///a\0b".to_owned(), "c".to_owned()];
-    let (_method, parameters) = Request::Open(&uris).call(platform_data(None));
+    let (_method, parameters) = Request::Open(&uris).call(Activation::Unprompted.platform_data());
     assert_eq!(parameters.print(false).as_str(), "(['', 'c'], {})");
     let request = Request::Action {
         name: "zoom\0in",
         parameter: None,
     };
-    let (_method, parameters) = request.call(platform_data(None));
+    let (_method, parameters) = request.call(Activation::Unprompted.platform_data());
     assert_eq!(parameters.print(false).as_str(), "('', [], {})");
 }
 
+/// Requirement: a request says why it is made, and only a person's act
+/// with its token hands a token on (the rulebook's R22.88); an empty token
+/// is how a launcher says it has none, and one holding a NUL is no D-Bus
+/// string. Technique: partition (each variant; a token empty, holding a
+/// NUL, and whole). Oracle: specification (the Desktop Entry
+/// Specification's platform data).
 #[test]
-fn an_empty_or_nul_token_makes_empty_platform_data() {
-    for token in [None, Some(""), Some("\0"), Some("token\0tail")] {
-        let platform = platform_data(token);
+fn only_an_act_with_its_token_hands_a_token_on() {
+    for (activation, written) in [
+        (Activation::Unprompted, 0),
+        (Activation::Tokenless, 0),
+        (Activation::of_act(None), 0),
+        (Activation::of_act(Some("")), 0),
+        (Activation::of_act(Some("\0")), 0),
+        (Activation::of_act(Some("token\0tail")), 0),
+        (Activation::of_act(Some("a1")), 2),
+    ] {
+        let platform = activation.platform_data();
         assert_eq!(platform.type_().as_str(), "a{sv}");
-        assert_eq!(platform.n_children(), 0);
+        assert_eq!(platform.n_children(), written);
     }
+    assert_eq!(Activation::of_act(Some("\0")), Activation::Tokenless);
+    assert_eq!(Token::given(""), None);
+    assert_eq!(
+        Activation::of_act(Some("a1")),
+        Activation::Token(Token::given("a1").unwrap_or_else(|| panic!("a token")))
+    );
+    assert_eq!(Activation::of_act(Some("a1")).handed(), "a1");
+    for none in [Activation::Tokenless, Activation::Unprompted] {
+        assert_eq!(none.handed(), "");
+    }
+}
+
+/// Requirement: a token is never printed (the rulebook's R22.88; CONTRIBUTING
+/// §6: secrets are never logged): a bearer's right to the focus, which no
+/// other client may learn. Technique: example. Oracle: specification.
+#[test]
+fn a_token_is_never_printed() {
+    let token = "the-person-s-act";
+    let activation = Activation::of_act(Some(token));
+    let printed = format!("{activation:?}");
+    assert_eq!(printed, "Token(Token(..))");
+    assert!(!printed.contains(token));
 }
 
 #[test]
@@ -192,7 +228,11 @@ fn asking_with_a_nul_in_a_uri_or_an_action_is_refused_before_any_bus() {
             parameter: None,
         },
     ] {
-        let outcome = glib::MainContext::new().block_on(ask("org.example.App", request, None));
+        let outcome = glib::MainContext::new().block_on(ask(
+            "org.example.App",
+            request,
+            Activation::Unprompted,
+        ));
         let error = outcome
             .err()
             .unwrap_or_else(|| panic!("{request:?} was asked"));
@@ -204,7 +244,11 @@ fn asking_with_a_nul_in_a_uri_or_an_action_is_refused_before_any_bus() {
 
 #[test]
 fn asking_with_an_invalid_name_is_refused_before_any_bus() {
-    let outcome = glib::MainContext::new().block_on(ask("not a name", Request::Activate, None));
+    let outcome = glib::MainContext::new().block_on(ask(
+        "not a name",
+        Request::Activate,
+        Activation::Unprompted,
+    ));
     let error = outcome
         .err()
         .unwrap_or_else(|| panic!("an invalid name was asked"));
@@ -433,7 +477,7 @@ proptest! {
 
     #[test]
     fn platform_data_holds_a_token_under_both_keys(token in ".{0,64}") {
-        let platform = platform_data(Some(&token));
+        let platform = Activation::of_act(Some(&token)).platform_data();
         prop_assert_eq!(platform.type_().as_str(), "a{sv}");
         if token.is_empty() || token.contains('\0') {
             prop_assert_eq!(platform.n_children(), 0);
@@ -458,7 +502,8 @@ proptest! {
             (Request::Action { name: &action, parameter: parameter.as_ref() }, "(sava{sv})"),
         ];
         for (request, signature) in requests {
-            let (_method, parameters) = request.call(platform_data(Some(&token)));
+            let (_method, parameters) =
+                request.call(Activation::of_act(Some(&token)).platform_data());
             prop_assert_eq!(parameters.type_().as_str(), signature);
             let last = parameters.child_value(parameters.n_children() - 1);
             prop_assert_eq!(string_under(&last, ACTIVATION_TOKEN), Some(token.clone()));

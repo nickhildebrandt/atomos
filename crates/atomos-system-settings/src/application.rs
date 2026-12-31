@@ -27,7 +27,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{settings, translation};
+use atomos_desktop_kit::{presenting, settings, translation};
 use atomos_journal::Priority;
 use atomos_journal::message::system_settings::SYSTEM_SETTINGS_NOT_SHOWN;
 use atomos_system_settings_model::keyboard;
@@ -151,7 +151,7 @@ pub fn application(sources: Sources) -> adw::Application {
 /// `journal`.
 pub fn shown(window: Result<Window, settings::Error>, journal: &mut dyn atomos_journal::Journal) {
     match window {
-        Ok(window) => window.present(),
+        Ok(window) => presenting::present(&window),
         Err(error) => journal.say(
             Priority::Error,
             &SYSTEM_SETTINGS_NOT_SHOWN,

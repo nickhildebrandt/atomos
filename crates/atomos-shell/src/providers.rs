@@ -49,6 +49,9 @@ impl Declared {
     #[must_use]
     pub fn of(info: &gio::AppInfo, installed: &Path) -> Option<Self> {
         let declaration = declaration::of(info, installed)?;
+        if declaration.kinds.is_empty() {
+            return None;
+        }
         Some(Self {
             desktop_id: declaration.desktop_id,
             bus_name: declaration.bus_name,
@@ -107,6 +110,28 @@ fn in_order(providers: &mut [Declared]) {
         atomos_matching::compare_names(&one.name, &other.name)
             .then_with(|| one.desktop_id.cmp(&other.desktop_id))
     });
+}
+
+/// What the entries beneath `installed` name by `Implements=` that the
+/// shell does not take ([`provided::NOT_TAKEN`]: GNOME's search, whose
+/// signature atomos's own does not keep): each entry's desktop file ID and
+/// the interface, in the order of the IDs -- for the shell to say, as it
+/// asks nothing of them by it.
+#[must_use]
+pub fn not_taken(installed: &Path) -> Vec<(String, &'static str)> {
+    let mut named: Vec<(String, &'static str)> = gio::AppInfo::all()
+        .iter()
+        .filter_map(|info| declaration::of(info, installed))
+        .flat_map(|declaration| {
+            let desktop_id = declaration.desktop_id;
+            declaration
+                .not_taken
+                .into_iter()
+                .map(move |interface| (desktop_id.clone(), interface))
+        })
+        .collect();
+    named.sort_unstable();
+    named
 }
 
 /// Why a provider's answer was not taken.
@@ -209,8 +234,9 @@ pub async fn items_of(
 /// Runs `action` of the application whose
 /// `org.freedesktop.Application` is `application`
 /// ([`Declared::application`]): `ActivateAction`, its string target where
-/// it has one, handed the activation `token` where there is one, so that a
-/// window the action shows takes the focus (the rulebook's R22.88).
+/// it has one, on the grounds `activation` says -- the person's click, its
+/// token handed on where there is one --, so that a window the action
+/// shows takes the focus (the rulebook's R22.88).
 ///
 /// # Errors
 ///
@@ -219,14 +245,14 @@ pub async fn activate_action(
     bus: &gio::DBusConnection,
     application: &Provider,
     action: &Action,
-    token: Option<&str>,
+    activation: activation::Activation,
 ) -> Result<(), Error> {
     let target = action.target.as_deref().map(ToVariant::to_variant);
     let (method, parameters) = activation::Request::Action {
         name: &action.name,
         parameter: target.as_ref(),
     }
-    .call(activation::platform_data(token));
+    .call(activation.platform_data());
     // `ActivateAction` answers nothing.
     called(
         bus,
@@ -297,7 +323,10 @@ pub async fn metas(
 
 /// Asks `provider` to show the result `identifier` of `terms`:
 /// `ActivateResult`, or with no result, `LaunchSearch`, its own window
-/// searching `terms`.
+/// searching `terms` -- each handed the token of the person's act
+/// `activation` holds, or the empty string where it holds none, in the
+/// place of GNOME's X11 time stamp, so that the window it shows takes the
+/// focus (the rulebook's R22.88).
 ///
 /// # Errors
 ///
@@ -307,18 +336,99 @@ pub async fn activate_result(
     provider: &Provider,
     identifier: Option<&str>,
     terms: &[String],
-    timestamp: u32,
+    activation: activation::Activation,
 ) -> Result<(), Error> {
+    let token = activation.handed();
     let (method, parameters) = match identifier {
         Some(identifier) => (
             "ActivateResult",
-            (identifier, terms.to_vec(), timestamp).to_variant(),
+            (identifier, terms.to_vec(), token).to_variant(),
         ),
-        None => ("LaunchSearch", (terms.to_vec(), timestamp).to_variant()),
+        None => ("LaunchSearch", (terms.to_vec(), token).to_variant()),
     };
     called(bus, provider, provided::SEARCH, method, Some(&parameters))
         .await
         .map(drop)
+}
+
+/// A person's act on the shell -- a click on an item, Return or a click in
+/// the search -- with the activation token the display's launch context
+/// made for it, where it made one. What a provider is asked for the act is
+/// handed the token ([`action_run`], [`result_opened`]); where the provider
+/// refuses or does not answer, the token is withdrawn from the context that
+/// made it (GIO's `launch_failed`), as a file action's launch withdraws its
+/// own (`atomos_shell_interface::file_actions::launched`), so that nothing
+/// shown later takes the focus by an act that failed.
+pub struct Act {
+    /// The launch context that made the token.
+    pub context: gio::AppLaunchContext,
+    /// The token, where the context made one.
+    pub token: Option<String>,
+}
+
+impl std::fmt::Debug for Act {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // The token is never printed: whether there is one, alone.
+        formatter
+            .debug_struct("Act")
+            .field("context", &self.context)
+            .field("token", &self.token.as_ref().map(|_| ".."))
+            .finish()
+    }
+}
+
+impl Act {
+    /// The act as a launcher's request says it.
+    fn activation(&self) -> activation::Activation {
+        activation::Activation::of_act(self.token.as_deref())
+    }
+
+    /// Withdraws the token, where there is one: what the act asked was not
+    /// done.
+    fn failed(&self) {
+        if let Some(token) = &self.token {
+            self.context.launch_failed(token);
+        }
+    }
+}
+
+/// [`activate_action`] for the person's `act`, its token withdrawn where
+/// the action does not run.
+///
+/// # Errors
+///
+/// [`activate_action`]'s.
+pub async fn action_run(
+    bus: &gio::DBusConnection,
+    application: &Provider,
+    action: &Action,
+    act: Act,
+) -> Result<(), Error> {
+    let ran = activate_action(bus, application, action, act.activation()).await;
+    if ran.is_err() {
+        act.failed();
+    }
+    ran
+}
+
+/// [`activate_result`] for the person's `act`, its token withdrawn where
+/// the result is not opened.
+///
+/// # Errors
+///
+/// [`activate_result`]'s.
+pub async fn result_opened(
+    bus: &gio::DBusConnection,
+    provider: &Provider,
+    identifier: Option<&str>,
+    terms: &[String],
+    act: Act,
+) -> Result<(), Error> {
+    let opened = activate_result(bus, provider, identifier, terms, act.activation()).await;
+    if opened.is_err() {
+        act.failed();
+    }
+    opened
 }
 
 #[cfg(test)]

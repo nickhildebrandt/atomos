@@ -2,7 +2,7 @@
 
 //! An app's search provider asked as the shell asks it (decision 0262):
 //! over the harness's private session bus, from a connection of the
-//! test's own, `org.gnome.Shell.SearchProvider2`'s methods at the
+//! test's own, `de.ts13.atomos.DesktopShell.SearchProvider1`'s methods at the
 //! application's object path, while the main context runs the app's side.
 //!
 //! An app's program started as the bus starts it for the shell's search
@@ -30,8 +30,9 @@ use gtk::prelude::*;
 
 use crate::wait::{ran_for, until, until_within};
 
-/// The search's interface, GNOME Shell's.
-pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
+/// The search's interface, the desktop shell's own
+/// (`atomos_shell_model::provided::SEARCH`).
+pub const INTERFACE: &str = "de.ts13.atomos.DesktopShell.SearchProvider1";
 
 /// GIO's timeout of a call that has none, `G_MAXINT`: a call is waited for
 /// by its category instead ([`CALL`]).

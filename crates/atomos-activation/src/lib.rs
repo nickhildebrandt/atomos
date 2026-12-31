@@ -19,9 +19,15 @@
 //! ```
 //!
 //! The platform data carries the launcher's activation token, which lets
-//! the started application take the focus.
+//! the started application take the focus. Every request says why it is
+//! made ([`Activation`]): by a person's act, with the token the compositor
+//! made for it or with none, or by no person -- so that no launcher leaves
+//! the token out by forgetting it, and the window a person asked for takes
+//! the keyboard at once (the rulebook's R22.88).
 
 #![forbid(unsafe_code)]
+
+use std::fmt;
 
 use gio::prelude::AppInfoExt;
 use glib::prelude::*;
@@ -200,22 +206,89 @@ fn string_variant(text: &str) -> glib::Variant {
     }
 }
 
-/// The platform data a launcher sends: the activation token under both
-/// [`ACTIVATION_TOKEN`] and [`STARTUP_ID`] (the specification's key and the one
-/// X11-era toolkits read), as strings; an empty `a{sv}` for `None` or an empty
-/// token.
-///
-/// A token holding a NUL character is no D-Bus string and is left out like an
-/// empty one.
-#[must_use]
-pub fn platform_data(token: Option<&str>) -> glib::Variant {
-    let dictionary = VariantDict::new(None);
-    if let Some(token) = token.filter(|token| !token.is_empty() && !token.contains('\0')) {
-        let value = token.to_variant();
-        dictionary.insert_value(ACTIVATION_TOKEN, &value);
-        dictionary.insert_value(STARTUP_ID, &value);
+/// An activation token, the Wayland protocol `xdg_activation_v1`'s: the
+/// compositor's word that a person's act asked for what a launcher asks,
+/// which lets the window it shows take the focus (the rulebook's R22.88).
+/// Carried as it was handed, never printed -- its `Debug` says no more
+/// than that there is one -- and never copied: it is handed on once, in
+/// the [`Activation`] a request takes whole. Whether it is fresh and true
+/// is the compositor's to judge; one that is not opens the window without
+/// the focus.
+#[derive(PartialEq, Eq)]
+pub struct Token(String);
+
+impl Token {
+    /// The token `handed`; none where it is empty -- how a launcher says it
+    /// has none -- or holds a NUL character, which no D-Bus string carries.
+    #[must_use]
+    pub fn given(handed: &str) -> Option<Self> {
+        (!handed.is_empty() && !handed.contains('\0')).then(|| Self(handed.to_owned()))
     }
-    dictionary.end()
+}
+
+impl fmt::Debug for Token {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("Token(..)")
+    }
+}
+
+/// Why an app is asked, as the focus of the window it shows depends on it
+/// (the rulebook's R22.88): a person's act, with the token the compositor
+/// made for it or with none, or no person's. A launcher says which by its
+/// variant: none leaves the token out by forgetting it.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Activation {
+    /// A person's act -- a press on the dock, a result chosen in the
+    /// search, a file opened -- and the token made for it: the window the
+    /// app shows for it takes the focus, where the token is fresh and the
+    /// person pressed nothing since.
+    Token(Token),
+    /// A person's act for which there is no token: its launcher was handed
+    /// none, or its display made none. The window shows without the focus,
+    /// as one wanting the person's attention.
+    Tokenless,
+    /// No person's act: the system asks the app of itself -- the alarm
+    /// service the Clocks, for an alarm that rings. The window shows
+    /// without the focus, as one wanting the person's attention.
+    Unprompted,
+}
+
+impl Activation {
+    /// A person's act, with the token `handed` where its launcher has one:
+    /// [`Self::Token`], else [`Self::Tokenless`] -- also for what
+    /// [`Token::given`] takes for no token.
+    #[must_use]
+    pub fn of_act(handed: Option<&str>) -> Self {
+        handed
+            .and_then(Token::given)
+            .map_or(Self::Tokenless, Self::Token)
+    }
+
+    /// The token handed on as a D-Bus string carries it, where an interface
+    /// takes it as an argument of its own: the token, or the empty string
+    /// for none, which is how a launcher says it has none.
+    #[must_use]
+    pub fn handed(self) -> String {
+        match self {
+            Self::Token(Token(token)) => token,
+            Self::Tokenless | Self::Unprompted => String::new(),
+        }
+    }
+
+    /// The platform data a launcher sends: the token under both
+    /// [`ACTIVATION_TOKEN`] and [`STARTUP_ID`] (the specification's key and
+    /// the one X11-era toolkits read), as strings; an empty `a{sv}` where
+    /// there is none.
+    #[must_use]
+    pub fn platform_data(self) -> glib::Variant {
+        let dictionary = VariantDict::new(None);
+        if let Self::Token(Token(token)) = self {
+            let value = token.to_variant();
+            dictionary.insert_value(ACTIVATION_TOKEN, &value);
+            dictionary.insert_value(STARTUP_ID, &value);
+        }
+        dictionary.end()
+    }
 }
 
 /// Refuses a `bus_name` that is no valid well-known name, which has no
@@ -240,8 +313,9 @@ fn refused(bus_name: &str, request: Request<'_>) -> Result<(), glib::Error> {
     }
 }
 
-/// Asks the application owning `bus_name` on `connection` for `request` with
-/// `token`, calling [`INTERFACE`] at [`object_path`] of `bus_name`, with the
+/// Asks the application owning `bus_name` on `connection` for `request`, on
+/// the grounds `activation` says -- its token handed on in the platform
+/// data, where it has one --, calling [`INTERFACE`] at [`object_path`] of `bus_name`, with the
 /// default timeout and no reply body expected.
 ///
 /// # Errors
@@ -253,10 +327,10 @@ pub async fn ask_on(
     connection: &gio::DBusConnection,
     bus_name: &str,
     request: Request<'_>,
-    token: Option<&str>,
+    activation: Activation,
 ) -> Result<(), glib::Error> {
     refused(bus_name, request)?;
-    let (method, parameters) = request.call(platform_data(token));
+    let (method, parameters) = request.call(activation.platform_data());
     connection
         .call_future(
             Some(bus_name),
@@ -272,8 +346,8 @@ pub async fn ask_on(
         .map(drop)
 }
 
-/// Asks the application owning `bus_name` on the session bus for `request` with
-/// `token`, as [`ask_on`] does.
+/// Asks the application owning `bus_name` on the session bus for `request` on
+/// the grounds `activation` says, as [`ask_on`] does.
 ///
 /// # Errors
 ///
@@ -283,9 +357,9 @@ pub async fn ask_on(
 pub async fn ask(
     bus_name: &str,
     request: Request<'_>,
-    token: Option<&str>,
+    activation: Activation,
 ) -> Result<(), glib::Error> {
     refused(bus_name, request)?;
     let connection = gio::bus_get_future(gio::BusType::Session).await?;
-    ask_on(&connection, bus_name, request, token).await
+    ask_on(&connection, bus_name, request, activation).await
 }

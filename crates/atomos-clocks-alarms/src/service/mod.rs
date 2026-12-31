@@ -344,15 +344,15 @@ fn clocks_opened(connection: &gio::DBusConnection) {
              ringing alarm"
         ),
     );
-    // As every launcher asks an app (decision 0239), with no token: no
-    // person's input started it.
+    // As every launcher asks an app (decision 0239), unprompted: no
+    // person's input started it, so the window shows without the focus.
     let connection = connection.clone();
     glib::spawn_future_local(async move {
         let answer = atomos_activation::ask_on(
             &connection,
             interface::CLOCKS.word(),
             atomos_activation::Request::Activate,
-            None,
+            atomos_activation::Activation::Unprompted,
         )
         .await;
         unopened(&mut atomos_journal::Process, answer);

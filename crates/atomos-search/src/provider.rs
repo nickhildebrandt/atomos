@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The names index as a search provider of the shell: what
-//! `org.gnome.Shell.SearchProvider2` asks of a provider -- a result set for
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` asks of a provider -- a result set for
 //! the terms typed, a narrower one as the person types on, and each
 //! result's name and description -- answered from the index, whatever
 //! carries the questions (decision 0205; the session bus, once

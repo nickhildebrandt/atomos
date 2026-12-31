@@ -355,22 +355,15 @@ impl Provided {
     /// `action` is none, as the person's click asked: handed the activation
     /// token of the shell's display, so that a window the action shows
     /// takes the focus (the rulebook's R22.88); a failure is said to the
-    /// journal.
+    /// journal, and the token withdrawn.
     pub fn activate(&self, item: &ProvidedItem, action: Option<&Action>) {
         let held = item.item();
         let action = action.or(held.action.as_ref()).cloned();
         if let (Some(action), Some((bus, provider))) = (action, self.reach(&item.provider())) {
-            let token = gtk::gdk::Display::default()
-                .and_then(|display| {
-                    gtk::gdk::prelude::DisplayExt::app_launch_context(&display)
-                        .startup_notify_id(None::<&gio::AppInfo>, &[])
-                })
-                .map(String::from);
+            let act = act();
             glib::spawn_future_local(async move {
                 let application = provider.application();
-                if let Err(error) =
-                    providers::activate_action(&bus, &application, &action, token.as_deref()).await
-                {
+                if let Err(error) = providers::action_run(&bus, &application, &action, act).await {
                     crate::journal::provider_action_failed(
                         &mut atomos_journal::Process,
                         Priority::Warning,
@@ -542,8 +535,11 @@ impl Provided {
     }
 
     /// Opens a result of `section` in its provider, or with no result the
-    /// provider's own search of the section's terms; a failure is said to
-    /// the journal.
+    /// provider's own search of the section's terms, as the person's Return
+    /// or click asked: handed the activation token of the shell's display,
+    /// made at the act, so that the window the provider shows -- or the app
+    /// it hands the result to -- takes the focus (the rulebook's R22.88); a
+    /// failure is said to the journal, and the token withdrawn.
     pub fn open_result(&self, section: &SearchSection, result: Option<&ProvidedItem>) {
         let imp = self.imp();
         let bus = imp.bus.borrow().clone();
@@ -555,15 +551,11 @@ impl Provided {
         if let (Some(bus), Some(provider)) = (bus, provider) {
             let identifier = result.map(|result| result.item().id);
             let terms = section.terms();
+            let act = act();
             glib::spawn_future_local(async move {
-                let opened = providers::activate_result(
-                    &bus,
-                    &provider,
-                    identifier.as_deref(),
-                    &terms,
-                    gtk::gdk::CURRENT_TIME,
-                )
-                .await;
+                let opened =
+                    providers::result_opened(&bus, &provider, identifier.as_deref(), &terms, act)
+                        .await;
                 if let Err(error) = opened {
                     crate::journal::provider_action_failed(
                         &mut atomos_journal::Process,
@@ -577,6 +569,22 @@ impl Provided {
             });
         }
     }
+}
+
+/// The person's act on the shell, now: with the activation token of the
+/// shell's display, which the compositor grants a component of the shell
+/// whenever it asks (the rulebook's R22.88), where the display made one,
+/// and the launch context that made it, which withdraws it where what the
+/// act asked fails ([`providers::Act`]).
+fn act() -> providers::Act {
+    let context: gio::AppLaunchContext = gtk::gdk::Display::default()
+        .map_or_else(gio::AppLaunchContext::new, |display| {
+            gtk::gdk::prelude::DisplayExt::app_launch_context(&display).upcast()
+        });
+    let token = context
+        .startup_notify_id(None::<&gio::AppInfo>, &[])
+        .map(String::from);
+    providers::Act { context, token }
 }
 
 /// The providers' lists in `order`, each with its bus name.

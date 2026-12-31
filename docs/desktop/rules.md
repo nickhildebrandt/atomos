@@ -2761,11 +2761,17 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 - **R21.6 The apps' providers** ([decision 0262](../decisions/0262-apps-contribute-to-the-shell-as-declared-providers.md)).
   - An app contributes to the desktop shell through one interface per kind,
     declared by its desktop entry's `Implements=`: search
-    (`org.gnome.Shell.SearchProvider2`), live items
+    (`de.ts13.atomos.DesktopShell.SearchProvider1`: GNOME's
+    `SearchProvider2` in its methods and their meaning, its results opened
+    with the person's activation token in the place of GNOME's time stamp,
+    under atomos's own name -- an entry that names GNOME's interface is
+    said in the journal and asked nothing; the coordinator's ruling of
+    2026-12-31, 0262's amendment below point 3 proposed and awaiting the
+    owner, Q-736), live items
     (`de.ts13.atomos.DesktopShell.LiveItems1`), the date menu's entries
     (`de.ts13.atomos.DesktopShell.DateMenu1`), media (MPRIS 2.2), quick actions
     (the entry's `Actions=`), and the commands of the app in front
-    (`de.ts13.atomos.DesktopShell.Commands1`: a `SearchProvider2` at the app's
+    (`de.ts13.atomos.DesktopShell.Commands1`: a `SearchProvider1` at the app's
     path's `commands`, asked of the focused app alone, never started by
     the call; decision 0262 as amended on 2026-12-26). The desktop shell trusts
     the image's entries alone, never one in the person's home.

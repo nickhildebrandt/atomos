@@ -20,7 +20,7 @@ use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal;
 use atomos_desktop_testkit::{picture, typing, wait};
-use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
+use atomos_journal::message::shell::{SHELL_BUS_NOT_REACHED, SHELL_SEARCH_PROVIDER_NOT_TAKEN};
 use atomos_journal::{Priority, Recording};
 use atomos_palette::Accent;
 use atomos_shell::application;
@@ -41,7 +41,9 @@ use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::clock::Format;
 use atomos_shell_model::desktop::Client;
-use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, SEARCH, Time};
+use atomos_shell_model::provided::{
+    Action, Button, GNOME_SEARCH, Item, Kind, Meta, Provider, SEARCH, Time,
+};
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
@@ -95,6 +97,10 @@ pub(crate) fn providers_tests() -> Vec<Test> {
         test(
             "providers::each_component_reaches_the_providers_its_own_way",
             each_component_reaches_the_providers_its_own_way,
+        ),
+        test(
+            "providers::a_token_whose_act_failed_is_withdrawn_and_only_then",
+            a_token_whose_act_failed_is_withdrawn_and_only_then,
         ),
     ]
 }
@@ -283,6 +289,16 @@ fn the_providers_are_the_image_s_entries_that_declare_a_kind() {
     let music = gio_unix::DesktopAppInfo::new("test.atomos.Music.desktop")
         .unwrap_or_else(|| panic!("no Music"));
     assert!(Declared::of(music.upcast_ref(), &installed()).is_none());
+    // Nor is one that names GNOME's search, whose signature is not
+    // atomos's: it is named among what is not taken, and nothing else is.
+    let gnomish = gio_unix::DesktopAppInfo::new("test.atomos.Hidden.desktop")
+        .unwrap_or_else(|| panic!("no Hidden Helper"));
+    assert!(Declared::of(gnomish.upcast_ref(), &installed()).is_none());
+    assert_eq!(
+        providers::not_taken(&installed()),
+        [("test.atomos.Hidden.desktop".to_owned(), GNOME_SEARCH)]
+    );
+    assert_eq!(providers::not_taken(elsewhere()), Vec::new());
 }
 
 fn a_running_provider_s_live_items_show_in_the_top_bar() {
@@ -579,9 +595,10 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
 }
 
 /// The fake search provider's introspection: GNOME Shell's
-/// `org.gnome.Shell.SearchProvider2`.
+/// `de.ts13.atomos.DesktopShell.SearchProvider1`, with the activation token in the
+/// place of its time stamp, as atomos's providers serve it.
 const SEARCH_XML: &str = r#"<node>
-  <interface name="org.gnome.Shell.SearchProvider2">
+  <interface name="de.ts13.atomos.DesktopShell.SearchProvider1">
     <method name="GetInitialResultSet">
       <arg type="as" name="terms" direction="in"/>
       <arg type="as" name="results" direction="out"/>
@@ -598,11 +615,11 @@ const SEARCH_XML: &str = r#"<node>
     <method name="ActivateResult">
       <arg type="s" name="identifier" direction="in"/>
       <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
+      <arg type="s" name="activation_token" direction="in"/>
     </method>
     <method name="LaunchSearch">
       <arg type="as" name="terms" direction="in"/>
-      <arg type="u" name="timestamp" direction="in"/>
+      <arg type="s" name="activation_token" direction="in"/>
     </method>
   </interface>
 </node>"#;
@@ -630,7 +647,7 @@ fn searching(app: &App, path: &str) -> Calls {
     let node =
         gio::DBusNodeInfo::for_xml(SEARCH_XML).unwrap_or_else(|error| panic!("{}", said(&error)));
     let interface = node
-        .lookup_interface("org.gnome.Shell.SearchProvider2")
+        .lookup_interface("de.ts13.atomos.DesktopShell.SearchProvider1")
         .unwrap_or_else(|| panic!("no interface"));
     let recorded = calls.clone();
     let _registration = app
@@ -826,7 +843,7 @@ fn holding(app: &App, path: &str) -> Rc<RefCell<Vec<gio::DBusMethodInvocation>>>
     let node =
         gio::DBusNodeInfo::for_xml(SEARCH_XML).unwrap_or_else(|error| panic!("{}", said(&error)));
     let interface = node
-        .lookup_interface("org.gnome.Shell.SearchProvider2")
+        .lookup_interface("de.ts13.atomos.DesktopShell.SearchProvider1")
         .unwrap_or_else(|| panic!("no interface"));
     let holder = held.clone();
     let _registration = app
@@ -1072,6 +1089,10 @@ fn a_return_before_the_answer_opens_the_folder_marked_first() {
         .unwrap_or_else(|| panic!("no result opened"));
     let identifier: Option<String> = opened.parameters().child_value(0).get();
     assert_eq!(identifier.as_deref(), Some(FOLDER));
+    // The token of the person's act in the place of GNOME's time stamp:
+    // the headless display makes none, which the empty string says.
+    let token: Option<String> = opened.parameters().child_value(2).get();
+    assert_eq!(token.as_deref(), Some(""));
     opened.return_value(None);
     assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
     assert!(!state.answers_awaited());
@@ -1210,7 +1231,7 @@ const ANSWERING_NOTHING: &str = r#"<node>
 /// list of identifiers is asked for, as a provider of another make may
 /// describe it.
 const ANSWERING_A_WORD: &str = r#"<node>
-  <interface name="org.gnome.Shell.SearchProvider2">
+  <interface name="de.ts13.atomos.DesktopShell.SearchProvider1">
     <method name="GetInitialResultSet">
       <arg type="as" name="terms" direction="in"/>
       <arg type="s" name="results" direction="out"/>
@@ -1450,7 +1471,32 @@ fn each_component_reaches_the_providers_its_own_way() {
     assert_eq!(state.provided().providers().len(), 2);
     application::providers_on(&state, Role::Panel, &installed(), Ok(bus()), &mut journal);
     assert_eq!(state.provided().providers().len(), 2);
-    assert_eq!(journal, Recording::default(), "a bus reached says nothing");
+    assert_eq!(
+        journal,
+        Recording::default(),
+        "a bus reached says nothing to the top bar and the switcher"
+    );
+    // The overview, which searches, says the entry that names GNOME's
+    // search, and asks it nothing.
+    let searching = State::new();
+    let mut overview = Recording::default();
+    application::providers_on(
+        &searching,
+        Role::Overview,
+        &installed(),
+        Ok(bus()),
+        &mut overview,
+    );
+    assert_eq!(overview.said(), ["shell-search-provider-not-taken"]);
+    let not_taken = &overview.of(&SHELL_SEARCH_PROVIDER_NOT_TAKEN)[0];
+    assert_eq!(not_taken.priority, Priority::Notice);
+    assert!(
+        not_taken.text.contains("test.atomos.Hidden.desktop")
+            && not_taken.text.contains(GNOME_SEARCH),
+        "{}",
+        not_taken.text
+    );
+    assert_eq!(searching.provided().providers().len(), 2);
     // A bus not reached is said, with why.
     application::providers_on(
         &State::new(),
@@ -1480,4 +1526,89 @@ fn each_component_reaches_the_providers_its_own_way() {
         started.provided().providers().len() == 2
     });
     let _ = wall_clock::format_of(None);
+}
+
+/// Verifies: R22.88. Technique: partition -- a result opened and an action
+/// run, by a provider that answers and by one nobody serves, with a token
+/// and without. Oracle: specification (the review of the block
+/// searchfocus, finding 6: the token of an act that failed is withdrawn
+/// from the launch context that made it, as a file action's launch
+/// withdraws its own; one that succeeded is kept).
+fn a_token_whose_act_failed_is_withdrawn_and_only_then() {
+    let context = gio::AppLaunchContext::new();
+    let withdrawn: Rc<RefCell<Vec<String>>> = Rc::default();
+    context.connect_launch_failed({
+        let withdrawn = withdrawn.clone();
+        move |_, token| withdrawn.borrow_mut().push(token.to_owned())
+    });
+    let act = |token: Option<&str>| providers::Act {
+        context: context.clone(),
+        token: token.map(str::to_owned),
+    };
+    let files = played(FILES);
+    let calls = searching(&files, FILES_PATH);
+    let answering = Provider {
+        bus_name: FILES.to_owned(),
+        path: FILES_PATH.to_owned(),
+    };
+    let nobody = Provider {
+        bus_name: "test.atomos.Nobody".to_owned(),
+        path: "/test/atomos/Nobody".to_owned(),
+    };
+    let terms = ["no".to_owned()];
+    let main = glib::MainContext::default();
+    let opened = main.block_on(providers::result_opened(
+        &bus(),
+        &answering,
+        Some("file:///home/ada/notes.txt"),
+        &terms,
+        act(Some("opened")),
+    ));
+    if let Err(error) = opened {
+        panic!(
+            "the answering provider did not open the result: {}",
+            said(&error)
+        );
+    }
+    let not_opened = main.block_on(providers::result_opened(
+        &bus(),
+        &nobody,
+        None,
+        &terms,
+        act(Some("not-opened")),
+    ));
+    assert!(not_opened.is_err());
+    let action = Action {
+        name: "show".to_owned(),
+        target: None,
+    };
+    let not_run = main.block_on(providers::action_run(
+        &bus(),
+        &nobody,
+        &action,
+        act(Some("not-run")),
+    ));
+    assert!(not_run.is_err());
+    // Without a token, nothing is withdrawn.
+    let tokenless = main.block_on(providers::result_opened(
+        &bus(),
+        &nobody,
+        None,
+        &terms,
+        act(None),
+    ));
+    assert!(tokenless.is_err());
+    assert_eq!(*withdrawn.borrow(), ["not-opened", "not-run"]);
+    // An act's token is never printed.
+    let printed = format!("{:?}", act(Some("the-person-s-act")));
+    assert!(!printed.contains("the-person-s-act"), "{printed}");
+    assert_eq!(
+        calls
+            .borrow()
+            .iter()
+            .map(|(method, _)| method.clone())
+            .collect::<Vec<_>>(),
+        ["ActivateResult"]
+    );
+    drop(files);
 }

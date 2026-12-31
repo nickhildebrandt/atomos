@@ -18,6 +18,7 @@
 //! GLib aborting it.
 
 use adw::prelude::*;
+use atomos_desktop_kit::presenting;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
 use atomos_journal::Priority;
 use atomos_weather_model::search::Found;
@@ -224,7 +225,7 @@ fn actions(application: &adw::Application, sources: &Sources) {
                         Found::Current => "",
                         Found::Place(identifier) => identifier,
                     });
-                    window.present();
+                    presenting::present(&window);
                 }
             }
         })
@@ -237,7 +238,7 @@ fn actions(application: &adw::Application, sources: &Sources) {
                 let window = launched_window(application, &sources);
                 if let (Some(window), Some(text)) = (window, parameter.and_then(glib::Variant::str))
                 {
-                    window.present();
+                    presenting::present(&window);
                     window.search(text);
                 }
             }

@@ -34,7 +34,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_activation::Request;
+use atomos_activation::{Activation, Request};
 use atomos_arguments::{Command, SUCCESS, USAGE};
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::{Operation, Operations, Scope, launcher};
@@ -333,7 +333,7 @@ impl Running {
                 name: action,
                 parameter: parameter.as_ref(),
             },
-            None,
+            Activation::Unprompted,
         )
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
     }

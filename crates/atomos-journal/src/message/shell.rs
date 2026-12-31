@@ -275,6 +275,30 @@ messages! {
         finding: None,
     };
 
+    /// An app's desktop entry names GNOME's search interface, which the
+    /// shell does not take: its results are not asked for.
+    SHELL_SEARCH_PROVIDER_NOT_TAKEN = Message {
+        id: 0x5cb5_c221_6611_4e39_a09b_467d_0de9_6616,
+        name: "shell-search-provider-not-taken",
+        subject: "An app's search provider is GNOME's, which the shell does not take",
+        explanation: "The overview's search asks the apps whose desktop \
+                      entries the image installed and which name the \
+                      search's interface by Implements=: atomos's own, \
+                      de.ts13.atomos.DesktopShell.SearchProvider1, which \
+                      opens a result with the activation token of the \
+                      person's act, so that the window it shows has the \
+                      keyboard. The entry this one names names GNOME's, \
+                      org.gnome.Shell.SearchProvider2, which opens a result \
+                      with a time stamp in that place; the shell asks \
+                      nothing of it, and the overview's search shows none of \
+                      this app's results. The app itself works.",
+        remedy: "Nothing for the person. An app of atomos's own that names \
+                 GNOME's interface is a defect of atomos: report the entry. \
+                 A foreign app's results come to the search once it serves \
+                 atomos's interface and names it.",
+        finding: None,
+    };
+
     /// The shell's bus name is another's: Do Not Disturb is not known.
     SHELL_NAME_NOT_OWNED = {
         id: "shell-name-not-owned",

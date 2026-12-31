@@ -6,7 +6,7 @@
 //! in the app and from the shell's search, as macOS 26's Spotlight finds
 //! and runs the menu items of the app in front): what an app that declares
 //! [`COMMANDS`](crate::provided::COMMANDS) answers the shell's
-//! `org.gnome.Shell.SearchProvider2` calls with, at the path of
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` calls with, at the path of
 //! [`Kind::Commands`](crate::provided::Kind::Commands), whatever reads its
 //! window's commands and whatever carries the calls.
 //!

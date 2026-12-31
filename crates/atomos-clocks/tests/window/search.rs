@@ -2,7 +2,7 @@
 
 //! The search provider as the shell asks it (decision 0262): over the
 //! private bus, from a connection of the test's own, each method of
-//! `org.gnome.Shell.SearchProvider2` -- the places a query asks the time
+//! `de.ts13.atomos.DesktopShell.SearchProvider1` -- the places a query asks the time
 //! of, their names and their times there on a fixed clock, and the
 //! place's clock or the world clocks they open.
 
@@ -149,20 +149,23 @@ fn metas() {
     assert!(own.connection().unregister_object(registration).is_ok());
 }
 
-/// Verifies: R21.6. Technique: state transition (a place not kept is
-/// added and shown, a kept one shown again, the search launched).
+/// Verifies: R21.6, R22.88. Technique: state transition (a place not
+/// kept is added and shown, a kept one shown again, the search launched --
+/// with the person's token, which the window takes as its startup ID; the
+/// results opened with none, which sets none).
 /// Oracle: specification (`SearchProvider2`'s `ActivateResult` and
 /// `LaunchSearch`; upstream's `app.add-location`; decision 0262 point 5).
 fn activated() {
     let window: Window = window_with(&clock(), &fresh_settings());
     window.set_page("alarm");
+    let handed = atomos_desktop_kit::presenting::taken_by(&window);
     let shell = shell();
     shell
         .asked(
             NAME,
             OBJECT,
             "ActivateResult",
-            &(HONOLULU, vec!["honolulu"], 0_u32).to_variant(),
+            &(HONOLULU, vec!["honolulu"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let world = window.world();
@@ -178,7 +181,7 @@ fn activated() {
             NAME,
             OBJECT,
             "ActivateResult",
-            &(HONOLULU, vec!["honolulu"], 0_u32).to_variant(),
+            &(HONOLULU, vec!["honolulu"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(world.clocks().len(), added);
@@ -188,15 +191,25 @@ fn activated() {
     assert_eq!(navigation.navigation_stack().n_items(), 2);
     assert_eq!(warnings::taken(), Vec::<String>::new());
     window.set_page("timer");
+    assert_eq!(
+        *handed.borrow(),
+        Vec::<String>::new(),
+        "a startup ID set where no token was handed"
+    );
     shell
         .asked(
             NAME,
             OBJECT,
             "LaunchSearch",
-            &(vec!["time"], 0_u32).to_variant(),
+            &(vec!["time"], "the-person-s-act").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(window.panel().word(), "world");
+    assert_eq!(
+        *handed.borrow(),
+        ["the-person-s-act"],
+        "the person's token is not the window's"
+    );
     window.destroy();
 }
 
@@ -255,7 +268,7 @@ fn served_once() {
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
         entry.lines().any(|line| line
-            == "Implements=org.gnome.Shell.SearchProvider2;de.ts13.atomos.DesktopShell.LiveItems1;de.ts13.atomos.DesktopShell.DateMenu1;"),
+            == "Implements=de.ts13.atomos.DesktopShell.SearchProvider1;de.ts13.atomos.DesktopShell.LiveItems1;de.ts13.atomos.DesktopShell.DateMenu1;"),
         "the entry declares the provider"
     );
     let alone = adw::Application::new(None::<&str>, gio::ApplicationFlags::NON_UNIQUE);
@@ -321,7 +334,7 @@ fn started_for_a_search() {
             NAME,
             OBJECT,
             "ActivateResult",
-            &(BERLIN, vec!["Europe/Berlin"], 0_u32).to_variant(),
+            &(BERLIN, vec!["Europe/Berlin"], "").to_variant(),
         )
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(

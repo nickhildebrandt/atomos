@@ -24,6 +24,7 @@
 use std::path::PathBuf;
 
 use adw::prelude::*;
+use atomos_activation::Activation;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_files_model::location::Location;
 
@@ -39,9 +40,10 @@ use crate::window::Window;
 /// search service hands over (`LaunchSearch`).
 pub const SEARCH: &str = "search";
 
-/// The application's action that opens the file its string, a `file:`
-/// URI, names: the result of the shell's search the person's search
-/// service hands over (`ActivateResult`), opened by
+/// The application's action that opens the file its first string, a
+/// `file:` URI, names, handing on the activation token its second holds
+/// -- empty for none --: the result of the shell's search the person's
+/// search service hands over (`ActivateResult`), opened by
 /// [`launcher::open_uri`].
 pub const OPEN_FILE: &str = "open-file";
 
@@ -181,6 +183,8 @@ pub fn application(machine: &Machine) -> adw::Application {
                     browser.set_query(text);
                 }
                 window.present();
+                // The person types on in the search the shell began.
+                window.search_on();
             }
         ))
         .build();
@@ -189,21 +193,21 @@ pub fn application(machine: &Machine) -> adw::Application {
 }
 
 /// The action [`OPEN_FILE`]: the file its URI names opened beneath the
-/// home folder ([`launcher::open_uri`]). The application holds itself
-/// while it opens, so that an instance the bus started for the action
-/// alone does not end in the middle.
+/// home folder ([`launcher::open_uri`]) for the person's act, its token
+/// handed on. The application holds itself while it opens, so that an
+/// instance the bus started for the action alone does not end in the
+/// middle.
 fn open_file() -> gio::ActionEntry<adw::Application> {
     gio::ActionEntry::builder(OPEN_FILE)
-        .parameter_type(Some(glib::VariantTy::STRING))
+        .parameter_type(Some(&<(String, String)>::static_variant_type()))
         .activate(|application: &adw::Application, _, parameter| {
             let held = application.hold();
-            let application = application.clone();
-            let uri = parameter
-                .and_then(glib::Variant::str)
-                .unwrap_or_default()
-                .to_owned();
+            let (uri, token) = parameter
+                .and_then(glib::Variant::get::<(String, String)>)
+                .unwrap_or_default();
             glib::spawn_future_local(async move {
-                launcher::open_uri(&application, &glib::home_dir(), &uri).await;
+                let activation = Activation::of_act(Some(&token));
+                launcher::open_uri(&glib::home_dir(), &uri, activation).await;
                 drop(held);
             });
         })
@@ -269,6 +273,41 @@ mod tests {
         assert_eq!(
             atomos_files_model::search::LONGEST_QUERY,
             atomos_search_interface::TERM_BYTES
+        );
+    }
+
+    /// Requirement: what the search service hands Files with a result --
+    /// its URI and the token of the person's act -- is of the type Files'
+    /// action takes, and the keys it hands a search's token under are
+    /// those every launcher writes, so that the token reaches the window
+    /// the person asked for (the rulebook's R22.88; the brief searchfocus).
+    /// Technique: equivalence of the two sides. Oracle: Files' own action
+    /// and the one launcher's keys.
+    #[test]
+    fn what_the_search_hands_files_is_of_the_types_files_takes() {
+        use glib::prelude::StaticVariantType;
+        let opening = atomos_search_interface::provider::opened_by_files(
+            "file:///home/ada/a".to_owned(),
+            atomos_search_interface::provider::Token::given("t1"),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let body = opening
+            .body()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let parameter = body[1]
+            .array()
+            .and_then(|parameters| parameters.items().first()?.variant())
+            .unwrap_or_else(|| panic!("no parameter"));
+        assert_eq!(
+            parameter.type_of().to_string(),
+            <(String, String)>::static_variant_type().as_str()
+        );
+        assert_eq!(
+            atomos_search_interface::provider::TOKEN_KEYS,
+            [
+                atomos_activation::ACTIVATION_TOKEN,
+                atomos_activation::STARTUP_ID
+            ]
         );
     }
 }

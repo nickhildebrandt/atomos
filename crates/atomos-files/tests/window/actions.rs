@@ -5,14 +5,15 @@
 //! `org.freedesktop.Application.ActivateAction` at Files's name, as the
 //! service hands over the shell's `ActivateResult` and `LaunchSearch` --
 //! a file's URI opened, a folder in Files, any other file in its type's
-//! app, a URI of no file of the home refused; and a window of the home
-//! folder searching for the terms.
+//! app, the token of the person's act handed on to it, a URI of no file of
+//! the home refused; and a window of the home folder searching for the
+//! terms.
 
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_activation::Request;
-use atomos_desktop_testkit::activation::{self, App};
+use atomos_activation::{Activation, Request};
+use atomos_desktop_testkit::activation::{self, App, TOKEN, tokens};
 use atomos_desktop_testkit::harness::Test;
 use atomos_files::application::{OPEN_FILE, SEARCH};
 use atomos_files::launcher::{Refusal, path_of};
@@ -52,29 +53,39 @@ fn uri(path: &Path) -> String {
     gio::File::for_path(path).uri().to_string()
 }
 
-/// Activates the application's action `name` with the string `parameter`,
-/// as the search service does: `ActivateAction` on the session bus, at
-/// Files's name and path.
+/// Activates the application's action `name` with `parameter`, as the
+/// search service does: `ActivateAction` on the session bus, at Files's
+/// name and path, on the grounds `activation` says.
 #[track_caller]
-fn action_activated(name: &str, parameter: &str) {
+fn action_activated(name: &str, parameter: &glib::Variant, activation: Activation) {
     activation::ask(
         SCHEMA.word(),
         Request::Action {
             name,
-            parameter: Some(&parameter.to_variant()),
+            parameter: Some(parameter),
         },
-        Some(activation::TOKEN),
+        activation,
     )
-    .unwrap_or_else(|error| panic!("{name} {parameter:?}: {}", said(&error)));
+    .unwrap_or_else(|error| panic!("{name} {parameter}: {}", said(&error)));
+}
+
+/// [`OPEN_FILE`] activated for `uri`, with the token `token` -- the empty
+/// string for none --, as the search service hands a result: the token in
+/// the parameter, none in the platform data.
+#[track_caller]
+fn opened_from_the_search(uri: &str, token: &str) {
+    action_activated(OPEN_FILE, &(uri, token).to_variant(), Activation::Tokenless);
 }
 
 /// Verifies: decision 0262, M22.48. Technique: partition. Oracle:
 /// observation.
 ///
 /// `open-file` with a file's URI opens it in its type's app by D-Bus
-/// activation, `Open` with the URI as given; a file whose type no app
-/// opens and a file gone open nothing; an app that refuses is asked, and
-/// nothing else fails.
+/// activation, `Open` with the URI as given and the token of the person's
+/// act handed on under both keys -- none where the search handed none
+/// (the rulebook's R22.88) --; a file whose type no app opens and a file
+/// gone open nothing; an app that refuses is asked, and nothing else
+/// fails.
 fn file_opened() {
     apps();
     let project = AtHome::project();
@@ -83,18 +94,29 @@ fn file_opened() {
     let before = windows(&application).len();
     let viewer = App::served(VIEWER).unwrap_or_else(|error| panic!("{}", said(&error)));
     for nothing in [uri(&folder.join("data.bin")), uri(&folder.join("gone.txt"))] {
-        action_activated(OPEN_FILE, &nothing);
+        opened_from_the_search(&nothing, TOKEN);
     }
     let notes = uri(&folder.join("notes.txt"));
-    action_activated(OPEN_FILE, &notes);
+    opened_from_the_search(&notes, TOKEN);
     until("the app is asked to open", || !viewer.opened().is_empty());
     // The app refuses: it is asked, and the journal's line is all.
     viewer.refuse(true);
-    action_activated(OPEN_FILE, &notes);
+    opened_from_the_search(&notes, "");
     until("the app is asked again", || viewer.opened().len() == 2);
     drained();
-    let opened: Vec<Vec<String>> = viewer.opened().into_iter().map(|(uris, _)| uris).collect();
-    assert_eq!(opened, [vec![notes.clone()], vec![notes]]);
+    let asked: Vec<_> = viewer
+        .opened()
+        .into_iter()
+        .map(|(uris, data)| (uris, tokens(&data)))
+        .collect();
+    let token = Some(TOKEN.to_owned());
+    assert_eq!(
+        asked,
+        [
+            (vec![notes.clone()], (token.clone(), token)),
+            (vec![notes], (None, None))
+        ]
+    );
     assert_eq!(windows(&application).len(), before, "no window opened");
 }
 
@@ -102,7 +124,8 @@ fn file_opened() {
 /// observation.
 ///
 /// `open-file` with a folder's URI, and with a link's to a folder, opens a
-/// window of Files at it.
+/// window of Files at it: `Open` asked of Files itself by the launcher,
+/// with the token, as any launcher asks it.
 fn folder_opened() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
@@ -112,7 +135,7 @@ fn folder_opened() {
     let link = folder.join("docs-link");
     std::os::unix::fs::symlink(&docs, &link).unwrap_or_else(|error| panic!("{}", said(&error)));
     for shown in [&docs, &link] {
-        action_activated(OPEN_FILE, &uri(shown));
+        opened_from_the_search(&uri(shown), TOKEN);
         until("a window at the folder", || {
             windows(&application)
                 .iter()
@@ -169,7 +192,7 @@ fn refused() {
     ];
     for (given, refusal) in &cases {
         assert_eq!(path_of(&home, given), Err(*refusal), "{given}");
-        action_activated(OPEN_FILE, given);
+        opened_from_the_search(given, TOKEN);
     }
     drained();
     assert_eq!(path_of(&home, &uri(&notes)), Ok(notes.clone()));
@@ -203,7 +226,8 @@ fn refused() {
 fn searched() {
     let application = registered();
     windows_closed(&application);
-    action_activated(SEARCH, "zebra txt");
+    // The token in the platform data, as the search service hands it.
+    action_activated(SEARCH, &"zebra txt".to_variant(), activation::by_act());
     until("a window searching", || {
         windows(&application).iter().any(|window| {
             browser_of(window).place() == Location::Folder(glib::home_dir())
@@ -211,5 +235,27 @@ fn searched() {
         })
     });
     assert_eq!(windows(&application).len(), 1, "one window");
+    // What the person types next refines the search (the review of the
+    // block searchfocus, finding 4): the search's entry holds the window's
+    // keyboard, its cursor after the terms, and the letters typed -- as
+    // GTK's text takes a typed letter, at the cursor -- stand in it and are
+    // searched for.
+    let window = windows(&application).remove(0);
+    let focus = GtkWindowExt::focus(&window)
+        .unwrap_or_else(|| panic!("nothing in the window has the keyboard"));
+    assert!(
+        focus.ancestor(gtk::SearchEntry::static_type()).is_some(),
+        "the keyboard is in a {}, not the search's entry",
+        focus.type_().name()
+    );
+    let text = focus
+        .downcast::<gtk::Text>()
+        .unwrap_or_else(|focus| panic!("the keyboard is in a {}", focus.type_().name()));
+    let mut at = text.position();
+    text.insert_text("wwww", &mut at);
+    text.set_position(at);
+    until("the letters searched for", || {
+        browser_of(&window).query() == "zebra txtwwww"
+    });
     windows_closed(&application);
 }

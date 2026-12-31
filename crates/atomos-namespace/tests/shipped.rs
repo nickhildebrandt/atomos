@@ -911,7 +911,7 @@ fn names_within_the_namespace_in_their_places_are_kept() {
         (
             "crates/a/data/de.ts13.atomos.A.desktop.in",
             "[Desktop Entry]\nIcon=de.ts13.atomos.A\nImplements=de.ts13.atomos.DesktopShell.\
-             LiveItems1;org.gnome.Shell.SearchProvider2;\n\n[Desktop Action new]\nIcon=window-new\n",
+             LiveItems1;de.ts13.atomos.DesktopShell.SearchProvider1;\n\n[Desktop Action new]\nIcon=window-new\n",
         ),
         (
             "crates/a/data/de.ts13.atomos.A.metainfo.xml.in",

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The search provider: `org.gnome.Shell.SearchProvider2`, which the
+//! The search provider: `de.ts13.atomos.DesktopShell.SearchProvider1`, which the
 //! shell's search asks for the time at a place (decision 0262; the owner,
 //! 2026-12-20 ~23:42: "Clocks provides times and zones"; GNOME Clocks
 //! 51.0's `src/search-provider.vala`, which the port had left out),
@@ -33,10 +33,11 @@ use adw::prelude::*;
 use atomos_clocks_model::clock_face;
 use atomos_clocks_model::search::{self, Asking};
 use atomos_clocks_model::world;
+use atomos_desktop_kit::presenting;
 use atomos_journal::Priority;
 use atomos_places::Place;
 use atomos_shell_interface::search::{
-    self as interface, Activate, Answer, Call, Initial, Subsearch,
+    self as interface, Activate, Answer, Call, Initial, Launch, Subsearch,
 };
 use atomos_shell_model::provided::Meta;
 
@@ -181,12 +182,23 @@ async fn answered(
         Call::Metas(interface::Metas { identifiers }) => Ok(Answer::Metas(
             metas(identifiers, (times.0)().as_ref()).await,
         )),
-        Call::Activate(Activate { identifier, .. }) => {
-            application.activate_action(ADD_LOCATION, Some(&identifier.to_variant()));
+        // The window the action shows takes the person's token
+        // (`presenting`): the action runs in this process, where no
+        // platform data reaches it.
+        Call::Activate(Activate {
+            identifier,
+            activation,
+            ..
+        }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action(ADD_LOCATION, Some(&identifier.to_variant()));
+            });
             Ok(Answer::Done)
         }
-        Call::Launch(_) => {
-            application.activate_action(SHOW_WORLD, None);
+        Call::Launch(Launch { activation, .. }) => {
+            presenting::handing(activation.handed(), || {
+                application.activate_action(SHOW_WORLD, None);
+            });
             Ok(Answer::Done)
         }
     }

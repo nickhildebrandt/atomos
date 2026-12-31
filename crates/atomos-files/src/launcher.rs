@@ -20,24 +20,29 @@
 //!
 //! A file the person's search service hands over (`atomos-search serve`,
 //! roadmap M22.48), which links no GLib and so cannot choose an app, comes
-//! as a URI to the application's action `open-file` ([`open_uri`]): a
-//! folder, or a link to one, opens in a window of Files, any other file in
-//! its type's app as above. The URI is read strictly ([`path_of`]): a
-//! `file:` URI of no host and nothing to resolve, of a file beneath the
-//! home folder, and nothing else; what is refused, or could not be
-//! opened, the journal says -- never which file: a result's URI is a
-//! person's document's name, which no line of the journal holds
+//! as a URI to the application's action `open-file` ([`open_uri`]), with
+//! the activation token the shell made for the person's Return or click: a
+//! folder, or a link to one, opens in a window of Files -- asked of Files
+//! itself by the same launcher, so that the token reaches the window as
+//! any launcher's does --, any other file in its type's app as above, the
+//! token handed on, so that the window the person asked for takes the
+//! keyboard at once (the rulebook's R22.88). The URI is read strictly
+//! ([`path_of`]): a `file:` URI of no host and nothing to resolve, of a
+//! file beneath the home folder, and nothing else; what is refused, or
+//! could not be opened, the journal says -- never which file: a result's
+//! URI is a person's document's name, which no line of the journal holds
 //! (D-20261225-0413, roadmap M22.439).
 
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
-use atomos_activation::{self as activation, Request};
+use atomos_activation::{self as activation, Activation, Request};
 use atomos_files_model::listing::{self, Kind};
 
 use crate::browser;
 use crate::item::Item;
 use crate::messages::{self, filled};
+use crate::settings::SCHEMA;
 use crate::window::Window;
 
 /// Opens `item` in its type's app, or says why it could not.
@@ -108,7 +113,8 @@ fn open_at(
         #[weak]
         window,
         async move {
-            let asked = activation::ask(&bus_name, Request::Open(&uris), token.as_deref()).await;
+            let activation = Activation::of_act(token.as_deref());
+            let asked = activation::ask(&bus_name, Request::Open(&uris), activation).await;
             if asked.is_err() {
                 window.toast(&filled(messages::COULD_NOT_OPEN, &[&name]), None);
             }
@@ -159,12 +165,15 @@ pub fn path_of(home: &Path, uri: &str) -> Result<PathBuf, Refusal> {
 }
 
 /// Opens the file `uri` names beneath `home`, as the person's search
-/// service asks: a folder, or a link to one, in a window of Files, any
-/// other file in its type's app by D-Bus activation. A URI [`path_of`]
+/// service asks, on the grounds `activation` says: a folder, or a link to
+/// one, in a window of Files -- `Open` asked of Files itself, by its
+/// identifier --,
+/// any other file in its type's app, each by D-Bus activation with the
+/// token of the person's act where there is one. A URI [`path_of`]
 /// refuses, a file gone, a file no app opens and an app that does not
 /// answer open nothing, and the journal says which of these it was --
 /// never which file, nor what an app answered in words of its own.
-pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
+pub async fn open_uri(home: &Path, uri: &str, activation: Activation) {
     let path = match path_of(home, uri) {
         Ok(path) => path,
         Err(refusal) => {
@@ -182,23 +191,30 @@ pub async fn open_uri(application: &adw::Application, home: &Path, uri: &str) {
             (folder, browser::content_type(&looked, &entry))
         })
     });
-    match looking.await.ok().flatten() {
-        Some((true, _)) => application.open(&[gio::File::for_path(&path)], ""),
-        Some((false, content_type)) => match activation::for_content_type(&content_type) {
-            Some((_, bus_name)) => {
-                let uris = [uri.to_owned()];
-                if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {
-                    crate::journal::search_result_not_opened(format_args!(
-                        "a result of the search could not be opened: {}",
-                        atomos_desktop_kit::journal::said(&error)
-                    ));
-                }
-            }
-            None => crate::journal::search_result_not_opened(unopened(&content_type)),
-        },
-        None => crate::journal::search_result_not_opened(
-            "a result of the search is not opened: the file is gone",
-        ),
+    let (bus_name, uris) = match looking.await.ok().flatten() {
+        Some((true, _)) => {
+            let folder = gio::File::for_path(&path).uri().to_string();
+            (SCHEMA.word().to_owned(), [folder])
+        }
+        Some((false, content_type)) => {
+            let Some((_, bus_name)) = activation::for_content_type(&content_type) else {
+                crate::journal::search_result_not_opened(unopened(&content_type));
+                return;
+            };
+            (bus_name, [uri.to_owned()])
+        }
+        None => {
+            crate::journal::search_result_not_opened(
+                "a result of the search is not opened: the file is gone",
+            );
+            return;
+        }
+    };
+    if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), activation).await {
+        crate::journal::search_result_not_opened(format_args!(
+            "a result of the search could not be opened: {}",
+            atomos_desktop_kit::journal::said(&error)
+        ));
     }
 }
 

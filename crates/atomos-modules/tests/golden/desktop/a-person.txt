@@ -2411,7 +2411,7 @@ Name=Files
 Icon=de.ts13.atomos.Files
 Exec=/usr/lib/atomos/atomos-search serve
 NoDisplay=true
-Implements=org.gnome.Shell.SearchProvider2;
+Implements=de.ts13.atomos.DesktopShell.SearchProvider1;
 == /usr/share/applications/mimeapps.list  file, 0644, 0:0
 # Written by atomos: what a page opens in on the desktop session (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
