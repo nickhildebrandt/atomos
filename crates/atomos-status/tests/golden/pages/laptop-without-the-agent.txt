@@ -11,7 +11,7 @@ atomos-node is not answering since 2026-12-26 13:52 UTC: 1 item waits for it
   Network      networks up 1, internet reachable
   Time         clock synchronised, offset 0.4 ms
   Security     vault opened by the TPM
-  Storage      pools 1, used 12 %
+  Storage      pools 1, used 12.0%
   Backup       last copy 5 h ago
   People       sessions 1
   Hardware     devices well 9

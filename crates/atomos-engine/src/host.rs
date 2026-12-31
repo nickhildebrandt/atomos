@@ -33,6 +33,7 @@
 
 use std::path::Path;
 
+use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::limit::{Resource, getrlimit};
 use atomos_syscall_process::memory::{self, Secret};
@@ -390,13 +391,6 @@ pub enum Outcome {
     },
 }
 
-/// Bytes said in gigabytes, one decimal, rounded down: never more room
-/// than there is.
-fn gigabytes(bytes: u64) -> String {
-    let tenths = bytes / 100_000_000;
-    format!("{}.{} GB", tenths / 10, tenths % 10)
-}
-
 /// How `found` judges `requirement`.
 #[must_use]
 pub fn judged(requirement: &Requirement, found: &Found) -> Outcome {
@@ -409,10 +403,12 @@ pub fn judged(requirement: &Requirement, found: &Found) -> Outcome {
             .as_ref()
             .map_or(Outcome::NotAsked, |(at, free)| space(at, *free)),
         Check::Memory => found.memory.map_or(Outcome::NotAsked, |available| {
+            // What is had rounded down, what is needed up: never more than
+            // there is, never less than it takes.
             let said = format!(
-                "{} MB available, and a cold build peaks at {} MB",
-                available / 1_000_000,
-                BUILD_MEMORY / 1_000_000
+                "{} available, and a cold build peaks at {}",
+                Memory(available).written_rounded(Rounding::Down, &Notation::ENGLISH),
+                Memory(BUILD_MEMORY).written_rounded(Rounding::Up, &Notation::ENGLISH)
             );
             if available >= BUILD_MEMORY {
                 Outcome::Held { found: said }
@@ -555,10 +551,12 @@ fn ids(probed: &Probed) -> Outcome {
 /// `build.space` of the room `free` on the file system of the cache at
 /// `at`.
 fn space(at: &str, free: u64) -> Outcome {
+    // The room had rounded down, the room needed up: never more than there
+    // is, never less than it takes.
     let said = format!(
-        "the cache at {at} has {} free, and a first build of a project takes about {} GB",
-        gigabytes(free),
-        FIRST_BUILD / 1_000_000_000
+        "the cache at {at} has {} free, and a first build of a project takes about {}",
+        Stored(free).written_rounded(Rounding::Down, &Notation::ENGLISH),
+        Stored(FIRST_BUILD).written_rounded(Rounding::Up, &Notation::ENGLISH)
     );
     if free >= FIRST_BUILD {
         Outcome::Held { found: said }
@@ -1276,11 +1274,10 @@ mod tests {
         let tight =
             build_start(&starting(FIRST_BUILD - 1, BUILD_MEMORY - 1, false)).expect("warned");
         assert_eq!(tight.len(), 3, "{tight:?}");
-        assert!(tight[0].starts_with("build.space: the cache at /cache has 9.9 GB free"));
-        assert!(
-            tight[1]
-                .starts_with("build.memory: 1197 MB available, and a cold build peaks at 1198 MB")
-        );
+        assert!(tight[0].starts_with("build.space: the cache at /cache has 9.9\u{a0}GB free"));
+        assert!(tight[1].starts_with(
+            "build.memory: 1.1\u{a0}GiB available, and a cold build peaks at 1.2\u{a0}GiB"
+        ));
         assert!(tight[2].starts_with("build.clock: the kernel says its clock is not"));
         assert_eq!(
             build_start(&starting(LEAST_SPACE, BUILD_MEMORY, true)).map(|said| said.len()),
@@ -1290,7 +1287,7 @@ mod tests {
             build_start(&starting(LEAST_SPACE - 1, BUILD_MEMORY, true)).expect_err("refused");
         let refused = atomos_error::said(&refused);
         assert!(
-            refused.starts_with("build.space: the cache at /cache has 2.1 GB free")
+            refused.starts_with("build.space: the cache at /cache has 2.1\u{a0}GB free")
                 && refused.ends_with("--cache or XDG_CACHE_HOME"),
             "{refused}"
         );
