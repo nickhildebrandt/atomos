@@ -24,11 +24,12 @@
 
 use std::collections::BTreeMap;
 use std::io::Write as _;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_event_loop::{EventLoop, Generic, PostAction};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::lease_names::{
     LEASE_NAME_REFUSED, LEASE_NAMES_ANSWERED, LEASE_NAMES_NETWORK_UNREAD, LEASE_NAMES_NOT_ASKED,
@@ -38,6 +39,7 @@ use atomos_journal::message::lease_names::{
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
 use atomos_lease_names_definition::{self as names, Names};
+use atomos_syscall_process::process::Signal;
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
 
 use crate::policy::{self, Named, Refusal};
@@ -113,31 +115,38 @@ pub trait Wait {
     ) -> Result<Woken, std::io::Error>;
 }
 
-/// systemd's two words, `SIGHUP` and `SIGTERM`, read from a signalfd:
-/// blocked in the calling thread and so in every thread it starts after --
-/// the program makes this before it starts any -- and readable from the
-/// moment they come.
+/// systemd's two words, `SIGHUP` and `SIGTERM`, taken by the loop's one
+/// source of signals and waited for in its loop beside the source's
+/// descriptor (decision 0149): blocked in the calling thread and so in
+/// every thread it starts after -- the program makes this before it starts
+/// any -- and read from the moment they come.
 #[derive(Debug)]
 pub struct Signals {
-    descriptor: OwnedFd,
+    waiting: EventLoop<Woken>,
 }
 
 impl Signals {
-    /// The two signals blocked, and a signalfd they are read from.
+    /// `signals` -- systemd's two, or none for a test's rounds -- blocked,
+    /// and a loop they are waited for in.
     ///
     /// # Errors
     ///
-    /// What the C library or the kernel answered.
-    pub fn blocked() -> Result<Self, std::io::Error> {
-        use atomos_syscall::signal::{
-            Masking, SignalSet, SignalfdFlags, pthread_sigmask, signalfd,
-        };
-        use atomos_syscall_process::process::Signal;
-        let set = SignalSet::empty().with(Signal::HUP)?.with(Signal::TERM)?;
-        pthread_sigmask(Masking::Block, set)?;
-        Ok(Self {
-            descriptor: signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)?,
-        })
+    /// What the loop answered: the kernel's refusal, or another thread
+    /// already running where `signals` is not empty.
+    pub fn blocked(signals: &[Signal]) -> Result<Self, std::io::Error> {
+        let waiting = EventLoop::new().map_err(std::io::Error::other)?;
+        let signals = atomos_event_loop::Signals::new(signals).map_err(std::io::Error::other)?;
+        waiting
+            .handle()
+            .insert_source(signals, |signal, woken: &mut Woken| {
+                // A stop before a reload, where both are pending.
+                *woken = match (*woken, signal) {
+                    (_, Signal::TERM) | (Woken::Stop, _) => Woken::Stop,
+                    _ => Woken::Reload,
+                };
+            })
+            .map_err(std::io::Error::other)?;
+        Ok(Self { waiting })
     }
 }
 
@@ -147,29 +156,24 @@ impl Wait for Signals {
         source: &dyn Source,
         longest: Option<Duration>,
     ) -> Result<Woken, std::io::Error> {
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
-        use atomos_syscall::signal::signalfd_read;
-        use atomos_syscall::time::Timespec;
-        use atomos_syscall_process::process::Signal;
-        let timeout = longest.map(Timespec::from);
-        let descriptor = source.descriptor();
-        let mut watched = [
-            PollFd::new(&self.descriptor, PollFlags::IN),
-            PollFd::new(&descriptor, PollFlags::IN),
-        ];
-        poll(&mut watched, timeout.as_ref())?;
-        if watched[0].revents().contains(PollFlags::IN) {
-            // A stop before a reload, where both are pending.
-            let mut woken = Woken::Leases;
-            while let Ok(signal) = signalfd_read(self.descriptor.as_fd()) {
-                woken = match (woken, signal) {
-                    (_, Signal::TERM) | (Woken::Stop, _) => Woken::Stop,
-                    _ => Woken::Reload,
-                };
-            }
-            return Ok(woken);
-        }
-        Ok(Woken::Leases)
+        // The source's descriptor watched for this wait alone, by a copy
+        // the loop holds and drops after it.
+        let watched = self
+            .waiting
+            .handle()
+            .insert_source(
+                Generic::<OwnedFd, std::io::Error>::new(source.descriptor().try_clone_to_owned()?),
+                |_, _: &mut Woken| Ok(PostAction::Continue),
+            )
+            .map_err(std::io::Error::other)?;
+        let mut woken = Woken::Leases;
+        let dispatched = self.waiting.dispatch(longest, &mut woken);
+        self.waiting
+            .handle()
+            .remove(watched)
+            .map_err(std::io::Error::other)?;
+        dispatched.map_err(std::io::Error::other)?;
+        Ok(woken)
     }
 }
 
@@ -422,7 +426,14 @@ pub fn serve(
         journal.say(Priority::Error, &LEASE_NAMES_NOT_ASKED, USAGE);
         return 2;
     }
-    let waited = Signals::blocked()
+    // A test's rounds run beside the harness's threads, and no signal of
+    // systemd's comes to them: they wait for none.
+    let signals: &[Signal] = if rounds.is_some() {
+        &[]
+    } else {
+        &[Signal::HUP, Signal::TERM]
+    };
+    let waited = Signals::blocked(signals)
         .and_then(|signals| Kea::on(&context.kea, &networks).map(|source| (signals, source)));
     let (mut signals, mut source) = match waited {
         Ok(both) => both,
