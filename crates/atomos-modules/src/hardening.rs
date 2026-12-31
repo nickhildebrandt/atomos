@@ -198,13 +198,6 @@ fn install_kernel_settings(
     )
 }
 
-/// The package of `sysctl(8)`, which the claims read each setting back
-/// with (`sysctl -n`) and the breaking tests change one with, on every
-/// machine: installed by the module that makes the settings true, not left
-/// to whichever package happens to depend on it -- chrony did, through
-/// `ucf`, until the time service took its place (decision 0207).
-const PROCPS: &str = "procps";
-
 /// What systemd's emergency and rescue mode run on every image, over each
 /// mode's unit ([`RESCUE_UNITS`]) in place of `systemd-sulogin-shell`:
 /// `atomos-init`, saying what failed, the version and the step a person
@@ -303,26 +296,24 @@ impl Legacy for Hardening {
         // And whether udisks is there, which its package's declaration says:
         // its mount options go with it.
         let mounts = udisks_declared(config).is_some();
+        let step = Step::new(
+            ID,
+            if routes {
+                "Harden kernel settings, and enable IP forwarding"
+            } else {
+                "Harden kernel settings"
+            },
+            crate::limits::INSTALLS,
+        );
         // And whether AppArmor's parser is there: for an enforced profile's
         // loader (roadmap M4.9), and for k3s's containerd (measurement 0400).
-        let packages: &[&str] = if parser_on(config) {
-            &[PROCPS, APPARMOR]
+        // The one package the module installs, and the one program its step
+        // runs: a machine without it runs none, and says what it writes.
+        let step = if parser_on(config) {
+            apt::installing(step, [APPARMOR])
         } else {
-            &[PROCPS]
-        };
-
-        let step = apt::installing(
-            Step::new(
-                ID,
-                if routes {
-                    "Harden kernel settings, and enable IP forwarding"
-                } else {
-                    "Harden kernel settings"
-                },
-                crate::limits::INSTALLS,
-            ),
-            packages.iter().copied(),
-        )
+            step
+        }
         .writes(Place::path(KERNEL_SETTINGS_FILE))
         .writes(Place::path(GRAPHICS_DEVICE_RULES))
         .writes(Place::path(CONSOLES_LOGIND))
@@ -498,6 +489,7 @@ fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
                 groups: &[],
                 stop: &[],
                 reloaded: &[],
+                reload_cleared: false,
             },
         )?;
     }

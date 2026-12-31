@@ -23,6 +23,18 @@ const PUT_BACK_RULESET: &str = "{ echo 'add table inet atomos'; echo 'delete tab
 /// Where a breaker keeps whether the machine forwarded before it was told to.
 const SAVED_FORWARDING: &str = "/run/atomos-broken-forwarding";
 
+/// Whether the machine forwards, the kernel's setting itself.
+const FORWARDING: &str = "/proc/sys/net/ipv4/ip_forward";
+
+/// Where a breaker keeps whether the machine took redirects before it was
+/// told to forward: forwarding put back off, the kernel turns them on
+/// (`atomos_testd::setting::derived`), and the breaker puts them back.
+const SAVED_REDIRECTS: &str = "/run/atomos-broken-redirects";
+
+/// Whether the machine takes redirects on every interface, which a change
+/// of [`FORWARDING`] derives.
+const REDIRECTS: &str = "/proc/sys/net/ipv4/conf/all/accept_redirects";
+
 /// The port a breaker answers on where a closed one is asked: one no service
 /// of atomos's has.
 const ANSWERING: u16 = 47_391;
@@ -225,15 +237,15 @@ pub(super) fn by_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> 
         // networks of other people's.
         ("no-route", [from, to, ..]) => ByItsKind::Scripted {
             breaks: format!(
-                "sysctl -n net.ipv4.ip_forward > {SAVED_FORWARDING} && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && {SAVE_RULESET} && nft insert rule \
-                 inet atomos forward iifname {} oifname {} accept",
+                "cat {FORWARDING} > {SAVED_FORWARDING} && cat {REDIRECTS} > {SAVED_REDIRECTS} \
+                 && echo 1 > {FORWARDING} && {SAVE_RULESET} && nft insert rule inet atomos \
+                 forward iifname {} oifname {} accept",
                 device(from)?,
                 device(to)?
             ),
             mends: format!(
-                "{PUT_BACK_RULESET} && sysctl -q -w \
-                 net.ipv4.ip_forward=\"$(cat {SAVED_FORWARDING})\" && rm {SAVED_FORWARDING}"
+                "{PUT_BACK_RULESET} && cat {SAVED_FORWARDING} > {FORWARDING} && cat \
+                 {SAVED_REDIRECTS} > {REDIRECTS} && rm {SAVED_FORWARDING} {SAVED_REDIRECTS}"
             ),
         },
         ("answers-not-for", [network, address]) => {
@@ -298,18 +310,21 @@ mod tests {
             breaks.ends_with("iifname '\"guests\"' oifname '\"private\"' accept"),
             "{breaks}"
         );
-        // Forwarded at all for the moment, and as it was again.
+        // Forwarded at all for the moment, and as it was again -- and then
+        // the redirects, which forwarding put back off turns on.
         assert!(
             breaks.starts_with(
-                "sysctl -n net.ipv4.ip_forward > /run/atomos-broken-forwarding && sysctl -q -w \
-                 net.ipv4.ip_forward=1 && "
+                "cat /proc/sys/net/ipv4/ip_forward > /run/atomos-broken-forwarding && cat \
+                 /proc/sys/net/ipv4/conf/all/accept_redirects > /run/atomos-broken-redirects \
+                 && echo 1 > /proc/sys/net/ipv4/ip_forward && "
             ),
             "{breaks}"
         );
         assert!(
             mends.ends_with(
-                "sysctl -q -w net.ipv4.ip_forward=\"$(cat /run/atomos-broken-forwarding)\" && rm \
-                 /run/atomos-broken-forwarding"
+                "cat /run/atomos-broken-forwarding > /proc/sys/net/ipv4/ip_forward && cat \
+                 /run/atomos-broken-redirects > /proc/sys/net/ipv4/conf/all/accept_redirects \
+                 && rm /run/atomos-broken-forwarding /run/atomos-broken-redirects"
             ),
             "{mends}"
         );

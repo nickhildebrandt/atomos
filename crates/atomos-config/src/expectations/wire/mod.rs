@@ -512,6 +512,11 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::KernelSetting { name, value, held } => two(
+            &either(*held, "kernel-setting", "kernel-setting-not"),
+            name,
+            value,
+        ),
         Check::MountOption {
             point,
             kind,

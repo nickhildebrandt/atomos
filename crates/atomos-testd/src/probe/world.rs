@@ -651,6 +651,8 @@ impl Prober {
         // Out of the way of any network a configuration names: the shared
         // address space RFC 6598 keeps for a provider's own.
         let along = |index: usize| format!("100.64.0.{}", index + 1);
+        // The daemon itself sets each one forwarding, in its namespace.
+        let program = itself()?;
         run(&["ip", "netns", "add", INTERNET])?;
         run(&[
             "ip", "-n", INTERNET, "link", "add", "between", "type", "bridge",
@@ -692,9 +694,8 @@ impl Prober {
                 "netns",
                 "exec",
                 &side.namespace,
-                "sysctl",
-                "-q",
-                "-w",
+                &program,
+                "set-kernel-setting",
                 "net.ipv4.ip_forward=1",
             ])?;
         }
