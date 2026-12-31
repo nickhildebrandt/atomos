@@ -15,7 +15,7 @@
 //! - **Which file is an entry** ([`of_uki`], [`of_conf`]): a Type #2 entry
 //!   is a file under `EFI/Linux/` ending in `.efi` in any case, not hidden
 //!   and not `auto-`, that is a PE image for this machine
-//!   ([`crate::uki::native`]) and carries an `.osrel` naming the system --
+//!   ([`atomos_boot_disk::uki::native`]) and carries an `.osrel` naming the system --
 //!   one entry per profile that does (`boot_entry_add_type2`). A Type #1
 //!   entry is a `.conf` under `loader/entries/` naming a program that is
 //!   there (`boot_entry_add_type1`). A file with no `.osrel` is no entry.
@@ -69,13 +69,12 @@ pub mod version;
 
 use std::cmp::Ordering;
 
+use atomos_boot_disk::esp::boot_count;
+use atomos_boot_disk::uki::{self, Section};
 use atomos_fnmatch::Flags;
-use atomos_init::esp::boot_count;
-
-use crate::uki::{self, Section};
 
 /// Where systemd-boot finds the Type #2 entries, the UKIs, on an ESP --
-/// where atomos lays none of its own ([`crate::disk::BOOT_IMAGES`]).
+/// where atomos lays none of its own ([`atomos_boot_disk::esp::BOOT_IMAGES`]).
 pub const UNIFIED: &str = "EFI/Linux";
 
 /// Where systemd-boot finds the Type #1 entries, the `.conf` files: where

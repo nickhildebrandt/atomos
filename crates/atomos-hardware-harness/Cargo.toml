@@ -199,6 +199,10 @@ thiserror = { workspace = true }
 # A capture's archive read back as GNU tar would read it: atomos's own
 # reader (decision 0135).
 atomos-archive-read = { workspace = true }
+# The boot disk's formats as PID 1 reads them (roadmap M3.80): a GPT's
+# GUIDs and where a version's UKI lies on the ESP, which the claims' tests
+# lay.
+atomos-boot-disk = { workspace = true }
 # A claim's entry, read back from its datagram as the one entry it holds by
 # the one reader of its framing (roadmap M7.114).
 atomos-journal-export = { workspace = true }

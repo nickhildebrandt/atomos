@@ -955,7 +955,7 @@ fn variable(file: &str) -> String {
 /// The shell that holds where the entry systemd-boot says it started, in
 /// the variable `file`, is the system entry of the version `IMAGE_VERSION`
 /// names, `atomos_<version>.conf` -- counted or not -- in any case: a
-/// version is written in small letters (`atomos_init::esp::is_version`),
+/// version is written in small letters (`atomos_boot_disk::esp::is_version`),
 /// and the entry of a file renamed in capitals, which FAT holds as the same
 /// file, is given in its name's case where it counts its tries
 /// (`atomos-init`'s `slot::version` reads it so). What does not hold, said.

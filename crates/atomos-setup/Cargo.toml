@@ -19,6 +19,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# Where atomos-init recorded the root hash and mounted the ESP, and the
+# readers of systemd-boot's variables: one definition with PID 1's.
+atomos-boot-disk = { workspace = true }
 atomos-error = { workspace = true }
 # What the machine's processor can do, as CPUID says it, which the image
 # is held to (decision 0099).
@@ -32,9 +35,6 @@ atomos-image = { workspace = true }
 # Which root the started UKI's command line names, as PID 1 reads it: the
 # one reading of the build's words for it (§5d rule 28).
 atomos-image-names = { workspace = true }
-# Where atomos-init recorded the root hash and mounted the ESP, and the
-# readers of systemd-boot's variables: one definition with PID 1's.
-atomos-init = { workspace = true }
 # The one installation, as `atomos install` installs.
 atomos-installer = { workspace = true }
 # Where the kernel says what is mounted, which the program reads under its

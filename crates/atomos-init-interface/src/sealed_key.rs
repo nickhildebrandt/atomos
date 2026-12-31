@@ -22,7 +22,7 @@
 //!
 //! **A key is made once, at the installation's first start.** Every disk
 //! atomos lays out carries the installation's mark beside where the key
-//! goes ([`Kept::mark`], `atomos_image::disk::HOST_KEY_TO_MAKE`); the
+//! goes ([`Kept::mark`], `atomos_boot_disk::disk::HOST_KEY_TO_MAKE`); the
 //! sealing takes it away once the key is put. A start that finds no sealed
 //! key and the mark leaves [`Kept::to_make`], which the units that make and
 //! seal a key ask; one that finds neither makes nothing -- the machine had

@@ -646,10 +646,10 @@ fn a_file_systemd_boot_passes_over_is_no_entry() {
         assert_eq!(of_uki("atomos_1.efi", &file), [], "{why}");
     }
     // A UKI with a command line and no `.osrel`.
-    let (mut lined, open) = crate::uki::open(
+    let (mut lined, open) = atomos_boot_disk::uki::open(
         &atomos_testkit::uki::stub(),
         &[],
-        crate::uki::Section::Cmdline,
+        atomos_boot_disk::uki::Section::Cmdline,
         &[],
     )
     .expect("opened");

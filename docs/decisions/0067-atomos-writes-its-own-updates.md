@@ -65,7 +65,7 @@ roadmap M9.109 (2026-12-31: the manifest a statement of the one form,
 >
 > **Amended 2026-12-22** ([decision 0283](0283-atomos-setup-gives-back-its-boot-counting-try.md)):
 > a version's count is read and written through one state machine,
-> `atomos_init::esp::boot_count`, where `TRIES` and `FALLBACK_TRIES` now
+> `atomos_boot_disk::esp::boot_count`, where `TRIES` and `FALLBACK_TRIES` now
 > live; a version is on trial where a start was counted since its count
 > was written, and atomos Setup gives back the try its start was counted
 > as.
@@ -164,7 +164,7 @@ roadmap M9.109 (2026-12-31: the manifest a statement of the one form,
 > the version is marked good is `atomos-update marked-good`, confined,
 > reading the boot's assessment as `systemd-bless-boot status` does,
 > through the one reader of the boot's state on trial,
-> `atomos_init::esp::trial::Trial::of`, which PID 1 and the trial's
+> `atomos_boot_disk::esp::trial::Trial::of`, which PID 1 and the trial's
 > generator read it by too. Below, "the reboot's
 > `systemctl reboot --no-block`, and the fallback's", "the fallback
 > unit's condition, `atomos-update trial`", "the reboot, every command of
@@ -266,7 +266,7 @@ roadmap M9.109 (2026-12-31: the manifest a statement of the one form,
 > carries where it takes updates, as `systemd-bless-boot-generator` is for
 > the same count: on a counted boot that is not Setup's, not marked since,
 > and where a version on the ESP has a try left -- one type and one
-> reader of the boot's state on trial, `atomos_init::esp::trial::Trial::of`,
+> reader of the boot's state on trial, `atomos_boot_disk::esp::trial::Trial::of`,
 > holding the Boot Loader Interface's assessment and what a start again
 > starts, which PID 1, `atomos-update trial` and `atomos-update
 > marked-good` read it by too; a counted boot whose state is not known
@@ -487,7 +487,7 @@ roadmap M9.109 (2026-12-31: the manifest a statement of the one form,
 > with it the refusal of a version under two names, which the start makes
 > one. Every state a power cut
 > leaves starts a version proven here or the new one on trial, shown cut by
-> cut (`boot_entries` tests, `atomos_init::esp::trial`'s table): before the
+> cut (`boot_entries` tests, `atomos_boot_disk::esp::trial`'s table): before the
 > rename of the staged file the version that runs; both names, or the new
 > one, the new version on trial; its long name's pieces lost, the alias,
 > which systemd-boot starts counting none by the version its `.osrel` says
@@ -922,7 +922,7 @@ another system, sized by `atomos install --beside` for every file twice,
 does not have. **The 8.3 alias** a cut leaves where the new entry's short
 name reached the disk and a piece of its long name did not --
 `ATOMOS~1.EFI`, or `AT3F2A~1.EFI` -- is told apart
-(`atomos_init::esp::alias_of_a_uki`): on one chain with a name of its own,
+(`atomos_boot_disk::esp::alias_of_a_uki`): on one chain with a name of its own,
 it is the one `atomos-init` forgets; alone, the writer writes and ranks
 nothing while it is there, as no name says whose UKI it is. Naming such an
 alias needs the name the writer meant recorded before its rename, which is

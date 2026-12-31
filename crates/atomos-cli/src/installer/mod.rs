@@ -42,9 +42,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
+use atomos_boot_disk::sector;
 use atomos_config::schema::Target;
 use atomos_image::installer::{Carried, Menu};
-use atomos_image::sector;
 use atomos_installer::device::{Laid, Onto};
 use atomos_installer::held::Held;
 use atomos_output::{Output, Summary};
@@ -241,8 +241,8 @@ fn laid_out_and_written(
     let menu = Menu::of(&carried)?;
     let medium = atomos_image::installer::Medium {
         sector: onto.sector(),
-        guid: atomos_image::gpt::Guid::from_bytes(drawn()?),
-        esp: atomos_image::gpt::Guid::from_bytes(drawn()?),
+        guid: atomos_boot_disk::gpt::Guid::from_bytes(drawn()?),
+        esp: atomos_boot_disk::gpt::Guid::from_bytes(drawn()?),
         carried: &carried,
         menu: &menu,
         whole: onto.whole(),
@@ -809,7 +809,7 @@ fn read_back(written: &std::fs::File, at: &Path, carried: &[Carried<'_>]) -> Res
     };
     let menu = atomos_image::installer::Menu::of(carried)?;
     let loader = carried.first().map(|first| first.loader);
-    if file(atomos_image::disk::BOOT_FILE) != loader
+    if file(atomos_boot_disk::disk::BOOT_FILE) != loader
         || file(atomos_image::installer::LOADER_CONF) != Some(menu.conf.as_bytes())
     {
         anyhow::bail!(
@@ -904,7 +904,7 @@ fn drawn() -> Result<[u8; 16], Error> {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use atomos_image::sector;
+    use atomos_boot_disk::sector;
     use atomos_output::Output;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -1313,7 +1313,7 @@ mod tests {
         let opened = std::fs::File::open(&medium).expect("opened");
         let mut front = vec![0; 34 * 512];
         std::os::unix::fs::FileExt::read_exact_at(&opened, &mut front, 0).expect("read");
-        let first = atomos_image::gpt::read(&front, sector::Size::Bytes512)
+        let first = atomos_boot_disk::gpt::read(&front, sector::Size::Bytes512)
             .expect("a table")
             .held()[1]
             .extent
@@ -1497,7 +1497,7 @@ mod tests {
             assert_eq!(
                 std::fs::metadata(&medium).expect("there").len(),
                 (1 << 20)
-                    + atomos_image::disk::ESP
+                    + atomos_boot_disk::disk::ESP
                     + 2 * (mebibytes(system.len()) + mebibytes(verity.len()))
                     + (1 << 20),
                 "{} sectors",
@@ -1512,7 +1512,7 @@ mod tests {
             };
             let one = sector.bytes();
             let front = read(0, usize::try_from(one * 34).expect("small"));
-            let found = atomos_image::gpt::read(&front, sector).expect("a table");
+            let found = atomos_boot_disk::gpt::read(&front, sector).expect("a table");
             let held = found.held();
             for (number, bytes) in [(1, &system), (2, &verity), (3, &system), (4, &verity)] {
                 assert_eq!(

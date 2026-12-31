@@ -24,12 +24,12 @@ use super::building::{every_machine_keyed, project_keys, signing_keys, the_proje
 /// configuration sets no floor (`updates: hardware`) and whose build's
 /// record asks for no more, in mebibytes: what the system needs of a UKI
 /// half the ESP -- two fit it, the running version's and the next
-/// (`atomos_image::disk::ESP`) -- by the rule `atomos test` sizes the
+/// (`atomos_boot_disk::disk::ESP`) -- by the rule `atomos test` sizes the
 /// machine of an image by (`atomos_config::requirements::memory`). What a
 /// test whose boots `atomos test` starts declares the image's machine at,
 /// where neither raises it (`atomos_testkit::qemu::Machines`).
 pub(crate) fn image_at_most() -> std::num::NonZeroU64 {
-    let bytes = atomos_config::requirements::memory(atomos_image::disk::ESP / 2);
+    let bytes = atomos_config::requirements::memory(atomos_boot_disk::disk::ESP / 2);
     std::num::NonZeroU64::MIN.saturating_add((bytes >> 20).saturating_sub(1))
 }
 
@@ -915,7 +915,8 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
     // admitted by its layer lays, the run's own key's among them (roadmap
     // M8.51), which only the image says.
     let initrd = |image| {
-        atomos_image::uki::carried(image, atomos_image::uki::Section::Initrd).expect("its initrd")
+        atomos_boot_disk::uki::carried(image, atomos_boot_disk::uki::Section::Initrd)
+            .expect("its initrd")
     };
     // The shipped initrd without the `ready` phase's key the build laid at
     // its end (decision 0065), which a test image lays no more.
@@ -949,7 +950,7 @@ pub(crate) fn the_test_image_is_kept_for_the_image_placed(cache: &Path, placed: 
         2,
         "the project's and the run's own:\n{signers}"
     );
-    let cmdline = atomos_image::uki::carried(fitted, atomos_image::uki::Section::Cmdline)
+    let cmdline = atomos_boot_disk::uki::carried(fitted, atomos_boot_disk::uki::Section::Cmdline)
         .expect("its cmdline");
     assert!(
         atomos_image_names::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),

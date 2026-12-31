@@ -72,8 +72,8 @@ fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> 
 fn every_place_on_the_esp_spells_atomos_s_directory_as_its_owner() {
     let directory = format!(
         "{}/{}/",
-        atomos_init::esp::RUNNING_AT,
-        atomos_init::esp::DIRECTORY
+        atomos_boot_disk::esp::RUNNING_AT,
+        atomos_boot_disk::esp::DIRECTORY
     );
     let ssh = format!("{}/", atomos_config::expectations::SSH_HOST_KEY_DIRECTORY);
     for place in [

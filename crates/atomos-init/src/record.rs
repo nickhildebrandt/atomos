@@ -30,10 +30,8 @@ use atomos_machine_record::region::{MOST as ROOM, Region, Small};
 
 /// The type of an ESP in a GPT entry, `C12A7328-F81F-11D2-BA4B-00A0C93EC93B`
 /// as the entry holds it, its first three fields little-endian (UEFI 2.10,
-/// §5.3.3).
-pub const ESP_TYPE: [u8; 16] = [
-    0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B,
-];
+/// §5.3.3): the boot disk's one spelling of it.
+pub const ESP_TYPE: [u8; 16] = atomos_boot_disk::gpt::Kind::EfiSystem.guid().bytes();
 
 /// The most ESPs whose record is read before the vault opens, the one the
 /// machine started from among them: a boot set's three (decision 0003),
@@ -465,7 +463,7 @@ mod tests {
         assert_eq!(esps(&entries, 16), []);
         // The GUID's text, as `esp::guid` reads it.
         assert_eq!(
-            crate::esp::guid("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
+            atomos_boot_disk::esp::guid("C12A7328-F81F-11D2-BA4B-00A0C93EC93B"),
             Some(ESP_TYPE)
         );
     }

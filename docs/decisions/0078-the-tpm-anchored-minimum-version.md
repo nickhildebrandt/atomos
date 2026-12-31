@@ -29,9 +29,9 @@ as `atomos-tpm` over `tss-esapi` (roadmap M18.4, under Q-343 and Q-345)
 > shown. `atomos-init` makes the verified root's device with the
 > device-mapper identifier (`uuid`) `ATOMOS-VERITY-<root hash>`, from the
 > same reading of the image's own command line its table is loaded with
-> (`atomos_init::verity::Root::identifier`); the kernel never changes a
+> (`atomos_boot_disk::verity::Root::identifier`); the kernel never changes a
 > `uuid` once set, and shows it at `/sys/block/<device>/dm/uuid`, where
-> `atomos-update` reads it (`atomos_init::verity::identifier::read`). Of
+> `atomos-update` reads it (`atomos_boot_disk::verity::identifier::read`). Of
 > the three sources weighed (measurement
 > [0227](../measurements/0227-where-the-running-root-hash-is-read.md),
 > Debian's 6.12.122 kernel), it is the only one that widens no sandbox:
@@ -105,7 +105,7 @@ read, no longer "by role".
 >      beside the UKI any more: the version is read from the verified
 >      root's `usr/lib/os-release`, and a UKI's `.osrel` by the reader the
 >      writer and `atomos publish` share (`atomos_update::release::Stated`,
->      `atomos_init::slot::field`). Tests: `release::tests::*` (a text that
+>      `atomos_boot_disk::slot::field`). Tests: `release::tests::*` (a text that
 >      is no version names none, any text reads) and
 >      `slot::tests::a_field_is_its_own_key_s_last_assignment_and_no_other_s`.
 >   2. **The signer an administrator the image lists, by a key whose days
@@ -305,7 +305,7 @@ mechanism of atomos's own.
 
 The gap it closes (QA, confirmed): the updater held a manifest to the
 version that runs, and that version is the name of the UKI on the ESP
-(`atomos_init::slot::version`, `LoaderEntrySelected`), which nothing signs
+(`atomos_boot_disk::slot::version`, `LoaderEntrySelected`), which nothing signs
 -- a version is never in the image's bytes (Q-325). Whoever renames the
 running version's UKI lower makes an older, validly signed release newer
 than the name, and the updater wrote it. And the minimum below would be no
@@ -469,7 +469,7 @@ files alone, leaves be -- and **no UKI is laid without it**:
 `/etc/os-release` as `IMAGE_VERSION`, as before this decision: a claim,
 which nothing signs -- and only where the name is exactly a version's
 UKI's, `atomos_<version>.efi` or with the boots systemd-boot counts,
-`+<left>` or `+<left>-<done>`, decimal (`atomos_init::slot::version`). An
+`+<left>` or `+<left>-<done>`, decimal (`atomos_boot_disk::slot::version`). An
 entry that begins as one and is not -- `atomos_<version>+x.efi`, whose
 suffix systemd-boot does not strip, or a Type #1 `.conf` entry, which
 starts whatever file it names -- names no version: said by `atomos-init`,

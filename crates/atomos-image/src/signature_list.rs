@@ -13,9 +13,8 @@
 //! hold the project's db certificate or start nothing atomos signed. A list
 //! read is written back as the very bytes it was read from ([`bytes`]).
 
+use atomos_boot_disk::gpt::Guid;
 use atomos_uuid::Uuid;
-
-use crate::gpt::Guid;
 
 /// `EFI_IMAGE_SECURITY_DATABASE_GUID`, the vendor of `db` and `dbx`, as a
 /// variable's data store and an event log hold it -- the GUID efivarfs
@@ -180,6 +179,7 @@ pub fn certificates(lists: &[List]) -> impl Iterator<Item = &[u8]> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_boot_disk::gpt::Guid;
     use atomos_uefi_identifiers::Vendor;
     use proptest::prelude::*;
 
@@ -187,7 +187,6 @@ mod tests {
         Error, GLOBAL_VARIABLE, IMAGE_SECURITY_DATABASE, List, SHA256, Signature, X509, bytes,
         certificates, read,
     };
-    use crate::gpt::Guid;
 
     #[test]
     fn the_vendors_are_the_guids_efivarfs_writes() {

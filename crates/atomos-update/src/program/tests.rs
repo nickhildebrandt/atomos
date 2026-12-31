@@ -553,8 +553,8 @@ fn a_clock_nothing_can_set_is_asked_once_and_one_that_can_waited_for() {
 /// (`<1>`, `SD_ALERT`).
 #[test]
 fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
-    use atomos_init::esp::trial::Trial;
-    let counted = atomos_init::slot::CountedFile {
+    use atomos_boot_disk::esp::trial::Trial;
+    let counted = atomos_boot_disk::slot::CountedFile {
         directory: "/loader/entries".to_owned(),
         name: "atomos_2+2-1.conf".to_owned(),
     };
@@ -607,8 +607,8 @@ fn a_boot_s_assessment_unknown_fails_the_raise_at_an_alert_s_priority() {
 /// `marked_good_judged`'s status.
 #[test]
 fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked_good() {
-    use atomos_init::esp::trial::Trial;
-    let counted = atomos_init::slot::CountedFile {
+    use atomos_boot_disk::esp::trial::Trial;
+    let counted = atomos_boot_disk::slot::CountedFile {
         directory: "/loader/entries".to_owned(),
         name: "atomos_2+2-1.conf".to_owned(),
     };
@@ -684,7 +684,7 @@ fn a_step_of_the_raise_writes_nothing_where_its_own_read_finds_no_version_marked
 /// the brief's Watch line.
 #[test]
 fn each_state_of_a_trial_is_said_and_decided_as_its_row() {
-    use atomos_init::esp::trial::Trial;
+    use atomos_boot_disk::esp::trial::Trial;
     let named = |(lines, decision): super::Decided| {
         (
             lines

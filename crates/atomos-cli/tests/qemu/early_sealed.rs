@@ -424,7 +424,7 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
             tail(&said)
         );
     }
-    let (key, value) = atomos_init::boot::SETUP_PARAMETER;
+    let (key, value) = atomos_boot_disk::boot::SETUP_PARAMETER;
     let setup = format!("ConditionKernelCommandLine=!{key}={value}");
     for unit in SKIPPED_FOR_SETUP {
         assert!(skipped(unit, &setup), "{unit}: {setup}:\n{}", tail(&said));
@@ -501,9 +501,9 @@ fn setup_entry(at: &Path) -> String {
     let version = atomos_image::entries::Version::new(&recorded).expect("a version");
     let entry = atomos_image::entries::id(version, atomos_image::entries::Kind::Setup);
     let laid = atomos_image::read::image(&its_raw_disk(at)).expect("the disk laid out");
-    let setup = atomos_image::uki::carried_in(
+    let setup = atomos_boot_disk::uki::carried_in(
         &laid.uki,
-        atomos_image::uki::Section::Cmdline,
+        atomos_boot_disk::uki::Section::Cmdline,
         atomos_image::pcr::SETUP_PROFILE,
     )
     .expect("the Setup profile's kernel line");
@@ -511,7 +511,7 @@ fn setup_entry(at: &Path) -> String {
     assert!(
         setup
             .split_whitespace()
-            .any(|word| word == format!("systemd.unit={}", atomos_init::boot::SETUP_TARGET)),
+            .any(|word| word == format!("systemd.unit={}", atomos_boot_disk::boot::SETUP_TARGET)),
         "the Setup profile's kernel line names Setup's target: {setup}"
     );
     entry

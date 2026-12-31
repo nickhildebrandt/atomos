@@ -846,7 +846,7 @@ mod tests {
 
     /// Verifies: REQ-BOOT-253. Technique: partition (every file). Oracle:
     /// specification (the machine files the ESP's tree holds today, each by
-    /// the constant it is written under: `atomos_init::esp::ID_FILE`,
+    /// the constant it is written under: `atomos_boot_disk::esp::ID_FILE`,
     /// `atomos_pools_model`'s `members::FILE` and `record::FILE`,
     /// `atomos_installer`'s `SETTINGS_ON_THE_ESP`, the vault's `SEALED`
     /// with `atomos_tpm::device`'s `MASTER`, `ESCROW` and `WRAPPED` beside

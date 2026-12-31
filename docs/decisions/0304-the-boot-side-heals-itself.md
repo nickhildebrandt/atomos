@@ -293,7 +293,7 @@ copy's tag and the anchor protocol's verdict; none is computed in it.
   who verifies is the one who tags.
 - **Before the vault opens**, PID 1 reads both copies of every ESP the
   kernel shows, the one the machine started from first, each held to its
-  checksum by the kernel's SHA-256 (`atomos_init::esp::record`), after it
+  checksum by the kernel's SHA-256 (`atomos_init::record`), after it
   has read the machine's ID from the ESP's FAT tree: nothing of a copy,
   nor a copy whose SHA-256 the kernel did not take, makes or changes the
   machine's ID. It hands every distinct set of the vault's files, newest

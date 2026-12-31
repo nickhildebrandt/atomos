@@ -18,10 +18,10 @@
 
 mod common;
 
-use atomos_image::pcr;
-use atomos_image::uki::{
+use atomos_boot_disk::uki::{
     Error, MAX_IMAGE_SIZE, Payload, Profile, Section, carried, carried_in, open, profiles, stub_of,
 };
+use atomos_image::pcr;
 
 use common::{put16, put32};
 
@@ -1566,7 +1566,7 @@ fn a_stub_s_release_is_the_number_its_own_magic_names() {
     assert_eq!(pcr::stub_release(&image).expect("a UKI"), Some(257));
     assert!(matches!(
         pcr::stub_release(b"no PE image"),
-        Err(atomos_image::uki::Error::Unreadable(_))
+        Err(atomos_boot_disk::uki::Error::Unreadable(_))
     ));
 }
 
@@ -2041,12 +2041,12 @@ proptest::proptest! {
     }
 }
 
-/// `image` as [`atomos_image::uki::menu_part`] reads it, a part at a time:
+/// `image` as [`atomos_boot_disk::uki::menu_part`] reads it, a part at a time:
 /// the part, and how many bytes were asked for.
 fn read_for_the_menu(image: &[u8]) -> (Vec<u8>, usize) {
     let mut asked = 0;
     let length = u64::try_from(image.len()).expect("a length");
-    let part = atomos_image::uki::menu_part(length, |at, into: &mut [u8]| {
+    let part = atomos_boot_disk::uki::menu_part(length, |at, into: &mut [u8]| {
         let at = usize::try_from(at).expect("an offset");
         asked += into.len();
         into.copy_from_slice(&image[at..at + into.len()]);
@@ -2080,8 +2080,8 @@ fn a_uki_headed_at(pe: usize, release: &str, kernel: &[u8]) -> Vec<u8> {
             data: kernel,
         },
     ];
-    let (image, open) =
-        atomos_image::uki::open(&stub, &payloads, Section::Cmdline, &[]).expect("a stub with room");
+    let (image, open) = atomos_boot_disk::uki::open(&stub, &payloads, Section::Cmdline, &[])
+        .expect("a stub with room");
     open.close(image).expect("closed")
 }
 

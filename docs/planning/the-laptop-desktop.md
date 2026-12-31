@@ -78,7 +78,7 @@ image**, because the alternatives are not open:
   slot's name ([`atomos_image::disk`](../../crates/atomos-image/src/disk.rs)),
   the same for a second installation on the same disk; the writer finds its
   slots only on a table that holds exactly one set
-  (`atomos_image::disk::slots`), and `install --beside` refuses a disk that
+  (`atomos_boot_disk::disk::slots`), and `install --beside` refuses a disk that
   holds a partition named or identified as a slot's.
 - **A second disk: no.** The firmware starts the one USB disk it keeps an
   entry for; another needs the owner at the boot menu at every start.

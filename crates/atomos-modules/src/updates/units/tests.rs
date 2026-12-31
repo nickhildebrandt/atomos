@@ -1621,14 +1621,17 @@ fn the_claims_find_the_time_service_s_socket_where_it_is() {
 /// the build writes them; each socket starts the template the
 /// configuration names beside it. Technique: equality of each name to the
 /// one its reader holds. Oracle: the readers' own constants
-/// (`atomos_init::slot`) and systemd.socket(5) (a socket with
+/// (`atomos_boot_disk::slot`) and systemd.socket(5) (a socket with
 /// `Accept=yes` named `<name>.socket` starts `<name>@.service`).
 #[test]
 fn the_names_atomos_init_and_the_configuration_read_are_the_ones_written() {
-    assert_eq!(&DIRECTORY[1..], atomos_init::slot::UNITS);
-    assert_eq!(&ON_TRIAL[1..], atomos_init::slot::ON_TRIAL);
-    assert_eq!(ON_TRIAL_NAMED, atomos_init::slot::ON_TRIAL_NAMED);
-    assert_eq!(&RESCUED_ON_TRIAL[1..], atomos_init::slot::RESCUED_ON_TRIAL);
+    assert_eq!(&DIRECTORY[1..], atomos_boot_disk::slot::UNITS);
+    assert_eq!(&ON_TRIAL[1..], atomos_boot_disk::slot::ON_TRIAL);
+    assert_eq!(ON_TRIAL_NAMED, atomos_boot_disk::slot::ON_TRIAL_NAMED);
+    assert_eq!(
+        &RESCUED_ON_TRIAL[1..],
+        atomos_boot_disk::slot::RESCUED_ON_TRIAL
+    );
     let accepting: Vec<(String, String)> = units::services(&["lan".to_owned()], true, true)
         .into_iter()
         .filter(|service| service.accepting.is_some())
@@ -1815,7 +1818,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
     let rescued = text(&written(true, true), RESCUED_ON_TRIAL);
     let temporary = tempfile::tempdir().expect("a directory");
     let directory = temporary.path();
-    let units: Vec<std::path::PathBuf> = atomos_init::slot::RESCUE_UNITS
+    let units: Vec<std::path::PathBuf> = atomos_boot_disk::slot::RESCUE_UNITS
         .iter()
         .map(|name| {
             let unit = directory.join(name);
@@ -1846,7 +1849,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
     assert!(said.trim().is_empty(), "systemd-analyze verify:\n{said}");
     std::fs::write(
         directory
-            .join(format!("{}.d", atomos_init::slot::RESCUE_UNITS[0]))
+            .join(format!("{}.d", atomos_boot_disk::slot::RESCUE_UNITS[0]))
             .join(ON_TRIAL_NAMED),
         rescued.replace("SuccessAction", "SuccesAction"),
     )

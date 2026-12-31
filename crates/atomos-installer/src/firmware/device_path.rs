@@ -903,7 +903,7 @@ mod tests {
             vec![
                 Node::HardDrive(atomos_image::load_option::HardDrive::of_a_gpt(
                     1,
-                    atomos_image::gpt::Guid::from_bytes([1; 16]),
+                    atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
                     2048,
                     1024,
                 )),

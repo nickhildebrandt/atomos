@@ -30,7 +30,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_image::sector;
+use atomos_boot_disk::sector;
 use atomos_installer::device::Onto;
 use atomos_output::{Output, Summary};
 use atomos_quantity_notation::{Notation, Stored};
@@ -137,7 +137,7 @@ pub(super) fn write(
     let (data, list) = members(&machine.config)?;
     let on_the_esp: Vec<atomos_fat::write::File<'_>> = (!list.is_empty())
         .then_some(atomos_fat::write::File {
-            path: atomos_image::disk::MEMBERS_FILE,
+            path: atomos_boot_disk::disk::MEMBERS_FILE,
             contents: &list,
         })
         .into_iter()
@@ -432,7 +432,7 @@ mod tests {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::Path;
 
-    use atomos_image::sector::Size;
+    use atomos_boot_disk::sector::Size;
     use atomos_output::Output;
 
     use crate::command_line::arguments::Medium;
@@ -1067,7 +1067,7 @@ mod tests {
         let pools = [atomos_image::disk::Data {
             name: "data:1".to_owned(),
             bytes: 1 << 30,
-            guid: atomos_image::gpt::Guid::from_bytes([1; 16]),
+            guid: atomos_boot_disk::gpt::Guid::from_bytes([1; 16]),
         }];
         let said = |sector, pools: &[atomos_image::disk::Data]| {
             super::written(
