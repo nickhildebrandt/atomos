@@ -220,6 +220,13 @@ const PLACES_LIMIT: &str = "30s";
 /// the person.
 const PLACE: &str = "place:";
 
+/// The input that names the barrier every pool's creation and import wait
+/// for -- [`atomos_config::schema::vault::BARRIER_UNIT`] -- on a machine
+/// whose vault opens at boot and keeps its device vault on a pool (roadmap
+/// M4.60): written by the keyring's step, whose early unit opens the
+/// vault's seal before it.
+const BARRIER: &str = "barrier";
+
 /// The input the early key is under (Q-399), where the state pool is
 /// encrypted: `early:<pool>`, saying the datasets it opens, apart by spaces.
 const EARLY: &str = "early:";
@@ -523,6 +530,18 @@ fn with_the_daemons(mut step: Step) -> Step {
     step
 }
 
+/// `step` with the barrier its pools' creation and import wait for: the
+/// vault's seal closed before any pool is read, where the vault opens at
+/// boot and is kept on a pool -- where the keyring's step writes the
+/// barrier (roadmap M4.60).
+fn with_the_barrier(step: Step, config: &Config) -> Step {
+    if config.device_vault_pool().is_some() {
+        step.with(BARRIER, atomos_config::schema::vault::BARRIER_UNIT)
+    } else {
+        step
+    }
+}
+
 /// The step that sets the pools up, on a machine whose pools are made for
 /// it: each created at its first start, imported, its key loaded, its
 /// datasets made and mounted, and looked after.
@@ -563,6 +582,7 @@ fn pools(config: &Config) -> Option<Step> {
     for pool in &config.pools {
         step = with_pool(step, pool, config.role(pool));
     }
+    step = with_the_barrier(step, config);
     if let Some(pool) = config
         .device_vault_pool()
         .filter(|pool| !pool.is_encrypted())
@@ -1178,9 +1198,10 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
          # Each encrypted pool's key, derived from the vault, given to the unit\n\
          # that loads it (decision 0054).\n",
     );
+    let barrier = step.inputs.get(BARRIER).map(String::as_str);
     for declared in &pools {
         let pool = declared.name;
-        created(build.image, declared, &planned(step, pool))?;
+        created(build.image, declared, barrier, &planned(step, pool))?;
         // What has no key of its own: made by the import, where it is not
         // there yet.
         // Each marked where it holds people's files, which the act makes
@@ -1191,7 +1212,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .map(|one| named(pool, one))
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
             .collect();
-        imported(build.image, declared, &plain)?;
+        imported(build.image, declared, &plain, barrier)?;
         let keyed: Vec<String> = datasets
             .iter()
             .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
@@ -1437,7 +1458,12 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
 /// cut short left on a member, and keeps the GUID. Not the right to override
 /// permissions: root owns every disk's node and, with `umask=0077`, every
 /// file of the ESP.
-fn created(image: &mut Rootfs, declared: &Declared<'_>, planned: &[String]) -> Result<(), Error> {
+fn created(
+    image: &mut Rootfs,
+    declared: &Declared<'_>,
+    barrier: Option<&str>,
+    planned: &[String],
+) -> Result<(), Error> {
     let pool = declared.name;
     let start = create(declared, planned);
     let mut program = ProgramManifest::new(
@@ -1475,6 +1501,7 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>, planned: &[String]) -> R
         "systemd-modules-load.service".to_owned(),
         "systemd-udev-trigger.service".to_owned(),
     ];
+    after_the_barrier(&mut service, barrier);
     // Never in atomos Setup: the installed machine creates its pools at its
     // own first start (Q-370).
     service.conditions = vec![systemd::outside_setup()];
@@ -1546,7 +1573,12 @@ fn create(declared: &Declared<'_>, planned: &[String]) -> Vec<String> {
 /// holding the right to administer alone, with `/dev/zfs` and the disks
 /// alone of the devices: root owns every disk's node, and every file of the
 /// ESP it reads.
-fn imported(image: &mut Rootfs, declared: &Declared<'_>, plain: &[String]) -> Result<(), Error> {
+fn imported(
+    image: &mut Rootfs,
+    declared: &Declared<'_>,
+    plain: &[String],
+    barrier: Option<&str>,
+) -> Result<(), Error> {
     let pool = declared.name;
     let properties: Vec<String> = ROOT_PROPERTIES
         .iter()
@@ -1582,9 +1614,23 @@ fn imported(image: &mut Rootfs, declared: &Declared<'_>, plain: &[String]) -> Re
         "systemd-udev-trigger.service".to_owned(),
         create,
     ];
+    after_the_barrier(&mut service, barrier);
     // Nor imported there.
     service.conditions = vec![systemd::outside_setup()];
     systemd::install(image, ID, &service)
+}
+
+/// `service` -- a pool's creation or import, either of which reads its
+/// disks -- required after `barrier`, where the machine's vault opens at
+/// boot (roadmap M4.60): the barrier measures the phase that ends the moment
+/// the vault's seal opens in, so that nothing a pool on the disks holds is
+/// read while the seal can still be opened. Required, not only ordered: a
+/// barrier that failed leaves the pool unread -- and stops the machine.
+fn after_the_barrier(service: &mut Service, barrier: Option<&str>) {
+    if let Some(barrier) = barrier {
+        service.requires.push(barrier.to_owned());
+        service.after.push(barrier.to_owned());
+    }
 }
 
 /// The room `value` says the datasets of `pool` keep, as [`with_room`]
