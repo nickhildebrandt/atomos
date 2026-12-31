@@ -171,7 +171,13 @@ needs no key.
 
 **Every part is an account of its own, given exactly its powers over ZFS by
 `zfs allow`**, and none is root but the delegation, the check and the
-restore:
+restore. Each opens `/dev/zfs` as itself, which on a machine without a
+backup is root's alone ([storage](storage.md), roadmap M19.76): on a
+machine with one -- pulled, or the hub -- it stays open to every account,
+as OpenZFS leaves it, which every command says
+([`zfs-device-open`](../warnings/zfs-device-open.md)), until the accounts
+act through a service of root's that grants each act by a declared right
+(00-backupzfsright):
 
 | Unit | Account | What it does | Its powers (`zfs allow`) |
 | --- | --- | --- | --- |

@@ -408,6 +408,18 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
             assert_eq!(said.len(), usize::from(first), "{unit}");
             assert!(said.iter().all(|why| why.contains("SIGTERM")), "{unit}");
         }
+        // Killed within seconds: `SIGKILL` at once, whatever the program
+        // handles, in either namespace, each phase of the stop bounded at
+        // five seconds where the kernel holds the process -- so that nothing
+        // is said of a `SIGTERM` it is never sent.
+        let unit = unit_of(&service(Stopped::KilledWithinSeconds));
+        assert_eq!(values_of(&unit, "KillSignal"), ["SIGKILL"], "{unit}");
+        assert_eq!(values_of(&unit, "TimeoutStopSec"), ["5s"], "{unit}");
+        assert_eq!(
+            values_of(&unit, "X-AtomosStopAnswered"),
+            Vec::<&str>::new(),
+            "{unit}"
+        );
     }
 }
 

@@ -447,9 +447,12 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools health system
 Restart=no
+KillSignal=SIGKILL
 TimeoutStopSec=5s
-DynamicUser=yes
-X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
@@ -482,7 +485,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.8
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-device-errors-system.timer  file, 0644, 0:0
 # Written by atomos: when atomos-device-errors-system runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -711,8 +714,11 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools reserve system 4 system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-kea 67108864 system/atomos-feeds 134217728 system/atomos-timesync 67108864 system/atomos-timers 67108864
 Restart=no
-DynamicUser=yes
-X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
@@ -746,7 +752,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.1
+X-AtomosExposure=1.5
 
 [Install]
 WantedBy=local-fs.target
@@ -766,9 +772,12 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools room system 90
 Restart=no
+KillSignal=SIGKILL
 TimeoutStopSec=5s
-DynamicUser=yes
-X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
 TimeoutStartSec=30s
 
 # Decided by atomos, not by the service (§12).
@@ -801,7 +810,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=0.8
+X-AtomosExposure=1.1
 == /etc/systemd/system/atomos-pool-room-system.timer  file, 0644, 0:0
 # Written by atomos: when atomos-pool-room-system runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -889,8 +898,11 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools scrub system
 Restart=no
-DynamicUser=yes
-X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -923,7 +935,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.1
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-scrub-system.timer  file, 0644, 0:0
 # Written by atomos: when atomos-scrub-system runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -953,8 +965,11 @@ OOMScoreAdjust=-999
 UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-pools trim system
 Restart=no
-DynamicUser=yes
-X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
+KillSignal=SIGKILL
+# As root (§12b): this unit scrubs, trims, checks and reserves room on a pool through /dev/zfs, which atomos keeps root's alone: an account the device opened to could use a delegation planted on a dataset without its key.
+User=root
+Group=root
+PrivatePIDs=yes
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -987,7 +1002,7 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-X-AtomosExposure=1.1
+X-AtomosExposure=1.5
 == /etc/systemd/system/atomos-trim-system.timer  file, 0644, 0:0
 # Written by atomos: when atomos-trim-system runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1286,6 +1301,13 @@ d /var/lib/atomos-feeds 0755 atomos-feeds atomos-feeds -
 d /var/lib/kea 0750 _kea _kea -
 d /var/lib/systemd/timers 0755 root root -
 d /var/lib/systemd/timesync 0755 atomos-time atomos-time -
+== /etc/udev/rules.d/91-atomos-zfs.rules  file, 0644, 0:0
+# Written by atomos: ZFS's device root's alone (storage, attack-r35-1).
+# Changes here are replaced on the next build; change the configuration instead.
+# ZFS's device, root's alone (attack-r35-1): no account but root opens it,
+# so no delegation stored on a dataset -- which lies outside its encryption
+# and is set without its key -- is any other account's to use.
+KERNEL=="zfs", SUBSYSTEM=="misc", MODE:="0600", OWNER:="root", GROUP:="root", OPTIONS+="static_node=zfs"
 == /srv  directory, 0755, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).

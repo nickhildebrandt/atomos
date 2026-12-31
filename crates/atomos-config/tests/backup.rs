@@ -1122,3 +1122,93 @@ fn a_pool_sends_its_declared_datasets_the_journal_k3s_and_the_services_and_never
         ]
     );
 }
+
+/// Verifies: M19.76. Technique: partition -- the machine's part in the
+/// backup: pulled, the hub, and a pooled machine of the same project
+/// without one (`desks`, a class no hub pulls). Oracle: specification --
+/// the coordinator's ruling of 2026-12-31 (about 00:55) on attack-r35-1:
+/// "no mode that breaks a backup, no group as an interim".
+///
+/// On a machine whose backup's accounts act on its pools as themselves,
+/// ZFS's device stays as OpenZFS's rule leaves it until those accounts act
+/// through a service of root's (00-backupzfsright), and every command and
+/// the machine's report say so: `zfs-device-open`, never held, and the
+/// claim `storage:zfs_device` not built, naming the block that takes it
+/// away.
+#[test]
+fn a_machine_backed_up_and_its_hub_leave_zfs_s_device_open_and_say_so() {
+    use atomos_config::expectations::Check;
+    use atomos_config::schema::storage::ZfsDevice;
+    let desks = file("dhcp", "passphrase", false, "").replace("    address: dhcp\n", "");
+    let machines = site_assembled(
+        &site_project(""),
+        &[
+            ("keeper", &keeper()),
+            ("files", &files()),
+            ("desks", &desks),
+        ],
+    )
+    .expect("the project assembles");
+    let device = |name: &str, id: &str| {
+        atomos_config::expectations::derive(machine_named(&machines, name))
+            .into_iter()
+            .find(|claim| claim.id == id)
+            .expect("claimed on a machine with a pool")
+            .check
+    };
+    let said = |name: &str| {
+        atomos_config::caveats::derive(machine_named(&machines, name))
+            .into_iter()
+            .filter(|warning| warning.id() == "zfs-device-open")
+            .map(|warning| (warning.entry.kind, warning.text))
+            .collect::<Vec<_>>()
+    };
+    for name in ["keeper", "files"] {
+        assert_eq!(
+            machine_named(&machines, name).zfs_device(),
+            Some(ZfsDevice::OpenForTheBackup),
+            "{name}"
+        );
+        let Check::Unbuilt { why, claim } = device(name, "storage:zfs_device") else {
+            panic!("{name}: not built");
+        };
+        assert!(
+            why.contains("00-backupzfsright") && why.contains("zfs-device-open"),
+            "{why}"
+        );
+        assert!(
+            matches!(*claim, Check::FileMode { bits: 0o600, .. }),
+            "{claim:?}"
+        );
+        // Its owner, group and kind OpenZFS's rule leaves as atomos's does:
+        // asked as built.
+        for id in [
+            "storage:zfs_device_owner",
+            "storage:zfs_device_group",
+            "storage:zfs_device_kind",
+        ] {
+            assert!(
+                !matches!(device(name, id), Check::Unbuilt { .. }),
+                "{name}: {id}"
+            );
+        }
+        let [(kind, text)] = said(name).try_into().expect("said once");
+        assert_eq!(kind, atomos_catalogue::Kind::Operational);
+        assert!(
+            text.starts_with("/dev/zfs stays open to every account on this machine")
+                && text.contains("00-backupzfsright"),
+            "{text}"
+        );
+    }
+    // The class beside them has a pool and no backup: the device root's
+    // alone, asked as built, and nothing said.
+    assert_eq!(
+        machine_named(&machines, "desks").zfs_device(),
+        Some(ZfsDevice::RootsAlone)
+    );
+    assert!(matches!(
+        device("desks", "storage:zfs_device"),
+        Check::FileMode { bits: 0o600, .. }
+    ));
+    assert_eq!(said("desks"), []);
+}

@@ -454,6 +454,7 @@ space of the identifiers here.
 | [`clients-isolated-on-a-wire`](clients-isolated-on-a-wire.md) | security | Clients kept apart on a wire depend on the switch | operational | -- |
 | [`instance-root-not-made`](instance-root-not-made.md) | security | The project's machines are to trust a root that is not made yet | operational | -- |
 | [`vault-entry-unused`](vault-entry-unused.md) | security | The project's vault holds an entry no machine refers to | operational | -- |
+| [`zfs-device-open`](zfs-device-open.md) | security | ZFS's device stays open to every account where the backup acts on the pools | operational | -- |
 | [`external-administrator`](external-administrator.md) | security | An administrator is none of the organisation's staff | held until acknowledged | administrator |
 | [`brake-raised`](brake-raised.md) | security | A limit of the velocity brake is raised above atomos's default | held until acknowledged | limit, by its field and window -- `brake.deletions per hour` |
 | [`passwords-below-standard`](passwords-below-standard.md) | security | A person's password may be shorter than the standard's fifteen characters | held until acknowledged | -- |

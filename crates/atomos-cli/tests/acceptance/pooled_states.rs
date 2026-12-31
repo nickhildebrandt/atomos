@@ -512,12 +512,10 @@ pub(crate) fn data_pool_failing_writes_measured(at: &Path) {
     drop(machine);
 }
 
-/// The rule [`dev_zfs_narrowed_measured`] lays over OpenZFS's: `/dev/zfs`
-/// root's and its group's alone.
-const NARROWED: &str = "KERNEL==\"zfs\", MODE=\"0660\"\n";
-
 /// Measurement 0529, `/dev/zfs` narrowed: the pooled machine built in
-/// `at` with [`NARROWED`] laid in `/etc/udev/rules.d`, started; the node's
+/// `at`, its device root's alone by the image's own rule
+/// (`storage:zfs_device`; at first, 2026-12-29, `0660` by a rule laid for
+/// the measurement, before the image had its own), started; the node's
 /// mode, every claim that did not hold, every unit that failed, and what
 /// the journal says of `/dev/zfs` refused. Every line `MEASURED ...`.
 ///
@@ -529,13 +527,7 @@ const NARROWED: &str = "KERNEL==\"zfs\", MODE=\"0660\"\n";
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn dev_zfs_narrowed_measured(at: &Path) {
-    let laid = [atomos_test_image::fitting::Laid::file(
-        "/etc/udev/rules.d/99-atomos-measured-zfs.rules",
-        0o644,
-        NARROWED.as_bytes().to_vec(),
-    )
-    .expect("a rule's place")];
-    let own = super::pooled::pooled_built_laying(at, &laid);
+    let own = super::pooled::pooled_built(at);
     let workspace = at.join("narrowed");
     std::fs::create_dir_all(&workspace).expect("a directory for the start");
     let (machine, port) = super::pooled::pooled_started_as(at, &workspace, &own, (None, &[]));
@@ -565,4 +557,88 @@ pub(crate) fn dev_zfs_narrowed_measured(at: &Path) {
         )
     );
     drop(machine);
+}
+
+/// attack-r35's act, its first half (attack-r35-1, roadmap M19.76): root's
+/// script that grants everybody `snapshot` and `send` on every dataset of
+/// the pool `data` below its root, as whoever holds the disk could without
+/// any key -- the grants lie outside a dataset's encryption.
+const GRANTED_TO_EVERYBODY: &str = "set -eu; \
+    for d in $(zfs list -H -o name -r data | tail -n +2); do zfs allow -e snapshot,send \"$d\"; done";
+
+/// Its second half, at the start after: udev started again, which gives
+/// every static node its owner and mode anew; ZFS's device as `stat` says
+/// it then; each grant still standing, as `zfs allow` lists it; the device
+/// opened by `nobody`; and `nobody`'s snapshot of each dataset, and whether
+/// one was made -- each said as a line of its own.
+const ASKED_BY_NOBODY: &str = "set -u; \
+    systemctl restart systemd-udevd.service && udevadm settle; echo \"RESTARTED $?\"; \
+    echo \"DEVICE $(stat -c '%F %U:%G %a' /dev/zfs)\"; \
+    nobody() { setpriv --reuid=65534 --regid=65534 --clear-groups -- \"$@\"; }; \
+    said=$(nobody sh -c ': <>/dev/zfs' 2>&1); echo \"OPENED $? $said\"; \
+    for d in $(zfs list -H -o name -r data | tail -n +2); do \
+    zfs allow \"$d\" | grep -q -E '^[[:space:]]+everyone (send,snapshot|snapshot,send)$' \
+    && echo \"GRANTED $d\"; \
+    said=$(nobody zfs snapshot \"$d@nobody\" 2>&1); echo \"SNAPSHOT $d $? $said\"; \
+    echo \"MADE $d $(zfs list -H -t snapshot -o name \"$d\" | grep -c '@nobody$')\"; done";
+
+/// attack-r35's act on the machine reached through `port` by `root`'s key,
+/// its first half: every dataset of `data` below its root granted to
+/// everybody, to be asked by [`nobody_opens_zfs_s_device`] at the next
+/// start.
+///
+/// # Panics
+///
+/// Where root's script does not run.
+pub(crate) fn everybody_granted_snapshot_and_send(port: u16, root: &Path) {
+    as_root(port, root, GRANTED_TO_EVERYBODY);
+}
+
+/// attack-r35's act, its second half, at the start after
+/// [`everybody_granted_snapshot_and_send`]: ZFS's device is root's alone,
+/// `0600`, after udev started again too; each dataset's grant to
+/// everybody still stands, so what refuses `nobody` is the device and
+/// nothing else -- its open refused, `Permission denied` (`EACCES`), and
+/// its `zfs snapshot` of each dataset with it, none made.
+///
+/// # Panics
+///
+/// Where any of that is otherwise.
+pub(crate) fn nobody_opens_zfs_s_device(port: u16, root: &Path) {
+    let said = as_root(port, root, ASKED_BY_NOBODY);
+    assert!(
+        said.lines().any(|line| line == "RESTARTED 0"),
+        "udev did not start again:\n{said}"
+    );
+    assert!(
+        said.lines()
+            .any(|line| line == "DEVICE character special file root:root 600"),
+        "ZFS's device is not root's alone:\n{said}"
+    );
+    assert!(
+        said.lines().any(|line| line.starts_with("OPENED ")
+            && !line.starts_with("OPENED 0 ")
+            && line.ends_with("Permission denied")),
+        "nobody's open of the device was not refused:\n{said}"
+    );
+    let datasets: Vec<&str> = said
+        .lines()
+        .filter_map(|line| line.strip_prefix("MADE "))
+        .collect();
+    assert!(datasets.len() >= 3, "too few datasets asked:\n{said}");
+    for made in datasets {
+        let (dataset, count) = made.rsplit_once(' ').unwrap_or((made, ""));
+        assert_eq!(count, "0", "nobody made a snapshot of {dataset}:\n{said}");
+        assert!(
+            said.lines()
+                .any(|line| line == format!("GRANTED {dataset}")),
+            "{dataset}'s grant to everybody does not stand:\n{said}"
+        );
+        assert!(
+            said.lines().any(|line| line
+                .strip_prefix(&format!("SNAPSHOT {dataset} "))
+                .is_some_and(|rest| !rest.starts_with("0 ") && rest.contains("Permission denied"))),
+            "nobody's snapshot of {dataset} was not refused at the device:\n{said}"
+        );
+    }
 }

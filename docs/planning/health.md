@@ -35,8 +35,9 @@ module writes its own, per pool (decision 0054, M19.4):
   lost, ZFS's status -- and the check fails on anything but healthy, each
   trouble said at the error level.
 
-Each service is atomos's own unit under the baseline, as a dynamic user with
-no network and `/dev/zfs` alone of the devices: the scrub holds
+Each service is atomos's own unit under the baseline, as root
+(`Root::PoolUpkeep`, roadmap M19.76: `/dev/zfs` is root's alone) with no
+network and `/dev/zfs` alone of the devices: the scrub holds
 `CAP_SYS_ADMIN`, which ZFS asks of one, and the check nothing.
 
 Claimed per pool: the scrub's timer is active (`storage:scrubbed_monthly`),

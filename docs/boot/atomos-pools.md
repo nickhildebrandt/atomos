@@ -14,9 +14,10 @@ the pool by that GUID from the members alone. The word `internal` or
 the unit carries in the signed image: whether the pool's members may be on
 disks anybody can take out. An image with a pool carries it as
 `/usr/lib/atomos/atomos-pools`, anybody's to run as `zpool` is -- what it
-may do is its caller's: root's units create and import, and users of the
-moment, with the right to administer or none and `/dev/zfs` alone of the
-devices, scrub, trim and watch -- linked against the image's
+may do is its caller's: root's units create and import, and scrub, trim
+and watch with the right to administer or none and `/dev/zfs` alone of the
+devices, which is root's alone but where the backup's accounts act on the
+pools (roadmap M19.76) -- linked against the image's
 own libraries — the C library, OpenSSL's libcrypto and OpenZFS's libzfs,
 `libzfs_core` and libnvpair, which atomos builds from the release it pins —
 which the build checks. Of a disk it writes nothing itself but to clear

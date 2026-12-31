@@ -6,7 +6,8 @@
 //! a machine's starts (M10.43): a restore order the next image of `files`
 //! carries, published to it or laid with it on a disk made anew, carried
 //! out against the real hub -- and carried out exactly once where a stop
-//! cut it around its record.
+//! cut it around its record. And ZFS's device left open on both, said,
+//! while the backup's accounts open it as themselves (roadmap M19.76).
 
 use std::collections::BTreeSet;
 
@@ -25,7 +26,9 @@ use atomos_test_world::answer::Said;
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
+use crate::acceptance::atomos_test::{
+    atomos_test_told, broken_because, held_when_first_told, told_when_first_answered,
+};
 use crate::acceptance::booted::tail;
 use crate::acceptance::entries;
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
@@ -133,6 +136,12 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
     // address on it: told no name server, it asks nobody.
     let claim = "dns:the_machine_asks_nobody";
     assert_eq!(held_when_first_told(&said, claim), 2, "{claim}:\n{said}");
+    // ZFS's device on both left as OpenZFS's rule lays it, which the
+    // backup's accounts open as themselves, until they act through a
+    // service of root's (00-backupzfsright; attack-r35-1, roadmap M19.76):
+    // said by every command, and by each machine's report as not built --
+    // and the push and the pull above hold through it.
+    zfs_s_device_said_open_on_both(&said);
     // Each breaker broke what its claim is about, as the reason the claim
     // failed while broken says -- never merely by stalling the hub until a
     // wait ran out.
@@ -1199,4 +1208,31 @@ fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_ne
         "systemctl start {} && rm -rf {CUT}",
         release_unit(POOL)
     ));
+}
+
+/// ZFS's device said left open on both machines in what the test was
+/// `said`: the warning `zfs-device-open` by every command, and each
+/// machine's report telling the claim of its mode, `storage:zfs_device`,
+/// as not built when it was first answered -- exactly once on each of the
+/// two, and so on both -- as `- <claim> [<origin>] <n> of <m>: not built:
+/// <why>`, its why naming 00-backupzfsright.
+///
+/// # Panics
+///
+/// Where it was not said so.
+fn zfs_s_device_said_open_on_both(said: &str) {
+    assert!(said.contains("warning[zfs-device-open]: "), "{said}");
+    let told = told_when_first_answered(said, "storage:zfs_device");
+    assert_eq!(
+        told.len(),
+        2,
+        "storage:zfs_device was not first told once by each machine:\n{said}"
+    );
+    for line in told {
+        assert!(
+            line.contains("not built: the backup's accounts act on the pools as themselves")
+                && line.contains("(00-backupzfsright, zfs-device-open)"),
+            "{line}"
+        );
+    }
 }
