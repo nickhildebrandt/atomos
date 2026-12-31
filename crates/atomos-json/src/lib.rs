@@ -306,7 +306,8 @@ pub use crate::error::{Category, Error};
 pub use crate::map::Map;
 pub use crate::number::Number;
 pub use crate::ser::{
-    to_string, to_string_pretty, to_vec, to_vec_pretty, to_writer, to_writer_pretty,
+    NUMBER_AS_WRITTEN, to_string, to_string_pretty, to_vec, to_vec_pretty, to_writer,
+    to_writer_pretty,
 };
 pub use crate::styled::{Colours, Style, to_writer_styled};
 pub use crate::value::{Value, from_value, to_value};

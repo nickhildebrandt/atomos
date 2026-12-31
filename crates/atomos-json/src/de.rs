@@ -11,6 +11,7 @@ use std::marker::PhantomData;
 use std::result;
 use std::str::FromStr;
 
+use serde::de::value::StrDeserializer;
 use serde::de::{self, Expected, Unexpected};
 use serde::forward_to_deserialize_any;
 
@@ -30,6 +31,14 @@ pub struct Deserializer<R> {
     scratch: Vec<u8>,
     remaining_depth: u8,
     single_precision: bool,
+    /// Whether the caller asked for numbers as written
+    /// ([`Deserializer::numbers_as_written`]).
+    numbers_as_written: bool,
+    /// Whether the number being read is recorded in `written`.
+    recording: bool,
+    /// The text of the number being read, up to one byte past
+    /// [`MOST_WRITTEN`].
+    written: Vec<u8>,
 }
 
 impl<'de, R> Deserializer<R>
@@ -53,7 +62,35 @@ where
             scratch: Vec::new(),
             remaining_depth: 128,
             single_precision: false,
+            numbers_as_written: false,
+            recording: false,
+            written: Vec::new(),
         }
+    }
+
+    /// Asks for each number that no `i64`, no `u64` and no `f64` holds to
+    /// be handed to the visitor as it was written, rather than as the
+    /// double nearest it or a refusal where no double is near it: an
+    /// integer beyond 64 bits, a fraction with more digits than a double
+    /// keeps, `1e400`. A double holds a number where the shortest text
+    /// that reads back to it is that number: `0.1` and `1e2` are read as
+    /// doubles still, `1.000000000000000000001` is not.
+    ///
+    /// Such a number comes to [`Visitor::visit_newtype_struct`] (JSON has
+    /// no newtype of its own, so nothing else comes there), with a
+    /// deserializer of its text as a string, which the reader has held to
+    /// JSON's grammar of a number (RFC 8259 §6): as written, sign,
+    /// zeros and exponent and all. A number written longer than 4,096
+    /// bytes is read as without the asking, its text never kept. Only a
+    /// visitor that takes any value (`deserialize_any`) is asked; one
+    /// that asks for a type of number is handed that type as before, and
+    /// a reader that does not ask reads every number as before.
+    ///
+    /// [`Visitor::visit_newtype_struct`]: de::Visitor::visit_newtype_struct
+    #[must_use]
+    pub fn numbers_as_written(mut self) -> Self {
+        self.numbers_as_written = true;
+        self
     }
 }
 
@@ -85,6 +122,105 @@ impl<'a> Deserializer<read::StrRead<'a>> {
         Deserializer::new(read::StrRead::new(s))
     }
 }
+
+/// Whether `double`, read from `text`, holds the number `text` writes:
+/// whether the shortest text that reads back to the double, as atomos-json
+/// writes it, is that number, whatever the zeros and the exponent either is
+/// written with. `0.1`, `1e2` and `-0` are held; `1.000000000000000000001`,
+/// `18446744073709551616` (2^64, which a double holds, written back as
+/// `1.8446744073709552e19`) and `1e-400` (read as 0) are not.
+fn holds(double: f64, text: &[u8]) -> bool {
+    let mut buffer = zmij::Buffer::new();
+    Decimal::of(buffer.format_finite(double).as_bytes()) == Decimal::of(text)
+}
+
+/// A number as its value: its sign, its digits without the zeros before
+/// and after them, and the power of ten of the last of them; zero as no
+/// digits and no sign.
+#[derive(Debug, PartialEq, Eq)]
+struct Decimal {
+    negative: bool,
+    digits: Vec<u8>,
+    exponent: i64,
+}
+
+impl Decimal {
+    /// The value of `text`, a number the reader has held to JSON's
+    /// grammar, or one atomos-json writes: an exponent beyond an `i64`
+    /// saturates, where no double is near the number anyway.
+    fn of(text: &[u8]) -> Self {
+        let (negative, text) = match text.split_first() {
+            Some((b'-', rest)) => (true, rest),
+            _ => (false, text),
+        };
+        let mark = text.iter().position(|byte| matches!(byte, b'e' | b'E'));
+        let (significand, written) = text.split_at(mark.unwrap_or(text.len()));
+        let mut exponent: i64 = 0;
+        let mut exponent_negative = false;
+        for &byte in written.iter().skip(1) {
+            match byte {
+                b'-' => exponent_negative = true,
+                b'0'..=b'9' => {
+                    exponent = exponent
+                        .saturating_mul(10)
+                        .saturating_add(i64::from(byte - b'0'));
+                }
+                _ => {}
+            }
+        }
+        if exponent_negative {
+            exponent = -exponent;
+        }
+        let point = significand.iter().position(|&byte| byte == b'.');
+        let fraction = point.map_or(0, |point| significand.len() - point - 1);
+        let mut digits: Vec<u8> = significand
+            .iter()
+            .copied()
+            .filter(u8::is_ascii_digit)
+            .skip_while(|&digit| digit == b'0')
+            .collect();
+        exponent = exponent.saturating_sub(i64::try_from(fraction).unwrap_or(i64::MAX));
+        while digits.last() == Some(&b'0') {
+            digits.pop();
+            exponent = exponent.saturating_add(1);
+        }
+        if digits.is_empty() {
+            return Self {
+                negative: false,
+                digits,
+                exponent: 0,
+            };
+        }
+        Self {
+            negative,
+            digits,
+            exponent,
+        }
+    }
+}
+
+/// Whether `text` is one number by JSON's grammar (RFC 8259 §6), nothing
+/// before or after it, of any length and magnitude: read by the one reader
+/// of numbers, as a number written as it was read must be
+/// ([`NUMBER_AS_WRITTEN`](crate::NUMBER_AS_WRITTEN)).
+pub(crate) fn is_number(text: &str) -> bool {
+    let mut deserializer = Deserializer::from_str(text);
+    let positive = match deserializer.peek() {
+        Ok(Some(b'-')) => {
+            deserializer.eat_char();
+            false
+        }
+        Ok(Some(_)) => true,
+        _ => return false,
+    };
+    deserializer.parse_written_digits(positive).is_ok() && matches!(deserializer.peek(), Ok(None))
+}
+
+/// The longest number in bytes a reader that asks for numbers as written
+/// ([`Deserializer::numbers_as_written`]) hands on as its text: a longer
+/// one is read as the reader that does not ask reads it, so that what a
+/// visitor keeps of one number is bounded, and the record of it as well.
+const MOST_WRITTEN: usize = 4096;
 
 /// Whether `value * 10 + digit` exceeds `u64::MAX`, the significand's bound.
 #[inline]
@@ -225,6 +361,40 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
     fn next_char_or_null(&mut self) -> Result<u8, Error> {
         Ok(self.next_char()?.unwrap_or(b'\x00'))
+    }
+
+    /// Consumes the next byte of a number, peeked before, recorded where
+    /// the number's text is.
+    #[inline]
+    fn eat_number_char(&mut self) {
+        if self.recording
+            && let Ok(Some(byte)) = self.read.peek()
+        {
+            self.record(byte);
+        }
+        self.read.discard();
+    }
+
+    /// The next byte of a number, consumed, recorded where the number's
+    /// text is.
+    #[inline]
+    fn next_number_char(&mut self) -> Result<Option<u8>, Error> {
+        let next = self.next_char()?;
+        if self.recording
+            && let Some(byte) = next
+        {
+            self.record(byte);
+        }
+        Ok(next)
+    }
+
+    /// `byte` added to the number's text, up to one byte past
+    /// [`MOST_WRITTEN`], which tells that the number is longer.
+    #[inline]
+    fn record(&mut self, byte: u8) {
+        if self.written.len() <= MOST_WRITTEN {
+            self.written.push(byte);
+        }
     }
 
     /// Error caused by a byte from `next_char()`.
@@ -450,7 +620,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     }
 
     fn parse_integer(&mut self, positive: bool) -> Result<ParserNumber, Error> {
-        let Some(next) = self.next_char()? else {
+        let Some(next) = self.next_number_char()? else {
             return Err(self.error(ErrorCode::EofWhileParsingValue));
         };
 
@@ -480,7 +650,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
                                 ));
                             }
 
-                            self.eat_char();
+                            self.eat_number_char();
                             significand = significand * 10 + digit;
                         }
                         _ => {
@@ -522,7 +692,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     /// Reads a number's fraction, its decimal point next, into the
     /// significand of the integer before it.
     fn parse_decimal(&mut self, positive: bool, significand: u64) -> Result<f64, Error> {
-        self.eat_char();
+        self.eat_number_char();
         self.parse_fraction(positive, significand, 0)
     }
 
@@ -546,7 +716,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
                 return self.parse_decimal_overflow(positive, significand, count);
             }
 
-            self.eat_char();
+            self.eat_number_char();
             significand = significand * 10 + digit;
             count -= 1;
         }
@@ -574,21 +744,21 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         significand: u64,
         starting_exp: i64,
     ) -> Result<f64, Error> {
-        self.eat_char();
+        self.eat_number_char();
 
         let positive_exp = match self.peek_or_null()? {
             b'+' => {
-                self.eat_char();
+                self.eat_number_char();
                 true
             }
             b'-' => {
-                self.eat_char();
+                self.eat_number_char();
                 false
             }
             _ => true,
         };
 
-        let Some(next) = self.next_char()? else {
+        let Some(next) = self.next_number_char()? else {
             return Err(self.error(ErrorCode::EofWhileParsingValue));
         };
 
@@ -601,7 +771,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         };
 
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
-            self.eat_char();
+            self.eat_number_char();
             let digit = i32::from(c - b'0');
 
             if exponent_overflows(exp, digit) {
@@ -672,10 +842,10 @@ impl<'de, R: Read<'de>> Deserializer<R> {
             match self.peek_or_null()? {
                 c @ b'0'..=b'9' => {
                     self.scratch.push(c);
-                    self.eat_char();
+                    self.eat_number_char();
                 }
                 b'.' => {
-                    self.eat_char();
+                    self.eat_number_char();
                     return self.parse_long_decimal(positive, self.scratch.len(), 0);
                 }
                 b'e' | b'E' => {
@@ -702,7 +872,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         let mut at_least_one_digit = integer_end < self.scratch.len();
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
             self.scratch.push(c);
-            self.eat_char();
+            self.eat_number_char();
             at_least_one_digit = true;
         }
 
@@ -728,21 +898,21 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         integer_end: usize,
         shift: i64,
     ) -> Result<f64, Error> {
-        self.eat_char();
+        self.eat_number_char();
 
         let positive_exp = match self.peek_or_null()? {
             b'+' => {
-                self.eat_char();
+                self.eat_number_char();
                 true
             }
             b'-' => {
-                self.eat_char();
+                self.eat_number_char();
                 false
             }
             _ => true,
         };
 
-        let Some(next) = self.next_char()? else {
+        let Some(next) = self.next_number_char()? else {
             return Err(self.error(ErrorCode::EofWhileParsingValue));
         };
 
@@ -755,7 +925,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         };
 
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
-            self.eat_char();
+            self.eat_number_char();
             let digit = i32::from(c - b'0');
 
             if exponent_overflows(exp, digit) {
@@ -816,7 +986,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         }
 
         while let b'0'..=b'9' = self.peek_or_null()? {
-            self.eat_char();
+            self.eat_number_char();
         }
         Ok(if positive { 0.0 } else { -0.0 })
     }
@@ -847,6 +1017,64 @@ impl<'de, R: Read<'de>> Deserializer<R> {
             Err(self.error(ErrorCode::NumberOutOfRange))
         } else {
             Ok(if positive { f } else { -f })
+        }
+    }
+
+    /// Reads a number for a reader that asks for numbers as written
+    /// ([`Deserializer::numbers_as_written`]), its minus sign, if any,
+    /// read: by the one reader of numbers, its text recorded as it goes.
+    /// A number that an `i64` or a `u64` holds, or the `f64` it is read as
+    /// (see [`holds`]), goes to `visitor` as the reader that does not ask
+    /// hands it on, and so does a number longer than [`MOST_WRITTEN`];
+    /// any other goes to `visit_newtype_struct`, as its text.
+    fn parse_written_number<'any, V>(
+        &mut self,
+        positive: bool,
+        visitor: V,
+    ) -> Result<V::Value, Error>
+    where
+        V: de::Visitor<'any>,
+    {
+        self.written.clear();
+        if !positive {
+            self.written.push(b'-');
+        }
+        self.recording = true;
+        let read = self.parse_written_digits(positive);
+        self.recording = false;
+        let read = read?;
+        let held = match &read {
+            Ok(ParserNumber::U64(_) | ParserNumber::I64(_)) => true,
+            Ok(ParserNumber::F64(double)) => holds(*double, &self.written),
+            Err(_) => false,
+        };
+        if held || self.written.len() > MOST_WRITTEN {
+            return read?.visit(visitor);
+        }
+        match std::str::from_utf8(&self.written) {
+            Ok(text) => visitor.visit_newtype_struct(StrDeserializer::<Error>::new(text)),
+            // The reader recorded the digits, signs, points and exponent
+            // marks of JSON's grammar of a number, all ASCII.
+            Err(_) => Err(self.error(ErrorCode::InvalidNumber)),
+        }
+    }
+
+    /// Reads a number to its last digit, its text recorded: the number
+    /// read, or the refusal of one that no double is near, its exponent's
+    /// last digits read after the refusal, so that the whole text is
+    /// recorded and the input goes on after it.
+    fn parse_written_digits(
+        &mut self,
+        positive: bool,
+    ) -> Result<Result<ParserNumber, Error>, Error> {
+        match self.parse_integer(positive) {
+            Err(refusal) if refusal.is_out_of_range() => {
+                while let b'0'..=b'9' = self.peek_or_null()? {
+                    self.eat_number_char();
+                }
+                Ok(Err(refusal))
+            }
+            read => read.map(Ok),
         }
     }
 
@@ -1157,8 +1385,13 @@ impl<'de, R: Read<'de>> de::Deserializer<'de> for &mut Deserializer<R> {
             }
             b'-' => {
                 self.eat_char();
-                self.parse_any_number(false)?.visit(visitor)
+                if self.numbers_as_written {
+                    self.parse_written_number(false, visitor)
+                } else {
+                    self.parse_any_number(false)?.visit(visitor)
+                }
             }
+            b'0'..=b'9' if self.numbers_as_written => self.parse_written_number(true, visitor),
             b'0'..=b'9' => self.parse_any_number(true)?.visit(visitor),
             b'"' => {
                 self.eat_char();
