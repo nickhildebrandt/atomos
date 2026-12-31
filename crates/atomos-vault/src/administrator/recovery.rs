@@ -27,6 +27,7 @@
 //! 0060](../../../../docs/decisions/0060-the-administrators-keys.md), as
 //! amended on 2026-12-24.
 
+use atomos_cryptography::identity::Identity;
 use atomos_recovery::{
     Code, Committed, Construction, Correction, KeyName, ProjectRecoveryKey, Scope, read,
 };
@@ -72,11 +73,17 @@ pub fn carried(text: &str) -> Option<PublicKey> {
         .filter(|key| key.to_string() == written)
 }
 
-/// The recovery key, open: what its words make, signs and opens the vault.
+/// The recovery key, open: what its words make, signs and opens the vault
+/// -- and the identity its words make by the one construction of every
+/// seed-held identity (roadmap M4.19): its composite signer and its HPKE
+/// recipient, which the records take as their uses move to them (M4.18,
+/// M4.20).
 #[derive(Debug, Clone)]
 pub struct RecoveryKey {
     /// The key, an administrator's kind.
     key: PrivateKey,
+    /// Every key of its identity.
+    identity: std::sync::Arc<Identity>,
 }
 
 /// The recovery key read from the words typed: the key, and what the
@@ -111,8 +118,15 @@ impl RecoveryKey {
     /// The key `code` makes for the scope `scope`.
     fn of(code: &Code<ProjectRecoveryKey>, scope: &Scope) -> Result<Self, Error> {
         let seed = code.seed(scope, Self::KEY)?;
+        let identity =
+            Identity::from_seed(&code.seed(scope, KeyName::Identity)?).map_err(|unmade| {
+                Error::Unusable {
+                    what: atomos_error::said(&unmade),
+                }
+            })?;
         Ok(Self {
             key: PrivateKey::from_seed(seed.expose_secret())?,
+            identity: std::sync::Arc::new(identity),
         })
     }
 
@@ -145,6 +159,13 @@ impl RecoveryKey {
     #[must_use]
     pub fn key(&self) -> &PrivateKey {
         &self.key
+    }
+
+    /// Every key of its identity: its composite signer, its HPKE recipient
+    /// and its SSH login key, made of its words under the project's scope.
+    #[must_use]
+    pub fn identity(&self) -> &Identity {
+        &self.identity
     }
 
     /// Its public half, as the project's file lists it.
@@ -509,9 +530,10 @@ impl Confirmation {
 mod tests {
     use std::time::Duration;
 
+    use atomos_cryptography::identity::Identity;
     use atomos_recovery::{
-        Ceremony, Committed, Event, Language, Ledger, Outcome, ProjectRecoveryKey, Surface,
-        Unrooted,
+        Ceremony, Committed, Event, KeyName, Language, Ledger, Outcome, ProjectRecoveryKey, Scope,
+        Surface, Unrooted,
     };
 
     use super::{Confirmation, Recovery, RecoveryKey, RecoveryUse, Rotation, covered};
@@ -599,6 +621,26 @@ mod tests {
             let part = std::str::from_utf8(part).expect("hexadecimal");
             assert!(!text.contains(part), "a part of the seed in {text}");
         }
+    }
+
+    /// Verifies: REQ-VAULT-207. Technique: state (round trip). Oracle:
+    /// invariant -- the words of the recovery key make, read back, the
+    /// identity the committed code made: its keys by the one construction
+    /// of every seed-held identity, under the project's scope.
+    #[test]
+    fn the_words_of_a_new_key_make_the_same_identity_read_back() {
+        let (code, written) = committed();
+        let key = RecoveryKey::committed(&code, "office").expect("a key");
+        let typed = RecoveryKey::read(&written, "office", &key.public().expect("public"))
+            .expect("read back");
+        let made = key.identity().public().expect("public");
+        assert_eq!(typed.key.identity().public().expect("public"), made);
+        let seed = code
+            .code()
+            .seed(&Scope::named("office").expect("a name"), KeyName::Identity)
+            .expect("a seed");
+        let direct = Identity::from_seed(&seed).expect("an identity");
+        assert_eq!(direct.public().expect("public"), made);
     }
 
     #[test]

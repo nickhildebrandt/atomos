@@ -1032,6 +1032,20 @@ pub enum SshHosts {
         #[arg(long)]
         ssh_directory: Option<PathBuf>,
     },
+    /// Hand your SSH login key to your SSH agent, never to a file.
+    ///
+    /// The key your seed makes goes to the agent `SSH_AUTH_SOCK` names: it
+    /// asks you before each signature, signs only to log in to the
+    /// project's machines by the host keys the project recorded, and
+    /// forgets the key after eight hours.
+    Add {
+        /// The project.
+        #[command(flatten)]
+        project: Project,
+        /// Check everything and say what would be done.
+        #[command(flatten)]
+        rehearsal: Rehearsal,
+    },
 }
 
 /// The things that can be done to a project's administrators.
@@ -1050,10 +1064,6 @@ pub enum Administrators {
         /// Your mail address, as the list names you with it: required.
         #[arg(long)]
         mail: Option<String>,
-        /// Tell the project's Git repository to sign every commit and tag
-        /// with the key.
-        #[arg(long)]
-        sign_commits: bool,
     },
     /// Admit one who asked with `atomos admin init`, or whose public key is
     /// given, to the rights of atomos's catalogue each `--right` names: your

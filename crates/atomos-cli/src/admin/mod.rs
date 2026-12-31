@@ -37,7 +37,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
 use atomos_output::{Output, Summary, Verbatim};
+use atomos_secret::SecretBox;
 use atomos_vault::administrator::rights::{Grants, Right};
+use atomos_vault::administrator::seed::Seed;
 use atomos_vault::administrator::{
     self, Administrator, Admitted, Appointment, Day, PrivateKey, PublicKey,
 };
@@ -185,15 +187,50 @@ pub(crate) fn recipients(
     Ok(recipients)
 }
 
-/// The administrator's key, made where there is none yet -- under a
-/// passphrase asked twice -- and opened where there is one: one key for the
-/// person, whatever project they administer. Answers whether it was made.
-fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
+/// The administrator's key and seed (decision 0452), made where there are
+/// none yet -- under one passphrase asked twice, atomos's proposal of
+/// eleven words offered -- and opened where there are: one key and one seed
+/// for the person, whatever project they administer. A key made before the
+/// seed file is given its seed under the passphrase that opens it, where
+/// that passphrase is one a new key is made under. Answers whether the key
+/// was made.
+///
+/// # Errors
+///
+/// Beside a key made before: a passphrase a new key would not be made
+/// under, which seals no seed -- the key is made anew (decision 0082).
+/// With no key: a seed file there already, a seed of a key taken away.
+fn own_key(asking: &Asking) -> Result<(PrivateKey, Seed, PathBuf, bool), Error> {
     let file = vault::key_file()?;
+    let seed_file = vault::seed_file()?;
     if file.exists() {
-        return Ok((vault::administrator_key(asking)?, file, false));
+        let key = vault::administrator_key(asking)?;
+        let seed = if seed_file.exists() {
+            vault::administrator_seed(asking)?
+        } else {
+            let passphrase = asking.key_passphrase()?;
+            vault::strong(&passphrase).with_context(|| {
+                format!(
+                    "{} was made under a passphrase a seed is not sealed under, and atomos \
+                     carries no key of before on (decision 0082): make a key anew -- move it \
+                     and {} away, run this again, and be admitted again; no seed was made",
+                    file.display(),
+                    public_file(&file).display()
+                )
+            })?;
+            made_seed(&seed_file, &passphrase)?
+        };
+        return Ok((key, seed, file, false));
     }
-    let passphrase = Asking::secret("a passphrase for your new administrator key")?;
+    // A seed with no key beside it is one of a key taken away: no key is
+    // made over it, nor a passphrase asked for one.
+    anyhow::ensure!(
+        !seed_file.exists(),
+        "{} is there, and no key beside it: it is the seed of a key taken away -- move it away \
+         and run this again; no key was made",
+        seed_file.display()
+    );
+    let passphrase = vault::Asking::new_passphrase("a passphrase for your new administrator key")?;
     vault::strong(&passphrase)?;
     let again = Asking::secret("the same passphrase again")?;
     anyhow::ensure!(
@@ -209,7 +246,42 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
     let meanwhile = format!("{} was made meanwhile; run this again", file.display());
     anyhow::ensure!(kept, meanwhile);
     asking.holding_key(key.clone());
-    Ok((key, file, true))
+    // The key first: a seed that could not be kept is made beside it by
+    // the next run, under the passphrase that opens it.
+    let seed = made_seed(&seed_file, &passphrase)?;
+    Ok((key, seed, file, true))
+}
+
+/// The fingerprints of the keys of a seed, `seeded`, each a row of
+/// `summary`: what its holder reads out, and the one who admits them
+/// compares (decision 0452).
+fn seeded_rows(summary: &mut Summary, seeded: &atomos_cryptography::identity::Public) {
+    let [signing, recipient, login] = seeded.fingerprints();
+    summary.row(["Signing key", &signing]);
+    summary.row(["Recipient key", &recipient]);
+    summary.row(["Login key", &login]);
+}
+
+/// A new seed, its file kept at `file` under `passphrase` for its owner
+/// alone: written whole and durable, never over another.
+///
+/// # Errors
+///
+/// A seed file there already -- made meanwhile, or left by a key taken
+/// away -- or one that cannot be made or written.
+fn made_seed(file: &Path, passphrase: &SecretBox<str>) -> Result<Seed, Error> {
+    let seed = Seed::generate().context("making the seed")?;
+    let written = seed
+        .written(passphrase, atomos_cryptography::password::Cost::DEFAULT)
+        .context("sealing the seed")?;
+    let kept = keep_private(file, &written)?;
+    anyhow::ensure!(
+        kept,
+        "{} is there already, and no key beside it opens with this passphrase: it was made \
+         meanwhile, or is a seed of a key taken away -- move it away and run this again",
+        file.display()
+    );
+    Ok(seed)
 }
 
 /// `written`, the private key, kept at `file` for its owner alone, and the
@@ -221,6 +293,22 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, PathBuf, bool), Error> {
 /// there: whoever finds `<file>.pub` finds the pair, never half of one, and
 /// never the public half of a key that lost the race to another's.
 fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Error> {
+    if !keep_private(file, written)? {
+        return Ok(false);
+    }
+    let public_file = public_file(file);
+    let writing = || format!("writing {}", public_file.display());
+    let replacement = Replacement::of(&public_file, Some(format!("{public}\n")), READABLE)
+        .with_context(writing)?;
+    edit::replaced(&[replacement]).with_context(writing)?;
+    Ok(true)
+}
+
+/// `written` kept at `file` for its owner alone -- its directory made for
+/// them alone where there is none -- whole and durable, never over another
+/// ([`atomos_syscall_process::replacement::Existing::Refused`]): answers
+/// whether it was kept, which it is not where a file is there already.
+fn keep_private(file: &Path, written: &str) -> Result<bool, Error> {
     use std::io::Write as _;
     use std::os::unix::fs::DirBuilderExt as _;
 
@@ -241,15 +329,11 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Erro
         |mut new| new.write_all(written.as_bytes()),
     );
     match kept {
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Ok(false),
-        kept => kept.with_context(|| format!("writing {}", file.display()))?,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        kept => kept
+            .map(|()| true)
+            .with_context(|| format!("writing {}", file.display())),
     }
-    let public_file = public_file(file);
-    let writing = || format!("writing {}", public_file.display());
-    let replacement = Replacement::of(&public_file, Some(format!("{public}\n")), READABLE)
-        .with_context(writing)?;
-    edit::replaced(&[replacement]).with_context(writing)?;
-    Ok(true)
 }
 
 /// Where the public half of the key at `file` is: `<file>.pub`, as OpenSSH
@@ -291,11 +375,10 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
 /// `atomos admin init <name>`: the person's key, made where they have none,
 /// and their entry in the project's file, with their `mail` -- admitted by
 /// themselves to `full` where the project has no administrator yet, which
-/// makes its vault theirs, and otherwise asking to be admitted. With `sign_commits`, the
-/// project's Git repository is told to sign every commit with the key. The
-/// vault is made under the guard `held` where the caller holds one --
-/// `atomos init`, which takes it back where its founding cannot finish --
-/// and under one taken here otherwise.
+/// makes its vault theirs, and otherwise asking to be admitted. The vault
+/// is made under the guard `held` where the caller holds one -- `atomos
+/// init`, which takes it back where its founding cannot finish -- and under
+/// one taken here otherwise.
 ///
 /// # Errors
 ///
@@ -305,7 +388,6 @@ pub(crate) fn mail_of(mail: Option<&str>) -> Result<&str, Error> {
 pub(crate) fn init(
     project: &Path,
     (name, mail): (&str, Option<&str>),
-    sign_commits: bool,
     held: Option<&mut vault::Guard>,
     asking: &Asking,
     output: &Output,
@@ -333,15 +415,12 @@ pub(crate) fn init(
             vault_path.display()
         );
     }
-    // The repository found before anything is made: one that is not there
-    // is said with nothing changed.
-    let repository = if sign_commits {
-        Some(crate::git_signing::config_of_project(project)?)
-    } else {
-        None
-    };
     asking.ready(&init_asks(&vault::key_file()?))?;
-    let (key, file, made) = own_key(asking)?;
+    let (key, seed, file, made) = own_key(asking)?;
+    let identity = seed
+        .identity()
+        .and_then(|identity| identity.public())
+        .context("making the keys of your seed")?;
     let created = Day::today();
     let entry = Administrator {
         name: name.to_owned(),
@@ -356,11 +435,15 @@ pub(crate) fn init(
     } else {
         None
     };
+    // The key vouches for the keys of the seed beside it: whoever writes
+    // the file later puts no others in their place (decision 0452).
+    let proof = entry.seeded_by(&key, &identity)?.to_string();
     let changed = change::changed(
         &source,
         &[Change::Listed {
             entry: &entry,
             mail,
+            seeded: Some((&identity, &proof)),
             admission: signature.as_deref().map(|signature| Admission {
                 by: name,
                 signature,
@@ -370,9 +453,6 @@ pub(crate) fn init(
     )?;
     let founder = founding.then_some((&entry.key, &key));
     listing_written(project, (source, changed), founder, held)?;
-    if let Some(config) = &repository {
-        crate::git_signing::configure(config, &file)?;
-    }
 
     let mut summary = Summary::new(if founding {
         "Administrator"
@@ -390,6 +470,7 @@ pub(crate) fn init(
     ]);
     summary.row(["Public key", &entry.key.to_string()]);
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
+    seeded_rows(&mut summary, &identity);
     summary.row([
         "Good",
         &format!("from {} to the day before {}", entry.created, entry.expires),
@@ -405,9 +486,6 @@ pub(crate) fn init(
         summary.block(&Verbatim::new(&format!(
             "atomos admin add {name} --right <right>"
         )));
-    }
-    if let Some(config) = repository {
-        summary.row(["Git signs with it", &config.display().to_string()]);
     }
     output.summary(&summary);
     Ok(())
@@ -685,6 +763,18 @@ pub(crate) fn add(
     let mut summary = Summary::new("Administrator admitted");
     summary.row(["Name", name]);
     summary.row(["Fingerprint", &entry.key.fingerprint()]);
+    if let Some(seeded) = before
+        .administrators
+        .iter()
+        .find(|listed| listed.name.value == name)
+        .map(|listed| {
+            atomos_config::schema::administrators::seeded(&project.display().to_string(), listed)
+        })
+        .transpose()?
+        .flatten()
+    {
+        seeded_rows(&mut summary, &seeded);
+    }
     summary.row(["Rights", &appointment::said(&appointment)]);
     summary.row(["Admitted by", &admitter.name]);
     let mut opened = guard.opened_with(&own)?;
@@ -748,10 +838,19 @@ pub(crate) fn admittee(
             );
             // The key the file says is anyone's who can write to it: said,
             // and vouched for, before it is signed and the vault encrypted
-            // to it.
+            // to it -- with the keys of their seed, which it vouched for,
+            // where the entry names them (decision 0452).
             let entry = atomos_config::schema::administrators::read(&display, listed)?;
+            let seeded = atomos_config::schema::administrators::seeded(&display, listed)?
+                .map_or_else(String::new, |seeded| {
+                    let [signing, recipient, login] = seeded.fingerprints();
+                    format!(
+                        ", whose seed makes the signing key {signing}, the recipient key \
+                         {recipient} and the login key {login},"
+                    )
+                });
             vouched(
-                &format!("{name} will be admitted with"),
+                &format!("{name}{seeded} will be admitted with"),
                 &[Recipient::from(&entry)],
                 fingerprints,
                 asking,
@@ -775,6 +874,7 @@ pub(crate) fn admittee(
                 &[Change::Listed {
                     entry: &entry,
                     mail,
+                    seeded: None,
                     admission: None,
                 }],
             )?;

@@ -57,6 +57,19 @@ pub enum Unverified {
         #[source]
         why: administrator::Error,
     },
+    /// A signature of a scheme a statement is not signed in yet: the
+    /// composite of an administrator's seed (decision 0452), which roadmap
+    /// M4.20 has every reader take.
+    #[error(
+        "signature {place} is a {scheme} signature, and a statement is signed by an \
+         administrator's Ed25519 key"
+    )]
+    Scheme {
+        /// Its place in the list, from one.
+        place: usize,
+        /// The scheme its line names.
+        scheme: &'static str,
+    },
     /// A key that signed twice: one signer counted as two.
     #[error("signature {place} is by {fingerprint}, which signed it before")]
     Twice {
@@ -137,13 +150,20 @@ impl Signed {
     /// # Errors
     ///
     /// [`Unverified::Signature`] for a signature not over the statement in
-    /// its namespace, and [`Unverified::Twice`] for a key that signed
-    /// twice.
+    /// its namespace, [`Unverified::Scheme`] for one of a scheme a
+    /// statement is not signed in yet, and [`Unverified::Twice`] for a key
+    /// that signed twice.
     pub fn signers(&self) -> Result<Vec<PublicKey>, Unverified> {
         let bytes = self.statement.bytes();
         let namespace = self.statement.namespace().word();
         let mut signers: Vec<PublicKey> = Vec::with_capacity(self.signatures.len());
-        for (place, Schemed::Ed25519(signature)) in (1..).zip(&self.signatures) {
+        for (place, schemed) in (1..).zip(&self.signatures) {
+            let Schemed::Ed25519(signature) = schemed else {
+                return Err(Unverified::Scheme {
+                    place,
+                    scheme: schemed.scheme(),
+                });
+            };
             signature
                 .verify(namespace, &bytes)
                 .map_err(|why| Unverified::Signature { place, why })?;
@@ -211,7 +231,7 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_vault::administrator::PrivateKey;
+    use atomos_vault::administrator::{PrivateKey, Schemed};
 
     use super::{Error, LONGEST, Signed, Unverified, read};
     use crate::statement::{Field, Malformed, Namespace, Statement};
@@ -293,6 +313,45 @@ mod tests {
             matches!(error, Unverified::Signature { place: 1, .. }),
             "{}",
             atomos_error::said(&error)
+        );
+    }
+
+    #[test]
+    fn a_composite_signature_reads_and_is_refused_as_no_signer_yet() {
+        // Technique: partition (the schemes a signature line names);
+        // oracle: decision 0452 item 7 -- the composite line reads as
+        // decision 0353 writes it, and a statement's signers are
+        // administrators' Ed25519 keys until roadmap M4.20: a composite
+        // signature is refused at its place, naming its scheme.
+        let mut signed = Signed::made(statement("act"), &key()).expect("signed");
+        let bytes = signed.statement().bytes();
+        signed.signatures.push(Schemed::Composite(
+            atomos_vault::administrator::seed::Seed::generate()
+                .expect("a seed")
+                .identity()
+                .expect("its keys")
+                .signing()
+                .sign(atomos_cryptography::signature::Namespace::Ledger, &bytes)
+                .expect("signed"),
+        ));
+        let read = read(&signed.bytes()).expect("its lines read");
+        assert_eq!(read.signatures().len(), 2);
+        let error = read.signers().expect_err("refused");
+        assert!(
+            matches!(
+                error,
+                Unverified::Scheme {
+                    place: 2,
+                    scheme: "composite"
+                }
+            ),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            atomos_error::said(&error),
+            "signature 2 is a composite signature, and a statement is signed by an \
+             administrator's Ed25519 key"
         );
     }
 

@@ -545,6 +545,10 @@ it is one of a closed set, `block` where it holds others.
 | `administrators.key` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.created` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.expires` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
+| `administrators.signing` | record | text | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
+| `administrators.recipient` | record | text | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
+| `administrators.login` | record | text | none, for an entry the register's grant does not need them for: written together with `proof` by `atomos admin init`, never by hand |
+| `administrators.proof` | record | text | none, where the entry names no keys of a seed: written with them by `atomos admin init`, never by hand |
 | `administrators.rights` | record | list of block | none, for a person who asked and is not admitted yet; Refused for an administrator: written by atomos's admin commands and signed by the admission |
 | `administrators.rights.right` | record | text | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.rights.machines` | record | list of text | every machine of the project, where `sites` is not written either |

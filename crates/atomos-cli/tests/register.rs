@@ -1227,6 +1227,11 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
         .expect("public");
     let mut kept = writer(&at, &common::administrator_key(&at));
     let listed = kept.register();
+    let seeded = atomos_vault::administrator::seed::Seed::generate()
+        .expect("a seed")
+        .identity()
+        .and_then(|identity| identity.public())
+        .expect("its keys");
     let granted = |(person, key): (u8, &PublicKey)| {
         act(
             Kind::Grant,
@@ -1234,6 +1239,7 @@ fn the_velocity_brake_refuses_a_list_act_before_the_file_is_written() {
             Body::Grant {
                 person: atomos_register::act::Person([person; 16]),
                 key: key.clone(),
+                seeded: seeded.clone(),
                 expires: Day::at(4_102_444_800),
                 rights: enrol(),
             },
