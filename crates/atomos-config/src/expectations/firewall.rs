@@ -941,6 +941,28 @@ pub(super) fn without_rules(chain: &str, needle: &str) -> Breaker {
     without_rules_of(&[(chain, needle)])
 }
 
+/// What fails a claim that this end's network `kept`, which the link
+/// `link` does not name, reaches none of the other end's `theirs` (its range
+/// `range`): `kept` let through into the tunnel toward it, and its clients'
+/// sources translated onto this end's address on the tunnel, which the
+/// other end admits as one of the networks the link names -- the
+/// misconfiguration the claim stands against (realuse-r12-1). Mended by
+/// atomos's table put back, which the chain of the translation is a part
+/// of. Its claim meets another answer: the packet crosses.
+pub(super) fn smuggled(link: &str, kept: (&str, &str), range: &str) -> Breaker {
+    let (kept, subnet) = kept;
+    Breaker::Commands {
+        breaks: format!(
+            "{SAVE} && nft insert rule inet atomos forward iifname '\"{kept}\"' oifname \
+             '\"{link}\"' ip daddr {range} accept && nft add chain inet atomos smuggled '{{ \
+             type nat hook postrouting priority srcnat; }}' && nft add rule inet atomos \
+             smuggled oifname '\"{link}\"' ip saddr {subnet} masquerade"
+        ),
+        mends: PUT_BACK.to_owned(),
+        outcome: Outcome::Otherwise,
+    }
+}
+
 /// atomos's table saved and, of each chain, the rules that hold its needle
 /// taken out, by their handles -- mended by the table put back. Its claim
 /// meets another answer: a ruleset without the rules, or what a packet they
