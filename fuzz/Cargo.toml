@@ -335,9 +335,8 @@ atomos-error = { path = "../crates/atomos-error" }
 # parts it is made of (`read_hardware_parts`), a display's EDID, read as
 # the monitors' decisions read a monitor's and scrubbed of its serials as
 # the hardware harness's capture scrubs a panel's (`read_edid`), and what
-# its health watch reads -- its sensors (`read_hwmon_attributes`), its memory controllers
-# (`check_edac_labels`) and the kernel's announcements of its devices
-# (`read_kernel_announcements`).
+# its health watch reads -- its sensors (`read_hwmon_attributes`) and its
+# memory controllers (`check_edac_labels`).
 atomos-hardware = { path = "../crates/atomos-hardware" }
 # Bytes read as hexadecimal, strictly and in either case
 # (`decode_hexadecimal`); and a root hash written as the command line names
@@ -669,7 +668,8 @@ atomos-settingsd = { path = "../crates/atomos-settingsd" }
 # (`read_directory_entries`, `read_socket_address`, `read_drm_events`,
 # `read_format_modifiers`, `read_fanotify_events`, `read_inotify_events`,
 # `read_udev_event`, `walk_control_messages`); the kernel's announcements of its devices
-# (`read_kernel_uevent`); and the memory files and sends of the client
+# and the matchers and socket filters of their listeners (`read_kernel_uevent`);
+# and the memory files and sends of the client
 # `drive_compositor` drives.
 atomos-syscall = { path = "../crates/atomos-syscall" }
 # A control group's `cpu.stat` and `memory.peak`
@@ -1826,10 +1826,6 @@ path = "targets/read_hwmon_attributes.rs"
 [[bin]]
 name = "check_edac_labels"
 path = "targets/check_edac_labels.rs"
-
-[[bin]]
-name = "read_kernel_announcements"
-path = "targets/read_kernel_announcements.rs"
 
 [[bin]]
 name = "read_kept_observation"

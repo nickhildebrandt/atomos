@@ -195,15 +195,19 @@ pub(crate) fn load_module(path: &Path) -> Result<(), io::Error> {
     Ok(atomos_syscall::system::finit_module(&file, c"", flags)?)
 }
 
-/// A socket that hears every announcement the kernel makes of its devices
-/// from now on, in its own group of `NETLINK_KOBJECT_UEVENT`; a read of it
-/// does not wait.
+/// A socket that hears, from now on, every announcement the kernel makes
+/// of its devices that a wait for the disk may hear
+/// ([`atomos_init::arrival::HEARD`]), in its own group of
+/// `NETLINK_KOBJECT_UEVENT`; a read of it does not wait.
 ///
 /// # Errors
 ///
 /// Whatever the kernel said: a kernel without netlink.
 pub(crate) fn announcements() -> Result<OwnedFd, io::Error> {
-    Ok(uevent::listen(Waiting::Returns)?)
+    Ok(uevent::listen(
+        Waiting::Returns,
+        &atomos_init::arrival::HEARD,
+    )?)
 }
 
 /// Whether `socket` has something to read within `longest`: poll(2), for
@@ -218,14 +222,18 @@ pub(crate) fn readable(socket: impl AsFd, longest: Duration) -> Result<bool, io:
     Ok(atomos_syscall::event::poll(&mut asked, Some(&longest.into()))? > 0)
 }
 
-/// The next of the kernel's announcements waiting on `socket`, read into
-/// `buffer`, or nothing where none waits.
+/// Every one of the kernel's announcements waiting on `socket`, read into
+/// `buffer` and handed to `each`, until none waits or the socket ended.
 ///
 /// # Errors
 ///
 /// Whatever the kernel said.
-pub(crate) fn heard(socket: impl AsFd, buffer: &mut [u8]) -> Result<Option<Heard<'_>>, io::Error> {
-    Ok(uevent::receive(socket, buffer)?)
+pub(crate) fn queued(
+    socket: impl AsFd,
+    buffer: &mut [u8],
+    each: impl FnMut(&Heard<'_>),
+) -> Result<(), io::Error> {
+    Ok(uevent::for_each_queued(socket, buffer, each)?)
 }
 
 /// One request to the device-mapper, through its control device: `request`

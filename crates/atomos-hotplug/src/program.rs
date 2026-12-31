@@ -3,7 +3,9 @@
 //! The service's run: a round at its start, and another whenever the
 //! kernel announces a USB or Thunderbolt device or logind says something,
 //! for as long as it runs -- an announcement of any other device makes no
-//! round. Where a person sits at the machine, logind says whether they are
+//! round; one that cannot be read, or one lost, may have been the bus's
+//! and makes one. Announcements make at most one round each [`SPACING`],
+//! however many come. Where a person sits at the machine, logind says whether they are
 //! present; where logind cannot be reached, nobody is, and it is asked for
 //! again every [`AGAIN`]. The latch is kept in the runtime directory, so a
 //! restart changes nothing of it; a `delay` inhibitor of sleep is held so
@@ -14,7 +16,7 @@ use std::ffi::OsString;
 use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_arguments::Invocation;
 use atomos_dbus::address::{self, Address};
@@ -30,6 +32,7 @@ use atomos_journal::message::hotplug::{
 };
 use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::net::netlink::uevent::Spacing;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -43,6 +46,12 @@ use crate::service::Service;
 /// How long the service waits before it asks for logind again, where the
 /// bus could not be reached.
 pub const AGAIN: Duration = Duration::from_secs(2);
+
+/// The least time between two rounds the kernel's announcements make due:
+/// a device's burst -- the device, its interfaces, their drivers bound --
+/// is one round, and a sender that floods the group makes at most four a
+/// second ([`Spacing`]). What logind says is not held by it.
+pub const SPACING: Duration = Duration::from_millis(250);
 
 /// The field a [`LOGIND_SIGNALS_LOST`] entry counts the signals lost in.
 pub const SIGNALS_LOST: FieldName = FieldName::new("ATOMOS_SIGNALS_LOST");
@@ -279,6 +288,7 @@ pub fn serve(
     };
     let mut due = true;
     let mut told = false;
+    let mut spacing = Spacing::new(SPACING);
     loop {
         if let (Some(seat), None) = (seat, &run.logind) {
             run.logind = connected(&places.bus, seat, journal);
@@ -299,7 +309,12 @@ pub fn serve(
             due = true;
             continue;
         }
-        due = match wait(announcements, run.logind.as_ref(), seat.is_some()) {
+        due = match wait(
+            announcements,
+            run.logind.as_ref(),
+            seat.is_some(),
+            &mut spacing,
+        ) {
             Ok(due) => due,
             Err(error) => {
                 journal.say(Priority::Error, &USB_ANNOUNCEMENTS_UNHEARD, said(&error));
@@ -488,29 +503,94 @@ fn connected(address: &str, seat: &str, journal: &mut dyn Journal) -> Option<Log
 /// no logind, for [`AGAIN`] at most. Whether a round is due: a USB or
 /// Thunderbolt device announced, logind spoke, or the wait for logind ran
 /// out. logind's connection holds nothing read and unheard here: every ask
-/// of it ends by hearing what came meanwhile ([`Logind::present`]).
+/// of it ends by hearing what came meanwhile ([`Logind::present`]). Once
+/// announcements made a round due, they are left unread for [`SPACING`]
+/// (`spacing`): what comes meanwhile is one round at its end, and logind is
+/// heard throughout; a wait for logind that the spacing's end cut short
+/// begins again.
 fn wait(
     announcements: &impl Announcements,
     logind: Option<&Logind>,
     seated: bool,
+    spacing: &mut Spacing,
 ) -> Result<bool, kernel::Error> {
-    let mut watched = vec![PollFd::new(announcements, PollFlags::IN)];
-    if let Some(logind) = logind {
-        watched.push(PollFd::new(logind, PollFlags::IN));
+    let again = (seated && logind.is_none()).then_some(AGAIN);
+    loop {
+        let held = spacing.held(Instant::now());
+        let mut watched = Vec::with_capacity(2);
+        if let Some(logind) = logind {
+            watched.push(PollFd::new(logind, PollFlags::IN));
+        }
+        if held.is_none() {
+            watched.push(PollFd::new(announcements, PollFlags::IN));
+        }
+        let timeout = [again, held]
+            .into_iter()
+            .flatten()
+            .min()
+            .map(Timespec::from);
+        let ready = atomos_syscall::event::poll(&mut watched, timeout.as_ref())
+            .map_err(kernel::Error::Read)?;
+        if ready == 0 && held.is_some_and(|held| again.is_none_or(|again| held < again)) {
+            // The spacing ended: the announcements are heard again.
+            continue;
+        }
+        let spoke = logind.is_some()
+            && watched
+                .first()
+                .is_some_and(|logind| !logind.revents().is_empty());
+        drop(watched);
+        let announced = held.is_none() && announcements.drained()?;
+        if announced {
+            spacing.kept(Instant::now());
+        }
+        return Ok(announced || spoke || ready == 0);
     }
-    let timeout = (seated && logind.is_none()).then(|| Timespec::from(AGAIN));
-    let ready =
-        atomos_syscall::event::poll(&mut watched, timeout.as_ref()).map_err(kernel::Error::Read)?;
-    let spoke = watched
-        .get(1)
-        .is_some_and(|logind| !logind.revents().is_empty());
-    let announced = announcements.drained()?;
-    Ok(announced || spoke || ready == 0)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::os::fd::OwnedFd;
+    use std::os::unix::net::UnixDatagram;
     use std::path::Path;
+    use std::time::Instant;
+
+    use atomos_syscall::net::netlink::uevent::Spacing;
+    use atomos_testkit::uevent::announcement;
+
+    use super::{SPACING, wait};
+    use crate::kernel::Kernel;
+
+    /// Verifies: REQ-PERIPHERAL-126. Technique: scenario. Oracle: observation.
+    /// A flood of announcements makes at most one round each [`SPACING`]:
+    /// a USB device's makes one at once; a hundred more, of what no reader
+    /// can place among them, sent just after it, make the next only once
+    /// the spacing passed, and all of them that one -- the socket is left
+    /// with none.
+    #[test]
+    fn a_flood_of_announcements_makes_at_most_one_round_each_spacing() {
+        let (ours, theirs) = UnixDatagram::pair().expect("a pair");
+        ours.set_nonblocking(true).expect("not waiting");
+        let kernel = Kernel::over(OwnedFd::from(ours));
+        let mut spacing = Spacing::new(SPACING);
+        let usb = announcement("add", "/devices/usb1/1-2", "usb", &[]);
+        theirs.send(&usb).expect("sent");
+        assert!(wait(&kernel, None, false, &mut spacing).expect("woken"));
+        let first = Instant::now();
+        for said in 0..100 {
+            let flood: &[u8] = if said % 2 == 0 { &usb } else { b"add@/x\0" };
+            theirs.send(flood).expect("sent");
+        }
+        assert!(wait(&kernel, None, false, &mut spacing).expect("woken"));
+        assert!(first.elapsed() >= SPACING, "{:?}", first.elapsed());
+        assert!(!kernel.drained().expect("read"));
+        // Seated without logind: the wait for it runs out past the
+        // spacing's end, which it outlasts.
+        assert!(spacing.held(Instant::now()).is_some());
+        let asked = Instant::now();
+        assert!(wait(&kernel, None, true, &mut spacing).expect("ran out"));
+        assert!(asked.elapsed() >= super::AGAIN, "{:?}", asked.elapsed());
+    }
 
     #[test]
     fn the_system_bus_below_a_root_is_written_whatever_the_root_s_path_holds() {

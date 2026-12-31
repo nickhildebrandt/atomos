@@ -510,6 +510,9 @@ crates/atomos-replication/src/timing.rs	Duration::from_nanos(2_002_002_003)	the 
 crates/atomos-replication/src/timing.rs	Duration::from_nanos(2_004_004_006)	the standard timing's promise, expected
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(1500)	a receive timeout set and read back, the call's subject: hundredths of a second, which every HZ divides
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(3)	a send timeout set and read back, the call's subject
+crates/atomos-syscall/src/net/netlink/uevent.rs	Duration::from_millis(250)	a spacing's least time between two rounds, the subject, judged at instants the test makes: no wait
+crates/atomos-syscall/src/net/netlink/uevent.rs	Duration::from_millis(100)	the time past a round at which a spacing is asked how long it still holds, at an instant the test makes: no wait
+crates/atomos-syscall/src/net/netlink/uevent.rs	Duration::from_millis(150)	what a spacing of a quarter of a second still holds a tenth of a second after its round, the answer the test expects
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(20)	the receive timeout under test, whose end the receive is expected to return at, with EAGAIN; and the moment of the first signal within a bounded connect's 100 ms
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_nanos(1)	a timeout shorter than a microsecond, the call's subject: rounded up, never to the zero the kernel reads as no bound
 crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout of a second and 999,999,999 nanoseconds is kept as, the call's subject: rounded up into the next second

@@ -671,6 +671,7 @@ fn a_card_added_renamed_or_removed_is_a_reason_to_look_again() {
     assert!(is_card_change(&udev::Heard::Lost));
     assert!(is_card_change(&udev::Heard::Refused(Refusal::Magic)));
     assert!(!is_card_change(&udev::Heard::Foreign(Some(1000))));
+    assert!(!is_card_change(&udev::Heard::Ended));
 }
 
 #[test]

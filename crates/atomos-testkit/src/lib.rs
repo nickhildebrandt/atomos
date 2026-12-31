@@ -137,7 +137,7 @@
 //! `atomos-db`'s tests hold their SQL to, and a connection to it that
 //! reads its protocol message by message: [`postgres`].
 //! And the message udev sends of a device it has handled, as a test sends
-//! it: [`udev`].
+//! it: [`udev`]; the kernel's own announcement of a device: [`uevent`].
 //! And a binding's header [`probe`]: the C side its generator wrote,
 //! compiled by clang over the library's headers and run, its lines held to
 //! the Rust side's (decision 0422 section 7.2).
@@ -249,6 +249,7 @@ pub mod told;
 pub mod tpm;
 pub mod transcript;
 pub mod udev;
+pub mod uevent;
 pub mod uki;
 pub mod variants;
 pub mod vbe;

@@ -10,42 +10,55 @@
 //! clock, for what raises no event -- a temperature against its mark, the
 //! alarm of a driver that never notifies, a memory controller's counts.
 //!
-//! An announcement of any other device is read and passed over without a
-//! round; one lost to a burst that ran the socket's buffer over
-//! (`ENOBUFS`) may have been a monitor's, and the monitors are listed
-//! again.
+//! What it hears of the kernel's announcements is said once, as two
+//! matchers of the one listener (`atomos_syscall::net::netlink::uevent`):
+//! [`WATCHED`], a monitor's or a controller's, makes a round due, and
+//! [`LISTED`], one of them that came, went or moved, a listing too. The
+//! kernel keeps on the watch's socket only what [`WATCHED`] may match --
+//! another device's announcement, a battery's charge among them, never
+//! wakes it. An announcement lost to a burst that ran the socket's buffer
+//! over (`ENOBUFS`), or one that could not be read, may have been a
+//! monitor's: it makes a round and a listing due. Once announcements made
+//! a round due, the socket is left unread for [`SPACING`], so that however
+//! many come -- a flood of what cannot be read among them -- they make at
+//! most one round a second.
 
 use std::os::fd::{BorrowedFd, OwnedFd};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use atomos_hardware::uevent::{Action, Announcement};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
-use atomos_syscall::net::{RecvFlags, Waiting as Blocking};
+use atomos_syscall::net::Waiting as Blocking;
+use atomos_syscall::net::netlink::uevent::{self, Action, Matcher, Spacing, Unheard};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_syscall_process::Errno;
-
-/// The kernel's multicast group of its own announcements; the second is
-/// udev's, which a unit in a network namespace of its own never hears.
-const KERNEL_GROUP: u32 = 1;
-
-/// The longest announcement read whole: the kernel's own bound
-/// (`UEVENT_BUFFER_SIZE`, 2048) with room to spare.
-const ANNOUNCEMENT: usize = 8192;
 
 /// What an alarm held open is waited for with: the driver's notification,
 /// and the file's failure (`Documentation/filesystems/sysfs.rst`).
 pub const NOTIFIED: PollFlags = PollFlags::PRI.union(PollFlags::ERROR);
 
-/// The subsystem whose announcements make a round due: the hardware
-/// monitors'.
-const MONITORS: &[u8] = b"hwmon";
+/// The announcements that make a round due: a hardware monitor's, of the
+/// subsystem `hwmon`, and a memory controller's, by place, not by
+/// subsystem -- each memory controller and its modules are of a bus of
+/// their own, `mc<N>` (`drivers/edac/edac_mc_sysfs.c`), and only the
+/// directory above them, where EDAC's devices are, is of the subsystem
+/// `edac`.
+pub const WATCHED: Matcher<'static> = Matcher::Any(&[
+    Matcher::Subsystem(&[b"hwmon"]),
+    Matcher::Under(b"/devices/system/edac/"),
+]);
 
-/// Where EDAC's devices are, whose announcements make a round due too. By
-/// place, not by subsystem: each memory controller and its modules are of
-/// a bus of their own, `mc<N>` (`drivers/edac/edac_mc_sysfs.c`), and only
-/// the directory above them is of the subsystem `edac`.
-const CONTROLLERS: &[u8] = b"/devices/system/edac/";
+/// The announcements that make a listing of the monitors due too: one of
+/// [`WATCHED`] that came, went or moved.
+pub const LISTED: Matcher<'static> = Matcher::All(&[
+    WATCHED,
+    Matcher::Action(&[Action::Add, Action::Remove, Action::Move]),
+]);
+
+/// The least time between two rounds the announcements make due: a
+/// monitor's burst -- a driver bound, its sensors added -- is one round, and
+/// a sender that floods the group makes at most one round a second
+/// ([`Spacing`]). A notified alarm and the period are not held by it.
+pub const SPACING: Duration = Duration::from_secs(1);
 
 /// Why the watch cannot wait.
 #[derive(Debug, thiserror::Error)]
@@ -59,6 +72,10 @@ pub enum Error {
     /// The wait failed.
     #[error("the kernel's announcements and the alarms could not be waited for")]
     Wait(#[source] Errno),
+    /// The socket of the announcements ended, which a netlink socket never
+    /// does.
+    #[error("the kernel's announcements ended")]
+    Ended,
 }
 
 /// What woke the watch.
@@ -98,25 +115,26 @@ pub trait Waiting {
 
 /// The kernel: its announcements, and a timer of its boot clock, which
 /// counts the time a machine slept, so that a period that ran out while it
-/// slept is a round as it wakes.
+/// slept is a round as it wakes. One buffer, of the longest announcement,
+/// is kept for every read.
 #[derive(Debug)]
 pub struct Kernel {
     announcements: OwnedFd,
+    buffer: Vec<u8>,
     timer: OwnedFd,
+    spacing: Spacing,
 }
 
 impl Kernel {
-    /// Listening to the kernel's announcements, in the kernel's group.
+    /// Listening to the kernel's announcements of what [`WATCHED`] may
+    /// match, in the kernel's group.
     ///
     /// # Errors
     ///
     /// [`Error::Listen`] where the kernel refuses the socket, and
     /// [`Error::Timer`] where it makes no timer.
     pub fn open() -> Result<Self, Error> {
-        let socket =
-            netlink::socket(netlink::KOBJECT_UEVENT, Blocking::Returns).map_err(Error::Listen)?;
-        atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, KERNEL_GROUP))
-            .map_err(Error::Listen)?;
+        let socket = uevent::listen(Blocking::Returns, &WATCHED).map_err(Error::Listen)?;
         Self::over(socket)
     }
 
@@ -132,62 +150,22 @@ impl Kernel {
                 .map_err(Error::Timer)?;
         Ok(Self {
             announcements,
+            buffer: vec![0; uevent::LONGEST],
             timer,
+            spacing: Spacing::new(SPACING),
         })
     }
 
     /// Every announcement waiting, read: what they make due.
-    fn drained(&self) -> Result<Wake, Error> {
-        let mut buffer = [0_u8; ANNOUNCEMENT];
-        let mut wake = Wake::default();
-        loop {
-            let received =
-                atomos_syscall::net::recv(&self.announcements, &mut buffer, RecvFlags::DONTWAIT);
-            match heard(received.map(|(came, _)| &buffer[..came.min(ANNOUNCEMENT)]))? {
-                Some(heard) => {
-                    wake.round |= heard.round;
-                    wake.listing |= heard.listing;
-                }
-                None => return Ok(wake),
-            }
-        }
-    }
-}
-
-/// What one read of the announcements, `received`, makes due; none where
-/// none waits any more.
-///
-/// # Errors
-///
-/// [`Error::Wait`] where the socket failed.
-fn heard(received: Result<&[u8], Errno>) -> Result<Option<Wake>, Error> {
-    match received {
-        Ok(said) => Ok(Some(announced(said))),
-        Err(Errno::NOBUFS) => Ok(Some(Wake {
-            round: true,
-            listing: true,
-        })),
-        Err(Errno::AGAIN) => Ok(None),
-        Err(error) => Err(Error::Wait(error)),
-    }
-}
-
-/// What an announcement makes due: a round where it is a monitor's or a
-/// controller's, and a listing where one came, went or moved.
-#[must_use]
-pub fn announced(said: &[u8]) -> Wake {
-    let Some(announcement) = Announcement::read(said) else {
-        return Wake::default();
-    };
-    let ours =
-        announcement.subsystem() == Some(MONITORS) || announcement.path().starts_with(CONTROLLERS);
-    Wake {
-        round: ours,
-        listing: ours
-            && matches!(
-                announcement.action(),
-                Action::Add | Action::Remove | Action::Move
-            ),
+    fn drained(&mut self) -> Result<Wake, Error> {
+        let [round, listing] =
+            uevent::drain(&self.announcements, &mut self.buffer, [&WATCHED, &LISTED]).map_err(
+                |unheard| match unheard {
+                    Unheard::Ended => Error::Ended,
+                    Unheard::Failed(errno) => Error::Wait(errno),
+                },
+            )?;
+        Ok(Wake { round, listing })
     }
 }
 
@@ -212,42 +190,67 @@ impl Waiting for Kernel {
         alarms: &[(BorrowedFd<'_>, PollFlags)],
         longest: Option<Duration>,
     ) -> Result<Wake, Error> {
-        let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(alarms.len() + 2);
-        asked.push(PollFd::new(&self.announcements, PollFlags::IN));
-        asked.push(PollFd::new(&self.timer, PollFlags::IN));
-        asked.extend(
-            alarms
-                .iter()
-                .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
-        );
-        let timeout = longest.map(Timespec::from);
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut asked, timeout.as_ref())
-        })
-        .map_err(Error::Wait)?;
-        let mut wake = Wake::default();
-        if !asked[1].revents().is_empty() {
-            // How often it expired is nothing to the watch: one round. The
-            // read clears it; it fails only where the timer has not expired
-            // (`EAGAIN`, timerfd_create(2)), which poll just said it had.
-            let mut expired = [0_u8; 8];
-            let _ = atomos_syscall::io::read(&self.timer, &mut expired);
-            wake.round = true;
-        }
-        for alarm in &asked[2..] {
-            let events = alarm.revents();
-            if !events.is_empty() {
-                wake.round = true;
-                // A file whose monitor is gone, or that is no file any more.
-                wake.listing |= events.intersects(PollFlags::HUP | PollFlags::NVAL);
+        let deadline = longest.and_then(|longest| Instant::now().checked_add(longest));
+        loop {
+            let now = Instant::now();
+            // The announcements are left unread while the spacing holds
+            // them ([`SPACING`]); the wait ends no later than its end.
+            let held = self.spacing.held(now);
+            let left = deadline.map(|deadline| deadline.saturating_duration_since(now));
+            let mut asked: Vec<PollFd<'_>> = Vec::with_capacity(alarms.len() + 2);
+            asked.push(PollFd::new(&self.timer, PollFlags::IN));
+            asked.extend(
+                alarms
+                    .iter()
+                    .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
+            );
+            if held.is_none() {
+                asked.push(PollFd::new(&self.announcements, PollFlags::IN));
             }
+            let timeout = [left, held].into_iter().flatten().min().map(Timespec::from);
+            let ready = atomos_syscall::io::retry_on_intr(|| {
+                atomos_syscall::event::poll(&mut asked, timeout.as_ref())
+            })
+            .map_err(Error::Wait)?;
+            if ready == 0 && held.is_some_and(|held| left.is_none_or(|left| held < left)) {
+                // The spacing ended before the wait did: the announcements
+                // are heard again.
+                continue;
+            }
+            let announced = held.is_none()
+                && asked
+                    .last()
+                    .is_some_and(|announcements| !announcements.revents().is_empty());
+            let mut wake = Wake::default();
+            if !asked[0].revents().is_empty() {
+                // How often it expired is nothing to the watch: one round.
+                // The read clears it; it fails only where the timer has not
+                // expired (`EAGAIN`, timerfd_create(2)), which poll just said
+                // it had.
+                let mut expired = [0_u8; 8];
+                let _ = atomos_syscall::io::read(&self.timer, &mut expired);
+                wake.round = true;
+            }
+            for alarm in asked.iter().skip(1).take(alarms.len()) {
+                let events = alarm.revents();
+                if !events.is_empty() {
+                    wake.round = true;
+                    // A file whose monitor is gone, or that is no file any
+                    // more.
+                    wake.listing |= events.intersects(PollFlags::HUP | PollFlags::NVAL);
+                }
+            }
+            drop(asked);
+            if announced {
+                let heard = self.drained()?;
+                if heard.round {
+                    self.spacing.kept(Instant::now());
+                }
+                wake.round |= heard.round;
+                wake.listing |= heard.listing;
+            }
+            return Ok(wake);
         }
-        if !asked[0].revents().is_empty() {
-            let announced = self.drained()?;
-            wake.round |= announced.round;
-            wake.listing |= announced.listing;
-        }
-        Ok(wake)
     }
 }
 
@@ -255,78 +258,19 @@ impl Waiting for Kernel {
 mod tests {
     use std::io::Write as _;
     use std::os::fd::{AsFd as _, OwnedFd};
-    use std::os::unix::net::UnixDatagram;
-    use std::time::Duration;
+    use std::os::unix::net::{UnixDatagram, UnixStream};
+    use std::time::{Duration, Instant};
 
     use atomos_syscall::event::PollFlags;
-    use atomos_syscall_process::Errno;
+    use atomos_syscall::net::netlink::uevent;
+    use atomos_testkit::timeout::Timeout;
+    use atomos_testkit::uevent::announcement;
 
-    use super::{Kernel, NOTIFIED, Waiting, Wake, announced, heard};
+    use super::{Error, Kernel, NOTIFIED, SPACING, WATCHED, Waiting, Wake};
 
     /// A wake of `round` and `listing`.
     const fn wake(round: bool, listing: bool) -> Wake {
         Wake { round, listing }
-    }
-
-    /// Verifies: REQ-OBSERVE-5. Technique: decision-table. Oracle: specification.
-    /// Every rule of what an announcement makes due: a monitor's or a
-    /// controller's change a round, its coming, going or moving a listing
-    /// too; any other device's, and what is no announcement, nothing.
-    #[test]
-    fn an_announcement_makes_a_round_due_where_it_is_a_monitor_s_or_a_controller_s() {
-        assert_eq!(
-            announced(b"change@/devices/platform/nct6775.656/hwmon/hwmon2\0SUBSYSTEM=hwmon\0NAME=fan1_alarm\0"),
-            wake(true, false)
-        );
-        for action in ["add", "remove", "move"] {
-            let said = format!("{action}@/devices/virtual/hwmon/hwmon9\0SUBSYSTEM=hwmon\0");
-            assert_eq!(announced(said.as_bytes()), wake(true, true), "{action}");
-        }
-        assert_eq!(
-            announced(b"add@/devices/system/edac/mc/mc0\0SUBSYSTEM=mc0\0"),
-            wake(true, true)
-        );
-        assert_eq!(
-            announced(b"remove@/devices/system/edac/mc/mc1/dimm3\0SUBSYSTEM=mc1\0"),
-            wake(true, true)
-        );
-        assert_eq!(
-            announced(b"change@/devices/system/edac/mc\0SUBSYSTEM=edac\0"),
-            wake(true, false)
-        );
-        assert_eq!(
-            announced(b"add@/devices/system/edacs\0SUBSYSTEM=edac\0"),
-            wake(false, false)
-        );
-        assert_eq!(
-            announced(b"bind@/devices/virtual/hwmon/hwmon9\0SUBSYSTEM=hwmon\0"),
-            wake(true, false)
-        );
-        assert_eq!(
-            announced(b"change@/devices/LNXSYSTM:00/BAT0\0SUBSYSTEM=power_supply\0"),
-            wake(false, false)
-        );
-        assert_eq!(announced(b"add@/devices/x\0"), wake(false, false));
-        assert_eq!(announced(b"libudev\0\xfe\xed"), wake(false, false));
-    }
-
-    /// Verifies: REQ-OBSERVE-5. Technique: partition. Oracle: specification.
-    /// Equivalence partitioning of a read of the socket (netlink(7),
-    /// recv(2)): an announcement, a buffer run over, nothing waiting, a
-    /// failure.
-    #[test]
-    fn each_read_of_the_socket_says_what_it_makes_due() {
-        assert_eq!(
-            heard(Ok(b"add@/x\0SUBSYSTEM=hwmon\0")).ok(),
-            Some(Some(wake(true, true)))
-        );
-        assert_eq!(heard(Err(Errno::NOBUFS)).ok(), Some(Some(wake(true, true))));
-        assert_eq!(heard(Err(Errno::AGAIN)).ok(), Some(None));
-        let failed = heard(Err(Errno::BADF)).expect_err("a failure");
-        assert_eq!(
-            failed.to_string(),
-            "the kernel's announcements and the alarms could not be waited for"
-        );
     }
 
     /// A kernel whose announcements come from the test: the other end of a
@@ -335,6 +279,147 @@ mod tests {
         let (ours, theirs) = UnixDatagram::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
         (Kernel::over(OwnedFd::from(ours)).expect("a timer"), theirs)
+    }
+
+    /// What `said`, told on a socket of its own, makes due.
+    fn woken_by(said: &[u8]) -> Wake {
+        let (mut kernel, theirs) = told();
+        theirs.send(said).expect("sent");
+        kernel.wait(&[], Some(Duration::ZERO)).expect("looked")
+    }
+
+    /// Verifies: REQ-OBSERVE-5. Technique: decision-table. Oracle: specification.
+    /// Every rule of what an announcement makes due: a monitor's or a
+    /// controller's change a round, its coming, going or moving a listing
+    /// too; any other device's nothing; what is no announcement, or was
+    /// lost, may have been a monitor's, and makes both due.
+    #[test]
+    fn an_announcement_makes_a_round_due_where_it_is_a_monitor_s_or_a_controller_s() {
+        let monitor = "/devices/platform/nct6775.656/hwmon/hwmon2";
+        assert_eq!(
+            woken_by(&announcement(
+                "change",
+                monitor,
+                "hwmon",
+                &["NAME=fan1_alarm"]
+            )),
+            wake(true, false)
+        );
+        for action in ["add", "remove", "move"] {
+            let said = announcement(action, "/devices/virtual/hwmon/hwmon9", "hwmon", &[]);
+            assert_eq!(woken_by(&said), wake(true, true), "{action}");
+        }
+        assert_eq!(
+            woken_by(&announcement(
+                "add",
+                "/devices/system/edac/mc/mc0",
+                "mc0",
+                &[]
+            )),
+            wake(true, true)
+        );
+        assert_eq!(
+            woken_by(&announcement(
+                "remove",
+                "/devices/system/edac/mc/mc1/dimm3",
+                "mc1",
+                &[]
+            )),
+            wake(true, true)
+        );
+        assert_eq!(
+            woken_by(&announcement(
+                "change",
+                "/devices/system/edac/mc",
+                "edac",
+                &[]
+            )),
+            wake(true, false)
+        );
+        assert_eq!(
+            woken_by(&announcement("add", "/devices/system/edacs", "edac", &[])),
+            wake(false, false)
+        );
+        assert_eq!(
+            woken_by(&announcement(
+                "bind",
+                "/devices/virtual/hwmon/hwmon9",
+                "hwmon",
+                &[]
+            )),
+            wake(true, false)
+        );
+        assert_eq!(
+            woken_by(&announcement(
+                "change",
+                "/devices/LNXSYSTM:00/BAT0",
+                "power_supply",
+                &[]
+            )),
+            wake(false, false)
+        );
+        assert_eq!(
+            woken_by(&announcement(
+                "add",
+                "/devices/x",
+                "hwmonitor",
+                &["NAME=SUBSYSTEM=hwmon"]
+            )),
+            wake(false, false)
+        );
+        // Longer than any announcement, so lost, and no announcement of
+        // the kernel's: either may have been a monitor's.
+        assert_eq!(woken_by(&vec![b'x'; uevent::LONGEST + 1]), wake(true, true));
+        assert_eq!(woken_by(b"libudev\0\xfe\xed"), wake(true, true));
+        assert_eq!(woken_by(b"add@/devices/x\0"), wake(true, true));
+    }
+
+    /// Verifies: REQ-OBSERVE-5, REQ-NETLINK-13. Technique: scenario. Oracle: observation.
+    /// A flood of announcements makes at most one round each [`SPACING`]:
+    /// a monitor's makes one at once; a hundred more, sent just after it,
+    /// make the next only once the spacing passed, and all of them that
+    /// one; nothing is left for another.
+    #[test]
+    fn a_flood_of_announcements_makes_at_most_one_round_each_spacing() {
+        let (mut kernel, theirs) = told();
+        kernel.pace(None).expect("disarmed");
+        let monitor = announcement("change", "/devices/virtual/hwmon/hwmon0", "hwmon", &[]);
+        theirs.send(&monitor).expect("sent");
+        assert_eq!(kernel.wait(&[], None).expect("woken"), wake(true, false));
+        let first = Instant::now();
+        for _ in 0..100 {
+            theirs.send(&monitor).expect("sent");
+        }
+        assert_eq!(kernel.wait(&[], None).expect("woken"), wake(true, false));
+        assert!(first.elapsed() >= SPACING, "{:?}", first.elapsed());
+        // The spacing again, and a while past it: nothing more.
+        let longest = SPACING + SPACING / 10;
+        assert_eq!(
+            kernel.wait(&[], Some(longest)).expect("looked"),
+            wake(false, false)
+        );
+    }
+
+    /// Verifies: REQ-OBSERVE-5. Technique: partition. Oracle: specification.
+    /// A socket that ends, which a netlink socket never does, and one that
+    /// cannot be read, end the wait with what they are.
+    #[test]
+    fn an_ended_or_failed_socket_ends_the_wait() {
+        let (written, read) = UnixStream::pair().expect("a pair");
+        written.shutdown(std::net::Shutdown::Write).expect("shut");
+        let mut ended = Kernel::over(OwnedFd::from(read)).expect("a timer");
+        let failed = ended.wait(&[], None).expect_err("ended");
+        assert!(matches!(failed, Error::Ended), "{failed:?}");
+        assert_eq!(failed.to_string(), "the kernel's announcements ended");
+        // A pipe with a byte in it: readable, and no socket.
+        let (pipe, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(b"x").expect("written");
+        let mut piped = Kernel::over(OwnedFd::from(pipe)).expect("a timer");
+        let failed = piped.wait(&[], None).expect_err("no socket");
+        assert_eq!(
+            failed.to_string(),
+            "the kernel's announcements and the alarms could not be waited for"
+        );
     }
 
     /// Verifies: REQ-OBSERVE-5. Technique: scenario. Oracle: observation.
@@ -347,16 +432,18 @@ mod tests {
     fn each_cause_wakes_the_watch_and_nothing_else_does() {
         let (mut kernel, theirs) = told();
         kernel.pace(None).expect("disarmed");
+        let usb = announcement("add", "/devices/usb1", "usb", &[]);
         theirs
-            .send(b"change@/devices/virtual/hwmon/hwmon0\0SUBSYSTEM=hwmon\0")
+            .send(&announcement(
+                "change",
+                "/devices/virtual/hwmon/hwmon0",
+                "hwmon",
+                &[],
+            ))
             .expect("sent");
-        theirs
-            .send(b"add@/devices/usb1\0SUBSYSTEM=usb\0")
-            .expect("sent");
+        theirs.send(&usb).expect("sent");
         assert_eq!(kernel.wait(&[], None).expect("woken"), wake(true, false));
-        theirs
-            .send(b"add@/devices/usb1\0SUBSYSTEM=usb\0")
-            .expect("sent");
+        theirs.send(&usb).expect("sent");
         assert_eq!(kernel.wait(&[], None).expect("woken"), wake(false, false));
         // Nothing waiting: a look and no wait.
         assert_eq!(
@@ -397,8 +484,53 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-OBSERVE-5, REQ-SYSCALL-127. Technique: scenario. Oracle: observation.
+    /// The watch's count of its wakes: a watch of the monitors and the
+    /// controllers is not woken by a battery's announcements, however many:
+    /// the kernel drops them before they are queued, by the filter the
+    /// watch's socket is given. A hundred of a supply's are sent first, and
+    /// the socket is seen to hold none of them; then the watch waits, and a
+    /// monitor's comes: it wakes once, for the monitor's, where one
+    /// supply's queued would have woken it before.
+    #[test]
+    fn a_battery_s_announcements_never_wake_the_watch() {
+        let (ours, theirs) = UnixDatagram::pair().expect("a pair");
+        ours.set_nonblocking(true).expect("not waiting");
+        theirs.set_nonblocking(true).expect("not waiting");
+        uevent::restrict(&ours, &WATCHED).expect("the watch's filter");
+        let charge = announcement(
+            "change",
+            "/devices/LNXSYSTM:00/LNXSYBUS:00/PNP0C0A:00/power_supply/BAT0",
+            "power_supply",
+            &["POWER_SUPPLY_CAPACITY=87"],
+        );
+        for _ in 0..100 {
+            theirs.send(&charge).expect("dropped before it was queued");
+        }
+        let held = ours.recv(&mut [0; 1]).expect_err("none queued").kind();
+        assert_eq!(held, std::io::ErrorKind::WouldBlock);
+        let mut kernel = Kernel::over(OwnedFd::from(ours)).expect("a timer");
+        // The wakes before the one that made a round due, of as many as a
+        // supply's each could make: each would have been a supply's.
+        let watching = std::thread::spawn(move || {
+            (0..=100)
+                .map(|_| kernel.wait(&[], Some(Timeout::Answer.duration())))
+                .position(|woken| woken.expect("waited").round)
+        });
+        theirs
+            .send(&announcement(
+                "change",
+                "/devices/virtual/hwmon/hwmon2",
+                "hwmon",
+                &[],
+            ))
+            .expect("sent");
+        assert_eq!(watching.join().expect("the watch's thread"), Some(0));
+    }
+
     /// Verifies: REQ-OBSERVE-5. Technique: partition. Oracle: observation.
-    /// The kernel's own announcements are joined without privilege.
+    /// The kernel's own announcements are joined without privilege, the
+    /// watch's filter taken.
     #[test]
     fn the_kernel_s_announcements_are_listened_to_without_privilege() {
         let mut kernel = Kernel::open().expect("listening");

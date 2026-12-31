@@ -63,8 +63,15 @@ none.
 It is woken by the kernel: a driver that notifies its alarm wakes it at
 once (`sysfs_notify`, seen as `POLLPRI` on the file it holds open), and the
 kernel's announcement of a monitor or a memory controller that comes, goes
-or changes (`NETLINK_KOBJECT_UEVENT`). What raises no event -- a
-temperature against its mark, the alarm of a driver that never notifies, a
+or changes (`NETLINK_KOBJECT_UEVENT`), heard by atomos's one listener of
+the kernel's announcements (`atomos_syscall::net::netlink::uevent`): the
+kernel keeps on the watch's socket only a monitor's and a controller's, by
+the socket's filter the listener makes of what the watch matches, so that
+another device's announcement -- a battery's charge, a USB device plugged
+-- never wakes it. One that was lost, or cannot be read, may have been a
+monitor's and wakes it; once announcements made a round, the socket is
+left unread for a second, so that however many come they make at most one
+round a second. What raises no event -- a temperature against its mark, the alarm of a driver that never notifies, a
 memory controller's counts -- it reads again once a minute, on a timer of
 the boot clock; a driver that latches an alarm until it is read -- a DDR5
 module's `spd5118` does -- is read then and says it once. A machine with no
@@ -255,9 +262,12 @@ machine. The watch itself is `atomos-node-health`'s: its tests run it
 over trees laid out as `hwmon` and EDAC -- every change said once at its
 level, over any sequence of readings (a property), nothing within every
 limit or with no sensors, the verdict it tells systemd -- and the readers
-are `atomos-hardware`'s `hwmon`, `edac` and `uevent`, fuzzed by
-`read_hwmon_attributes`, `check_edac_labels` and `read_kernel_announcements`;
-the moment it keeps over a restart is fuzzed by `read_kept_observation`.
+are `atomos-hardware`'s `hwmon` and `edac`, fuzzed by
+`read_hwmon_attributes` and `check_edac_labels`, and atomos-syscall's one
+reader of the kernel's announcements, `uevent`, fuzzed by
+`read_kernel_uevent`; that a battery's announcements never wake the watch
+is counted by its wakes over a socket given the watch's filter, and a
+flood's rounds by their times, a second apart; the moment it keeps over a restart is fuzzed by `read_kept_observation`.
 The unit name is reserved:
 an app called `smartmontools` is refused, since its unit would take the
 packaged one's place.

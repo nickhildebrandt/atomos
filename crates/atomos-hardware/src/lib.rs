@@ -42,9 +42,9 @@
 //!   controllers say of its health -- the hardware monitors' alarms and
 //!   temperatures against their critical marks, the controllers' counts of
 //!   corrected and uncorrected errors -- which the health watch
-//!   (`atomos-node-health`, roadmap M7.16) reads, and [`uevent`], the
-//!   kernel's announcement of a device that tells it a monitor came, went
-//!   or changed;
+//!   (`atomos-node-health`, roadmap M7.16) reads -- the kernel's
+//!   announcement that a monitor came, went or changed is heard and read by
+//!   atomos-syscall's one listener of them;
 //! - [`parts`]: what each part of a machine is -- maker, model, serial,
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
@@ -117,7 +117,6 @@ pub mod sysfs;
 pub mod taken;
 pub mod throttling;
 pub mod transport;
-pub mod uevent;
 pub mod vulnerability;
 
 /// The finding atomos Setup ends on, nothing written, where a disk the
