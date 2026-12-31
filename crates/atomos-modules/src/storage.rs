@@ -535,6 +535,7 @@ fn with_the_daemons(mut step: Step) -> Step {
     }
     step = step
         .writes(systemd::profile_beside(ARC_UNIT))
+        .writes(systemd::rights_beside(ARC_UNIT))
         .writes(Place::path(systemd::presets::PRESET));
     for read in [ZED, ZFS_TARGET]
         .iter()
@@ -621,15 +622,7 @@ fn pools(config: &Config) -> Option<Step> {
         );
     }
     step = with_the_device_vault(step, config);
-    if let Some(pool) = config.early_key_pool() {
-        step = step
-            .with(
-                format!("{EARLY}{}", pool.name.value),
-                config.early_datasets().join(" "),
-            )
-            .writes(unit(EARLY_KEY_UNIT))
-            .writes(systemd::profile_beside(EARLY_KEY_UNIT));
-    }
+    step = with_the_early_key(step, config);
     step = with_room(step, config, first);
     for one in &datasets {
         let mount = format!("{}.mount", escaped_path(&one.path));
@@ -682,6 +675,25 @@ fn pools(config: &Config) -> Option<Step> {
     Some(step)
 }
 
+/// Where a pool keeps early datasets (roadmap M4.60): their names for the
+/// pool's early key, the unit that loads it, and its profile and listing
+/// beside it.
+fn with_the_early_key(step: Step, config: &Config) -> Step {
+    let Some(pool) = config.early_key_pool() else {
+        return step;
+    };
+    step.with(
+        format!("{EARLY}{}", pool.name.value),
+        config.early_datasets().join(" "),
+    )
+    .writes(Place::path(format!(
+        "{}/{EARLY_KEY_UNIT}",
+        systemd::DIRECTORY
+    )))
+    .writes(systemd::profile_beside(EARLY_KEY_UNIT))
+    .writes(systemd::rights_beside(EARLY_KEY_UNIT))
+}
+
 /// `step`, with what it writes for `pool`, of `role`, and how the pool is
 /// said: its creation, its import, what looks after it, and its key's unit
 /// where it is encrypted -- the share its headroom keeps where it is
@@ -712,11 +724,14 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
         .writes(unit(&format!("local-fs.target.wants/{import}")))
         .writes(unit(&import))
         .writes(systemd::profile_beside(&import))
+        .writes(systemd::rights_beside(&import))
         .writes(unit(&format!("local-fs.target.wants/{create}")))
         .writes(unit(&create))
         .writes(systemd::profile_beside(&create))
+        .writes(systemd::rights_beside(&create))
         .writes(unit(&lost_unit(name)))
         .writes(systemd::profile_beside(&lost_unit(name)))
+        .writes(systemd::rights_beside(&lost_unit(name)))
         .writes(unit(&format!(
             "multi-user.target.wants/{}",
             lost_unit(name)
@@ -726,6 +741,7 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
         step = step
             .writes(unit(&format!("{service}.service")))
             .writes(systemd::profile_beside(&service))
+            .writes(systemd::rights_beside(&service))
             .writes(unit(&format!("{service}.timer")))
             .writes(unit(&format!("timers.target.wants/{service}.timer")));
     }
@@ -733,6 +749,7 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
         step = step
             .writes(unit(&key_unit(name)))
             .writes(systemd::profile_beside(&key_unit(name)))
+            .writes(systemd::rights_beside(&key_unit(name)))
             .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
     }
     step
@@ -762,6 +779,7 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
         )
         .writes(unit(&reserving))
         .writes(systemd::profile_beside(&reserving))
+        .writes(systemd::rights_beside(&reserving))
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
 
@@ -1462,6 +1480,10 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
     // `-`: where ZFS did not load, the program runs and says so, rather
     // than the unit failing before it as it sets up what it may write.
     program.writable = vec![format!("-{ARC_PARAMETER}")];
+    program.reason(
+        ARC_PARAMETER,
+        "it sets ZFS's ARC to its share of the machine's memory there",
+    );
     program.limits.time = Some(ARC_LIMIT.to_owned());
     // Its profile's trace is whole -- the share it reads -- and it writes
     // the one parameter its unit lets it (roadmap M4.9).
@@ -1544,6 +1566,10 @@ fn created(
     // start, systemd saying the place, rather than run it without the right
     // and create a pool whose GUID it cannot keep.
     program.writable = vec![recorded_in().to_owned()];
+    program.reason(
+        recorded_in(),
+        "it records there, on the ESP, the GUID of the pool it creates, which the machine keeps",
+    );
     program.limits.time = Some(CREATE_LIMIT.to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,

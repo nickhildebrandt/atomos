@@ -54,6 +54,15 @@ What the build writes for a service:
   `reachable_from` names, from [the one list of openings](firewall.md), so
   that the ruleset, its reason beside each rule, the per-client ceiling and
   the narrowing to a network's own range all apply as they do to SSH.
+- **What it may do, `/usr/share/doc/atomos/rights/<name>.md`**, beside its
+  unit and from the same description ([decision
+  0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+  item 5): its account, what it reads and writes and on which dataset, its
+  system calls, devices, network and each port the firewall opens to it,
+  bounds and powers, each with its reason, and what it may never do.
+  `atomos coverage show` shows the same listing of each service before the
+  machine is built; the studio's intranet is
+  [`intranet`](../rights/intranet.md).
 
 Its own configuration file comes through [`files`](files.md), as every file
 the operator ships does.
@@ -304,6 +313,13 @@ each is accepted from the network's own range and from IPv6's link-local
 addresses alone (Q-330).
 
 ## Hardening
+
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`echo`](../rights/echo.md), [`intranet`](../rights/intranet.md),
+[`releases`](../rights/releases.md).
 
 The unit is atomos's own, written through [`systemd-unit`](systemd-unit.md),
 so the whole baseline is in it -- `NoNewPrivileges`, `ProtectSystem=strict`,

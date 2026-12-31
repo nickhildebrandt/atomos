@@ -120,6 +120,13 @@ roadmap M5.157.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-k3s-authorities`](../rights/atomos-k3s-authorities.md),
+[`k3s`](../rights/k3s.md).
+
 - **The authorities' unit** under the baseline but for root (it writes
   into k3s's data, root's), with no network and the credential alone.
 - **k3s's unit** is the container host, `Exception::ContainerHost`, paired

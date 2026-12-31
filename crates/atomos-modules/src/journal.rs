@@ -446,6 +446,11 @@ fn retention(days: &str, keeper: &str, pooled: bool) -> Service {
     } else {
         vec![format!("-{VOLATILE_DIRECTORY}")]
     };
+    let removes = "it removes the journal's files there once the security evidence's period has \
+                   passed";
+    for path in program.writable.clone() {
+        program.reason(&path, removes);
+    }
     program.limits.time = Some(RETAINED_WITHIN.to_owned());
     Service::declared(program).in_layer(Layer::Agent)
 }

@@ -55,8 +55,10 @@
 //! (Q-398) -- the package's units themselves stay as they were shipped
 //! (§12a).
 
+use atomos_config::openings::Of;
 use atomos_config::schema::devices::{self, Device as Word};
 use atomos_config::schema::services::Service as Declared;
+use atomos_config::schema::storage::Kept;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -64,6 +66,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
+use atomos_program_manifest::rights::{Bound, Entry, Rights, Unreasoned};
 use atomos_program_manifest::{
     Alone, Capability, Directories, Kind, Network, ProgramManifest, Restart, User,
 };
@@ -140,7 +143,7 @@ impl Legacy for Services {
             })
             .collect();
         steps.extend(own_groups(config));
-        steps.extend(config.services.iter().map(step));
+        steps.extend(config.services.iter().map(|service| step(config, service)));
         Ok(steps)
     }
 
@@ -178,6 +181,7 @@ impl Legacy for Services {
             .split_whitespace()
             .map(str::to_owned)
             .collect();
+        let listed = listed_from(input(LISTED)?)?;
         nothing_of_a_package_s_is_its_own(build.image, name)?;
         its_devices_groups_are_the_image_s(build.image, name, &devices)?;
         // Its own account, which owns what it keeps (§12b).
@@ -190,7 +194,11 @@ impl Legacy for Services {
                 command,
                 privileged,
                 reads,
-                Granted { devices, requires },
+                Granted {
+                    devices,
+                    requires,
+                    listed,
+                },
             ),
         )
     }
@@ -199,7 +207,7 @@ impl Legacy for Services {
 /// The step that writes a service's unit: what it reads in the image -- a
 /// package's unit and directory of the service's name, which it refuses --
 /// and the unit and the link that enables it, which it writes.
-fn step(service: &Declared) -> Step {
+fn step(config: &Config, service: &Declared) -> Step {
     let name = &service.name.value;
     let unit = service.unit();
     let mut ports: Vec<String> = service.ports().map(|(port, _)| port.written()).collect();
@@ -219,6 +227,7 @@ fn step(service: &Declared) -> Step {
         .reads(Place::path(atomos_config::schema::services::state_of(name)))
         .writes(Place::path(format!("{DIRECTORY}/{unit}")))
         .writes(crate::systemd::profile_beside(&unit))
+        .writes(crate::systemd::rights_beside(&unit))
         .writes(Place::path(format!(
             "{DIRECTORY}/{}.wants/{unit}",
             Stage::MultiUser.target()
@@ -247,6 +256,7 @@ fn step(service: &Declared) -> Step {
                 .collect::<Vec<_>>()
                 .join(&SEPARATOR.to_string()),
         )
+        .with(LISTED, listed_text(&listed(config, name)))
         .with(
             "devices",
             service
@@ -339,13 +349,16 @@ fn words(said: &str) -> Result<Vec<Word>, Error> {
 }
 
 /// What a service is granted beyond the baseline that another declaration
-/// of the project's says: its devices, and the services it requires.
+/// of the project's says: its devices, the services it requires, and what
+/// its listing says of where it is opened and what holds what it keeps.
 #[derive(Debug, Default)]
 struct Granted {
     /// The words of the device vocabulary it is granted.
     devices: Vec<Word>,
     /// The services it requires, by their names.
     requires: Vec<String>,
+    /// What its listing says beyond its manifest ([`listed`]).
+    listed: Vec<(Bound, Entry)>,
 }
 
 /// Each group a service's devices belong to is one the image has: a unit
@@ -376,6 +389,137 @@ fn its_devices_groups_are_the_image_s(
     })
 }
 
+/// What the service `declared` of `config` may do, from the manifest its
+/// unit is written from (decision 0411, rule 1), and where the firewall
+/// opens it and what holds what it keeps, as its step carries them: the
+/// listing the build lays beside its unit, made before the machine is
+/// built -- what `atomos coverage show` shows of it.
+///
+/// # Errors
+///
+/// [`Unreasoned`], for a grant its manifest gives no reason for: none of
+/// a declared service's, whose every grant beyond the baseline is reasoned
+/// as its unit is made.
+pub fn rights(config: &Config, declared: &Declared) -> Result<Rights, Unreasoned> {
+    let name = &declared.name.value;
+    let service = unit(
+        name,
+        declared.command.value.words().to_vec(),
+        declared.binds_privileged(),
+        declared
+            .reads
+            .iter()
+            .map(|read| read.value.clone())
+            .collect(),
+        Granted {
+            devices: declared.devices.iter().map(|word| word.value).collect(),
+            requires: declared
+                .requires
+                .iter()
+                .map(|required| required.value.clone())
+                .collect(),
+            listed: listed(config, name),
+        },
+    );
+    systemd::rights_of(&service)
+}
+
+/// The step's input that carries [`listed`] to the step that lays the
+/// listing: a line an entry, its part's word, its grant and why, by tabs.
+const LISTED: &str = "listed";
+
+/// What the listing of the service `name` of `config` says beyond its
+/// manifest (decision 0411 item 5, realuse-r20's addendum): each port the
+/// firewall's one list of openings opens to it ([`atomos_config::openings`]),
+/// by the network that reaches it and how much one address may have of
+/// it; and where what it keeps is -- its dataset on the pool that holds
+/// the machine's state, or memory where the machine has none (decision
+/// 0094).
+fn listed(config: &Config, name: &str) -> Vec<(Bound, Entry)> {
+    let kept = Kept::Service(name);
+    let held = match config.state_holder() {
+        Some(pool) => {
+            let dataset = kept.on(pool);
+            Entry::of(
+                format!(
+                    "{} on the dataset {}/{}",
+                    dataset.path, pool.name.value, dataset.name
+                ),
+                "what it keeps there outlives a boot, on the pool that holds the machine's \
+                 state (decision 0094)",
+            )
+        }
+        None => Entry::of(
+            format!("{} in memory", kept.path()),
+            "the machine has no pool to keep it on: what it keeps there is lost at every boot \
+             (decision 0094)",
+        ),
+    };
+    std::iter::once((Bound::Files, held))
+        .chain(
+            atomos_config::openings::openings(config)
+                .into_iter()
+                .filter(|opening| matches!(opening.of(), Of::Service(of) if of == name))
+                .map(|opening| {
+                    (
+                        Bound::Network,
+                        Entry::of(
+                            format!(
+                                "{}/{} opened from the network {}",
+                                opening.protocol().word(),
+                                opening.port(),
+                                opening.network()
+                            ),
+                            format!(
+                                "the firewall's one list of openings opens it there, {} from \
+                                 one address at most: {}",
+                                opening.limit().said(),
+                                opening.because()
+                            ),
+                        ),
+                    )
+                }),
+        )
+        .collect()
+}
+
+/// `listed` as the step carries it ([`LISTED`]): each entry by its part's
+/// heading.
+fn listed_text(listed: &[(Bound, Entry)]) -> String {
+    listed
+        .iter()
+        .map(|(bound, entry)| format!("{}\t{}\t{}", bound.title(), entry.grant, entry.because))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// What the step carries as [`LISTED`], read back.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a line no planner writes.
+fn listed_from(text: &str) -> Result<Vec<(Bound, Entry)>, Error> {
+    text.lines()
+        .map(|line| {
+            let mut fields = line.split('\t');
+            let bound = fields
+                .next()
+                .and_then(|title| Bound::ALL.into_iter().find(|bound| bound.title() == title));
+            match (bound, fields.next(), fields.next(), fields.next()) {
+                (Some(bound), Some(grant), Some(because), None) => {
+                    Ok((bound, Entry::of(grant, because)))
+                }
+                _ => Err(Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step whose listed line {line:?} the planner does not write"
+                    ),
+                }),
+            }
+        })
+        .collect()
+}
+
 /// The unit a service runs under, each grant beyond the baseline with why.
 fn unit(
     name: &str,
@@ -384,20 +528,36 @@ fn unit(
     reads: Vec<String>,
     granted: Granted,
 ) -> Service {
-    let Granted { devices, requires } = granted;
+    let Granted {
+        devices,
+        requires,
+        listed,
+    } = granted;
     // Each service it requires: started before it, and it not while one of
     // them does not run -- stopped with it, where it is stopped.
     let required: Vec<String> = requires
         .iter()
         .map(|required| format!("{required}.service"))
         .collect();
-    // The groups its devices' files are of, each once.
+    // The groups its devices' files are of, each once, each with the
+    // device that asks it.
     let mut groups: Vec<String> = devices
         .iter()
         .flat_map(|word| word.grant().groups.iter().map(|group| (*group).to_owned()))
         .collect();
     groups.sort();
     groups.dedup();
+    let reasons = devices
+        .iter()
+        .flat_map(|word| {
+            word.grant().groups.iter().map(move |group| {
+                (
+                    (*group).to_owned(),
+                    format!("the files of the device {word} it is granted are this group's"),
+                )
+            })
+        })
+        .collect();
     let mut service = Service::declared(ProgramManifest {
         start: command,
         // Up once the program has been started: one that is not there, or
@@ -453,6 +613,7 @@ fn unit(
         // What it reads beyond the system's files: there, or it does not
         // start.
         readable: reads.clone(),
+        reasons,
         ..ProgramManifest::new(
             name,
             format!("The service {name}, which the configuration declares"),
@@ -466,6 +627,7 @@ fn unit(
         .collect();
     service.requires.clone_from(&required);
     service.after = required;
+    service.listed = listed;
     service.at_boot(
         Stage::MultiUser,
         "a service the configuration declares runs from the start, as it declares",

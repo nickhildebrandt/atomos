@@ -1301,6 +1301,56 @@ None.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-device-errors-backups`](../rights/atomos-device-errors-backups.md),
+[`atomos-device-errors-data`](../rights/atomos-device-errors-data.md),
+[`atomos-device-errors-projects`](../rights/atomos-device-errors-projects.md),
+[`atomos-device-errors-state`](../rights/atomos-device-errors-state.md),
+[`atomos-device-errors-system`](../rights/atomos-device-errors-system.md),
+[`atomos-early-key`](../rights/atomos-early-key.md),
+[`atomos-pool-create-backups`](../rights/atomos-pool-create-backups.md),
+[`atomos-pool-create-data`](../rights/atomos-pool-create-data.md),
+[`atomos-pool-create-projects`](../rights/atomos-pool-create-projects.md),
+[`atomos-pool-create-state`](../rights/atomos-pool-create-state.md),
+[`atomos-pool-create-system`](../rights/atomos-pool-create-system.md),
+[`atomos-pool-import-backups`](../rights/atomos-pool-import-backups.md),
+[`atomos-pool-import-data`](../rights/atomos-pool-import-data.md),
+[`atomos-pool-import-projects`](../rights/atomos-pool-import-projects.md),
+[`atomos-pool-import-state`](../rights/atomos-pool-import-state.md),
+[`atomos-pool-import-system`](../rights/atomos-pool-import-system.md),
+[`atomos-pool-key-projects`](../rights/atomos-pool-key-projects.md),
+[`atomos-pool-key-system`](../rights/atomos-pool-key-system.md),
+[`atomos-pool-lost-backups`](../rights/atomos-pool-lost-backups.md),
+[`atomos-pool-lost-data`](../rights/atomos-pool-lost-data.md),
+[`atomos-pool-lost-projects`](../rights/atomos-pool-lost-projects.md),
+[`atomos-pool-lost-state`](../rights/atomos-pool-lost-state.md),
+[`atomos-pool-lost-system`](../rights/atomos-pool-lost-system.md),
+[`atomos-pool-reserve-backups`](../rights/atomos-pool-reserve-backups.md),
+[`atomos-pool-reserve-data`](../rights/atomos-pool-reserve-data.md),
+[`atomos-pool-reserve-projects`](../rights/atomos-pool-reserve-projects.md),
+[`atomos-pool-reserve-state`](../rights/atomos-pool-reserve-state.md),
+[`atomos-pool-reserve-system`](../rights/atomos-pool-reserve-system.md),
+[`atomos-pool-room-backups`](../rights/atomos-pool-room-backups.md),
+[`atomos-pool-room-data`](../rights/atomos-pool-room-data.md),
+[`atomos-pool-room-projects`](../rights/atomos-pool-room-projects.md),
+[`atomos-pool-room-state`](../rights/atomos-pool-room-state.md),
+[`atomos-pool-room-system`](../rights/atomos-pool-room-system.md),
+[`atomos-scrub-backups`](../rights/atomos-scrub-backups.md),
+[`atomos-scrub-data`](../rights/atomos-scrub-data.md),
+[`atomos-scrub-projects`](../rights/atomos-scrub-projects.md),
+[`atomos-scrub-state`](../rights/atomos-scrub-state.md),
+[`atomos-scrub-system`](../rights/atomos-scrub-system.md),
+[`atomos-session-places-nick`](../rights/atomos-session-places-nick.md),
+[`atomos-trim-backups`](../rights/atomos-trim-backups.md),
+[`atomos-trim-data`](../rights/atomos-trim-data.md),
+[`atomos-trim-projects`](../rights/atomos-trim-projects.md),
+[`atomos-trim-state`](../rights/atomos-trim-state.md),
+[`atomos-trim-system`](../rights/atomos-trim-system.md),
+[`atomos-zfs-arc`](../rights/atomos-zfs-arc.md).
+
 Every mount is **`nodev` and `nosuid`**: nothing on a pool is a device node,
 and nothing on it runs with more rights than whoever started it. Not
 `noexec`, but for atomos's own datasets: a service may keep what it runs where

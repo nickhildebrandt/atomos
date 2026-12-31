@@ -77,6 +77,19 @@ open no internet socket at all.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`pipewire-pulse@36398`](../rights/pipewire-pulse@36398.md),
+[`pipewire-pulse@40907`](../rights/pipewire-pulse@40907.md),
+[`pipewire@36398`](../rights/pipewire@36398.md),
+[`pipewire@40907`](../rights/pipewire@40907.md),
+[`wireplumber@36398`](../rights/wireplumber@36398.md),
+[`wireplumber@40907`](../rights/wireplumber@40907.md), each person's
+instance its own listing, named by the person's account's number as its
+unit is.
+
 **PipeWire, WirePlumber and the PulseAudio server run for each person as
 units of the system's service manager** (D-20261223-0720-3,
 D-20261223-0822; roadmap M22.238): `pipewire@<uid>.service`,

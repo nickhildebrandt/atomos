@@ -294,6 +294,12 @@ None.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-time-retain-journal`](../rights/atomos-time-retain-journal.md).
+
 journald is systemd's own and runs as systemd ships it. What this module adds:
 
 - **The dataset is `noexec`**, besides `nodev` and `nosuid` as every mount

@@ -350,6 +350,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-desktop.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts |
 | `atomos-device-errors-data.service` | the machine's | storage | by its timer |  |
 | `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
+| `atomos-device-signer.service` | the machine's | signer | by its socket |  |
 | `atomos-device-vault-kept.service` | the machine's | keyring | at every boot, `multi-user.target` | what takes from the device vault is held back at every start until it is kept |
 | `atomos-device-vault-record.service` | the machine's | keyring | at every boot, `multi-user.target` | the device vault's entry in its pool's record is told the keyring once a start |
 | `atomos-drawing.service` | the machine's | desktop | when another unit or a program asks for it |  |
@@ -397,6 +398,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-restore-check-data.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-restore-fetch-data.service` | the machine's | backup | when another unit or a program asks for it |  |
 | `atomos-restore-release-data.service` | the machine's | backup | at every boot, `multi-user.target` | what a fetch a stop of the machine cut short left is taken away at the next start |
+| `atomos-scand.service` | the machine's | desktop | by its socket |  |
 | `atomos-scrub-data.service` | the machine's | storage | by its timer |  |
 | `atomos-scrub-system.service` | the machine's | storage | by its timer |  |
 | `atomos-search-feed@.service` | the machine's | desktop | by its socket, an instance for each connection |  |
