@@ -750,7 +750,9 @@ mod tests {
         world.join().expect("the server ended");
         assert!(
             said.starts_with("the TLS handshake failed: TLS with world.test: it agreed none of the key exchanges asked of it")
-                && said.contains("{server: world.test, allows: classical_key_agreement}"),
+                && said.contains(
+                    "{server: world.test, protocol: tls, allows: classical_key_agreement}"
+                ),
             "{said}"
         );
     }
