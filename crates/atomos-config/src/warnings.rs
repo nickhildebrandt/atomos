@@ -373,6 +373,13 @@ entries! {
     /// nothing.
     RECOVERY_KEY_USED = "recovery-key-used", Security, Operational, Configuration, None,
         "The recovery key was used, and no owner has confirmed it";
+    /// The last print of the emergency sheet of the current recovery key
+    /// says another name, domain or root than the project, or is not signed
+    /// by an administrator who holds `full` (roadmap M18.28): an
+    /// operational event, said as a use of the key is, until a sheet is
+    /// printed anew.
+    EMERGENCY_SHEET_OUTDATED = "emergency-sheet-outdated", Security, Operational, Configuration, None,
+        "The emergency sheet says what the project no longer is";
     /// A machine's SSH host certificate ends within
     /// `atomos_vault::ssh::RENEWED_DAYS`, or has ended -- or a build no
     /// owner's key opens the vault for ships none (Q-485, decision 0268):

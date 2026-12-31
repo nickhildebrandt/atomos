@@ -154,6 +154,9 @@ atomos-roadmap = { workspace = true }
 # The S3 operations' code generated from AWS's pinned model (roadmap
 # M23.1, decision 0348).
 atomos-s3-generator = { workspace = true }
+# The cold-start card, which the manual's page "When everything was off"
+# shows as the one text its paper says too (roadmap M18.28).
+atomos-status = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved); and the workspace's one
 # seeded stream, which a test's picture of noise is drawn from
