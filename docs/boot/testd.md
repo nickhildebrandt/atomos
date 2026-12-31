@@ -397,7 +397,11 @@ bound anybody waiting for a round's summary sizes the wait by. A
 machine that was just started is still arriving — a lease on its way, a socket
 getting its network's name, a service binding it — and what is claimed is the
 machine it settles into, not the moment before. A claim that holds once holds;
-one that never does is reported with what it said the last time. The
+one that never does is reported with what it said the last time. One that
+held only when asked again says so after its reason, `held after failing 3
+times; first: ` and what its first pass said, so that what it first found
+is not lost to the answer that held -- the daemon's and the prober's alike.
+The
 operator's own tests (`tests:<name>`, Q-186) are the exception: each is asked
 once, as a test that holds only on its third try is one that failed twice, and
 asked last, once the rest has settled -- a test a machine asks of another of
@@ -1774,7 +1778,18 @@ could not read them. `atomos test` asks it of the machine before
 and after it asks the prober each `synproxied` claim once more, and holds
 the rise to a sixteenth of the table: what the SYN proxy's thresholds keep
 a flood below every one of them to (measurement 0097). The prober sees what
-answers a flood; only the machine sees what it kept.
+answers a flood; only the machine sees what it kept. After a tab the line
+says what the kernel counted of the handshakes it was sent, words with a
+space between two: the SYN proxy's counts of `/proc/net/stat/synproxy`
+summed over the processors, as `synproxy.syn_received=50012`; `TcpExt`'s
+`ListenOverflows`, `ListenDrops`, `SyncookiesSent`, `SyncookiesRecv`,
+`SyncookiesFailed`, `TCPReqQFullDrop` and `TCPReqQFullDoCookies` of
+`/proc/net/netstat`, as `TcpExt.ListenDrops=0`; and each listening port's
+accept queue of `/proc/net/tcp` and `tcp6`, `ss -ltn`'s `Recv-Q`, as
+`listen.22=0` -- a part that could not be read as `synproxy=unread`,
+`TcpExt=unread` or `listen=unread`. Where a flood's claim fails when asked
+once more, `atomos test` says beside its reason what moved between the two
+lines and the claim's port's accept queue before and after.
 
 **`memory`** says what each part of the machine held at most, a line for
 each number and `TESTD memory done` after the last: each unit systemd has

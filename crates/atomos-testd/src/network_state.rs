@@ -27,6 +27,9 @@ pub(crate) struct Network<'a> {
     /// The kernel's `/proc/sys/net/netfilter`, which says how full the
     /// connection table is ([`tracked`]).
     pub(crate) netfilter: &'a str,
+    /// The kernel's `/proc/net`, which says what it counted of the
+    /// handshakes it was sent ([`counters`](crate::counters)).
+    pub(crate) net: &'a str,
     /// The command that prints the ruleset, each rule's counter and each
     /// set's elements with them, as `nft list ruleset` does.
     pub(crate) ruleset: &'a [&'a str],
@@ -38,6 +41,7 @@ pub(crate) struct Network<'a> {
 /// The machine the daemon runs on.
 pub(crate) const MACHINE: Network<'static> = Network {
     netfilter: tracked::NETFILTER,
+    net: crate::counters::NET,
     ruleset: &["nft", "list", "ruleset"],
     neighbours: &["ip", "neigh", "show"],
 };
@@ -91,6 +95,7 @@ mod tests {
         let at = netfilter.path().to_string_lossy().into_owned();
         let read = Network {
             netfilter: &at,
+            net: &at,
             ruleset: &["printf", "table inet atomos {\n\tset atomos_new {\n}\n"],
             neighbours: &[
                 "printf",
@@ -112,6 +117,7 @@ mod tests {
 
         let unread = Network {
             netfilter: "/nonexistent/atomos-testd",
+            net: "/nonexistent/atomos-testd",
             ruleset: &["false"],
             neighbours: &["/nonexistent/atomos-testd/ip"],
         };

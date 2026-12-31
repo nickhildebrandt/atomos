@@ -1092,9 +1092,9 @@ pub(crate) fn round(
         }
         answer
     };
-    let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
+    let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer, before: &str| {
         let (took, hosted) = took.borrow().get(&index).cloned().unwrap_or_default();
-        say(&told(claim, answer, (took, &hosted), in_full));
+        say(&told(claim, answer, (took, &hosted, before), in_full));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -1105,7 +1105,7 @@ pub(crate) fn round(
         if unsettled(claim, &answer) {
             unsettled_answers.push(((index, claim), answer));
         } else {
-            told(index, claim, &answer);
+            told(index, claim, &answer, "");
             answers[index] = Some(answer);
         }
     }
@@ -1118,7 +1118,7 @@ pub(crate) fn round(
         clock,
         standing,
         |(index, claim)| Some(timed(*index, claim)),
-        |(index, claim), answer| told(*index, claim, answer),
+        |(index, claim), answer, before| told(*index, claim, answer, before),
     );
     for ((index, _), answer) in unsettled_answers {
         answers[index] = Some(answer);
@@ -1129,7 +1129,7 @@ pub(crate) fn round(
     for (index, claim) in claims.iter().enumerate() {
         if claim.operators() {
             let answer = timed(index, claim);
-            told(index, claim, &answer);
+            told(index, claim, &answer, "");
             answers[index] = Some(answer);
         }
     }
@@ -1144,7 +1144,7 @@ pub(crate) fn round(
                 } else {
                     answer::Answer::Elsewhere(THE_ATTACK_ROUND)
                 };
-                told(index, claim, &answer);
+                told(index, claim, &answer, "");
                 answer
             })
         })
@@ -1183,7 +1183,11 @@ pub(crate) fn read_out(
     (network, machine): (&network_state::Network<'_>, &memory::Machine<'_>),
 ) -> String {
     match readout {
-        asked::ReadOut::Tracked => tracked::said(tracked::read(network.netfilter)),
+        asked::ReadOut::Tracked => format!(
+            "{}\t{}",
+            tracked::said(tracked::read(network.netfilter)),
+            crate::counters::words(network.net)
+        ),
         asked::ReadOut::Memory => memory::told(machine).join("\n"),
         asked::ReadOut::Network => network_state::told(network).join("\n"),
         asked::ReadOut::Routes => crate::routes::told(),
@@ -1207,7 +1211,7 @@ fn asked_once(
             transcript.say(&told(
                 claim,
                 &answer,
-                (timed.took, &timed.hosted),
+                (timed.took, &timed.hosted, ""),
                 units::in_full,
             ));
         }
@@ -1229,21 +1233,23 @@ fn asked_once(
 
 /// One claim's answer, final, as the daemon says it, asking it having taken
 /// `took` and the machine's host having taken `hosted` meanwhile, and told as
-/// `in_full` tells it. The origin travels with the answer: a claim that
+/// `in_full` tells it, with what came `before` it while the machine settled
+/// ([`settling::held_after`]). The origin travels with the answer: a claim that
 /// failed is a line somebody wrote, and the first question is always which
 /// one (§6).
 fn told(
     claim: &claim::Claim,
     answer: &answer::Answer,
-    (took, hosted): (std::time::Duration, &taken::Hosted),
+    (took, hosted, before): (std::time::Duration, &taken::Hosted, &str),
     in_full: InFull,
 ) -> String {
     let full = in_full(claim, answer);
-    full.as_ref().unwrap_or(answer).line(
+    full.as_ref().unwrap_or(answer).line_after(
         atomos_test_world::answer::Speaker::Machine,
         claim,
         (None, took, crate::answer::now()),
         hosted,
+        before,
     )
 }
 
@@ -2228,13 +2234,14 @@ pub(crate) mod tests {
         };
         let network = crate::network_state::Network {
             netfilter: &netfilter,
+            net: &netfilter,
             ruleset: &["printf", "table inet atomos {\n}\n"],
             neighbours: &["printf", ""],
         };
         let read_out = |readout| super::read_out(readout, (&network, &machine));
         assert_eq!(
             read_out(crate::asked::ReadOut::Tracked),
-            "TESTD tracked 3 131072"
+            "TESTD tracked 3 131072\tsynproxy=unread TcpExt=unread listen=unread"
         );
         assert_eq!(
             read_out(crate::asked::ReadOut::Network),
