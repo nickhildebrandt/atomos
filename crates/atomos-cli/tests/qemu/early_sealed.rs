@@ -277,29 +277,7 @@ fn an_encrypted_first_pool_its_tpm_opens_starts_nothing_of_its_pool_or_vault_in_
         .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
     );
     installed_on(&at, &started_from(&at), &alone);
-    // A version's Setup has an entry file of its own beside its system
-    // entry (`atomos_image::entries`), named by the version the build
-    // recorded; its kernel's line names Setup's target, so a start into
-    // any other entry says so here, not as a halt.
-    let record = std::fs::read_to_string(output(&at, "manifest.json")).expect("the record");
-    let recorded = atomos_engine::manifest::version(&record)
-        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
-    let version = atomos_image::entries::Version::new(&recorded).expect("a version");
-    let entry = atomos_image::entries::id(version, atomos_image::entries::Kind::Setup);
-    let laid = atomos_image::read::image(&its_raw_disk(&at)).expect("the disk laid out");
-    let setup = atomos_image::uki::carried_in(
-        &laid.uki,
-        atomos_image::uki::Section::Cmdline,
-        atomos_image::pcr::SETUP_PROFILE,
-    )
-    .expect("the Setup profile's kernel line");
-    let setup = String::from_utf8_lossy(setup);
-    assert!(
-        setup
-            .split_whitespace()
-            .any(|word| word == format!("systemd.unit={}", atomos_init::boot::SETUP_TARGET)),
-        "the Setup profile's kernel line names Setup's target: {setup}"
-    );
+    let entry = setup_entry(&at);
     let run = at.join("setup");
     std::fs::create_dir_all(&run).expect("a directory for the start");
     let firmware =
@@ -386,6 +364,34 @@ const OPENED_ONLY_WITH_ITS_KEY: [&str; 2] = ["journal:dataset", "storage:owned/s
 /// opened the vault with (`atomos_keyring::sealed::DEVICE_KEY`).
 const OPENED_ON_THE_DEVICE: &str =
     "the vault is opened with this device's own key, its fingerprint ";
+
+/// The ID of Setup's entry on the disk laid out at `at`: an entry file of
+/// its own beside its version's system entry (`atomos_image::entries`),
+/// named by the version the build recorded -- once the UKI's Setup profile's
+/// kernel line is seen to name Setup's target, so that a start into any
+/// other entry says so here, not as a halt.
+fn setup_entry(at: &Path) -> String {
+    let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the record");
+    let recorded = atomos_engine::manifest::version(&record)
+        .unwrap_or_else(|| panic!("a record that names its version: {record}"));
+    let version = atomos_image::entries::Version::new(&recorded).expect("a version");
+    let entry = atomos_image::entries::id(version, atomos_image::entries::Kind::Setup);
+    let laid = atomos_image::read::image(&its_raw_disk(at)).expect("the disk laid out");
+    let setup = atomos_image::uki::carried_in(
+        &laid.uki,
+        atomos_image::uki::Section::Cmdline,
+        atomos_image::pcr::SETUP_PROFILE,
+    )
+    .expect("the Setup profile's kernel line");
+    let setup = String::from_utf8_lossy(setup);
+    assert!(
+        setup
+            .split_whitespace()
+            .any(|word| word == format!("systemd.unit={}", atomos_init::boot::SETUP_TARGET)),
+        "the Setup profile's kernel line names Setup's target: {setup}"
+    );
+    entry
+}
 
 /// The fingerprint said after `prefix` in `said`, at its every saying,
 /// each the 32 hexadecimal digits it is written as.
