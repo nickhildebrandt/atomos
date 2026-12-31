@@ -1827,7 +1827,9 @@ fn emptied(image: &Rootfs, unit: &str) -> BTreeSet<String> {
     for (path, entry) in image.entries() {
         if let (Some(own), atomos_modulekit::rootfs::Content::File(bytes)) =
             (path.strip_prefix(&within), &entry.content)
-            && own.ends_with(".conf")
+            && std::path::Path::new(own)
+                .extension()
+                .is_some_and(|extension| extension == "conf")
         {
             let lines = assignments(&String::from_utf8_lossy(bytes), "Service");
             keys.extend(
@@ -1894,7 +1896,7 @@ fn no_package_service_an_image_runs_calls_a_program_of_procps_s() {
     assert_eq!(calling, Vec::<String>::new());
 }
 
-/// The breaker of the test above: Debian's wpa_supplicant unit reloads by
+/// The breaker of the test above: Debian's `wpa_supplicant` unit reloads by
 /// `/bin/kill`, which a drop-in that empties the reload takes away.
 #[test]
 fn a_reload_by_kill_is_named_until_a_drop_in_empties_it() {
