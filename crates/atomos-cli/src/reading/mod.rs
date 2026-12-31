@@ -1785,8 +1785,9 @@ pub(crate) fn backing_up(
 /// `keys`, which the image carries (Q-300): none where it wrote none.
 ///
 /// A file that cannot be read, a line that is no order, an order of a pool
-/// the machine does not have or of a machine no hub backs up, and two of
-/// one pool, each refused, naming the file and the command that writes it.
+/// the machine does not have, of one that holds no dataset a restore puts
+/// back (REQ-BACKUP-162) or of a machine no hub backs up, and two of one
+/// pool, each refused, naming the file and the command that writes it.
 pub(crate) fn restoring(
     display: &str,
     config: &mut atomos_config::schema::Config,
@@ -1826,6 +1827,25 @@ pub(crate) fn restoring(
             );
         }
         orders.push(order);
+    }
+    // Of a machine a hub backs up, an order of a pool a restore puts nothing
+    // back of: refused, as `atomos restore` refuses to write one.
+    let pulled = config
+        .backup
+        .as_ref()
+        .is_some_and(|backed| backed.to.is_some());
+    if let Some(pool) = orders
+        .iter()
+        .map(Order::pool)
+        .find(|pool| pulled && config.restored(pool).is_empty())
+    {
+        anyhow::bail!(
+            "{} orders a restore of the pool {pool}, which holds no dataset a restore puts back: \
+             each of its datasets is opened by the early key, and a restore puts back the \
+             datasets of a pool's own key alone (REQ-BACKUP-162); `atomos restore` orders one of \
+             a pool that holds one",
+            file.display()
+        );
     }
     match config.backup.as_mut() {
         Some(backed) if backed.to.is_some() => {

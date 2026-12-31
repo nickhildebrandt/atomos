@@ -135,7 +135,6 @@ use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::mounts::escaped_path;
-use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, Owner, POOL_PROPERTIES, Pool,
     RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE, ZFS_DEVICE_RULE_TEXT, ZfsDevice,
@@ -182,6 +181,10 @@ const POOL: &str = "pool:";
 /// The input the device vault's dataset is under, where a plain pool keeps
 /// it: `kept:<pool>`, saying the dataset as ZFS names it.
 const KEPT: &str = "kept:";
+
+/// The input a pool's key unit is under, where it has one
+/// ([`Config::pool_key_unit`]): `key:<pool>`, saying the unit's name.
+const KEY_UNIT: &str = "key:";
 
 /// The input a dataset's mount is under: `mount:/srv`, saying
 /// `<pool>\n<dataset>\n<noexec>\n<key>\n<why>`, `noexec` `0` or `1` and
@@ -608,7 +611,7 @@ fn pools(config: &Config) -> Option<Step> {
     step = with_the_device(step, config);
     step = with_the_daemons(step);
     for pool in &config.pools {
-        step = with_pool(step, pool, config.role(pool));
+        step = with_pool(step, config, pool);
     }
     step = with_the_barrier(step, config);
     if let Some(pool) = config
@@ -682,14 +685,16 @@ fn pools(config: &Config) -> Option<Step> {
     Some(step)
 }
 
-/// `step`, with what it writes for `pool`, of `role`, and how the pool is
+/// `step`, with what it writes for `pool` of `config`, and how the pool is
 /// said: its creation, its import, what looks after it, and its key's unit
-/// where it is encrypted -- the share its headroom keeps where it is
-/// written ([`atomos_pools_model::headroom::Share`]), and the `failmode`
-/// its role creates it with ([`Role::failmode`]).
-fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
+/// where it has one ([`Config::pool_key_unit`]) -- the share its headroom
+/// keeps where it is written ([`atomos_pools_model::headroom::Share`]), and
+/// the `failmode` its role ([`Config::role`]) creates it with
+/// ([`Role::failmode`](atomos_config::schema::storage::role::Role::failmode)).
+fn with_pool(mut step: Step, config: &Config, pool: &Pool) -> Step {
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
     let name = &pool.name.value;
+    let (role, key) = (config.role(pool), config.pool_key_unit(name));
     let (import, create) = (import_unit(name), create_unit(name));
     let share = pool.headroom().map_or(Share::Standard, Share::Written);
     step = step
@@ -730,10 +735,13 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
             .writes(unit(&format!("timers.target.wants/{service}.timer")));
     }
     if pool.is_encrypted() {
+        step = step.writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
+    }
+    if let Some(key) = key {
         step = step
-            .writes(unit(&key_unit(name)))
-            .writes(systemd::profile_beside(&key_unit(name)))
-            .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
+            .writes(unit(&key))
+            .writes(systemd::profile_beside(&key))
+            .with(format!("{KEY_UNIT}{name}"), key);
     }
     step
 }
@@ -1132,6 +1140,9 @@ struct Declared<'a> {
     headroom: Share,
     /// What it does where every copy of a write is gone, by its role.
     failmode: &'a str,
+    /// The unit that loads its own key, where it has one
+    /// ([`Config::pool_key_unit`]).
+    key: Option<&'a str>,
 }
 
 /// The disks a pool's members may be on, as the input and `atomos-pools`
@@ -1140,8 +1151,17 @@ fn carried(external: bool) -> &'static str {
     if external { "external" } else { "internal" }
 }
 
-/// The pools the step carries, or what is wrong with one.
+/// The pools the step carries, or what is wrong with one -- or with a key's
+/// unit said of a pool it does not carry.
 fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
+    if let Some((stray, _)) = step.inputs.iter().find(|(key, _)| {
+        key.strip_prefix(KEY_UNIT)
+            .is_some_and(|name| !step.inputs.contains_key(&format!("{POOL}{name}")))
+    }) {
+        return Err(unplanned(&format!(
+            "{stray:?}, a key's unit of a pool the step does not carry"
+        )));
+    }
     step.inputs
         .iter()
         .filter_map(|(key, value)| Some((key.strip_prefix(POOL)?, value)))
@@ -1156,9 +1176,16 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
                     share,
                     failmode @ ("wait" | "continue"),
                 ] if disks.parse::<u32>().is_ok() && survives.parse::<u8>().is_ok() => {
+                    let encrypted = kind == "encrypted";
+                    let key = step.inputs.get(&format!("{KEY_UNIT}{name}"));
+                    if let Some(key) = key.filter(|key| !encrypted || **key != key_unit(name)) {
+                        return Err(unplanned(&format!(
+                            "the pool {name} said as {value:?}, its key's unit as {key:?}"
+                        )));
+                    }
                     Ok(Declared {
                         name,
-                        encrypted: kind == "encrypted",
+                        encrypted,
                         disks,
                         survives,
                         external: on == "external",
@@ -1166,6 +1193,7 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
                             unplanned(&format!("the pool {name}'s headroom said as {share:?}"))
                         })?,
                         failmode,
+                        key: key.map(String::as_str),
                     })
                 }
                 _ => Err(unplanned(&format!("the pool {name} said as {value:?}"))),
@@ -1174,13 +1202,30 @@ fn declared(step: &Step) -> Result<Vec<Declared<'_>>, Error> {
         .collect()
 }
 
-/// Each of `datasets` mounted at boot, once its pool is imported and its key
-/// loaded -- the pool's, or the early key (Q-399).
-fn each_mounted(image: &mut Rootfs, datasets: &[Mounted<'_>]) -> Result<(), Error> {
+/// Each of `datasets` mounted at boot, once its pool, one of `pools`, is
+/// imported and its key loaded -- the pool's own, by the unit `pools` says,
+/// or the early key (Q-399).
+fn each_mounted(
+    image: &mut Rootfs,
+    pools: &[Declared<'_>],
+    datasets: &[Mounted<'_>],
+) -> Result<(), Error> {
     for one in datasets {
         let mut needs = vec![import_unit(one.pool)];
         match one.encrypted {
-            Some(Key::Pool) => needs.push(key_unit(one.pool)),
+            Some(Key::Pool) => needs.push(
+                pools
+                    .iter()
+                    .find(|declared| declared.name == one.pool)
+                    .and_then(|declared| declared.key)
+                    .ok_or_else(|| {
+                        unplanned(&format!(
+                            "the dataset at {} of the pool {}'s own key, which has no unit that loads it",
+                            one.path, one.pool
+                        ))
+                    })?
+                    .to_owned(),
+            ),
             Some(Key::Early) => needs.push(EARLY_KEY_UNIT.to_owned()),
             None => {}
         }
@@ -1250,31 +1295,14 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .chain(step.inputs.get(&format!("{KEPT}{pool}")).cloned())
             .collect();
         imported(build.image, declared, &plain, barrier)?;
-        let keyed: Vec<String> = datasets
-            .iter()
-            .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
-            .map(|one| named(pool, one))
-            .collect();
-        if declared.encrypted && !keyed.is_empty() {
-            key_loaded(
-                build.image,
-                &Loading {
-                    unit: &key_unit(pool),
-                    pool,
-                    what: format!("Load the pool {pool}'s key"),
-                    datasets: &keyed,
-                    early: false,
-                    beside_the_early: step.inputs.contains_key(&format!("{EARLY}{pool}")),
-                },
-            )?;
-            let _ = writeln!(table, "pool\t{}\t{KEY}\t{pool}", key_unit(pool));
+        if let Some(unit) = declared.key {
+            own_key_loaded(build.image, step, (pool, unit), &datasets)?;
+            let _ = writeln!(table, "pool\t{unit}\t{KEY}\t{pool}");
         }
         looked_after(build.image, pool)?;
         // After every act of the pool that gives it datasets.
         let mut acts = vec![import_unit(pool)];
-        if declared.encrypted && !keyed.is_empty() {
-            acts.push(key_unit(pool));
-        }
+        acts.extend(declared.key.map(str::to_owned));
         if step.inputs.contains_key(&format!("{EARLY}{pool}")) {
             acts.push(EARLY_KEY_UNIT.to_owned());
         }
@@ -1294,7 +1322,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             reserving(build.image, pool, (&room, journals), early)?;
         }
     }
-    each_mounted(build.image, &datasets)?;
+    each_mounted(build.image, &pools, &datasets)?;
     step.inputs
         .get(DEVICE_VAULT)
         .map_or(Ok(()), |kept| device_vault_mounted(build.image, kept))?;
@@ -1317,6 +1345,38 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
     }
     zed(build.image)
+}
+
+/// The pool's own key loaded by `unit`, the unit the step gives it
+/// ([`Declared::key`]), into each of `datasets` of the pool keyed with it:
+/// refused where the pool holds none, as no step the planner makes says.
+fn own_key_loaded(
+    image: &mut Rootfs,
+    step: &Step,
+    (pool, unit): (&str, &str),
+    datasets: &[Mounted<'_>],
+) -> Result<(), Error> {
+    let keyed: Vec<String> = datasets
+        .iter()
+        .filter(|one| one.pool == pool && one.encrypted == Some(Key::Pool))
+        .map(|one| named(pool, one))
+        .collect();
+    if keyed.is_empty() {
+        return Err(unplanned(&format!(
+            "the pool {pool}'s key's unit {unit}, with no dataset of its key"
+        )));
+    }
+    key_loaded(
+        image,
+        &Loading {
+            unit,
+            pool,
+            what: format!("Load the pool {pool}'s key"),
+            datasets: &keyed,
+            early: false,
+            beside_the_early: step.inputs.contains_key(&format!("{EARLY}{pool}")),
+        },
+    )
 }
 
 /// ZFS's device root's alone, `0600 root:root` (attack-r35-1, roadmap
@@ -2336,6 +2396,7 @@ mod tests {
             external,
             headroom: super::Share::Standard,
             failmode: if external { "continue" } else { "wait" },
+            key: None,
         };
         assert_eq!(
             super::create(&declared("1", "0", false), &[]),

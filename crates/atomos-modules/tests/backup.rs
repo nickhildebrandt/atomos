@@ -888,6 +888,181 @@ fn a_tree_that_refuses_a_program_a_setting_or_the_keyring_s_table_says_which() {
     }
 }
 
+/// Verifies: REQ-BACKUP-214, REQ-BACKUP-215. Requirement: a pool that
+/// holds no dataset of its own key, its datasets the early key's alone, is
+/// backed up with no key unit of its own -- beside a pool that has one:
+/// the delegation is started once both are imported and the second's key
+/// loaded, after the early key; and the first has no unit that fetches,
+/// checks, releases or carries out a restore -- a restore puts back the
+/// datasets of the pool's own key alone (REQ-BACKUP-162), and there are
+/// none -- while the second has each. Technique: partition -- a pool of
+/// the early key's datasets alone and one with a dataset of its own key,
+/// on one machine. Oracle: specification (Q-399, Q-369; systemd.unit(5): a
+/// unit `Requires=` names that is not there fails the start).
+#[test]
+fn a_pool_of_the_early_key_s_datasets_alone_is_backed_up_without_a_key_unit_of_its_own() {
+    const KEY_UNIT: &str = "atomos-pool-key-data.service";
+    let early_alone = "networks:\n  - network: lab\n    address: 10.9.0.20\nvault:\n  unlock: \
+                       passphrase\npools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
+                       holds: [state]\n  - name: tank\n    disks: 1\n    encrypted: true\n    \
+                       datasets:\n      - name: srv\n        path: /srv\n";
+    let (_, mut files) = site(early_alone, "");
+    assert_eq!(files.pool_key_unit("data"), None);
+    assert_eq!(
+        files.pool_key_unit("tank").as_deref(),
+        Some("atomos-pool-key-tank.service")
+    );
+    files.backup.as_mut().expect("backed up").orders =
+        vec![atomos_config::schema::backup::Order::Confirm {
+            pool: "tank".to_owned(),
+            order: "20261215T103000Z".parse().expect("a moment"),
+        }];
+    let image = imaged(&files);
+    assert!(
+        image
+            .entry(&format!("/etc/systemd/system/{KEY_UNIT}"))
+            .is_none()
+    );
+    // The pool with a key of its own: its restore before that key.
+    written_with(
+        &text(&image, "/etc/systemd/system/atomos-restore-tank.service"),
+        &["Before=atomos-pool-key-tank.service shutdown.target\n"],
+        &[],
+    );
+    written_with(
+        &text(&image, "/etc/atomos/backup/datasets/data"),
+        &["atomos-journal /var/log/journal early\n"],
+        &[" pool\n"],
+    );
+    written_with(
+        &text(
+            &image,
+            "/etc/systemd/system/atomos-backup-delegation.service",
+        ),
+        &[
+            "Requires=atomos-pool-import-data.service atomos-pool-import-tank.service \
+             atomos-pool-key-tank.service\n",
+            "After=atomos-pool-import-data.service atomos-pool-import-tank.service \
+             atomos-pool-key-tank.service atomos-early-key.service\n",
+        ],
+        &[KEY_UNIT],
+    );
+    for unit in [
+        "atomos-restore-data.service",
+        "atomos-restore-fetch-data.service",
+        "atomos-restore-check-data.service",
+        "atomos-restore-release-data.service",
+    ] {
+        let tank = unit.replace("-data.", "-tank.");
+        assert!(
+            image
+                .entry(&format!("/etc/systemd/system/{tank}"))
+                .is_some(),
+            "{tank}"
+        );
+        assert!(
+            image
+                .entry(&format!("/etc/systemd/system/{unit}"))
+                .is_none(),
+            "{unit}"
+        );
+    }
+    let table = text(&image, "/etc/atomos/credentials.d/backup");
+    written_with(
+        &table,
+        &["atomos-restore-check-tank.service"],
+        &[
+            "atomos-restore-check-data.service",
+            "atomos-restore-fetch-data.service",
+        ],
+    );
+}
+
+/// Verifies: REQ-BACKUP-214, REQ-BUILD-794. Requirement: the studio's
+/// router, whose state pool keeps the journal and the services' places
+/// alone, all of the early key, is backed up with no need of a key unit
+/// its image does not have -- its delegation, and so its endpoint and its
+/// snapshots, start -- and its units need nothing its image lacks but
+/// systemd's own targets and its socket of `systemd-pcrextend`, which the
+/// stand-in, holding no package, lacks.
+/// Technique: scenario (`examples/studio/router.atomos.yaml`, built in
+/// process), and its breaker -- the delegation's need as it stood before
+/// the one answer (assurance-r14-1), laid again, is the one need the
+/// image's audit names beyond those. Oracle: the image's audit
+/// (`audit::unheld_needs`), systemd.special(7) for the targets, and the
+/// router's journal of round 9 ("Unit atomos-pool-key-state.service not
+/// found").
+#[test]
+fn the_studio_s_router_is_backed_up_with_no_need_of_a_key_unit_its_pool_has_none_of() {
+    use atomos_engine::audit::{Carries, unheld_needs};
+
+    const KEY_UNIT: &str = "atomos-pool-key-state.service";
+    const DELEGATION: &str = "/etc/systemd/system/atomos-backup-delegation.service";
+    let (config, image) = common::example("studio/router.atomos.yaml");
+    assert_eq!(config.pool_key_unit("state"), None);
+    assert!(
+        image
+            .entry(&format!("/etc/systemd/system/{KEY_UNIT}"))
+            .is_none()
+    );
+    let delegation = text(&image, DELEGATION);
+    written_with(
+        &delegation,
+        &["Requires=atomos-pool-import-state.service\n"],
+        &[KEY_UNIT],
+    );
+    let named = |image: &Rootfs| -> Vec<(String, String, String)> {
+        unheld_needs(image)
+            .into_iter()
+            .map(|carried| match carried {
+                Carries::Unheld {
+                    file, said, name, ..
+                } => (file, said, name),
+                other => panic!("{}", atomos_error::said(&other)),
+            })
+            .collect()
+    };
+    let unheld = named(&image);
+    let lacking: std::collections::BTreeSet<&str> =
+        unheld.iter().map(|(_, _, name)| name.as_str()).collect();
+    assert_eq!(
+        lacking,
+        std::collections::BTreeSet::from([
+            "basic.target",
+            "sysinit.target",
+            "systemd-pcrextend.socket",
+        ]),
+        "{unheld:?}"
+    );
+    // The breaker: the delegation as it was, needing the pool's key unit.
+    let mut broken = image;
+    broken
+        .place_unit(
+            DELEGATION,
+            atomos_modulekit::rootfs::Entry::file(
+                delegation.replace(
+                    "Requires=atomos-pool-import-state.service\n",
+                    &format!("Requires=atomos-pool-import-state.service {KEY_UNIT}\n"),
+                ),
+                0o644,
+            ),
+            common::granted(),
+        )
+        .expect("placed as the unit builder places");
+    let more: Vec<(String, String, String)> = named(&broken)
+        .into_iter()
+        .filter(|need| !unheld.contains(need))
+        .collect();
+    assert_eq!(
+        more,
+        [(
+            DELEGATION.to_owned(),
+            "Requires=".to_owned(),
+            KEY_UNIT.to_owned()
+        )]
+    );
+}
+
 /// Verifies: M19.76. Technique: partition -- both parts of a backup, the
 /// machine its hub pulls and the hub, built. Oracle: specification -- the
 /// coordinator's ruling of 2026-12-31, about 00:55: "no mode that breaks a

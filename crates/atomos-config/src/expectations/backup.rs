@@ -41,10 +41,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 scheduled(backup, pool),
                 snapshotted(backup, pool),
                 raw_only(backup, pool),
-                restorable(backup, pool),
-                moment(backup, pool),
-                headroom(backup, pool),
             ]);
+            // What a restore puts back, where it has something to: the
+            // datasets of the pool's own key (REQ-BACKUP-162).
+            if !config.restored(pool).is_empty() {
+                out.extend([restorable(backup, pool), moment(backup, pool)]);
+            }
+            out.push(headroom(backup, pool));
         }
     }
     if let Some(holding) = &backup.holding {

@@ -456,6 +456,48 @@ fn a_machine_whose_vault_a_tpm_opens_is_pulled_as_every_other_is() {
     assert_eq!(sealed, backup_claims("passphrase"));
 }
 
+/// Verifies: REQ-BACKUP-162, REQ-BACKUP-214. Requirement: a restore is
+/// claimed only of a pool it has something to put back on -- a dataset of
+/// the pool's own key -- and the rest of the backup of every pool.
+/// Technique: partition -- a pool of the early key's datasets alone (a
+/// router's), beside one of a dataset of its own key.
+/// Oracle: specification (REQ-BACKUP-162: a restore never puts back a
+/// dataset of the early key).
+#[test]
+fn a_restore_is_claimed_only_where_the_pool_has_something_to_put_back() {
+    let keeper = keeper();
+    let router = "networks:\n  - network: lan\n    address: 192.168.10.20\nvault:\n  unlock: \
+                  passphrase\npools:\n  - name: data\n    disks: 1\n    encrypted: true\n    \
+                  holds: [state]\n  - name: tank\n    disks: 1\n    encrypted: true\n    \
+                  datasets:\n      - name: srv\n        path: /srv\n";
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", router)])
+        .expect("the project assembles");
+    let router = machine_named(&machines, "files");
+    assert_eq!(router.restored("data"), Vec::<&str>::new());
+    assert_eq!(router.restored("tank"), ["srv"]);
+    let ids: Vec<String> = atomos_config::expectations::derive(router)
+        .into_iter()
+        .map(|claim| claim.id)
+        .filter(|id| id.starts_with("backup:"))
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "backup:endpoint",
+            "backup:scheduled/data",
+            "backup:snapshotted/data",
+            "backup:raw_only/data",
+            "backup:headroom/data",
+            "backup:scheduled/tank",
+            "backup:snapshotted/tank",
+            "backup:raw_only/tank",
+            "backup:restorable/tank",
+            "backup:moment/tank",
+            "backup:headroom/tank",
+        ]
+    );
+}
+
 #[test]
 fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
     let keeper = keeper();

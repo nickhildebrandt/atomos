@@ -833,7 +833,8 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     // refused before anything is written (Q-454).
     let step = backup_step("ssh-ed25519 AAAA")
         .with("pools", "data")
-        .with("datasets:data", "srv /srv pool");
+        .with("datasets:data", "srv /srv pool")
+        .with("key:data", "atomos-pool-key-data.service");
     let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs()) else {
         panic!("a key no build read taken");
     };
@@ -966,7 +967,8 @@ fn a_pool_s_backup_unit_that_cannot_be_written_stops_the_step_and_says_which() {
         .expect("a directory in the way");
     let step = backup_step(PUBLIC)
         .with("pools", "data")
-        .with("datasets:data", "srv /srv pool");
+        .with("datasets:data", "srv /srv pool")
+        .with("key:data", "atomos-pool-key-data.service");
     let Err(error) = run_alone(&atomos_modules::backup::Backup, &step, workspace.rootfs()) else {
         panic!("a unit written over a directory");
     };

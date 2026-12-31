@@ -1391,6 +1391,47 @@ fn a_mode_is_claimed_as_stat_says_it() {
     assert_eq!(String::from_utf8_lossy(&said.stdout), "2755\n");
 }
 
+/// Verifies: REQ-STORAGE-353. Requirement: the claims read a pool's key's
+/// unit by the one rule that lays it -- its credentials claimed gone and its
+/// start claimed after the vault's only where the pool holds a dataset of
+/// its own key. Technique: partition -- an encrypted pool of the early
+/// key's datasets alone beside one of a dataset of its own key. Oracle:
+/// specification (REQ-STORAGE-353: no such unit is laid for the first).
+#[test]
+fn a_pool_s_key_unit_is_claimed_only_where_the_pool_has_one() {
+    let claims = claims(indoc! {"
+        vault:
+          unlock: passphrase
+        pools:
+          - name: data
+            disks: 1
+            encrypted: true
+            holds: [state]
+          - name: safe
+            disks: 1
+            encrypted: true
+            datasets:
+              - name: papers
+                path: /var/papers
+    "});
+    let script = |id: &str| {
+        let Check::CommandSucceeds { argv } = inside(&claim(&claims, id).check) else {
+            panic!("{id} is a command's");
+        };
+        argv[2].clone()
+    };
+    let early = script("storage:key_not_on_disk/data");
+    assert!(!early.contains("/run/credentials/"), "{early}");
+    let own = script("storage:key_not_on_disk/safe");
+    assert!(
+        own.ends_with("[ ! -e '/run/credentials/atomos-pool-key-safe.service' ]"),
+        "{own}"
+    );
+    let order = script("storage:early_order/data");
+    assert!(order.contains("atomos-pool-key-safe.service"), "{order}");
+    assert!(!order.contains("atomos-pool-key-data.service"), "{order}");
+}
+
 /// Verifies: M19.76. Technique: partition -- ZFS's device's mode, owner,
 /// group and kind, each a claim of its own of the kind the test daemon
 /// asks without a shell. Oracle: specification -- attack-r35-1's ruling

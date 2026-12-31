@@ -1631,10 +1631,36 @@ impl super::Config {
     /// declare.
     #[must_use]
     pub fn backed_up(&self, pool: &str) -> Vec<(&str, Cow<'_, str>)> {
+        self.sent_from(pool)
+            .into_iter()
+            .map(|one| (one.name, one.path))
+            .collect()
+    }
+
+    /// The datasets of the pool `pool` its backup sends, whole
+    /// ([`Self::backed_up`]).
+    fn sent_from(&self, pool: &str) -> Vec<MountedDataset<'_>> {
         self.datasets_by_kind()
             .into_iter()
             .filter(|(kept, one)| one.pool.name.value == pool && kept.is_none_or(Kept::sent))
-            .map(|(_, one)| (one.name, one.path))
+            .map(|(_, one)| one)
+            .collect()
+    }
+
+    /// The names of the datasets of the pool `pool` a restore puts back:
+    /// those it backs up ([`Self::backed_up`]) of the pool's own key
+    /// ([`Key::Pool`]) -- never the early key's, the journal's or a cluster
+    /// member's k3s's (REQ-BACKUP-162). Read by the rule the pool's key unit
+    /// is ([`Self::pool_key_unit`]): a pool a restore puts anything back on
+    /// has one. None on a pool whose datasets backed up are the early key's
+    /// alone, a router's state pool, or a plain pool: a restore there has
+    /// nothing to put back, and none is claimed of it.
+    #[must_use]
+    pub fn restored(&self, pool: &str) -> Vec<&str> {
+        self.sent_from(pool)
+            .into_iter()
+            .filter(|one| one.encrypted == Some(Key::Pool))
+            .map(|one| one.name)
             .collect()
     }
 
@@ -1644,6 +1670,24 @@ impl super::Config {
     #[must_use]
     pub fn early_key_pool(&self) -> Option<&Pool> {
         self.journal_pool().filter(|pool| pool.is_encrypted())
+    }
+
+    /// The unit that loads the pool `pool`'s own key ([`key_unit`],
+    /// Q-369), where the image has one: the pool holds a dataset of that
+    /// key ([`Key::Pool`] among [`Self::datasets`]) -- one the
+    /// configuration declares, or a project service's place -- which only
+    /// an encrypted pool's are. None where each of its datasets is the
+    /// early key's (a router's state pool, which keeps the journal and the
+    /// services' places alone, Q-399), where it is plain, and where the
+    /// configuration declares no such pool. The one answer to whether a
+    /// pool has a key unit: storage lays the unit by it, the backup orders
+    /// its acts after a pool's key by it, and the claims read it.
+    #[must_use]
+    pub fn pool_key_unit(&self, pool: &str) -> Option<String> {
+        self.datasets()
+            .iter()
+            .any(|one| one.pool.name.value == pool && one.encrypted == Some(Key::Pool))
+            .then(|| key_unit(pool))
     }
 
     /// The datasets of the state pool that keep room of their own (Q-287),
@@ -2320,6 +2364,99 @@ mod tests {
     /// [`pooled`] of one disk.
     fn config(vault: bool) -> crate::schema::Config {
         pooled((1, None), vault)
+    }
+
+    /// Verifies: REQ-STORAGE-353, REQ-BACKUP-214. Requirement: a pool has
+    /// a key unit exactly where it holds a dataset of its own key.
+    /// Technique: partition -- an encrypted pool with a declared dataset,
+    /// one with a project service's place alone, one whose datasets are
+    /// the early key's alone (the state pool of a router), a plain pool
+    /// beside an encrypted one, and a pool the configuration does not
+    /// declare. Oracle: specification (Q-369, Q-399: the journal's and the
+    /// places' datasets are the early key's, a declared dataset's and a
+    /// service's the pool's own).
+    #[test]
+    fn a_pool_has_a_key_unit_where_it_holds_a_dataset_of_its_own_key() {
+        let declared = config(true);
+        assert_eq!(
+            declared.pool_key_unit("data").as_deref(),
+            Some("atomos-pool-key-data.service")
+        );
+        // Plain, beside the encrypted state pool.
+        assert_eq!(declared.pool_key_unit("tank"), None);
+        assert_eq!(declared.pool_key_unit("none"), None);
+        assert_eq!(config(false).pool_key_unit("data"), None);
+        let alone = |source: &str| {
+            crate::recommended::alone("gw.atomos.yaml", "gw", source).expect("the fixture reads")
+        };
+        let early_alone = alone(
+            "pools:\n  - name: state\n    disks: 2\n    encrypted: true\n    holds: [state]\n  - \
+             name: tank\n    disks: 1\n    datasets:\n      - name: more\n        path: /more\nvault:\n  \
+             unlock: passphrase\n",
+        );
+        assert!(
+            early_alone
+                .datasets()
+                .iter()
+                .filter(|one| one.pool.name.value == "state")
+                .all(|one| one.encrypted == Some(super::Key::Early)),
+            "the case's state pool's datasets are the early key's alone"
+        );
+        assert_eq!(early_alone.pool_key_unit("state"), None);
+        assert_eq!(early_alone.pool_key_unit("tank"), None);
+        // A service of the project's keeps what it writes on the pool's own
+        // key (decision 0094, M3.22).
+        let served = alone(
+            "pools:\n  - name: state\n    disks: 2\n    encrypted: true\n    holds: [state]\n  - \
+             name: tank\n    disks: 1\n    datasets:\n      - name: more\n        path: /more\nvault:\n  \
+             unlock: passphrase\nservices:\n  - name: notes\n    command: [/usr/bin/true]\n",
+        );
+        assert_eq!(
+            served.pool_key_unit("state").as_deref(),
+            Some("atomos-pool-key-state.service")
+        );
+    }
+
+    /// Verifies: REQ-BACKUP-162, REQ-STORAGE-353. Requirement: a restore
+    /// puts back the datasets of the pool's own key it backs up, read by the
+    /// one rule of that key ([`Key::Pool`]) the key unit is laid by -- so a
+    /// pool a restore puts anything back on is one with a key unit, and none
+    /// is said of a plain pool, which has no key at all. Technique:
+    /// partition -- the cases of the key unit's test, each pool, and a plain
+    /// pool holding the journal. Oracle: specification (Q-369, Q-399).
+    #[test]
+    fn a_restore_puts_back_the_pool_s_own_key_s_datasets_alone() {
+        let alone = |source: &str| {
+            crate::recommended::alone("gw.atomos.yaml", "gw", source).expect("the fixture reads")
+        };
+        let pools = "pools:\n  - name: state\n    disks: 2\n    encrypted: true\n    holds: \
+                     [state]\n  - name: tank\n    disks: 1\n    encrypted: true\n    datasets:\n      \
+                     - name: more\n        path: /more\nvault:\n  unlock: passphrase\n";
+        let early_alone = alone(pools);
+        let served = alone(&format!(
+            "{pools}services:\n  - name: notes\n    command: [/usr/bin/true]\n"
+        ));
+        assert_eq!(early_alone.restored("state"), Vec::<&str>::new());
+        assert_eq!(early_alone.restored("tank"), ["more"]);
+        assert_eq!(served.restored("state"), ["notes"]);
+        // A plain pool's datasets, the journal among them, have no key of
+        // the pool's to be put back under.
+        let plain = config(false);
+        assert!(!plain.backed_up("data").is_empty(), "the journal is sent");
+        assert_eq!(plain.restored("data"), Vec::<&str>::new());
+        for (config, pool) in [
+            (&early_alone, "state"),
+            (&early_alone, "tank"),
+            (&served, "state"),
+            (&plain, "data"),
+            (&config(true), "data"),
+        ] {
+            assert_eq!(
+                !config.restored(pool).is_empty(),
+                config.pool_key_unit(pool).is_some(),
+                "{pool}"
+            );
+        }
     }
 
     #[test]

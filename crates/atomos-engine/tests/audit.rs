@@ -87,6 +87,10 @@ fn kernel_tree(files: &[(&str, &str)]) -> Rootfs {
     Rootfs::seeded(entries).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
+/// The rule of a hard need, its cases beside the rest.
+#[path = "audit/needs.rs"]
+mod needs;
+
 /// A tree with one file in it.
 #[expect(
     clippy::disallowed_methods,
@@ -2199,6 +2203,29 @@ fn a_unit_given_a_credential_by_a_keyring_is_ordered_after_it() {
             "{contents}"
         );
     }
+}
+
+/// Verifies: STD-SEC-77. Requirement: an order after the keyring's gate
+/// stands, whatever a drop-in assigns after it. Technique: error guessing
+/// -- an empty `After=` in a package's unit's drop-in that loads a
+/// keyring's credential. Oracle: specification (systemd.unit(5): a
+/// dependency is only ever added, never reset by an empty value).
+#[test]
+fn an_empty_after_in_a_drop_in_takes_no_order_back() {
+    let keyring = "/run/atomos-keyring/give";
+    let packaged = format!("{SHIPPED}/chrony.service");
+    let drop_in = format!("{SHIPPED}/chrony.service.d/50-key.conf");
+    let tree = unit_files(&[
+        (
+            packaged.as_str(),
+            "[Unit]\nAfter=atomos-vault-opened.service\n[Service]\nExecStart=/usr/sbin/chronyd\n",
+        ),
+        (
+            drop_in.as_str(),
+            &format!("[Unit]\nAfter=\n[Service]\nLoadCredential=nts.key:{keyring}\n"),
+        ),
+    ]);
+    assert!(audit::every_credential_after_its_giver(&tree).is_ok());
 }
 
 /// Verifies: STD-SEC-77. Technique: one case through the whole audit.

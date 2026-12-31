@@ -5,6 +5,7 @@
 //! drop-in over it in the order systemd reads them, as the audit of the
 //! image reads them ([`crate::audit`]).
 
+pub(crate) mod needed;
 pub(crate) mod reader;
 pub(crate) mod started;
 pub(crate) mod waited;
@@ -330,7 +331,7 @@ impl Loaded {
     /// `<its name>-console.service` that holds no terminal as its own input.
     fn held_for_it(&self) -> bool {
         let holder = self.name().replace(".service", "-console.service");
-        self.unit.listed("BindsTo").contains(&holder)
+        self.unit.dependencies("BindsTo").contains(&holder)
             && !self
                 .service
                 .last("StandardInput")
@@ -837,8 +838,12 @@ fn words(value: &str) -> Vec<String> {
 
 /// The units a list of them names, as [`words`] splits it but for a
 /// backslash, kept with the character after it, as systemd keeps a unit
-/// name's escapes.
+/// name's escapes; none of an empty value, which takes nothing back: a
+/// dependency is only ever added (systemd.unit(5)).
 fn unit_names(value: &str) -> Vec<String> {
+    if value.trim().is_empty() {
+        return Vec::new();
+    }
     split(value, true)
 }
 
@@ -1596,5 +1601,31 @@ mod tests {
             .collect();
         listed.sort();
         assert_eq!(read, listed);
+    }
+
+    /// Verifies: REQ-BUILD-794. Requirement: a dependency's names are read
+    /// as systemd reads them -- an escape kept, an empty value taking
+    /// nothing back -- by the one reading every rule of a dependency takes,
+    /// where a list setting's empty value takes back what came before it.
+    /// Technique: error guessing. Oracle: specification (systemd.unit(5):
+    /// a dependency cannot be reset; "String Escaping for Inclusion in Unit
+    /// Names").
+    #[test]
+    fn a_dependency_keeps_its_escapes_and_is_never_taken_back() {
+        let section = service(&[
+            // Blanks between names, more than one of them.
+            "After=srv-my\\x2ddata.mount \t a.service",
+            "After=",
+            "After=b.service",
+            "Environment=A=1",
+            "Environment=",
+            "Environment=B=2",
+        ])
+        .service;
+        assert_eq!(
+            section.dependencies("After"),
+            ["srv-my\\x2ddata.mount", "a.service", "b.service"]
+        );
+        assert_eq!(section.listed("Environment"), ["B=2"]);
     }
 }
