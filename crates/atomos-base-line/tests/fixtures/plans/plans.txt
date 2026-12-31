@@ -2561,9 +2561,10 @@ effective /effective/switches read from /source/config.log, autoconf's config.lo
 == libpsl 0.23.3 (0.23.3, meson build)
 tuning: kept -- its project's release: meson's buildtype release; no measurement is named for it
 switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
-switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src/meson.build:1-5,51@0.23.3 -- row M24.18 -- held: builtin true
+switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src/meson.build:1-6,37@0.23.3 -- row M24.18 -- held: builtin true
 switch -Ddocs=false -- meson_options.txt:18-19@0.23.3 docs/libpsl/meson.build:100-129@0.23.3 -- decision D-20261223-0309 -- held: docs false
 switch -Dtests=false -- meson_options.txt:21-22@0.23.3 meson.build:186-189@0.23.3 tests/meson.build:23-46@0.23.3 -- decision D-20261225-0414-8 -- held: tests false
+laid from the release: list/public_suffix_list.dat as /usr/share/publicsuffix/public_suffix_list.dat -- decision D-20261229-0227
 environment SOURCE_DATE_EPOCH=1786727419
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment CC=clang
@@ -2582,9 +2583,11 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+install /source/list/public_suffix_list.dat as /destination/usr/share/publicsuffix/public_suffix_list.dat 0644
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libpsl.so.5.3.8 0644 licence MIT AND BSD-3-Clause AND MPL-2.0
 output runtime link /usr/lib/libpsl.so.5 -> libpsl.so.5.3.8
+output runtime file /usr/share/publicsuffix/public_suffix_list.dat 0644 licence MPL-2.0
 output development file /usr/include/libpsl.h 0644
 output development link /usr/lib/libpsl.so -> libpsl.so.5
 output development file /usr/lib/pkgconfig/libpsl.pc 0644

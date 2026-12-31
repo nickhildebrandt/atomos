@@ -361,7 +361,7 @@ fn a_go_recipe_that_contradicts_itself_is_refused_at_its_line() {
         (
             "k3s",
             k3s.replace("      from: bin/k3s\n", ""),
-            "only there",
+            "which install nothing themselves",
         ),
         (
             "k3s",
