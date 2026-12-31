@@ -234,6 +234,12 @@ pub static CLICKS: Command = claimed(
     &ROOT_ALONE,
     "Play a clickpad's clicks through libinput",
 );
+/// `pointer-motions`.
+pub static POINTER_MOTIONS: Command = claimed(
+    Claim::PointerMotions,
+    &SAMPLED,
+    "Move a virtual pointer one way and back, for a test to read",
+);
 /// `overview`.
 pub static OVERVIEW: Command = claimed(
     Claim::Overview,
@@ -293,6 +299,18 @@ pub static CAMERA: Command = claimed(
     Claim::Camera,
     &ROOT_ALONE,
     "Judge that the camera is there and bound to its driver",
+);
+/// `camera-path`.
+pub static CAMERA_PATH: Command = claimed(
+    Claim::CameraPath,
+    &TIMED,
+    "Judge the Camera's first picture, its frames and its switches",
+);
+/// `camera-record`.
+pub static CAMERA_RECORD: Command = claimed(
+    Claim::CameraRecord,
+    &TIMED,
+    "Judge a video the Camera records",
 );
 /// `sound`.
 pub static SOUND: Command = claimed(
@@ -392,7 +410,7 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 36] = [
+pub static CLAIMS: [&Command; 39] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -403,6 +421,7 @@ pub static CLAIMS: [&Command; 36] = [
     &TOUCHPAD_LATENCY,
     &GESTURES_PLAYED,
     &CLICKS,
+    &POINTER_MOTIONS,
     &OVERVIEW,
     &WINDOW_SWITCHER,
     &FILES_RESIZE,
@@ -413,6 +432,8 @@ pub static CLAIMS: [&Command; 36] = [
     &CLICK_AFTER_DRAG,
     &LID,
     &CAMERA,
+    &CAMERA_PATH,
+    &CAMERA_RECORD,
     &SOUND,
     &WIFI,
     &IDLE_MEMORY,
@@ -581,7 +602,7 @@ pub static SCRIPT: Command = Command {
 
 /// Every command beneath the root: the claims, then `capture`, `list` and
 /// `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 41] = [
+static COMMANDS: [&Command; 44] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -592,6 +613,7 @@ static COMMANDS: [&Command; 41] = [
     &TOUCHPAD_LATENCY,
     &GESTURES_PLAYED,
     &CLICKS,
+    &POINTER_MOTIONS,
     &OVERVIEW,
     &WINDOW_SWITCHER,
     &FILES_RESIZE,
@@ -602,6 +624,8 @@ static COMMANDS: [&Command; 41] = [
     &CLICK_AFTER_DRAG,
     &LID,
     &CAMERA,
+    &CAMERA_PATH,
+    &CAMERA_RECORD,
     &SOUND,
     &WIFI,
     &IDLE_MEMORY,
