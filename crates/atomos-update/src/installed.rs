@@ -61,7 +61,7 @@ pub struct Installed {
     /// The root hash of the system in it.
     pub root_hash: [u8; 32],
     /// The minimum version its TPM holds, or why it was not read.
-    pub floor: Result<atomos_image::floor::Floor, String>,
+    pub floor: Result<atomos_version_floor::Floor, String>,
     /// The velocity brake's ledger anchor in its TPM, kept as its ledger
     /// asks, or why not.
     pub anchor: Result<atomos_ledger::anchor::Reading, String>,
