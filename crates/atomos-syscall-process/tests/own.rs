@@ -15,6 +15,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::process::Stdio;
 use std::time::Duration;
 
+use atomos_interface_name::InterfaceName;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::control_group::{Group, Hierarchy};
 use atomos_syscall_process::memory::{self, Secret};
@@ -79,19 +80,24 @@ fn namespaced() {
     );
 
     let socket = UdpSocket::bind("0.0.0.0:0").expect("a socket");
-    let down = netdevice::interface_flags(&socket, "lo").expect("its flags");
+    let down = netdevice::interface_flags(&socket, &InterfaceName::LOOPBACK).expect("its flags");
     assert_eq!(down, InterfaceFlags::LOOPBACK, "made down");
     let unreached = socket
         .send_to(b"atomos", "127.0.0.1:9")
         .expect_err("no route while it is down");
     assert_eq!(Errno::from_io_error(&unreached), Some(Errno::NETUNREACH));
     assert_eq!(
-        netdevice::set_interface_flags(&socket, "atomos-none", down | InterfaceFlags::UP),
+        netdevice::set_interface_flags(
+            &socket,
+            &InterfaceName::read(b"atomos-none").expect("a name"),
+            down | InterfaceFlags::UP
+        ),
         Err(Errno::NODEV)
     );
 
-    netdevice::set_interface_flags(&socket, "lo", down | InterfaceFlags::UP).expect("set");
-    let up = netdevice::interface_flags(&socket, "lo").expect("its flags");
+    netdevice::set_interface_flags(&socket, &InterfaceName::LOOPBACK, down | InterfaceFlags::UP)
+        .expect("set");
+    let up = netdevice::interface_flags(&socket, &InterfaceName::LOOPBACK).expect("its flags");
     assert!(
         up.contains(InterfaceFlags::LOOPBACK | InterfaceFlags::UP),
         "{up:?}"
@@ -122,16 +128,23 @@ fn namespaced() {
     );
 
     // Its MTU set and read back, and set again as it was.
-    let mtu = netdevice::interface_mtu(&socket, "lo").expect("its MTU");
-    netdevice::set_interface_mtu(&socket, "lo", 1280).expect("set");
-    assert_eq!(netdevice::interface_mtu(&socket, "lo"), Ok(1280));
-    netdevice::set_interface_mtu(&socket, "lo", mtu).expect("set again");
-    assert_eq!(netdevice::interface_mtu(&socket, "lo"), Ok(mtu));
+    let mtu = netdevice::interface_mtu(&socket, &InterfaceName::LOOPBACK).expect("its MTU");
+    netdevice::set_interface_mtu(&socket, &InterfaceName::LOOPBACK, 1280).expect("set");
+    assert_eq!(
+        netdevice::interface_mtu(&socket, &InterfaceName::LOOPBACK),
+        Ok(1280)
+    );
+    netdevice::set_interface_mtu(&socket, &InterfaceName::LOOPBACK, mtu).expect("set again");
+    assert_eq!(
+        netdevice::interface_mtu(&socket, &InterfaceName::LOOPBACK),
+        Ok(mtu)
+    );
 
     // And down again, by the set it read: the flag taken away.
-    netdevice::set_interface_flags(&socket, "lo", up - InterfaceFlags::UP).expect("set");
+    netdevice::set_interface_flags(&socket, &InterfaceName::LOOPBACK, up - InterfaceFlags::UP)
+        .expect("set");
     assert!(
-        !netdevice::interface_flags(&socket, "lo")
+        !netdevice::interface_flags(&socket, &InterfaceName::LOOPBACK)
             .expect("its flags")
             .contains(InterfaceFlags::UP)
     );

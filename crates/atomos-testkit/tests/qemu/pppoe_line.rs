@@ -708,11 +708,18 @@ fn line_ready() -> Result<u32, String> {
             .map_err(|error| format!("{name} not loaded: {}", said(&error)))?;
     }
     let asked = asking_socket()?;
-    let flags = interface_flags(&asked, CARD_NAME)
+    let card = named(CARD_NAME)?;
+    let flags = interface_flags(&asked, &card)
         .map_err(|errno| format!("{CARD_NAME}'s flags: {}", said(&errno)))?;
-    set_interface_flags(&asked, CARD_NAME, flags | InterfaceFlags::UP)
+    set_interface_flags(&asked, &card, flags | InterfaceFlags::UP)
         .map_err(|errno| format!("{CARD_NAME} not up: {}", said(&errno)))?;
-    name_to_index(&asked, CARD_NAME).map_err(|errno| format!("{CARD_NAME}: {}", said(&errno)))
+    name_to_index(&asked, &card).map_err(|errno| format!("{CARD_NAME}: {}", said(&errno)))
+}
+
+/// `name` as the one reader of a network card's name reads it.
+fn named(name: &str) -> Result<atomos_interface_name::InterfaceName, String> {
+    atomos_interface_name::InterfaceName::read(name.as_bytes())
+        .map_err(|error| format!("{name}: {}", said(&error)))
 }
 
 /// A socket the kernel's cards are asked through.
@@ -724,8 +731,9 @@ fn asking_socket() -> Result<OwnedFd, String> {
 /// The unit's index, and that it is the only unit: no second was made.
 fn the_one_unit() -> Result<u32, String> {
     let asked = asking_socket()?;
-    let index = name_to_index(&asked, UNIT).map_err(|errno| format!("{UNIT}: {}", said(&errno)))?;
-    match name_to_index(&asked, "ppp1") {
+    let index = name_to_index(&asked, &named(UNIT)?)
+        .map_err(|errno| format!("{UNIT}: {}", said(&errno)))?;
+    match name_to_index(&asked, &named("ppp1")?) {
         Err(errno) if errno == Errno::NODEV => Ok(index),
         other => Err(format!("a second unit: {other:?}")),
     }
@@ -768,7 +776,7 @@ fn came_up_in_the_guest() -> Result<String, String> {
             _ => None,
         })
         .ok_or("no Link")?;
-    let unit_mtu = interface_mtu(asking_socket()?, UNIT)
+    let unit_mtu = interface_mtu(asking_socket()?, &named(UNIT)?)
         .map_err(|errno| format!("{UNIT}'s MTU: {}", said(&errno)))?;
     if unit_mtu != u32::from(mtu) {
         return Err(format!("{UNIT}'s MTU is {unit_mtu}, the session's {mtu}"));

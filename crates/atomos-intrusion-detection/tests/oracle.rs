@@ -29,6 +29,7 @@ use std::process::{Child, Stdio};
 use std::sync::mpsc;
 use std::time::Instant;
 
+use atomos_interface_name::InterfaceName;
 use atomos_intrusion_detection::capture::reader::direction;
 use atomos_intrusion_detection::decode::link::{Evidence, Role};
 use atomos_intrusion_detection::decode::read;
@@ -205,7 +206,8 @@ fn kea() -> (Child, mpsc::Receiver<String>) {
 /// reconciler makes one for a network's capture: bound, not waiting.
 fn capture() -> OwnedFd {
     let probe = net::socket(net::AddressFamily::INET, SocketType::DGRAM, None).expect("made");
-    let index = name_to_index(&probe, "router").expect("the router's card");
+    let router = InterfaceName::read(b"router").expect("a card's name");
+    let index = name_to_index(&probe, &router).expect("the router's card");
     let everything = Filter::new(&[Instruction::accept()]).expect("a filter");
     net::packet_socket(
         SocketType::RAW,

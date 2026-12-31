@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	02a8c25f7c330d38
+inputs	f0dc9b50f89fd8d1
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -162,6 +162,7 @@ workspace	atomos-installer 0.1.0	-
 workspace	atomos-instance-channel 0.1.0	-
 workspace	atomos-instance-listener 0.1.0	-
 workspace	atomos-intake 0.1.0	-
+workspace	atomos-interface-name 0.1.0	-
 workspace	atomos-intrusion-detection 0.1.0	-
 workspace	atomos-intrusion-protocols 0.1.0	-
 workspace	atomos-intrusion-rules 0.1.0	-
@@ -868,6 +869,7 @@ workspace-tests	atomos-installer 0.1.0	-
 workspace-tests	atomos-instance-channel 0.1.0	-
 workspace-tests	atomos-instance-listener 0.1.0	-
 workspace-tests	atomos-intake 0.1.0	-
+workspace-tests	atomos-interface-name 0.1.0	-
 workspace-tests	atomos-intrusion-detection 0.1.0	-
 workspace-tests	atomos-intrusion-protocols 0.1.0	-
 workspace-tests	atomos-intrusion-rules 0.1.0	-
@@ -1539,6 +1541,7 @@ release	atomos-init 0.1.0	-
 release	atomos-init-interface 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
+release	atomos-interface-name 0.1.0	-
 release	atomos-ip-address 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
@@ -2039,6 +2042,7 @@ atomos-cli	atomos-init 0.1.0	-
 atomos-cli	atomos-init-interface 0.1.0	-
 atomos-cli	atomos-installer 0.1.0	-
 atomos-cli	atomos-intake 0.1.0	-
+atomos-cli	atomos-interface-name 0.1.0	-
 atomos-cli	atomos-ip-address 0.1.0	-
 atomos-cli	atomos-jinja 0.1.0	-
 atomos-cli	atomos-journal 0.1.0	-
@@ -2312,6 +2316,7 @@ atomos-manual-build	atomos-init 0.1.0	-
 atomos-manual-build	atomos-init-interface 0.1.0	-
 atomos-manual-build	atomos-installer 0.1.0	-
 atomos-manual-build	atomos-intake 0.1.0	-
+atomos-manual-build	atomos-interface-name 0.1.0	-
 atomos-manual-build	atomos-ip-address 0.1.0	-
 atomos-manual-build	atomos-jinja 0.1.0	-
 atomos-manual-build	atomos-journal 0.1.0	-
