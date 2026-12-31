@@ -1860,6 +1860,11 @@ unsafe extern "C" {
         key: *mut ::core::ffi::c_uchar,
         keylen: usize,
     ) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_CTX_set_signature_md`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_CTX_set_signature_md(
+        ctx: *mut EVP_PKEY_CTX,
+        md: *const EVP_MD,
+    ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_CTX_new`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_CTX_new(pkey: *mut EVP_PKEY, engine: *mut ENGINE) -> *mut EVP_PKEY_CTX;
     /// OpenSSL's `EVP_PKEY_CTX_new_id`, declared in `<openssl/evp.h>`.
@@ -1919,6 +1924,16 @@ unsafe extern "C" {
         pkey: *const EVP_PKEY,
         pub_: *mut ::core::ffi::c_uchar,
         len: *mut usize,
+    ) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_verify_init`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_verify_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
+    /// OpenSSL's `EVP_PKEY_verify`, declared in `<openssl/evp.h>`.
+    pub fn EVP_PKEY_verify(
+        ctx: *mut EVP_PKEY_CTX,
+        sig: *const ::core::ffi::c_uchar,
+        siglen: usize,
+        tbs: *const ::core::ffi::c_uchar,
+        tbslen: usize,
     ) -> ::core::ffi::c_int;
     /// OpenSSL's `EVP_PKEY_encrypt_init`, declared in `<openssl/evp.h>`.
     pub fn EVP_PKEY_encrypt_init(ctx: *mut EVP_PKEY_CTX) -> ::core::ffi::c_int;
@@ -2262,6 +2277,8 @@ unsafe extern "C" {
         crit: ::core::ffi::c_int,
         data: *mut ASN1_OCTET_STRING,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `X509_EXTENSION_get_data`, declared in `<openssl/x509.h>`.
+    pub fn X509_EXTENSION_get_data(ne: *mut X509_EXTENSION) -> *mut ASN1_OCTET_STRING;
     /// OpenSSL's `PEM_read_bio`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio(
         bp: *mut BIO,
@@ -2278,8 +2295,6 @@ unsafe extern "C" {
         data: *const ::core::ffi::c_uchar,
         len: ::core::ffi::c_long,
     ) -> ::core::ffi::c_int;
-    /// OpenSSL's `X509_EXTENSION_get_data`, declared in `<openssl/x509.h>`.
-    pub fn X509_EXTENSION_get_data(ne: *mut X509_EXTENSION) -> *mut ASN1_OCTET_STRING;
     /// OpenSSL's `PEM_read_bio_X509`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio_X509(
         out: *mut BIO,

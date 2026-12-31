@@ -154,7 +154,9 @@ Changed throughout:
 - **The core trimmed further.** `hash::Hasher` keeps `new`, `update` and a
   `finish` that takes the hasher, for `atomos-cryptography`'s protocol
   checksums -- S3's MD5, SHA-1, SHA-256 and SHA-512 over a body streamed
-  past it (roadmap M23.1); its states, its reset, its `Clone` and its
+  past it (roadmap M23.1) -- and a signature's digest fed piece by piece,
+  a signed file and the trailer after it (roadmap M4.158, decision 0261
+  amended 2026-12-25); its states, its reset, its `Clone` and its
   `Write` are gone, and of the extendable-output calls only `finish_xof`
   is kept, for HPKE (below). `hash::hash` is one
   `EVP_Digest` call, and a certificate's digest is
@@ -300,6 +302,17 @@ Changed throughout:
   caller outside the crate can name are `pub(crate)`.
 
 Added for atomos:
+
+- `PkeyCtxRef::{verify_init, set_signature_md, verify}` over
+  `EVP_PKEY_verify_init`, `EVP_PKEY_CTX_set_signature_md` and
+  `EVP_PKEY_verify`, taken from rust-openssl 0.10.83 (decision 0261,
+  amended 2026-12-25, roadmap M4.158): an RSA signature verified over a
+  digest computed once, piece by piece (`hash::Hasher`), whose
+  `set_signature_md` takes a `MessageDigest` as the `Verifier` does; a
+  verdict is read as the `Verifier`'s (`sign::verified`), with tests of a
+  signature that holds, another digest, a changed signature, another
+  algorithm's `DigestInfo`, a context not prepared and a key that signs
+  nothing.
 
 - `PkeyCtxRef::{encapsulate_init, encapsulate, decapsulate_init,
   decapsulate}` over

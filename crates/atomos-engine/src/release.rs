@@ -11,7 +11,9 @@
 //! supplier's intake, the bump of a pin (M24.12).
 //!
 //! - A **detached signature** is checked over the file, or over every
-//!   stream of it decompressed where the project signs the uncompressed tar.
+//!   stream of it decompressed where the project signs the uncompressed tar
+//!   -- decompressed once, as it is read, each byte fed to the check and
+//!   none held (roadmap M4.158, measurement 0375).
 //! - A **clear-signed list of checksums** must name the file's SHA-256
 //!   beside its name ([`listed`], which needs no release).
 //! - A **signed tag**'s object must be the one pinned, name the pinned
@@ -23,7 +25,12 @@
 //!   carries (`comment`, what `git get-tar-commit-id` reads) and every
 //!   member's time, which `git archive` gives the commit's -- so that a
 //!   bump of the pin that leaves either behind is refused, whatever the
-//!   project's word.
+//!   project's word. What the archive says is trusted only once the
+//!   project's word holds over it: where that word is a signature over the
+//!   archive decompressed, the one pass that feeds the check reads the
+//!   archive's members too, and what they say is judged after the verdict,
+//!   never before; where it is any other, the archive is read after the
+//!   verdict.
 //!
 //! A key is trusted at its pin alone, the SHA-256 of its key packet, and
 //! only from a file that holds that key and no other ([`Keyring::pinned`]);
@@ -70,16 +77,17 @@
 //!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
+use std::io::{self, Read, Write};
 use std::time::{Duration, SystemTime};
 
 use atomos_archive::tar::Kind;
-use atomos_archive_decoder::{Bounds, Encoding, PRESET_MEMORY, decode};
+use atomos_archive_decoder::{Bounds, Decoder, Encoding, PRESET_MEMORY};
 use atomos_archive_read::tar::Reader;
 use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
 
 use crate::content;
-use crate::openpgp::{Keyring, verify as verify_cleartext, verify_detached};
+use crate::openpgp::{DetachedVerifier, Keyring, verify as verify_cleartext, verify_detached};
 
 /// The largest release decompressed for a signature over its uncompressed
 /// bytes: kernel.org's linux tarball is about 1.5 GiB uncompressed.
@@ -318,9 +326,11 @@ fn verified(
             }
         }
     }
-    archived(source, file, &url)?;
     let kind = source.authentication.kind();
     let Some(key) = source.authentication.key() else {
+        // Unsigned: the pin is the whole of its word, and what the archive
+        // says is held to the source at once.
+        archived(source, file, &url)?;
         return Ok(Verified {
             kind,
             signers: Vec::new(),
@@ -348,6 +358,7 @@ fn verified(
         if let Some(released) = released {
             dated(&list, released, &listing.moments)?;
         }
+        archived(source, file, &url)?;
         return Ok(Verified {
             kind,
             signers: listing.signers,
@@ -363,22 +374,18 @@ fn verified(
     // over the file or over it decompressed -- `Unsigned` has no key, and
     // `Checksums` was answered above without the release.
     let held = if let Authentication::Tag(pinned) = &source.authentication {
-        tagged(pinned, tag, bounded(said, &url)?, &keyring, now).map_err(|why| match why {
-            TagRefusal::Signature(error) => refused(error),
-            TagRefusal::Says(why) => Unverified::Disagrees {
-                url: url.clone(),
-                why,
-            },
-        })?
-    } else if let Authentication::Signature {
-        over: Signed::Decompressed,
-        ..
-    } = &source.authentication
-    {
-        let decompressed = decompressed(file, &url, LARGEST_DECOMPRESSED)?;
-        verify_detached(&keyring, &decompressed, said, now).map_err(refused)?
+        let held =
+            tagged(pinned, tag, bounded(said, &url)?, &keyring, now).map_err(|why| match why {
+                TagRefusal::Signature(error) => refused(error),
+                TagRefusal::Says(why) => Unverified::Disagrees {
+                    url: url.clone(),
+                    why,
+                },
+            })?;
+        archived(source, file, &url)?;
+        held
     } else {
-        verify_detached(&keyring, file, said, now).map_err(refused)?
+        detached(source, (file, &url), said, &keyring, now)?
     };
     if let Some(released) = released {
         dated(&url, released, &held.moments)?;
@@ -388,6 +395,45 @@ fn verified(
         signers: held.signers,
         ends: held.ends,
     })
+}
+
+/// `file`, fetched from `url` for `source`, held to the detached signature
+/// `said` by a key of `keyring` as of `now`, over the file or over it
+/// decompressed as the source says, and then to the commit and the date the
+/// source names. Signed decompressed, it is one pass: the file decompressed
+/// as it is read, every byte fed to the check as it comes and none held,
+/// the archive's members read from the same bytes where the source names a
+/// commit or a date; what the archive says is judged only once the
+/// signature holds.
+fn detached(
+    source: &Source,
+    (file, url): (&[u8], &str),
+    said: &[u8],
+    keyring: &Keyring,
+    now: SystemTime,
+) -> Result<crate::openpgp::Held, Unverified> {
+    let refused = |error: crate::openpgp::Error| Unverified::Signature {
+        url: url.to_owned(),
+        why: atomos_error::said(&error),
+    };
+    let Authentication::Signature {
+        over: Signed::Decompressed,
+        ..
+    } = &source.authentication
+    else {
+        let held = verify_detached(keyring, file, said, now).map_err(refused)?;
+        archived(source, file, url)?;
+        return Ok(held);
+    };
+    let mut verifier = DetachedVerifier::new(keyring, said, now).map_err(refused)?;
+    let archive = decompressed_through(file, url, LARGEST_DECOMPRESSED, &mut verifier, |stream| {
+        naming(source).map(|source| members(stream, source))
+    })?;
+    let held = verifier.finish().map_err(refused)?;
+    if let Some(archive) = archive {
+        agrees(source, archive, url)?;
+    }
+    Ok(held)
 }
 
 /// `list`, a clear-signed list of checksums fetched from `list_url`, held
@@ -564,9 +610,85 @@ fn names(list: &str, sha256: &str, name: &str) -> bool {
     })
 }
 
+/// What a forge's archive of a tag says of itself, read in the pass that
+/// decompresses it and judged only after its project's word holds over it
+/// ([`agrees`]): the commit its first pax global header names, or why it
+/// disagrees with the source already -- it is no tar, or a member is not
+/// of the source's date.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Archive {
+    /// It reads to its end, every member of the source's date where it
+    /// names one; the commit its first global header names, where it names
+    /// one.
+    Read(Option<String>),
+    /// Why it disagrees with the source, as read.
+    Disagrees(String),
+}
+
+/// The source whose archive is read in the pass: `source` where it names
+/// a commit or a date, none where it names neither and nothing of the
+/// archive is read.
+fn naming(source: &Source) -> Option<&Source> {
+    (source.revision.is_some() || source.date.is_some()).then_some(source)
+}
+
+/// `file`, fetched from `url` for `source`, held to the commit and the
+/// date the source names, where it names them: a forge's archive of a tag,
+/// made by `git archive`, names the commit in its pax global header
+/// (`comment`) and gives every member the commit's time. Nothing is read
+/// where the source names neither. Asked only once the project's word holds
+/// over the file, or of an unsigned source, whose pin is its word.
+fn archived(source: &Source, file: &[u8], url: &str) -> Result<(), Unverified> {
+    let Some(source) = naming(source) else {
+        return Ok(());
+    };
+    let archive =
+        decompressed_through(file, url, LARGEST_DECOMPRESSED, &mut io::sink(), |stream| {
+            members(stream, source)
+        })?;
+    agrees(source, archive, url)
+}
+
+/// Whether what the archive says, `archive`, is what `source` names: the
+/// same commit, where it names one.
+fn agrees(source: &Source, archive: Archive, url: &str) -> Result<(), Unverified> {
+    let disagrees = |why: String| Unverified::Disagrees {
+        url: url.to_owned(),
+        why,
+    };
+    let commit = match archive {
+        Archive::Read(commit) => commit,
+        Archive::Disagrees(why) => return Err(disagrees(why)),
+    };
+    match (&source.revision, commit) {
+        (Some(pinned), Some(named)) if named != pinned.to_string() => Err(disagrees(format!(
+            "its archive names the commit {named}, and the recipe {pinned}"
+        ))),
+        (Some(pinned), None) => Err(disagrees(format!(
+            "its archive names no commit, and the recipe {pinned}"
+        ))),
+        _ => Ok(()),
+    }
+}
+
 /// `file`, fetched from `url`, decompressed by its format's magic -- xz or
-/// gzip -- to at most `largest` bytes.
-fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverified> {
+/// gzip -- to at most `largest` bytes, in one pass: every byte handed to
+/// `seen` as it comes, and none held; and `read` given the stream first,
+/// to read what it reads of it -- the archive's members, whose word it
+/// returns unjudged ([`members`]) -- the rest passed on after it.
+///
+/// # Errors
+///
+/// [`Unverified`] where the stream is refused: it is neither xz nor gzip,
+/// does not decompress, decompresses past the bound, or `seen` refuses a
+/// byte -- the signature's check, said as a signature not checked.
+fn decompressed_through<T>(
+    file: &[u8],
+    url: &str,
+    largest: u64,
+    seen: &mut dyn Write,
+    read: impl FnOnce(&mut Passing<'_, '_>) -> T,
+) -> Result<T, Unverified> {
     let disagrees = |why: String| Unverified::Disagrees {
         url: url.to_owned(),
         why,
@@ -585,49 +707,93 @@ fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverif
             "it is read decompressed, and is neither xz nor gzip".to_owned(),
         ));
     };
-    let out = match decode(encoding, file, bounds) {
-        Ok(out) => out,
-        Err(atomos_archive_decoder::Error::Expanded { .. }) => {
-            return Err(disagrees(format!(
-                "it decompresses past the {largest} bytes a release is"
-            )));
-        }
-        Err(error) => {
-            return Err(disagrees(format!(
-                "it does not decompress: {}",
-                atomos_error::said(&error)
-            )));
-        }
+    let mut stream = Passing {
+        decoder: Decoder::new(encoding, file, bounds),
+        seen,
+        refused: None,
     };
-    Ok(out)
+    let read = read(&mut stream);
+    // What the archive's reader left -- its end's blocks of zeros, and any
+    // stream after them -- passes too, so that `seen` is handed every byte:
+    // all of it where nothing read before, a mebibyte a read, as a stream
+    // is read to be hashed (measurement 0370).
+    let rest = atomos_cryptography::digest::in_pieces(&mut stream, |_| Ok::<(), io::Error>(()));
+    // The stream's own failure first: a reader above it says only that it
+    // failed.
+    match (stream.refused, rest) {
+        (Some(refused), _) | (None, Err(refused)) => Err(refusal(&refused, url, largest)),
+        (None, Ok(_)) => Ok(read),
+    }
 }
 
-/// `file`, fetched from `url` for `source`, held to the commit and the
-/// date the source names, where it names them: a forge's archive of a tag,
-/// made by `git archive`, names the commit in its pax global header
-/// (`comment`) and gives every member the commit's time. Nothing is read
-/// where the source names neither.
-fn archived(source: &Source, file: &[u8], url: &str) -> Result<(), Unverified> {
-    if source.revision.is_none() && source.date.is_none() {
-        return Ok(());
+/// The stream decompressed, each byte read handed to `seen` as it passes;
+/// the stream's own failure -- the decoder's, or `seen`'s -- kept, so that
+/// a reader above it that says only that it failed is not taken for the
+/// archive's.
+struct Passing<'a, 'w> {
+    decoder: Decoder<'a>,
+    seen: &'w mut dyn Write,
+    refused: Option<io::Error>,
+}
+
+impl Read for Passing<'_, '_> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        let passed = self
+            .decoder
+            .read(buffer)
+            .and_then(|read| self.seen.write_all(&buffer[..read]).map(|()| read));
+        passed.map_err(|error| {
+            let said = io::Error::new(error.kind(), atomos_error::said(&error));
+            self.refused.get_or_insert(error);
+            said
+        })
     }
-    let disagrees = |why: String| Unverified::Disagrees {
+}
+
+/// What the stream's refusal `error` is said as: a refusal of the
+/// signature's check, carried through the pass, as a signature not checked
+/// -- the file is intact; the decoder's as a file that does not decompress,
+/// or decompresses past `largest`.
+fn refusal(error: &io::Error, url: &str, largest: u64) -> Unverified {
+    if let Some(refused) = error
+        .get_ref()
+        .and_then(|inner| inner.downcast_ref::<crate::openpgp::Error>())
+    {
+        return Unverified::Signature {
+            url: url.to_owned(),
+            why: atomos_error::said(refused),
+        };
+    }
+    let why = if let Some(atomos_archive_decoder::Error::Expanded { .. }) =
+        atomos_archive_decoder::Error::of(error)
+    {
+        format!("it decompresses past the {largest} bytes a release is")
+    } else {
+        format!("it does not decompress: {}", atomos_error::said(error))
+    };
+    Unverified::Disagrees {
         url: url.to_owned(),
         why,
-    };
-    let tar = decompressed(file, url, LARGEST_DECOMPRESSED)?;
-    let mut members = Reader::new(tar.as_slice());
+    }
+}
+
+/// What the archive `stream` decompresses to says of itself, held to the
+/// date `source` names as each member is read: the members read to the
+/// archive's end, or to the first that disagrees.
+fn members(stream: &mut Passing<'_, '_>, source: &Source) -> Archive {
+    let mut members = Reader::new(stream);
     let mut commit = None;
     let mut first = true;
     loop {
-        let member = members.next_member().map_err(|error| {
-            disagrees(format!(
-                "it is no tar archive: {}",
-                atomos_error::said(&error)
-            ))
-        })?;
-        let Some(member) = member else {
-            break;
+        let member = match members.next_member() {
+            Ok(Some(member)) => member,
+            Ok(None) => return Archive::Read(commit),
+            Err(error) => {
+                return Archive::Disagrees(format!(
+                    "it is no tar archive: {}",
+                    atomos_error::said(&error)
+                ));
+            }
         };
         if member.kind == Kind::GlobalHeader {
             if first {
@@ -640,24 +806,15 @@ fn archived(source: &Source, file: &[u8], url: &str) -> Result<(), Unverified> {
         } else if let Some(date) = &source.date
             && u64::try_from(member.mtime).ok() != Some(date.seconds())
         {
-            return Err(disagrees(format!(
+            return Archive::Disagrees(format!(
                 "its member {} is of {} seconds since the epoch, and the recipe's date, {date}, \
                  of {}",
                 String::from_utf8_lossy(&member.name),
                 member.mtime,
                 date.seconds()
-            )));
+            ));
         }
         first = false;
-    }
-    match (&source.revision, commit) {
-        (Some(pinned), Some(named)) if named != pinned.to_string() => Err(disagrees(format!(
-            "its archive names the commit {named}, and the recipe {pinned}"
-        ))),
-        (Some(pinned), None) => Err(disagrees(format!(
-            "its archive names no commit, and the recipe {pinned}"
-        ))),
-        _ => Ok(()),
     }
 }
 
@@ -714,7 +871,7 @@ mod tests {
     use atomos_archive_encoder::{Encoder, Encoding};
     use atomos_archive_methods::Gzip;
 
-    use super::{LARGEST_EVIDENCE, Unverified, decompressed, listed};
+    use super::{Archive, LARGEST_EVIDENCE, Unverified, decompressed_through, listed, members};
     use crate::openpgp::Keyring;
 
     /// The fixtures' signed list of checksums, the key that signed it and
@@ -795,6 +952,13 @@ mod tests {
         ));
     }
 
+    /// `file` decompressed into a buffer of the test's own, to at most
+    /// `largest` bytes, no archive read.
+    fn decompressed(file: &[u8], largest: u64) -> Result<Vec<u8>, Unverified> {
+        let mut out = Vec::new();
+        decompressed_through(file, "u", largest, &mut out, |_| ()).map(|()| out)
+    }
+
     /// Requirement: a release signed decompressed is refused where it does
     /// not decompress, or decompresses past what a release is -- read no
     /// further than that, so that a small file cannot fill the memory.
@@ -805,18 +969,67 @@ mod tests {
         let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
         encoder.write_all(&[0; 100]).expect("written");
         let gzip = encoder.finish().expect("compressed");
-        assert_eq!(
-            decompressed(&gzip, "u", 100).expect("at the bound"),
-            [0; 100]
-        );
+        assert_eq!(decompressed(&gzip, 100).expect("at the bound"), [0; 100]);
         assert!(matches!(
-            decompressed(&gzip, "u", 99),
+            decompressed(&gzip, 99),
             Err(Unverified::Disagrees { why, .. })
                 if why == "it decompresses past the 99 bytes a release is"
         ));
         assert!(matches!(
-            decompressed(b"\xfd7zXZ\x00 and nothing of xz", "u", 99),
+            decompressed(b"\xfd7zXZ\x00 and nothing of xz", 99),
             Err(Unverified::Disagrees { why, .. }) if why.starts_with("it does not decompress: ")
         ));
+    }
+
+    /// A check that refuses every byte it is given, as the verifier does
+    /// where OpenSSL will not digest them.
+    #[derive(Debug)]
+    struct Refusing;
+
+    impl std::io::Write for Refusing {
+        fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other(crate::openpgp::Error::Uncomputed(
+                "refused".to_owned(),
+            )))
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    /// Requirement: a check that refuses the bytes decompressed is said as
+    /// a signature not checked, never as a file that does not decompress
+    /// nor as an archive that is no tar -- the file is intact -- whether or
+    /// not its archive is read in the same pass. Technique: fault injection
+    /// at the check's writer, with and without the archive read. Oracle:
+    /// the refusal's own words, as `verify` says a refusal at the check's
+    /// end.
+    #[test]
+    fn a_check_refusing_the_bytes_decompressed_is_a_signature_not_checked() {
+        let mut encoder = Encoder::new(Encoding::Gzip(Gzip(9)), Vec::new()).expect("an encoder");
+        encoder.write_all(&[0; 1024]).expect("written");
+        let gzip = encoder.finish().expect("compressed");
+        let source: atomos_recipe::source::Source = atomos_yaml::read(
+            "url: https://example.org/a.tar.gz\nsha256: \
+             0000000000000000000000000000000000000000000000000000000000000000\nsize: 1\n\
+             date: 2026-12-10T20:42:59Z\nunsigned:\n  reason: none\n  announced: \
+             https://example.org/news\n",
+        )
+        .expect("a source");
+        let refused = Err(Unverified::Signature {
+            url: "u".to_owned(),
+            why: "the digest a signature is over was not computed: refused".to_owned(),
+        });
+        assert_eq!(
+            decompressed_through(&gzip, "u", 1024, &mut Refusing, |_| ()),
+            refused
+        );
+        assert_eq!(
+            decompressed_through(&gzip, "u", 1024, &mut Refusing, |stream| {
+                members(stream, &source)
+            }),
+            refused.map(|()| Archive::Read(None))
+        );
     }
 }
