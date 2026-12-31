@@ -1,0 +1,5 @@
+s(?m)^\$ \w+$$ make install
+error: Key not found
+warning: skipped 3 files
+$ grep -rn KEY .
+ready.
