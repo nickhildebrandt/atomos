@@ -43,7 +43,7 @@ use crate::core::{
     DISPLAY_SYNC, IMPLEMENTATION, INVALID_METHOD, INVALID_OBJECT, NO_MEMORY, WL_DISPLAY_INTERFACE,
 };
 use crate::ledger::{Descriptors, Kept};
-use crate::map::{Entry, ObjectMap, Role, SERVER_IDS};
+use crate::map::{Entry, ObjectMap, Role, SERVER_IDS, Untaken};
 use crate::registry::Registry;
 use crate::state::{ClientData, Destructor, GlobalHandler, ObjectData};
 use crate::wire::{self, Arguments, Framing, Header, Malformed};
@@ -63,6 +63,29 @@ enum Misnamed {
     /// A new id the client may not take: 0, one in use, one of the
     /// server's side, or more than one past the highest the client took.
     NewId(u32),
+    /// The next id, past the ids the display keeps for one client.
+    PastBound(u32),
+}
+
+impl Misnamed {
+    /// The misnamed argument a new id `id` the map left `untaken` is.
+    const fn new_id(id: u32, untaken: Untaken) -> Self {
+        match untaken {
+            Untaken::Unavailable => Self::NewId(id),
+            Untaken::PastBound => Self::PastBound(id),
+        }
+    }
+
+    /// The `wl_display.error` it ends the client with: `invalid_method`,
+    /// as libwayland ends it, or `no_memory` for an id past the bound, the
+    /// code of every bound past which the compositor gives a client no
+    /// more.
+    const fn code(self) -> u32 {
+        match self {
+            Self::Absent(_) | Self::Other(_) | Self::NewId(_) => INVALID_METHOD,
+            Self::PastBound(_) => NO_MEMORY,
+        }
+    }
 }
 
 impl std::fmt::Display for Misnamed {
@@ -73,6 +96,9 @@ impl std::fmt::Display for Misnamed {
             Self::Absent(id) => write!(formatter, "object {id} is none of the client's"),
             Self::Other(id) => write!(formatter, "object {id} is not of the argument's interface"),
             Self::NewId(id) => write!(formatter, "new id {id} is not the client's to take"),
+            Self::PastBound(id) => {
+                write!(formatter, "new id {id} is past the ids one client may take")
+            }
         }
     }
 }
@@ -107,6 +133,9 @@ pub(crate) enum Wrong {
     Unduplicated,
     /// Descriptors the kernel closed (`MSG_CTRUNC`).
     Truncated,
+    /// An object the compositor makes for the client, past the ids of the
+    /// server's side the display keeps for one client.
+    ServerIds,
 }
 
 impl std::fmt::Display for Wrong {
@@ -134,6 +163,9 @@ impl std::fmt::Display for Wrong {
             Self::Truncated => formatter.write_str(
                 "the kernel closed descriptors the client sent: the compositor's table of \
                  descriptors was full (MSG_CTRUNC)",
+            ),
+            Self::ServerIds => formatter.write_str(
+                "the objects the compositor made for the client are past the ids one may take",
             ),
         }
     }
@@ -218,19 +250,21 @@ impl<D> std::fmt::Debug for ClientState<D> {
 }
 
 impl<D> ClientState<D> {
-    /// The client of `socket`, holding its `wl_display`.
-    pub(crate) fn new(socket: UnixStream, id: ClientId, data: Arc<dyn ClientData>) -> Self {
-        let mut map = ObjectMap::new();
-        // The first id of an empty map is free.
-        let _display = map.insert_at(
-            DISPLAY_ID,
-            Entry {
-                interface: &WL_DISPLAY_INTERFACE,
-                version: 1,
-                serial: 0,
-                role: Some(Role::Display),
-            },
-        );
+    /// The client of `socket`, holding its `wl_display`, and at most `ids`
+    /// ids of each side.
+    pub(crate) fn new(
+        socket: UnixStream,
+        id: ClientId,
+        data: Arc<dyn ClientData>,
+        ids: usize,
+    ) -> Self {
+        let display = Entry {
+            interface: &WL_DISPLAY_INTERFACE,
+            version: 1,
+            serial: 0,
+            role: Some(Role::Display),
+        };
+        let map = ObjectMap::new(display, ids);
         data.initialised(id.clone());
         Self {
             id,
@@ -289,7 +323,9 @@ impl<D> ClientState<D> {
     }
 
     /// An object of `interface` and `version` the server makes for the
-    /// client, served by `data`; none where the server's ids are used up.
+    /// client, served by `data`; none where the server's side holds every
+    /// id the display keeps for one client, at which the client is ended
+    /// with `no_memory`.
     pub(crate) fn create_object(
         &mut self,
         interface: &'static Interface,
@@ -303,7 +339,10 @@ impl<D> ClientState<D> {
             serial,
             role: Some(Role::Served(data)),
         };
-        let protocol_id = self.map.insert_new(entry).ok_or(InvalidId)?;
+        let Ok(protocol_id) = self.map.insert_new(entry) else {
+            self.refuse_connection(NO_MEMORY, &Wrong::ServerIds);
+            return Err(InvalidId);
+        };
         Ok(ObjectId {
             protocol_id,
             serial,
@@ -732,9 +771,10 @@ impl<D> ClientState<D> {
         Next::Ended
     }
 
-    /// The client ended with `invalid_method`, as libwayland 1.23.1 ends it
-    /// (`src/wayland-server.c:430-434`), for a request whose argument names
-    /// what it may not, `misnamed`.
+    /// The client ended for a request whose argument names what it may
+    /// not, `misnamed`: with `invalid_method`, as libwayland 1.23.1 ends it
+    /// (`src/wayland-server.c:430-434`), or with `no_memory` for a new id
+    /// past the bound ([`Misnamed::code`]).
     fn invalid_arguments(
         &mut self,
         sender: &ObjectId,
@@ -746,7 +786,7 @@ impl<D> ClientState<D> {
             sender.protocol_id,
             Some(description.name),
         );
-        self.post_display_error(INVALID_METHOD, &told(&of, &misnamed));
+        self.post_display_error(misnamed.code(), &told(&of, &misnamed));
     }
 
     /// `wl_display.sync`, answered at once, or `wl_display.get_registry`,
@@ -826,7 +866,7 @@ impl<D> ClientState<D> {
                     let interface = description.child_interface.ok_or(Misnamed::NewId(id))?;
                     let made = self
                         .reserve(id, interface, entry.version)
-                        .ok_or(Misnamed::NewId(id))?;
+                        .map_err(|untaken| Misnamed::new_id(id, untaken))?;
                     created.push(made.clone());
                     Argument::NewId(made)
                 }
@@ -842,26 +882,24 @@ impl<D> ClientState<D> {
     }
 
     /// The client's `id` reserved for an object of `interface` and
-    /// `version`; none where the client may not take it.
+    /// `version`; refused where the client may not take it.
     fn reserve(
         &mut self,
         id: u32,
         interface: &'static Interface,
         version: u32,
-    ) -> Option<ObjectId> {
+    ) -> Result<ObjectId, Untaken> {
         let serial = self.next_serial();
-        self.map
-            .insert_at(
-                id,
-                Entry {
-                    interface,
-                    version,
-                    serial,
-                    role: None,
-                },
-            )
-            .ok()?;
-        Some(ObjectId {
+        self.map.insert_at(
+            id,
+            Entry {
+                interface,
+                version,
+                serial,
+                role: None,
+            },
+        )?;
+        Ok(ObjectId {
             protocol_id: id,
             serial,
             client: self.id.clone(),
@@ -906,9 +944,13 @@ impl<D> ClientState<D> {
         };
         // The new id first, as libwayland's reading reserves it before
         // `registry_bind` judges the global: of no interface yet.
-        let Some(reserved) = self.reserve(id, &ANONYMOUS_INTERFACE, version) else {
-            self.post_display_error(INVALID_METHOD, &told(&bind(), &Misnamed::NewId(id)));
-            return Next::Ended;
+        let reserved = match self.reserve(id, &ANONYMOUS_INTERFACE, version) {
+            Ok(reserved) => reserved,
+            Err(untaken) => {
+                let misnamed = Misnamed::new_id(id, untaken);
+                self.post_display_error(misnamed.code(), &told(&bind(), &misnamed));
+                return Next::Ended;
+            }
         };
         let interface = interface.to_string_lossy().into_owned();
         let (table, global, handler) =

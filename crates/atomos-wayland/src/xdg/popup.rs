@@ -147,7 +147,7 @@ mod tests {
 
     #[test]
     fn a_popup_s_data_over_another_role_holds_no_popup_state() {
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new(crate::quota::IDS).expect("a display");
         let handle = display.handle();
         let data = PopupData {
             role: undecided(&handle),

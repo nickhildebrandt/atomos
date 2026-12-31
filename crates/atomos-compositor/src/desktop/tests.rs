@@ -31,7 +31,7 @@ fn a_device_is_named_by_its_major_and_minor_numbers_and_none_is_said_too() {
 
 #[test]
 fn without_an_importer_no_dmabuf_is_served_and_that_is_said() {
-    let display = Display::<Desktop>::new().expect("a display");
+    let display = Display::<Desktop>::new(atomos_wayland::quota::IDS).expect("a display");
     let output = Output::new(
         Identity {
             name: WireString::new("HEADLESS-1").expect("no NUL"),

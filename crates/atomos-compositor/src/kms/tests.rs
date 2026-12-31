@@ -678,7 +678,7 @@ pub(crate) mod card {
     /// at (1, 2) -- none where `size` is none --, and the display it
     /// serves.
     pub(crate) fn desktop(size: Option<u32>) -> (Wayland<Desktop>, Desktop) {
-        let display = Wayland::<Desktop>::new().expect("a display");
+        let display = Wayland::<Desktop>::new(atomos_wayland::quota::IDS).expect("a display");
         let output = Output::new(
             output::Identity {
                 name: WireString::literal("Virtual-1"),
@@ -1304,7 +1304,7 @@ mod direct {
             y_inverted: false,
         };
         // Inert, as a buffer its client destroyed is to the screen.
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
         let buffer =
             WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
         let asked = |kms: &mut super::card::Screen, id: u64| {
@@ -1356,7 +1356,7 @@ mod direct {
     #[test]
     fn the_session_leaving_the_front_lets_go_of_every_client_s_framebuffer() {
         let (mut kms, script) = screen([false, false]);
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
         let buffer =
             WlBuffer::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
         let taken = Known::Taken(FramebufferId::new(701));
@@ -1387,7 +1387,7 @@ mod direct {
     fn a_commit_applied_without_its_drawing_waited_for_is_said_with_why() {
         let (_wayland, mut desktop) = desktop(None);
         let _ = desktop.take_said();
-        let display = Display::<()>::new().expect("a display");
+        let display = Display::<()>::new(atomos_wayland::quota::IDS).expect("a display");
         let surface =
             WlSurface::from_id(&display.handle(), ObjectId::null()).expect("an inert object");
         desktop.unready(&surface, Unready::Unexported(Errno::NOTTY));
