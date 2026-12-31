@@ -45,7 +45,7 @@ use crate::schema::networks::{Fixed, Isolation, Network, Role, Served};
 /// at all, by anybody, so "reachable from another network" is not a state it
 /// can be in and a claim about it would be noise.
 const CORE_SERVICES: &[(&str, u16, Served)] = &[
-    ("resolver", crate::schema::dns::CLEAR_PORT, Served::Dns),
+    ("resolver", atomos_dns::PORT, Served::Dns),
     ("ntp", crate::schema::time::NTP, Served::Ntp),
 ];
 
@@ -619,7 +619,7 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
             check: Check::Unspoofed {
                 network: name.clone(),
                 forged: forged.name.value.clone(),
-                port: Port::tcp(crate::schema::dns::CLEAR_PORT),
+                port: Port::tcp(atomos_dns::PORT),
             },
         });
     }

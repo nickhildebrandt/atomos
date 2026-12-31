@@ -178,7 +178,7 @@ pub(crate) fn list_auth_zones(
         .map_err(|error| atomos_error::said(&error))?;
     let mut written = String::new();
     for zone in zones {
-        written.push_str(&atomos_unbound_control::command::absolute(&zone.name));
+        written.push_str(&atomos_dns::presentation::absolute(&zone.name));
         written.push('\n');
     }
     out.write_all(written.as_bytes())

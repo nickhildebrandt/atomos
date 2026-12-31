@@ -112,7 +112,7 @@ fn a_network_this_machine_serves_is_claimed_to_drop_a_forged_source() {
         Check::Unspoofed {
             network: "lan".to_owned(),
             forged: "uplink".to_owned(),
-            port: Port::tcp(atomos_config::schema::dns::CLEAR_PORT),
+            port: Port::tcp(atomos_dns::PORT),
         }
     );
     // Asked at the resolver's port over TCP, the one the firewall opens on a
