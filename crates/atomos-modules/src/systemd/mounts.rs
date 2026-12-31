@@ -1,142 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The units that mount a filesystem at boot: a mount unit for each
-//! filesystem the configuration names, a ZFS dataset's, and one in
-//! memory -- how this project says where something is
-//! mounted, as there is no `/etc/fstab`.
+//! The units that mount a filesystem at boot: a mount unit for each ZFS
+//! dataset, and one in memory or of BPF -- how this project says where
+//! something is mounted, as there is no `/etc/fstab`. Nothing found by its
+//! UUID or its label is mounted: what outlives a start is a dataset of a
+//! pool (D-20261229-1348).
 
-// The name systemd insists a unit for this path has: the schema's, which
-// refuses a mount point it cannot name a unit after before anything is built.
-use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
+use atomos_programs::unit_name::{Mode, escaped};
 use atomos_unit_file::written::{Part, literal};
 
 use super::{DIRECTORY, ID, text_or_refusal, unit_of};
 use crate::systemfile::SystemFile;
-
-/// A filesystem mounted at boot: a mount unit, which is how this project says
-/// where something is mounted -- there is no `/etc/fstab` (master prompt D-30).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Mount {
-    /// What is mounted, as a path the kernel's devices appear under:
-    /// `/dev/disk/by-label/data`.
-    pub what: String,
-    /// Where: an absolute path, which also names the unit.
-    pub path: String,
-    /// The filesystem: `btrfs` -- or nothing, for the kernel to find out
-    /// from the filesystem itself.
-    pub kind: String,
-    /// Its options, beside the ones every mount here has.
-    pub options: Vec<String>,
-    /// Why, in one line, for the unit's description and the build log.
-    pub because: String,
-}
 
 /// What every mount here has: nothing on it is a device node, and nothing on
 /// it runs with more rights than whoever started it (§12). Not `noexec`: a
 /// service may keep what it runs where it keeps its state.
 const MOUNT_OPTIONS: &[&str] = &["nodev", "nosuid"];
 
-/// How long a mount's device is waited for once udev has been told of every
-/// device there is (Q-061), and how long a mount of memory may take once it
-/// runs. A missing pool is a broken machine and should look like one -- in
-/// seconds, rather than after the minute and a half systemd waits for a
-/// device by default, which is a boot somebody sits out rather than one
-/// somebody reports.
+/// How long a mount of nothing but itself -- memory, BPF -- may take once
+/// it runs: such a mount is no wait, and one that takes longer is a broken
+/// machine that should look like one -- in seconds, rather than after the
+/// minute and a half systemd waits by default.
 const MOUNT_PATIENCE: &str = "10s";
-
-/// What a device's wait is ordered after, so that it counts from there:
-/// udev's coldplug, which tells udev of every device the kernel found
-/// before it ran -- the earliest a label or a UUID can be linked. A device
-/// job has no ordering of its own, so without it the job runs from the
-/// boot's transaction, before udev runs at all, and so does every timeout
-/// counted on it -- the device's `JobRunningTimeoutSec=` and the mount's
-/// `JobTimeoutSec=` alike: on a machine that came up slowly the mount's ran
-/// out 0.9 s after the coldplug began, the disk there and never linked in
-/// time (the effect stage, d81f3e026, 2026-12-21: queued at 15.2 s,
-/// coldplug at 24.6 s, timed out at 25.5 s). Ordered after it, the job
-/// waits until the coldplug has run and only then starts its time. The
-/// pools' imports wait after it the same way (`storage`).
-const DEVICES_TOLD: &str = "systemd-udev-trigger.service";
-
-/// Write a mount unit and enable it for the local filesystems, and lay its
-/// place ([`laid_place`]).
-///
-/// # Errors
-///
-/// [`Error::Unsupported`] for a path that is not absolute, something mounted
-/// that is not a device, a line that is not one, or an option a mount unit
-/// cannot list as given; [`Error::Tree`], naming the unit or the place.
-pub fn mount(rootfs: &mut Rootfs, module: ModuleId, mount: &Mount) -> Result<(), Error> {
-    let refused = |problem: String| Error::Unsupported {
-        module: ID,
-        problem: format!("the mount at {}: {problem}", mount.path),
-    };
-    if let Some(problem) = unmountable(
-        &mount.path,
-        [
-            mount.what.as_str(),
-            mount.kind.as_str(),
-            mount.because.as_str(),
-        ],
-    ) {
-        return Err(refused(problem));
-    }
-    if !mount.what.starts_with("/dev/") {
-        return Err(refused(format!(
-            "{:?} is not a device: what is mounted here is a filesystem found by its UUID or its label",
-            mount.what
-        )));
-    }
-    if let Some(option) = mount
-        .options
-        .iter()
-        .find(|option| option.is_empty() || option.contains([',', ' ', '%']))
-    {
-        return Err(refused(format!("{option:?} is not one mount option")));
-    }
-
-    let mut options: Vec<&str> = MOUNT_OPTIONS.to_vec();
-    options.extend(mount.options.iter().map(String::as_str));
-    // Both texts said before anything is written.
-    let unit = mount_text(
-        &mount.path,
-        &mount.because,
-        (&mount.what, &mount.kind),
-        &options.join(","),
-        Waits::OnItsDevice,
-    )?;
-    // The device's wait, from udev's coldplug: the mount waits for nothing
-    // else, so it is the mount's too.
-    let device = format!("{}.device", escaped_path(&mount.what));
-    let mut patience = Part::new("Unit");
-    patience
-        .directive("After", DEVICES_TOLD)
-        .directive("JobRunningTimeoutSec", MOUNT_PATIENCE);
-    let patience = text_or_refusal(
-        &unit_of([patience]),
-        &format!("the mount at {}", mount.path),
-    )?;
-    super::write_unit(
-        rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{device}.d/10-atomos-patience.conf"),
-            contents: patience,
-            because: format!("how long {} is waited for", mount.what),
-        },
-    )?;
-    lay_place(rootfs, &mount.path)?;
-    mount_unit(rootfs, module, &mount.path, unit)
-}
 
 /// What a mount unit waits for, and how long.
 #[derive(Clone, Copy)]
 enum Waits<'a> {
-    /// Its device, [`MOUNT_PATIENCE`] from udev's coldplug ([`DEVICES_TOLD`]),
-    /// which the device's own wait bounds.
-    OnItsDevice,
     /// Nothing but itself: memory, [`MOUNT_PATIENCE`] from when it runs.
     Nothing,
     /// These units, apart by spaces, each required and waited for; then the
@@ -190,8 +82,9 @@ const DATASET_PATIENCE: &str = "10s";
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path that is not absolute, a name that is no
-/// dataset of a pool, a unit it needs that is no unit's name, a file that
+/// [`Error::Unsupported`] for a path that is not absolute or has a `..`
+/// part, a name that is no dataset of a pool, a unit it needs that is no
+/// unit's name, a file that
 /// holds it that is no absolute path of one, a line that is not one, or an
 /// option a mount unit cannot list as given; [`Error::Tree`], naming the
 /// unit or the place.
@@ -200,12 +93,11 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
         module: ID,
         problem: format!("the mount at {}: {problem}", dataset.path),
     };
-    if let Some(problem) = unmountable(
+    let named = mount_named(
         &dataset.path,
         [dataset.name.as_str(), dataset.because.as_str()],
-    ) {
-        return Err(refused(problem));
-    }
+    )
+    .map_err(|problem| refused(atomos_error::said(&problem)))?;
     if !is_dataset(&dataset.name) {
         return Err(refused(format!(
             "{:?} is not a dataset of a pool: what is mounted here is <pool>/<name>",
@@ -246,14 +138,14 @@ pub fn dataset(rootfs: &mut Rootfs, module: ModuleId, dataset: &Dataset) -> Resu
     let needs = dataset.needs.join(" ");
     let waits = Waits::For(&needs, dataset.keyed, &dataset.held);
     let unit = mount_text(
-        &dataset.path,
+        &named,
         &dataset.because,
         (&dataset.name, "zfs"),
         &options.join(","),
         waits,
     )?;
-    lay_place(rootfs, &dataset.path)?;
-    mount_unit(rootfs, module, &dataset.path, unit)
+    lay_place(rootfs, &named.0)?;
+    mount_unit(rootfs, module, &named, unit)
 }
 
 /// Whether `name` is a dataset of a pool as ZFS names one: `data/srv`.
@@ -288,8 +180,9 @@ fn is_unit(unit: &str) -> bool {
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path that is not absolute, a reason that is
-/// not one line, or a share of memory that is none or more than all of it;
+/// [`Error::Unsupported`] for a path that is not absolute or has a `..`
+/// part, a reason that is not one line, or a share of memory that is none
+/// or more than all of it;
 /// [`Error::Tree`], naming the unit.
 pub fn in_memory(
     rootfs: &mut Rootfs,
@@ -298,25 +191,26 @@ pub fn in_memory(
     share: u8,
     because: &str,
 ) -> Result<(), Error> {
-    let problem = unmountable(path, [because]).or_else(|| {
-        (!(1..=100).contains(&share))
-            .then(|| format!("{share}% is not a share of memory anything can be kept in"))
-    });
-    if let Some(problem) = problem {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the mount at {path}: {problem}"),
-        });
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the mount at {path}: {problem}"),
+    };
+    let named =
+        mount_named(path, [because]).map_err(|problem| refused(atomos_error::said(&problem)))?;
+    if !(1..=100).contains(&share) {
+        return Err(refused(format!(
+            "{share}% is not a share of memory anything can be kept in"
+        )));
     }
     // `%%`: a unit reads `%` as the start of a specifier.
     let unit = mount_text(
-        path,
+        &named,
         because,
         ("tmpfs", "tmpfs"),
         &format!("{},size={share}%%,mode=0700", MOUNT_OPTIONS.join(",")),
         Waits::Nothing,
     )?;
-    mount_unit(rootfs, module, path, unit)
+    mount_unit(rootfs, module, &named, unit)
 }
 
 /// A BPF file system of its own at `path`, mounted at boot and for the boot
@@ -329,8 +223,8 @@ pub fn in_memory(
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a path that is not absolute or a reason that is
-/// not one line; [`Error::Tree`], naming the unit.
+/// [`Error::Unsupported`] for a path that is not absolute or has a `..`
+/// part, or a reason that is not one line; [`Error::Tree`], naming the unit.
 pub fn bpf(
     rootfs: &mut Rootfs,
     module: ModuleId,
@@ -338,15 +232,15 @@ pub fn bpf(
     owner: (u32, u32),
     because: &str,
 ) -> Result<(), Error> {
-    if let Some(problem) = unmountable(path, [because]) {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!("the mount at {path}: {problem}"),
-        });
-    }
+    let refused = |problem: String| Error::Unsupported {
+        module: ID,
+        problem: format!("the mount at {path}: {problem}"),
+    };
+    let named =
+        mount_named(path, [because]).map_err(|problem| refused(atomos_error::said(&problem)))?;
     let (uid, gid) = owner;
     let unit = mount_text(
-        path,
+        &named,
         because,
         ("bpf", "bpf"),
         &format!(
@@ -355,43 +249,74 @@ pub fn bpf(
         ),
         Waits::Nothing,
     )?;
-    mount_unit(rootfs, module, path, unit)
+    mount_unit(rootfs, module, &named, unit)
 }
 
-/// What a mount unit cannot say of `path` and the lines beside it, if
-/// anything.
-fn unmountable<'a>(path: &'a str, lines: impl IntoIterator<Item = &'a str>) -> Option<String> {
-    if !path.starts_with('/') || path.split('/').any(|part| part == "..") {
-        return Some("not an absolute path".to_owned());
+/// What a mount unit cannot say of a path and the lines beside it.
+#[derive(Debug, thiserror::Error)]
+enum Unmountable {
+    /// A path that does not begin at the root.
+    #[error("not an absolute path")]
+    Relative,
+    /// A path with a `..` part, which systemd names no unit after.
+    #[error("a path with a `..` part, which no unit is named after")]
+    Climbing,
+    /// A line systemd would read back as something else.
+    #[error("{0:?} cannot be one line of a unit")]
+    Line(String),
+}
+
+/// Where a mount at `path` is, as systemd writes it -- no empty part, no `.`
+/// -- and its unit's name, as `systemd-escape --path` writes it: systemd
+/// refuses a mount whose `Where=` is not the path its name says.
+///
+/// # Errors
+///
+/// [`Unmountable`] for a path that is not absolute, one with a `..` part,
+/// or a line, the path among them, that is not one.
+fn mount_named<'a>(
+    path: &'a str,
+    lines: impl IntoIterator<Item = &'a str>,
+) -> Result<(String, String), Unmountable> {
+    if !path.starts_with('/') {
+        return Err(Unmountable::Relative);
     }
+    let Some(escaped) = escaped(path, Mode::Path) else {
+        return Err(Unmountable::Climbing);
+    };
     // systemd takes a value to the end of its line, trims it, joins a line
     // ending in a backslash onto the next, and reads `%` as a specifier: a
     // value with any of those is read back as something else.
-    std::iter::once(path)
-        .chain(lines)
-        .find(|line| {
-            line.chars().any(char::is_control)
-                || line.contains('%')
-                || line.trim() != *line
-                || line.ends_with('\\')
-        })
-        .map(|line| format!("{line:?} cannot be one line of a unit"))
+    if let Some(line) = std::iter::once(path).chain(lines).find(|line| {
+        line.chars().any(char::is_control)
+            || line.contains('%')
+            || line.trim() != *line
+            || line.ends_with('\\')
+    }) {
+        return Err(Unmountable::Line(line.to_owned()));
+    }
+    let canonical = format!(
+        "/{}",
+        path.split('/')
+            .filter(|part| !part.is_empty() && *part != ".")
+            .collect::<Vec<_>>()
+            .join("/")
+    );
+    Ok((canonical, format!("{escaped}.mount")))
 }
 
-/// The text of the unit that mounts `what` at `path`, with the options
-/// `options`, waiting as `waits` says.
+/// The text of the unit that mounts `what` at the place `named`
+/// ([`mount_named`]), with the options `options`, waiting as `waits` says.
 fn mount_text(
-    path: &str,
+    (canonical, _): &(String, String),
     because: &str,
     (what, kind): (&str, &str),
     options: &str,
     waits: Waits<'_>,
 ) -> Result<String, Error> {
-    let (canonical, _) = mount_named(path);
     let mut about = Part::new("Unit");
     about.directive("Description", because);
     match waits {
-        Waits::OnItsDevice => {}
         Waits::Nothing => {
             about.directive("JobRunningTimeoutSec", MOUNT_PATIENCE);
         }
@@ -421,34 +346,31 @@ fn mount_text(
     let mut mounted = Part::new("Mount");
     mounted
         .directive("What", what)
-        .directive("Where", canonical);
-    if !kind.is_empty() {
-        mounted.directive("Type", kind);
-    }
-    mounted.directive("Options", options);
+        .directive("Where", canonical)
+        .directive("Type", kind)
+        .directive("Options", options);
     match waits {
         Waits::For(..) => {
             mounted.directive("TimeoutSec", DATASET_PATIENCE);
         }
-        Waits::OnItsDevice | Waits::Nothing => {}
+        Waits::Nothing => {}
     }
     let mut install = Part::new("Install");
     install.directive("WantedBy", "local-fs.target");
     text_or_refusal(
         &unit_of([about, mounted, install]),
-        &format!("the mount at {path}"),
+        &format!("the mount at {canonical}"),
     )
 }
 
-/// Write the unit `text` that mounts at `path`, and enable it for the local
-/// filesystems.
+/// Write the unit `text` that mounts at the place `named` ([`mount_named`]),
+/// and enable it for the local filesystems.
 fn mount_unit(
     rootfs: &mut Rootfs,
     module: ModuleId,
-    path: &str,
+    (path, name): &(String, String),
     text: String,
 ) -> Result<(), Error> {
-    let (_, name) = mount_named(path);
     super::write_unit(
         rootfs,
         &SystemFile {
@@ -476,29 +398,16 @@ fn outside_setup(part: &mut Part) {
     part.directive(directive, literal(&value));
 }
 
-/// The path a mount at `path` is at as systemd writes it -- no empty part,
-/// no `.` -- and its unit's name: systemd refuses a mount whose `Where=` is
-/// not the path its name says.
-fn mount_named(path: &str) -> (String, String) {
-    let canonical = format!(
-        "/{}",
-        path.split('/')
-            .filter(|part| !part.is_empty() && *part != ".")
-            .collect::<Vec<_>>()
-            .join("/")
-    );
-    let name = format!("{}.mount", escaped_path(&canonical));
-    (canonical, name)
-}
-
-/// The place a configured mount at `path` covers, where it lies beside
+/// The place a dataset's mount at `path` covers, where it lies beside
 /// `/var`: laid in the image, so that the first start makes no directory
 /// there, and a mount that failed leaves the image's empty directory, not
 /// the overlay's writable layer, to what is written into it. `None` below
-/// `/var`, which every start writes (decision 0094).
+/// `/var`, which every start writes (decision 0094), and for a path no mount
+/// unit can say -- not absolute, with a `..` part, or not one line -- which
+/// [`dataset`] refuses.
 #[must_use]
 pub fn laid_place(path: &str) -> Option<String> {
-    let (canonical, _) = mount_named(path);
+    let (canonical, _) = mount_named(path, []).ok()?;
     let below_var = canonical
         .strip_prefix(atomos_config::state::WRITTEN)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
@@ -516,13 +425,14 @@ fn lay_place(rootfs: &mut Rootfs, path: &str) -> Result<(), Error> {
     laid.map_err(|source| Error::tree(ID, format!("laying the mount's place {place}"), source))
 }
 
-/// What [`in_memory`] and [`bpf`] write for a mount at `path`: its unit,
-/// and the link that enables it -- what a step that runs no program says it
-/// writes (Q-106).
-pub(crate) fn written_at_boot(path: &str) -> [Place; 2] {
-    let (_, name) = mount_named(path);
-    [
+/// What [`dataset`], [`in_memory`] and [`bpf`] write for a mount at `path`:
+/// its unit, and the link that enables it -- what a step says it writes, one
+/// that runs no program among them (Q-106). Nothing for a path no mount is
+/// at ([`mount_named`]), which they refuse.
+pub(crate) fn written_by_a_mount(path: &str) -> Option<[Place; 2]> {
+    let (_, name) = mount_named(path, []).ok()?;
+    Some([
         Place::path(format!("{DIRECTORY}/{name}")),
         Place::path(format!("{DIRECTORY}/local-fs.target.wants/{name}")),
-    ]
+    ])
 }

@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Expectations derived from `mounts` (Q-114), and the machine's table of
-//! mounts every machine is asked against.
-//!
-//! A declared mount is asked of the running machine with `findmnt`, which
-//! reads the kernel's mount table: that something is mounted at the path,
-//! that it is the filesystem the configuration names -- by the UUID or the
-//! label the kernel's own probe reads off it -- and the subvolume where one
-//! is named. A mount never holds a person's home, which `atomos validate`
-//! refuses (D-20261229-1348); a home a pool's dataset holds is asked among
-//! the storage claims.
+//! The machine's table of mounts every machine is asked against. What
+//! outlives a start is a pool's dataset, asked among the storage claims:
+//! `mounts` is no key any more (D-20261229-1348).
 //!
 //! **The machine's table of mounts** ([`MACHINE_MOUNTS`]) says of every
 //! mount a machine has what it is mounted with and why: `/home`, a mount of
 //! its own that atomos-init binds over the root, and every filesystem of
-//! its own a person or a service writes -- a pool's datasets, a declared
-//! mount, `/run` and a person's runtime directory -- honours no set-ID file
+//! its own a person or a service writes -- a pool's datasets, `/run` and a
+//! person's runtime directory -- honours no set-ID file
 //! and no device node (decision 0325, amended 2026-12-30: no file of an
 //! image raises a privilege, and nothing a person makes may either). The
 //! root overlay is the one written place that honours both, left so by the
@@ -31,8 +24,8 @@
 
 use atomos_mounts::Reach;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome, answers, covered, quoted};
-use crate::schema::{Config, HOMES, mounts::Found};
+use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use crate::schema::{Config, HOMES};
 
 /// No set-user-ID or set-group-ID file runs as its owner or group: the
 /// mount's own option, as the kernel's table writes it.
@@ -159,8 +152,7 @@ pub const MACHINE_MOUNTS: &[Held] = &[
         options: WRITTEN,
         tried: Some(HOMES),
         why: "the persons' homes: a mount of its own, a bind of the root's /home atomos-init \
-              makes before anything runs, and a pool's dataset or a declared mount at a home or \
-              above it -- a set-ID file a person made would run as them for whoever starts it",
+              makes before anything runs, and a pool's dataset at a home or above it -- a set-ID file a person made would run as them for whoever starts it",
     },
     Held {
         place: "/srv",
@@ -168,8 +160,8 @@ pub const MACHINE_MOUNTS: &[Held] = &[
         kind: None,
         options: WRITTEN,
         tried: None,
-        why: "what the machine serves, which services write: a pool's dataset or a declared \
-              mount there; the directory on the root is the root's",
+        why: "what the machine serves, which services write: a pool's dataset there; the \
+              directory on the root is the root's",
     },
     Held {
         place: POD_VOLUMES,
@@ -245,7 +237,7 @@ pub const MACHINE_MOUNTS: &[Held] = &[
         kind: None,
         options: WRITTEN,
         tried: None,
-        why: "every other mount: a pool's dataset, a declared mount, a place of a service's",
+        why: "every other mount: a pool's dataset, a place of a service's",
     },
 ];
 
@@ -257,7 +249,7 @@ pub const MACHINE_MOUNTS: &[Held] = &[
 /// does not reach; and
 /// where a person has a home, their home bound read-only in a namespace of
 /// their own.
-fn machine(config: &Config) -> Vec<Expectation> {
+pub(in crate::expectations) fn derive(config: &Config) -> Vec<Expectation> {
     let origin = Origin::defaulted("mounts");
     let mut out = vec![Expectation {
         breaker: Breaker::OfItsKind,
@@ -336,141 +328,5 @@ fn own_namespace(person: &str, home: &str, origin: Origin) -> Expectation {
             .map(str::to_owned)
             .collect(),
         },
-    }
-}
-
-/// The machine's claims of its mounts, and three at most per declared
-/// mount.
-pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let mut out = machine(config);
-    for mount in &config.mounts {
-        let path = &mount.path.value;
-        let at = Origin::placed("mounts.path", &mount.path);
-        out.push(Expectation {
-            // Taken away from under whatever holds a file there, and mounted
-            // again by its unit -- a filesystem laid over it would be
-            // something mounted there all the same.
-            // Held while it is asked, as every unit a breaker stops: a start
-            // of a unit that requires it would mount it again.
-            breaker: Breaker::Stopped(
-                super::Stopped::units(
-                    [format!(
-                        "{}.mount",
-                        crate::schema::mounts::escaped_path(path)
-                    )],
-                    Outcome::Otherwise,
-                )
-                .stopped_by(format!("umount --lazy {}", quoted(path))),
-            ),
-            id: format!("mounts:mounted{path}"),
-            level: Level::Three,
-            origin: at,
-            check: Check::CommandSucceeds {
-                argv: findmnt(path, "TARGET"),
-            },
-        });
-        let (column, value, origin) = match (mount.found(), &mount.uuid, &mount.label) {
-            (Some(Found::Uuid(uuid)), Some(written), _) => {
-                ("UUID", uuid, Origin::placed("mounts.uuid", written))
-            }
-            (Some(Found::Label(label)), _, Some(written)) => {
-                ("LABEL", label, Origin::placed("mounts.label", written))
-            }
-            _ => continue,
-        };
-        out.push(answered(
-            format!("mounts:filesystem{path}"),
-            origin,
-            path,
-            column,
-            value,
-        ));
-        if let Some(subvolume) = &mount.subvolume {
-            out.push(answered(
-                format!("mounts:subvolume{path}"),
-                Origin::placed("mounts.subvolume", subvolume),
-                path,
-                "FSROOT",
-                &format!("/{}", subvolume.value),
-            ));
-        }
-    }
-    out
-}
-
-/// What `findmnt` is asked of a filesystem at a place: no overlay, for the
-/// root's own `/home`, which atomos-init binds over itself, lies under a
-/// filesystem declared there, and is no filesystem a configuration names.
-const DECLARED: &str = "nooverlay";
-
-/// `findmnt` asked for one column of what is mounted at `path`, as a command
-/// that fails when nothing is -- no overlay ([`DECLARED`]).
-fn findmnt(path: &str, column: &str) -> Vec<String> {
-    [
-        "findmnt",
-        "--noheadings",
-        "--output",
-        column,
-        "--types",
-        DECLARED,
-        "--mountpoint",
-        path,
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect()
-}
-
-/// The claim that `findmnt` answers exactly this for a column -- the whole
-/// line, so that a label `scratch` cannot pass on `myscratch`, nor a
-/// subvolume `builds` on `/data/builds` -- of the filesystem at `path` that
-/// is no overlay ([`DECLARED`]).
-pub(super) fn answered(
-    id: String,
-    origin: Origin,
-    path: &str,
-    column: &str,
-    value: &str,
-) -> Expectation {
-    Expectation {
-        breaker: covered(path),
-        id,
-        level: Level::Three,
-        origin,
-        check: answers(
-            &format!(
-                "findmnt --noheadings --output {column} --types {DECLARED} --mountpoint {}",
-                quoted(path)
-            ),
-            value,
-        ),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::derive;
-
-    #[test]
-    fn a_mount_with_nothing_to_find_it_by_is_asked_nothing_of_its_filesystem() {
-        // The file's checks refuse it, so the machine read loses its label
-        // after them: no claim of a filesystem nothing names.
-        let mut config = crate::recommended::alone(
-            "gw.atomos.yaml",
-            "gw",
-            "mounts:\n  - path: /srv\n    label: atomos-srv\n",
-        )
-        .expect("a machine");
-        config.mounts[0].label = None;
-        assert!(
-            derive(&config)
-                .iter()
-                .all(|claim| !claim.id.starts_with("mounts:filesystem")),
-            "{:?}",
-            derive(&config)
-                .iter()
-                .map(|claim| &claim.id)
-                .collect::<Vec<_>>()
-        );
     }
 }

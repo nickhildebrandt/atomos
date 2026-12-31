@@ -307,7 +307,7 @@ impl Legacy for Ingress {
         let step = units(&attachments, &cards)?
             .iter()
             .flat_map(systemd::written_by)
-            .chain(systemd::written_at_boot(PINS))
+            .chain(systemd::written_by_a_mount(PINS).into_iter().flatten())
             .chain(
                 [LOAD_CHECKED, ASSESSMENT_CHECKED]
                     .iter()

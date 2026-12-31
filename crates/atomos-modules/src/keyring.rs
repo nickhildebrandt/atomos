@@ -611,12 +611,9 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
 /// a mount that fails is the keyring's to refuse as not open, said by the
 /// gate (D-20261230-0055).
 fn placed_on_its_mount(service: &mut Service) {
-    let mount = format!(
-        "{}.mount",
-        atomos_config::schema::mounts::escaped_path(DEVICE_VAULT_MOUNT)
-    );
-    service.after.push(mount.clone());
-    service.wants.push(mount);
+    let mount = atomos_config::schema::storage::mount_point::mount_unit(DEVICE_VAULT_MOUNT);
+    service.after.extend(mount.clone());
+    service.wants.extend(mount);
 }
 
 /// atomos-keyring, as the build knows it (decision 0323): the program
