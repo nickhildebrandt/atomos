@@ -57,8 +57,8 @@ fn history(data: &[u8]) {
     let Ok(log) = read(data) else {
         return;
     };
-    let again = read(&written(&log.index).expect("an index read is written"))
-        .expect("a log written whole");
+    let again =
+        read(&written(&log.index).expect("an index read is written")).expect("a log written whole");
     assert_eq!(again.index, log.index);
     assert_eq!(again.torn, None);
 }

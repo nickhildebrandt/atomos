@@ -16,7 +16,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use atomos_ingress_definition::layout::COMPILER;
-use atomos_modulekit::download::{Downloads, Entry, Pin};
+use atomos_modulekit::download::{Downloads, Entry, Laid, Pin};
 use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned};
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::packages::{Chosen, Packages, Root, Variant};
@@ -124,7 +124,7 @@ pub(crate) fn faces_pinned() -> Vec<(&'static str, Pin)> {
 }
 
 impl Downloads for Months {
-    fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal> {
+    fn downloaded(&self, name: &str, _: Laid) -> Result<Vec<u8>, Refusal> {
         match name {
             atomos_feeds::floor::NAME => Ok(MONTH.to_vec()),
             atomos_modules::k3s::BINARY_NAME => Ok(K3S.to_vec()),
@@ -134,7 +134,7 @@ impl Downloads for Months {
 
     /// A file of a face's archive: the licence's stand-in [`OFL`] for the
     /// licence's text, the face's stand-in for the face.
-    fn entry(&self, name: &str, entry: &Entry) -> Result<Vec<u8>, Refusal> {
+    fn entry(&self, name: &str, entry: &Entry, _: Laid) -> Result<Vec<u8>, Refusal> {
         let fonts = (
             atomos_modules::fonts::LICENCE_ARCHIVE,
             &atomos_modules::fonts::LICENCE_TEXT,

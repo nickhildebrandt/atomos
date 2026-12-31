@@ -222,16 +222,46 @@ nothing: DB-IP's free country database, posted once a month at an address
 that names the month. Nothing vouches for such a file but the hash of the
 copy atomos first fetched, so that hash is what the lock list keeps.
 
-A module asks for one in its step, `Step::downloading(Wanted { name,
-template, most, sha256 })`: a name of lower-case letters, digits and
+A module asks for one in its step, `Step::laying(Wanted { name,
+template, most, sha256, .. }, path, mode)`: a name of lower-case letters, digits and
 hyphens, an `https://` address in which `{month}` stands for the month in
 UTC as `YYYY-MM`, the most bytes it takes, and -- for a release the module
 names by an address of its own, reviewed as it is -- the SHA-256 the
 module pins itself (k3s's binary, [decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md)).
 The plan refuses a name, address, bound or SHA-256 that is amiss -- a
 SHA-256 beside an address that names the month among them -- and one name
-wanted at two addresses or bounds: one name is one file for the project. The step's input `download.<name>` holds
-what keys it:
+wanted at two addresses or bounds: one name is one file for the project.
+A release also names its version and its publisher's package URL without
+a version (`version: Some("v1.37.4+k3s1")`, `purl:
+Some("pkg:github/k3s-io/k3s")`), and what it carries that no reader of the
+build opens (`carried`), and -- of a Go program -- the Go module it is
+built as (`module: Some("github.com/k3s-io/k3s")`), which the bill names at
+the release where the program's own build information says `(devel)`; the
+plan refuses a version beside no SHA-256 of the module's or beside an
+address that names the month, and a package URL or a Go module that
+stands beside no version; the build stops where the program's build
+information names another main module, or none.
+
+**A download laid into the image as it is** -- k3s's program, DB-IP's
+packed list -- is planned by `Step::laying(wanted, path, mode)` and laid by
+the one call that lays one, `Build::lay(step, name)`, which hands its bytes
+back to a module that makes more of them. The build names it in its record
+(`downloaded`) from the plan, so that a step taken from the cache is named
+as one that ran, holds the finished tree to it -- the bytes at its place
+are the bytes pinned, or the build stops -- and reads a program's own Go
+build information (`.go.buildinfo`) through the one reader of ELF. The
+image's bill of materials names it as a component: its version (a
+monthly file's month), its publisher's package URL at that version or
+`pkg:generic/<name>@<version>?checksum=sha256:...&download_url=...`, the
+SHA-256 and its place; a Go program's Go as `pkg:golang/stdlib` and every
+module it links as `pkg:golang/<module>@<version>` within it, a
+replacement in the place of the module it replaces (`atomos:replaces`);
+what it carries unread as `atomos:carried`. Every ELF file of the finished
+tree belongs to exactly one of a package (dpkg's list of its files), a
+program atomos laid, a copy of the configuration's and such a download, or
+the build stops naming it: a program no record names would be in no bill.
+
+The step's input `download.<name>` holds what keys it:
 
 - **Unresolved**, `unresolved <template> <most>`, in a plan that fetches
   nothing -- `atomos validate` -- so that a plan's inputs do not depend on
@@ -280,8 +310,9 @@ stage of its own (`Pin downloads: <names>`):
   it is refused, naming the hash it pins. So a lock list kept anew never
   pins, at a reviewed release's address, a file nobody reviewed.
 
-As the step runs, the module takes the bytes from the build,
-`Build::downloaded(name)` -- only a download its step names. They come
+As the step runs, the module has the bytes only by laying them,
+`Build::lay(step, name)` -- only a download, or a file of one, as its
+planned step lays it, whatever step a module hands the build. They come
 from the blob store, or are fetched again from the pinned address where the
 store holds them no more, and either way are held to the pinned size and
 SHA-256 before the module sees a byte: a publisher that posted a different
@@ -291,7 +322,12 @@ file under the same address fails the build, never changes the image.
 module wants only inside an archive -- Noto's faces, each in its project's
 release ZIP ([faces](../desktop/faces.md)) -- the download is the archive,
 pinned as above, and the module names the file in it, `Entry { name, size,
-sha256 }`, and takes it by `Build::entry(download, &entry)`. The archive is
+sha256 }`, says at the plan where it lays it,
+`Step::laying_entry(wanted, entry, path, mode)`, and lays it by the one call
+that lays a file of a download, `Build::lay_entry(step, name, &entry)`: the
+record's `downloaded` and the image's bill name the file laid -- its place,
+its own SHA-256, its name in the archive as the subpath of the archive's
+package URL -- never the archive. The archive is
 read from the blob store's file, fetched into the store first where it is
 not there -- streamed and kept, never read whole into memory: its size and
 SHA-256 are held to the pin before any entry of it is read; its central

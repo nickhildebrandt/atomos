@@ -19,7 +19,9 @@
 pub mod accounts;
 pub mod consent;
 pub(crate) mod copied;
+pub mod downloaded;
 pub(crate) mod laid;
+pub(crate) mod owned;
 pub mod udisks;
 
 mod reach;
@@ -338,6 +340,16 @@ pub enum Error {
     /// finished tree does not hold.
     #[error(transparent)]
     Copied(#[from] copied::Error),
+
+    /// What a step downloaded and laid cannot be named as the finished tree
+    /// holds it.
+    #[error(transparent)]
+    Downloaded(#[from] downloaded::Error),
+
+    /// A program of the finished tree is no component of its bill, or two
+    /// claim it (roadmap M15.69).
+    #[error(transparent)]
+    Owned(#[from] owned::Error),
 
     /// A program of atomos's own could not be put where the table of
     /// programs places it ([`atomos_programs::Program::path`]).
@@ -1200,7 +1212,7 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, (laid, copied), accounts): (
+    (packages, tooling, (laid, copied, downloaded), accounts): (
         Vec<manifest::Package>,
         manifest::Tooling,
         Placed,
@@ -1236,6 +1248,7 @@ fn the_record(
         tooling,
         laid,
         copied,
+        downloaded,
         accounts,
         warnings: recorded_warnings(said),
         ..Manifest::of(config, (moment, version), uki, outputs)
@@ -1321,8 +1334,10 @@ const WALLS_HOLD_FROM: u32 = 263;
 /// What else is needed of the tree before it is packed: what the UKI is
 /// made of -- the early microcode where the machine takes it -- the Debian
 /// release, every package installed, held to the project's consent, what
-/// atomos laid itself ([`laid`]) and what the configuration copied, with
-/// the documents attached to each copy, read from `sources` ([`copied`]).
+/// atomos laid itself ([`laid`]), what the configuration copied, with the
+/// documents attached to each copy, read from `sources` ([`copied`]), and
+/// what a step downloaded and laid ([`downloaded`]) -- every program of the
+/// tree held to be exactly one of them or a package's ([`owned`]).
 fn inventory(
     (config, sources): (&Config, &Sources),
     assembled: &Assembled,
@@ -1347,7 +1362,12 @@ fn inventory(
         delivery.crates,
     );
     let copied = copied::copied(config, rootfs, sources)?;
-    Ok((ingredients, release, packages, (laid, copied)))
+    let downloaded = downloaded::downloaded(
+        rootfs,
+        assembled.plan.steps.iter().map(|planned| &planned.step),
+    )?;
+    owned::owned(rootfs, &laid, &copied, &downloaded)?;
+    Ok((ingredients, release, packages, (laid, copied, downloaded)))
 }
 
 /// What [`inventory`] finds: the UKI's ingredients, the Debian release,
@@ -1355,8 +1375,13 @@ fn inventory(
 type Inventory = (deliver::Ingredients, String, Vec<manifest::Package>, Placed);
 
 /// What was placed into the tree besides the packages: what atomos laid
-/// itself ([`laid`]) and what the configuration copied ([`copied`]).
-type Placed = (Vec<manifest::Laid>, Vec<manifest::Copied>);
+/// itself ([`laid`]), what the configuration copied ([`copied`]) and what
+/// the build downloaded and laid ([`downloaded`]).
+type Placed = (
+    Vec<manifest::Laid>,
+    Vec<manifest::Copied>,
+    Vec<manifest::Downloaded>,
+);
 
 /// The package tooling taken out of the assembled tree, after the inventory
 /// ([`tooling`]), what a step installed by name kept: for the record, what

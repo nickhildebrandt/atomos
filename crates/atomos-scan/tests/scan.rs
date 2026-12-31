@@ -19,6 +19,7 @@ use atomos_scan::feeds::kev::Exploited;
 use atomos_scan::fetch::{Taken, Taking};
 use atomos_scan::finding::{Advisory, Cvss, Findings, Rating, Vulnerability};
 use atomos_scan::level::Weighing;
+use atomos_scan::matching::Reason;
 use atomos_scan::report::{self, Assessed, Report};
 use atomos_scan::scanning::{self, ECOSYSTEM, Error, Scanned};
 use atomos_scan::step;
@@ -57,6 +58,7 @@ fn scanned(
             &scanning::ecosystem(&scanned),
             &scanning::packages(&scanned),
             &scanning::crates(&scanned),
+            &scanning::modules(&scanned),
             taking,
         )
         .expect("the feeds");
@@ -153,8 +155,8 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
     let feeds: Vec<&str> = report.feeds.iter().map(|kept| kept.feed.as_str()).collect();
     assert_eq!(
         feeds.join(" "),
-        "debian-security-tracker osv-debian-13 osv-crates.io cisa-kev first-epss nvd-2008 \
-         nvd-2024 nvd-2026"
+        "debian-security-tracker osv-debian-13 osv-crates.io osv-go cisa-kev first-epss \
+         nvd-2008 nvd-2024 nvd-2026"
     );
     assert_eq!(report.images.len(), 1);
     let image = &report.images[0];
@@ -188,7 +190,8 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
         image.assessed,
         Assessed {
             source_packages: 9,
-            crates: 3
+            crates: 3,
+            go_modules: 0
         },
         "source packages, built-using, linked in, and the upstream atomos built; the crates \
          the programs are built from, not the procedural macro's"
@@ -421,10 +424,11 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     let keeper = keeper(directory.path(), &published);
     // zlib alone: its one issue never in trixie, nothing found.
     let zlib = BTreeSet::from(["zlib".to_owned()]);
+    let none = BTreeSet::new();
     let bill = as_built("gw.cdx.json", &fixture("gw.cdx.json")).expect("a bill");
     for fetch in ["fetched", "found unchanged"] {
         let feeds = keeper
-            .feeds(ECOSYSTEM, &zlib, &BTreeSet::new(), &Taking::Live)
+            .feeds(ECOSYSTEM, &zlib, &none, &none, &Taking::Live)
             .expect("the feeds");
         let (assessments, assessing) = keeper
             .assessments(&BTreeSet::new(), &BTreeSet::from([2024]), &Taking::Live)
@@ -466,6 +470,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
                 "debian-security-tracker",
                 "osv-debian-13",
                 "osv-crates.io",
+                "osv-go",
                 "cisa-kev",
                 "first-epss",
                 "nvd-2024"
@@ -499,7 +504,7 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     // The same publishers, current: a verdict.
     let current = Published::feeds(&fixtures());
     let fresh = common::keeper(directory.path(), &current)
-        .feeds(ECOSYSTEM, &zlib, &BTreeSet::new(), &Taking::Live)
+        .feeds(ECOSYSTEM, &zlib, &none, &none, &Taking::Live)
         .expect("the feeds, current");
     let report = scanning::reported(
         std::slice::from_ref(&bill),
@@ -546,7 +551,7 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
         ],
         &Taking::Live,
     );
-    assert_eq!(report.feeds.len(), 5, "no NVD year wanted");
+    assert_eq!(report.feeds.len(), 6, "no NVD year wanted");
     let crates = &report.images[0];
     assert_eq!(crates.release, None);
     assert_eq!(crates.vulnerabilities, []);
@@ -555,7 +560,8 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
         (
             Assessed {
                 source_packages: 0,
-                crates: 2
+                crates: 2,
+                go_modules: 0
             },
             0
         )
@@ -594,6 +600,147 @@ fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_regist
     let refused = as_built("old.cdx.json", bookworm.as_bytes()).expect_err("bookworm");
     assert!(matches!(refused, Error::Matching { .. }), "{refused:?}");
     assert_eq!(refused.to_string(), "old.cdx.json cannot be scanned");
+}
+
+/// The bill of an image that downloads k3s, as `atomos build` names a
+/// downloaded Go program: the download, of no feed's ecosystem, and nested
+/// in it, where `linked`, its standard library and containerd 2 as k3s's
+/// fork, as its build information names them, through which it is
+/// assessed -- beside data downloaded, no software of its own.
+fn k3s_bill(linked: bool) -> Vec<u8> {
+    let modules = if linked {
+        atomos_json::json!([
+            {"type": "library", "name": "stdlib", "version": "go1.26.12",
+             "purl": "pkg:golang/stdlib@go1.26.12"},
+            {"type": "library", "name": "github.com/containerd/containerd/v2",
+             "version": "v2.3.8-k3s1",
+             "purl": "pkg:golang/github.com/k3s-io/containerd/v2@v2.3.8-k3s1",
+             "properties": [{"name": "atomos:replaces",
+                             "value": "github.com/containerd/containerd/v2"}]}
+        ])
+    } else {
+        atomos_json::json!([])
+    };
+    atomos_json::json!({
+        "bomFormat": "CycloneDX", "specVersion": "1.7",
+        "components": [
+            {"type": "application", "name": "k3s", "version": "v1.37.4+k3s1",
+             "purl": "pkg:github/k3s-io/k3s@v1.37.4%2Bk3s1", "components": modules},
+            {"type": "data", "name": "k3s-airgap-images-amd64",
+             "purl": "pkg:generic/k3s-airgap-images-amd64@v1.37.4%2Bk3s1"}
+        ]
+    })
+    .to_string()
+    .into_bytes()
+}
+
+#[test]
+fn a_go_program_s_modules_are_held_to_osv_s_records_of_go_and_raise_vulnerable_package() {
+    // Requirement: the advisory step holds a Go module, a fork through its
+    // named table, to OSV's Go records in SemVer order (roadmap M4.82,
+    // M15.69): an image that downloads k3s raises `vulnerable-package` for
+    // a fault of containerd that k3s's fork carries, end to end -- the bill
+    // read by the one reader, the feeds fetched, the step's findings.
+    // Technique: scenario, and its breaker -- the same bill with the
+    // modules left out raises nothing, and its download is not assessed. Oracle: the planted records of the
+    // fixtures' archive of Go (`data/feeds/osv-go`), read by hand -- fixed
+    // in 2.3.9 affects containerd 2.3.8, fixed in 2.3.8 does not.
+    let directory = tempfile::tempdir().expect("a directory");
+    let (report, taken) = scanned(
+        directory.path(),
+        &[
+            ("k3s.cdx.json", k3s_bill(true)),
+            ("bare.cdx.json", k3s_bill(false)),
+        ],
+        &Taking::Live,
+    );
+    let feeds: Vec<&str> = report.feeds.iter().map(|kept| kept.feed.as_str()).collect();
+    assert_eq!(
+        feeds.join(" "),
+        "debian-security-tracker osv-debian-13 osv-crates.io osv-go cisa-kev first-epss nvd-2026"
+    );
+    let image = &report.images[0];
+    assert_eq!(image.release, None);
+    assert_eq!(
+        image.assessed,
+        Assessed {
+            source_packages: 0,
+            crates: 0,
+            go_modules: 2
+        }
+    );
+    assert_eq!(
+        found(&image.vulnerabilities),
+        [
+            "CVE-2026-9001 github.com/containerd/containerd/v2 unknown fixable 2.3.9",
+            "GO-2026-9003 stdlib unknown fixable 1.26.13",
+        ],
+        "GO-2026-9002, fixed in 2.3.8, the release the fork carries: none"
+    );
+    let containerd = named(&image.vulnerabilities, "CVE-2026-9001");
+    assert_eq!(
+        (
+            containerd.package.ecosystem.as_str(),
+            containerd.package.version.as_str(),
+            containerd.package.fork.as_deref()
+        ),
+        ("Go", "v2.3.8-k3s1", Some("github.com/k3s-io/containerd/v2"))
+    );
+    assert_eq!(
+        containerd.package.carried_by,
+        BTreeSet::from(["k3s".to_owned()])
+    );
+    assert_eq!(containerd.sources, BTreeSet::from(["osv-go".to_owned()]));
+    // The download is assessed through the modules read from it; the data
+    // downloaded, no software of its own, is nothing to assess.
+    let unassessed = |image: &report::Image| -> Vec<(String, Reason)> {
+        image
+            .unassessed
+            .iter()
+            .map(|unassessed| (unassessed.component.clone(), unassessed.reason))
+            .collect()
+    };
+    assert_eq!(unassessed(image), []);
+    let raised: Vec<(String, Option<String>, String)> = report
+        .images
+        .iter()
+        .flat_map(|image| step::raised(image, Weighing::UNKNOWN, &[]))
+        .map(|warning| (warning.id().to_owned(), warning.subject, warning.text))
+        .collect();
+    assert_eq!(
+        raised,
+        [
+            (
+                "vulnerable-package".to_owned(),
+                Some("github.com/containerd/containerd/v2 v2.3.8-k3s1".to_owned()),
+                "k3s.cdx.json: CVE-2026-9001 of the Go module \
+                 github.com/containerd/containerd/v2, linked as its fork \
+                 github.com/k3s-io/containerd/v2 v2.3.8-k3s1, not rated by its sources: 2.3.9 \
+                 mends it"
+                    .to_owned()
+            ),
+            (
+                "vulnerable-package".to_owned(),
+                Some("stdlib go1.26.12".to_owned()),
+                "k3s.cdx.json: GO-2026-9003 of Go's standard library go1.26.12, not rated by its \
+                 sources: 1.26.13 mends it"
+                    .to_owned()
+            ),
+        ],
+        "the breaker, the bill of no modules, raises nothing"
+    );
+    let bare = &report.images[1];
+    assert_eq!(
+        (bare.vulnerabilities.len(), bare.assessed.go_modules),
+        (0, 0)
+    );
+    assert_eq!(
+        unassessed(bare),
+        [("k3s".to_owned(), Reason::NoFeed)],
+        "a download no module was read from is of no feed's ecosystem"
+    );
+    let judged = verdict::judged(&report, &taken, SystemTime::now(), &stepped(&report));
+    assert_eq!(judged.verdict, Verdict::Withheld);
 }
 
 #[test]
