@@ -181,6 +181,10 @@ pub struct Graph {
     /// Whether it reads nothing more of what its client sends, until the
     /// client hangs up.
     pub deaf: bool,
+    /// Its sources described with bytes that are no UTF-8, listed after
+    /// its inputs ([`super::unreadable`]): a test adds one and takes it
+    /// away again at run time by [`Sound::change`].
+    pub unreadable: Vec<Node>,
 }
 
 impl Graph {
@@ -711,6 +715,9 @@ fn replied(command: u32, values: &[u8], graph: &mut Graph) -> Result<Written, u3
             for (index, node) in graph.listed(command == 24).iter().enumerate() {
                 device(&mut reply, index, node);
             }
+            if command == 24 {
+                super::unreadable::listed(&mut reply, graph);
+            }
         }
         // GET_SOURCE_OUTPUT_INFO_LIST.
         32 => {
@@ -844,6 +851,9 @@ pub fn devices_values(graph: &mut Graph, input: bool) -> Vec<u8> {
     for (index, node) in graph.listed(input).iter().enumerate() {
         device(&mut written, index, node);
     }
+    if input {
+        super::unreadable::listed(&mut written, graph);
+    }
     written.0
 }
 
@@ -897,9 +907,15 @@ pub fn recordings_values(graph: &Graph) -> Vec<u8> {
 
 /// A sink or a source, as `protocol-native.c` writes it at version 35.
 fn device(written: &mut Written, index: usize, node: &Node) {
+    described(written, index, node, node.description.as_bytes());
+}
+
+/// A sink or a source, as [`device`] writes it, described with the bytes
+/// `description` in place of its own description's.
+pub(super) fn described(written: &mut Written, index: usize, node: &Node, description: &[u8]) {
     written.number(u32::try_from(index).unwrap_or(u32::MAX));
     written.string(&node.name);
-    written.string(&node.description);
+    written.bytes(description);
     // Its sample spec and channel map, of as many channels as it has
     // volumes: mono, or the front's left and right and on.
     let channels = u8::try_from(node.volumes.len()).unwrap_or(u8::MAX);
@@ -973,7 +989,7 @@ fn recording(written: &mut Written, application: Option<&str>) {
 
 /// A tagstruct, written as `pulsecore/tagstruct.c` writes one.
 #[derive(Debug, Default)]
-struct Written(Vec<u8>);
+pub(super) struct Written(Vec<u8>);
 
 impl Written {
     fn number(&mut self, value: u32) {
@@ -982,8 +998,14 @@ impl Written {
     }
 
     fn string(&mut self, value: &str) {
+        self.bytes(value.as_bytes());
+    }
+
+    /// A string of the bytes `value`, UTF-8 or not, as the server passes
+    /// on what a program gave it.
+    fn bytes(&mut self, value: &[u8]) {
         self.0.push(b't');
-        self.0.extend_from_slice(value.as_bytes());
+        self.0.extend_from_slice(value);
         self.0.push(0);
     }
 
@@ -1088,7 +1110,7 @@ pub fn commands(bytes: &[u8]) -> Vec<(u32, u32)> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
 
@@ -1098,7 +1120,7 @@ mod tests {
     use crate::sound::{Machine, State, laptop_at};
 
     /// The next packet `stream` brings, read.
-    fn next(stream: &mut UnixStream) -> Packet {
+    pub(crate) fn next(stream: &mut UnixStream) -> Packet {
         let mut descriptor = [0; pulse::DESCRIPTOR];
         stream.read_exact(&mut descriptor).expect("a descriptor");
         let length = pulse::length(&descriptor).expect("a command's descriptor");
@@ -1121,7 +1143,7 @@ mod tests {
 
     /// The values of the reply to the command tagged `tag`, the next packet
     /// `stream` brings.
-    fn replied(stream: &mut UnixStream, tag: u32) -> Vec<u8> {
+    pub(crate) fn replied(stream: &mut UnixStream, tag: u32) -> Vec<u8> {
         reply_to(next(stream), tag).expect("the reply to its command")
     }
 
