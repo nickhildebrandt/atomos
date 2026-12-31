@@ -14669,11 +14669,11 @@ Read what the main loop was doing: a system call on a file is work it should han
 
 ### What it says
 
-A mediator of atomos -- the authority, a consent, an admission -- decided whether a subject may do something with an object, and recorded its decision here. ATOMOS_ACCESS_SUBJECT names who asked, ATOMOS_ACCESS_OBJECT what for and ATOMOS_ACCESS_VERB to do what; ATOMOS_ACCESS_VERDICT is the answer (allow, once, ask or refuse), ATOMOS_ACCESS_SOURCE where it came from, and ATOMOS_ACCESS_PRESENT whether the person was present. An entry counts as a record only where a mediator's system unit wrote it, as journald's own fields say.
+A mediator of atomos -- the authority, a consent, an admission -- decided whether a subject may do something with an object, and recorded its decision here. ATOMOS_ACCESS_SUBJECT names who asked, ATOMOS_ACCESS_OBJECT what for and ATOMOS_ACCESS_VERB to do what; ATOMOS_ACCESS_VERDICT is the answer (allow, once, ask or refuse), ATOMOS_ACCESS_SOURCE where it came from, and ATOMOS_ACCESS_PRESENT whether the person was present; where the subject is a program of the machine's, ATOMOS_ACCESS_PROGRAM names it by its unit. An entry counts as a record only where a mediator's system unit wrote it, as journald's own fields say.
 
 ### What to do
 
-Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name.
+Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name. A program refused is named with the listing its build laid beside its unit, whose path the message ends with, which says what it may do and why.
 
 ## entries-left-out
 

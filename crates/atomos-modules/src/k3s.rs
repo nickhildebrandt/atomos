@@ -486,6 +486,10 @@ fn authorities() -> systemd::Service {
         )
         .running(&[PROGRAM, "cluster-authorities"])
         .reaching(Network::None)
+        .because(
+            CLUSTER_DATA,
+            "it lays the cluster's authorities down there, where k3s finds them",
+        )
     });
     service.mounts = vec![CLUSTER_DATA.to_owned()];
     service

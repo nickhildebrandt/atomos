@@ -310,6 +310,28 @@ None. The program reads frames; it opens nothing.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-ingress`](../rights/atomos-ingress.md),
+[`atomos-ingress-assessment`](../rights/atomos-ingress-assessment.md),
+[`atomos-ingress-clients`](../rights/atomos-ingress-clients.md),
+[`atomos-ingress@admin`](../rights/atomos-ingress@admin.md),
+[`atomos-ingress@berlin-line`](../rights/atomos-ingress@berlin-line.md),
+[`atomos-ingress@berlin-office`](../rights/atomos-ingress@berlin-office.md),
+[`atomos-ingress@guests`](../rights/atomos-ingress@guests.md),
+[`atomos-ingress@home`](../rights/atomos-ingress@home.md),
+[`atomos-ingress@lab`](../rights/atomos-ingress@lab.md),
+[`atomos-ingress@office`](../rights/atomos-ingress@office.md),
+[`atomos-ingress@private`](../rights/atomos-ingress@private.md),
+[`atomos-ingress@servers`](../rights/atomos-ingress@servers.md),
+[`atomos-ingress@staff`](../rights/atomos-ingress@staff.md),
+[`atomos-ingress@vienna-line`](../rights/atomos-ingress@vienna-line.md),
+[`atomos-ingress@vienna-office`](../rights/atomos-ingress@vienna-office.md),
+[`atomos-ingress@zurich-line`](../rights/atomos-ingress@zurich-line.md),
+[`atomos-ingress@zurich-office`](../rights/atomos-ingress@zurich-office.md).
+
 No process holds `CAP_BPF` once the machine has started. The loader,
 each network's unit and each unit of a bond's card run as `atomos-ingress` holding `CAP_BPF` and
 `CAP_NET_ADMIN` and nothing else ([`Capability::LoadPrograms`,

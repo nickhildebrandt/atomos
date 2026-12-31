@@ -589,6 +589,14 @@ None: the fetcher makes outbound HTTPS requests and answers nothing.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-feeds`](../rights/atomos-feeds.md),
+[`atomos-feeds-load`](../rights/atomos-feeds-load.md),
+[`atomos-feeds-sets`](../rights/atomos-feeds-sets.md).
+
 The units are written through the unit module, under its baseline. The
 firewall's loader scores 1.7
 (`hardening:confined/atomos-feeds-sets.service`). The

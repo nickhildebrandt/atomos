@@ -953,6 +953,13 @@ fn snapshotted(
         .iter()
         .map(|path| format!("-{}", marker_directory(path)))
         .collect();
+    for path in &marked {
+        program.reason(
+            &marker_directory(path),
+            "it writes each snapshot's moment marker into the dataset, where ZFS's MACs cover \
+             it with the data",
+        );
+    }
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked;
     service.requires = vec![DELEGATION_UNIT.to_owned(), mark_unit(pool)];
@@ -991,6 +998,12 @@ fn marking(build: &mut Build<'_>, pool: &str, marked: &[String]) -> Result<(), E
     program.user = User::Fixed(SNAPSHOT_ACCOUNT.to_owned());
     program.capabilities = vec![Capability::OverridePermissions, Capability::SetImmutable];
     program.writable = marked.to_vec();
+    for path in marked {
+        program.reason(
+            path,
+            "it makes the directory of the dataset's moment markers there, the snapshots' own",
+        );
+    }
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.mounts = marked.to_vec();
     systemd::install(build.image, ID, &service)

@@ -190,6 +190,10 @@ fn shell(script: &str) -> Command {
 fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramManifest {
     program.devices = vec![Device::Tpm];
     program.groups = vec![crate::systemd::TPM_GROUP.to_owned()];
+    program.reason(
+        "tss",
+        "the TPM's resource manager, which it speaks to, is this group's to open",
+    );
     program.directories.runtime = vec![directory.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program
@@ -228,6 +232,10 @@ fn receiver(listened: &[String]) -> Service {
         needed: true,
         ..Shown::read(SOCKETS)
     }]);
+    program.reason(
+        SOCKETS,
+        "it hands the push to the writer's socket there, and reads the report's",
+    );
     program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
     program.limits.time = Some(A_PUSH.to_owned());
@@ -302,7 +310,23 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
             ..Shown::read(atomos_brake::clock::DIRECTORY)
         },
     ]);
+    program.reason(
+        atomos_image::floor::DIRECTORY,
+        "the minimum a version must meet, which it refuses a push below",
+    );
+    program.reason(
+        HARDWARE_RECORDED,
+        "the machine's hardware as recorded, which a version must support",
+    );
+    program.reason(
+        atomos_brake::clock::DIRECTORY,
+        "the velocity brake's clock, by which it counts what it writes",
+    );
     program.writable = vec!["/efi".to_owned()];
+    program.reason(
+        "/efi",
+        "it writes the version's boot entry and the brake's ledger on the ESP",
+    );
     program.clock = ClockAccess::Read;
     program.limits.time = Some(A_PUSH.to_owned());
     // What it wrote and held at most, said as it stops: the one account
@@ -512,7 +536,12 @@ pub(super) fn brake_keep(days: u64, settable: bool) -> Service {
     // (`atomos_update::machine::Machine::reading`; decision 0327 as amended
     // 2026-12-28).
     program.own_run = Some(vec![Shown::read(atomos_brake::clock::DIRECTORY)]);
+    program.reason(
+        atomos_brake::clock::DIRECTORY,
+        "the velocity brake's clock, by which it reads the ledger's period",
+    );
     program.writable = vec!["/efi".to_owned()];
+    program.reason("/efi", "it keeps the velocity brake's ledger on the ESP");
     program.clock = ClockAccess::Read;
     program.limits.time = Some("10min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
@@ -554,6 +583,13 @@ fn reporter(clustered: bool) -> Service {
             .map(Shown::read)
             .collect(),
     );
+    for shown in program.own_run.clone().into_iter().flatten() {
+        program.reason(
+            &shown.path,
+            "what its report says: the minimum a version must meet, and how a restart's \
+             admission and its look once started again stand",
+        );
+    }
     program.limits.time = Some("1min".to_owned());
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.accepting = Some(Accepting {
@@ -663,6 +699,10 @@ fn admission() -> Service {
         needed: true,
         ..Shown::read(RESTART)
     }]);
+    program.reason(
+        RESTART,
+        "the reason a restart is asked for, which it admits while the cluster keeps its quorum",
+    );
     let mut service = Service::declared(program).in_layer(Layer::Agent);
     service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
     service.then_starts = Some(name_of(REBOOT, ".service").to_owned());

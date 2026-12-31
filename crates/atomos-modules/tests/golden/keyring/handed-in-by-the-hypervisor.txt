@@ -798,3 +798,431 @@ enable atomos-time.service
 enable systemd-boot-check-no-failures.service
 
 disable *
+== /usr/share/doc/atomos/rights/atomos-device-vault-kept.md  file, 0644, 0:0
+# What atomos-device-vault-kept may do
+
+Hold back what takes from this machine's device vault until it is kept
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it asks the keyring whether this machine's device vault is kept, over its socket in a directory root's alone; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+- a /run of its own: no socket of another daemon's is there for it, nor one a later systemd adds
+- /run/atomos-keyring/device, to read, where it is there: it asks the keyring over its socket there whether the device vault is kept
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- a /dev of its own, with the pseudo devices alone: it is granted no device, and cannot see what the machine has plugged in
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 10s of running: past it the unit fails, said as a timeout
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- make the calls of @privileged: it is granted no capability those calls ask, and does not even make them
+- make the calls of @resources: it changes nothing of what the kernel grants a process
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-device-vault-record.md  file, 0644, 0:0
+# What atomos-device-vault-record may do
+
+Tell the keyring what this machine's pool records of its device vault
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it reads and writes the device vault's entry in its pool's record, which ZFS answers to root alone, and tells the keyring over its socket in a directory root's alone; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+- a /run of its own: no socket of another daemon's is there for it, nor one a later systemd adds
+- /run/atomos-keyring/device, to read, where it is there: it tells the keyring over its socket there what the pool records of the device vault
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- /dev/zfs rw: what ZFS's programs ask its kernel module through (decision 0054)
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 1min of running: past it the unit fails, said as a timeout
+
+## Its powers
+
+- CAP_SYS_ADMIN: it grants ZFS's powers, makes a pool's datasets or asks a disk for its health (Q-218)
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- make the calls of @privileged: it is granted no capability those calls ask, and does not even make them
+- make the calls of @resources: it changes nothing of what the kernel grants a process
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-early-unlock.md  file, 0644, 0:0
+# What atomos-early-unlock may do
+
+Derive this machine's early key, which its vault needs first (Q-399)
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it opens the vault's unlock key, and derives from it the early key of the first pool's encrypted datasets where it has any, both root's, before the local filesystems are mounted; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+- /run/atomos-early: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- a /run of its own: no socket of another daemon's is there for it, nor one a later systemd adds
+- /run/systemd/notify, to read: it tells systemd it is ready over its manager's socket
+- the credential atomos.vault: imported by its manager from what the machine was handed at boot, in memory, its alone
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- a /dev of its own, with the pseudo devices alone: it is granted no device, and cannot see what the machine has plugged in
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- memory that never leaves it: no swap and no core dump: it holds a secret, which a page swapped out or a dump would leave on a device
+
+## Its powers
+
+- without ProtectProc=: it reads the machine's processes by number, which hidepid= would hide from it.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- make the calls of @privileged: it is granted no capability those calls ask, and does not even make them
+- make the calls of @resources: it changes nothing of what the kernel grants a process
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-keyring.md  file, 0644, 0:0
+# What atomos-keyring may do
+
+Open this machine's vault and hold it
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it opens the machine's vault and holds its keys, which are root's, and answers NetworkManager, which is root; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+- /run/atomos-keyring: its runtime directory, which systemd makes and hands to it: gone at the latest when the machine stops
+- /var/lib/atomos-keyring/vault, to write, where it is there: it keeps the device vault in its dataset there
+- a /run of its own: no socket of another daemon's is there for it, nor one a later systemd adds
+- /run/systemd/notify, to read: it tells systemd it is ready over its manager's socket
+- /run/dbus, to read: it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
+- /run/atomos-early, to read, where it is there: it takes the unlock key the early unit opened the vault with from its socket there
+- the credential atomos.vault: imported by its manager from what the machine was handed at boot, in memory, its alone
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- a /dev of its own, with the pseudo devices alone: it is granted no device, and cannot see what the machine has plugged in
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+- the system bus, to ask systemd's manager: it restarts a unit whose credential it renewed (TryRestartUnit), and answers NetworkManager, over the system bus
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- memory that never leaves it: no swap and no core dump: it holds a secret, which a page swapped out or a dump would leave on a device
+
+## Its powers
+
+- without ProtectProc=: it reads the machine's processes by number, which hidepid= would hide from it.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- make the calls of @privileged: it is granted no capability those calls ask, and does not even make them
+- make the calls of @resources: it changes nothing of what the kernel grants a process
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-pcrphase-pools.md  file, 0644, 0:0
+# What atomos-pcrphase-pools may do
+
+Measure the phase atomos-pools into PCR 11 before any pool is read
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it asks systemd's measuring service to measure a phase word into PCR 11, which answers root alone, over a socket that is root's alone; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+- a /run of its own: no socket of another daemon's is there for it, nor one a later systemd adds
+- /run/systemd/io.systemd.PCRExtend, to read: it asks systemd's measuring service to measure a phase word into a PCR there, which extends the PCR by what it is sent and starts nothing
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+Nothing beyond the baseline.
+
+## The network it reaches
+
+- local sockets alone: the sockets bound to paths, reached across a network namespace of its own
+- sockets of AF_UNIX: the address families it may open a socket in, and no other
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 1min of running: past it the unit fails, said as a timeout
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant
+== /usr/share/doc/atomos/rights/atomos-vault-opened.md  file, 0644, 0:0
+# What atomos-vault-opened may do
+
+Hold back what needs a secret of this machine's vault until it is open
+
+Written by atomos from the program's manifest, as its unit is (decision 0411): each grant with its reason, and what its walls keep it from.
+
+## Who it runs as
+
+- root: it looks whether the keyring holds the vault open, by its socket in a directory root's alone; with only the powers below, under the whole baseline
+
+## What it reads and writes
+
+Nothing beyond the baseline.
+
+## The system calls it makes
+
+- @system-service memfd_secret: the set a well-behaved service makes, and the memory atomos keeps a secret in, which the kernel itself does not map
+
+## The devices it reaches
+
+- a /dev of its own, with the pseudo devices alone: it is granted no device, and cannot see what the machine has plugged in
+
+## The network it reaches
+
+- no network: a network namespace of its own, with nothing in it
+- no socket at all: it opens no socket of any address family
+
+## The buses it speaks on
+
+Nothing beyond the baseline.
+
+Not said here yet: the names it owns on a bus and the Varlink interfaces it serves, which its description does not hold until roadmap M4.155.
+
+## How much of the machine it may use
+
+- 10s of running: past it the unit fails, said as a timeout
+
+## Its powers
+
+Nothing beyond the baseline.
+
+## What it may ask the person for
+
+Nothing. A person's camera, microphone, screen, location, notifications, files and devices are asked for in the one protected dialog (decision 0297), by a program whose description names them, and the person decides; this one's names none.
+
+## What it may never do
+
+- send to or receive from an address it is not granted above: the kernel holds every socket of IP's it opens to them
+- open a socket: it is granted no address family
+- hold a capability: it is granted none
+- gain a privilege its parent did not have: no program it runs can climb above it
+- write anywhere but where it is granted above: the system is read-only to it
+- see the persons' homes: they are no program's but their person's
+- share its temporary files with another program: its /tmp is its own, in memory, and gone when it stops
+- see the processes of another account: they are none of its business
+- change the kernel's settings: the kernel is not a program's business
+- load a kernel module: the kernel is not a program's business
+- read the kernel's log: the kernel is not a program's business
+- change how the machine's work is bounded: the control groups are systemd's
+- set the clock, or read its discipline: the clock is the time service's
+- change the machine's name: the name is the configuration's
+- make a file that runs with its owner's rights: no file it drops can be used to climb back out
+- take realtime scheduling: it would starve the rest of the machine
+- make a namespace: a namespace of its own would hide what it does from its walls
+- change how the kernel runs its programs: its execution domain is the machine's
+- make the system calls of another architecture: a second set of calls would pass its filter by
+- make the calls of @privileged: it is granted no capability those calls ask, and does not even make them
+- make the calls of @resources: it changes nothing of what the kernel grants a process
+- map memory both writable and executable: nothing it is talked into downloading becomes something it runs
+- reach a device it is not granted: every device is a grant

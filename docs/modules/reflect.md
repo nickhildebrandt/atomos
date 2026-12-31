@@ -149,6 +149,13 @@ source port.
 
 ## Hardening
 
+**What each of its programs may do** is written from the program's
+manifest, as its unit is, and laid beside the unit at
+`/usr/share/doc/atomos/rights/<program>.md` ([decision
+0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)):
+[`atomos-reflect@mdns`](../rights/atomos-reflect@mdns.md),
+[`atomos-reflect@ssdp`](../rights/atomos-reflect@ssdp.md).
+
 - **A user of the moment with no capability and no device** (`DynamicUser=yes`,
   `CapabilityBoundingSet=`, `PrivateDevices=yes`): the ports 5353 and 1900 are
   unprivileged, joining a group asks for nothing, and binding a socket to its

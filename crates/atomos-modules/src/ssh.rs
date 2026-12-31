@@ -1064,6 +1064,7 @@ fn of_the_sealed_key(mut program: ProgramManifest, tpm: bool) -> ProgramManifest
         // refusal as every other (measured on a test image, 2026-12-29;
         // the coordinator's ruling of that day on denialsall's review).
         program.environment = [(LOG_TARGET, "console".to_owned())].into_iter().collect();
+        program.reason(systemd::TPM_GROUP, systemd::TPM_GROUP_BECAUSE);
     }
     program
 }
@@ -1190,6 +1191,15 @@ fn sealing(name: &str) -> Service {
         SSH_HOST_KEY_PLACE.to_owned(),
         SSH_HOST_KEY_DIRECTORY.to_owned(),
     ];
+    program.reason(
+        SSH_HOST_KEY_PLACE,
+        "it reads the host key made at this start there, and takes its public half away once \
+         it is sealed",
+    );
+    program.reason(
+        SSH_HOST_KEY_DIRECTORY,
+        "it keeps the host key sealed to the TPM there, on the ESP",
+    );
     let mut seal = Service::declared(of_the_sealed_key(program, true))
         .in_layer(Layer::Trust)
         .with(
@@ -1246,11 +1256,16 @@ fn directory_of_the_sealed_key() -> Service {
     // The ESP's directory of atomos's, where `atomos-init` keeps the
     // machine ID and the sealed key's directory is made: by its one
     // spelling, as the kernel names it.
-    program.writable = vec![format!(
+    let directory = format!(
         "{}/{}",
         atomos_image_names::ESP,
         atomos_image_names::ESP_DIRECTORY
-    )];
+    );
+    program.reason(
+        &directory,
+        "it makes the directory the sealed host key is kept in, there on the ESP",
+    );
+    program.writable = vec![directory];
     let mut directory = Service::declared(of_the_sealed_key(program, false)).in_layer(Layer::Trust);
     directory.conditions = vec![(
         "ConditionPathIsDirectory".to_owned(),

@@ -709,9 +709,14 @@ pub enum Coverages {
     /// written to standard output: every part atomos knows filled, and the
     /// one only you know left open -- `<page>`, `<file>` -- which `atomos
     /// validate` refuses until it is written. A test that asks exactly what
-    /// a derived claim asks is said beside the claim, as information. Reads
-    /// the configuration, bound as `atomos validate` binds it, and the
-    /// record, and writes nothing.
+    /// a derived claim asks is said beside the claim, as information.
+    ///
+    /// And for each service, what it may do before the machine runs: whom
+    /// it runs as, what it reads and writes, its system calls, devices,
+    /// network, bounds and powers, each with its reason, and what it may
+    /// never do -- the listing the build lays beside its unit, from the same
+    /// description. Reads the configuration, bound as `atomos validate`
+    /// binds it, and the record, and writes nothing.
     Show(CoverageShowArguments),
 }
 

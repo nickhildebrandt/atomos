@@ -160,9 +160,15 @@ impl TpmRole {
         program.devices.push(Device::Tpm);
         program.groups.retain(|group| group != TPM_GROUP);
         program.groups.push(TPM_GROUP.to_owned());
+        program.reason(TPM_GROUP, TPM_GROUP_BECAUSE);
         program
     }
 }
+
+/// Why a program given the TPM is in [`TPM_GROUP`]: what its listing says
+/// (decision 0411, rule 3).
+pub const TPM_GROUP_BECAUSE: &str =
+    "the TPM's resource manager, which it speaks to, is this group's to open";
 
 /// The barrier of decision 0065, for `step`, whose units open a secret
 /// sealed to the image's signed PCR policy: `systemd-pcrphase-sysinit`,

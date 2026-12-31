@@ -67,11 +67,11 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // The vocabulary a unit is described in, the baseline and the compiler of
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
+use atomos_program_manifest::rights::{self, Bound, Rights, Unreasoned};
 use atomos_program_manifest::{
-    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input, Kind,
-    Limits, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved, ProgramManifest,
-    Restart, Root, SESSION_UNSET, Screen, Session, Shown, Slice, Stopped, Succeeding, User,
-    Variable, facts,
+    AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Input, Kind, Limits, Output,
+    Patience, Pids, Preserved, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice,
+    Stopped, Succeeding, User, Variable, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
@@ -97,8 +97,8 @@ pub use mounts::{Dataset, Mount, bpf, dataset, in_memory, laid_place, mount};
 pub use profile::TRACE_FORM;
 pub(crate) use profile::{beside as profile_beside, loader as profiles_loader};
 pub use sealing::{
-    BEFORE_THE_POOLS, EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TPM_TOOLS_DEVICE, TpmRole,
-    hold_the_pcr_barrier, tpm_stack, using_the_tpm,
+    BEFORE_THE_POOLS, EARLY_TPM_UNITS, TPM_GROUP, TPM_GROUP_BECAUSE, TPM_STACK, TPM_TOOLS_DEVICE,
+    TpmRole, hold_the_pcr_barrier, tpm_stack, using_the_tpm,
 };
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
@@ -218,6 +218,11 @@ pub struct Service {
     /// dependencies, or none of them but the two that end it at a shutdown,
     /// for what starts early or what no target that wants it waits for.
     pub ordering: Ordering,
+    /// What its listing says beyond its manifest, each by its part
+    /// ([`rights_of`]): what the module that lays it knows of it and the
+    /// manifest does not -- where the firewall opens it, what holds what
+    /// it keeps. None but where a module says some.
+    pub listed: Vec<(Bound, rights::Entry)>,
 }
 
 /// How a service is ordered at the machine's start beside what it names
@@ -325,6 +330,7 @@ impl Service {
             then_starts: None,
             activation: Activation::default(),
             ordering: Ordering::Default,
+            listed: Vec::new(),
         }
     }
 
@@ -1198,7 +1204,7 @@ fn who(part: &mut Part, service: &Service) {
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(part: &mut Part, service: &Service) {
-    if let Some(shown) = run_shown(service) {
+    if let Some(shown) = service.program.run_shown() {
         part.directive("TemporaryFileSystem", "/run");
         for path in shown {
             part.directive(
@@ -1345,10 +1351,11 @@ fn families(service: &Service) -> Vec<AddressFamily> {
 fn what_was_decided(part: &mut Part, service: &Service) {
     part.blank()
         .comment("Decided by atomos, not by the service (§12).");
+    // The container host's own lines, in place of its walls: its case lifts
+    // every one, and none is said below (`Walls::lifted_whole`), as none is
+    // in its listing.
     if service.program.exception == Some(Exception::ContainerHost) {
         container_host::container_host(part);
-        excepted(part, Exception::ContainerHost);
-        return;
     }
     for line in service.program.walls().said() {
         let families = matches!(
@@ -1398,8 +1405,8 @@ fn excepted(part: &mut Part, exception: Exception) {
 }
 
 /// What [`install`] writes for `service`: its unit, a link for each target
-/// that wants it, its socket's, a system service's `AppArmor` profile, its
-/// console holder's, and the preset's line
+/// that wants it, its socket's, its listing of what it may do, a system
+/// service's `AppArmor` profile, its console holder's, and the preset's line
 /// that enables it -- what a step that runs no program says it writes
 /// (Q-106).
 pub(crate) fn written_by(service: &Service) -> Vec<Place> {
@@ -1428,6 +1435,7 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                 .and_then(|accepting| accepting.together(&slice_of(service)))
                 .map(|(drop_in, _)| Place::path(format!("{DIRECTORY}/{drop_in}"))),
         )
+        .chain(std::iter::once(rights_beside(&file)))
         .chain(profile::place(service))
         .chain(holder.iter().flat_map(written_by))
         .chain(
@@ -1457,6 +1465,34 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
         }))
         .chain(enabled.then(|| Place::path(presets::PRESET)))
         .collect()
+}
+
+/// What the program of `service` may do, as the build lays it beside its
+/// unit: its manifest's listing (`Rights::of`), and what its module says
+/// beyond it ([`Service::listed`]), each in its part.
+///
+/// # Errors
+///
+/// [`Unreasoned`], where a grant of its manifest's and its reason do not
+/// meet: no unit is written then.
+pub fn rights_of(service: &Service) -> Result<Rights, Unreasoned> {
+    let mut rights = Rights::of(&service.program)?;
+    for (bound, entry) in &service.listed {
+        rights = rights.listed(*bound, [entry.clone()]);
+    }
+    Ok(rights)
+}
+
+/// The place the listing of what the program of the unit `unit` --
+/// `<name>.service`, or a template's `<name>@.service` -- may do is laid
+/// at ([`atomos_programs::rights_listing`]): what a step that declares a unit by its file
+/// declares beside it.
+#[must_use]
+pub(crate) fn rights_beside(unit: &str) -> Place {
+    let name = unit.strip_suffix(".service").unwrap_or(unit);
+    Place::path(atomos_programs::rights_listing(
+        name.strip_suffix('@').unwrap_or(name),
+    ))
 }
 
 /// The file `service` is written in: a template's, `<name>@.service`, for
@@ -1739,6 +1775,14 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
         });
     }
     let profile = profile::compiled(service)?;
+    // What it may do, said for a person, from the same manifest: laid
+    // beside its unit, or no unit (decision 0411, rule 3).
+    let listing = rights_of(service)
+        .map_err(|refused| Error::Unsupported {
+            module: ID,
+            problem: atomos_error::said(&refused),
+        })?
+        .text();
     let file = file_of(service);
     let unit = text_or_refusal(
         &render(service),
@@ -1751,6 +1795,14 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
             path: format!("{DIRECTORY}/{file}"),
             contents: unit,
             because: format!("the {} service", service.program.name),
+        },
+    )?;
+    systemfile::install_value(
+        rootfs,
+        &SystemFile {
+            path: atomos_programs::rights_listing(&service.program.name),
+            contents: listing,
+            because: format!("what the {} service may do", service.program.name),
         },
     )?;
     if let Some(profile) = &profile {
@@ -1815,58 +1867,6 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
         }
     }
     Ok(())
-}
-
-/// What of the machine's `/run` `service` is shown where it sees one of its
-/// own ([`atomos_program_manifest::ProgramManifest::own_run`]), in the order
-/// its unit binds it; `None` where it sees the machine's.
-///
-/// A case of root's that may open a local socket sees one of its own
-/// whatever its caller says: the one way it cannot reach the manager's
-/// private socket and its Varlink services, and none a later systemd adds
-/// (`Root::local_sockets`). The manager's notify socket where systemd
-/// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
-/// directory where its case acts on the manager over the bus
-/// (`Root::acts_on_the_manager`), which must be there as it starts -- a
-/// service that starts before the bus's socket is made has it made for it
-/// by its module, and waits for that (decision 0327 as amended
-/// 2026-12-28); systemd's measuring service where its case asks for a
-/// measurement (`Root::asks_for_a_measurement`), after whose socket its
-/// module orders it; and what its caller shows.
-pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
-    let program = &service.program;
-    let case = match program.user {
-        User::Root(case) if case.local_sockets() => Some(case),
-        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
-    };
-    if program.own_run.is_none() && case.is_none() {
-        return None;
-    }
-    let notify = (program.kind == Kind::Notify).then(|| Shown {
-        needed: true,
-        ..Shown::read(NOTIFY_SOCKET)
-    });
-    // Never left out: a bind is made once, as the service starts, and a
-    // directory missing then would be missing for the service's life, its
-    // bus never there for it (decision 0327 as amended 2026-12-28).
-    let bus = case.and_then(Root::acts_on_the_manager).map(|_| Shown {
-        needed: true,
-        ..Shown::read(BUS_DIRECTORY)
-    });
-    let measuring = case
-        .filter(|case| case.asks_for_a_measurement())
-        .map(|_| Shown {
-            needed: true,
-            ..Shown::read(PCR_EXTENSION)
-        });
-    Some(
-        notify
-            .into_iter()
-            .chain(bus)
-            .chain(measuring)
-            .chain(program.own_run.iter().flatten().cloned())
-            .collect(),
-    )
 }
 
 /// The target a service's socket is enabled for: `sockets.target`, or
