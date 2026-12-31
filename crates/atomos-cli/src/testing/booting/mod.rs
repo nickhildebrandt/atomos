@@ -4,13 +4,11 @@
 //! project's other machines, the providers in front of the networks it dials,
 //! and both machines started and asked.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context as _, Error, anyhow, bail};
-use atomos_config::expectations::wire::{NETWORKS, Network};
-use atomos_config::schema::networks::Addressing;
 use atomos_gettext::Message;
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
@@ -26,6 +24,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
+use super::neighbouring::{beside_worlds, provided_beside, world_beyond, world_end};
 use super::network_state::prober_answers;
 use super::qemu::{Asked, Running};
 use super::record::Listening;
@@ -37,8 +36,8 @@ use super::telling::{
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
-    MACHINE_STARTED, Neighbour, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING, RELOADS,
-    STANDING, Shadow, Wiring, disturbing, measuring, plan, pulling, qemu, report, steps, switch,
+    MACHINE_STARTED, PROBER_MEMORY, PROBER_PROCESSORS, PROBER_STARTED, PROBING, RELOADS, STANDING,
+    Shadow, Wiring, disturbing, measuring, plan, pulling, qemu, report, steps, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -81,81 +80,6 @@ const FROM_INSIDE: &str = "Wait for its answers to what is asked from inside";
 /// The step the prober's answers are waited for in.
 const FROM_EVERY_NETWORK: &str = "Wait for the prober's answers from every network";
 
-/// What of the neighbours' worlds, `theirs`, the world the prober stands
-/// for answers beside the image's own, `own`: their resolvers, clocks and
-/// pages, the DNS threat feeds they fetch without a key, as pages (decision
-/// 0089), and the router a fixed public address leaves through, where the
-/// world stands on it (Q-275) -- a line each, none twice and none the
-/// image's world has -- and the names of their clocks and their pages'
-/// hosts, which the world's certificate is for.
-fn beside_worlds<'a>(own: &str, theirs: impl Iterator<Item = &'a str>) -> (String, Vec<String>) {
-    use std::fmt::Write as _;
-    let (mut world, mut certified) = (String::new(), Vec::new());
-    let theirs: Vec<&str> = theirs.collect();
-    // A neighbour's DNS threat feeds, served as pages: those whose page
-    // needs no secret of its vault's -- every one but abuse.ch's keyed ones,
-    // the collection's too, which the world asks no credentials of.
-    let fed: Vec<String> = theirs
-        .iter()
-        .flat_map(|text| {
-            atomos_config::expectations::wire::world_read(text)
-                .map_or_else(|_| Vec::new(), |read| read.feeds)
-        })
-        .filter(|fed| fed.entry.is_none() || !fed.feed.keyed())
-        .map(|fed| fed.page(""))
-        .collect();
-    for line in fed
-        .iter()
-        .flat_map(|page| page.lines())
-        .chain(theirs.iter().flat_map(|text| text.lines()))
-        .filter(|line| {
-            ["resolver\t", "clock\t", "page\t", "gateway\t"]
-                .iter()
-                .any(|kind| line.starts_with(kind))
-                && !own.lines().any(|owned| owned == *line)
-        })
-    {
-        if !world.lines().any(|seen| seen == line) {
-            let _ = writeln!(world, "{line}");
-        }
-        let server = line
-            .strip_prefix("clock\t")
-            .or_else(|| line.strip_prefix("page\t")?.split('\t').next());
-        if let Some(server) = server
-            && !certified.iter().any(|seen: &String| seen == server)
-        {
-            certified.push(server.to_owned());
-        }
-    }
-    (world, certified)
-}
-
-/// A neighbour's way out: its line in the networks its image carries,
-/// where it joins `network` by DHCP -- or at a fixed address, beside the
-/// router its world names (Q-275) -- and the internet is behind the network
-/// (Q-330): what the prober stands as the world on. Not a session it dials,
-/// whose provider the test does not stand for beside it.
-///
-/// # Errors
-///
-/// A line of `networks` that is no network, or one its form cannot write
-/// again.
-fn way_out(networks: &str, network: &str) -> Result<Option<String>, Error> {
-    let found = Network::all(networks)?.into_iter().find(|it| {
-        matches!(
-            it,
-            Network {
-                name,
-                role: "consumer",
-                address,
-                internet: "exposed" | "outbound",
-                ..
-            } if *name == network && address.parse() != Ok(Addressing::Pppoe)
-        )
-    });
-    Ok(found.map(|it| NETWORKS.write(it.columns())).transpose()?)
-}
-
 /// What a booted image's test is handed beside the machines: the providers
 /// it dials, each with the network it is in front of, the links of its
 /// wires, and the other members of its cluster booted beside it, none where
@@ -185,26 +109,33 @@ pub(super) fn members_of<'n>(
         .collect()
 }
 
-/// The networks the machines `neighbours` run -- each a provider's in the
-/// networks its image carries -- which are theirs, never the world's.
-///
-/// # Errors
-///
-/// A neighbour's networks file with a line that is no network, said with
-/// the neighbour's name and the line's number.
-pub(super) fn run_beside(neighbours: &[Neighbour]) -> Result<BTreeSet<&str>, Error> {
-    let mut run = BTreeSet::new();
-    for neighbour in neighbours {
-        let networks = Network::all(&neighbour.carried.networks)
-            .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
-        run.extend(
-            networks
-                .into_iter()
-                .filter(|it| it.role == "provider")
-                .map(|it| it.name),
+impl Besides {
+    /// The prober stood as the world behind a neighbour's way out on
+    /// `segment`: the network's `line` and its wire handed it, its card at
+    /// `end` -- the switch's port, or the provider's far end.
+    fn stood_beyond(
+        &mut self,
+        line: &str,
+        segment: &plan::Segment,
+        end: atomos_qemu::machine::Network,
+    ) -> Result<(), Error> {
+        use std::fmt::Write as _;
+        // The card's address first: a card refused stands nothing.
+        let address = address(&segment.prober)?;
+        let _ = writeln!(self.world_networks, "{line}");
+        let _ = writeln!(
+            self.world_wires,
+            "{}\t{}\tuntagged",
+            segment.name, segment.prober
         );
+        self.world_cards.push(Card {
+            address,
+            slot: None,
+            network: end,
+            capture: None,
+        });
+        Ok(())
     }
-    Ok(run)
 }
 
 impl Boot<'_> {
@@ -217,7 +148,6 @@ impl Boot<'_> {
         providers: &[(usize, atomos_provider_simulator::Concentrator)],
         conditions: &Arc<Conditions>,
     ) -> Result<Besides, Error> {
-        use std::fmt::Write as _;
         let carried = self.carried;
         if self.neighbours.is_empty() {
             return Ok(Besides::default());
@@ -253,9 +183,10 @@ impl Boot<'_> {
                 .iter()
                 .find(|(machine, _)| *machine == 0)
                 .map(|(_, wire)| *wire);
-            // A neighbour's way out the image is not on: the world behind it.
-            let world = image.is_none().then(|| self.way_out_on(segment));
-            let world = world.transpose()?.flatten();
+            let (world, provider) = match image {
+                Some(_) => (None, None),
+                None => world_beyond(self.neighbours, segment, at)?,
+            };
             if let Some(wire) = image
                 && providers.iter().any(|(on, _)| *on == wire)
             {
@@ -270,23 +201,19 @@ impl Boot<'_> {
             let prober = segment.ports.len();
             let stood_on = image.is_some() || world.is_some();
             let links = image.map_or_else(Arc::default, |_| Arc::clone(conditions));
-            let ports = vec![switch::Port::Card; prober + usize::from(stood_on)];
+            let mut ports = vec![switch::Port::Card; prober + usize::from(stood_on)];
+            if let (Some(provider), Some(end)) = (&provider, ports.last_mut()) {
+                *end = switch::Port::Patched(provider.card().clone());
+            }
             let switch = switch::Switch::start(at, &segment.name, &ports, links)
                 .with_context(|| format!("starting the switch on {}", segment.name))?;
             if let Some(line) = world {
-                let _ = writeln!(besides.world_networks, "{line}");
-                let _ = writeln!(
-                    besides.world_wires,
-                    "{}\t{}\tuntagged",
-                    segment.name, segment.prober
-                );
-                besides.world_cards.push(Card {
-                    address: address(&segment.prober)?,
-                    slot: None,
-                    network: switch.network(prober),
-                    capture: None,
-                });
+                let end = world_end(provider.as_ref(), &switch, prober)?;
+                besides.stood_beyond(&line, segment, end)?;
             }
+            besides
+                .providers
+                .extend(provider.map(|provider| (format!("provider.{}", segment.name), provider)));
             for (port, (machine, wire)) in segment.ports.iter().enumerate() {
                 if *machine == 0 {
                     besides
@@ -316,55 +243,13 @@ impl Boot<'_> {
         Ok(besides)
     }
 
-    /// A neighbour's way out on `segment`, which the image is not on: where
-    /// the prober stands as the world behind it, the neighbour's line of it.
-    fn way_out_on(&self, segment: &plan::Segment) -> Result<Option<String>, Error> {
-        for (machine, _) in &segment.ports {
-            let neighbour = &self.neighbours[machine - 1];
-            let found = way_out(&neighbour.carried.networks, &segment.name)
-                .map_err(|why| anyhow!("{}: its networks, {why}", neighbour.name))?;
-            if found.is_some() {
-                return Ok(found);
-            }
-        }
-        Ok(None)
-    }
-
-    /// The networks the image joins that a neighbour runs, each with the
-    /// image's name -- or, for a class's device, whose name it makes at boot,
-    /// its card on the wire, and another device's of its class beside it --
-    /// as the prober is handed them. `all` is every machine's wires, the
+    /// The networks the image joins that a neighbour runs, as the prober is
+    /// handed them ([`provided_beside`]): the image found by its name there,
+    /// or a class's device by its card. `all` is every machine's wires, the
     /// image's first and the neighbours' in their order.
     fn provided(&self, all: &[(&str, Vec<plan::Wire>)]) -> Result<String, Error> {
-        use std::fmt::Write as _;
-        let named = self.found.named.unwrap_or(self.display);
-        let another = self
-            .neighbours
-            .iter()
-            .position(|neighbour| neighbour.another)
-            .and_then(|index| all.get(index + 1));
-        let theirs = run_beside(self.neighbours)?;
-        let mut provided = String::new();
-        for wire in &self.carried.wires {
-            let found_by = if self.found.class { &wire.card } else { named };
-            for (network, _) in &wire.carries {
-                if !theirs.contains(network.as_str()) {
-                    continue;
-                }
-                let _ = write!(provided, "{network}\t{found_by}");
-                // The other device's card on the same network.
-                if let Some(card) = another.and_then(|(_, wires)| {
-                    wires
-                        .iter()
-                        .find(|wire| wire.carries.iter().any(|(on, _)| on == network))
-                        .map(|wire| &wire.card)
-                }) {
-                    let _ = write!(provided, "\t{card}");
-                }
-                provided.push('\n');
-            }
-        }
-        Ok(provided)
+        let found_by = (!self.found.class).then(|| self.found.named.unwrap_or(self.display));
+        provided_beside(self.neighbours, (&self.carried.wires, found_by), all)
     }
 
     /// What the world the prober stands for answers beside the image's own:
@@ -539,16 +424,9 @@ impl Boot<'_> {
         // neighbour -- pulls the machines beside it as the test goes on: its
         // stop, halt or silence said with what the wait came to.
         let waited = self.pulled_meanwhile(neighbours, image.lines.asked.as_ref(), wait);
+        kept_seen(at, &providers, &besides.providers);
         drop(besides);
         drop(own);
-        // What each provider saw, beside what both machines said: why a
-        // session did not come up is the provider's to say.
-        for (index, (_, provider)) in providers.iter().enumerate() {
-            let _ = std::fs::write(
-                at.join(format!("provider{index}.log")),
-                provider.seen().join("\n"),
-            );
-        }
         waited
     }
 }
@@ -742,24 +620,54 @@ fn providers(
                 )
             })?;
             let at = run.join(format!("provider{index}"));
-            std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-            // EAP-MD5 asked for first, which every image must decline (the
-            // cryptography standard of 2026-12-13) -- an image that agrees
-            // never has its session -- and then PAP or CHAP, whichever the
-            // image asks for, CHAP where it asks for neither.
-            let concentrator = atomos_provider_simulator::Concentrator::start(
-                &at,
-                atomos_provider_simulator::Terms {
-                    account: provider.account.clone(),
-                    password: SecretBox::new(Box::from(password.expose_secret())),
-                    proof: atomos_provider_simulator::Proof::EapMd5,
-                    beyond: true,
-                },
-            )
-            .with_context(|| format!("standing a provider in front of {network}"))?;
+            let concentrator = in_front(&at, &provider.account, password.expose_secret())
+                .with_context(|| format!("standing a provider in front of {network}"))?;
             Ok((wire, concentrator))
         })
         .collect()
+}
+
+/// A provider stood in front of a line, its files under `at`: the `account`
+/// let in with `password`, the prober beyond it as the world. EAP-MD5 asked
+/// for first, which every machine must decline (the cryptography standard
+/// of 2026-12-13) -- one that agrees never has its session -- and then PAP
+/// or CHAP, whichever the machine asks for, CHAP where it asks for neither.
+/// The one way the test stands a provider up: in front of the image's own
+/// lines ([`providers`]) and of a neighbour's
+/// ([`provider_beside`](super::neighbouring::provider_beside)).
+///
+/// # Errors
+///
+/// Where `at` cannot be made, or the provider cannot be started.
+pub(super) fn in_front(
+    at: &Path,
+    account: &str,
+    password: &[u8],
+) -> Result<atomos_provider_simulator::Concentrator, Error> {
+    std::fs::create_dir_all(at).with_context(|| format!("creating {}", at.display()))?;
+    let terms = atomos_provider_simulator::Terms {
+        account: account.to_owned(),
+        password: SecretBox::new(Box::from(password)),
+        proof: atomos_provider_simulator::Proof::EapMd5,
+        beyond: true,
+    };
+    Ok(atomos_provider_simulator::Concentrator::start(at, terms)?)
+}
+
+/// What each provider saw, kept in `at` beside what the machines said: why
+/// a session did not come up is the provider's to say -- in front of the
+/// image's own lines, `own`, each as `provider<index>.log` by its place, and
+/// of a neighbour's, `theirs`, each as `<its name>.log`.
+pub(super) fn kept_seen(
+    at: &Path,
+    own: &[(usize, atomos_provider_simulator::Concentrator)],
+    theirs: &[(String, atomos_provider_simulator::Concentrator)],
+) {
+    let own = own.iter().enumerate();
+    let named = own.map(|(index, (_, provider))| (format!("provider{index}"), provider));
+    for (name, provider) in named.chain(theirs.iter().map(|(name, it)| (name.clone(), it))) {
+        let _ = std::fs::write(at.join(format!("{name}.log")), provider.seen().join("\n"));
+    }
 }
 
 /// Every wire of the image's on a switch (M3.175), its links as

@@ -280,6 +280,11 @@ itself, and enrols it in the virtual machine's firmware, so that the machine
 starts under Secure Boot, as it does in use. Without `--keys`, `atomos test`
 refuses the image before it starts anything.
 
+Before it starts anything, `atomos test` says how much memory and how many
+processors the machines it starts need, and how much your machine has free.
+Where they need more memory than is free, it starts nothing and says so,
+with the `--memory` option that gives the machine less.
+
 `atomos test` starts the machine with its Secure Boot certificate enrolled and a
 software TPM, waits for it to boot, and then asks each claim from inside the
 machine and from a second machine beside it. After every claim holds, it
