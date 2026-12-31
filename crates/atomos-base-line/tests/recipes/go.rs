@@ -13,6 +13,28 @@ use atomos_recipe::{Recipe, read};
 
 use super::{file_of, recipe, switch_blocks};
 
+/// What closes every compile line of an image's recipe: the toolchain's
+/// root it compiles against, laid at `/sysroot`, for the line's target --
+/// clang's own words for both (`clang --help`).
+pub(super) const ROOTED: [&str; 2] = ["--target=x86_64-pc-linux-gnu", "--sysroot=/sysroot"];
+
+/// What a C++ compile line adds after it: the root's C++ library and its
+/// headers (libc++'s "Using libc++" page).
+pub(super) const CXX: [&str; 3] = [
+    "-stdlib=libc++",
+    "-stdlib++-isystem",
+    "/sysroot/usr/include/c++/v1",
+];
+
+/// What a link line adds after it: LLD, and the root's compiler-rt from the
+/// resource directory the root holds, beside the unwinder `libgcc_s` names.
+pub(super) const LINKED: [&str; 4] = [
+    "-fuse-ld=lld",
+    "--rtlib=compiler-rt",
+    "-resource-dir=/sysroot/usr/lib/clang/23",
+    "--unwindlib=libgcc",
+];
+
 /// Requirement: a Go recipe builds each program with the profile's flags
 /// (`-buildmode=pie`), its tags and the strings its link sets, with the Go
 /// of its environment alone (`GOTOOLCHAIN=local`), no person's settings
@@ -55,16 +77,29 @@ fn a_go_recipe_builds_each_program_offline_with_its_go_alone() {
     }
     // The go command's own release flag for its C, which setting the
     // variable would otherwise drop, then the profile's C half.
+    // Each closed by the toolchain's root it compiles against.
     let compile: Vec<String> = [format!("-march={}", BASE.baseline.word()), "-O2".to_owned()]
         .into_iter()
         .chain(PROFILE.compile.iter().map(|flag| (*flag).to_owned()))
+        .chain(ROOTED.map(str::to_owned))
         .collect();
-    assert_eq!(variable("CGO_CXXFLAGS"), compile.join(" "));
+    assert_eq!(
+        variable("CGO_CXXFLAGS"),
+        format!("{} {}", compile.join(" "), CXX.join(" "))
+    );
     let c = variable("CGO_CFLAGS");
     assert!(c.starts_with(&compile.join(" ")), "{c}");
     assert!(c.ends_with(" -DSQLITE_WITHOUT_ZONEMALLOC"), "{c}");
     assert_eq!(c.matches("-DSQLITE_").count(), 18, "{c}");
-    assert_eq!(variable("CGO_LDFLAGS"), PROFILE.link.join(" "));
+    assert_eq!(
+        variable("CGO_LDFLAGS"),
+        format!(
+            "{} {} {}",
+            PROFILE.link.join(" "),
+            ROOTED.join(" "),
+            LINKED.join(" ")
+        )
+    );
     let runs: Vec<&Vec<String>> = planned
         .steps
         .iter()
@@ -331,7 +366,10 @@ fn a_go_recipe_without_cgo_compiles_no_c_and_builds_in_its_directory() {
             .find(|(of, _)| of == name)
             .map(|(_, value)| value.clone())
     };
-    assert_eq!(variable("CGO_CFLAGS"), variable("CGO_CXXFLAGS"));
+    assert_eq!(
+        variable("CGO_CFLAGS").map(|c| format!("{c} {}", CXX.join(" "))),
+        variable("CGO_CXXFLAGS")
+    );
     let built = bare
         .steps
         .iter()

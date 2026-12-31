@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Whether a file the toolchain built names the environment it was built
-//! in: host contamination, as cross builds call it (roadmap M24.5). The
-//! passes run on a Debian stable environment ([`atomos_recipe::toolchain`])
-//! and make what every image of the line ships; none of it may take a header,
-//! a library, a start file or a search path of that environment, or be
-//! made by its compiler.
+//! Whether a file the line built names the environment it was built in:
+//! host contamination, as cross builds call it (roadmap M24.5). The
+//! toolchain's passes and every recipe run on a Debian stable environment
+//! ([`atomos_recipe::toolchain`]) and make what every image of the line
+//! ships; none of it may take a header, a library, a start file or a
+//! search path of that environment, or be made by its compiler. One check
+//! for the toolchain's root and every recipe's destination alike, before
+//! the store keeps it (`crate::line`; decisions-r11 R11-5).
 //!
 //! What a file may name is said positively, from the line's own: an ELF
 //! file's interpreter is [`INTERPRETER`] -- or [`LOADER`], the same loader
@@ -49,7 +51,9 @@ pub const LOADER: &str = "/usr/lib/ld-linux-x86-64.so.2";
 /// multiarch directories (`/usr/lib/x86_64-linux-gnu`,
 /// `/usr/include/x86_64-linux-gnu` and its GCC's), and the toolchain's own
 /// places outside the line's root ([`atomos_recipe::toolchain::TOOLS`],
-/// [`atomos_recipe::toolchain::SYSROOT`], [`atomos_recipe::toolchain::LLVM`]).
+/// [`atomos_recipe::toolchain::SYSROOT`], [`atomos_recipe::toolchain::LLVM`]),
+/// the sysroot also the place the root is laid for a recipe's build
+/// ([`atomos_recipe::plan::ROOT`]).
 pub const ENVIRONMENT: [&str; 4] = ["/x86_64-linux-gnu", "/tools/", "/sysroot/", "/opt/llvm/"];
 
 /// What the line's own files may name.
@@ -89,6 +93,25 @@ impl Own {
         libraries.dedup();
         Self {
             comments,
+            libraries,
+        }
+    }
+
+    /// What a recipe's files may name: this, and each library `recipes`
+    /// ship -- the recipe's own and its inputs', what its build was given
+    /// to link against beside the toolchain's root.
+    #[must_use]
+    pub fn and_shipped_by<'a>(&self, recipes: impl IntoIterator<Item = &'a Recipe>) -> Self {
+        let mut libraries = self.libraries.clone();
+        libraries.extend(
+            (recipes.into_iter())
+                .flat_map(|recipe| recipe.outputs.shipped_names())
+                .map(str::to_owned),
+        );
+        libraries.sort();
+        libraries.dedup();
+        Self {
+            comments: self.comments.clone(),
             libraries,
         }
     }

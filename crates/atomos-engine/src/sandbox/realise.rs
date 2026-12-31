@@ -22,7 +22,9 @@
 //!   /source /build /tmp                   writable, empty
 //!   /destination /debug /effective        writable, empty: read back
 //!   /tools /sysroot   a toolchain pass's, as the pass before left them:
-//!                     writable, read back
+//!                     writable, read back; for an image's recipe,
+//!                     /sysroot is the toolchain's root it is compiled
+//!                     against, a linked input: read-only, noexec
 //! ```
 //!
 //! A tree may be laid *over* another rather than at a place of its own
@@ -33,6 +35,21 @@
 //! the toolchain's root with the recipes it proves laid over it, so that no
 //! copy of the tree beneath is ever made. A path both hold is refused, but
 //! where both hold a directory ([`clash`]).
+//!
+//! **Written once, laid for every plan** (buildpath's hand-over 2 item 5).
+//! A tree laid read-only -- the build environment, the compilers, an input
+//! -- is written out on disk once, in a directory of the sandbox's own that
+//! stands from one plan to the next ([`Standing`]), and laid under every
+//! later plan for as long as it is as it was then ([`Mark`]): the
+//! environment as the lower layer of an overlay whose upper layer is a
+//! tmpfs of the plan's own, in which the places to mount on are made
+//! before the root is made read-only, and every other tree bound read-only
+//! from where it stands -- with the trees laid over it as an overlay of
+//! lower layers alone. A tree laid over another is never written into it,
+//! but stands beside it as a layer of its own. So a plan of one step on a
+//! root of some hundreds of megabytes writes nothing of it, and the second
+//! plan sees none of the first's mount points: they were made in its own
+//! upper layer, gone with it.
 //!
 //! What runs the steps is `atomos-recipe-runner`, inside, once the root is
 //! the programs' own: its programs through the sandbox's one door for a
@@ -45,25 +62,28 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+use atomos_modulekit::rootfs::{Content, Entry, Mark, Rootfs};
 use atomos_recipe::plan::{BUILD, CRATES, DESTINATION, EFFECTIVE, Plan, SOURCE, Step};
 use atomos_recipe_runner::{DEBUG, RELEASES};
 
-use super::{Error, MERGED, OrUnavailable as _, RESULT, recipe, tree};
+use super::{Error, LAYER, MERGED, OVERLAY, OrUnavailable as _, RESULT, UPPER, recipe, tree};
 
 /// Where in the sandbox's directory a plan's build is laid.
 pub(super) const PLACE: &str = "realise";
 
-/// The build environment on disk, in [`PLACE`].
-const ROOT: &str = "root";
+/// Where the trees laid read-only stand on disk, in the sandbox's
+/// directory, from one plan to the next: each a directory of its own, by
+/// its number ([`Standing`]).
+const STANDING: &str = "standing";
 
 /// Where what is read back lies on disk, in [`PLACE`]: each place a
 /// directory of its own, named by its one component.
 const KEPT: &str = "kept";
 
-/// Where the trees laid read-only lie on disk, in [`PLACE`], by their
-/// order.
-const LAID: &str = "laid";
+/// The tmpfs a plan's upper layer is on: it holds the places mounted on and
+/// the directories on the way to them, and nothing a program writes, the
+/// root being read-only to the programs.
+const MOUNT_POINTS: &std::ffi::CStr = c"size=4m,nr_inodes=4096,mode=0755";
 
 /// The writable places nothing is read back from, and the places read back
 /// that every plan has.
@@ -180,20 +200,24 @@ pub(super) struct Ordered {
     pub(super) steps: Vec<Step>,
     /// How many programs at once.
     pub(super) jobs: u32,
+    /// The root's lower layers, the topmost first: the build environment,
+    /// then each tree laid over it, by their standing directories.
+    pub(super) root: Vec<String>,
     /// The trees laid read-only, as the first process mounts them.
     pub(super) placed: Vec<Placed>,
 }
 
 impl Ordered {
-    /// The order of `realisation`.
-    pub(super) fn of(realisation: &Realisation<'_>) -> Self {
+    /// The order of `realisation`, its trees standing where `laying` says.
+    pub(super) fn of(realisation: &Realisation<'_>, laying: Laying) -> Self {
         Self {
             release: realisation.release.map(str::to_owned),
             certificate: realisation.certificate,
             variables: realisation.plan.environment.clone(),
             steps: realisation.plan.steps.clone(),
             jobs: realisation.jobs,
-            placed: Placed::all(realisation.laid),
+            root: laying.root,
+            placed: laying.placed,
         }
     }
 
@@ -229,19 +253,92 @@ pub fn clash<'a>(over: &'a Rootfs, under: &Rootfs) -> Option<&'a str> {
         .map(|(path, _)| path.as_str())
 }
 
-/// Lay `first` at `on_disk`, and each tree of `laid` that is laid over
-/// the one at `path` with it -- each refused where it holds a path that
-/// one or a tree laid over it before holds ([`clash`]) -- every mode
-/// given once all are written, so that a directory one keeps read-only
-/// refuses nothing another lays in it, and the first tree's last: a
-/// directory it holds keeps its mode, as one already there does.
-fn laid_with_those_over(
-    on_disk: &Path,
+/// The read-only trees a sandbox keeps written out from one plan to the
+/// next: each in a directory of its own below [`STANDING`], by number,
+/// written once for as long as the tree is as it was then ([`Mark`], unique
+/// to a tree in this process and moved by every change of it) -- the build
+/// environment, the compilers, an input -- and gone with the sandbox's
+/// directory, as everything of it is.
+#[derive(Debug, Default)]
+pub(super) struct Standing {
+    /// Each tree written, as it was then, and the number of its directory.
+    written: Vec<(Mark, u64)>,
+    /// The number the next directory takes.
+    next: u64,
+    /// The directories no tree stands in any more -- one changed since it
+    /// was written, or one written only in part -- to be taken away.
+    stale: Vec<u64>,
+}
+
+impl Standing {
+    /// The directory `tree` stands in, by its name below `work`: the one it
+    /// was written to while it is as it was, or one written now -- every
+    /// mode as it says -- where it is not; the directory of the same tree
+    /// as it was before is stale from then on.
+    fn of(&mut self, work: &Path, tree: &Rootfs) -> Result<String, std::io::Error> {
+        let mark = tree.mark();
+        if let Some((_, number)) = (self.written.iter()).find(|(written, _)| *written == mark) {
+            return Ok(standing(*number));
+        }
+        if let Some(at) =
+            (self.written.iter()).position(|(written, _)| tree.since(*written).is_some())
+        {
+            let (_, number) = self.written.swap_remove(at);
+            self.stale.push(number);
+        }
+        let number = self.next;
+        self.next += 1;
+        let on_disk = work.join(standing(number));
+        let written = tree::materialise(tree, &on_disk)
+            .and_then(|manifest| tree::give_modes(&on_disk, &manifest));
+        if let Err(error) = written {
+            self.stale.push(number);
+            return Err(error);
+        }
+        self.written.push((mark, number));
+        Ok(standing(number))
+    }
+
+    /// The directory `tree` stood in, by its name below `work`, as it or an
+    /// earlier state of it was written: no longer standing from now on.
+    /// None where no state of it stands -- a tree never laid, or one let
+    /// go before.
+    fn gone(&mut self, tree: &Rootfs) -> Option<String> {
+        let at = (self.written.iter()).position(|(written, _)| tree.since(*written).is_some())?;
+        let (_, number) = self.written.swap_remove(at);
+        Some(standing(number))
+    }
+
+    /// The directories to take away, each by its path below the sandbox's
+    /// directory: from now on, none of them is stale.
+    pub(super) fn taken(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.stale)
+            .into_iter()
+            .map(standing)
+            .collect()
+    }
+}
+
+/// The name of the standing directory `number`, below the sandbox's
+/// directory: digits alone, so that no name is read as overlayfs's own
+/// punctuation.
+fn standing(number: u64) -> String {
+    format!("{STANDING}/{number}")
+}
+
+/// Where `first` and each tree of `laid` laid over the place `path` with it
+/// stand, the topmost layer first: `first`, then those laid over it in
+/// their order -- each refused where it holds a path that one or a tree
+/// laid over it before holds ([`clash`]). The first of them shows a
+/// directory they share as it has it, and each the files only it holds:
+/// the layers of an overlay, of which the topmost gives a directory's mode.
+fn layers_with_those_over(
+    (work, standing): (&Path, &mut Standing),
     path: &str,
     first: &Rootfs,
     laid: &[Laid<'_>],
-) -> Result<(), std::io::Error> {
-    let mut manifests = vec![tree::materialise(first, on_disk)?];
+) -> Result<Vec<String>, std::io::Error> {
+    let mut layers = vec![standing.of(work, first)?];
     let mut under = vec![first];
     for each in (laid.iter()).filter(|each| each.access == Access::Over && each.path == path) {
         if let Some(twice) = under.iter().find_map(|tree| clash(each.tree, tree)) {
@@ -250,13 +347,10 @@ fn laid_with_those_over(
                 format!("/{twice} is laid twice at {path}: a tree laid over another holds it too"),
             ));
         }
-        manifests.push(tree::materialise(each.tree, on_disk)?);
+        layers.push(standing.of(work, each.tree)?);
         under.push(each.tree);
     }
-    manifests
-        .iter()
-        .rev()
-        .try_for_each(|manifest| tree::give_modes(on_disk, manifest))
+    Ok(layers)
 }
 
 /// The one component of a carried place's path: `/tools` is `tools`.
@@ -275,11 +369,23 @@ fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
     )
 }
 
-/// Lay `realisation` down in `place`, as the builder: the environment as
-/// the root, every mode as it says, and the trees laid over it; the
-/// releases; each tree laid, and those laid over it; each
-/// place to mount on made in the root; the writable places empty, but a
-/// carried one, which holds what it carries.
+/// Where a plan's trees stand, as [`laid`] wrote them: the root's layers
+/// and each tree laid read-only.
+#[derive(Debug)]
+pub(super) struct Laying {
+    /// The root's layers, the topmost first: the build environment, then
+    /// each tree laid over it.
+    pub(super) root: Vec<String>,
+    /// Each tree laid read-only at a place, with those laid over it.
+    pub(super) placed: Vec<Placed>,
+}
+
+/// Lay `realisation` down in `work`'s [`PLACE`], as the builder: each
+/// read-only tree where it stands in `standing` -- written out now where it
+/// does not yet, every mode as it says, and never into another -- the
+/// releases, and the writable places empty, but a carried one, which holds
+/// what it carries. The places to mount on are made in the plan's own
+/// upper layer once it is mounted ([`mount`]), never in a tree that stands.
 ///
 /// # Errors
 ///
@@ -287,9 +393,13 @@ fn read_back<'a>(laid: &'a [Laid<'a>]) -> impl Iterator<Item = &'a str> {
 /// component, or one of the places every plan has, which a build cannot
 /// be handed; a tree laid over another that holds a path the other holds,
 /// or laid over nothing.
-pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), std::io::Error> {
-    let root = place.join(ROOT);
-    laid_with_those_over(&root, "/", realisation.root, realisation.laid)?;
+pub(super) fn laid(
+    work: &Path,
+    standing: &mut Standing,
+    realisation: &Realisation<'_>,
+) -> Result<Laying, std::io::Error> {
+    let place = work.join(PLACE);
+    std::fs::create_dir_all(&place)?;
     // The tree a tree laid over a place goes with: the last laid there
     // read-only, the one mounted over any other there, so seen.
     let shown_at = |path: &str| {
@@ -309,6 +419,12 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
             ),
         ));
     }
+    let root = layers_with_those_over(
+        (work, &mut *standing),
+        "/",
+        realisation.root,
+        realisation.laid,
+    )?;
     let releases = place.join(RELEASES.trim_start_matches('/'));
     std::fs::create_dir(&releases)?;
     let mut named = std::collections::BTreeSet::new();
@@ -329,14 +445,11 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
             .open(releases.join(name))?;
         std::io::Write::write_all(&mut file, release.bytes)?;
     }
-    recipe::mount_point(&root, RELEASES.trim_start_matches('/'))?;
     let crates = place.join(CRATES.trim_start_matches('/'));
     let manifest = tree::materialise(&unpacked(realisation.crates)?, &crates)?;
     tree::give_modes(&crates, &manifest)?;
-    recipe::mount_point(&root, CRATES.trim_start_matches('/'))?;
     for directory in SCRATCH {
         std::fs::create_dir(place.join(directory.trim_start_matches('/')))?;
-        recipe::mount_point(&root, directory.trim_start_matches('/'))?;
     }
     let kept = place.join(KEPT);
     std::fs::create_dir(&kept)?;
@@ -359,10 +472,8 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
             }
             None => std::fs::create_dir(&on_disk)?,
         }
-        recipe::mount_point(&root, name)?;
     }
-    let read_only = place.join(LAID);
-    std::fs::create_dir(&read_only)?;
+    let mut placed = Vec::new();
     for (index, each) in realisation.laid.iter().enumerate() {
         if matches!(each.access, Access::Carried | Access::Over) {
             continue;
@@ -373,18 +484,18 @@ pub(super) fn laid(place: &Path, realisation: &Realisation<'_>) -> Result<(), st
         } else {
             &[]
         };
-        laid_with_those_over(
-            &read_only.join(index.to_string()),
-            each.path,
-            each.tree,
-            over,
-        )?;
-        recipe::mount_point(&root, each.path.trim_start_matches('/'))?;
+        placed.push(Placed {
+            path: each.path.to_owned(),
+            layers: layers_with_those_over((work, &mut *standing), each.path, each.tree, over)?,
+            executable: each.access == Access::Run,
+        });
     }
-    for inside in recipe::MOUNTED {
-        recipe::mount_point(&root, inside)?;
-    }
-    std::fs::create_dir(place.join(MERGED))
+    std::fs::create_dir(place.join(LAYER))?;
+    std::fs::create_dir(place.join(MERGED))?;
+    // Where the files of the machine a plan's steps see are laid
+    // ([`super::hermetic::the_machine_laid`]).
+    std::fs::create_dir(place.join(super::recipe::MACHINE))?;
+    Ok(Laying { root, placed })
 }
 
 /// The crates of a build, `crates`, unpacked as cargo's directory source
@@ -434,12 +545,12 @@ pub(crate) fn crates_tree(
 
 /// The first process of a plan's sandbox: the places mounted, the programs'
 /// process started, and what the plan made read back and handed back.
-pub(super) fn first_process(work: &Path, commands: &[u8], laid: &[Placed]) -> Result<(), Error> {
+pub(super) fn first_process(work: &Path, commands: &[u8], order: &Ordered) -> Result<(), Error> {
     let _previous_mask =
         atomos_syscall::process::umask(atomos_syscall::fs::Mode::from_raw_mode(0o022));
     let place = work.join(PLACE);
     let result = std::fs::File::create(work.join(RESULT)).map_err(io_at(work))?;
-    let merged = mount(&place, laid)?;
+    let merged = mount(work, order)?;
     let ran = super::run_the_programs(work, commands);
     // An instrumented build's record of what the programs' process ran --
     // this plan's steps, the runner's code among them -- copied out whether
@@ -507,35 +618,25 @@ fn ended(mut child: std::process::Child) -> Result<atomos_recipe_runner::Ended, 
 }
 
 /// A tree laid read-only, as the first process mounts it: where in the
-/// root, and whether its programs may run.
+/// root, where it stands with the trees laid over it, and whether its
+/// programs may run.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Placed {
     /// Where in the root.
     pub(super) path: String,
-    /// Where on disk, in [`LAID`], by its order.
-    pub(super) index: usize,
+    /// Its layers, the topmost first, each a standing directory by its name
+    /// below the sandbox's directory: the tree, then each laid over it.
+    pub(super) layers: Vec<String>,
     /// Whether its programs may run.
     pub(super) executable: bool,
 }
 
-impl Placed {
-    /// Every read-only tree of `laid`, as the first process mounts it.
-    pub(super) fn all(laid: &[Laid<'_>]) -> Vec<Self> {
-        laid.iter()
-            .enumerate()
-            .filter(|(_, each)| !matches!(each.access, Access::Carried | Access::Over))
-            .map(|(index, each)| Self {
-                path: each.path.to_owned(),
-                index,
-                executable: each.access == Access::Run,
-            })
-            .collect()
-    }
-}
-
-/// Every place of `place` mounted in its root, as [`laid`] made them: the
-/// root, where it is mounted.
-fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
+/// Every place of `work`'s [`PLACE`] mounted in its root, as [`laid`] made
+/// them, `order` saying where the trees stand: the root an overlay of the
+/// standing trees under an upper layer of the plan's own, in which every
+/// place to mount on is made -- a part at a time ([`recipe::mount_point`])
+/// -- before the root is made read-only. Answers where it is mounted.
+fn mount(work: &Path, order: &Ordered) -> Result<std::path::PathBuf, Error> {
     use atomos_syscall::mount::MountFlags;
     atomos_syscall::mount::mount_change(
         "/",
@@ -543,10 +644,49 @@ fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
             | atomos_syscall::mount::MountPropagationFlags::REC,
     )
     .or_unavailable("the sandbox's mounts could not be made its own")?;
+    let place = work.join(PLACE);
     let merged = place.join(MERGED);
     let flags = MountFlags::NOSUID | MountFlags::NODEV;
-    recipe::bound(&place.join(ROOT), &merged, flags | MountFlags::RDONLY)?;
+    // Every layer is named relative to the sandbox's directory, where the
+    // standing trees are: no path of the build machine's -- a home
+    // directory with a comma or a colon in it -- is read as overlayfs's
+    // own punctuation.
+    std::env::set_current_dir(work).map_err(io_at(work))?;
+    let layer = place.join(LAYER);
+    atomos_syscall::mount::mount("tmpfs", &layer, "tmpfs", flags, MOUNT_POINTS)
+        .or_unavailable("the plan's upper layer could not be made")?;
+    for each in [UPPER, OVERLAY] {
+        let path = layer.join(each);
+        std::fs::create_dir(&path).map_err(io_at(&path))?;
+    }
+    overlaid(
+        &merged,
+        flags,
+        &format!(
+            "lowerdir={},upperdir={PLACE}/{LAYER}/{UPPER},workdir={PLACE}/{LAYER}/{OVERLAY},\
+             volatile",
+            order.root.join(":")
+        ),
+    )?;
     let inside = |path: &str| merged.join(path.trim_start_matches('/'));
+    let point = |path: &str| {
+        recipe::mount_point(&merged, path.trim_start_matches('/')).map_err(io_at(&inside(path)))
+    };
+    let kept = kept_places(&place.join(KEPT))?;
+    point(RELEASES)?;
+    point(CRATES)?;
+    for directory in SCRATCH {
+        point(directory)?;
+    }
+    for name in &kept {
+        point(&name.to_string_lossy())?;
+    }
+    for each in &order.placed {
+        point(&each.path)?;
+    }
+    for each in recipe::MOUNTED {
+        point(each)?;
+    }
     recipe::bound(
         &place.join(RELEASES.trim_start_matches('/')),
         &inside(RELEASES),
@@ -564,26 +704,60 @@ fn mount(place: &Path, laid: &[Placed]) -> Result<std::path::PathBuf, Error> {
         let on_disk = place.join(directory.trim_start_matches('/'));
         recipe::bound(&on_disk, &inside(directory), flags)?;
     }
-    for name in kept_places(&place.join(KEPT))? {
+    for name in kept {
         recipe::bound(&place.join(KEPT).join(&name), &merged.join(&name), flags)?;
     }
-    for each in laid {
+    for each in &order.placed {
         let mut read_only = flags | MountFlags::RDONLY;
         if !each.executable {
             read_only |= MountFlags::NOEXEC;
         }
-        recipe::bound(
-            &place.join(LAID).join(each.index.to_string()),
-            &inside(&each.path),
-            read_only,
-        )?;
+        match each.layers.as_slice() {
+            [alone] => recipe::bound(&work.join(alone), &inside(&each.path), read_only)?,
+            // An overlay of lower layers alone is read-only.
+            layers => overlaid(
+                &inside(&each.path),
+                read_only,
+                &format!("lowerdir={}", layers.join(":")),
+            )?,
+        }
     }
     super::system::a_sys_of_its_own(&merged.join("sys"))?;
     let dev = merged.join("dev");
     super::dev::a_dev_of_its_own(&dev)?;
     #[cfg(coverage)]
     super::coverage::mounted_in(&dev)?;
+    // Every place to mount on is made: the root, read-only from here on,
+    // as a tree that stands is to every plan.
+    let carried = atomos_syscall::fs::statvfs(&merged)
+        .or_unavailable("the plan's root could not be asked how it is mounted")?
+        .f_flag;
+    atomos_syscall::mount::mount_remount_bind(&merged, flags | MountFlags::RDONLY | carried)
+        .or_unavailable("the plan's root could not be made read-only")?;
     Ok(merged)
+}
+
+/// An overlay mounted at `at` with `flags` and `layers`, overlayfs's
+/// options: in the `user.` namespace of extended attributes, as a user
+/// namespace mounts one, and what its upper layer is read back as said in
+/// so many words -- no index, no redirects, no metadata-only copies -- as
+/// the image's overlay says it ([`super::mounts::lay_the_overlay`]).
+fn overlaid(
+    at: &Path,
+    flags: atomos_syscall::mount::MountFlags,
+    layers: &str,
+) -> Result<(), Error> {
+    let options = std::ffi::CString::new(format!(
+        "{layers},userxattr,index=off,redirect_dir=nofollow,metacopy=off"
+    ))
+    .map_err(|_| Error::Unavailable {
+        why: format!("{layers} holds a NUL: no layers of an overlay"),
+    })?;
+    atomos_syscall::mount::mount("overlay", at, "overlay", flags, options.as_c_str())
+        .or_unavailable(format!(
+            "the trees could not be laid at {} as an overlay ({layers})",
+            at.display()
+        ))
 }
 
 /// What came back, `kept`, as the places it holds: each place's tree by its
@@ -628,45 +802,91 @@ pub(super) fn places(kept: Rootfs, laid: &[Laid<'_>]) -> Result<Realised, Error>
 
 impl super::Sandbox {
     /// Carry a recipe's plan out (roadmap M24.4): `realisation`'s build
-    /// environment written out once as the read-only root, its releases,
-    /// inputs and compilers laid at the places its plan names, its steps
-    /// taken in order by `atomos-recipe-runner` inside -- in a namespace
-    /// that maps the builder alone, as [`Self::build`]'s -- and what it made
-    /// read back: the destination, the debug information, the effective
-    /// switches and the places a toolchain pass carries.
+    /// environment the read-only root, its releases, inputs and compilers
+    /// laid at the places its plan names -- each read-only tree written out
+    /// once for every plan of this sandbox while it is as it was
+    /// (`Standing`) -- its steps taken in order by `atomos-recipe-runner`
+    /// inside, in a namespace that maps the builder alone, as
+    /// [`Self::build`]'s, and what it made read back: the destination, the
+    /// debug information, the effective switches and the places a
+    /// toolchain pass carries.
     ///
-    /// Nothing of it outlasts the build: the sandbox's warden takes it away,
-    /// before and after, and when the build is killed.
+    /// Nothing of a plan outlasts its build, and nothing of a tree that
+    /// stands outlasts the sandbox: the sandbox's warden takes the plan's
+    /// place away before and after, and the sandbox's directory once it is
+    /// dropped or the build is killed.
     ///
     /// # Errors
     ///
     /// [`Error`]: setting the sandbox up, the tree on the way in or out, or
     /// [`Error::Refused`] naming the step of the plan that failed and why.
     pub fn realise(&self, realisation: &Realisation<'_>) -> Result<Realised, Error> {
+        self.realised_and_described(realisation)
+            .map(|(realised, _)| realised)
+    }
+
+    /// [`Self::realise`], and the description its steps' sandbox wrote:
+    /// what its steps saw, its own places' mounts among it.
+    pub(super) fn realised_and_described(
+        &self,
+        realisation: &Realisation<'_>,
+    ) -> Result<(Realised, super::Description), Error> {
         self.warded()?;
         let _one = self
             .kept
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut standing = self
+            .standing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let place = self.work.join(PLACE);
         let in_work = io_at(&self.work);
         self.take_away(&place)?;
-        let order = Ordered::of(realisation);
-        let read = laid(&place, realisation)
-            .map_err(io_at(&place))
-            .and_then(|()| {
-                self.through_the_pipe(
-                    (super::handoff::Shape::Realise, &in_work),
-                    Some(&order),
-                    &[],
-                    // A recipe's sandbox: no upper layer, so no room.
-                    (&BTreeMap::new(), None),
-                )
-            });
+        let laying = laid(&self.work, &mut standing, realisation).map_err(io_at(&place));
+        for stale in standing.taken() {
+            self.take_away(&self.work.join(stale))?;
+        }
+        let read = laying.and_then(|laying| {
+            self.through_the_pipe(
+                (super::handoff::Shape::Realise, &in_work),
+                Some(&Ordered::of(realisation, laying)),
+                &[],
+                // A recipe's sandbox: no room held by the build; the upper
+                // layer holds the places mounted on, bound by its tmpfs.
+                (&BTreeMap::new(), None),
+            )
+        });
         let removed = self.take_away(&place);
         let (gone, left) = read?;
         removed?;
-        places(kept_of(&self.work, &gone, left)?, realisation.laid)
+        let described =
+            super::description::written_at(&self.work.join(super::hermetic::DESCRIPTION))?;
+        let realised = places(kept_of(&self.work, &gone, left)?, realisation.laid)?;
+        Ok((realised, described))
+    }
+
+    /// Let `tree` go: the directory it stands in for the plans that lay it
+    /// taken away now, once the last plan that reads it is realised
+    /// (buildpath's hand-over 2 item 5, the coordinator's ruling of
+    /// 2026-12-30 23:13 on its review, 5 (a)) -- so that what stands is
+    /// what the plans still to come read, never the sum of every output a
+    /// line made. A plan that lays it after is given it written anew;
+    /// nothing is done for a tree that does not stand.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the sandbox's warden cannot take the directory away:
+    /// it is left to the sandbox's own end.
+    pub fn let_go(&self, tree: &Rootfs) -> Result<(), Error> {
+        let mut standing = self
+            .standing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        match standing.gone(tree) {
+            Some(directory) => self.take_away(&self.work.join(directory)),
+            None => Ok(()),
+        }
     }
 }
 
@@ -733,8 +953,8 @@ mod tests {
     use atomos_recipe::plan::Plan;
 
     use super::{
-        Access, LAID, Laid, Placed, ROOT, Realisation, Release, clash, ended, handed_back, kept_of,
-        kept_places, laid, places,
+        Access, Laid, Laying, Placed, Realisation, Release, STANDING, Standing, clash, ended,
+        handed_back, kept_of, kept_places, laid, overlaid, places,
     };
 
     /// A plan of nothing.
@@ -819,6 +1039,7 @@ mod tests {
         let work = tempfile::tempdir().unwrap();
         let refused = laid(
             &work.path().join("twice"),
+            &mut Standing::default(),
             &realisation_of(&root, &plan, &releases, &[]),
         )
         .unwrap_err();
@@ -836,6 +1057,7 @@ mod tests {
         }];
         let refused = laid(
             &work.path().join("deep"),
+            &mut Standing::default(),
             &realisation_of(&root, &plan, &releases[..1], &deep),
         )
         .unwrap_err();
@@ -855,15 +1077,26 @@ mod tests {
         tree
     }
 
+    /// The names of the standing directories in `work`, sorted.
+    fn standing_in(work: &std::path::Path) -> Vec<String> {
+        // Every test that asks has laid a tree: the directory is there.
+        let mut names: Vec<String> = std::fs::read_dir(work.join(STANDING))
+            .unwrap()
+            .map(|entry| format!("{STANDING}/{}", entry.unwrap().file_name().display()))
+            .collect();
+        names.sort();
+        names
+    }
+
     /// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
     ///
-    /// A tree laid over another is written where that one lies -- over the
-    /// build environment at `/`, over the tree laid at its place --
-    /// and is never a place of its own: nothing of it is mounted apart, and
-    /// a directory the tree beneath keeps read-only still takes what is
-    /// laid in it, its mode given once all are written.
+    /// A tree laid over another is never written into it: it stands as a
+    /// layer of its own, under the tree it is laid over -- over the build
+    /// environment at `/`, over the tree laid at its place -- and a tree laid
+    /// at two places stands once. Each stands as it says, a directory it
+    /// keeps read-only too.
     #[test]
-    fn a_tree_laid_over_another_is_written_where_that_one_lies() {
+    fn a_tree_laid_over_another_stands_as_a_layer_under_it() {
         let mut root = tree_of(&[("/usr/lib/libc.so.6", b"the root's")]);
         root.directory("/usr/share", 0o555, atomos_modulekit::rootfs::Owner::ROOT)
             .unwrap();
@@ -902,54 +1135,230 @@ mod tests {
             },
         ];
         let work = tempfile::tempdir().unwrap();
-        let place = work.path().join("over");
-        laid(&place, &realisation_of(&root, &plan, &[], &laid_trees)).unwrap();
-        let read = |path: std::path::PathBuf| {
-            std::fs::read(&path).unwrap_or_else(|error| {
-                panic!("{}: {}", path.display(), atomos_error::said(&error))
+        let laying = laid(
+            work.path(),
+            &mut Standing::default(),
+            &realisation_of(&root, &plan, &[], &laid_trees),
+        )
+        .unwrap();
+        let (root_at, gmp_at, mpfr_at, programs_at) =
+            ("standing/0", "standing/1", "standing/2", "standing/3");
+        assert_eq!(laying.root, [root_at, gmp_at], "the root, then gmp over it");
+        let placed: Vec<(&str, Vec<&str>, bool)> = (laying.placed.iter())
+            .map(|placed| {
+                (
+                    placed.path.as_str(),
+                    placed.layers.iter().map(String::as_str).collect(),
+                    placed.executable,
+                )
             })
-        };
-        let in_root = place.join(ROOT);
-        assert_eq!(read(in_root.join("usr/lib/libc.so.6")), b"the root's");
-        assert_eq!(read(in_root.join("usr/lib/libgmp.so.10")), b"gmp");
-        assert_eq!(read(in_root.join("usr/share/gmp")), b"gmp's");
-        let system = place.join(LAID).join("1");
-        for (path, bytes) in [
-            ("usr/lib/libc.so.6", &b"the root's"[..]),
-            ("usr/lib/libgmp.so.10", b"gmp"),
-            ("usr/lib/libmpfr.so.6", b"mpfr"),
-        ] {
-            assert_eq!(read(system.join(path)), bytes, "{path}");
-        }
-        assert!(
-            !in_root.join("usr/lib/libmpfr.so.6").exists(),
-            "what is laid over /system is not laid over /"
+            .collect();
+        assert_eq!(
+            placed,
+            [
+                ("/system", vec![root_at, gmp_at, mpfr_at], false),
+                ("/programs", vec![programs_at], true),
+            ],
+            "the root and gmp stand once, wherever they are laid"
         );
-        let mut on_disk: Vec<String> = std::fs::read_dir(place.join(LAID))
+        assert_eq!(
+            standing_in(work.path()),
+            [root_at, gmp_at, mpfr_at, programs_at]
+        );
+        let read = |path: std::path::PathBuf| std::fs::read(&path).ok();
+        let at = |name: &str| work.path().join(name);
+        assert_eq!(
+            read(at(root_at).join("usr/lib/libc.so.6")).as_deref(),
+            Some(&b"the root's"[..])
+        );
+        assert_eq!(
+            read(at(gmp_at).join("usr/share/gmp")).as_deref(),
+            Some(&b"gmp's"[..])
+        );
+        assert_eq!(
+            read(at(root_at).join("usr/lib/libgmp.so.10")),
+            None,
+            "nothing is written into a tree another is laid over"
+        );
+        let share = at(root_at).join("usr/share");
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(&share).unwrap().permissions(),
+        );
+        assert_eq!(mode & 0o7777, 0o555, "{}", share.display());
+        std::fs::set_permissions(&share, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+    }
+
+    /// Verifies: buildpath's hand-over 2 item 5. Technique: state
+    /// transition -- a tree laid again as it was, then changed. Oracle: the
+    /// standing directories on disk, and the bytes in them.
+    ///
+    /// A tree laid under a second plan as it was under the first is not
+    /// written again; once it has changed it is written anew, and its old
+    /// directory is the one to take away.
+    #[test]
+    fn a_tree_that_stands_is_written_again_only_once_it_changed() {
+        let mut root = tree_of(&[("/usr/lib/libc.so.6", b"the first")]);
+        let plan = plan_of_nothing();
+        let work = tempfile::tempdir().unwrap();
+        let mut standing = Standing::default();
+        let lay = |root: &Rootfs, standing: &mut Standing| -> Laying {
+            let place = work.path().join(super::PLACE);
+            if place.exists() {
+                std::fs::remove_dir_all(&place).unwrap();
+            }
+            laid(
+                work.path(),
+                standing,
+                &realisation_of(root, &plan, &[], &[]),
+            )
             .unwrap()
-            .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
-            .collect();
-        on_disk.sort();
+        };
+        let first = lay(&root, &mut standing);
+        // Marked on disk: a tree written again would be written over it.
+        let libc = work.path().join("standing/0/usr/lib/libc.so.6");
+        std::fs::write(&libc, b"marked").unwrap();
+        let again = lay(&root, &mut standing);
+        assert_eq!(first.root, ["standing/0"]);
+        assert_eq!(again.root, first.root, "laid again where it stands");
+        assert_eq!(standing_in(work.path()), ["standing/0"]);
         assert_eq!(
-            on_disk,
-            ["1", "4"],
-            "a tree laid over is no place of its own"
+            std::fs::read(&libc).unwrap(),
+            b"marked",
+            "not written again"
         );
-        let mounted: Vec<(String, usize)> = (Placed::all(&laid_trees).into_iter())
-            .map(|placed| (placed.path, placed.index))
-            .collect();
+        assert!(standing.taken().is_empty(), "nothing is stale");
+
+        root.write("/usr/lib/libc.so.6", b"the second", 0o644)
+            .unwrap();
+        let changed = lay(&root, &mut standing);
+        assert_eq!(changed.root, ["standing/1"], "written anew");
         assert_eq!(
-            mounted,
-            [("/system".to_owned(), 1), ("/programs".to_owned(), 4)]
+            std::fs::read(work.path().join("standing/1/usr/lib/libc.so.6")).unwrap(),
+            b"the second"
         );
-        for share in [in_root.join("usr/share"), system.join("usr/share")] {
-            let mode = std::os::unix::fs::PermissionsExt::mode(
-                &std::fs::metadata(&share).unwrap().permissions(),
-            );
-            assert_eq!(mode & 0o7777, 0o555, "{}", share.display());
-            std::fs::set_permissions(&share, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-                .unwrap();
-        }
+        assert_eq!(standing.taken(), ["standing/0"], "the old one goes");
+        assert!(standing.taken().is_empty(), "and is said once");
+
+        let other = tree_of(&[("/usr/lib/libc.so.6", b"the second")]);
+        let beside = lay(&other, &mut standing);
+        assert_eq!(
+            beside.root,
+            ["standing/2"],
+            "another tree of the same files is another tree"
+        );
+        assert!(standing.taken().is_empty(), "and leaves the first standing");
+    }
+
+    /// Verifies: buildpath's hand-over 2 item 5. Technique: error guessing
+    /// -- layers whose names hold a NUL, which no directory's name can.
+    /// Oracle: the refusal, before anything is mounted.
+    #[test]
+    fn layers_that_hold_a_nul_are_no_overlay() {
+        let refused = overlaid(
+            std::path::Path::new("/nowhere"),
+            atomos_syscall::mount::MountFlags::empty(),
+            "lowerdir=standing/0\0",
+        )
+        .expect_err("layers holding a NUL");
+        let said = format!("{refused:?}");
+        assert!(
+            said.starts_with("Unavailable") && said.contains("holds a NUL"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: buildpath's hand-over 2 item 5, the coordinator's ruling
+    /// of 2026-12-30 23:13, 5 (a). Technique: state transition -- a tree let
+    /// go as it stands, after it changed, and once more. Oracle: the
+    /// directory named, and where the tree stands when laid again.
+    ///
+    /// A tree let go names the directory it stood in once, whether it is
+    /// as it was written or changed since; laid again, it is written anew.
+    #[test]
+    fn a_tree_let_go_names_its_directory_once() {
+        let mut root = tree_of(&[("/usr/lib/libc.so.6", b"the first")]);
+        let other = tree_of(&[("/usr/lib/libc.so.6", b"another")]);
+        let plan = plan_of_nothing();
+        let work = tempfile::tempdir().unwrap();
+        let mut standing = Standing::default();
+        let lay = |root: &Rootfs, standing: &mut Standing| -> Vec<String> {
+            let place = work.path().join(super::PLACE);
+            if place.exists() {
+                std::fs::remove_dir_all(&place).unwrap();
+            }
+            laid(
+                work.path(),
+                standing,
+                &realisation_of(root, &plan, &[], &[]),
+            )
+            .unwrap()
+            .root
+        };
+        assert_eq!(lay(&root, &mut standing), ["standing/0"]);
+        assert_eq!(lay(&other, &mut standing), ["standing/1"]);
+        assert_eq!(standing.gone(&root).as_deref(), Some("standing/0"));
+        assert_eq!(standing.gone(&root), None, "said once");
+        assert_eq!(
+            lay(&root, &mut standing),
+            ["standing/2"],
+            "laid again, written anew"
+        );
+
+        root.write("/usr/lib/libc.so.6", b"the second", 0o644)
+            .unwrap();
+        assert_eq!(
+            standing.gone(&root).as_deref(),
+            Some("standing/2"),
+            "changed since it was written, it still stood there"
+        );
+        assert_eq!(
+            lay(&other, &mut standing),
+            ["standing/1"],
+            "the other stands on"
+        );
+        assert!(standing.taken().is_empty(), "nothing let go is stale");
+    }
+
+    /// Verifies: buildpath's hand-over 2 item 5. Technique: error guessing
+    /// -- a tree that cannot be written. Oracle: the refusal, and the
+    /// directory it left to take away.
+    ///
+    /// A tree written only in part stands nowhere: its directory is the one
+    /// to take away, and the tree is written anew the next time.
+    #[test]
+    fn a_tree_written_in_part_stands_nowhere() {
+        let mut root = Rootfs::new();
+        root.put("/a", Entry::file(b"a".to_vec(), 0o644)).unwrap();
+        let plan = plan_of_nothing();
+        let work = tempfile::tempdir().unwrap();
+        // The standing place is a file: nothing can be written below it.
+        std::fs::write(work.path().join(STANDING), b"in the way").unwrap();
+        let mut standing = Standing::default();
+        let refused = laid(
+            work.path(),
+            &mut standing,
+            &realisation_of(&root, &plan, &[], &[]),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                refused.kind(),
+                std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::NotADirectory
+            ),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(standing.taken(), ["standing/0"]);
+        std::fs::remove_file(work.path().join(STANDING)).unwrap();
+        std::fs::remove_dir_all(work.path().join(super::PLACE)).unwrap();
+        let laying = laid(
+            work.path(),
+            &mut standing,
+            &realisation_of(&root, &plan, &[], &[]),
+        )
+        .unwrap();
+        assert_eq!(laying.root, ["standing/1"], "written anew");
     }
 
     /// Verifies: REQ-BUILD-745. Technique: partition. Oracle: specification.
@@ -982,17 +1391,31 @@ mod tests {
             },
         ];
         let work = tempfile::tempdir().unwrap();
-        let place = work.path().join("seen");
-        laid(&place, &realisation_of(&root, &plan, &[], &laid_trees)).unwrap();
-        let on_disk = place.join(LAID);
+        let laying = laid(
+            work.path(),
+            &mut Standing::default(),
+            &realisation_of(&root, &plan, &[], &laid_trees),
+        )
+        .unwrap();
         assert_eq!(
-            std::fs::read(on_disk.join("1/lib/libc.a")).unwrap(),
-            b"over"
-        );
-        assert_eq!(std::fs::read(on_disk.join("1/bin/cc")).unwrap(), b"seen");
-        assert!(
-            !on_disk.join("0/lib").exists(),
+            laying.placed,
+            [
+                Placed {
+                    path: "/opt/cc".to_owned(),
+                    layers: vec!["standing/1".to_owned()],
+                    executable: false,
+                },
+                Placed {
+                    path: "/opt/cc".to_owned(),
+                    layers: vec!["standing/2".to_owned(), "standing/3".to_owned()],
+                    executable: true,
+                },
+            ],
             "the tree beneath takes nothing"
+        );
+        assert_eq!(
+            std::fs::read(work.path().join("standing/3/lib/libc.a")).unwrap(),
+            b"over"
         );
     }
 
@@ -1034,6 +1457,7 @@ mod tests {
         let refused = |name: &str, laid_trees: &[Laid<'_>]| {
             laid(
                 &work.path().join(name),
+                &mut Standing::default(),
                 &realisation_of(&root, &plan, &[], laid_trees),
             )
             .unwrap_err()

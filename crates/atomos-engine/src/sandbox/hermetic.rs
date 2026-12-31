@@ -44,8 +44,12 @@
 //!   [`super::room`]), which the build machine's memory and swap are held
 //!   to before the first step, so that a block's size, an entry's type and
 //!   the order of a directory never follow the build machine's disk;
+//! - **the kernel's settings**: those a build reads of how the kernel lays
+//!   memory out and what it refuses of links, files of the sandbox's own
+//!   with one value each ([`SETTINGS`]), whatever the build machine's are;
 //! - **the limits**: the program actions' limits, the descriptors and the
-//!   stack among them as the pairs systemd gives every service.
+//!   stack among them as the pairs systemd gives every service, lowered to
+//!   a build machine's own hard limit where that is lower, never refused.
 //!
 //! What a build sees is then read back by the sandbox itself and kept as
 //! the environment's description ([`describe`]): never written by hand,
@@ -202,7 +206,7 @@ pub(super) const PLACES: [(&str, u32); 4] = [
 pub(super) fn files() -> Vec<(&'static str, Vec<u8>)> {
     let release = Machine::release();
     let line = |text: &str| format!("{text}\n").into_bytes();
-    vec![
+    [
         (
             "proc/version",
             line(&format!(
@@ -238,7 +242,31 @@ pub(super) fn files() -> Vec<(&'static str, Vec<u8>)> {
         ),
         ("etc/group", line("root:x:0:")),
     ]
+    .into_iter()
+    .chain(SETTINGS.map(|(place, value)| (place, line(value))))
+    .collect()
 }
+
+/// The kernel's settings a build reads, each by its place in the root, and
+/// the one value the sandbox shows of it on every build machine (acts-r9,
+/// 2026-12-30 07:42: a machine is never refused for its settings, and
+/// what a build reads of them is written here): where the kernel lays a
+/// program's memory out and how many bits of it are random -- Linux's
+/// full randomisation and x86-64's `CONFIG_ARCH_MMAP_RND_BITS` and its
+/// compat bits as Debian builds its kernel --, and what it refuses of
+/// links, named pipes and files in a directory others may write, as
+/// systemd's `sysctl.d/50-default.conf` sets them. What the kernel does
+/// beneath them is the build machine's own and is not hidden
+/// (docs/build/sandbox.md, "What is not hidden").
+pub(super) const SETTINGS: [(&str, &str); 7] = [
+    ("proc/sys/kernel/randomize_va_space", "2"),
+    ("proc/sys/vm/mmap_rnd_bits", "28"),
+    ("proc/sys/vm/mmap_rnd_compat_bits", "8"),
+    ("proc/sys/fs/protected_fifos", "1"),
+    ("proc/sys/fs/protected_hardlinks", "1"),
+    ("proc/sys/fs/protected_regular", "1"),
+    ("proc/sys/fs/protected_symlinks", "1"),
+];
 
 /// The processor's flags of x86-64's third level, as `/proc/cpuinfo` says
 /// them: the baseline's, the second level's and the third's (the psABI's
@@ -446,15 +474,15 @@ fn over() -> Vec<(OsString, OsString)> {
 /// build sees, beside the tree: read by the build once the run has ended.
 pub(super) const DESCRIPTION: &str = "description";
 
-/// The machine's files laid for the programs' process of a recipe: a file
-/// system in memory of its own at the recipe's place for them, and every
-/// file of [`files`] bound from it over its place in `merged`, the root to
-/// be -- before the root is changed, while the place is still in sight.
-pub(super) fn the_machine_laid(work: &Path, merged: &Path) -> Result<(), Error> {
-    let machine = work.join(super::recipe::PLACE).join(super::recipe::MACHINE);
+/// The machine's files laid for the programs' process of a recipe or a
+/// plan: a file system in memory of its own at `machine`, the shape's
+/// place for them, and every file of [`files`] bound from it over its place
+/// in `merged`, the root to be -- before the root is changed, while the
+/// place is still in sight.
+pub(super) fn the_machine_laid(machine: &Path, merged: &Path) -> Result<(), Error> {
     atomos_syscall::mount::mount(
         "tmpfs",
-        &machine,
+        machine,
         "tmpfs",
         atomos_syscall::mount::MountFlags::NOSUID
             | atomos_syscall::mount::MountFlags::NODEV
@@ -462,7 +490,7 @@ pub(super) fn the_machine_laid(work: &Path, merged: &Path) -> Result<(), Error> 
         "mode=0755,size=1m,nr_inodes=64",
     )
     .or_unavailable("the files of the machine a build sees could not be laid")?;
-    lay_files(&machine, merged)
+    lay_files(machine, merged)
 }
 
 /// The machine named as [`Machine`] names it: its host name and its NIS
@@ -474,19 +502,32 @@ pub(super) fn name_the_machine() -> Result<(), Error> {
         .or_unavailable("the machine a build sees could not be given its domain")
 }
 
+/// Variables of an environment, each by its name and value.
+type Variables = Vec<(OsString, OsString)>;
+
 /// The description of what a program this process starts now sees,
-/// written to `file`: the variables the sandbox gives it over the build's
-/// own and those it gives where the build names none -- the build's own
-/// are the recipe's, which its key holds --, and the filter it runs under,
-/// `answered` handed to the listener.
-pub(super) fn described(mut file: std::fs::File, answered: &[SystemCall]) -> Result<(), Error> {
+/// written to `file`: for a `recipe`, the variables the sandbox gives it
+/// over the build's own and those it gives where the build names none --
+/// the build's own are the recipe's, which its key holds --; for a plan,
+/// none, as a plan's programs are given its variables alone, which its key
+/// holds; and the filter it runs under, `answered` handed to the listener.
+pub(super) fn described(
+    mut file: std::fs::File,
+    recipe: bool,
+    answered: &[SystemCall],
+) -> Result<(), Error> {
     use std::io::Write as _;
-    let under: Vec<(OsString, OsString)> = DEFAULTS
-        .iter()
-        .map(|&(name, value)| (name.into(), value.into()))
-        .collect();
+    let (over, under): (Variables, Variables) = if recipe {
+        let under = DEFAULTS
+            .iter()
+            .map(|&(name, value)| (name.into(), value.into()))
+            .collect();
+        (over(), under)
+    } else {
+        (Vec::new(), Vec::new())
+    };
     let record = super::description::describe(
-        (&over(), &under),
+        (&over, &under),
         &atomos_confinement::program::filter(answered),
     );
     file.write_all(&record)

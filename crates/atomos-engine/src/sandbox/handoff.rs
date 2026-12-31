@@ -48,6 +48,20 @@ impl Shape {
         }
     }
 
+    /// Where the files of the machine a build sees are laid
+    /// ([`super::hermetic::the_machine_laid`]): a recipe's and a plan's
+    /// place, none for the package path's.
+    pub(super) fn machine(self, work: &Path) -> Option<PathBuf> {
+        match self {
+            Self::Packages | Self::Asked => None,
+            Self::Recipe => Some(work.join(super::recipe::PLACE).join(super::recipe::MACHINE)),
+            Self::Realise => Some(
+                work.join(super::realise::PLACE)
+                    .join(super::recipe::MACHINE),
+            ),
+        }
+    }
+
     /// The ids its namespace is given.
     pub(super) fn ids(self) -> Ids {
         match self {
@@ -256,7 +270,12 @@ mod tests {
             variables: vec![("CC".to_owned(), "clang".to_owned())],
             steps: Vec::new(),
             jobs: 4,
-            placed: Vec::new(),
+            root: vec!["standing/0".to_owned(), "standing/2".to_owned()],
+            placed: vec![super::super::realise::Placed {
+                path: "/opt/llvm".to_owned(),
+                layers: vec!["standing/1".to_owned()],
+                executable: true,
+            }],
         };
         for (shape, order) in [
             (super::Shape::Packages, None),

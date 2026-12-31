@@ -84,6 +84,12 @@ pub struct BuildProfile {
     pub go: &'static [&'static str],
 }
 
+/// The profile's control-flow protection: every indirect branch's target
+/// marked and every return checked, and so every program and library
+/// compiled under it marked for indirect branch tracking and the shadow
+/// stack (x86's IBT and SHSTK, as `atomos_elf::hardening` reads them).
+pub const CONTROL_FLOW: &str = "-fcf-protection=full";
+
 /// The base line's one build profile: atomos's common part, on top of each
 /// project's own release configuration.
 pub const PROFILE: BuildProfile = BuildProfile {
@@ -92,7 +98,7 @@ pub const PROFILE: BuildProfile = BuildProfile {
         "-D_FORTIFY_SOURCE=3",
         "-fstack-protector-strong",
         "-fstack-clash-protection",
-        "-fcf-protection=full",
+        CONTROL_FLOW,
         "-ftrivial-auto-var-init=zero",
         "-fstrict-flex-arrays=3",
         "-ffunction-sections",

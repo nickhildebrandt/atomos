@@ -1287,7 +1287,9 @@ SHA-256 of that list, each name and digest framed by its length
 | `line` | the baseline and the profile |
 | `protocol` | the epoch of the code that carries a plan out -- how a step runs, what the sandbox shows the build, how its result is taken back out (decision 0056's "the engine's code that ran it") -- the narrow epoch of the runner's own crate, which links none of the line's recipes (M24.4); never a module's epoch, nor the whole engine's |
 | `environment`, `description` | the build environment's output digest, and the digest of what a probe inside the sandbox reads of it |
-| `compiler <name>` | the identity of each compiler laid for it: its C and C++ compiler -- Clang's release, or GCC's artefact -- and Rust's release where cargo builds it |
+| `root` | the toolchain's root every image recipe is compiled and linked against, laid at `/sysroot`: the toolchain's artefact (buildpath's hand-over 2, item 4) |
+| `compiler gcc` | of a recipe GCC compiles, GCC's identity: the toolchain's artefact |
+| `tool <name>` | the identity of each tree of programs laid for the build at a place of its own, by the release it was fetched as: the official LLVM in every build -- its Clang compiles, its `llvm-objcopy` splits off every build's debug information -- and Rust's release where cargo builds it. The line lays a build exactly the tools its key holds (`Keyed::tools`), so a tree laid and not keyed cannot be written (buildspeed-r12-4, 2026-12-30) |
 | `input <recipe>` | how the input is used, and of a `link` input its interface digest, of a `run` input its output digest |
 
 Nothing else: not a citation, a reason, the watch, the release's licence,

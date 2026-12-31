@@ -75,6 +75,26 @@ pub(super) fn recipe_said(
     lines
 }
 
+/// What `file` holds, read to `largest` bytes at most: where it reaches the
+/// bound, to its last whole line within it, and what lies beyond is not
+/// said; nothing where it cannot be read
+/// (`Sandbox::note_what_was_left`).
+pub(super) fn read_to_a_bound(file: impl std::io::Read, largest: u64) -> Vec<u8> {
+    use std::io::Read as _;
+    let mut read = Vec::new();
+    if file.take(largest).read_to_end(&mut read).is_err() {
+        return Vec::new();
+    }
+    if u64::try_from(read.len()).is_ok_and(|length| length >= largest) {
+        let whole = read
+            .iter()
+            .rposition(|&byte| byte == b'\n')
+            .map_or(0, |at| at + 1);
+        read.truncate(whole);
+    }
+    read
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;

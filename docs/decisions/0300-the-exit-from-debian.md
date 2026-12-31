@@ -448,6 +448,23 @@ commands (0299) are estimated in their own record.
    sandbox (ruling 1); no release repeats its whole package build. For a
    kernel of a new source version the unsigned modules are built a second
    time on the same machine and compared before the signer signs (M24.14).
+   **Amended 2026-12-30** (linegrounds; the coordinator's ruling D-R14-1
+   (b), dispatch/notes/rulings-1230-0815.md, on acts-r9's addendum of
+   07:42): two comparisons across machines stand beside it, each by name,
+   and neither is a schedule of repeatability. The first is
+   D-20261230-0038-2: a build on atomos compared with the release's own
+   digests, a CI run that holds no publication. The second is the test
+   that the build sandbox hides the host: a plan of the line's shape that
+   reads the kernel's settings, on two sandboxes each described by that
+   shape, reads the sandbox's values, and the two descriptions, so the
+   two keys, are one, whatever the machine's own settings
+   (`a_plan_s_steps_read_the_machine_its_key_holds`, atomos-engine); a
+   setting the description reads and the sandbox does not show fails
+   `every_setting_the_description_reads_is_one_the_sandbox_shows` (M24.72).
+   Until the four distributions' machines of M24.72's waits run it, both
+   sandboxes stand on one build machine: none lets a test set its
+   kernel's. It compares what a build can see of a host, not two builds
+   of a release. Every other comparing build stays on one machine.
 8. **Every version is signed autonomously.** **(owner, 02:29; 2026-12-24
    00:10)** Once every test and analysis of its one build is green, every
    version is signed -- small fixes, security fixes and large versions alike; no human
@@ -546,6 +563,12 @@ commands (0299) are estimated in their own record.
       costs nothing, then measured, then decided where it is enforced;
       the linker takes the mark from a whole library for one unmarked
       object, so the marks are closed first.
+      **Amended 2026-12-30** (linegrounds; the coordinator's ruling of
+      23:13 on its review, 2 (b); decisions-r11 R11-5): each program and
+      library made without the marks is counted (`Made::unmarked`), never
+      refused, until the first cold run's count is in; then the count is
+      held, and each recipe that stays unmarked comes to the coordinator
+      by name with its reason -- the code excepts none.
     - *Compiler and environment changes* (question 8) land together in
       batches at most once a week, a compiler security fix at once: each
       is a rebuild of everything (about 2.2 hours on 64 threads, the
