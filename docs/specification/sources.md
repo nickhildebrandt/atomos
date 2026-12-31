@@ -2605,6 +2605,7 @@ entered by the block that adds it.
 | M3.383 | - | in force | REQ-LOGIN-178, REQ-LOGIN-179 |
 | M24.99 | - | in force | REQ-BUILD-773 |
 | M24.103 | - | in force | REQ-TESTIMAGE-15 |
+| M24.106 | - | in force | REQ-BUILD-789, REQ-BUILD-790, REQ-BUILD-791 |
 
 ## Paragraphs of CONTRIBUTING
 

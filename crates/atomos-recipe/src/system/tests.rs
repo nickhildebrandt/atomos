@@ -1471,9 +1471,9 @@ const DIRECTORIES: &str = "  directories:\n    - variable: PREFIX\n      directo
 /// A cargo build, without its switches.
 const CARGO: &str = "cargo:\n  directory: x\n";
 
-/// The kernel's kind of build, without its switches: the configuration it
-/// starts from.
-const KERNEL: &str = "kernel:\n  configuration:\n    file: a.config\n    sha256: 0000000000000000000000000000000000000000000000000000000000000000\n    from: a\n";
+/// The kernel's kind of build, without its switches: the fragment its
+/// configuration is made of.
+const KERNEL: &str = "kernel:\n  fragments:\n    - file: a.config\n      sha256: 0000000000000000000000000000000000000000000000000000000000000000\n";
 
 /// OpenSSL's kind of build, without its switches.
 const MAKE: &str = "make:\n  configure: Configure\n  platform:\n    name: linux-x86_64\n    \
@@ -2024,6 +2024,45 @@ fn a_recorded_value_of_a_definition_its_switch_does_not_make_is_refused() {
         ("without: ftp", "      inverse_define: CURL_DISABLE_FTP\n"),
     ] {
         held(toggle, symbol).expect(toggle);
+    }
+}
+
+/// Verifies: REQ-BUILD-789. Technique: partition. Oracle: specification.
+///
+/// A kernel is configured from one fragment at least, each file named once:
+/// none, and one named twice, are refused by the key's name; two named
+/// apart are read in their order (the review of kernelownconfig, finding 8).
+#[test]
+fn a_kernel_s_fragments_are_one_at_least_each_named_once() {
+    let fragment = |file: &str| format!("    - file: {file}\n      sha256: {}\n", "0".repeat(64));
+    let Build::Kernel(two) = build(&format!(
+        "kernel:\n  fragments:\n{}{}",
+        fragment("a.config"),
+        fragment("b.config")
+    ))
+    .expect("two fragments") else {
+        panic!("a kernel build");
+    };
+    let files: Vec<&str> = (two.fragments().iter())
+        .map(|fragment| fragment.file.as_str())
+        .collect();
+    assert_eq!(files, ["a.config", "b.config"]);
+    for text in [
+        "kernel:\n  fragments: []\n".to_owned(),
+        format!(
+            "kernel:\n  fragments:\n{}{}",
+            fragment("a.config"),
+            fragment("a.config")
+        ),
+    ] {
+        let refused = build(&text).expect_err("refused");
+        assert!(
+            atomos_error::said(&refused).contains(
+                "a kernel is configured from one fragment at least, each file named once"
+            ),
+            "{text}: {}",
+            atomos_error::said(&refused)
+        );
     }
 }
 
