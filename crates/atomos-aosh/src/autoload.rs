@@ -13,6 +13,10 @@
 //! seconds; a file of the data directory is the image's and
 //! never changes under a running Shell, so it is found once and never
 //! checked again, as fish's embedded files were never stale.
+//!
+//! Only a valid function name is looked up (`FileStem`): a name holding
+//! `/` would name a file outside the directories (security review S2's
+//! S2-01), where fish looked it up.
 
 use std::collections::{HashMap, HashSet};
 use std::num::NonZeroUsize;
@@ -24,6 +28,7 @@ use atomos_aosh_widestring::{L, WString, bytes2wcstring, wstr};
 use lru::LruCache;
 
 use crate::{
+    common::valid_func_name,
     env::Environment,
     flogf,
     io::IoChain,
@@ -344,18 +349,12 @@ impl AutoloadFileCache {
         now.saturating_duration_since(then) < AUTOLOAD_STALENESS
     }
 
-    /// The first `cmd.fish` of the directories, or none.
+    /// The first `cmd.fish` of the directories, or none; none for a name
+    /// that is no function's ([`FileStem`]).
     fn locate_file(&self, cmd: &wstr) -> Option<AutoloadableFileInfo> {
-        // An empty name, or one ending at a NUL, would name the directory
-        // itself, which exists.
-        if cmd.as_char_slice().first().is_none_or(|&c| c == '\0') {
-            return None;
-        }
+        let stem = FileStem::new(cmd)?;
         self.dirs.iter().find_map(|dir| {
-            let mut path = dir.to_owned();
-            path.push('/');
-            path.push_utfstr(cmd);
-            path.push_str(".fish");
+            let path = stem.file_in(dir);
             let file_id = file_id_for_path(&path).ok()?;
             Some(AutoloadableFileInfo {
                 path,
@@ -366,25 +365,46 @@ impl AutoloadFileCache {
     }
 
     /// The Shell's own file for `cmd` in `subdirectory` of its data
-    /// directory, where fish had embedded it: for a plain name only, so
-    /// that no name reaches outside the directory.
+    /// directory, where fish had embedded it; none for a name that is no
+    /// function's ([`FileStem`]).
     fn locate_data(cmd: &wstr, subdirectory: &str) -> Option<AutoloadableFileInfo> {
-        if cmd.is_empty() || cmd.chars().any(|c| c == '/' || c == '\0') {
-            return None;
-        }
+        let stem = FileStem::new(cmd)?;
         let data = crate::env::config_paths::language_data()?;
-        let mut path = bytes2wcstring(data.as_os_str().as_bytes());
-        path.push('/');
-        path.push_str(subdirectory);
-        path.push('/');
-        path.push_utfstr(cmd);
-        path.push_str(".fish");
+        let mut directory = bytes2wcstring(data.as_os_str().as_bytes());
+        directory.push('/');
+        directory.push_str(subdirectory);
+        let path = stem.file_in(&directory);
         let file_id = file_id_for_path(&path).ok()?;
         Some(AutoloadableFileInfo {
             path,
             file_id,
             origin: Origin::Data,
         })
+    }
+}
+
+/// A name an autoloadable file may be named by: a valid function name
+/// ([`valid_func_name`]: not empty, not beginning with `-`, holding no `/`
+/// and no NUL), so that the file it names lies in the directory searched
+/// and nowhere else (security review S2's S2-01: `../` reached a `.fish`
+/// file outside every directory of the path, which a look-up by name then
+/// sourced). The one way this module joins a name to a directory.
+#[derive(Debug, Clone, Copy)]
+struct FileStem<'name>(&'name wstr);
+
+impl<'name> FileStem<'name> {
+    /// `cmd` as a file's stem, or none where it is no function's name.
+    fn new(cmd: &'name wstr) -> Option<Self> {
+        valid_func_name(cmd).then_some(Self(cmd))
+    }
+
+    /// The path of the stem's `.fish` file in `directory`.
+    fn file_in(self, directory: &wstr) -> WString {
+        let mut path = directory.to_owned();
+        path.push('/');
+        path.push_utfstr(self.0);
+        path.push_str(".fish");
+        path
     }
 }
 
@@ -410,7 +430,11 @@ mod tests {
     use atomos_syscall_process::temporary::TemporaryDirectory;
 
     use super::{AUTOLOAD_STALENESS, Autoload, AutoloadFileCache, AutoloadResult, Origin};
-    use crate::tests::prelude::{DataDirectoryReached, TestEnvironment, serial};
+    use crate::env::Environment as _;
+    use crate::io::IoChain;
+    use crate::tests::prelude::{
+        DataDirectoryReached, TestEnvironment, TestParser, serial, test_init,
+    };
     use crate::trace::tests::logged;
 
     /// The sources' `share`, the data directory of a Shell run from its
@@ -506,29 +530,141 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-SHELL-499 (S2-01). Technique: partition (a name with
+    /// `/` below, beside and above the directory; one beginning with `-`;
+    /// a valid name as the control). Oracle: specification (a function's
+    /// file is named by the function, `doc_src/language.rst`, Autoloading
+    /// functions), each file the name would reach made to exist first.
     #[test]
-    fn a_path_directory_looks_a_name_with_a_slash_up_but_the_data_directory_does_not() {
+    fn a_name_that_is_no_function_s_loads_no_file_from_either_directory() {
         let _reached = DataDirectoryReached::new();
-        let (_empty, empty) = directory();
-        let (_directory, directory) = directory();
-        std::fs::create_dir(Path::new(&directory.to_string()).join("sub")).unwrap();
-        write(&directory, "sub/x.fish", "");
+        let (_outer, outer) = directory();
+        let path_directory = WString::from(format!("{outer}/functions"));
+        std::fs::create_dir(path_directory.to_string()).unwrap();
+        std::fs::create_dir(format!("{outer}/elsewhere")).unwrap();
+        std::fs::create_dir(format!("{path_directory}/sub")).unwrap();
+        write(&outer, "elsewhere/payload.fish", "");
+        write(&path_directory, "sub/x.fish", "");
+        write(&path_directory, "-x.fish", "");
+        write(&path_directory, "valid.fish", "");
+        let paths = std::slice::from_ref(&path_directory);
+        let names = [
+            L!("../elsewhere/payload"),
+            L!("sub/x"),
+            L!("./valid"),
+            L!("-x"),
+            // The data directory's own ls.fish, named from its functions
+            // directory; the path's directory has none.
+            L!("../functions/ls"),
+        ];
+        for name in names {
+            let reached = Path::new(&path_directory.to_string()).join(format!("{name}.fish"));
+            let data = sources_share("functions", &format!("{name}.fish"));
+            assert!(
+                reached.is_file() || Path::new(&data.to_string()).is_file(),
+                "{name}: the file the name reaches exists"
+            );
+            for variable in [L!("fish_function_path"), L!("fish_complete_path")] {
+                let mut autoload = Autoload::new(variable);
+                assert!(
+                    matches!(
+                        autoload.resolve_command_impl(name, paths),
+                        AutoloadResult::None
+                    ),
+                    "{variable} handed out a file for {name}"
+                );
+                assert!(autoload.has_attempted_autoload(name));
+                assert!(!autoload.can_autoload(name));
+            }
+        }
         let mut autoload = Autoload::new(L!("fish_function_path"));
-        // A path directory's file is looked up as fish does, the name a
-        // fragment of the path.
         assert_eq!(
-            handed_out(&mut autoload, L!("sub/x"), std::slice::from_ref(&directory)),
-            WString::from(format!("{directory}/sub/x.fish"))
+            handed_out(&mut autoload, L!("valid"), paths),
+            path_directory.clone() + L!("/valid.fish")
         );
-        // The data directory's own ls.fish, which `../functions/ls` names
-        // from its functions directory, is not handed out for that name.
-        let reached = sources_share("functions", "../functions/ls.fish");
-        assert!(Path::new(&reached.to_string()).is_file(), "{reached}");
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("../functions/ls"), std::slice::from_ref(&empty)),
-            AutoloadResult::None
-        ));
+    }
+
+    /// `$fish_function_path`'s elements, or none where it is unset.
+    fn function_path(parser: &TestParser) -> Option<Vec<WString>> {
+        parser
+            .vars()
+            .get(L!("fish_function_path"))
+            .map(|path| path.as_list().to_vec())
+    }
+
+    /// Verifies: REQ-SHELL-499 (S2-01, its reproduction: probe 5, R1).
+    /// Technique: scenario, one per caller S2 names (`type`, `type -q`,
+    /// `functions`, `functions --details`, `functions -q`, a call by name).
+    /// Oracle: specification (the file sourced is one of the path's
+    /// directories); the planted file's marker variable stays unset.
+    #[test]
+    fn no_look_up_by_name_sources_a_file_outside_the_function_path() {
+        let _serial = serial();
+        test_init();
+        let parser = &mut TestParser::new().suppressing_stderr();
+        let (_outer, outer) = directory();
+        std::fs::create_dir(format!("{outer}/functions")).unwrap();
+        std::fs::create_dir(format!("{outer}/elsewhere")).unwrap();
+        write(
+            &outer,
+            "elsewhere/payload.fish",
+            "set -g secfix_payload_sourced yes\nfunction payload; end\n",
+        );
+        // The path as it stood is set back after: other tests share it.
+        let path_before = function_path(parser);
+        run(
+            parser,
+            "set -q fish_function_path\n\
+             and set -g secfix_saved_path $fish_function_path\n\
+             and set -g secfix_had_path",
+        );
+        run(
+            parser,
+            &format!("set -g fish_function_path {outer}/functions"),
+        );
+        // As S2 wrote it: surplus `..` stop at `/`, so the depth need not
+        // be known.
+        let deep = format!("{}{outer}/elsewhere/payload", "../".repeat(40));
+        let mut sourced = Vec::new();
+        for name in ["../elsewhere/payload", deep.as_str()] {
+            for look_up in [
+                format!("type -q {name}"),
+                format!("type {name} 2>/dev/null"),
+                format!("functions {name} 2>/dev/null"),
+                format!("functions --details {name}"),
+                format!("functions -q {name}"),
+                format!("{name} 2>/dev/null"),
+            ] {
+                // Each look-up on its own: nothing it might have loaded
+                // is taken as loaded already.
+                crate::function::invalidate_path();
+                run(parser, &look_up);
+                if parser.vars().get(L!("secfix_payload_sourced")).is_some() {
+                    sourced.push(look_up);
+                    run(parser, "set -e secfix_payload_sourced");
+                }
+            }
+        }
+        run(
+            parser,
+            "if set -q secfix_had_path\n\
+             set -g fish_function_path $secfix_saved_path\n\
+             else\n\
+             set -e fish_function_path\n\
+             end\n\
+             set -e secfix_saved_path secfix_had_path",
+        );
+        assert_eq!(function_path(parser), path_before);
+        assert_eq!(
+            sourced,
+            Vec::<String>::new(),
+            "these sourced the file outside the path"
+        );
+    }
+
+    /// Runs `script` in `parser`.
+    fn run(parser: &mut TestParser, script: &str) {
+        parser.eval(&WString::from_str(script), &IoChain::new());
     }
 
     /// Verifies: REQ-SHELL-56. Technique: state-transition. Oracle: specification.

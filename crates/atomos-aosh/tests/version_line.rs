@@ -132,8 +132,9 @@ fn the_built_shell_says_its_version_line_and_its_descent() {
 /// under the same locale, which shows the locale and the catalogue there.
 #[test]
 fn a_c_library_s_message_is_english_whatever_the_locale_variables_say() {
-    let compiled = TemporaryDirectory::new_in(Path::new(env!("CARGO_TARGET_TMPDIR")), "aosh-locale-")
-        .expect("a directory for the locale");
+    let compiled =
+        TemporaryDirectory::new_in(Path::new(env!("CARGO_TARGET_TMPDIR")), "aosh-locale-")
+            .expect("a directory for the locale");
     let german = compiled.path().join("de_DE.UTF-8");
     let made = host(
         "localedef",
