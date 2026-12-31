@@ -1832,7 +1832,7 @@ pub(crate) fn takes_updates(uki: &[u8]) -> bool {
 pub(crate) fn installed_count(version: &str) -> u64 {
     let day =
         atomos_update::floor::day_of(version).unwrap_or_else(|| panic!("{version} is of a day"));
-    atomos_image::floor::count(day.number())
+    atomos_version_floor::count(day.number())
 }
 
 /// A virtual machine with nothing else to it, written as a disk and as its

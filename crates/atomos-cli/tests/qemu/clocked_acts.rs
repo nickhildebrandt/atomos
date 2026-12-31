@@ -229,7 +229,7 @@ fn the_minimum_s_check_started_again_and_again_under_load_never_starts_without_i
         "the check is not held to the form of a unit of root's whose program says its act \
          done: {unheld:?}\n{form}"
     );
-    let probed = as_root(port, &root, &probe(atomos_image::floor::PASS, STARTS));
+    let probed = as_root(port, &root, &probe(atomos_version_floor::PASS, STARTS));
     let Some([starts, started, protocol, silent, other]) = probe_s_counts(&probed) else {
         panic!("the probe counted nothing:\n{probed}");
     };
@@ -247,7 +247,7 @@ fn the_minimum_s_check_started_again_and_again_under_load_never_starts_without_i
         &root,
         &format!(
             "systemctl is-active {THE_MINIMUM_S_CHECK}; cat {}",
-            atomos_image::floor::PASS
+            atomos_version_floor::PASS
         ),
     );
     assert_eq!(
