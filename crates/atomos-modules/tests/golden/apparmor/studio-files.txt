@@ -409,13 +409,16 @@ profile "atomos-early-unlock" {
   # RuntimeDirectory=atomos-early
   /run/atomos-early/ rwkl,
   /run/atomos-early/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-init/vault
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
   /run/systemd/tpm2-pcr-public-key.pem/** r,
   /run/systemd/tpm2-pcr-signature.json r,
   /run/systemd/tpm2-pcr-signature.json/ r,
   /run/systemd/tpm2-pcr-signature.json/** r,
+  /run/atomos-init/vault r,
+  /run/atomos-init/vault/ r,
+  /run/atomos-init/vault/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
@@ -615,13 +618,16 @@ profile "atomos-keyring" {
   /var/lib/atomos-keyring/vault rwkl,
   /var/lib/atomos-keyring/vault/ rwkl,
   /var/lib/atomos-keyring/vault/** rwkl,
-  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
+  # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json /run/atomos-init/vault
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
   /run/systemd/tpm2-pcr-public-key.pem/** r,
   /run/systemd/tpm2-pcr-signature.json r,
   /run/systemd/tpm2-pcr-signature.json/ r,
   /run/systemd/tpm2-pcr-signature.json/** r,
+  /run/atomos-init/vault r,
+  /run/atomos-init/vault/ r,
+  /run/atomos-init/vault/** r,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,

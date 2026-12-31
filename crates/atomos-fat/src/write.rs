@@ -33,6 +33,12 @@
 //!   kibibytes either way -- eight sectors, or one -- so the two volumes hold
 //!   the same files in the same clusters, and differ only in what they count
 //!   in.
+//! - **Room for the machine record.** An ESP's volume keeps four mebibytes
+//!   in its reserved sectors before its first table and ends four mebibytes
+//!   before its partition does ([`Room::MachineRecord`]): the ESP's machine
+//!   record's two copies lie there, outside the tree, where no write of the
+//!   file system reaches them (decision 0304 §3). The boot sector counts the
+//!   volume alone; every reader takes the volume's length from it.
 //! - **Where it lies on its disk.** The boot sector says how many sectors of
 //!   the disk come before it (`BPB_HiddSec`): the partition's first sector,
 //!   as the table places it. Firmware ignores it; a reader that checks a
@@ -69,6 +75,49 @@ pub struct Format {
     /// Its serial number (`BS_VolID`), given rather than taken from a
     /// clock, so that one tree written twice is the same bytes.
     pub serial: u32,
+    /// What of its partition it leaves to another than the file system.
+    pub room: Room,
+}
+
+/// What of its partition a volume leaves outside its file system: the one
+/// geometry of the room an ESP keeps for the machine record, laid by the
+/// writer of every volume (decision 0304 §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Room {
+    /// None: the volume is its whole partition, and keeps the reserved
+    /// sectors its kind keeps.
+    Whole,
+    /// The ESP's machine record's: [`Room::reserved`] bytes kept in the
+    /// reserved sectors, before the first table, where copy A lies, and the
+    /// partition's last [`Room::beyond`] bytes past the volume's end, copy
+    /// B's.
+    MachineRecord,
+}
+
+impl Room {
+    /// The bytes at the partition's start the volume keeps as reserved
+    /// sectors at least: none beyond its kind's own, or four mebibytes --
+    /// the boot sector, the file system information sector and the backup
+    /// boot sector at sector six among them, and the machine record's copy A
+    /// after them. Counted in the volume's sectors as `mkfs.fat -R` counts
+    /// them: 8192 of 512 bytes, 1024 of 4096.
+    #[must_use]
+    pub const fn reserved(self) -> u32 {
+        match self {
+            Self::Whole => 0,
+            Self::MachineRecord => 4 << 20,
+        }
+    }
+
+    /// The bytes at the partition's end beyond the volume: none, or four
+    /// mebibytes, the machine record's copy B.
+    #[must_use]
+    pub const fn beyond(self) -> u32 {
+        match self {
+            Self::Whole => 0,
+            Self::MachineRecord => 4 << 20,
+        }
+    }
 }
 
 impl Format {
@@ -80,12 +129,14 @@ impl Format {
 
     /// An EFI System Partition as atomos writes every one: FAT32 at
     /// clusters of four kibibytes, which is what every tool that makes an
-    /// ESP chooses and what keeps the tables small, labelled `ATOMOS ESP`.
+    /// ESP chooses and what keeps the tables small, labelled `ATOMOS ESP`,
+    /// and the machine record's room kept ([`Room::MachineRecord`]).
     pub const ESP: Self = Self {
         kind: Some(Kind::Fat32),
         cluster: Some(4_096),
         label: *b"ATOMOS ESP ",
         serial: 0x4154_4F4D,
+        room: Room::MachineRecord,
     };
 }
 
@@ -94,7 +145,8 @@ impl Format {
 pub struct Layout {
     /// The sectors of the disk before it, its partition's first.
     pub hidden: u32,
-    /// How many sectors it has.
+    /// How many sectors its partition has: the volume's, and what its
+    /// format's [`Room`] leaves beyond it.
     pub sectors: u32,
     /// Its sector: the disk's logical one.
     pub sector: Sector,
@@ -114,7 +166,8 @@ pub struct File<'a> {
 /// is zero.
 #[derive(Debug)]
 pub struct Volume<'a> {
-    /// How large the volume is, in bytes.
+    /// How large its partition is, in bytes: the volume and, beyond it,
+    /// what its format's [`Room`] leaves there, zeros here.
     pub bytes: u64,
     /// What is on it, in order and not overlapping: the tables and the
     /// directories as written here, and each file's contents as the caller's
@@ -291,6 +344,9 @@ const LARGEST_CLUSTER: u32 = 32 << 10;
 #[derive(Debug, Clone, Copy)]
 struct Shape {
     kind: Kind,
+    /// The volume's own sectors: its partition's, less what its format's
+    /// [`Room`] leaves beyond it.
+    sectors: u32,
     reserved: u16,
     root_entries: u16,
     /// The size of a sector, in bytes.
@@ -421,10 +477,15 @@ fn chosen_kind(bytes: u64) -> Kind {
     }
 }
 
-/// The shape of a volume laid out as `layout` says, as `format` asks.
+/// The shape of a volume laid out as `layout` says, as `format` asks: on
+/// its partition's sectors, less what its format's [`Room`] leaves beyond
+/// it, its reserved sectors at least those the room keeps.
 fn shaped(layout: Layout, format: &Format) -> Result<Shape, Error> {
     let sector = layout.sector.bytes();
-    let bytes = u64::from(layout.sectors) * u64::from(sector);
+    let sectors = layout
+        .sectors
+        .saturating_sub(format.room.beyond().div_ceil(sector));
+    let bytes = u64::from(sectors) * u64::from(sector);
     let Some(kind) = format.kind else {
         // fatgen103's kind for the size -- or FAT12 where the sector leaves
         // fewer clusters than FAT16 has, as 4096 bytes do a volume of some
@@ -451,6 +512,9 @@ fn shaped(layout: Layout, format: &Format) -> Result<Shape, Error> {
         Kind::Fat32 => (FAT32_RESERVED, 0),
         Kind::Fat12 | Kind::Fat16 => (1, ROOT_ENTRIES),
     };
+    // A room of four mebibytes is 8192 sectors at most, of 512 bytes.
+    let kept = u16::try_from(format.room.reserved().div_ceil(sector)).unwrap_or(u16::MAX);
+    let reserved = reserved.max(kept);
     let shape = |cluster: u32| -> Result<Shape, Error> {
         if !cluster.is_multiple_of(sector)
             || !(cluster / sector).is_power_of_two()
@@ -464,7 +528,7 @@ fn shaped(layout: Layout, format: &Format) -> Result<Shape, Error> {
         let per_cluster = cluster / sector;
         let root_sectors = (u32::from(root_entries) * 32).div_ceil(sector);
         let (table_sectors, clusters) = geometry(
-            layout.sectors,
+            sectors,
             kind,
             u32::from(reserved) + root_sectors,
             (sector, per_cluster),
@@ -473,12 +537,13 @@ fn shaped(layout: Layout, format: &Format) -> Result<Shape, Error> {
         if !fits {
             return Err(Error::Clusters {
                 kind,
-                sectors: layout.sectors,
+                sectors,
                 clusters,
             });
         }
         Ok(Shape {
             kind,
+            sectors,
             reserved,
             root_entries,
             sector,
@@ -910,7 +975,7 @@ fn boot_sector(image: &mut [u8], layout: Layout, shape: Shape, format: &Format) 
     boot[17..19].copy_from_slice(&shape.root_entries.to_le_bytes());
     // The 16-bit count where the count fits it and the volume is no FAT32
     // one, the 32-bit one otherwise.
-    let small = u16::try_from(layout.sectors).ok().filter(|_| !fat32);
+    let small = u16::try_from(shape.sectors).ok().filter(|_| !fat32);
     boot[19..21].copy_from_slice(&small.unwrap_or(0).to_le_bytes());
     boot[21] = 0xF8;
     let table16 = u16::try_from(shape.table_sectors).ok().filter(|_| !fat32);
@@ -920,7 +985,7 @@ fn boot_sector(image: &mut [u8], layout: Layout, shape: Shape, format: &Format) 
     // BPB_HiddSec: the sectors of the disk before the partition.
     boot[28..32].copy_from_slice(&layout.hidden.to_le_bytes());
     if small.is_none() {
-        boot[32..36].copy_from_slice(&layout.sectors.to_le_bytes());
+        boot[32..36].copy_from_slice(&shape.sectors.to_le_bytes());
     }
     // The extended fields: after FAT32's own, at 64, or at 36.
     let extended = if fat32 {
@@ -1008,7 +1073,8 @@ fn components(path: &str) -> Result<(String, Vec<String>), Error> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Format, Kind, Layout, Shape, boot_sector, chosen_cluster, chosen_kind, geometry, shaped,
+        Format, Kind, Layout, Room, Shape, boot_sector, chosen_cluster, chosen_kind, geometry,
+        shaped,
     };
     use crate::boot::{FIRST_CLUSTER, Geometry, Sector};
 
@@ -1040,6 +1106,39 @@ mod tests {
             let needed = 2 * image + 4;
             assert!(u64::from(shape.clusters) >= needed, "{sector:?}");
         }
+    }
+
+    /// Verifies: REQ-BOOT-247. Technique: boundary (each sector size, and
+    /// the room against none). Oracle: specification (decision 0304 §3).
+    #[test]
+    fn the_esp_s_shape_keeps_the_machine_record_s_room_and_no_other_does() {
+        for (sector, kept) in [(Sector::Bytes512, 8_192), (Sector::Bytes4096, 1_024)] {
+            let sectors = u32::try_from((1u64 << 30) / u64::from(sector.bytes())).expect("a u32");
+            let shape = esp(sectors, sector);
+            assert_eq!(
+                (shape.reserved, shape.sectors),
+                (kept, sectors - u32::from(kept))
+            );
+            assert_eq!(shape.byte(u32::from(shape.reserved)), 4 << 20, "{sector:?}");
+            let whole = shaped(
+                Layout {
+                    hidden: 2_048,
+                    sectors,
+                    sector,
+                },
+                &Format {
+                    room: Room::Whole,
+                    ..Format::ESP
+                },
+            )
+            .expect("a volume");
+            assert_eq!((whole.reserved, whole.sectors), (32, sectors), "{sector:?}");
+        }
+        assert_eq!(
+            (Room::Whole.reserved(), Room::Whole.beyond()),
+            (0, 0),
+            "nothing kept"
+        );
     }
 
     /// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
@@ -1090,6 +1189,7 @@ mod tests {
                 cluster: None,
                 label: *b"NO NAME    ",
                 serial: 0,
+                room: Room::Whole,
             },
         )
         .expect("a FAT16 volume");
@@ -1121,6 +1221,7 @@ mod tests {
                     cluster: Some(sector.bytes()),
                     label: *b"NO NAME    ",
                     serial: 0,
+                    room: Room::Whole,
                 };
                 let shape = shaped(layout, &format).expect("a volume");
                 let mut image = vec![0u8; shape.byte(u32::from(shape.reserved))];
@@ -1145,25 +1246,28 @@ mod tests {
     #[test]
     fn the_table_holds_every_cluster_a_reader_counts_and_no_more_than_that() {
         // Every whole MiB from the FAT32 floor to eight gigabytes, and the
-        // sectors either side of each, in sectors of either size: a reader
-        // counts the clusters from the space the tables leave, and the table
-        // has to have an entry for each.
+        // sectors either side of each, in sectors of either size, with
+        // FAT32's 32 reserved sectors and with the machine record's room: a
+        // reader counts the clusters from the space the tables leave, and
+        // the table has to have an entry for each.
         for sector in [Sector::Bytes512, Sector::Bytes4096] {
             let bytes = sector.bytes();
             let per_cluster = 4_096 / bytes;
             let per_mib = (1 << 20) / bytes;
-            for mib in 256u32..=8192 {
-                for sectors in [mib * per_mib - 1, mib * per_mib, mib * per_mib + 7] {
-                    let (table, clusters) =
-                        geometry(sectors, Kind::Fat32, 32, (bytes, per_cluster));
-                    let free = sectors - 32 - 2 * table;
-                    assert_eq!(clusters, free / per_cluster, "{sectors}");
-                    assert!((clusters + FIRST_CLUSTER) * 4 <= table * bytes, "{sectors}");
-                    // And the smallest such table: one sector less would not
-                    // hold what the space beside it makes.
-                    let less = table - 1;
-                    let beside = (sectors - 32 - 2 * less) / per_cluster;
-                    assert!((beside + FIRST_CLUSTER) * 4 > less * bytes, "{sectors}");
+            for before in [32, Room::MachineRecord.reserved() / bytes] {
+                for mib in 256u32..=8192 {
+                    for sectors in [mib * per_mib - 1, mib * per_mib, mib * per_mib + 7] {
+                        let (table, clusters) =
+                            geometry(sectors, Kind::Fat32, before, (bytes, per_cluster));
+                        let free = sectors - before - 2 * table;
+                        assert_eq!(clusters, free / per_cluster, "{sectors}");
+                        assert!((clusters + FIRST_CLUSTER) * 4 <= table * bytes, "{sectors}");
+                        // And the smallest such table: one sector less would
+                        // not hold what the space beside it makes.
+                        let less = table - 1;
+                        let beside = (sectors - before - 2 * less) / per_cluster;
+                        assert!((beside + FIRST_CLUSTER) * 4 > less * bytes, "{sectors}");
+                    }
                 }
             }
         }

@@ -797,7 +797,13 @@ fn run() -> Result<(), Failure> {
     }
     // Before systemd, which reads it first and is the last to whom it
     // matters (`machine-id(5)`); after the root, whose modules find the disk.
-    machine_id::keep(Path::new(LOWER), Path::new(MERGED));
+    let booted = machine_id::keep(Path::new(LOWER), Path::new(MERGED));
+    // The ESP's machine record, on `/run` before systemd: every set of the
+    // vault's files its copies hold, for the unit that opens the vault
+    // (decision 0304 §3).
+    if run.is_ok() {
+        machine_id::record(Path::new(MERGED), booted);
+    }
     // On the ESP just mounted, before systemd: atomos Setup's start gives
     // back the boot-counting try systemd-boot took for it (roadmap M8.32).
     setup_try::give_back(Path::new(MERGED), options.setup);

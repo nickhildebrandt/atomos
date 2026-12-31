@@ -18,7 +18,8 @@
 //! ([`NvIndex::AnchorBegun`], decision 0097 as amended): read, begun and
 //! raised as the ledger asks (`atomos_ledger::anchor`) by the brake's
 //! clock unit before each writer's pass ([`Kept::anchor`],
-//! [`Kept::anchor_asked`]), and left in [`atomos_brake::clock::ANCHOR`] for
+//! [`Kept::anchor_asked`], by atomos-tpm's one holder of an anchor,
+//! `atomos_tpm::anchor`), and left in [`atomos_brake::clock::ANCHOR`] for
 //! the pass ([`left_anchor`], [`anchor_left`]). Setup defines both
 //! unwritten; the begin counts the counter for the first time and writes
 //! the count it reads into the record, so that an unwritten record under a
@@ -27,12 +28,13 @@
 
 use std::path::Path;
 
-use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
+use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_image::floor::Floor;
-use atomos_ledger::anchor::{Asked, First, Reading};
+use atomos_ledger::anchor::{Asked, Reading};
+use atomos_tpm::anchor::{Anchor, Unanchored};
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::StorageParent;
-use atomos_tpm_model::{Counter, NvIndex, Record};
+use atomos_tpm_model::{Counter, NvIndex};
 use atomos_vault::administrator::Day;
 
 use crate::floor::{Lost, Proven};
@@ -205,31 +207,11 @@ impl Kept {
     /// [`Unkept::Tpm`] where either index is missing or another's, or the
     /// TPM refused.
     pub fn anchor(&mut self) -> Result<Reading, Unkept> {
-        let count = match nv::held(&mut self.tpm, &self.parent, NvIndex::LedgerAnchor, &[])? {
-            Held::Written(count) => count,
-            Held::Unwritten => return Ok(Reading::Undefined),
-            Held::Absent | Held::Unbound => {
-                return Err(atomos_tpm::Error::Missing(NvIndex::LedgerAnchor).into());
-            }
-        };
-        let first = match nv::held(&mut self.tpm, &self.parent, NvIndex::AnchorBegun, &[])? {
-            Held::Written(first) => First::Holds(first),
-            Held::Unwritten => {
-                nv::write(
-                    &mut self.tpm,
-                    &self.parent,
-                    Record::AnchorBegun,
-                    &[],
-                    &NvWriter::Own,
-                    count,
-                )?;
-                First::Holds(count)
-            }
-            Held::Absent | Held::Unbound => {
-                return Err(atomos_tpm::Error::Missing(NvIndex::AnchorBegun).into());
-            }
-        };
-        Ok(atomos_ledger::anchor::counter(count, first))
+        Ok(atomos_tpm::anchor::read(
+            &mut self.tpm,
+            &self.parent,
+            Anchor::LEDGER,
+        )?)
     }
 
     /// What the ledger asked of its anchor done ([`atomos_ledger::anchor::asked`]):
@@ -243,37 +225,12 @@ impl Kept {
     /// [`Unkept::Tpm`] where the TPM refused, [`Unkept::Unbegun`] where a
     /// raise finds the record unwritten.
     pub fn anchor_asked(&mut self, asked: Asked) -> Result<(), Unkept> {
-        match asked {
-            Asked::Nothing => Ok(()),
-            Asked::Begin => {
-                nv::increment(&mut self.tpm, &self.parent, Counter::LedgerAnchor)?;
-                // Read back and recorded whatever the record holds: one
-                // written before the begin -- by whoever holds its empty
-                // authorization -- would otherwise stand beside the first
-                // count, and every pass after it begin an epoch (the model
-                // check's `BeginKeepsTheRecord`).
-                let count = nv::held(&mut self.tpm, &self.parent, NvIndex::LedgerAnchor, &[])?
-                    .written()
-                    .ok_or(atomos_tpm::Error::Missing(NvIndex::LedgerAnchor))?;
-                nv::write(
-                    &mut self.tpm,
-                    &self.parent,
-                    Record::AnchorBegun,
-                    &[],
-                    &NvWriter::Own,
-                    count,
-                )?;
-                Ok(())
-            }
-            Asked::Raise(target) => {
-                match nv::held(&mut self.tpm, &self.parent, NvIndex::AnchorBegun, &[])? {
-                    Held::Written(_) => {}
-                    _ => return Err(Unkept::Unbegun),
-                }
-                nv::raised(&mut self.tpm, &self.parent, Counter::LedgerAnchor, target)?;
-                Ok(())
-            }
-        }
+        atomos_tpm::anchor::asked(&mut self.tpm, &self.parent, Anchor::LEDGER, asked).map_err(
+            |unanchored| match unanchored {
+                Unanchored::Tpm(why) => Unkept::Tpm(why),
+                Unanchored::Unbegun(_) => Unkept::Unbegun,
+            },
+        )
     }
 
     /// What PCR 7 holds now.

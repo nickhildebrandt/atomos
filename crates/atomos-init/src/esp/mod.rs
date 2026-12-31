@@ -18,9 +18,14 @@
 //! editor ([`atomos_fat::edit`], D-20261223-0355): what `atomos install
 //! --beside` puts on another system's ESP, and what PID 1 repairs before
 //! the volume is mounted -- one file under two names, which the kernel's
-//! driver leaves when a power cut stops a rename (decision 0067).
+//! driver leaves when a power cut stops a rename (decision 0067). And the
+//! ESP's machine record, read off every ESP before the vault opens and
+//! handed on to the unit that opens it ([`record`], decision 0304 §3), and
+//! the partition behind a mounted ESP, which the record's writer reaches
+//! its rooms by ([`partition`]).
 
 pub mod boot_count;
+pub mod record;
 pub mod trial;
 
 /// The variable systemd-stub sets, as efivarfs names it: the GUID of the
@@ -207,53 +212,13 @@ pub fn guid(text: &str) -> Option<[u8; 16]> {
     Some(out)
 }
 
-/// Where a GPT's partition entries are, as its header says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Entries {
-    /// The first byte of the first entry, on the disk.
-    pub at: u64,
-    /// How many there are.
-    pub count: u32,
-    /// How long each is.
-    pub size: u32,
-}
-
-impl Entries {
-    /// How many bytes they take together.
-    #[must_use]
-    pub fn length(self) -> u64 {
-        u64::from(self.count) * u64::from(self.size)
-    }
-}
-
-/// The entries' place, from the GPT header -- the second block of the disk,
-/// `block` bytes long -- or nothing for a disk without a GPT, or a header no
-/// GPT has.
-#[must_use]
-pub fn entries(header: &[u8], block: u64) -> Option<Entries> {
-    if header.get(..8)? != b"EFI PART" {
-        return None;
-    }
-    let lba = u64::from_le_bytes(header.get(72..80)?.try_into().ok()?);
-    let count = u32::from_le_bytes(header.get(80..84)?.try_into().ok()?);
-    let size = u32::from_le_bytes(header.get(84..88)?.try_into().ok()?);
-    // 128 bytes times a power of two, and a table of the size anything
-    // writes: what is past that is a header to refuse, not to allocate for.
-    if size < 128 || !size.is_power_of_two() || size > 4096 || count == 0 || count > 1024 {
-        return None;
-    }
-    Some(Entries {
-        at: lba.checked_mul(block)?,
-        count,
-        size,
-    })
-}
-
 /// The number of the partition whose unique GUID is `wanted`, counted from
-/// one as the kernel counts them, among `entries` of `size` bytes each.
+/// one as the kernel counts them, among `entries` of `size` bytes each --
+/// none where an entry of that size cannot hold its unique GUID.
 #[must_use]
 pub fn partition_number(entries: &[u8], size: u32, wanted: [u8; 16]) -> Option<u32> {
-    let size = usize::try_from(size).ok()?;
+    // An entry too short to hold its unique GUID is no table's.
+    let size = usize::try_from(size).ok().filter(|size| *size >= 32)?;
     entries
         .chunks_exact(size)
         .position(|entry| entry.get(16..32) == Some(&wanted[..]))
@@ -559,9 +524,8 @@ pub fn forgotten(sharing: &[String], started: &Started) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::{
-        Entries, Started, a_try_left, alias_of_a_uki, entries, forgotten, fresh_machine_id, guid,
-        holds_storage, is_version, machine_id, partition_guid, partition_number, staged,
-        staged_version, stray,
+        Started, a_try_left, alias_of_a_uki, forgotten, fresh_machine_id, guid, holds_storage,
+        is_version, machine_id, partition_guid, partition_number, staged, staged_version, stray,
     };
 
     /// `names` as the directory lists them.
@@ -945,7 +909,7 @@ mod tests {
             // A variable, a header, a table, a file: a reading ends in an
             // answer or in nothing. A panic in PID 1 is a machine that stops.
             let _ = partition_guid(&bytes);
-            let _ = entries(&bytes, 512);
+            let _ = atomos_init_interface::partition::entries(&bytes, 512);
             let _ = partition_number(&bytes, 128, [0; 16]);
             let _ = machine_id(&bytes);
         }
@@ -1028,51 +992,6 @@ mod tests {
         assert_eq!(partition_guid(&odd), Some(ESP_BYTES));
     }
 
-    /// A GPT header saying where `count` entries of `size` bytes are.
-    fn header(lba: u64, count: u32, size: u32) -> Vec<u8> {
-        let mut header = vec![0u8; 512];
-        header[..8].copy_from_slice(b"EFI PART");
-        header[72..80].copy_from_slice(&lba.to_le_bytes());
-        header[80..84].copy_from_slice(&count.to_le_bytes());
-        header[84..88].copy_from_slice(&size.to_le_bytes());
-        header
-    }
-
-    #[test]
-    fn the_entries_are_where_the_header_says_in_the_disk_s_own_blocks() {
-        assert_eq!(
-            entries(&header(2, 128, 128), 512),
-            Some(Entries {
-                at: 1024,
-                count: 128,
-                size: 128
-            })
-        );
-        assert_eq!(
-            entries(&header(2, 128, 128), 4096).map(|entry| entry.at),
-            Some(8192)
-        );
-        assert_eq!(
-            entries(&header(2, 128, 128), 512).map(Entries::length),
-            Some(16_384)
-        );
-        for refused in [
-            header(2, 128, 64),
-            header(2, 128, 200),
-            header(2, 0, 128),
-            header(2, 5000, 128),
-            header(u64::MAX, 128, 128),
-            vec![0u8; 512],
-            b"EFI PART".to_vec(),
-        ] {
-            assert_eq!(entries(&refused, 512), None);
-        }
-        // The largest table and entries that are read, and one past each.
-        assert!(entries(&header(2, 1024, 4096), 512).is_some());
-        assert_eq!(entries(&header(2, 1025, 128), 512), None);
-        assert_eq!(entries(&header(2, 128, 8192), 512), None);
-    }
-
     #[test]
     fn a_partition_is_found_by_its_own_guid_and_counted_from_one() {
         let mut table = vec![0u8; 4 * 128];
@@ -1085,6 +1004,15 @@ mod tests {
         let mut typed = vec![0u8; 128];
         typed[..16].copy_from_slice(&ESP_BYTES);
         assert_eq!(partition_number(&typed, 128, ESP_BYTES), None);
+        // An entry too short for its unique GUID is no table's: no entry,
+        // whatever the bytes hold -- not a chunk of nothing (a crash the
+        // fuzz target read_esp found).
+        let mut short = vec![0u8; 64];
+        short[16..32].copy_from_slice(&ESP_BYTES);
+        assert_eq!(partition_number(&short, 32, ESP_BYTES), Some(1));
+        for size in [0, 1, 16, 31] {
+            assert_eq!(partition_number(&short, size, ESP_BYTES), None, "{size}");
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use atomos_fat::boot::Sector;
 use atomos_fat::edit::{Editor as Shared, Error};
 use atomos_fat::medium::{Medium, Source};
 use atomos_fat::read::Reader;
-use atomos_fat::write::{self as fat, Format, Layout};
+use atomos_fat::write::{self as fat, Format, Layout, Room};
 
 /// What the machine's `program` wrote to its standard output, run with
 /// `arguments`, as [`output_of`] runs it.
@@ -552,6 +552,7 @@ fn a_volume_that_is_no_fat32_or_whose_numbers_disagree_is_refused_before_it_is_w
             cluster: Some(512),
             label: *b"NO NAME    ",
             serial: 1,
+            room: Room::Whole,
         },
     )
     .expect("a volume")
@@ -1254,6 +1255,7 @@ fn a_full_directory_grows_by_as_many_clusters_as_a_longest_name_takes() {
             cluster: Some(512),
             label: *b"NO NAME    ",
             serial: 1,
+            room: Room::Whole,
         },
     )
     .expect("a volume")

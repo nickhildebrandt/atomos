@@ -842,6 +842,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`test-setup-kept-unwritten`](#test-setup-kept-unwritten) | `atomos-test-setup` | The test's stand-in for Setup could not keep the device's key on an ESP |
 | [`test-setup-escrowed-nowhere`](#test-setup-escrowed-nowhere) | `atomos-test-setup` | The test's stand-in for Setup escrowed the device's key nowhere |
 | [`test-setup-key-made`](#test-setup-key-made) | `atomos-test-setup` | The test's stand-in for Setup made the device's own key |
+| [`test-setup-machine-record-written`](#test-setup-machine-record-written) | `atomos-test-setup` | The test's stand-in for Setup began the machine record |
+| [`test-setup-machine-record-unwritten`](#test-setup-machine-record-unwritten) | `atomos-test-setup` | The test's stand-in for Setup did not begin the machine record on an ESP |
 | [`test-setup-installed`](#test-setup-installed) | `atomos-test-setup` | The test's stand-in for Setup installed the device's vault |
 | [`test-setup-indices-found`](#test-setup-indices-found) | `atomos-test-setup` | The test's stand-in for Setup found an NV index of atomos's defined |
 | [`test-setup-indices-defined`](#test-setup-indices-defined) | `atomos-test-setup` | The test's stand-in for Setup defined atomos's NV indices |
@@ -11107,6 +11109,30 @@ At a test machine's first start, the stand-in for atomos Setup made the device's
 ### What to do
 
 Nothing.
+
+## test-setup-machine-record-written
+
+**The test's stand-in for Setup began the machine record.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=197b1350086e4d5fa4ac481cb2acfc74`
+
+### What it says
+
+At a test machine's first start, the stand-in for atomos Setup put the vault's files -- what keeps the device's key, its master wrap and its escrow -- into the ESP's machine record, two copies outside the FAT tree on each ESP that keeps the key, and began the record's counter in the TPM (decision 0304). The entry names each ESP and the copy it took.
+
+### What to do
+
+Nothing.
+
+## test-setup-machine-record-unwritten
+
+**The test's stand-in for Setup did not begin the machine record on an ESP.** · Said by `atomos-test-setup` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2a9db6760e48439dbe0255a5d4cfa23e`
+
+### What it says
+
+At a test machine's first start, the stand-in for atomos Setup did not put the vault's files into the ESP's machine record, on every ESP or on the one the entry names, and says why: no ESP found as a partition, the record's counter not defined in the TPM, or a disk that did not take its copy. The installation stands: the ESP's tree keeps the vault's files too, and the vault opens from there.
+
+### What to do
+
+Read the cause. A test machine whose TPM holds no NV index of atomos's -- one that takes no updates -- begins no record; any other cause is a fault of the record's writer to report.
 
 ## test-setup-installed
 

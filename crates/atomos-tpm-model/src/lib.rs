@@ -110,8 +110,15 @@ pub enum NvIndex {
     /// The latest time the machine vouches for (decision 0207, amended
     /// 2026-12-29): the time, in seconds since 1970, its clock read once it
     /// was set and the quorum of its servers held -- the floor no step of
-    /// an unset clock lands below. Past every [`Reserved`] handle.
+    /// an unset clock lands below. Past the first four [`Reserved`]
+    /// handles.
     Vouched = 0x01A7_0009,
+    /// The machine record's anchor (decision 0304 §3): how far the record
+    /// on the ESPs has come, a counter -- the second instance of the one
+    /// anchor protocol, `atomos_ledger::anchor`.
+    RecordAnchor = 0x01A7_000A,
+    /// The count the record's anchor was begun at, recorded beside it.
+    RecordBegun = 0x01A7_000B,
 }
 
 /// A handle of atomos's that no [`NvIndex`] takes: one a TPM laid before
@@ -135,15 +142,23 @@ pub enum Reserved {
     SealRootFirst = 0x01A7_0007,
     /// The second of the block sealroot's two (coretech-r64).
     SealRootSecond = 0x01A7_0008,
+    /// The block sealroot's gate, a counter (the coordinator's reservation
+    /// of 2026-12-29 23:04).
+    SealRootGate = 0x01A7_000C,
+    /// The block tpmservicecore's mark of an installation
+    /// (D-20261230-0516-8).
+    ServiceInstalled = 0x01A7_000D,
 }
 
 impl Reserved {
     /// Every reserved handle, in their order.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::FormerVaultMark,
         Self::SealerState,
         Self::SealRootFirst,
         Self::SealRootSecond,
+        Self::SealRootGate,
+        Self::ServiceInstalled,
     ];
 
     /// Its handle.
@@ -159,18 +174,22 @@ impl Reserved {
             Self::FormerVaultMark => "the vault's former mark (decision 0094, amended 2026-12-23)",
             Self::SealerState => "the block sealermoment (coretech-r61 P3)",
             Self::SealRootFirst | Self::SealRootSecond => "the block sealroot (coretech-r64)",
+            Self::SealRootGate => "the block sealroot's gate (reserved 2026-12-29 23:04)",
+            Self::ServiceInstalled => "the block tpmservicecore (D-20261230-0516-8)",
         }
     }
 }
 
 impl NvIndex {
     /// Every index, in the order of their handles.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Minimum,
         Self::Proven,
         Self::LedgerAnchor,
         Self::AnchorBegun,
         Self::Vouched,
+        Self::RecordAnchor,
+        Self::RecordBegun,
     ];
 
     /// Its handle.
@@ -194,6 +213,8 @@ impl NvIndex {
             Self::LedgerAnchor => "the velocity brake's ledger anchor",
             Self::AnchorBegun => "the record of the count the ledger anchor was begun at",
             Self::Vouched => "the record of the latest time the machine vouches for",
+            Self::RecordAnchor => "the machine record's anchor",
+            Self::RecordBegun => "the record of the count the machine record's anchor was begun at",
         }
     }
 
@@ -214,9 +235,11 @@ impl NvIndex {
     pub const fn attributes(self) -> u32 {
         use attribute::{AUTHREAD, AUTHWRITE, COUNTER, NO_DA, POLICYWRITE};
         match self {
-            Self::Minimum | Self::LedgerAnchor => AUTHWRITE | COUNTER | AUTHREAD | NO_DA,
+            Self::Minimum | Self::LedgerAnchor | Self::RecordAnchor => {
+                AUTHWRITE | COUNTER | AUTHREAD | NO_DA
+            }
             Self::Proven => POLICYWRITE | AUTHREAD | NO_DA,
-            Self::AnchorBegun | Self::Vouched => AUTHWRITE | AUTHREAD | NO_DA,
+            Self::AnchorBegun | Self::Vouched | Self::RecordBegun => AUTHWRITE | AUTHREAD | NO_DA,
         }
     }
 
@@ -269,6 +292,8 @@ pub enum Counter {
     Minimum,
     /// [`NvIndex::LedgerAnchor`].
     LedgerAnchor,
+    /// [`NvIndex::RecordAnchor`].
+    RecordAnchor,
 }
 
 impl Counter {
@@ -278,6 +303,7 @@ impl Counter {
         match self {
             Self::Minimum => NvIndex::Minimum,
             Self::LedgerAnchor => NvIndex::LedgerAnchor,
+            Self::RecordAnchor => NvIndex::RecordAnchor,
         }
     }
 }
@@ -292,6 +318,8 @@ pub enum Record {
     AnchorBegun,
     /// [`NvIndex::Vouched`].
     Vouched,
+    /// [`NvIndex::RecordBegun`].
+    RecordBegun,
 }
 
 impl Record {
@@ -302,6 +330,7 @@ impl Record {
             Self::Proven => NvIndex::Proven,
             Self::AnchorBegun => NvIndex::AnchorBegun,
             Self::Vouched => NvIndex::Vouched,
+            Self::RecordBegun => NvIndex::RecordBegun,
         }
     }
 }
@@ -429,29 +458,42 @@ mod tests {
     fn the_counters_and_the_records_are_defined_as_decision_0094_says() {
         // The counters: authwrite|nt=counter|authread|no_da, as tpm2-tools
         // printed the minimum's (`0x2040014` without written).
-        for counter in [NvIndex::Minimum, NvIndex::LedgerAnchor] {
+        for counter in [
+            NvIndex::Minimum,
+            NvIndex::LedgerAnchor,
+            NvIndex::RecordAnchor,
+        ] {
             assert_eq!(counter.attributes(), 0x0204_0014, "{counter}");
             assert!(counter.counter() && !counter.policed(), "{counter}");
         }
         // The proven record: policywrite|authread|no_da, ordinary.
         assert_eq!(NvIndex::Proven.attributes(), 0x0204_0008);
         assert!(!NvIndex::Proven.counter() && NvIndex::Proven.policed());
-        // The anchor's begin and the time vouched for:
+        // Each anchor's begin and the time vouched for:
         // authwrite|authread|no_da, ordinary.
-        for record in [NvIndex::AnchorBegun, NvIndex::Vouched] {
+        for record in [NvIndex::AnchorBegun, NvIndex::Vouched, NvIndex::RecordBegun] {
             assert_eq!(record.attributes(), 0x0204_0004, "{record}");
             assert!(!record.counter() && !record.policed(), "{record}");
         }
         // The typed kinds are exactly the counters and the ordinary ones.
-        for counter in [Counter::Minimum, Counter::LedgerAnchor] {
+        for counter in [
+            Counter::Minimum,
+            Counter::LedgerAnchor,
+            Counter::RecordAnchor,
+        ] {
             assert!(counter.index().counter(), "{counter:?}");
         }
-        for record in [Record::Proven, Record::AnchorBegun, Record::Vouched] {
+        for record in [
+            Record::Proven,
+            Record::AnchorBegun,
+            Record::Vouched,
+            Record::RecordBegun,
+        ] {
             assert!(!record.index().counter(), "{record:?}");
         }
         assert_eq!(
             NvIndex::ALL.iter().filter(|index| index.counter()).count(),
-            2,
+            3,
             "every counter is a Counter"
         );
         // None is orderly (bit 26) or deleted by policy (bit 10).

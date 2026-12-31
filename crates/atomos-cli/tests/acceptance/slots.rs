@@ -38,7 +38,6 @@
 use std::path::{Path, PathBuf};
 
 use atomos_config::schema::update::RECEIVE_PORT;
-use atomos_image::gpt::{self, Kind};
 use atomos_image::sector::Size;
 use atomos_journal::message::test_setup::{TEST_SETUP_FAILED, TEST_SETUP_INDICES_DEFINED};
 use atomos_qemu::machine::{self, Forward, Network};
@@ -1935,55 +1934,28 @@ pub(crate) fn on_the_esp(disk: &Path, steps: &[(&str, Vec<String>)]) {
 /// status 1), and FAT finds a name in whichever case, so a directory the
 /// image's writer laid already is never made twice.
 pub(crate) fn on_the_esp_making(disk: &Path, directories: &[&str], steps: &[(&str, Vec<String>)]) {
-    use std::io::Read as _;
-    let raw = disk.with_extension("raw");
-    let converted = |from: &Path, (format, to): (&str, &Path)| {
-        let out = atomos_testkit::run::command("/usr/bin/qemu-img")
-            .args(["convert", "-O", format])
-            .args([from, to])
-            .output()
-            .expect("qemu-img runs");
-        assert!(
-            out.status.success(),
-            "{} as {format}: {out:?}",
-            from.display()
-        );
-    };
-    converted(disk, ("raw", &raw));
-    // In the sectors the disk is laid out in, 512 bytes or 4096.
-    let sector = atomos_image::read::sector(&raw).expect("a disk laid out in its sectors");
-    let mut front = vec![0; gpt::front_bytes(sector)];
-    std::fs::File::open(&raw)
-        .and_then(|mut file| file.read_exact(&mut front))
-        .expect("the disk's table");
-    let esp = gpt::read(&front, sector)
-        .expect("a partition table")
-        .held()
-        .into_iter()
-        .find(|partition| partition.kind == Kind::EfiSystem.guid())
-        .expect("an ESP");
-    let esp = format!("{}@@{}", raw.display(), esp.extent.first() * sector.bytes());
-    let ran = |tool: &str, arguments: &[String]| {
-        atomos_testkit::run::command(tool)
-            .arg("-i")
-            .arg(&esp)
-            .args(arguments)
-            .output()
-            .expect("mtools run")
-    };
-    for directory in directories {
-        let asked = [(*directory).to_owned()];
-        if !ran("/usr/bin/mdir", &asked).status.success() {
-            let out = ran("/usr/bin/mmd", &asked);
-            assert!(out.status.success(), "/usr/bin/mmd {directory}: {out:?}");
+    super::esp::in_the_esp(disk, |raw, at, _| {
+        let esp = format!("{}@@{at}", raw.display());
+        let ran = |tool: &str, arguments: &[String]| {
+            atomos_testkit::run::command(tool)
+                .arg("-i")
+                .arg(&esp)
+                .args(arguments)
+                .output()
+                .expect("mtools run")
+        };
+        for directory in directories {
+            let asked = [(*directory).to_owned()];
+            if !ran("/usr/bin/mdir", &asked).status.success() {
+                let out = ran("/usr/bin/mmd", &asked);
+                assert!(out.status.success(), "/usr/bin/mmd {directory}: {out:?}");
+            }
         }
-    }
-    for (tool, arguments) in steps {
-        let out = ran(tool, arguments);
-        assert!(out.status.success(), "{tool} {arguments:?}: {out:?}");
-    }
-    converted(&raw, ("qcow2", disk));
-    std::fs::remove_file(&raw).expect("the copy removed");
+        for (tool, arguments) in steps {
+            let out = ran(tool, arguments);
+            assert!(out.status.success(), "{tool} {arguments:?}: {out:?}");
+        }
+    });
 }
 
 /// What systemd says where the reboot a writer's success or the

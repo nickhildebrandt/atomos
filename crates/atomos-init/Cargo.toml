@@ -47,6 +47,10 @@ atomos-kernel-modules = { workspace = true }
 # The memory of the layers on this machine, decision 0152's rule written
 # once for PID 1, the build and the claims alike: a leaf on nothing.
 atomos-layer-memory = { workspace = true }
+# The ESP's machine record, read off every ESP before the vault opens and
+# handed on to the unit that opens it (decision 0304 §3): its format, its
+# regions and which copy counts, linking no cryptography and no TPM.
+atomos-machine-record = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),
 # execv(3), dup2(2), reboot(2) -- safe to call, and the unsafe code that

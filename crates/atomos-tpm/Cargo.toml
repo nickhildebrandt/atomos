@@ -25,6 +25,10 @@ atomos-attestation = { workspace = true }
 atomos-cryptography = { features = ["tpm"], workspace = true }
 # What the file system said where a seal could not be read or written.
 atomos-error = { workspace = true }
+# A disk read and written by position, the ESP whose machine record the
+# device's installation writes: the one FAT implementation's medium
+# (D-20261223-0355).
+atomos-fat = { workspace = true }
 # A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The PCRs the moment binds, by value and by the signed policy: the one
@@ -33,8 +37,15 @@ atomos-hexadecimal = { workspace = true }
 atomos-init-interface = { workspace = true }
 atomos-json = { workspace = true }
 # A usage key as the ledger's second signer of notes, under the ledger's
-# ECDSA type (the coordinator's ruling of 2026-12-28).
+# ECDSA type (the coordinator's ruling of 2026-12-28); and the one
+# anti-rollback protocol (decision 0307, coretech-r3), whose counter and
+# record of its begin this holds for every log anchored in the TPM: the
+# brake's ledger, the ESP's machine record.
 atomos-ledger = { workspace = true }
+# The ESP's machine record, written on every ESP of the boot set by the
+# device's installation (decision 0304 §3): its format, which copy
+# counts and the order of a write's steps.
+atomos-machine-record = { workspace = true }
 # The one clock a wait is counted on: Setup's provisioning waits out a TPM
 # that limits its rate of NV writes (§5d rule 28).
 atomos-monotonic = { workspace = true }

@@ -990,3 +990,401 @@ fn a_pcr_7_measured_during_the_record_s_write_is_refused_and_never_followed() {
         Held::Unwritten
     );
 }
+
+/// Verifies: REQ-BOOT-251, REQ-TPM-22. Requirement: decision 0304 §3 and
+/// 0097 as amended -- the machine record's anchor held by the one holder
+/// of every anchor: never counted it reads as undefined; begun, the count
+/// read recorded beside it; a begin cut before its record is filled at the
+/// next reading; raised to the count asked only over a written record; a
+/// missing record said by its index. Technique: scenario. Oracle:
+/// [`atomos_ledger::anchor::counter`] on the TPM's own answers.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_machine_record_s_anchor_is_held_as_the_ledger_s_by_the_one_holder() {
+    use atomos_ledger::anchor::{Asked, Reading};
+    use atomos_tpm::anchor::{self, Anchor, Unanchored};
+    let directory = atomos_testkit::shallow::directory("tpm-anchor").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    let record = Anchor::MACHINE_RECORD;
+    // Neither defined: the counter is said missing.
+    assert!(matches!(
+        anchor::read(&mut tpm, &parent, record),
+        Err(Error::Missing(NvIndex::RecordAnchor))
+    ));
+    nv::define(&mut tpm, &parent, NvIndex::RecordAnchor, &[]).expect("defined");
+    assert_eq!(
+        anchor::read(&mut tpm, &parent, record).expect("read"),
+        Reading::Undefined
+    );
+    // A raise asked with no record of the begin: refused, nothing counted.
+    let refused = anchor::asked(&mut tpm, &parent, record, Asked::Raise(5))
+        .expect_err("no record of the begin");
+    assert!(matches!(refused, Unanchored::Unbegun(anchor) if anchor == record));
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "a raise of {} was asked, and {} holds no count: the counter is raised only over the \
+             record of its begin",
+            NvIndex::RecordAnchor,
+            NvIndex::RecordBegun
+        )
+    );
+    // A begin cut before its record: the counter counted, the record not
+    // there -- said missing --, then defined and filled at the next read.
+    nv::increment(&mut tpm, &parent, Counter::RecordAnchor).expect("counted");
+    assert!(matches!(
+        anchor::read(&mut tpm, &parent, record),
+        Err(Error::Missing(NvIndex::RecordBegun))
+    ));
+    nv::define(&mut tpm, &parent, NvIndex::RecordBegun, &[]).expect("defined");
+    let Reading::Begun(first) = anchor::read(&mut tpm, &parent, record).expect("read") else {
+        panic!("a counter under a filled record reads as begun");
+    };
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::RecordBegun, &[]).expect("read"),
+        Held::Written(first)
+    );
+    // Raised over it, one count; nothing asked moves nothing.
+    anchor::asked(&mut tpm, &parent, record, Asked::Raise(first + 1)).expect("raised");
+    anchor::asked(&mut tpm, &parent, record, Asked::Nothing).expect("nothing");
+    assert_eq!(
+        anchor::read(&mut tpm, &parent, record).expect("read"),
+        Reading::Counted(first + 1)
+    );
+    // The ledger's pair is another: still undefined here.
+    assert!(matches!(
+        anchor::read(&mut tpm, &parent, Anchor::LEDGER),
+        Err(Error::Missing(NvIndex::LedgerAnchor))
+    ));
+    // Begun again over a record written before: the record takes the
+    // count the begin reads, whatever it held.
+    let directory = atomos_testkit::shallow::directory("tpm-anchor-begin").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    for index in [NvIndex::RecordAnchor, NvIndex::RecordBegun] {
+        nv::define(&mut tpm, &parent, index, &[]).expect("defined");
+    }
+    nv::write(
+        &mut tpm,
+        &parent,
+        Record::RecordBegun,
+        &[],
+        &NvWriter::Own,
+        3,
+    )
+    .expect("written");
+    anchor::asked(&mut tpm, &parent, record, Asked::Begin).expect("begun");
+    let Held::Written(count) =
+        nv::held(&mut tpm, &parent, NvIndex::RecordAnchor, &[]).expect("read")
+    else {
+        panic!("a begun counter reads as written");
+    };
+    assert_eq!(
+        anchor::read(&mut tpm, &parent, record).expect("read"),
+        Reading::Begun(count)
+    );
+}
+
+/// An ESP's partition in memory, which refuses every write where `broken`,
+/// and answers one without taking it while `deaf`.
+struct Partition {
+    bytes: RefCell<Vec<u8>>,
+    broken: bool,
+    deaf: std::cell::Cell<bool>,
+}
+
+impl atomos_fat::medium::Source for Partition {
+    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
+        let from = usize::try_from(at).map_err(std::io::Error::other)?;
+        let held = self.bytes.borrow();
+        let span = held
+            .get(from..from + bytes.len())
+            .ok_or(std::io::ErrorKind::UnexpectedEof)?;
+        bytes.copy_from_slice(span);
+        Ok(())
+    }
+}
+
+impl atomos_fat::medium::Medium for Partition {
+    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
+        if self.broken {
+            return Err(std::io::Error::other("the disk refuses"));
+        }
+        if self.deaf.get() {
+            return Ok(());
+        }
+        let from = usize::try_from(at).map_err(std::io::Error::other)?;
+        self.bytes.borrow_mut()[from..from + bytes.len()].copy_from_slice(bytes);
+        Ok(())
+    }
+
+    fn settled(&self) -> Result<(), std::io::Error> {
+        Ok(())
+    }
+}
+
+/// The length of the ESPs of the writer's test: both rooms and a
+/// mebibyte between.
+const ESP_LENGTH: u64 = 9 << 20;
+
+/// The boot set's ESPs of the writer's test, `count` of them, empty.
+fn esps(count: u8, broken: bool) -> Vec<atomos_tpm::record::Esp<Partition>> {
+    (1..=count)
+        .map(|number| atomos_tpm::record::Esp {
+            name: format!("/dev/vd{number}1"),
+            medium: Partition {
+                bytes: RefCell::new(vec![0; usize::try_from(ESP_LENGTH).expect("small")]),
+                broken,
+                deaf: std::cell::Cell::new(false),
+            },
+            partition: [number; 16],
+            length: ESP_LENGTH,
+        })
+        .collect()
+}
+
+/// The newest copy that counts on `esp` after the vault opens, as a reader
+/// chooses it: its generation and its record.
+fn counting(
+    esp: &atomos_tpm::record::Esp<Partition>,
+    key: &atomos_vault::RecordKey,
+    reading: atomos_ledger::anchor::Reading,
+) -> Option<(u64, atomos_machine_record::record::Record)> {
+    use atomos_machine_record::copy::Parsed;
+    use atomos_machine_record::region::Region;
+    let held = esp.medium.bytes.borrow();
+    let copies: Vec<_> = Region::BOTH
+        .into_iter()
+        .filter_map(|region| {
+            let range = region.within(esp.length).ok()?;
+            let room =
+                &held[usize::try_from(range.start).ok()?..usize::try_from(range.end).ok()?];
+            let parsed = Parsed::read(room, esp.partition).ok()?;
+            let checksum = atomos_cryptography::digest::content(parsed.message());
+            parsed.checked(checksum).ok()
+        })
+        .collect();
+    atomos_machine_record::chosen::trusted(
+        &copies,
+        |copy| key.holds(copy.message(), copy.tag()).expect("checked"),
+        |anchored| atomos_ledger::anchor::behind(anchored, reading),
+    )
+    .map(|copy| (copy.header().generation, copy.record().clone()))
+}
+
+/// Verifies: REQ-BOOT-251, REQ-BOOT-250. Requirement: decision 0304 §3 --
+/// the installation begins the record on every ESP and its counter; each
+/// write after it changes the newest copy that counts, writes the copy that
+/// does not count, else the older, and raises the counter one count; a copy
+/// put back from before counts no more; a write that does not begin the
+/// record anew refuses where none counts; a write no ESP takes moves no
+/// counter. Technique: scenario. Oracle: specification, the reader's own
+/// choice (`chosen::trusted` over `anchor::behind`) on the TPM's answers.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn the_record_is_written_on_every_esp_and_its_counter_follows_each_write() {
+    use atomos_ledger::anchor::Reading;
+    use atomos_machine_record::entry::{Entry, File};
+    use atomos_machine_record::region::Region;
+    use atomos_tpm::anchor::{self, Anchor};
+    use atomos_tpm::record::{Unwritten, written};
+    let directory = atomos_testkit::shallow::directory("tpm-record").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    for index in [NvIndex::RecordAnchor, NvIndex::RecordBegun] {
+        nv::define(&mut tpm, &parent, index, &[]).expect("defined");
+    }
+    let unlock = atomos_vault::UnlockKey::unsealed(&[7; 32]).expect("a key");
+    let key = atomos_vault::RecordKey::of(&unlock).expect("derived");
+    let boot_set = esps(2, false);
+    let seal = |record: &mut atomos_machine_record::record::Record| {
+        record.put(Entry::File(File::VaultSeal, b"sealed".to_vec()))
+    };
+    // The installation's write: begun anew, on both ESPs, the counter begun.
+    let first = written((&mut tpm, &parent), &key, &boot_set, true, seal).expect("written");
+    assert_eq!((first.generation, first.anchored), (1, Some(0)));
+    assert!(
+        first
+            .esps
+            .iter()
+            .all(|(_, esp)| matches!(esp, Ok(Region::Reserved)))
+    );
+    let Reading::Begun(begun) =
+        anchor::read(&mut tpm, &parent, Anchor::MACHINE_RECORD).expect("read")
+    else {
+        panic!("begun by the installation's write");
+    };
+    let setup: Vec<Vec<u8>> = boot_set
+        .iter()
+        .map(|esp| esp.medium.bytes.borrow().clone())
+        .collect();
+    // The next write: what counts changed, into copy B, the counter raised.
+    let second = written((&mut tpm, &parent), &key, &boot_set, false, |record| {
+        record.put(Entry::File(
+            File::MachineId,
+            b"0123456789abcdef0123456789abcdef\n".to_vec(),
+        ))
+    })
+    .expect("written");
+    assert_eq!((second.generation, second.anchored), (2, Some(begun + 1)));
+    assert!(
+        second
+            .esps
+            .iter()
+            .all(|(_, esp)| matches!(esp, Ok(Region::Tail)))
+    );
+    let reading = anchor::read(&mut tpm, &parent, Anchor::MACHINE_RECORD).expect("read");
+    assert_eq!(reading, Reading::Counted(begun + 1));
+    for esp in &boot_set {
+        let (generation, record) = counting(esp, &key, reading).expect("a copy counts");
+        assert_eq!(generation, 2);
+        assert_eq!(record.file(File::VaultSeal), Some(&b"sealed"[..]));
+        assert!(record.file(File::MachineId).is_some());
+    }
+    // And the one after it: into the older, copy A.
+    let third = written((&mut tpm, &parent), &key, &boot_set, false, |_| Ok(())).expect("written");
+    assert!(
+        third
+            .esps
+            .iter()
+            .all(|(_, esp)| matches!(esp, Ok(Region::Reserved)))
+    );
+    let reading = anchor::read(&mut tpm, &parent, Anchor::MACHINE_RECORD).expect("read");
+    // The installation's copies put back on the first ESP: behind, none
+    // counts there, and the second's newest is the third write's.
+    *boot_set[0].medium.bytes.borrow_mut() = setup[0].clone();
+    assert!(counting(&boot_set[0], &key, reading).is_none());
+    assert_eq!(
+        counting(&boot_set[1], &key, reading).map(|(generation, _)| generation),
+        Some(3)
+    );
+    // The second ESP's put back as well: none counts on any ESP, and a
+    // write that does not begin the record anew refuses.
+    *boot_set[1].medium.bytes.borrow_mut() = setup[1].clone();
+    assert!(matches!(
+        written((&mut tpm, &parent), &key, &boot_set, false, |_| Ok(())),
+        Err(Unwritten::NoneCounts)
+    ));
+    // A boot set whose disks refuse every write: the counter is left.
+    let broken = esps(2, true);
+    let refused = written((&mut tpm, &parent), &key, &broken, true, seal).expect_err("nowhere");
+    assert!(
+        matches!(refused, Unwritten::Nowhere(2)),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert_eq!(
+        anchor::read(&mut tpm, &parent, Anchor::MACHINE_RECORD).expect("read"),
+        reading
+    );
+    assert_eq!(
+        refused.to_string(),
+        "none of the 2 ESPs took its copy of the machine record: the record's counter is left as \
+         it was"
+    );
+}
+
+/// Verifies: REQ-BOOT-251. Technique: partition (each refusal of a write
+/// of the machine record, and of one ESP's copy). Oracle: specification
+/// (each says what stopped and what was left as it was).
+#[test]
+fn every_refusal_of_a_write_of_the_machine_record_is_said() {
+    use atomos_machine_record::region::Small;
+    use atomos_tpm::record::{Untaken, Unwritten};
+    for (refusal, said) in [
+        (
+            Unwritten::NoneCounts,
+            "no copy of the machine record counts on any ESP, and only the installation begins it \
+             anew: nothing is written",
+        ),
+        (
+            Unwritten::Last,
+            "the machine record's generation is at its last: nothing is written",
+        ),
+        (
+            Unwritten::Untagged("refused".to_owned()),
+            "the machine record's tag could not be made: refused",
+        ),
+        (
+            Unwritten::Behind(atomos_ledger::anchor::Behind),
+            "the machine record's newest copy that counts: the log is behind its anchor's counter -- put back, cut, or the \
+             TPM cleared -- and is anchored again only by a pass that begins it anew",
+        ),
+    ] {
+        assert_eq!(atomos_error::said(&refusal), said);
+    }
+    // A cause is said once, by its source.
+    let missing = atomos_error::said(&Unwritten::Tpm(Error::Missing(NvIndex::RecordAnchor)));
+    assert!(
+        missing.starts_with("the record's counter could not be read from the TPM: "),
+        "{missing}"
+    );
+    let unmoved = Unwritten::Unanchored(atomos_tpm::anchor::Unanchored::Tpm(Error::Missing(
+        NvIndex::RecordBegun,
+    )));
+    assert!(
+        atomos_error::said(&unmoved).starts_with(
+            "the record's counter in the TPM was not moved after the copies were written: "
+        ),
+        "{}",
+        atomos_error::said(&unmoved)
+    );
+    for (untaken, said) in [
+        (
+            Untaken::Small(Small { bytes: 7, least: 9 }),
+            "an ESP of 7 bytes holds no machine record: its two copies and their volume take more \
+             than 9 bytes",
+        ),
+        (
+            Untaken::Changed,
+            "what it holds after the write is not the copy written",
+        ),
+        (
+            Untaken::Disk(std::io::ErrorKind::UnexpectedEof.into()),
+            "it could not be written or read back: unexpected end of file",
+        ),
+    ] {
+        assert_eq!(atomos_error::said(&untaken), said);
+    }
+}
+
+/// Verifies: REQ-BOOT-251. Requirement: decision 0304 §3 -- a copy is read
+/// back before the counter moves, and an ESP whose disk answers a write
+/// without taking it is said, while the counter follows the ESP that took
+/// its copy. Technique: fault-injection. Oracle: specification.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_disk_that_does_not_take_its_copy_is_said_and_the_others_count() {
+    use atomos_machine_record::entry::{Entry, File};
+    use atomos_tpm::record::{Untaken, written};
+    let directory = atomos_testkit::shallow::directory("tpm-record-deaf").expect("a directory");
+    let emulator = machine(directory.path());
+    let (mut tpm, parent) = opened(&emulator);
+    for index in [NvIndex::RecordAnchor, NvIndex::RecordBegun] {
+        nv::define(&mut tpm, &parent, index, &[]).expect("defined");
+    }
+    let unlock = atomos_vault::UnlockKey::unsealed(&[7; 32]).expect("a key");
+    let key = atomos_vault::RecordKey::of(&unlock).expect("derived");
+    let seal = |record: &mut atomos_machine_record::record::Record| {
+        record.put(Entry::File(File::VaultSeal, b"sealed".to_vec()))
+    };
+    // A disk that answers a write without taking it: what it holds after
+    // is not the copy written -- none where its room was empty, the copy
+    // before where it held one --, and the counter follows the ESP that
+    // took its copy.
+    let boot_set = esps(2, false);
+    written((&mut tpm, &parent), &key, &boot_set, true, seal).expect("written");
+    boot_set[1].medium.deaf.set(true);
+    for _ in 0..2 {
+        let deaf =
+            written((&mut tpm, &parent), &key, &boot_set, false, |_| Ok(())).expect("written");
+        assert!(deaf.esps[0].1.is_ok());
+        assert!(
+            matches!(deaf.esps[1], (ref name, Err(Untaken::Changed)) if name == "/dev/vd21"),
+            "{:?}",
+            deaf.esps
+        );
+    }
+    assert!(format!("{:?}", boot_set[1]).starts_with("Esp { name: \"/dev/vd21\""));
+}

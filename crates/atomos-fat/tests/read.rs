@@ -14,7 +14,7 @@ use atomos_fat::boot::{Directory, FIRST_CLUSTER, Kind, Sector};
 use atomos_fat::entry;
 use atomos_fat::medium::Source;
 use atomos_fat::read::{Error, Reader};
-use atomos_fat::write::{self, File, Format, Layout};
+use atomos_fat::write::{self, File, Format, Layout, Room};
 
 /// A FAT16 volume of a file in the root and one in a directory, at
 /// clusters of 512 bytes.
@@ -39,6 +39,7 @@ fn volume() -> Bytes {
         cluster: Some(512),
         label: *b"NO NAME    ",
         serial: 1,
+        room: Room::Whole,
     };
     Bytes(
         write::write(&files, layout, &format)
@@ -184,6 +185,7 @@ fn a_part_of_a_file_is_read_across_its_clusters_and_none_past_them() {
         cluster: Some(512),
         label: *b"NO NAME    ",
         serial: 1,
+        room: Room::Whole,
     };
     let layout = Layout {
         hidden: 0,

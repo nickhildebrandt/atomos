@@ -486,7 +486,9 @@ fn a_fat_tree_that_loops_or_names_clusters_twice_is_refused() {
     let place = of_its_own("loops");
     let image = a_machine_s_disk(place.path(), Format::Raw);
     let esp = read::esp(&image).expect("read");
-    let window = 4 << 20;
+    // The reserved four mebibytes (the machine record's room, decision
+    // 0304), both tables and the first clusters.
+    let window = 8 << 20;
     let read_window = || {
         let mut bytes = vec![0u8; window];
         let mut file = File::open(&image).expect("the image");

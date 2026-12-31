@@ -18,6 +18,11 @@ tampering, the rig, the payload's room) · **Paragraphs:** §6, §12, §13 ·
 [0094](0094-one-state-model.md),
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md),
 [0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) ·
+**Amends:** [0094](0094-one-state-model.md) (the machine record's
+anchor), [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)
+(the ESP's room for the record),
+[0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) (the vault's
+files kept in the record), each by its amendment of 2026-12-31 below ·
 **Roadmap:** M7.60 to M7.64, M7.66, M7.67
 
 ## Context
@@ -184,3 +189,140 @@ Reasons in the study, section 9.
   does not fit says so with what holds the room.
 - No compatibility: machines installed before take the new layout by
   reinstallation (decision 0082).
+
+## Amended 2026-12-31: the machine record as built (roadmap M7.61, the block machinerecord)
+
+§3's record is the crate `atomos-machine-record`, the one reader and writer
+of the format (C-FORMATS-1, `ci/formats.tsv`; fuzzed as `machine_record`).
+It links no cryptography and no TPM, so that PID 1 reads it before the
+vault opens: a reader hands it the SHA-256 of a copy, the verdict of the
+copy's tag and the anchor protocol's verdict; none is computed in it.
+
+- **Where.** Copy A lies from the partition's byte 256 KiB -- sector 64 of
+  a disk of 4096-byte sectors, past the boot sector, FSInfo and their
+  backups of every sector size -- to the end of the 4 MiB the volume
+  reserves; copy B in the partition's last 4 MiB, beyond the volume. Both
+  are found from the partition's length alone, never from a boot sector,
+  so that a volume whose boot sector is lost still yields its record
+  (REQ-BOOT-247). The room is atomos-fat's one geometry of an ESP
+  (`atomos_fat::write::Room`, which `Format::ESP` keeps), and the record's
+  regions take its numbers from there. Amended thereby: 0133's 32 reserved
+  sectors are 8192 of 512 bytes and 1024 of 4096 on an ESP, and
+  `BPB_TotSec32` counts the volume alone. The data region's alignment to
+  the physical block stays 60-espcommit2's (M7.60, part 2): with the room
+  kept, an ESP of a gibibyte in 512-byte sectors lays its data region half
+  a block of 4096 bytes off, so that §2's torn block holds on a 512e disk
+  only at the sizes whose region lies on a block (1038 MiB the first from
+  a gibibyte up) until that part aligns every size. A writer writes a copy
+  only on an ESP whose volume leaves the room -- its reserved sectors at
+  least 4 MiB, its volume ending at least 4 MiB before its partition, as
+  atomos-fat reads them --; an ESP laid before is a departure, and a
+  machine installed before takes the layout by reinstallation (0082).
+- **A copy.** The magic `atomos record\n` and two zero bytes, and no
+  format number (D-20261223-0809); the ESP's unique partition GUID; the
+  generation; the anchor's count, or none; the body's length; the body of
+  entries; the checksum, SHA-256; the tag, HMAC-SHA-256 -- both over the
+  head and the body, so that the generation and the ESP are covered before
+  the vault opens and a copy moved to another ESP is no copy of it
+  (REQ-BOOT-248).
+- **Entries**, each its kind, length and value, typed and bounded
+  (REQ-BOOT-253): the machine files that exist today, each labelled with
+  the path its owner gives it in the ESP's tree -- the machine's ID,
+  `MEMBERS.ID`, `pools.id`, `SETTINGS.YML`, the vault's seal, master wrap,
+  escrow and passphrase wrap of that ESP, the sealed SSH host key,
+  `update-refused`, `update-prefix` (the beginning of a system a push cut
+  short, roadmap M9.82), all under `EFI/ATOMOS/` --, each intended file
+  (path, size, SHA-256, boot count), atomos's `Boot####` entry with its
+  place in `BootOrder`, and each setting's selection (keyboard, time zone:
+  value, actor, time, client). An intended path is one atomos's FAT
+  writers write: every name of it by the one rule of a name on FAT
+  (`atomos_fat::names`), one path in any case as FAT matches it, and no
+  file at a directory of another's -- an intent the writers could not lay
+  out would fail its heal at every start. The files of blocks not yet
+  landed (the LAK blob, boot approvals and key blobs, signed acts, the
+  floor manifest, the early key) are kinds their blocks add -- no PIN
+  object: there is no start PIN (D-20261230-0009); a kind a reader does
+  not know passes a write unchanged, in its place among its kind's
+  (REQ-BOOT-252). **A kind's layout and bound are fixed for as long as the
+  kind is written**: an older image after a fallback reads a newer copy,
+  and a field added or a bound raised would have it refuse the copy, the
+  vault's files with it; what a kind needs beyond its layout is a new
+  kind. The brake's ledger is no entry: it is a log of tiles under its own
+  anchor (0097, 0307), larger than a copy.
+- **Which copy counts** (`atomos_machine_record::chosen`). Before the
+  vault opens, every distinct set of the vault's files among the copies
+  whose checksum holds -- those of the ESP the machine started from first,
+  never pushed out by another disk's, then the others', each newest first
+  -- and a selection from the newest such copy; six ESPs read at most, the
+  one the machine started from among them, each copy no further than its
+  room (REQ-BOOT-249; the coordinator, 2026-12-31: a disk brought to the
+  machine cannot crowd out its own sets, nor have PID 1 read without end); after it, the newest copy whose tag holds and whose
+  anchor `atomos_ledger::anchor::behind` does not read as behind
+  (REQ-BOOT-250). A write gives the generation one above every copy whose
+  tag holds, behind or not -- so that a record begun anew over copies left
+  from before still writes the newest -- and the anchor `anchor::kept`
+  gives, writes on each ESP the copy that does not count, else the older,
+  reads it back, and only then begins or raises the counter as
+  `anchor::asked` says (REQ-BOOT-251), in the order
+  `atomos_machine_record::write` gives the writer and the model check
+  alike. The record's holder keeps the brake's holder's two rules (0097,
+  amended 2026-12-22): a record of the begin found unwritten under a
+  counted counter is written with the count read, at the read, and a raise
+  comes only over a written record -- else a begin cut before its record
+  leaves the first copies counting for ever. After the vault opens, the
+  seal that opened it is held to the vault's files of the copy that
+  counts; a seal from an older copy that opened it is a trace of
+  tampering, said, and sealed again by the boot set's writer (M7.33).
+- **The anchor** is the second instance of the one protocol, beside the
+  brake's ledger: the counter `0x01A7000A` and the record of its begin
+  `0x01A7000B` (0094, amended the same day), defined by Setup with the
+  others. The handles other blocks claim before they land --
+  `0x01A70005` retired, sealermoment's, sealroot's two and its gate,
+  tpmservicecore's -- are `atomos_tpm_model::Reserved`, the one list of
+  them, which no index takes. What binds is the count of the writes that
+  reached the counter: copies of writes that share a count -- the TPM not
+  answering, or a write cut before its raise and the one after it -- can
+  stand for one another, the window one write wide.
+- **The key** is HKDF-SHA256 of the vault's unlock key under the label
+  `atomos machine record` (`atomos_vault::Vault::machine_record_key`),
+  derived, never kept. It is a MAC: 0074's `mac` row names HMAC "for the
+  protocols that fix it", and M7.33 fixes it for the record -- a
+  nonce-based AEAD's tag would need a nonce kept unique across every ESP's
+  every write, and a signature's public half buys nothing where the one
+  who verifies is the one who tags.
+- **Before the vault opens**, PID 1 reads both copies of every ESP the
+  kernel shows, the one the machine started from first, each held to its
+  checksum by the kernel's SHA-256 (`atomos_init::esp::record`), after it
+  has read the machine's ID from the ESP's FAT tree: nothing of a copy,
+  nor a copy whose SHA-256 the kernel did not take, makes or changes the
+  machine's ID. It hands every distinct set of the vault's files, newest
+  first and six at most -- two copies on each of the boot set's three
+  ESPs at most --, to `/run/atomos-init/vault/<n>/` under the names the
+  ESP gives them, and what it found of each copy to
+  `/run/atomos-init/esp-findings` (`atomos_machine_record::handed`). The
+  keyring tries each set as it tries a seal on the ESP, before the seal
+  the ESP's tree keeps, which stays until the writers move the vault's
+  files into the record. A machine without a vault keeps no record -- a
+  record without the vault's tag would be a way round the tag -- and
+  where no room of any ESP holds a record's bytes, PID 1 hands on
+  nothing, writes nothing and says nothing (the coordinator, 2026-12-30).
+
+Built beside it: the counter's one holder, `atomos_tpm::anchor`, which the
+brake's ledger and the record share; the device's installation writing
+the record anew on every ESP behind the place it is given
+(`atomos_tpm::device`, run today by the test's stand-in for Setup); and
+the QEMU claim -- the tree's seal and master wrap spoiled, the vault opens
+from the set the record handed on; both copies zeroed as well, it stays
+shut, said. The units that open the vault are shown the handed sets of
+their own `/run`.
+
+Not yet built, and the row's: Setup's writing of the record, whole and
+after its seal, which is 06-setupseals' (the coordinator, 2026-12-30),
+`atomos install` and `install --beside` with its two files under
+`EFI/ATOMOS/`, moving the machine files from the FAT tree into the
+record, the tag's check of the machine files before the binding takes
+effect (06-esptag's, folded in here), the brake's log under the record's
+counter (its own pair going in that commit), the host key's record
+(hostidentitykept's `host.rec`, with its writer and reader), and the
+claim `boot:no_secret_on_esp` -- 61-machinerecord2's, after this block
+and espwriter2 (the coordinator, 2026-12-30 22:04).

@@ -15,6 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The ESP behind a mounted volume, its GUID read off the disk's GPT by
+# the one reader of a GPT's header PID 1 finds its ESP by: the raw
+# medium's one trait, a leaf on the system-call crate (decision 0304 §3).
+atomos-fat = { workspace = true }
 # A sealing that is none of systemd's named, said by its ID's bytes as
 # hexadecimal, by the one codec (decision 0053).
 atomos-hexadecimal = { workspace = true }

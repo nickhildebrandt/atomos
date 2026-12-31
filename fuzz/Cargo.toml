@@ -303,6 +303,9 @@ atomos-graph = { path = "../crates/atomos-graph" }
 # A machine's ledger entry read as the planner and the plane read it
 # (`read_machine_ledger`, roadmap M16.2).
 atomos-machine-ledger = { path = "../crates/atomos-machine-ledger" }
+# A copy of the machine record read from an ESP's region as PID 1 and every
+# writer read it (`machine_record`, decision 0304).
+atomos-machine-record = { path = "../crates/atomos-machine-record" }
 # The deterministic simulation of migrations, its reference reconciler held
 # to every invariant under any schedule (`drive_migrations`, roadmap M16.12).
 atomos-migrate-simulator = { path = "../crates/atomos-migrate-simulator" }
@@ -3886,3 +3889,7 @@ path = "targets/read_pcre_pattern.rs"
 [[bin]]
 name = "find_literals"
 path = "targets/find_literals.rs"
+
+[[bin]]
+name = "machine_record"
+path = "targets/machine_record.rs"
