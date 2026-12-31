@@ -372,6 +372,10 @@ pub fn isolated(within: Timeout, test: impl FnOnce()) {
 /// # Panics
 ///
 /// Where any of them fails, saying which.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's namespace is entered holding no capability: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 fn entered_alone(outside: &str) {
     assert_eq!(loopback().map(drop), Ok(()), "the loopback up");
     let inside = namespaces();

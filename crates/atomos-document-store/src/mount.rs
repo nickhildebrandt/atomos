@@ -90,6 +90,10 @@ pub enum Error {
 ///
 /// [`Error`] for the step that failed: [`Errno::INVAL`] in
 /// [`Error::Namespaces`] where the process has threads.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's mount helper gives up every capability once its namespaces and maps stand: atomos_syscall::thread::set_capabilities, the one way a thread's three capability sets are set (ci/owners.tsv, D-20261231-0912)"
+)]
 pub fn enter(uid: u32, gid: u32) -> Result<(), Error> {
     unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNS).map_err(Error::Namespaces)?;
     for (file, contents) in [
