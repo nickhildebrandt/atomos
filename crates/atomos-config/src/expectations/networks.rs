@@ -1069,6 +1069,48 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
     out
 }
 
+/// The device the `PPPoE` session of `network` runs over: its VLAN where it
+/// is tagged, else its port -- tagged or not as the binding says, in the
+/// configuration or in the settings it was built with. None while it is
+/// unbound, when nothing runs the session yet.
+fn runs_over(config: &Config, network: &Network) -> Option<String> {
+    let name = &network.name.value;
+    let tagged = network
+        .tagged
+        .as_ref()
+        .map(|tagged| tagged.value)
+        .or_else(|| {
+            let machine = config.machine.as_ref()?;
+            machine
+                .bound
+                .contains(name)
+                .then(|| machine.tagged.contains(name))
+        })?;
+    Some(if tagged {
+        pppoe_vlan(name)
+    } else {
+        pppoe_port(name)
+    })
+}
+
+/// The link a datagram is sent by, by force, to ask what the firewall lets
+/// leave by the machine's first way out (`wireguard:sealed`,
+/// `links:sealed`, `k3s:sealed`): the way out itself, or, for one that dials (`PPPoE`),
+/// the device the dial runs over ([`runs_over`]) -- there whether the dial
+/// is up or not, and held down while the vault that keeps its password is
+/// shut --, which the firewall's one rule for every way out but the
+/// tunnel, `oifname != <tunnel>`, answers as it answers the dial; the
+/// dial's own name while what it runs over is unbound. None for a machine
+/// with no way out.
+pub(super) fn sent_by(config: &Config) -> Option<String> {
+    let way_out = *config.ways_out().first()?;
+    let name = way_out.name.value.clone();
+    if way_out.dials() {
+        return Some(runs_over(config, way_out).unwrap_or(name));
+    }
+    Some(name)
+}
+
 /// The session up, with the public address on the device of the network's
 /// name -- and, where it is known what the session runs over, that device up
 /// with no address of either family: the provider's line carries the session
@@ -1095,25 +1137,7 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             ],
         },
     }];
-    // Tagged or not, as the binding says: in the configuration, or in the
-    // settings it was built with. Unbound, nothing runs the session yet.
-    let tagged = network
-        .tagged
-        .as_ref()
-        .map(|tagged| tagged.value)
-        .or_else(|| {
-            let machine = config.machine.as_ref()?;
-            machine
-                .bound
-                .contains(name)
-                .then(|| machine.tagged.contains(name))
-        });
-    if let Some(tagged) = tagged {
-        let over = if tagged {
-            pppoe_vlan(name)
-        } else {
-            pppoe_port(name)
-        };
+    if let Some(over) = runs_over(config, network) {
         out.push(Expectation {
             // An address on the line, which is nobody's to have.
             breaker: Breaker::Commands {

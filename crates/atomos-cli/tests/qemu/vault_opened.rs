@@ -733,10 +733,12 @@ fn ran_on_without_its_secrets(
 /// the same disk, with a credential that does not open its vault. Oracle:
 /// the start that opened the vault, whose claims that held each hold again
 /// but those [`without_its_vault`] names; and each claim the DHCP server
-/// brings ([`SERVED_BY_DHCP`]) broken and mended on the daemon's line, the
-/// vault still shut. The machine's other claims are broken and mended by
-/// `atomos test` in [`a_virtual_machine_opens_its_vault_from_its_hypervisor`],
-/// on the office as it is without a DHCP server.
+/// brings ([`SERVED_BY_DHCP`]), and each tunnel's seal on the way out its
+/// dial never brings up ([`SEALED_WITH_THE_DIAL_DOWN`]), broken and mended
+/// on the daemon's line, the vault still shut. The machine's other claims
+/// are broken and mended by `atomos test` in
+/// [`a_virtual_machine_opens_its_vault_from_its_hypervisor`], on the office
+/// as it is without a DHCP server.
 #[test]
 fn a_vault_that_stays_shut_leaves_the_machine_serving_its_networks() {
     let at = workspace();
@@ -924,11 +926,25 @@ fn without_its_vault(at: &Path, opened: &[String]) {
         .filter(|claim| !without.iter().any(|(listed, _)| claim.starts_with(listed)))
         .collect();
     assert_eq!(lost, Vec::<&String>::new(), "{}", tail(&said));
-    for claim in SERVED_BY_DHCP {
+    for claim in SERVED_BY_DHCP.iter().chain(SEALED_WITH_THE_DIAL_DOWN) {
         assert!(claim_held(&said, claim), "{claim}:\n{}", tail(&said));
         broken_and_mended_on_its_line(&mut machine, claim);
     }
 }
+
+/// What each tunnel carries refused on the machine's way out with its
+/// vault shut (attack-r7-1 item 5), where the `PPPoE` dial the way out is
+/// never comes up: the datagram is sent by the device the dial runs over,
+/// there all the same, and the firewall's rule that lets what the tunnel
+/// carries leave by it alone refuses it -- broken by that rule taken out,
+/// once each, in the state the claim speaks about. With the vault open the
+/// same claims are broken by `atomos test`
+/// ([`a_virtual_machine_opens_its_vault_from_its_hypervisor`]).
+const SEALED_WITH_THE_DIAL_DOWN: &[&str] = &[
+    "wireguard:sealed/vpn",
+    "wireguard:sealed/lab",
+    "wireguard:sealed/office",
+];
 
 /// The claims the office's DHCP server brings onto the vaulted machine
 /// (Q-499): Kea and what serves beside it -- the lease names, the ingress

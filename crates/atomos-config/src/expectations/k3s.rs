@@ -360,10 +360,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// a pod's address, sent out of the way out by force, is dropped by the
 /// firewall's rule that lets the range leave by the pods' tunnel, their
 /// bridge and their own interfaces alone -- the range's last host, no
-/// member's own -- and the sender is told so. None for a member with no
-/// way out. Broken by that rule taken out of the `output` chain.
+/// member's own -- and the sender is told so. Sent by the way out, or by
+/// the device a dial runs over, which is there while the dial is not
+/// ([`super::networks::sent_by`]). None for a member with no way out.
+/// Broken by that rule taken out of the `output` chain.
 fn sealed(config: &Config, origin: Origin) -> Option<Expectation> {
-    let way_out = config.ways_out().first()?.name.value.clone();
+    let way_out = super::networks::sent_by(config)?;
     let destination = match crate::project::POD_PREFIX.last() {
         std::net::IpAddr::V4(last) => std::net::Ipv4Addr::from(u32::from(last) - 1),
         std::net::IpAddr::V6(_) => return None,
@@ -1556,6 +1558,44 @@ mod tests {
         );
         // A member with no way out sends the range nowhere else to refuse.
         assert!(!one_member().iter().any(|claim| claim.id == "k3s:sealed"));
+    }
+
+    /// Technique: partition -- a member whose way out dials (`PPPoE`),
+    /// bound to its port, beside the member above whose way out does not
+    /// dial. Oracle: the coordinator's ruling on row 2f6a17b6f7 of the open
+    /// reds: the range is asked refused on the port the dial runs over,
+    /// which is there whether the dial is up or not, never on the dial,
+    /// which a shut vault keeps down.
+    #[test]
+    fn a_member_whose_way_out_dials_is_asked_the_pods_range_refused_on_its_port() {
+        let mut machines = crate::recommended::every(
+            "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      \
+             machines: [node1]\nnetworks:\n  - name: lab\n    range: \
+             10.9.1.0/24\n    internet: none\n  - name: uplink\n    internet: \
+             outbound\nmachines:\n  - name: node1\n    instances: one\n",
+            &[
+                "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\n  - network: \
+               uplink\n    socket: \"52:54:00:00:1f:0b\"\n    tagged: false\n    pppoe:\n      \
+               username: isp\n      password: vault:isp\ndns:\n  upstream: [9.9.9.9, \
+               149.112.112.112]\npools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
+               encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+               pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
+               disk\n",
+            ],
+        )
+        .expect("one server assembles");
+        let claims = derive(&machines.remove(0));
+        let sealed = claims
+            .iter()
+            .find(|claim| claim.id == "k3s:sealed")
+            .expect("claimed");
+        assert_eq!(
+            sealed.check,
+            Check::SentRefused {
+                link: "uplink_port".to_owned(),
+                destination: std::net::Ipv4Addr::new(10, 42, 255, 254),
+            }
+        );
     }
 
     #[test]
