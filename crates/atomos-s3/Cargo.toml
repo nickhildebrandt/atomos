@@ -55,6 +55,9 @@ version = "81dccd0cef5784cb437f72ebc7ac5e773434571b"
 # SigV4's HMAC-SHA-256 and SHA-256, a signature compared in constant time,
 # and the protocol's checksums: the one cryptography crate (decision 0074).
 atomos-cryptography = { workspace = true }
+# A domain the service answers virtual-hosted requests under, read by DNS's
+# one rule of a host name's text (decision 0271): a leaf.
+atomos-dns = { workspace = true }
 # A signature and a digest written as SigV4 writes them, in lower-case
 # hexadecimal (§5d rule 28).
 atomos-hexadecimal = { workspace = true }
