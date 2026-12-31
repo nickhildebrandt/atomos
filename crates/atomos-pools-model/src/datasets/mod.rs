@@ -83,6 +83,7 @@ use atomos_journal::message::pools::{
 use crate::acts::Told;
 
 pub mod held;
+pub mod proven;
 pub mod things;
 
 /// The user property of a pool's root dataset its record is: atomos's own
@@ -403,6 +404,20 @@ pub fn missing(pool: &str, name: &str) -> String {
          what it kept is lost, or was taken away. It is not made again, empty: its mount is \
          held, and nothing that keeps its state there starts. A restore of the pool from its \
          backups brings it back (atomos restore); atomos cannot make it anew, empty, yet"
+    )
+}
+
+/// What is said of the dataset `name` of `pool` held because it is not as
+/// the image declares it ([`proven`]), by the pool's unit that says it as
+/// the catalogue's `dataset-missing` ([`held::said`], [`Told::unlike`]):
+/// the act that found it said how.
+#[must_use]
+pub fn unlike(pool: &str, name: &str) -> String {
+    format!(
+        "the dataset {name} of the pool {pool} is not as this image declares it -- the pool's \
+         import said how --: it was put there or changed by somebody with the disk. No dataset \
+         of the pool is mounted, and nothing that keeps its state there starts; nothing on the \
+         pool is set back or made"
     )
 }
 
