@@ -38,6 +38,9 @@ pub enum ThreadFile {
     /// `stack`: its kernel stack, a frame a line; `CAP_SYS_ADMIN` is needed
     /// to read it.
     Stack,
+    /// `schedstat`: its time on a processor and waiting for one, read by
+    /// [`Scheduled::read`].
+    Schedstat,
 }
 
 impl ThreadFile {
@@ -50,6 +53,7 @@ impl ThreadFile {
             Self::Wchan => "wchan",
             Self::Syscall => "syscall",
             Self::Stack => "stack",
+            Self::Schedstat => "schedstat",
         }
     }
 }
@@ -274,10 +278,11 @@ mod tests {
                 ThreadFile::Stat,
                 ThreadFile::Wchan,
                 ThreadFile::Syscall,
-                ThreadFile::Stack
+                ThreadFile::Stack,
+                ThreadFile::Schedstat
             ]
             .map(ThreadFile::word),
-            ["comm", "stat", "wchan", "syscall", "stack"]
+            ["comm", "stat", "wchan", "syscall", "stack", "schedstat"]
         );
     }
 

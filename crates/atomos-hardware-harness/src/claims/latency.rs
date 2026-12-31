@@ -52,7 +52,29 @@
 //! The virtual touchpad goes through libinput's touchpad path, as the
 //! laptop's ELAN07A4 touchpad's events do; the physical touchpad's own
 //! sampling and its I2C-HID transport are outside what this measures.
+//!
+//! **Under load** (desktop-quality FL-10, roadmap M22.253): the
+//! `-under-load` claims measure the same motions, judged against the same
+//! budget, while the harness's own load spins every processor
+//! ([`crate::load`]), begun before the idle baseline -- so that a desktop
+//! that draws because of the load, a meter of it, leaves the claim unmet
+//! as any busy scene does -- and ended after the device was taken away.
+//! The record says the load and each thread's share of its processor, as
+//! the kernel counted it, and what the compositor's threads ran and waited
+//! for a processor meanwhile ([`contended`]); a load whose threads did not
+//! hold half of their processors' time was not there, and the run is
+//! invalid ([`under_load`]). The scene stays idle under the load, so the answer
+//! found by its time is the motion's own, as at rest; the injector's
+//! thread runs under the same load, so that one taken off its processor
+//! between its mark and its write makes the latency longer, never shorter.
+//! This is no "scene under load" of decision 0289 -- a frame drawn long,
+//! an animation --: no frame is drawn while the pointer moves, so the
+//! plane's `Carried` and `Busy` turns are not reached, and D-15 stays
+//! open. Neither the GPU's half of the load nor FL-10's mode during an
+//! animation -- whose answer must be found by content, the cursor plane's
+//! `CRTC_X` and `CRTC_Y` -- is measured here (roadmap M22.253).
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use atomos_frametrace::latency::{self, Pooled};
@@ -61,12 +83,15 @@ use atomos_frametrace::run;
 use atomos_frametrace::trace;
 use atomos_statistics::{BudgetSequence, Level, Sample, Standing};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::proc_pid::Scheduled;
 
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Device, Hardware, Pointing, Recording};
+use crate::load::{Load, Spinning, Spun};
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
+use crate::session;
 
 /// The requirements the claims trace to.
 pub const REQUIREMENTS: [&str; 10] = [
@@ -112,24 +137,168 @@ pub const PHASE_SPAN: Duration = Duration::from_micros(16_667);
 /// outside.
 pub const TOUCHPAD_SCOPE: &str = "the virtual touchpad goes through libinput's touchpad path; the laptop's own touchpad's sampling and its I2C-HID transport are outside this measure";
 
-/// The claim's word for `device`.
+/// What the requirements of a claim measured under load add: FL-10's
+/// modes, and the row that gave the harness them.
+pub const UNDER_LOAD_REQUIREMENTS: [&str; 4] = ["FL-10", "M22.253", "REQ-TEST-427", "REQ-TEST-907"];
+
+/// What a motion is measured beside (desktop-quality FL-10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// The desktop at rest.
+    Idle,
+    /// The harness's own load on every processor ([`crate::load`]).
+    UnderLoad,
+}
+
+/// The claim's word for `device` in `mode`.
 #[must_use]
-pub const fn claim(device: Device) -> &'static str {
-    match device {
-        Device::Pointer => "pointer-latency",
-        Device::Touchpad => "touchpad-latency",
+pub const fn claim(device: Device, mode: Mode) -> &'static str {
+    match (device, mode) {
+        (Device::Pointer, Mode::Idle) => "pointer-latency",
+        (Device::Touchpad, Mode::Idle) => "touchpad-latency",
+        (Device::Pointer, Mode::UnderLoad) => "pointer-latency-under-load",
+        (Device::Touchpad, Mode::UnderLoad) => "touchpad-latency-under-load",
     }
 }
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(device: Device, machine: &Machine, settings: &Settings) -> Record {
-    randomised(
-        device,
-        machine,
-        settings,
-        atomos_syscall_process::random::fill,
-    )
+pub fn run(device: Device, mode: Mode, machine: &Machine, settings: &Settings) -> Record {
+    let measure = || {
+        randomised(
+            device,
+            machine,
+            settings,
+            atomos_syscall_process::random::fill,
+        )
+    };
+    match mode {
+        Mode::Idle => measure(),
+        Mode::UnderLoad => under_load(
+            device,
+            &mut Spinning::default(),
+            || session::scheduled(machine, session::COMPOSITOR),
+            measure,
+        ),
+    }
+}
+
+/// What the compositor's threads were given of the processors while a
+/// load ran: their time on a processor and waiting for one, summed over
+/// the threads read both before and after it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Contended {
+    /// The threads read at both ends.
+    pub threads: usize,
+    /// Their time on a processor, in nanoseconds.
+    pub ran_ns: i64,
+    /// Their time waiting on a run queue for one, in nanoseconds.
+    pub waited_ns: i64,
+}
+
+/// What the threads read `before` a load and `after` it were given
+/// meanwhile: none where no thread was read at both ends.
+#[must_use]
+pub fn contended(
+    before: &BTreeMap<u32, Scheduled>,
+    after: &BTreeMap<u32, Scheduled>,
+) -> Option<Contended> {
+    let nanoseconds = |duration: Duration| i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX);
+    let mut found = Contended {
+        threads: 0,
+        ran_ns: 0,
+        waited_ns: 0,
+    };
+    for (thread, then) in before {
+        if let Some(now) = after.get(thread) {
+            found.threads += 1;
+            found.ran_ns = found
+                .ran_ns
+                .saturating_add(nanoseconds(now.ran.saturating_sub(then.ran)));
+            found.waited_ns = found
+                .waited_ns
+                .saturating_add(nanoseconds(now.waited.saturating_sub(then.waited)));
+        }
+    }
+    (found.threads > 0).then_some(found)
+}
+
+/// The claim for `device` that `measure` measures, under `load`: the load
+/// begun before it and ended after it, the record named the claim's under
+/// load, the load said first in its evidence -- its threads, its time and
+/// the least and the mean share of a processor a thread held -- and its
+/// shares among its measures; invalid where the load was not there
+/// ([`Spun::held`]), since it then says nothing of the latency under it.
+/// What the compositor's threads were given meanwhile -- `compositor`
+/// read before the load began and after it ended -- is said beside it
+/// ([`contended`]): the load is proven to have held its processors, and
+/// how much it took from the compositor is said, not judged.
+pub fn under_load(
+    device: Device,
+    load: &mut impl Load,
+    mut compositor: impl FnMut() -> BTreeMap<u32, Scheduled>,
+    measure: impl FnOnce() -> Record,
+) -> Record {
+    let before = compositor();
+    load.begin();
+    let record = measure();
+    let spun = load.end();
+    let after = compositor();
+    loaded(device, record, &spun, contended(&before, &after))
+}
+
+/// `record`, measured under a load that held `spun` while the
+/// compositor's threads were given `given`, said as the claim's under
+/// load.
+fn loaded(device: Device, mut record: Record, spun: &Spun, given: Option<Contended>) -> Record {
+    claim(device, Mode::UnderLoad).clone_into(&mut record.claim);
+    record
+        .requirements
+        .extend(UNDER_LOAD_REQUIREMENTS.map(str::to_owned));
+    record.measures.push(Measure::new(
+        "load-threads",
+        i64::try_from(spun.threads.len()).unwrap_or(i64::MAX),
+        Unit::Count,
+    ));
+    let said = match spun.held() {
+        Ok(held) => {
+            record.measures.extend([
+                Measure::new("load-held-least", held.least, Unit::PerMille),
+                Measure::new("load-held-mean", held.mean, Unit::PerMille),
+            ]);
+            format!(
+                "the motions were measured under the harness's own load: {} threads, as many as the processors the harness may run on, each spinning an integer count in the harness's unit at its priority for {} ms, held their processors {} thousandths of that time at the least and {} on average (each thread's processor time, the scheduler's count); the GPU carried no load of the harness's",
+                held.threads,
+                held.span_ns / 1_000_000,
+                held.least,
+                held.mean
+            )
+        }
+        Err(refused) => {
+            record.verdict = Verdict::Invalid;
+            format!(
+                "the load the motions were to be measured under was not there: {}; the run says nothing of the latency under load",
+                atomos_error::said(&refused)
+            )
+        }
+    };
+    let given = match given {
+        Some(given) => {
+            record.measures.extend([
+                Measure::new("compositor-ran", given.ran_ns, Unit::Nanoseconds),
+                Measure::new("compositor-waited", given.waited_ns, Unit::Nanoseconds),
+            ]);
+            format!(
+                "meanwhile the compositor's threads read before and after the load ({}) ran {} us and waited {} us on a run queue for a processor (their schedstat, the scheduler's count)",
+                given.threads,
+                given.ran_ns / 1_000,
+                given.waited_ns / 1_000
+            )
+        }
+        None => "the compositor's threads were not read before and after the load: what it took from the compositor is not said".to_owned(),
+    };
+    record.evidence.splice(0..0, [said, given]);
+    record
 }
 
 /// The claim asked of the machine, its phases drawn from `fill`.
@@ -187,7 +356,7 @@ fn record(
     evidence: Vec<String>,
 ) -> Record {
     Record {
-        claim: claim(device).to_owned(),
+        claim: claim(device, Mode::Idle).to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
         measures,
@@ -649,19 +818,25 @@ fn judged(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+    use std::rc::Rc;
     use std::time::Duration;
 
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::Scene;
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::proc_pid::Scheduled;
     use proptest::prelude::*;
 
     use super::{
-        BASELINE, BATCH, GAP, PHASE_SPAN, REQUIREMENTS, SAMPLES, claim, contaminated, measured,
-        phases, randomised, run,
+        BASELINE, BATCH, Contended, GAP, Mode, PHASE_SPAN, REQUIREMENTS, SAMPLES,
+        UNDER_LOAD_REQUIREMENTS, claim, contaminated, contended, measured, phases, randomised, run,
+        under_load,
     };
     use crate::command::Settings;
     use crate::injection::{self, Blanks, Device, Drive, Pointing, Recording, TOUCHPAD_WARMING};
+    use crate::load::{Load, Spun, Thread};
     use crate::machine::Machine;
     use crate::record::{Measure, Verdict};
 
@@ -1344,14 +1519,250 @@ mod tests {
             samples: Some(2),
             ..Settings::default()
         };
-        let record = run(Device::Touchpad, &machine, &settings);
+        let record = run(Device::Touchpad, Mode::Idle, &machine, &settings);
         assert_eq!(record.verdict, Verdict::Invalid);
         assert!(
             record.evidence[0].contains("of tracefs could not be written"),
             "{record:?}"
         );
-        assert_eq!(claim(Device::Pointer), "pointer-latency");
+        assert_eq!(claim(Device::Pointer, Mode::Idle), "pointer-latency");
         assert_eq!((SAMPLES, BATCH), (1_000, 50));
+        // Under the harness's own load, the same: the load said first.
+        let record = run(Device::Touchpad, Mode::UnderLoad, &machine, &settings);
+        assert_eq!(record.verdict, Verdict::Invalid);
+        assert_eq!(record.claim, "touchpad-latency-under-load");
+        assert!(
+            record.evidence[0]
+                .starts_with("the motions were measured under the harness's own load: ")
+                || record.evidence[0]
+                    .starts_with("the load the motions were to be measured under was not there: "),
+            "{record:?}"
+        );
+        assert_eq!(
+            record.evidence[1],
+            "the compositor's threads were not read before and after the load: what it took from the compositor is not said"
+        );
+        assert!(
+            record.evidence[2].contains("of tracefs could not be written"),
+            "{record:?}"
+        );
+        assert_eq!(value(&record, "compositor-waited"), None);
+        assert_eq!(
+            value(&record, "load-threads"),
+            i64::try_from(std::thread::available_parallelism().map_or(1, usize::from)).ok()
+        );
+    }
+
+    /// A load of a test's own: what it says it held as it ends, and when
+    /// it began and ended among what the claim did.
+    struct Pretended {
+        spun: Spun,
+        log: Rc<RefCell<Vec<String>>>,
+    }
+
+    impl Load for Pretended {
+        fn begin(&mut self) {
+            self.log.borrow_mut().push("load begun".to_owned());
+        }
+
+        fn end(&mut self) -> Spun {
+            self.log.borrow_mut().push("load ended".to_owned());
+            self.spun.clone()
+        }
+    }
+
+    /// The compositor's threads, each its id, its time on a processor and
+    /// its time waiting for one, in nanoseconds.
+    fn compositor(threads: &[(u32, u64, u64)]) -> BTreeMap<u32, Scheduled> {
+        threads
+            .iter()
+            .map(|&(thread, ran, waited)| {
+                (
+                    thread,
+                    Scheduled {
+                        ran: Duration::from_nanos(ran),
+                        waited: Duration::from_nanos(waited),
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// Verifies: FL-10, REQ-TEST-907. Technique: partition (a thread read
+    /// at both ends, one before alone, one after alone, a count that fell).
+    /// Oracle: specification -- only what a thread read at both ends was
+    /// given meanwhile counts, and a count never runs back.
+    #[test]
+    fn what_the_compositor_was_given_counts_the_threads_read_at_both_ends() {
+        assert_eq!(
+            contended(
+                &compositor(&[(1, 10, 20), (2, 5, 5), (4, 100, 100)]),
+                &compositor(&[(1, 30, 70), (3, 9, 9), (4, 90, 150)])
+            ),
+            Some(Contended {
+                threads: 2,
+                ran_ns: 20,
+                waited_ns: 100,
+            })
+        );
+        assert_eq!(
+            contended(&compositor(&[(1, 1, 1)]), &compositor(&[(2, 1, 1)])),
+            None
+        );
+        assert_eq!(contended(&BTreeMap::new(), &BTreeMap::new()), None);
+    }
+
+    /// The pointer's motions that decide the budget within at the 98th,
+    /// measured under a load that says it held `spun`, the compositor's
+    /// threads read as `compositor` says, a read after another: the
+    /// record, and the load's turns, the reads and the claim's among each
+    /// other.
+    fn measured_under(
+        spun: Spun,
+        compositor: Vec<BTreeMap<u32, Scheduled>>,
+    ) -> (crate::record::Record, Vec<String>) {
+        let log = Rc::new(RefCell::new(Vec::new()));
+        let mut load = Pretended {
+            spun,
+            log: Rc::clone(&log),
+        };
+        let mut reads = compositor.into_iter();
+        let read = || {
+            log.borrow_mut().push("compositor read".to_owned());
+            reads.next().unwrap_or_default()
+        };
+        let record = under_load(Device::Pointer, &mut load, read, || {
+            log.borrow_mut().push("measured".to_owned());
+            let mut drive = scripted(vec![
+                Ok(idle(false)),
+                Ok(motions(BATCH, 8_000, false)),
+                Ok(motions(BATCH, 8_000, false)),
+            ]);
+            measured(Device::Pointer, 1_000, &[], &mut drive)
+        });
+        let log = log.borrow().clone();
+        (record, log)
+    }
+
+    /// Verifies: FL-10, FL-8, REQ-TEST-427, REQ-TEST-907. Technique:
+    /// scenario. Oracle: specification -- a motion under the harness's own
+    /// load is judged against the budget at rest, the load begun before
+    /// the claim measured and ended after, the load said first with each
+    /// thread's share as its measures.
+    #[test]
+    fn a_motion_under_the_harness_s_load_is_judged_as_at_rest_with_the_load_said() {
+        let (record, log) = measured_under(
+            Spun {
+                span_ns: 4_000_000_000,
+                threads: vec![
+                    Thread::Ran {
+                        processor_ns: 3_960_000_000,
+                    },
+                    Thread::Ran {
+                        processor_ns: 3_000_000_000,
+                    },
+                ],
+            },
+            vec![
+                compositor(&[(314, 1_000_000, 50_000), (320, 0, 0)]),
+                compositor(&[(314, 41_000_000, 2_050_000), (321, 9, 9)]),
+            ],
+        );
+        assert_eq!(
+            log,
+            [
+                "compositor read",
+                "load begun",
+                "measured",
+                "load ended",
+                "compositor read"
+            ]
+        );
+        assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+        assert_eq!(record.claim, "pointer-latency-under-load");
+        assert_eq!(
+            record.requirements,
+            REQUIREMENTS
+                .iter()
+                .chain(&UNDER_LOAD_REQUIREMENTS)
+                .map(|requirement| (*requirement).to_owned())
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(value(&record, "decided-at"), Some(98));
+        assert_eq!(value(&record, "load-threads"), Some(2));
+        assert_eq!(value(&record, "load-held-least"), Some(750));
+        assert_eq!(value(&record, "load-held-mean"), Some(870));
+        assert_eq!(
+            record.evidence[0],
+            "the motions were measured under the harness's own load: 2 threads, as many as the processors the harness may run on, each spinning an integer count in the harness's unit at its priority for 4000 ms, held their processors 750 thousandths of that time at the least and 870 on average (each thread's processor time, the scheduler's count); the GPU carried no load of the harness's"
+        );
+        assert_eq!(
+            record.evidence[1],
+            "meanwhile the compositor's threads read before and after the load (1) ran 40000 us and waited 2000 us on a run queue for a processor (their schedstat, the scheduler's count)"
+        );
+        assert_eq!(value(&record, "compositor-ran"), Some(40_000_000));
+        assert_eq!(value(&record, "compositor-waited"), Some(2_000_000));
+        assert!(record.evidence[2].starts_with("the idle baseline latched 0 new frames"));
+        assert_eq!(
+            [
+                claim(Device::Pointer, Mode::UnderLoad),
+                claim(Device::Touchpad, Mode::UnderLoad),
+                claim(Device::Touchpad, Mode::Idle),
+            ],
+            [
+                "pointer-latency-under-load",
+                "touchpad-latency-under-load",
+                "touchpad-latency"
+            ]
+        );
+    }
+
+    /// Verifies: FL-10, REQ-TEST-907. Technique: breaker (the load left
+    /// out; a thread starved). Oracle: specification -- a run under a load
+    /// that was not there says nothing of the latency under load, whatever
+    /// its motions measured: it is invalid, and says why.
+    #[test]
+    fn a_load_left_out_makes_the_run_under_load_invalid() {
+        let (record, log) = measured_under(Spun::default(), Vec::new());
+        assert_eq!(
+            log,
+            [
+                "compositor read",
+                "load begun",
+                "measured",
+                "load ended",
+                "compositor read"
+            ]
+        );
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert_eq!(record.claim, "pointer-latency-under-load");
+        assert_eq!(value(&record, "load-threads"), Some(0));
+        assert_eq!(value(&record, "load-held-least"), None);
+        assert_eq!(
+            record.evidence[0],
+            "the load the motions were to be measured under was not there: no thread of the load ran; the run says nothing of the latency under load"
+        );
+        // The motions were measured all the same, and keep their figures.
+        assert_eq!(value(&record, "latency-p95"), Some(8_000_000));
+        let (record, _) = measured_under(
+            Spun {
+                span_ns: 4_000_000_000,
+                threads: vec![
+                    Thread::Ran {
+                        processor_ns: 4_000_000_000,
+                    },
+                    Thread::Ran {
+                        processor_ns: 1_000_000_000,
+                    },
+                ],
+            },
+            Vec::new(),
+        );
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record.evidence[0].contains("thread 2 of the load held its processor 250 thousandths"),
+            "{record:?}"
+        );
     }
 
     #[test]
