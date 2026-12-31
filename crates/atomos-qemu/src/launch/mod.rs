@@ -45,6 +45,14 @@
 //! which it says nothing more while QEMU goes on running it, or at its
 //! patience.
 //!
+//! It is one wait for several machines at once as well
+//! ([`Launched::watch_over`]) -- a hub's for the rounds of the machines
+//! beside it that it pulls -- and for one alone the same wait of one: every
+//! machine in it counts. Each is waited for until its caller finds it said
+//! its word; the first of those still waited for that ends or halts ends
+//! the wait at once, named; and where the patience of one is spent, each
+//! that has not said its word is named, with its last line ([`Unsaid`]).
+//!
 //! ## Waited for by the caller's measure
 //!
 //! Every wait -- a TPM's manufacture, what a machine says -- is bounded by
@@ -52,7 +60,10 @@
 //! caller has one, a category of the waited program's own processor time,
 //! which a host under load does not use up. A wait asks its patience how
 //! long the next moment may last before each, and blocks on the kernel's
-//! word for at most that long.
+//! word for at most that long. A wait for several machines counts each
+//! one's own, begun on its QEMU, of those still waited for alone: a busy
+//! neighbour that has said its word never lengthens the wait for one that
+//! is silent.
 //!
 //! ## A line to the machine
 //!
@@ -67,11 +78,11 @@ use std::ffi::OsString;
 use std::fs::File;
 use std::io::Write as _;
 use std::ops::ControlFlow;
-use std::os::fd::{BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -85,6 +96,10 @@ use crate::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 
 /// How many of the last lines of what a program said an error quotes.
 const QUOTED: usize = 15;
+
+/// The longest one moment of a wait blocks before it asks its patience
+/// again, where its patience is longer than the clock reaches -- a day.
+const MOMENT: Duration = Duration::from_hours(24);
 
 /// What a launch writes to a TPM's log after each run of `swtpm_setup`,
 /// before the seconds it took: the one time of a machine's TPM manufacture
@@ -172,23 +187,26 @@ pub struct Wall(pub Duration);
 impl Patience for Wall {
     fn begun(&self, _: u32) -> Box<dyn Waiting> {
         Box::new(Deadline {
-            at: Instant::now() + self.0,
+            at: Instant::now().checked_add(self.0),
             patience: self.0,
         })
     }
 }
 
-/// A [`Wall`] begun.
+/// A [`Wall`] begun: none where its patience is longer than the clock
+/// reaches, which no clock's moment spends.
 #[derive(Debug)]
 struct Deadline {
-    at: Instant,
+    at: Option<Instant>,
     patience: Duration,
 }
 
 impl Waiting for Deadline {
     fn rest(&mut self) -> Result<Duration, Spent> {
-        self.at
-            .checked_duration_since(Instant::now())
+        let Some(at) = self.at else {
+            return Ok(MOMENT);
+        };
+        at.checked_duration_since(Instant::now())
             .filter(|rest| !rest.is_zero())
             .ok_or_else(|| Spent(Box::new(Overdue(self.patience))))
     }
@@ -297,6 +315,12 @@ pub enum Error {
     /// ([`TESTD_PORT`]).
     #[error("the machine has no line to its daemon")]
     Undaemoned,
+    /// A watch that waits on no machine's lines -- one begun before the
+    /// machines it is for have started, or one whose every machine said its
+    /// word while its caller looks on -- could not wait on what it was told
+    /// to listen to.
+    #[error("a watch waiting on no machine's lines cannot wait on what it was told to listen to")]
+    Unwatched(#[source] std::io::Error),
     /// A line to the machine could not be written to.
     #[error("{} cannot be written to", .socket.display())]
     Unwritten {
@@ -308,17 +332,86 @@ pub enum Error {
     },
 }
 
-/// How a watch of a machine ended without what its caller looked for
-/// ([`Launched::watch`]); what it said by then is in the log it was watched
-/// by.
+/// How a watch of machines ended without what its caller looked for
+/// ([`Launched::watch_over`], [`Launched::watch`]), naming the machines it
+/// ended by: each by its place among those watched -- for a watch of one
+/// machine, `0`, that machine -- and, where it was silent, with the last
+/// line it said on the log it is read by, where all it said is.
 #[derive(Debug)]
 pub enum Unsaid {
-    /// QEMU ended, with this status: all it wrote before was looked at.
-    Ended(ExitStatus),
-    /// The machine halted ([`crate::serial::HALTED`]): it says nothing more.
-    Halted,
-    /// The patience was spent first: how.
-    Spent(Spent),
+    /// The QEMU of the machine `machine` ended, with this status: all it
+    /// wrote before was looked at.
+    Ended {
+        /// How it ended.
+        status: ExitStatus,
+        /// Its place.
+        machine: usize,
+    },
+    /// The machine `machine` halted ([`crate::serial::HALTED`]): it says
+    /// nothing more.
+    Halted {
+        /// Its place.
+        machine: usize,
+    },
+    /// The patience was spent first, as `spent` says: each machine that
+    /// had not said its word, by its place, with its last line.
+    Spent {
+        /// How.
+        spent: Spent,
+        /// The machines still waited for.
+        machines: Vec<(usize, String)>,
+    },
+}
+
+/// A machine as a watch of several watches it ([`Launched::watch_over`]):
+/// the machine, the log it is read by ([`Launched::followed`]), the other
+/// logs of its followed on beside it -- its daemon's transcript -- and
+/// whether its caller found it said its word.
+#[derive(Debug)]
+pub struct Watching<'w> {
+    launched: &'w Launched,
+    log: &'w mut Log,
+    beside: Vec<&'w mut Log>,
+    heard: bool,
+}
+
+impl<'w> Watching<'w> {
+    /// `launched`, read by `log`, its other logs `beside` it followed on,
+    /// waited for until its caller finds it said its word.
+    #[must_use]
+    pub fn new(launched: &'w Launched, log: &'w mut Log, beside: Vec<&'w mut Log>) -> Self {
+        Self {
+            launched,
+            log,
+            beside,
+            heard: false,
+        }
+    }
+
+    /// The machine.
+    #[must_use]
+    pub fn launched(&self) -> &'w Launched {
+        self.launched
+    }
+
+    /// The log it is read by, as far as the watch has read it.
+    #[must_use]
+    pub fn log(&self) -> &Log {
+        &*self.log
+    }
+
+    /// It said its word: from now on the watch waits for it no more -- its
+    /// patience no longer counted, its end and its halt no end of the
+    /// watch, and nothing of it waking it.
+    pub fn heard(&mut self) {
+        self.heard = true;
+    }
+
+    /// Whether it said its word ([`Self::heard`]).
+    #[must_use]
+    pub fn is_heard(&self) -> bool {
+        self.heard
+    }
 }
 
 /// What a watch's caller says at each look ([`Launched::watch`]): what it
@@ -343,6 +436,22 @@ struct Line {
     stream: OnceLock<UnixStream>,
     /// Held while the connection is made, so that two first uses make one.
     connecting: Mutex<()>,
+    /// Whose turn it is to write on it, so that each line is said whole
+    /// before the next, and whether one was cut short at its bound, after
+    /// which nothing more is said on it -- what followed would be read as
+    /// the rest of the line cut.
+    writing: Mutex<Writing>,
+    /// Told each time a writer is done, to the next one waiting.
+    done: Condvar,
+}
+
+/// A line's writers ([`Line::written`]).
+#[derive(Debug, Default)]
+struct Writing {
+    /// A line is being written.
+    busy: bool,
+    /// A line was cut short at its bound.
+    cut: bool,
 }
 
 impl Line {
@@ -353,6 +462,8 @@ impl Line {
             address: directory.address(socket)?,
             stream: OnceLock::new(),
             connecting: Mutex::new(()),
+            writing: Mutex::new(Writing::default()),
+            done: Condvar::new(),
         })
     }
 
@@ -376,14 +487,131 @@ impl Line {
         Ok(self.stream.get_or_init(|| stream))
     }
 
-    /// `bytes` written on it, connected the first time ([`Self::connected`]).
-    fn written(&self, bytes: &[u8]) -> Result<(), Error> {
+    /// `bytes` written on it whole, connected the first time
+    /// ([`Self::connected`]), once no other line is being written on it --
+    /// `within` that long, the wait for its turn too, where it is given a
+    /// bound: each part sent without waiting (`MSG_DONTWAIT`, which leaves
+    /// the connection as its reader holds it) and the room for the next
+    /// waited for by `poll(2)` no longer than what is left of the bound. A
+    /// line cut short there leaves the line refusing every line after it.
+    fn written(&self, bytes: &[u8], within: Option<Duration>) -> Result<(), Error> {
         let unwritten = |source| Error::Unwritten {
             socket: self.socket.clone(),
             source,
         };
         let mut stream = self.connected()?;
-        stream.write_all(bytes).map_err(unwritten)
+        let deadline = within.and_then(|within| Instant::now().checked_add(within));
+        self.turn_to_write(within, deadline).map_err(unwritten)?;
+        let (sent, cut) = match within {
+            None => (stream.write_all(bytes), false),
+            Some(within) => {
+                let mut left = bytes;
+                let mut sent = Ok(());
+                while sent.is_ok() && !left.is_empty() {
+                    sent = sent_within(stream, &mut left, (within, deadline));
+                }
+                (sent, left.len() < bytes.len() && !left.is_empty())
+            }
+        };
+        let mut writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        writing.busy = false;
+        writing.cut |= cut;
+        // Every writer waiting told: one that finds the line cut returns
+        // at once, and the next would otherwise wait on, never told.
+        self.done.notify_all();
+        sent.map_err(unwritten)
+    }
+
+    /// The turn to write on it, once no other line is being written on it:
+    /// where the writer is given a bound, `within`, waited for until
+    /// `deadline` -- none, past what the clock reaches: [`MOMENT`] at a time
+    /// -- and, where it is given none, as long as the line before takes, as
+    /// a write without a bound waits for room on the line.
+    ///
+    /// # Errors
+    ///
+    /// A line said on it before was cut short, or `deadline` came first.
+    fn turn_to_write(
+        &self,
+        within: Option<Duration>,
+        deadline: Option<Instant>,
+    ) -> Result<(), std::io::Error> {
+        let mut writing = self.writing.lock().unwrap_or_else(PoisonError::into_inner);
+        while writing.busy {
+            writing = if within.is_some() {
+                let rest = deadline.map_or(MOMENT, |deadline| {
+                    deadline.saturating_duration_since(Instant::now())
+                });
+                if rest.is_zero() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::TimedOut,
+                        "another line was being said on it all the time it was given",
+                    ));
+                }
+                self.done
+                    .wait_timeout(writing, rest)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0
+            } else {
+                self.done
+                    .wait(writing)
+                    .unwrap_or_else(PoisonError::into_inner)
+            };
+        }
+        if writing.cut {
+            return Err(std::io::Error::other(
+                "a line said on it before was cut short at its bound",
+            ));
+        }
+        writing.busy = true;
+        Ok(())
+    }
+}
+
+/// What of `left` `stream` takes now without waiting, taken off it; or,
+/// where it has no room, the room for it waited for until `deadline` --
+/// none: [`MOMENT`] at a time -- by `poll(2)`, `within` being the whole
+/// bound it is said by.
+///
+/// # Errors
+///
+/// What the kernel answered but that there was no room, or `deadline` came
+/// with none.
+fn sent_within(
+    stream: &UnixStream,
+    left: &mut &[u8],
+    (within, deadline): (Duration, Option<Instant>),
+) -> Result<(), std::io::Error> {
+    use std::io::ErrorKind;
+
+    use atomos_syscall::net::{SendFlags, sendmsg};
+
+    match sendmsg(stream, left, &[], SendFlags::DONTWAIT).map_err(std::io::Error::from) {
+        Ok(0) => return Err(ErrorKind::WriteZero.into()),
+        Ok(taken) => {
+            *left = left.get(taken..).unwrap_or_default();
+            return Ok(());
+        }
+        Err(error) if error.kind() == ErrorKind::Interrupted => return Ok(()),
+        Err(error) if error.kind() != ErrorKind::WouldBlock => return Err(error),
+        Err(_) => {}
+    }
+    let rest = deadline.map_or(MOMENT, |deadline| {
+        deadline.saturating_duration_since(Instant::now())
+    });
+    if rest.is_zero() {
+        return Err(std::io::Error::new(
+            ErrorKind::TimedOut,
+            format!(
+                "its daemon did not read it within {:.1} s",
+                within.as_secs_f64()
+            ),
+        ));
+    }
+    let mut room = [PollFd::new(stream, PollFlags::OUT)];
+    match poll(&mut room, Some(&Timespec::from(rest))).map_err(std::io::Error::from) {
+        Err(error) if error.kind() != ErrorKind::Interrupted => Err(error),
+        _ => Ok(()),
     }
 }
 
@@ -946,7 +1174,8 @@ impl Launched {
     /// look again by; it may act on the machine meanwhile -- answer what it
     /// asked, tell its hypervisor -- and looks past what changes nothing it
     /// looks for. Whether QEMU ended is asked before what it said is read,
-    /// so that a machine whose QEMU ended has had its say.
+    /// so that a machine whose QEMU ended has had its say. It is the watch
+    /// of several machines ([`Self::watch_over`]) of this one alone.
     ///
     /// # Errors
     ///
@@ -959,31 +1188,85 @@ impl Launched {
         told: &[BorrowedFd<'_>],
         mut look: impl FnMut(&Log, Option<Ending>) -> Result<Look<B>, E>,
     ) -> Result<Result<B, Unsaid>, E> {
-        let mut waiting = patience.begun(self.pid);
+        let mut machines = [Watching::new(
+            self,
+            log,
+            beside.iter_mut().map(|log| &mut **log).collect(),
+        )];
+        Self::watch_over(
+            &mut machines,
+            patience,
+            told,
+            |machines, woken| match machines {
+                [machine] => look(&*machine.log, woken),
+                _ => Ok(ControlFlow::Continue(None)),
+            },
+        )
+    }
+
+    /// Watch several machines at once, each as [`Self::watch`] watches one
+    /// -- every machine in the wait counts -- until `look` finds what it
+    /// looks for, or one of those still waited for ends or halts, or the
+    /// patience of one is spent. `look` is given the machines and what woke
+    /// the watch, at the first look and at each wake -- a write to a log of
+    /// one still waited for, its QEMU's end, a word of one of `told`, the
+    /// moment `look` last said it is to look again by -- and says of each
+    /// machine that said its word that it did ([`Watching::heard`]): from
+    /// then on the watch waits for it no more.
+    ///
+    /// The first still waited for whose QEMU ended, or else that halted,
+    /// ends the watch at once, named ([`Unsaid`]). Each is given
+    /// `patience` of its own, begun on its QEMU as the watch begins -- a
+    /// category of its own processor time, or the clock -- and counted
+    /// while it is waited for alone: where one's is spent, each that has
+    /// not said its word is named, with its last line, and a busy machine
+    /// that said its word never lengthens the wait for a silent one. Where
+    /// none is waited for -- a watch of no machine, begun before the
+    /// machines it is for have started, which a word of `told` wakes, or
+    /// one whose every machine said its word while `look` looks on -- the
+    /// patience is the one begun as the watch began on the process that
+    /// waits, the one left to count: never one begun anew.
+    ///
+    /// # Errors
+    ///
+    /// What `look` returned; or a QEMU's end could not be asked, or a log
+    /// or one of `told` read.
+    pub fn watch_over<'w, B, E: From<Error>>(
+        machines: &mut [Watching<'w>],
+        patience: &dyn Patience,
+        told: &[BorrowedFd<'_>],
+        mut look: impl FnMut(&mut [Watching<'w>], Option<Ending>) -> Result<Look<B>, E>,
+    ) -> Result<Result<B, Unsaid>, E> {
+        let mut waiting: Vec<Box<dyn Waiting>> = machines
+            .iter()
+            .map(|machine| patience.begun(machine.launched.pid))
+            .collect();
+        let mut idle = patience.begun(std::process::id());
         let mut woken = None;
         loop {
-            let ended = self.ended()?;
-            log.read().map_err(unread(log.path()))?;
-            let due = match look(log, woken)? {
+            let mut ended = Vec::with_capacity(machines.len());
+            for machine in machines.iter_mut() {
+                ended.push(if machine.heard {
+                    None
+                } else {
+                    machine.launched.ended()?
+                });
+                machine.log.read().map_err(unread(machine.log.path()))?;
+            }
+            let due = match look(machines, woken)? {
                 ControlFlow::Break(found) => return Ok(Ok(found)),
                 ControlFlow::Continue(due) => due,
             };
-            if let Some(status) = ended {
-                return Ok(Err(Unsaid::Ended(status)));
+            if let Some(gone) = gone(machines, &ended) {
+                return Ok(Err(gone));
             }
-            if log.halted() {
-                return Ok(Err(Unsaid::Halted));
-            }
-            let rest = match waiting.rest() {
+            let rest = match rest(machines, &mut waiting, idle.as_mut()) {
                 Ok(rest) => rest,
-                Err(spent) => return Ok(Err(Unsaid::Spent(spent))),
+                Err(spent) => return Ok(Err(spent)),
             };
-            let by = Instant::now() + rest;
+            let by = Instant::now() + rest.min(MOMENT);
             let by = due.map_or(by, |due| due.min(by));
-            woken = Some(
-                log.until(beside, &self.process, told, by)
-                    .map_err(unread(log.path()))?,
-            );
+            woken = Some(until(machines, told, by)?);
         }
     }
 
@@ -1023,7 +1306,7 @@ impl Launched {
         self.typed
             .as_ref()
             .ok_or(Error::Untyped)?
-            .written(text.as_bytes())
+            .written(text.as_bytes(), None)
     }
 
     /// The line to its daemon (docs/boot/testd.md, "Asked on its line"),
@@ -1038,16 +1321,34 @@ impl Launched {
         self.asked.as_ref().ok_or(Error::Undaemoned)?.connected()
     }
 
-    /// Say `line` to its daemon, on the line to it ([`Self::asked`]).
+    /// Say `line` to its daemon, on the line to it ([`Self::asked`]),
+    /// whole before anything else is said on it.
     ///
     /// # Errors
     ///
     /// As [`Self::asked`], or the line cannot be written to.
     pub fn tell(&self, line: &str) -> Result<(), Error> {
+        self.told(line, None)
+    }
+
+    /// [`Self::tell`], within `within`: a daemon that does not read its
+    /// line holds no one who says on it longer. A line cut short there is
+    /// said on it no more, nor is any after it, which its daemon would read
+    /// as the rest of the one cut.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::tell`], or it was not said whole within `within`.
+    pub fn tell_within(&self, line: &str, within: Duration) -> Result<(), Error> {
+        self.told(line, Some(within))
+    }
+
+    /// `line` said to its daemon, within `within` where it is given one.
+    fn told(&self, line: &str, within: Option<Duration>) -> Result<(), Error> {
         self.asked
             .as_ref()
             .ok_or(Error::Undaemoned)?
-            .written(format!("{line}\n").as_bytes())
+            .written(format!("{line}\n").as_bytes(), within)
     }
 }
 
@@ -1056,6 +1357,101 @@ impl Drop for Launched {
     fn drop(&mut self) {
         self.stopped();
     }
+}
+
+/// The first of `machines` still waited for whose QEMU `ended` -- as asked
+/// before their logs were read, in their order -- or that halted, named:
+/// none where none did. Two gone by the same look are told apart by their
+/// places, the lower first: which of them went first is no event the
+/// watch is woken by in order -- a pidfd and a log's watch are ready
+/// together once both happened -- and the one named ends it either way.
+fn gone(machines: &[Watching<'_>], ended: &[Option<ExitStatus>]) -> Option<Unsaid> {
+    machines
+        .iter()
+        .zip(ended)
+        .enumerate()
+        .filter(|(_, (machine, _))| !machine.heard)
+        .find_map(|(machine, (watching, ended))| match ended {
+            Some(status) => Some(Unsaid::Ended {
+                status: *status,
+                machine,
+            }),
+            None if watching.log.halted() => Some(Unsaid::Halted { machine }),
+            None => None,
+        })
+}
+
+/// What is left of the patience of `machines` -- each one's `waiting`, of
+/// those still waited for, the least -- or, one's spent, each that has not
+/// said its word named; where none is waited for, of the process that
+/// waits, `idle`, begun as the watch began.
+fn rest(
+    machines: &[Watching<'_>],
+    waiting: &mut [Box<dyn Waiting>],
+    idle: &mut dyn Waiting,
+) -> Result<Duration, Unsaid> {
+    let unsaid = |spent| Unsaid::Spent {
+        spent,
+        machines: machines
+            .iter()
+            .enumerate()
+            .filter(|(_, machine)| !machine.heard)
+            .map(|(place, machine)| (place, last_line(&*machine.log)))
+            .collect(),
+    };
+    let mut least: Option<Duration> = None;
+    for (machine, waiting) in machines.iter().zip(waiting.iter_mut()) {
+        if !machine.heard {
+            let rest = waiting.rest().map_err(unsaid)?;
+            least = Some(least.map_or(rest, |least| least.min(rest)));
+        }
+    }
+    match least {
+        Some(least) => Ok(least),
+        None => idle.rest().map_err(unsaid),
+    }
+}
+
+/// Until a log of one of `machines` still waited for grows, its QEMU ends,
+/// one of `told` says something, or `by` comes, blocked in one wait on them
+/// all ([`Log::until_any`]).
+///
+/// # Errors
+///
+/// The wait or a log could not be read: named by the log of the first still
+/// waited for, or, none, as a watch that waits on no machine's lines.
+fn until(
+    machines: &mut [Watching<'_>],
+    told: &[BorrowedFd<'_>],
+    by: Instant,
+) -> Result<Ending, Error> {
+    let first = machines
+        .iter()
+        .find(|machine| !machine.heard)
+        .map(|machine| machine.log.path().to_owned());
+    let mut qemus = Vec::with_capacity(machines.len());
+    let mut logs = Vec::with_capacity(machines.len().saturating_mul(2));
+    for machine in machines.iter_mut().filter(|machine| !machine.heard) {
+        let launched: &Launched = machine.launched;
+        qemus.push(launched.process.as_fd());
+        logs.push(&mut *machine.log);
+        logs.extend(machine.beside.iter_mut().map(|log| &mut **log));
+    }
+    Log::until_any(&mut logs, &qemus, told, by).map_err(|source| match first {
+        Some(log) => Error::Unread { log, source },
+        None => Error::Unwatched(source),
+    })
+}
+
+/// The last line `log` holds that is not blank, as far as it was read:
+/// nothing where it holds none.
+fn last_line(log: &Log) -> String {
+    log.text()
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default()
+        .to_owned()
 }
 
 /// What the file at `path` holds so far, as text, lossy: nothing where it
