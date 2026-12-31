@@ -31,6 +31,8 @@ use std::time::Duration;
 use atomos_dbus::address::{self, Bus};
 use atomos_dbus::connection::{self, Connection};
 use atomos_directories::Directories;
+use atomos_journal::entry::Entry;
+use atomos_journal::field::{Field, Personal};
 use atomos_journal::message::Message;
 use atomos_journal::message::search::{
     SEARCH_KEPT_INDEX_UNREAD, SEARCH_NOT_SERVING, SEARCH_SERVING, SEARCH_STARTED_WRONGLY,
@@ -59,13 +61,15 @@ const OPENING: Duration = Duration::from_secs(5);
 /// home is no faster (measurement 0151); fewer where the machine has fewer.
 const WALKERS: usize = 4;
 
-/// Says `text`, an instance of the catalogue's `message`, to the journal at
-/// `priority`, on standard error as text, which journald reads: the one
-/// place the program writes a line (§5d rule 27).
+/// Says `text`, an instance of the catalogue's `message`, with `fields` of
+/// its own beside it, to the journal at `priority`, on standard error as
+/// text, which journald reads: the one place the program writes a line
+/// (§5d rule 27). A person's path is a field ([`follower::PATH`]), never
+/// part of `text`.
 #[track_caller]
-fn say(priority: Priority, message: &'static Message, text: &str) {
+fn say(priority: Priority, message: &'static Message, text: &str, fields: &[Field]) {
     let journal: &mut dyn Journal = &mut Stream;
-    journal.say(priority, message, text);
+    journal.record(&Entry::new(priority, message, text).with(fields));
 }
 
 fn main() -> ExitCode {
@@ -74,16 +78,22 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     if arguments != ["serve"] {
-        say(Priority::Error, &SEARCH_STARTED_WRONGLY, USAGE);
+        say(Priority::Error, &SEARCH_STARTED_WRONGLY, USAGE, &[]);
         return ExitCode::from(2);
     }
     match served() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
+            // The home that could not be opened, a field of its own.
+            let home: Vec<Field> = match &error {
+                Error::Home { path, .. } => vec![Field::new(follower::PATH, &Personal(path))],
+                _ => Vec::new(),
+            };
             say(
                 Priority::Error,
                 &SEARCH_NOT_SERVING,
                 &atomos_error::said(&error),
+                &home,
             );
             ExitCode::FAILURE
         }
@@ -101,7 +111,7 @@ enum Error {
     #[error(transparent)]
     Unnamed(#[from] address::Unnamed),
     /// The home could not be opened.
-    #[error("the home {} could not be opened", path.display())]
+    #[error("the home could not be opened")]
     Home {
         /// The home.
         path: PathBuf,
@@ -166,11 +176,8 @@ fn served() -> Result<(), Error> {
     say(
         Priority::Info,
         &SEARCH_SERVING,
-        &format!(
-            "serving {} for {}",
-            atomos_search::interface::NAME,
-            home_path.display()
-        ),
+        &format!("serving {}", atomos_search::interface::NAME),
+        &[Field::new(follower::PATH, &Personal(&home_path))],
     );
     let stop = serving::stop().map_err(Error::Descriptors)?;
     let ended = serving::stop().map_err(Error::Descriptors)?;
@@ -222,9 +229,10 @@ fn kept_names(kept: &Path) -> Names {
         Priority::Notice,
         &SEARCH_KEPT_INDEX_UNREAD,
         &format!(
-            "the index kept at {} is not read, and the home is walked before it answers: {refused}",
-            kept.display()
+            "the index kept at the last session is not read, and the home is walked before it \
+             answers: {refused}"
         ),
+        &[Field::new(follower::PATH, &Personal(kept))],
     );
     Names::new()
 }

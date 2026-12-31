@@ -577,7 +577,8 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
     let said = std::sync::Mutex::new(said);
     let say = move |priority: Priority,
                     message: &'static atomos_journal::message::Message,
-                    text: &str| {
+                    text: &str,
+                    _: &[atomos_journal::field::Field]| {
         let _ = said
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
