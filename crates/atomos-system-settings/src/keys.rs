@@ -12,8 +12,8 @@
 //! Alt+Left goes back from a subpage, as libadwaita's navigation view
 //! gives it, and Escape ends a search, as GTK's search bar gives it: rows
 //! without an action, which the widgets handle themselves. Upstream lists
-//! Alt+Right for right-to-left languages as a second row; the navigation
-//! view swaps the keys itself there.
+//! Alt+Right for right-to-left languages as a second row, which the
+//! desktop, speaking none (D-20261227-2016), leaves out.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::translation::SECTION_GENERAL;

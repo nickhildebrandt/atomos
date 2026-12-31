@@ -1110,45 +1110,13 @@ The session held back input events made before a change it had not yet followed 
 
 What to do: Nothing: keys pressed as the lid closed or the screen was switched reach no window after it.
 
--- d1ee68df50e107b8ba9c26299dc6b815
-Subject: The input method answered a key late, and the keys went to the field without it
-Defined-By: atomos
-
-The input method -- the program that turns keys into the text of a language typed by composition -- did not answer a key it was handed within its bound. Rather than hold the person's typing, the keys it was handed since its last answer went to the field as typed, uncomposed. Said once at the first late key of a run.
-
-What to do: Where it happens now and then, nothing: the next keys go to the input method again. Where it happens on every key, read the input method's own entries of the same time.
-
--- aa533d5cbc5b9af2b3d81f77872d84d6
-Subject: The input method missed keys in a row and is passed over
-Defined-By: atomos
-
-The input method missed its bound on so many keys in a row that the compositor passes it over: keys go to the field as typed, uncomposed, until it answers again or a field is activated anew. The person's typing is never held by an input method that does not answer.
-
-What to do: Read the input method's own entries of the same time: it hangs or is overloaded. Activating a text field again gives it its keys back.
-
--- c860554ed529665376aaf5c07a1a293b
-Subject: The input method answers again and takes keys again
-Defined-By: atomos
-
-The input method the compositor had passed over answered again, and the keys go to it again: typing is composed as before.
-
-What to do: Nothing: the input method is back.
-
 -- 0969fe92248341428c7e16f4ffb79782
 Subject: The keys read and handed on, counted for a test
 Defined-By: atomos
 
-Where its command line asks for it (--count-keys), which a test image's drop-in alone gives, the compositor counts every press and release of a key it read from the seat's keyboards and every one it handed on to the client with the keyboard's focus or to the input method that holds the keyboard since it started, and says both counts as fields of their own after each turn of its loop that changed them: how far the keys a test typed came. It never says which key, and no shipped unit asks for it.
+Where its command line asks for it (--count-keys), which a test image's drop-in alone gives, the compositor counts every press and release of a key it read from the seat's keyboards and every one it handed on to the client with the keyboard's focus since it started, and says both counts as fields of their own after each turn of its loop that changed them: how far the keys a test typed came. It never says which key, and no shipped unit asks for it.
 
 What to do: Nothing: it is a test's tool, and a compositor started without the argument says no count.
-
--- 92f1ddf14bb74ff0ad399a0e1ed846cb
-Subject: A virtual keyboard's keymap was refused
-Defined-By: atomos
-
-A client typing through a virtual keyboard -- an input method, an on-screen keyboard -- named a keymap that is not the seat's, which the compositor does not take: that keyboard types nothing.
-
-What to do: Report the entry against the program that types.
 
 -- 7ba3c08faaf349888b242f13bed46518
 Subject: The session starts unlocked
@@ -1522,7 +1490,7 @@ What to do: Read the shell's overview's entries: it failed, hangs, or started sl
 Subject: What was typed and pressed as the overview opened
 Defined-By: atomos
 
-From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, or to the input method that takes keys for it, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
+From the opening of the overview by Super until a frame has read the picture of the part of the shell that draws the overview's search, dock and workspaces, the keys typed and the buttons pressed are held for it in their order, and handed on to it once that frame shows it: a key to its search, a press to what is under the pointer there. Said at debug priority, while the compositor's debug detail is on, as they are handed on: where they went, and whether presses were made where the part has no surface, which reach no one. Said as a notice or a warning where they were dropped, never handed on to another, and why -- the keyboard went to another first (a question, the lock screen, a menu, the windows as the overview was left, nobody while the session was away), no frame read the part's picture within the bound, its window went, or more was given than is held. No entry names a key or says how many were held, which could tell a password's length.
 
 What to do: Nothing, where the keyboard went to another first: what was typed for the overview is never given to anyone else. Otherwise read the shell's overview's entries, and those of the compositor's frames: the part failed, or started or drew slowly.
 
